@@ -875,6 +875,13 @@ def _brief(text):
     return text if len(text) <= 100 else text[:97] + "..."
 
 
+def _stays(thing, home):
+    """New versions of a model stay when their ticket is given up, and any of them can be taken later: that is not hard to take back."""
+    import ticket
+    file = home / "tickets" / (thing + ".md")
+    return _kind(thing) == "T" and file.is_file() and records.split_front_matter(records.read_text(file))[0].get("kind") == ticket.LOOK_KIND
+
+
 def _in_order(deeds):
     order = [(verb, kind) for verb, kinds, _ in DEEDS for kind in kinds]
     return sorted(dict.fromkeys(deeds), key=lambda one: order.index((one[0], _kind(one[1]))))
@@ -925,7 +932,7 @@ def _is_said(field, deed, asks, home):
     if verb == "give-up" and _kind(thing) == "R":
         return not _stands_in(asks[thing], field["label"])
     if verb == "give-up" and _kind(thing) == "T":
-        return records.split_front_matter(records.read_text(home / "tickets" / (thing + ".md")))[0].get("kind") != "look"
+        return not _stays(thing, home)
     return not (verb == "done" and len(field["choices"]) > 1 and all(deed in _deeds_of(other) for other in field["choices"]))
 
 

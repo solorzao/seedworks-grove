@@ -47,6 +47,37 @@ WHY = ("This game paints all that you see with plain shapes while it runs, so it
 DRAWS = re.compile(r"(?m)^(\s*public void Draw\(string name, Vector2 at, float turn[^)]*\)\s*\{)")  # in Assets/Game/Art.cs
 SAYS = " StudioModels.Drew(name, at, turn, stretch, tint);"
 KINDS = {"people": "People", "animals": "Animals", "buildings": "Buildings", "things": "Things", "drawings": "Drawings", "sounds": "Sounds", "music": "Music"}
+SCENE = re.compile(r"(?i)\w.* (?:by|on|at|near|beside|behind|under|in) (?:the|a|an) (\w.*)")  # a method that builds the place of somebody: CatOnTheWell
+DOES = re.compile(r"(?i)(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
+MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])s$", ""))  # a hundred trees are "Tree", and there are a hundred of it
+
+
+def called(name, kind, count=1):
+    """What a person calls it: the code says CatOnTheWell where it builds a well, and Houses where it builds one house five times."""
+    if kind in ("people", "animals", "sounds", "music"):
+        return name
+    scene = SCENE.fullmatch(name) if kind != "drawings" else None
+    name = DOES.sub("", scene[1] if scene else name, count=1)
+    one = next((re.sub(ends, by, name) for ends, by in MANY if re.search(ends, name)), name) if count > 1 else name
+    return one[:1].upper() + one[1:]
+
+
+def _told_apart(models):
+    """What each is called. Of two of the same name a later drawing has what its file says beyond that, and everything else its number."""
+    names = []
+    for one in models:
+        name = one["name"] if one["kind"] in ("sounds", "music") or not re.search(r"-\d+$", one["id"]) else re.sub(r" \d+$", "", one["name"])
+        name = plain = called(name, one["kind"], one["count"])
+        if one["kind"] == "drawings" and (one["kind"], name) in names:
+            words = " ".join(word for word in Path(one["from"]).stem.split("-") if len(word) > 1)
+            name += ", " + words[len(name):].strip() if words.lower().startswith(name.lower() + " ") else ""
+            plain = name
+        number = 1
+        while (one["kind"], name) in names:
+            number += 1
+            name = "%s %d" % (plain, number)
+        names.append((one["kind"], name))
+    return [name for _, name in names]
 
 
 def _print_of(folder, names):
@@ -164,9 +195,8 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
             if word == "list":
                 said["models"] = [{**one, **{key: old.get(one["id"], {}).get(key) for key in ("turn", "poses", "sound")},
                                    **{key: old.get(one["id"], {}).get(key, "") for key in ("size", "print", "of")}} for one in json.loads(rest)]
-                names = [(one["kind"], one["name"]) for one in said["models"]]
-                for i, one in enumerate(said["models"]):  # two of the same name are told apart
-                    one["name"] += " %d" % (names[:i].count(names[i]) + 1) if names[i] in names[:i] else ""
+                for one, name in zip(said["models"], _told_apart(said["models"])):
+                    one["name"] = name
                 save()
             elif word == "model":
                 one = json.loads(rest)

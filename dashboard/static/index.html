@@ -1019,6 +1019,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .room h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
 .room > h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; margin-top: 8px; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(112px, 30%), 1fr)); grid-auto-flow: row dense; gap: 14px 12px; }
+.shelf-more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 4px; }
 .model { position: relative; display: grid; gap: 5px; align-content: start; width: 100%; padding: 0; border: 0; background: none; text-align: center; font-size: var(--t-sm); line-height: 1.25; }
 .model .face { position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border: 1.5px solid var(--hair); border-radius: var(--r-md); background: var(--quiet); }
 .model:hover .face { border-color: var(--ink); }
@@ -2814,11 +2815,12 @@ async function withPins(slug, m, version, pins, side) {
 }
 
 const STANDS = { choose: ["yours", "i-half", "Choose"], making: ["doing", "i-hammer", "In work"], asked: ["", "i-dots", "Asked"] };
+const shelfRows = (wide) => 2 * Math.max(3, Math.floor((wide - 26) / 124));  // as many as stand in two rows of .shelf: 112 and a gap of 12 each, and three on a phone
 const MOST_MODELS = 12, modelsSaid = el("div", "answer"), modelTiles = {};
 section("models", () => {
   const g = roomGame(), known = g && partsOf(g.slug);
   if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) inHand = null;
-  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live };
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live, most: shelfRows(byId("models").parentElement.clientWidth) };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
   const ready = known.filter(hasFace).length, missing = known.length - ready;
@@ -2839,12 +2841,21 @@ section("models", () => {
     b.setAttribute("aria-expanded", String(isOpen));
     return [el("li", "", b), isOpen ? bench : null];
   };
-  return [el("div", "room", top, trouble, modelsSaid, v.models.length ? null : el("p", "", "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here. What should look different you can tell the studio in your own words."), Object.entries(MODEL_KINDS).map(([kind, label]) => {
-    const its = v.models.filter((m) => m.kind === kind), at = its.findIndex((m) => d.inHand && m.id === d.inHand.id);
-    if (!its.length) return null;
-    const [shown, more] = upTo(at >= MOST_MODELS || its.length < MOST_MODELS + 4 ? its.length : MOST_MODELS, its, "models/" + d.slug + "/" + kind, "models", tile);
+  const kinds = Object.entries(MODEL_KINDS).map(([kind, label]) => [label, v.models.filter((m) => m.kind === kind)]).filter(([, its]) => its.length), many = kinds.flatMap(([, its]) => its);
+  const key = "models/" + d.slug, isOpen = opened.has(key), folds = many.length > d.most, isHeld = (m) => !!d.inHand && m.id === d.inHand.id;
+  const first = many.filter((m, n) => n < d.most || m.state || isHeld(m)), rest = kinds.filter(([, its]) => its.some((m) => !first.includes(m))).map(([label]) => label.toLowerCase());
+  const shelf = () => kinds.map(([label, its]) => {
+    const at = its.findIndex(isHeld), [shown, more] = upTo(at >= MOST_MODELS || its.length < MOST_MODELS + 4 ? its.length : MOST_MODELS, its, key + "/" + label, "models", tile, label.toLowerCase());
     return [el("h3", "", label), el("ul", "shelf", shown), more];
-  }))];
+  });
+  const fold = () => button("link", "all/" + key, (e) => {
+    isOpen ? opened.delete(key) : opened.add(key);
+    redraw("models");
+    if (isOpen) backInView(byKey("all/" + key)); else if (!e.detail) focusOn(byKey("model/" + many.find((m) => !first.includes(m)).id), true);
+  }, isOpen ? "Show fewer" : "Show all " + many.length);
+  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here. What should look different you can tell the studio in your own words."),
+    folds && !isOpen ? el("ul", "shelf", first.map(tile)) : shelf(),
+    folds ? el("p", "shelf-more", fold(), isOpen ? null : el("span", "soft small", rest.length > 1 ? "More " + rest.slice(0, -1).join(", ") + " and " + rest.at(-1) : "More " + rest[0])) : null)];
 });
 
 /* On the card of a question: the one in the game and its new versions beside each other, turning together, each with its own buttons below it. */
