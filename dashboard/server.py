@@ -37,7 +37,8 @@ Routes:
   POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
   POST /api/experiment {project, experiment, decision, choice, reason, seen} -> the same with
-                      `tools/experiment.py approve`, `decide` or `abandon`
+                      `tools/experiment.py approve`, `decide` or `abandon`. With {project, decision: keep|leave, seen} `tried yes|no`:
+                      what becomes of the numbers that the person found with the sliders in the game's window
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
@@ -133,6 +134,7 @@ SLUG_RE = studio_view.SLUG_RE
 MAX_BODY = 64 * 1024  # bytes: the longest note fits, also when JSON writes each of its characters as twelve (\ud83d\udc38)
 REQUEST_DECISIONS = ("approve", "reject")
 EXPERIMENT_DECISIONS = ("approve", "decide", "abandon")
+TRIED_DECISIONS = {"keep": "yes", "leave": "no"}  # the numbers that the person found while playing: no experiment yet
 VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/" + experiment_schema.VARIANT_ID.pattern)
 PORTS = 10  # so many ports are tried when an old dashboard of this studio is in the way
 TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
@@ -393,6 +395,12 @@ def decide_experiment(game_dir, eid, decision, choice, reason, seen):
     code, answer = _decide("experiment.py", decision, "--project-dir", str(game_dir), eid, *given, "--expect", seen)
     if decision == "decide" and "the game's values changed after it was opened" in answer.get("reason", "") and experiment._ABANDON in answer["reason"]:
         answer["reason"] = OLD_NUMBERS  # the numbers in the game's rules: the page knows only those of the tuning file, so the card still waits
+    return code, dict(answer, ok=False, reason=STILL_ASKED) if code == 504 else answer
+
+
+def decide_tried(game_dir, said, seen):
+    """Run `experiment.py tried yes|no` as the person. For a yes the game is built and played with what they have found."""
+    code, answer = _decide("experiment.py", "tried", "--project-dir", str(game_dir), said, "--expect", seen)
     return code, dict(answer, ok=False, reason=STILL_ASKED) if code == 504 else answer
 
 
@@ -835,6 +843,11 @@ class Handler(BaseHTTPRequestHandler):
         choice, reason = body.get("choice", ""), body.get("reason", "")
         if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
             return 400, {"error": "invalid project"}
+        if isinstance(decision, str) and decision in TRIED_DECISIONS:
+            game_dir = studio_view.game_dir(project)
+            if not records.is_fingerprint(seen):
+                return 400, {"error": "invalid seen"}
+            return (404, {"error": "no such game"}) if game_dir is None else decide_tried(game_dir, TRIED_DECISIONS[decision], seen)
         if not records.is_experiment_id(eid):
             return 400, {"error": "invalid experiment"}
         if not isinstance(decision, str) or decision not in EXPERIMENT_DECISIONS:

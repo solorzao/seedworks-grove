@@ -17,6 +17,7 @@ P6 humans decide (the human approves the plan and picks the winner).
   python tools/experiment.py decide    --project-dir <game> E-0001 none --reason "..."
   python tools/experiment.py apply     --project-dir <game> E-0001
   python tools/experiment.py abandon   --project-dir <game> E-0001 --reason "..." [--expect <fingerprint>] [--answer <Q-id>]
+  python tools/experiment.py tried     --project-dir <game> yes|no [--expect <fingerprint>]
   python tools/experiment.py list      --project-dir <game>
 
 An experiment answers "which values are right?". Its record is experiments/E-0001.json; the
@@ -124,6 +125,14 @@ applying would quietly undo the other experiment's winner. `shortlist` and `play
 the same in the tuning file, without starting the game. When C27 finds that file itself
 wrong, the line says to put it right first: then the values may be the old ones again.
 
+`tried` is the person's word about numbers that they have found themselves: in the game's window they have moved sliders and said
+"Keep these for my game", and the window wrote them into .studio/tried.json (TRIED; the game's Assets/Game/Trying.cs). That file decides
+nothing, whoever wrote it. `yes` makes an experiment of them, whose question is their trying and whose one variant, a, is what they have found.
+It goes the whole way at once, through the same functions: new, approve, run, shortlist, decide. So nothing that the game refuses gets in, and
+what is left is the ticket that brings the pick into the game, as after every pick. When something on the way is refused, the experiment is
+abandoned. `no` leaves the game as it is. Both take the file away. `numbers_found(folder)` reads it, for the page and for tools/sketch.py: in
+the copy of a sketch nobody decides anything about it, for the real game begins with them.
+
 `abandon` gives an experiment up, with a reason. A studio that works by itself names with
 `--answer` the question on the dashboard in whose answer the person said so. It works on a draft, an approved or a ran
 experiment, and on a decided one that was never applied (one whose values went out of date,
@@ -211,6 +220,9 @@ SAMPLE_TAPE = experiment_schema.SAMPLE_TAPE
 EXPECTED = experiment_schema.EXPECTED
 APPLY_STAGES = ("building", "review", "qa")  # the apply ticket is being worked on
 # The commands that record what the person decided (P6), and how a refusal of one begins.
+TRIED = ".studio/tried.json"  # in the game, or in the copy of its sketch. Keep in step with Trying.cs, which writes it
+TRIED_ASK = "You tried other numbers while you played"
+TRIED_MOST = 65536  # bytes
 DECISIONS = {"approve": "The approval of", "decide": "The decision on", "abandon": "Giving up"}
 STOPPED = "stopped with Ctrl-C"
 RUNNER_TIMEOUT = 600  # seconds for one call of the game's runner
@@ -278,6 +290,8 @@ def _game(project_dir):
     A build takes seconds and a command may start the game many times. A call that failed is
     not counted as a build, so the next one builds again.
     """
+    if _shared:  # `tried` gives many commands at once
+        return _shared[0]
     built = []
 
     def call(*args):
@@ -286,6 +300,9 @@ def _game(project_dir):
             built.append(True)
         return result
     return call
+
+
+_shared = []  # the `_game` of `tried`, while it goes its way
 
 
 def _last_line(result):
@@ -1424,6 +1441,71 @@ def decide(project_dir, eid, choice, reason, expect=None):
     return 0
 
 
+# --------------------------------------------------------------------------- what the person found while playing
+def numbers_found(folder):
+    """What the person wants to keep of the numbers that they have tried in the window of this game, or of this sketch in its copy:
+    {"numbers": [{"name", "words", "was", "now"}], "at": when, "seen": its fingerprint}. None when there is nothing, when nobody can read it, or
+    when an experiment has given the game another number meanwhile than the one that they began from."""
+    path = Path(folder) / TRIED
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > TRIED_MOST:
+            return None
+        said = json.loads(path.read_text(encoding="utf-8"))
+        seen, rows = records.fingerprint(said), said["numbers"]
+        numbers = [{"name": r["name"], "was": r["was"], "now": r["now"], "words": records.one_line(r["words"] + "")[:200] or r["name"].replace("_", " ")} for r in rows]
+        sound = all(experiment_schema._name(n["name"]) and experiment_schema._int32(n["was"]) and experiment_schema._int32(n["now"]) and n["was"] != n["now"] for n in numbers)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+    shipped = experiment_schema.read_tuning(folder)[0] or {}
+    if not numbers or not sound or len({n["name"] for n in numbers}) < len(numbers) or any(shipped.get(n["name"], n["was"]) != n["was"] for n in numbers):
+        return None
+    return {"numbers": numbers, "at": said["utc"] if isinstance(said.get("utc"), str) else "", "seen": seen}
+
+
+def tried(project_dir, answer, expect=None):
+    """The person keeps the numbers that they have found, or not. Returns 0, or 1 and the game goes on as it was."""
+    if not _is_game_dir(project_dir) or _builder(project_dir, "tried") or _in_a_copy(project_dir):
+        return 1
+    why = fc.not_the_person("What becomes of the numbers that were found while playing")
+    if why:
+        return _refuse(project_dir, None, why)
+    found, path = numbers_found(project_dir), Path(project_dir) / TRIED
+    if found is None or expect not in (None, found["seen"]):
+        return _refuse(project_dir, None, "nothing was decided: %s" % (
+            "there are no numbers any more that were found while playing" if found is None else "they have found other numbers since. Read them, then decide"))
+    if answer == "no":
+        path.unlink()
+        print("The game stays as it is.")
+        return 0
+    _shared[:] = [_game(project_dir)]
+    eid, done = None, False
+    try:
+        eid = new_experiment(project_dir, TRIED_ASK)
+        done = eid is not None and _keep(project_dir, eid, found["numbers"])
+    finally:
+        _shared.clear()
+        if eid is not None and not done:
+            abandon(project_dir, eid, "These numbers could not be kept")
+    if not done:
+        return 1
+    path.unlink()
+    return 0
+
+
+def _keep(project_dir, eid, numbers):
+    """From the draft to the pick, with what the person has found as variant a. True when it is decided."""
+    path = experiment_schema.path_for(project_dir, eid)
+    exp = _read(path)[0]
+    other = [n["name"] for n in numbers if exp["baseline"].get(n["name"]) != n["was"]]
+    if other:
+        _refuse(project_dir, eid, "the game has other numbers by now than those that were played (%s). Play it again, and try from there" % ", ".join(other))
+        return False
+    plan = dict(exp, variants=[{"id": "a", "values": {n["name"]: n["now"] for n in numbers}, "tests": "What you found while you played"}],
+                measures=[{"name": name, "kind": "value", "of": [name]} for name in exp["counters"]])
+    return _write(path, plan, eid, "was not written") and not (approve(project_dir, eid) or run(project_dir, eid) or shortlist(project_dir, eid, ["a"])
+                                                               or decide(project_dir, eid, "a", "It felt right while I played"))
+
+
 # --------------------------------------------------------------------------- apply
 def _file_bytes(path):
     """The bytes at path, or None when there is no such file. Raises OSError when it cannot be read."""
@@ -1955,7 +2037,13 @@ def main(argv=None):
     b.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has given it up")
     for name in DECISIONS:
         sub.choices[name].add_argument("--expect", help="which version of the record was read; for any other one nothing is decided")
+    t = sub.add_parser("tried")
+    t.add_argument("--project-dir", required=True)
+    t.add_argument("answer", choices=("yes", "no"), help="whether the game shall get the numbers that the person has found while playing")
+    t.add_argument("--expect", help="which numbers were read; for any other ones nothing is decided")
     a = ap.parse_args(argv)
+    if a.cmd == "tried":
+        return tried(a.project_dir, a.answer, a.expect)
     if a.cmd == "new":
         return _open(a.project_dir, a.ask, a.request_ref)
     if a.cmd in ("check", "list"):

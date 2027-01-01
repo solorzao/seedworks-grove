@@ -51,6 +51,7 @@ namespace SimTests
             T("Tuning: the smallest and the largest value of every number play a sound game", TuningEdgesPlay),
             T("Tuning: every default set explicitly plays the same game", TuningDefaultsSetExplicitlyPlaySame),
             T("Tuning: what Values and the defaults hand out cannot change them", TuningHandsOutCopies),
+            T("Tuning: every number says to the person who plays what it does", TuningHasItsWords),
             T("Tuning: JSON round trip", TuningJsonRoundTrip),
             T("Tape: tuning survives the JSON round trip", TapeTuningRoundTrip),
             T("Tape: the sample tape matches the file; no tuning means no tuning key", SampleTapeMatchesDiskAndNoTuningNoKey),
@@ -508,6 +509,21 @@ namespace SimTests
             StepThrough(set, tape);
             Equal(GameOnlyHash(unset), GameOnlyHash(set), "game state after 3600 ticks, defaults unset vs set explicitly");
             Check(unset.StateHash() != set.StateHash() || all.Equals(Tuning.Default), "explicitly set values are missing from the full hash");
+        }
+
+        private static void TuningHasItsWords()
+        {
+            Numbers numbers = GameFactory.TuningDefaults() as Numbers;
+            if (numbers == null) return; // an older game that lists them in another way: the person sees their names
+            HashSet<string> said = new HashSet<string>();
+            foreach (Number one in numbers.InOrder)
+            {
+                string words = one.Words ?? "";
+                Check(words.Trim().Length >= 5 && !words.Contains('_') && char.IsUpper(words[0]), one.Name + " has no words that somebody who plays understands: \"" + words + "\"");
+                Check(words.Length <= 50, "the words of " + one.Name + " do not fit beside its slider (50 characters): " + words);
+                Check(said.Add(words), "two numbers say the same: " + words);
+                Check(one.Low < one.High, one.Name + " has nowhere to go: from " + one.Low + " to " + one.High);
+            }
         }
 
         private static string FlatDefaults()

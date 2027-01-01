@@ -20,6 +20,9 @@ namespace Game.Runtime
 
         public int Seed = 12345;
 
+        /// <summary>Numbers that the person is trying out, or null. They go before those of the game (Trying.cs).</summary>
+        public Tuning Tried;
+
         /// <summary>The command line of the game. It can name the values to play.</summary>
         public string[] Arguments = Boot.CommandLine();
 
@@ -60,12 +63,13 @@ namespace Game.Runtime
             Seed = seed;
             Tuning tuning = TuningSource.Load(Arguments); // command line, then the shipped file, then defaults
             Blocked = TuningSource.Blocked;
+            if (Tried != null && !Blocked) foreach (KeyValuePair<string, int> one in Tried.Values) tuning = tuning.With(one.Key, one.Value);
             World = GameFactory.CreateWorld(seed, tuning);
             Tape = new Tape();
             Tape.Seed = seed;
             Tape.Tuning = tuning; // so a bug bundle replays with the values that were played
             // When blocked, TuningSource has already printed the one line that says so.
-            if (!Blocked) GD.Print("tuning: " + TuningSource.Label + (tuning.Equals(Tuning.Default) ? " (defaults)" : " " + tuning.ToJson().Trim()));
+            if (!Blocked && Tried == null) GD.Print("tuning: " + TuningSource.Label + (tuning.Equals(Tuning.Default) ? " (defaults)" : " " + tuning.ToJson().Trim()));
             Tape.Ticks = 0;
             _accumulator = 0.0;
             _failed = false;

@@ -1846,7 +1846,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
     Returns a Problem when something was wrong meanwhile, or None."""
     game, godot = _game(game_dir), _godot()
     values, bugs = _Values(tuning, variant, report), game / "bugs"
-    given = [f"--bugs={bugs}", f"--commit={_commit(game)}", *values.given]
+    given = [f"--bugs={bugs}", f"--commit={_commit(game)}", *values.given,
+             *([] if variant else [f"--tried={game / '.studio/tried.json'}"])]  # other numbers that the person wants to keep: see numbers_found in experiment.py
 
     def bundles():
         return {path.name for path in bugs.iterdir() if path.is_dir()} if bugs.is_dir() else set()

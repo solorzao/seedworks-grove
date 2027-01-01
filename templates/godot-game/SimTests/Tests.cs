@@ -94,9 +94,9 @@ namespace SimTests
             Equal("tuning: paddle_speed must be from 1 to 90000", ArgumentRefusal(Tuning.Of("paddle_speed", 0)), "paddle_speed message");
             Equal("tuning: paddle_speed must be from 1 to 90000", ArgumentRefusal(Tuning.Of("paddle_speed", 90001)), "paddle_speed message");
             Equal("tuning: ball_max_speed must be from 1 to 4000", ArgumentRefusal(Tuning.Of("ball_max_speed", 4001)), "ball_max_speed message");
-            Equal("tuning: ball_start_speed must be from 1 to ball_max_speed (2200)",
+            Equal("tuning: ball_start_speed must be at most ball_max_speed (2200)",
                 ArgumentRefusal(Tuning.Of("ball_start_speed", 2201)), "ball_start_speed message");
-            Equal("tuning: ball_speed_per_hit must be from 0 to ball_max_speed (2200)",
+            Equal("tuning: ball_speed_per_hit must be from 0 to 4000",
                 ArgumentRefusal(Tuning.Of("ball_speed_per_hit", -1)), "ball_speed_per_hit message");
             Equal("tuning: ai_dead_zone must be from 0 to 90000", ArgumentRefusal(Tuning.Of("ai_dead_zone", 90001)), "ai_dead_zone message");
         }

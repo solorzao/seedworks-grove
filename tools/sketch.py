@@ -29,6 +29,7 @@ way. What is odd about the numbers is said, and stops nothing.
 `of(game_dir)` is the sketch of a game, the newest ticket of this kind in stage `done` whose copy is there:
 {"ticket": "T-0001", "copy": Path to the game in the copy, "done": when, as the log has it, or ""}, or None.
 `assumed(copy)`: what its builder had to choose because nobody has said it, out of Assets/ASSUMED.txt there, five sentences at most.
+`numbers(copy)`: what the person has found with the sliders while they played it, each number with what it does, what it was and what it is to be.
 `making(game_dir)` is the one that is being made: {"ticket": "T-0001", "stage": "building", "since": when its ticket was written, or ""}, or None.
 
 Python stdlib only.
@@ -117,6 +118,13 @@ def assumed(copy):
     except OSError:
         return []
     return [line for line in lines if line][:SENTENCES]
+
+
+def numbers(copy):
+    """The numbers that the person wants to keep of those that they have tried in the sketch. The real game begins with them: they are their words about the
+    sketch, as a wish is, and nobody has to decide about them."""
+    import experiment  # here, and not above: that one has much to load, and only this needs it
+    return (experiment.numbers_found(copy) or {"numbers": []})["numbers"]
 
 
 def making(game_dir):
@@ -220,6 +228,10 @@ def show(game_dir):
     there, now = of(game_dir), making(game_dir)
     if there:
         print("%s is there to be played: %s" % (there["ticket"], fc.typed(there["copy"])))
+        found = numbers(there["copy"])
+        if found:
+            print("While they played it the person has found numbers that feel better. The real game begins with them, not with those in the rules of the sketch:")
+            print("\n".join("- %s: %s, and not %s (%s)" % (n["name"], n["now"], n["was"], n["words"]) for n in found))
     if now:
         copy = copy_of(game_dir, now["ticket"])
         print("%s is being made, in stage %s%s" % (now["ticket"], now["stage"], ": " + fc.typed(copy) if copy else

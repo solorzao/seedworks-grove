@@ -104,7 +104,7 @@ IN_FRONT = ("claude", "a program")  # what a command starts that takes who asks 
 # What only the person records: tool -> (the words that do it, control, what the control says).
 PERSONS = {
     "request": (("approve", "reject"), "C25", "C25 request contract (P1, P6): only the person says yes or no to a request"),
-    "experiment": (("approve", "decide", "abandon"), "C27",
+    "experiment": (("approve", "decide", "abandon", "tried"), "C27",
                    "C27 experiment contract (P6): only the person approves, decides or abandons an experiment"),
     "game_map": (("mark", "done", "reopen"), "C28",
                  "C28 map contract (P6): only the person says which parts a game needs and which of them are done"),

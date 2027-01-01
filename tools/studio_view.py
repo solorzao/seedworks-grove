@@ -1179,6 +1179,12 @@ def _chosen(dir_):
         return None
 
 
+def _found(folder):
+    """The numbers that the person has found while playing and wants to keep (experiment.numbers_found): `numbers` is empty when there are none."""
+    found = experiment_tool.numbers_found(folder) or {"numbers": [], "at": "", "seen": ""}
+    return {"numbers": [dict(n, name=_text(n["name"], 80), words=_text(n["words"], 200)) for n in found["numbers"]], "at": _text(found["at"], 40), "seen": found["seen"]}
+
+
 def _sketch(dir_, asked):
     """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
     those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is. `assumed`: what its builder had to choose."""
@@ -1187,10 +1193,10 @@ def _sketch(dir_, asked):
         if there:
             return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
                     "film": godot_run.film_in(there["copy"] / godot_run.FILM), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
-                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])]}
+                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])], "numbers": _found(there["copy"])["numbers"]}
         making = sketch.making(dir_)
         return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None,
-                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": []}
+                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": [], "numbers": []}
     except (OSError, ValueError):  # the game says itself what is damaged in it
         return None
 
@@ -1287,6 +1293,7 @@ def build():
                    "film": godot_run.film_in(g["dir"] / godot_run.FILM) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
+                   "tried": _found(g["dir"]) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
