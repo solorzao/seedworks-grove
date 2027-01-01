@@ -7,6 +7,8 @@
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Dress     once, in three dimensions: the sun, the air, outlines
 //   Each      in every frame: numbers that the pass needs
+//   Deep      the pass for a view with three dimensions, where it is another one
+//   Folded    shapes are made of few triangles, and each of them is flat and has one colour
 
 using System;
 using System.Collections.Generic;
@@ -20,6 +22,7 @@ namespace Game.Runtime
         private static readonly Dictionary<string, Func<Style>> All = new Dictionary<string, Func<Style>>
         {
             ["pixel"] = () => new PixelStyle(), ["comic"] = () => new ComicStyle(), ["water"] = () => new WaterStyle(), ["wood"] = () => new WoodStyle(),
+            ["facets"] = () => new FacetsStyle(), ["neon"] = () => new NeonStyle(),
         };
 
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
@@ -30,6 +33,12 @@ namespace Game.Runtime
 
         /// <summary>The code of a canvas_item shader that is laid over the finished picture, or "".</summary>
         internal virtual string Pass { get { return ""; } }
+
+        /// <summary>The pass over a view in three dimensions: the same, if the style does not say otherwise.</summary>
+        internal virtual string Deep { get { return Pass; } }
+
+        /// <summary>Every triangle is flat and has one colour, and shapes are made of few.</summary>
+        internal virtual bool Folded { get { return false; } }
 
         /// <summary>How painted things take the light, in the language of Godot's shaders.</summary>
         internal virtual string Light { get { return Plain; } }
@@ -77,11 +86,12 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
     internal sealed partial class Over : Node2D
     {
         private static readonly StringName UnitName = "unit", NowName = "now";
+        public string Pass;
         private ShaderMaterial _pass;
 
         public override void _Ready()
         {
-            _pass = new ShaderMaterial { Shader = new Shader { Code = Style.Now.Pass } };
+            _pass = new ShaderMaterial { Shader = new Shader { Code = Pass } };
             Material = _pass;
         }
 

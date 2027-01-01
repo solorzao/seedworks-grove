@@ -24,14 +24,14 @@ float bumps(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
         private static readonly Shader GroundShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 sun = vec3(0.6, 0.9, 0.4);
 uniform vec3 grass : source_color; uniform vec3 sand : source_color; uniform vec3 rock : source_color; uniform vec3 path : source_color;
-varying vec3 at; varying vec3 n; varying vec3 shade;
+varying " + Whole + "vec3 at; varying vec3 n; varying " + Whole + @"vec3 shade;
 " + Noise + Breeze + Painting + Looks + @"
 void vertex() { at = VERTEX; n = NORMAL; shade = cloudy(at); }
 void fragment() {
   float wide = bumps(at.xz * 0.045), patch_ = bumps(at.xz * 0.19 + 7.0), fine = bumps(at.xz * 1.7), level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.25;
   vec4 place = texture(map, at.xz * fit.x + fit.y); float over = min(at.y, (at.y - place.b) * 1.4); // above the sea, or above the river here
   level = min(level, over + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.25);
-  vec3 up = normalize(n);
+  NORMAL = lies(NORMAL, VERTEX); vec3 up = FOLD > 0.0 ? facing(NORMAL, VERTEX, INV_VIEW_MATRIX) : normalize(n);
   vec3 c = mix(grass, grass * vec3(1.28, 1.12, 0.62), smoothstep(0.45, 0.8, wide) * 0.75);
   c = mix(c, grass * vec3(0.62, 0.82, 0.86), smoothstep(0.52, 0.78, patch_) * 0.55);
   c = worn(c, at);
@@ -52,12 +52,13 @@ uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform
 uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 edge : source_color = vec3(0.75, 0.87, 0.93); uniform vec3 top : source_color = vec3(0.3, 0.55, 0.8);
 uniform vec3 sun = vec3(0.49, 0.74, 0.33); uniform vec3 shine : source_color = vec3(1.0, 0.95, 0.85); uniform vec3 lit = vec3(1.0);
 uniform vec3 lamp_at[12]; uniform vec3 lamp_color[12]; uniform int lamps = 0;
-varying vec3 at;
-" + Noise + Breeze + @"
+varying vec3 lies_;
+" + Noise + Breeze + Folding + @"
 float ripples(vec2 p) { return bumps(p * vec2(0.8, 0.32)) * 1.1 + bumps(p * vec2(2.1, 0.8) + 9.0) * 0.5 + bumps(p * vec2(4.6, 2.0)) * 0.2; }
 float swell(vec2 p) { return bumps(p * 0.16 - blown.xz * 0.035) * 1.6 + bumps(p * 0.55 - vec2(now * 0.22, -now * 0.16)) * 0.55 + bumps(p * vec2(1.5, 1.9) - blown.xz * 0.17) * 0.16; }
-void vertex() { VERTEX.y += 0.07 * sin(now * 0.8); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() { VERTEX.y += 0.07 * sin(now * 0.8); lies_ = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+  vec3 at = lies_; if (FOLD > 0.0) at.xz = middle(at.xz / FOLD) * FOLD;
   vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5);
   float runs = 1.0 - COLOR.a, depth = mix(mix(9.0, 2.2, runs), at.y - 0.07 * sin(now * 0.8) - texture(map, m).r, inside); // runs: 1 in a river, 0 in a lake and the sea
   vec3 to = at - CAMERA_POSITION_WORLD; float far = length(to); to /= far;
@@ -186,7 +187,7 @@ void fragment() {
                     int x = Math.Min(i + step, right), z = Math.Min(j + step, bottom);
                     if (Mathf.Max(Mathf.Max(High(i, j), High(x, j)), Mathf.Max(High(i, z), High(x, z))) < -0.4f) continue; // nobody sees it below the sea
                     int a = Made(i, j), b = Made(x, j), c = Made(i, z), d = Made(x, z);
-                    corners.AddRange(new[] { a, b, d, a, d, c }); // as Height in the rules goes, so that feet stand on it
+                    corners.AddRange(new[] { a, b, d, c, a, d }); // as Height in the rules goes, so that feet stand on it
                     if (step == 1) continue;
                     if (i == left) Skirt(i, j, i, z);
                     if (x == right) Skirt(x, j, x, z);
