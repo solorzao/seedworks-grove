@@ -139,13 +139,14 @@ UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|ch
     |\bno\ (?:more\ )?need\ to\ ask\b|\bno\ (?:more|further)\ questions\b|\bno\ questions\ asked\b|\bno\ confirmation\b""", re.I | re.X | re.M)
 PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:and|or|then|but)\b)\w+ ){1,5})?(?:here )?below\b", re.I)
 # What the studio is made of, tried on every question that it asked in its test games (tests/test_rr_quiet.py has those of the night it was made for)
-INNARDS = re.compile(r"""[\w./\\-]*\w\.(?:jsonl?|py|cs|gd|csproj|tscn|ttf)\b | \b(?:CLAUDE|SKILL|CONTROLS)\.md\b | (?<![\w/])(?:tools|hooks|dashboard|SimTests|\.claude|\.studio)/[\w./-]*
-    | \bwindow\ of\ Claude\ Code\b | \bClaude\ Code(?:['\u2019]s\b|\ refuse) | ["\u201c]Bring\ it\ in["\u201d] | \btyp(?:e|es|ed|ing)\b[^.\n]{0,60}\binto\ the\ window\b
+INNARDS = re.compile(r"""[\w./\\-]*\w\.(?:jsonl?|py|cs|gd|csproj|tscn|ttf)\b | \b(?:CLAUDE|SKILL|CONTROLS)\.md\b | (?<![\w/])\.(?:claude|studio)/[\w./-]*
+    | \bwindow\ of\ Claude\ Code\b | \bClaude\ Code(?:['\u2019]s\b|\ refuse) | ["\u201c]Bring\ it\ in["\u201d]
     | \bstudio['\u2019]s\ (?:own\ )?(?:tools?|programs?|guards?|hooks?|settings|files?)\b
     | \b(?:tools?|programs?|guards?|hooks?|settings|files?)\ of\ the\ studio\b""", re.I | re.X)
 LIMITS = re.compile(r"\bstudio['\u2019]s\ (?:own\ )?limits?\b | \blimits?\ of\ the\ studio\b | \bthe\ studio\ has\ (?:a|its)\ limits?\b", re.I | re.X)
 TO_TYPE = re.compile(r"\bpython3?\ tools[\\/]\w+\.py\b", re.X)  # installing a program and making the finished game are theirs, and take a line to type
-STEPS = re.compile(r"\b(?:steps|tool calls)\b", re.I)  # in one sentence with the next two it is the limit of C14, and not one of a game
+# The limit of C14, in one sentence: so many steps, a limit, and a piece. "Each piece may take up to three steps" is a game
+STEPS = re.compile(r"\b(?:tool calls|steps of work|[1-9][0-9]{2,} (?:\w+ )?steps)\b", re.I)
 A_LIMIT, OF_WORK = re.compile(r"\b(?:limit|used up|fit within|at most|may take|raise[sd]?|up to)\b", re.I), re.compile(r"\b(?:studio|builder|piece of work|(?:each|every|later|this) piece|pieces)\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line
