@@ -162,8 +162,9 @@ class ShowTests(GameCase):
         (self.game / styles.SCENE_FILE).write_bytes(b"class Scene")
         self.show("scene", "--in", "toy,pixel")
         wanted, scene = self.asked[0]
-        self.assertEqual((b"class Scene", 6), (scene, len(wanted)))
-        self.assertEqual({"scene-toy-near.webp", "scene-pixel-near.webp"}, {Path(one["to"]).name for one in wanted if one["view"] == "near"})
+        self.assertEqual((b"class Scene", 10), (scene, len(wanted)), "three styles from three sides, and the sheet, in one project")
+        self.assertEqual({"scene-toy-near.webp", "scene-pixel-near.webp", "scene-real-near.webp"}, {Path(one["to"]).name for one in wanted if one.get("view") == "near"},
+                         "what is real comes along, also when nobody has asked for it")
 
     def test_what_is_no_style_and_no_view_is_refused(self):
         for said in (("--in", "crayon"), ("--views", "left")):
