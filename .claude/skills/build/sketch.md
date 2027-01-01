@@ -39,4 +39,4 @@ No tests, no `tools/checks.py`, no second level, no Evidence. `SimTests/` does n
 The same thing fails twice: do it more simply, or leave it out. Cannot be played: save, move the ticket to `blocked`, say why.
 
 ## Your answer
-At most ten lines, for the plan too: what one does and with which keys, how long a round takes and how the three did, what is there only for speed, what of the idea is missing, what you have not seen working, and the minutes it took.
+At most ten lines; the plan is written from them: what one does and with which keys, how long a round takes and how the three did, what is there only for speed, what of the idea is missing, what you have not seen working, the minutes it took.
