@@ -5,7 +5,7 @@
 //   _runner.World.Sim, _runner.World.Tick, _runner.Tape   the game that runs. Each test begins with a new one
 //   await Ticks(10, "what is wrong if they do not come"), await Until(() => game.Lives == 0, "the same"), await Seconds(0.2), await Frames(2)
 //   await Step(20): exactly 20 ticks, one in each frame, and then the game stands still, so that no slow computer changes what is seen
-//   await Replay(Recorded("sample.json")): it stands at the beginning of a recorded game, and Step and Until play it, keys or not
+//   await Replay(Recorded("sample.json")): it stands at the beginning of a recorded game, and Step, Until and Ticks play it, keys or not
 //   Press(Key.W, true) and false; await Tap(Key.W): down and up at once, which a game that only looks at held keys does not see
 //   Press(place, true) and false for the mouse; await Click(control), await Type("text"), await Heard(): Play(true) until the rules know
 //   await Restart("--tuning=" + NewFile("a.json", "{...}")); Only<T>(node), Under<T>(node): children; DrawnBy(item): where it has drawn
@@ -221,6 +221,7 @@ namespace Game.Tests
             await Replay(tape);
             await Until(() => _runner.World.Tick == tape.Ticks, "the end of the tape does not come");
             Check(_runner.World.StateHash() == hash, "the tape ends in another state when the window plays it");
+            await Ticks(2, "after Step or Replay the game stands still, and Ticks waits for nothing");
 
             // A step that fails is the last one, and it is on the tape: so the replay fails at the same place. Its frames are
             // made by hand here, because Godot would print the error, and that counts as a fault of the game.
@@ -245,7 +246,7 @@ namespace Game.Tests
             while (_runner.Tape.Entries.Count == before)
             {
                 Check(Time.GetTicksUsec() < late, "the rules are told nothing of what the test does (Play in BootTest.cs)");
-                await Frames(1);
+                await Next();
             }
         }
 
@@ -709,8 +710,14 @@ namespace Game.Tests
             while (_runner.World.Tick < end)
             {
                 Check(Time.GetTicksUsec() < late, otherwise);
-                await Frames(1);
+                await Next();
             }
+        }
+
+        /// <summary>A frame, in which the game goes on by itself, or a tick of one that Step or Replay has stopped.</summary>
+        private async Task Next()
+        {
+            if (_runner.IsProcessing()) await Frames(1); else await Step();
         }
 
         /// <summary>Let the game go on until this is so. It has twenty seconds for it, or as long as a recorded game lasts.</summary>
@@ -720,7 +727,7 @@ namespace Game.Tests
             while (!done())
             {
                 Check(_recorded == null ? Time.GetTicksUsec() < late : _runner.World.Tick < _recorded.Ticks, otherwise);
-                if (_recorded == null) await Frames(1); else await Step();
+                await Next();
             }
         }
 
