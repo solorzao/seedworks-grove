@@ -793,8 +793,18 @@ class KeepGoingTests(Case):
                  "The harbour is being checked. It takes 3/4 of an hour."),
                 ("See docs/spec.md\n```\nls\n```", ""),
                 ("It is short. " + "Long and " * 50 + "over.", "It is short."),
+                ("| piece | state |\n|---|---|\n| boat | built |\n\nThe boat is built.", "The boat is built."),
+                ("---\n> The *boat* floats, _truly_.\n***\n~~~\nls\n~~~\nIt rains.", "The boat floats, truly. It rains."),
+                ("It is 3 * 4 * 5 steps long.", "It is 3 * 4 * 5 steps long."),
+                ("See docs/drafts/a.svg for it. It lies in games/fox/.studio now. Saved as 3f2a91c. git status is clean. It is in Assets/Talk.txt. Now C:\\me. The boat floats.",
+                 "The boat floats."),
+                ("The python sleeps in 1234567 leaves. A red/green light shines.", "The python sleeps in 1234567 leaves. A red/green light shines."),
                 ("<b>Ready</b>", "<b>Ready</b>.")):
             self.assertEqual(running.in_short(words), short, words)
+        began = time.monotonic()
+        for much in (" " * 200000, "a-" * 100000, "http://" * 50000, "**" * 100000, "_a" * 100000, "1" * 200000):
+            running.in_short(much)
+        self.assertLess(time.monotonic() - began, 5)  # the hook that hears them has the rest of the conversation to note
         cut = running.in_short("word " * 200)
         self.assertEqual((len(cut) <= running.LONGEST_SAID, cut[-9:]), (True, " word ..."))
 
