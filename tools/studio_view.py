@@ -41,6 +41,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import album  # noqa: E402
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
 import drafts  # noqa: E402
@@ -1178,6 +1179,50 @@ def _sketch(dir_, asked):
         return None
 
 
+def _album(dir_, slug, events, state, its_sketch, now):
+    """Every picture that there is of how a game has grown, the newest first (tools/album.py): [{"id": "now", a ticket, or "draft", "what": its name, or ""
+    when nobody knows it, "ts": when the piece went into the game, "at": when the picture was made, "film"}]. now: the picture of the game as it is, which comes
+    first, under the name of its piece. Of a piece without a picture there is nothing, and no gap either. `sketch`: is it the first sketch?"""
+    titles = {t["id"]: t for t in state["tickets"]["list"]}
+    landed = {e.get("ticket"): e.get("ts") for e in events if e.get("type") == "ticket.landed" and e.get("project") == slug}
+    out = []
+    for tid, one in album.of(dir_).items():
+        its = titles.get(tid, {})
+        try:
+            at = _log_time(datetime.fromtimestamp(one["file"].stat().st_mtime, timezone.utc))
+        except (OSError, ValueError, OverflowError):  # it is being exchanged
+            continue
+        out.append({"id": tid, "what": _text(its.get("title"), 300), "sketch": its.get("kind") == ticket.SKETCH_KIND, "ts": landed.get(tid) or at, "at": at, "film": one["moves"]})
+    if its_sketch and its_sketch["at"] and its_sketch["ticket"] not in [one["id"] for one in out]:
+        out.append({"id": its_sketch["ticket"], "what": "", "sketch": True, "ts": its_sketch["at"], "at": its_sketch["at"], "film": its_sketch["film"]})
+    out.sort(key=lambda one: one["ts"], reverse=True)
+    if now["at"]:
+        same = next((one for one in out if one["at"] == now["at"]), {"id": "", "what": "", "sketch": False, "ts": now["at"]})
+        out = [{**same, "id": "now", **now}] + [one for one in out if one is not same]
+    chosen = _chosen(dir_)
+    return out + ([{"id": "draft", "what": "", "sketch": False, "ts": chosen["at"], "at": chosen["at"], "film": None}] if chosen else [])
+
+
+PIECES = 5  # so many of the last ones say how long one takes
+
+
+def _took(events, worked):
+    """How many minutes each of the last pieces took on this computer, from its first step to the game, the newest last. Only the time in which the studio
+    was at work counts (`_worked`), so a night with the computer off makes no piece longer, and one that was made elsewhere is not among them."""
+    begun, out = {}, []
+    for e in events:
+        key, to = (e.get("project"), e.get("ticket")), _dict(e.get("data")).get("to")
+        if e.get("type") == "ticket.moved" and to == "building":
+            begun.setdefault(key, e.get("ts"))
+        elif e.get("type") == "ticket.landed" and key in begun:
+            since, until = begun.pop(key), e.get("ts")
+            spans = [(_moment(max(a, since)), _moment(min(b, until))) for a, b in worked if a < until and b > since] if worked and worked[0][0] <= since else []
+            minutes = round(sum((b - a).total_seconds() for a, b in spans) / 60)
+            if minutes:
+                out.append(minutes)
+    return out[-PIECES:]
+
+
 def build():
     """The whole answer of GET /api/studio, as plain JSON values. Reads only."""
     studio = fc.load_studio_json()
@@ -1207,6 +1252,8 @@ def build():
     agents = _crew(events)
     sketches = {g["slug"]: _sketch(g["dir"], asked) for g in games if g["dir"] and not g["problem"]}
     shows = {g["slug"]: bool(g["dir"]) and not g["problem"] and _built(g["dir"], states[g["slug"]]) for g in games}
+    pictures = {g["slug"]: _album(g["dir"], g["slug"], events, states[g["slug"]], sketches[g["slug"]], {
+        "at": _picture(g["dir"]) if shows[g["slug"]] else "", "film": godot_run.film_in(g["dir"] / godot_run.FILM)}) for g in games if g["slug"] in sketches}
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
@@ -1224,9 +1271,10 @@ def build():
                    "film": godot_run.film_in(g["dir"] / godot_run.FILM) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
+                   "album": pictures.get(g["slug"], []),
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": [w for w in reversed(told) if w["state"] == wish.WAITS or w["taken"] >= _ago(WEEK)],
-        "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}
+        "agents": agents, "working": working, "worked": log["worked"], "took": _took(events, log["worked"]), "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

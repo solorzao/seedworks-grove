@@ -943,9 +943,29 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look-now:empty { display: none; }
+/* ==== the game itself, large, and how it has grown ==== */
+#show { margin-bottom: 40px; }
+#waiting:not([hidden]) ~ #show { margin: 40px 0 0; }
+#show:not([hidden]) + #waiting .trail::before { top: 24px; }  /* the path begins at its first stone: above it stands the game */
+.shown { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); overflow: clip; }
+.shown header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 18px; }
+.shown h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
+.shown .look figcaption { align-items: baseline; padding: 8px 18px 10px; font-size: var(--t-sm); }
+.shown .look figcaption > span { flex: 1 1 16em; }
+#show h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin: 22px 0 10px; }
+.album { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; margin-bottom: 10px; }
+.shot { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: var(--t-sm); line-height: 1.3; }
+.shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: var(--line-calm); border-radius: var(--r-sm); background: var(--ink); }
+.shot b { -webkit-line-clamp: 2; }
+.shot small { font-size: var(--t-xs); color: var(--ink-soft); }
+.shot:hover b { text-decoration: underline; }
+@media (max-width: 640px) {
+  .album { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .path:has(.open .look-now > .look) .shown { display: none; }  /* the open card shows it already, right above */
+}
 .look figcaption { display: flex; flex-wrap: wrap; column-gap: 12px; padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
 .look .link { color: inherit; }
-.look figcaption > span:has(~ .link:not([hidden]) ~ .link:not([hidden])) { flex-basis: 100%; }  /* else it is one line or two, as the words of the buttons change */
+.look:not(.shown > *) figcaption > span:has(~ .link:not([hidden]) ~ .link:not([hidden])) { flex-basis: 100%; }  /* else it is one line or two, as the words of the buttons change */
 .now-body .look :is(img, canvas) { max-height: 280px; }
 .look canvas { cursor: pointer; background: var(--ink); }
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
@@ -1030,6 +1050,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   <div class="path">
     <section id="waiting" aria-labelledby="hello-h" hidden></section>
     <section id="next" aria-labelledby="next-h" hidden></section>
+    <section id="show" aria-labelledby="show-h" hidden></section>
   </div>
 </main>
 
@@ -1474,7 +1495,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#waiting, #next, #playing, #ahead, #tell, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#show, #waiting, #next, #playing, #ahead, #tell, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -1731,13 +1752,19 @@ function hours() {
   const worked = times.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(Date.parse(b), to) - Math.max(Date.parse(a), from)), 0);
   return { worked, rested: to - from - worked, still: last <= came && !working().length ? last : "" };
 }
+function lookAt(slug) {  // where its picture is: large, or in the grove
+  goTo(slug);
+  const there = isLarge(slug) ? byId("show-h") : byKey("game/" + slug);
+  focusOn(there);
+  there.scrollIntoView({ block: "start", behavior: smoothly() });
+}
 /* The first time that somebody can play their own idea. It is said first of all, until they have opened the sketch or said something about it. */
 const SEEN = "sketch-seen/", canPlay = () => "You can " + (studio.screen ? "play" : "see") + " your game for the first time";
 const playable = (g) => g && g.sketch && g.sketch.state === "there" ? g.sketch : null;
 function sketchWords() {
   const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket);
   return g ? [el("p", "f new", canPlay(), studio.games.length > 1 ? [": ", own(g.title)] : "", "."),
-    el("div", "sky-do", button("btn small first", "sky/sketch", () => { goTo(g.slug); focusOn(byKey("sketch/" + g.slug) || byKey("game/" + g.slug), true); }, "Look at it"))] : null;
+    el("div", "sky-do", button("btn small first", "sky/sketch", () => lookAt(g.slug), "Look at it"))] : null;
 }
 function awayWords() {
   if (!wasAway()) return null;
@@ -1756,7 +1783,7 @@ function awayWords() {
   const long = worked >= 6e4 ? ["The studio worked for ", spell(worked), " in that time", waited ? ", and has waited for you since " + when(still) : rested >= 6e4 ? ", and rested for " + spell(rested) : "", "."] : null;
   const grown = !sketchWords() && studio.games.find((g) => g.picture && !g.problem && games.has(g.slug));  // the joy of it: what the game looks like now
   return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
-    grown ? el("div", "sky-do", button("btn small first", "sky/game", () => { goTo(grown.slug); const row = byKey("game/" + grown.slug); focusOn(row); row.scrollIntoView({ block: "start", behavior: smoothly() }); }, "Look at the game")) : null,
+    grown ? el("div", "sky-do", button("btn small first", "sky/game", () => lookAt(grown.slug), "Look at the game")) : null,
     news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => focusOn(byId("news-h"), true), "See what is new")) : null];
 }
 /* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */
@@ -1810,7 +1837,11 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, builds, list }) => [
+/* What the last pieces took here, once there are three: before that nobody knows better than what is usual. */
+const TOLD = 3;
+const howLong = (took) => { const [a, b] = [Math.min(...took), Math.max(...took)];
+  return took.length < TOLD ? "A piece of a game usually takes 10 to 30 minutes." : "On this computer the last " + took.length + " pieces took " + (a < b ? a + " to " : "") + plural(b, "minute") + " each."; };
+section("ahead", () => byItself() ? { took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ took, paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
@@ -1819,7 +1850,7 @@ section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().
     })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
-  builds ? el("p", "soft small", "A piece of a game usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open and the computer awake.") : null,
+  builds ? el("p", "soft small", howLong(took) + " You can close this page meanwhile. Leave Claude Code open and the computer awake.") : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
 ]);
@@ -1928,7 +1959,7 @@ section("playing", () => {
       || ["You played ", p.sketch ? ["the sketch of ", own(short(p.title))] : name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
     p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + (p.sketch ? " kept with the sketch, and thrown away with it. So say it in words too." : " kept with the game."))) : null,
-    p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
+    p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant || isLarge(p.project) ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
 
@@ -1971,6 +2002,61 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   if (film) film.say();
   return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)), film && film.again, film && film.save));
 }
+
+/* ---- the game itself, large, and how it has grown ----
+   Whoever looks in wants to see the game. The one that changed last stands large beside the grove: first of all when nothing waits for the person, and
+   below it when something does. Under it stands its album (_album in tools/studio_view.py), the newest first, and a click makes one of them large. The one that
+   is large is not among the small ones, and not in the grove either, so no picture is there twice. */
+const MOST_SHOTS = 4, tiles = {};
+let older = { slug: "", id: "" };  // the one of them that somebody has made large
+const lastOf = (g) => (g.album || []).map((one) => one.ts).sort().pop() || "";
+const largeGame = () => studio.games.filter((g) => !g.problem && lastOf(g)).sort((a, b) => lastOf(a) < lastOf(b) ? 1 : -1)[0] || null;
+const isLarge = (slug) => (largeGame() || {}).slug === slug;
+const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what || ({ now: "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
+function shotOf(g, one) {
+  if (one.id === "draft") return sketch(g.slug, g.chosen.name, "", one.at);
+  const img = el("img");
+  img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : "&piece=" + encodeURIComponent(one.id));
+  return img;
+}
+function largeOf(g, one) {
+  const key = "large/" + g.slug + "/" + one.id + one.at + (one.film ? "/film" : "");
+  if (!has(shots, key)) {
+    for (const old of Object.keys(shots)) if (old.startsWith("large/")) delete shots[old];
+    const img = shotOf(g, one);
+    img.alt = nameOfShot(one) + ", " + g.title;
+    img.addEventListener("error", () => { img.hidden = true; });
+    shots[key] = [img, one.film ? filmOf({ ...g, picture: one.at, film: one.film, ofSketch: one.sketch }, img, "large/") : null];
+  }
+  const [img, film] = shots[key];
+  if (film) film.say();
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", when(one.ts)), film && film.again, film && film.save));
+}
+function tileOf(g, one) {
+  const at = when(one.ts), key = [g.slug, one.id, one.at, nameOfShot(one), at].join("/");
+  if (!has(tiles, key)) {
+    const img = shotOf(g, one);
+    img.alt = "";
+    img.addEventListener("error", () => { tiles[key].hidden = true; });  // one that is gone leaves no gap
+    tiles[key] = el("li", "", button("shot", "show/" + one.id, () => {
+      older = { slug: g.slug, id: one.id };
+      redraw("show");
+      focusOn(byId("show-h"), true);
+    }, img, el("b", "f clamp", nameOfShot(one)), el("small", "num", at)));
+  }
+  return tiles[key];
+}
+section("show", () => {
+  const g = largeGame(), its = g && older.slug === g.slug && g.album.find((one) => one.id === older.id);
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album: g.album, big: (its || g.album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+}, (d) => {
+  const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
+  if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : null);
+  const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
+  return [el("div", "shown", el("header", "", heading("show", d.title),
+      !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? commandButton("btn small first", "show/play", "Play the game", "play", g.slug) : null),
+    largeOf(g, big)), small.length ? [el("h3", "", "How it has grown"), el("ul", "album", small), more] : null];
+});
 
 /* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */
 function lookOnCard(slug, place, first) {
@@ -3708,7 +3794,7 @@ function pips(g) {
 }
 let grove = null;  // the list and its lines stay the nodes that they are, for words may be written in them
 const plots = new Map();
-section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(selected), screen: studio.screen, soon: goesOnNow(), late: studio.games.some((g) => g.sketch && g.sketch.state === "making" && Date.now() - Date.parse(g.sketch.since) > LONG), program: studio.program || null, games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
+section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(selected), screen: studio.screen, large: isLarge(selected), soon: goesOnNow(), late: studio.games.some((g) => g.sketch && g.sketch.state === "making" && Date.now() - Date.parse(g.sketch.since) > LONG), program: studio.program || null, games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
   heading("games", d.games.length || d.broken ? "Your grove" : "No games yet"),
   warnings(d.problems, ""),
   fill(grove = grove || el("ul", "games"), [
@@ -3718,7 +3804,7 @@ section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(se
       const line = plots.get(g.slug) || el("li"), early = !g.built;  // the game itself is nothing yet that one could play
       plots.set(g.slug, line);
       line.className = "plot" + (at ? " at" : "");
-      fill(line, [b, at ? [lookOf(g), sketchBox(g, d.above), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
+      fill(line, [b, at ? [d.large ? null : lookOf(g), sketchBox(g, d.above), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
         const f = button("front", "front/" + id, (e) => openDrawer(e.currentTarget, g.slug, id), el("b", "", TABS[id]), el("span", cls, cls === "on" ? el("i", "dot") : cls === "bad" ? icon("i-warn", 14) : null, text), icon("i-chev", 14));
         f.setAttribute("aria-haspopup", "dialog");
         return el("li", "", f);

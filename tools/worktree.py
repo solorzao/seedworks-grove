@@ -2897,6 +2897,8 @@ def finish(place, copy, commit, yes, checks, godot):
     if not there and landed and not news:
         print("%s has landed already." % tid)
         return 0
+    import album  # here, as godot_run above
+    album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
     keep_look(place, copy)
     try:
         _take_away(place, copy)
@@ -3004,6 +3006,9 @@ def remove(place, tid, force=False):
     with checks_of(place, tid, "the copy of %s is still there" % tid, REMOVE_WAIT), one_at_a_time(place, "studio-copies", 60, busy):
         if not (copy.folder.is_dir() or copy.folder in known_folders(place) or commit_of(place.top, "refs/heads/" + copy.branch)):
             raise Stop("%s has no copy." % tid)
+        if is_sketch(place, tid) and stage_of(place, tid) == "done":
+            import album  # here, as in land
+            album.keep(place.game, tid, copy.game)  # the first picture of the game, and the only one of it
         own = _take_away(place, copy, force)
     event = note(place, tid, "note", "its copy is taken away", path=seen_from_studio(copy.game), branch=copy.branch,
                  commits=[commit.id for commit in own][-SHOWN:])  # the last one holds all of them
