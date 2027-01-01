@@ -13,6 +13,8 @@ with and the template has not:
 The numbers that decide how it feels come with the rules (Assets/Sim/Numbers.cs), and where the person has found better ones while they played
 the sketch and keeps them (sketch.numbers), those stand there in their place. A sketch of an older studio has no such numbers: then
 GameFactory.cs names none, and refuses each that is set.
+A type of the sketch that the studio has brought for every game meanwhile, such as `Talk` or `Land`, gets the game's name before its own (FoxTalk),
+and so does a file (`twins`): two of one name do not build.
 They go on playing the sketch while the tests of the first ticket are written. Until its building begins, `later` names the numbers that they have
 found since then, and tools/worktree.py update puts them in. When a newer sketch is there (`from_another`), create makes the copy anew.
 Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. No sketch has counters, so one test of every
@@ -44,6 +46,9 @@ PLAYS = "return new Sketch();"
 REFUSES = """if (tuning != null)
                 foreach (KeyValuePair<string, int> one in tuning.Values) throw new System.ArgumentException("tuning: unknown value '" + one.Key + "'");
             return new Sketch();"""
+STRINGS = r'''@"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+\''''
+SAID = r"//[^\n]*|/\*.*?\*/|" + STRINGS
+TYPE = re.compile(r"[{}]|\b(?:class|struct|enum|interface|record(?: struct| class)?)\s+(\w+)|\bnamespace\s+[\w.]+(\s*;)?")
 SHOWN = 8
 LIMIT = 60  # seconds for .NET, which needs about ten: whoever makes the copy has a command that ends after 120
 
@@ -118,10 +123,60 @@ def later(game, tid, copy):
     return path, [dict(one, was=int(at[1])) for one, at in found if at and int(at[1]) != one["now"]]
 
 
+def bare(text):
+    """C# with blanks in place of each letter that is no code: what stands in quotation marks, and the comments. Each place stays where it was."""
+    return re.sub(r"(?s)" + SAID, lambda m: re.sub(r"[^\n\"]", " ", m[0]), text)
+
+
+def types(text):
+    """The types of a file that stand in no other one."""
+    found, deep, top = set(), 0, 1
+    for one in TYPE.finditer(bare(text)):
+        if one[1]:
+            found |= {one[1]} if deep <= top else set()
+        elif one[0] in "{}":
+            deep += 1 if one[0] == "{" else -1
+        elif one[2]:
+            top = 0
+    return found
+
+
+def _named(text, names, others):
+    """The text with other names for these types, and for all else of the sketch that is called so. others: the types of the studio, whose members stay."""
+    def word(m):
+        before = re.search(r"(\w+)\s*\.\s*$", m.string[max(0, m.start() - 80):m.start()])
+        return m[0] if before and before[1] in others and before[1] not in names else names[m[0]]
+    words = re.compile(r"\b(?:%s)\b" % "|".join(map(re.escape, names)))
+
+    def each(m):
+        return m[0] if m[0][0] != "$" else re.sub(r"\{[^{}]*\}", lambda hole: words.sub(word, hole[0]), m[0])
+    out, at = [], 0
+    for m in re.finditer(r'(?s)\$"(?:\\.|[^"\\\n])*"|(?:\$@|@\$)"(?:""|[^"])*"|' + SAID, text):
+        out += [words.sub(word, text[at:m.start()]), each(m)]
+        at = m.end()
+    return "".join([*out, words.sub(word, text[at:])])
+
+
+def twins(game, name, given, began):
+    """{a type of the sketch's own: its new name} for each that the game has too by now. began: {path: the text that the sketch began with}, of those
+    files that the game has as well. And the types of the game."""
+    theirs, mine = set(), set()
+    for path in (Path(game) / "Assets").rglob("*.cs"):
+        theirs |= types(path.read_text(encoding="utf-8", errors="replace"))
+    for path, data in given.items():
+        if path.endswith(".cs") and not path.startswith("Assets/Tests/"):
+            mine |= types(data.decode("utf-8", "replace"))
+    for text in began.values():
+        mine -= types(text)
+    taken = theirs | {re.sub(r"^Sketch(?=[A-Z])", name, one) for one in mine}
+    return {one: name + one if name + one not in taken else name + "Own" + one for one in sorted(mine & theirs)}, theirs
+
+
 def lay(game, name, given, changed, base, numbers=()):
     """Put into `game` what the sketch has. given: {path in the game: bytes} of its Assets/. changed: the paths that its builder has changed or
     made. base: reads what the sketch began with at a path. numbers: what the person has found while they played it (sketch.numbers).
-    Returns (the files that came, those that stand on a newer one and are not taken, the names of the numbers that could not be put in)."""
+    Returns (the files that came, those that stand on a newer one and are not taken, the names of the numbers that could not be put in, what has
+    another name now (twins))."""
     import older
     game, came, own, left = Path(game), [], [], []
 
@@ -138,11 +193,23 @@ def lay(game, name, given, changed, base, numbers=()):
     shutil.rmtree(game / "Assets/Sim/Pong", ignore_errors=True)
     if (game / BOOT).is_file():  # the newest one: the sketch may have begun with that of an older studio
         put(BOOT, (game / BOOT).read_bytes().replace(b"PongView", b"SketchView"))
+    began = {path: (base(path) or b"" if path in changed else data).decode("utf-8", "replace") for path, data in given.items()
+             if path.endswith(".cs") and (game / path).is_file()}
+    other, theirs = twins(game, name, given, began)
+
+    def told_apart(path, data):
+        """A file that the studio has too keeps every line that is not of the sketch."""
+        text, its = data.decode("utf-8", "surrogateescape"), set(began.get(path, "").split("\n"))
+        new = _named(text, other, theirs) if not its - {""} else "\n".join(line if line in its else _named(line, other, theirs) for line in text.split("\n"))
+        return new.encode("utf-8", "surrogateescape")
     for path, data in sorted(given.items()):
         if path in LEFT or path.startswith("Assets/Tests/") or path.endswith((".uid", ".import", ".gdignore")):
             continue
         its, code = game / path, path.endswith(".cs")
-        if its.is_file() and path != FACTORY:  # a file of every game
+        if code and other:
+            data = told_apart(path, data)
+        own_file = code and path in began and not began[path]  # the studio has another one of this name by now
+        if its.is_file() and path != FACTORY and not own_file:  # a file of every game
             if path not in changed:
                 continue
             was = base(path)
@@ -154,6 +221,8 @@ def lay(game, name, given, changed, base, numbers=()):
         if path == FACTORY:
             data = data.replace(PLAYS.encode(), REFUSES.encode())
         where = "SimTests/StandIn.cs" if path == STAND_IN else re.sub(r"(?<=/)Sketch(?=\w*\.cs$)", name, path)
+        if own_file:
+            where = re.sub(r"(\w+\.cs)$", name + r"\1", path)
         if path == RULES:
             where = "Assets/Sim/%sGame.cs" % name
             data, left = begun_with(data, numbers)
@@ -168,7 +237,7 @@ def lay(game, name, given, changed, base, numbers=()):
     keys = game / "Assets/Game/InputSource.cs"
     if keys.is_file():
         put("Assets/Game/InputSource.cs", MOVE.sub("", keys.read_bytes().decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape"))
-    return came, own, left
+    return came, own, left, other
 
 
 def record(game, limit=LIMIT):
@@ -204,8 +273,9 @@ def each_number(some):
     return ", ".join("%s %s (it was %s)" % (one["name"], one["now"], one["was"]) for one in some)
 
 
-def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=()):
-    """The lines for the ticket's Evidence. found: the numbers that the person has found in the sketch. left: the names of those that are not in."""
+def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=(), other=None):
+    """The lines for the ticket's Evidence. found: the numbers that the person has found in the sketch. left: the names of those that are not in.
+    other: {a type of the sketch: its name in the game} (twins)."""
     kept, open_ = ([one for one in found if (one["name"] in left) is out] for out in (False, True))
     return ["The game grows out of the sketch %s: its rules are `Assets/Sim/%sGame.cs` now, its view `Assets/Game/%sView.cs`, and its pictures, sounds and words are there "
             "(%d files). It plays as the sketch did, and nobody writes anew what is there." % (tid, name, name, len(came)),
@@ -215,6 +285,7 @@ def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=())
             *(["- Its numbers stand in the `Numbers` of its rules%s." % (kept and ", and those among them that the person has found while they played the sketch: " + each_number(kept))]
               if has_numbers else []),
             *(["- builder: the person has found these numbers while they played the sketch, and the rules do not have them yet: %s." % each_number(open_)] if open_ else []),
+            *("- `%s` of the sketch is called `%s` here, for every game has a `%s` of the studio by now. It does what it did." % (one, new, one) for one, new in (other or {}).items()),
             *("- `%s` of the sketch was not taken: it had changed the same lines as the newer one. Whoever needs its change brings it over." % path for path in own),
             *("- At the beginning %s" % line for line in wrong)]
 
