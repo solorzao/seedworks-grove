@@ -142,7 +142,7 @@ with `at_once`: the last one counts, for every game. So it goes with their repos
 ### Their own words
 
 `python tools/running.py wishes at-once | ask-first` (`running.set_wishes`, `running.wishes_at_once`), in the kept log as `wishes.set`. It is held as the switch for plans is, and neither says anything about the other. Switched on it holds in a run only:
-- A draft that is ready goes into work without a card when its `ask` stands, sentence by sentence, in one wish of theirs, in what they clicked or wrote in one answer, or in their note at a gate (`request.words_of`). `whats_next.py` names
+- A draft that is ready goes into work without a card when its `ask` stands, in whole sentences, in one wish of theirs, in what they clicked or wrote in one answer, or in their note at a gate (`request.words_of`). `whats_next.py` names
   `request` then, and `python tools/request.py begin --project-dir <game> R-0001` does what a yes does. It refuses everything else, and the log says `system`, and in `words` where the person has said it. So no agent can make a request of its own pass for one of theirs.
 - Everything else waits for the click: what the studio suggests (`<game> suggestions`, what new games have), what takes the place of an earlier request, and words to which they have said no once. What costs money or gives something up becomes a question.
 - The page says what is being built of it, with "That is not what I meant": `request.py reject`, which takes such a request until all its tickets are done. The open ones are put aside, what is in the game stays, and what they write with it is a wish. The same words wait for a click from then on.

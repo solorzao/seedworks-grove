@@ -143,6 +143,38 @@ class WishTests(OwnWords):
         self.assertEqual([w["text"] for w in wish.read(studio_view.sound_events()).values()][-1], "I meant a longer way.")
         self.assertEqual(self.cli("check", "--project-dir", str(self.game))[0], 0)
 
+    def test_half_a_sentence_of_theirs_is_no_word_of_theirs(self):
+        """Out of "I do not want a dragon" nobody may take "a dragon"."""
+        self.switch()
+        self.wish("I do not want a red ball. Please never make the island bigger! Yes. Not these: a shop, a dragon. Two things: more snow on the roofs; and a far bell.")
+        events = studio_view.sound_events()
+        for ask in ("a red ball", "want a red ball", "make the island bigger", "a shop, a dragon", "yes", "Yes.", "more snow"):
+            self.assertEqual(request.words_of({"ask": ask}, events), "", ask)
+        for ask in ("More snow on the roofs", "Two things: more snow on the roofs. And a far bell.", "I do not want a red ball"):
+            self.assertTrue(request.words_of({"ask": ask}, events), ask)
+
+    def test_what_they_stopped_does_not_come_back_out_of_an_older_wish_with_the_same_words(self):
+        self.switch()
+        self.wish()
+        self.wish()
+        rid = self.draft()
+        with a_run():
+            self.assertEqual(self.begin(rid)[0], 0)
+            on_the_page(lambda: self.cli("reject", "--project-dir", str(self.game), rid))
+            again = self.draft()
+            self.assertEqual((self.status(again)["goes"], self.begin(again)[0]), (False, 1))
+            self.wish()
+            self.assertTrue(self.status(again)["goes"], "they have said it once more, after their no")
+
+    def test_nothing_is_begun_while_they_hold_the_studio(self):
+        self.switch()
+        self.wish()
+        rid = self.draft()
+        with a_run():
+            on_the_page(running.pause)
+            code, _, err = self.begin(rid)
+            self.assertEqual((code, "holds the studio" in err, self.status(rid)["status"]), (1, True, "draft"))
+
     def test_an_agent_that_builds_what_was_stopped_is_ended(self):
         self.switch()
         self.wish()

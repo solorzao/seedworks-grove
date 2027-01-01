@@ -35,7 +35,7 @@ request.rejected, and they become a wish (tools/wish.py), so that the studio hea
 With the request goes the plan of each experiment that was opened for it and has no yes yet.
 
 `begin` needs no second yes to the person's own words. It goes where they have decided that (running.py, `wishes`), in a studio that works by
-itself, and for a draft whose `ask` stands, sentence by sentence, in a wish of theirs, in what they clicked or wrote in one answer, or in their
+itself, and for a draft whose `ask` stands, in whole sentences, in a wish of theirs, in what they clicked or wrote in one answer, or in their
 note at a gate (words_of). Everything else waits for the click: what the studio suggests itself, what takes the place of an earlier request,
 and words to which they have said no once. The log says `system` began it, and out of which words. Until its tickets are done the person can
 stop it with a no (`reject`): its open tickets are put aside then, and what is in the game stays.
@@ -442,13 +442,23 @@ def _of_this_game(project_dir):
     return mine[max((n for n, e in enumerate(mine) if e.get("type") == "project.created"), default=0):]
 
 
+TURNED = re.compile(r"\b(no|not|never|nothing|without|less|avoid|hate|remove)\b|n.t\b", re.I)
+
+
 def words_of(req, events):
     """Where the person has said what this request asks for: the id of their wish or of the question they answered, or the gate of their note,
     the newest first. "" when they have not, or when it is not for the studio to begin it: see `begin` above. events: those of its game."""
+    def plain(text):
+        return re.sub("^(and|also) ", "", " ".join(re.findall(r"\w+", text.casefold())))
+
     def said(text):
-        return " %s " % " ".join(re.findall(r"\w+", text.casefold()))
-    ask = [s for s in map(said, re.split(r"[.!?:;\n]+", req["ask"] if isinstance(req.get("ask"), str) else "")) if s.strip()]
-    if not ask or req.get("supersedes") is not None or "gives" in req:
+        """Its sentences, each of them whole: out of "I want no dragon" nobody takes "dragon". An "and" in front may go, and a few words before a colon
+        ("Two things: ..."), unless they turn round what follows ("Not these: ...")."""
+        whole = [s for s in re.split(r"[.!?;\n]+", text) if plain(s)]
+        rest = [tail for head, _, tail in (s.partition(":") for s in whole) if len(plain(head).split()) <= 3 and not TURNED.search(head)]
+        return {plain(s) for s in whole + rest}
+    ask = {plain(s) for s in re.split(r"[.!?;\n]+", req["ask"] if isinstance(req.get("ask"), str) else "")} - {""}
+    if len(" ".join(ask).split()) < 2 or req.get("supersedes") is not None or "gives" in req:  # a "yes" alone names nothing
         return ""
     found = [(w["made"], w["id"], [w["text"]]) for w in wish.read(events).values()]
     for q in question.read(events).values():
@@ -459,8 +469,9 @@ def words_of(req, events):
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         if e.get("type") == "gate.decided" and e.get("actor") == "human" and isinstance(data.get("note"), str):
             found.append((e.get("ts") or "", str(data.get("gate")), [data["note"]]))
-    no = {(e.get("data") or {}).get("words") for e in events if e.get("type") == "request.rejected"}
-    return next((i for _, i, texts in sorted(found, reverse=True) if i not in no and all(any(s in said(text) for text in texts) for s in ask)), "")
+    found = [(ts, i) for ts, i, texts in sorted(found, reverse=True) if ask <= set().union(*map(said, texts))]
+    no = max((e.get("ts") or "" for e in events if e.get("type") == "request.rejected" and (e.get("data") or {}).get("words") in {i for _, i in found}), default="")
+    return next((i for ts, i in found if ts >= no), "")  # what they have said again after their no counts again
 
 
 def begun_by(rid, events):
@@ -486,7 +497,8 @@ def begin(project_dir, rid):
     if req.get("status") != "draft":
         return _refuse(project_dir, rid, "%s cannot be begun: %s" % (rid, _not_a_draft(req.get("status"))), {"status": req.get("status")})
     why = "the person has not decided that their own words need no second yes" if not running.wishes_at_once() else \
-        "the studio does not work by itself just now" if running.status()["state"] not in running.ON else ""
+        "the studio does not work by itself just now" if running.status()["state"] not in running.ON else \
+        "the person holds the studio, and nothing new begins" if running.paused() else ""
     words = "" if why else words_of(req, _of_this_game(project_dir))
     if not words:
         return _refuse(project_dir, rid, "%s waits for the person's yes on the dashboard: %s" % (
