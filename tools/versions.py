@@ -309,7 +309,7 @@ def _pictures(copy_game, model, into):
             else:
                 said = models.make(copy_game, [model], folder, report=lines.append)
         except godot_run.Problem as e:
-            raise Refused("the game does not begin with it, so it was not kept: %s\n%s" % (e, getattr(e, "said", "")[-2000:]))
+            raise Refused("it was not kept, for the game has to run to be drawn with it, and here: %s. What you wrote is still in the copy\n%s" % (e, getattr(e, "said", "")[-2000:]))
         one = next((m for m in said["models"] if m["id"] == model), None)
         if one is None:
             raise Refused("the game has no %s any more with this, so it was not kept. The names come from its code: leave that of this one as it is" % model)

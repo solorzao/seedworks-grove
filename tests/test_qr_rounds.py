@@ -259,7 +259,7 @@ class ThePictures(unittest.TestCase):
             self.take_them([{"id": "hanne", "turn": None}])
         with self.assertRaisesRegex(versions.Refused, "no hanne any more"):
             self.take_them([{"id": "boat", "turn": {}}])
-        with self.assertRaisesRegex(versions.Refused, "(?s)does not begin with it.*CS1002"):
+        with self.assertRaisesRegex(versions.Refused, "(?s)not kept.*the build failed.*still in the copy.*CS1002"):
             self.take_them([], fails=godot_run.Problem("the build failed", "Hanne.cs(1): CS1002"))
 
     def test_without_godot_it_is_kept_and_says_that_there_are_no_pictures(self):
