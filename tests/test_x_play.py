@@ -135,6 +135,8 @@ class WhatIsShown(RoundCase):
     def run_it(self, cmd, cwd, timeout):
         given = dict(word[2:].split("=", 1) for word in cmd[2:])
         self.asked.append((int(given["seed"]), given.get("ticks")))
+        if given["seed"] in ("6", "7"):
+            return ran(None if given["seed"] == "7" else 0)
         if given["seed"] == "9":
             return ran(1, err="ERROR: InvalidOperationException: tick 7: the ball is gone")
         Path(given["play"]).write_text(json.dumps({"seed": int(given["seed"]), "ticks": 900, "commands": [[1, 1, "move", 1]] * (given["seed"] != "8")}), encoding="utf-8")
@@ -156,7 +158,8 @@ class WhatIsShown(RoundCase):
     def test_when_nothing_comes_of_it_the_sample_is_shown_and_it_is_said(self):
         sample = self.game / godot_run.SAMPLE
         for seed, why in ((None, "nothing came of it in three rounds: stars=0 falls=0"), (9, "its stand-in stopped: ERROR: InvalidOperationException: tick 7: the ball is gone"),
-                          (8, "its stand-in did nothing")):
+                          (8, "its stand-in did nothing"), (7, "its stand-in stopped: it was not done within 60 seconds"),
+                          (6, "its stand-in stopped: it ended the program without a word")):
             (self.game / godot_run.ROUND).parent.mkdir(exist_ok=True)
             (self.game / godot_run.ROUND).write_text("old", encoding="utf-8")
             self.assertEqual(self.round(seed), sample)

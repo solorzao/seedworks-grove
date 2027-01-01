@@ -1733,7 +1733,8 @@ def _round(game, work, seed, last, report):
                       work, PLAY_LIMIT)
             said = _PLAYED.search(ran.out)
             if ran.code != 0 or not said:
-                raise Problem("its stand-in stopped: " + ((ran.err or ran.out).strip()[-300:] or f"it was not done within {PLAY_LIMIT} seconds"))
+                raise Problem("its stand-in stopped: " + (f"it was not done within {PLAY_LIMIT} seconds" if ran.code is None else
+                                                          (ran.err or ran.out).strip()[-300:] or "it ended the program without a word"))
             return said
         for one in (1, 2, 3) if seed is None else (seed,):
             said = go(one)
