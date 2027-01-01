@@ -5616,9 +5616,10 @@ function noteBox(key, value) {
   return note;
 }
 const lacks = (id) => { const p = el("p", "lack"); p.id = id; p.setAttribute("role", "alert"); return p; }, lacking = (words) => [icon("i-warn", 18), el("span", "", words)];
-/* What a field still lacks, or "": the rules of answer_problems in tools/question.py. */
-const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words === "must" && !words.trim() ? "Write something here too." : "") : !f.must ? "" : f.words === "must" || !f.choices.length ? "Write something here."
-  : f.words === "no" ? "Choose one of these." : "Choose one of these, or say it in your own words.";
+/* What a field still lacks, or "": the rules of answer_problems in tools/question.py. Words alone do not say which picture is meant, so there "None of these" is pressed too. */
+const noneOf = (f) => f.choices.some((c) => c.picture) && f.choices.find((c) => c.id === "none");
+const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words === "must" && !words.trim() ? "Write something here too." : !choice && noneOf(f) ? "Take one of the pictures too, or “" + noneOf(f).label + "”. Your words alone do not say which one you mean." : "")
+  : !f.must ? "" : f.words === "must" || !f.choices.length ? "Write something here." : noneOf(f) ? "Take one of the pictures, or “" + noneOf(f).label + "”." : f.words === "no" ? "Choose one of these." : "Choose one of these, or say it in your own words.";
 /* Fields with choices to press and room for words, on a card that waits. All that is chosen and typed is kept under `key`, as the
    note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
 const sketches = {};  // each stays the node that it is, or it would flicker when its card is drawn anew

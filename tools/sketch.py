@@ -168,12 +168,20 @@ def made_alone(questions, game_dir, tid):
 
 
 def liked(questions, slug):
-    """The short name of the style that the person liked among the studio's own examples when they sent the idea of this game, or "". It is a wish, no choice."""
+    """The short name of the style that the person likes for this game, or "": the one among the studio's own examples that they clicked when they sent its idea, or that they have
+    named in their own words, there or in an answer since (styles.named). It is a wish, no choice."""
     import styles
     import wish
     sent = {c["wish"] for q in questions if q["project"] == slug for f in q["fields"] for c in f["choices"] if c.get("wish")}
-    said = [w["about"].partition(" ")[2] for w in (wish.everything().values() if sent else ()) if w["id"] in sent and w["about"].startswith("style ")]
-    return next((name for name in reversed(said) if name in styles.styles()), "")
+    there, name = styles.styles(), ""
+    for its in (wish.everything().values() if sent else ()):
+        if its["id"] in sent:
+            clicked = its["about"].partition(" ")[2] if its["about"].startswith("style ") else ""
+            name = clicked if clicked in there else styles.named(its.get("text", ""), name)
+    for q in sorted((q for q in questions if q["project"] == slug and q.get("answered")), key=lambda q: q["answered"]):
+        for f in q["fields"]:
+            name = styles.named(q["answers"].get(f["id"], {}).get("words", ""), name)
+    return name
 
 
 def liked_in_words(name):
@@ -241,6 +249,16 @@ def new(game_dir):
         return 1
 
 
+def _worn(game_dir):
+    """What the ticket says of the style that the sketch wears from the start, because the person has asked for it (drafts.style_of): its builder has to know that before the first line."""
+    import drafts
+    import styles
+    name, theirs = drafts.style_of(game_dir)
+    return [] if not name else ["It wears this style from the start: %s (%s), which the person has %s. It lies in its copy as %s, and the kit does the rest%s" % (
+        styles.styles()[name]["name"], name, "taken" if theirs else "asked for", styles.STYLE,
+        ". It is made for three dimensions only, so the sketch is in three dimensions" if styles.styles()[name]["for"] == "deep" else "")]
+
+
 def _new(game_dir):
     now, further = making(game_dir), [tid for tid, meta in _tickets(game_dir) if meta.get("kind") != ticket_tool.SKETCH_KIND
                                       and meta.get("stage", "").strip().lower() in (*BEGUN, "done")]
@@ -253,7 +271,7 @@ def _new(game_dir):
     if wrong:
         sys.stderr.write("STOP no sketch was begun: %s\n" % wrong)
         return 1
-    tid = ticket_tool.new_ticket(game_dir, TITLE, kind=ticket_tool.SKETCH_KIND, acceptance=WANTED, out_of_scope=NOT_WANTED)
+    tid = ticket_tool.new_ticket(game_dir, TITLE, kind=ticket_tool.SKETCH_KIND, acceptance=[*WANTED, *_worn(game_dir)], out_of_scope=NOT_WANTED)
     if ticket_tool.move_ticket(game_dir, tid, "ready"):
         return 1
     print("Commit it. Next:  python tools/worktree.py create --project-dir %s %s" % (fc.typed(Path(game_dir).resolve()), tid))

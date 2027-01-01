@@ -429,7 +429,7 @@ class PictureTests(TalkBase):
         self.assertEqual(("", ""), self.click("def", "none", ""))
         self.assertIsNone(drafts.chosen(self.game))
         self.click("abc", "a", "")
-        self.assertEqual(("", "Rounder."), self.click("def", "", "Rounder."))
+        self.assertEqual(("", "Rounder."), self.click("def", "none", "Rounder."))
 
     def test_none_without_a_word_leaves_the_page_as_it_began(self):
         before = (self.game / "docs/direction.md").read_bytes()
@@ -442,6 +442,22 @@ class PictureTests(TalkBase):
         self.assertEqual("Look A\n\nDark.", self.field_of(qid)["now"])
         question.write(qid)
         self.assertEqual("Bright.\n\n" + self.LINE % "a", self.stands())
+
+    def test_words_alone_do_not_say_which_picture_they_mean(self):
+        """Somebody wrote "I love it" below a picture and sent that. The game got no picture and no style, and nobody noticed."""
+        look = self.ask(self.looks("abc"), title="Which one?")
+        with self.assertRaises(question.Refused) as no:
+            question.answer(look, {"look": {"words": "I love it."}})
+        self.assertIn("take one of the pictures too, or \"None of these\"", str(no.exception))
+        self.assertEqual(question.everything()[look]["state"], question.OPEN)
+        question.answer(look, {"look": {"choice": "none", "words": "Darker, please."}})
+        self.assertEqual(question.everything()[look]["state"], question.ANSWERED)
+
+    def test_an_answer_of_before_that_had_words_alone_still_counts(self):
+        look = self.ask(self.looks("abc"), title="Which one?")
+        with mock.patch.object(question, "answer_problems", lambda question_, answers, new=False, was=question.answer_problems: was(question_, answers)):
+            question.answer(look, {"look": {"words": "I love it."}})
+        self.assertEqual(question.everything()[look]["state"], question.ANSWERED)
 
     def test_after_a_no_the_next_pictures_do_not_wait_for_the_first_form_either(self):
         for first in ("form", "pictures"):

@@ -12,9 +12,9 @@
 // It says "@ made <file>" of each, and "@ cannot <file>" of one that Godot cannot read.
 //
 // One with "timed": <seconds> makes no picture: its view runs for a second in a window of that width, and nothing waits for the screen. It may take so many seconds
-// until the card is ready for it. tools/speed.py reads what comes of it: first "@ times <the seconds of all of these>", then "@ begins" before each second that may
-// be the one that counts, and after it "@ timed <how quickly it ran, as JSON>". That is only where a graphics card draws: the processor says nothing about one, and
-// passes these over. STUDIO_CARD=<name> pretends a card, for the studio's own tests.
+// until the card is ready for it. tools/speed.py reads what comes of it: first "@ times <the seconds of all of these>", then "@ begins <the number of this program>"
+// before each second that may be the one that counts, and after it "@ timed <how quickly it ran, as JSON>". That is only where a graphics card draws: the processor
+// says nothing about one, and passes these over. STUDIO_CARD=<name> pretends a card, for the studio's own tests.
 
 using System;
 using System.Collections.Generic;
@@ -31,7 +31,8 @@ namespace Game.Runtime
     {
         private const int Frames = 3, Settles = 40, Grows = 16; // for a picture; the ticks until all in a scene stands still; and frames for a light that gets right in many
         private const int Few = 4; // frames at least that say how quickly a view runs, else nobody can tell whether the card is ready for it
-        private const double Warms = 0.4, Counts = 1.0, Rests = 0.15; // seconds of a view that is timed: until it is at home in its new size, those that count, and until whoever listens has looked at the clock
+        private const double Warms = 0.4, Counts = 1.0; // seconds of a view that is timed: until it is at home in its new size, and those that count
+        private const int Stays = 200; // milliseconds: whoever listens looks every tenth of a second, and what this program has worked can be seen only while it is there
 
         /// <summary>Which view of a scene is asked for: whole, evening or near.</summary>
         public static string View { get; private set; } = "whole";
@@ -147,20 +148,18 @@ namespace Game.Runtime
             {
                 double after = all.Elapsed.TotalSeconds;
                 ulong made = Made();
-                GD.Print("@ begins");
-                TimeSpan worked = System.Environment.CpuUsage.TotalTime;
+                GD.Print("@ begins " + OS.GetProcessId());
                 List<double> took = await Goes(Counts, Few, all, longest);
-                double share = Pulse.Percent((System.Environment.CpuUsage.TotalTime - worked).TotalSeconds, took.Sum(), System.Environment.ProcessorCount);
                 ready = Made() == made && Even(took);
                 said = JsonSerializer.Serialize(new Dictionary<string, object>
                 {
                     ["to"] = to, ["fps"] = Math.Round(took.Count / took.Sum(), 1), ["frames"] = took.Count, ["ready"] = ready, ["after"] = Math.Round(after, 1),
-                    ["cpu"] = Math.Round(share, 1), ["window"] = new[] { view.Size.X, view.Size.Y }, ["card"] = _card, ["computer"] = OS.GetProcessorName(),
+                    ["window"] = new[] { view.Size.X, view.Size.Y }, ["card"] = _card, ["computer"] = OS.GetProcessorName(),
                 });
             }
             while (!ready && all.Elapsed.TotalSeconds + Counts < longest);
             GD.Print("@ timed " + said);
-            await Goes(Rests, 1, all, longest);
+            OS.DelayMsec(Stays);
         }
 
         /// <summary>Draws as many frames as fit into so many seconds, and `few` at least, but no more when `all` of it would take too long. Returns how long each took.</summary>
