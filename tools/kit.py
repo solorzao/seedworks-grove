@@ -222,11 +222,7 @@ def show(names):
     if set(names) - set(known):
         print("There is no sheet %s. There are: %s" % (" and no sheet ".join(sorted(set(names) - set(known))), " ".join(known)), file=sys.stderr)
         return 1
-    try:
-        godot, screen = godot_run._godot(), godot_run._screen()
-    except godot_run.Problem as e:
-        print(e, file=sys.stderr)
-        return 1
+    godot, screen = godot_run._godot(), godot_run._screen()
     with godot_run._Work() as work:
         game, out = work / "template", work / "out"
         godot_run.copy(TEMPLATE, game)
@@ -261,7 +257,12 @@ def main(argv=None):
     args = ap.parse_args(argv).names
     game = TEMPLATE
     if args and args[0] == "show":
-        return show(args[1:])
+        import godot_run
+        try:
+            return show(args[1:])
+        except godot_run.Problem as e:  # no Godot here, or a line in godot_show.cs that does not build
+            print(e, file=sys.stderr)
+            return 1
     if args and (Path(args[0]) / "Assets").is_dir():
         game, args = Path(args[0]), args[1:]
     elif args and args[0].lower().removesuffix(".cs") not in {path.stem.lower() for _, path in files(TEMPLATE)}:
