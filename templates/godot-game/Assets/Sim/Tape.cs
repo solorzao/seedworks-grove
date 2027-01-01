@@ -52,12 +52,10 @@ namespace Game.Sim
             _entries.Add(e);
         }
 
-        /// <summary>Replay on a fresh world and return it (inspect Tick / StateHash() afterwards).
-        /// seen: is shown the world at its beginning and after each tick.</summary>
-        public World Replay(Action<World> seen = null)
+        /// <summary>Replay on a fresh world and return it (inspect Tick / StateHash() afterwards).</summary>
+        public World Replay()
         {
             World world = GameFactory.CreateWorld(Seed, Tuning);
-            if (seen != null) seen(world);
             // Stable sort by tick; commands within a tick keep their recorded order (World re-sorts anyway).
             List<Entry> sorted = _entries.OrderBy(e => e.Tick).ToList();
             List<Command> batch = new List<Command>();
@@ -72,7 +70,6 @@ namespace Game.Sim
                     next++;
                 }
                 world.Step(batch);
-                if (seen != null) seen(world);
             }
             return world;
         }
