@@ -11,6 +11,7 @@ from test_p_page_run import PageCase  # noqa: E402
 import test_a_worktree
 from studio_case import REPO, a_run, on_the_page
 
+import letters
 import question
 import star
 import studio_events
@@ -81,6 +82,18 @@ class TakingIt(Stars):
         self.assertIn(b"The picture: docs/drafts/b.svg\nThe style: Watercolour\n", page)
         self.assertEqual([(e["actor"], e["data"]["style"], e["data"]["picture"]) for e in self.log() if e["type"] == "style.taken"], [("human", "water", "b")])
         self.assertEqual(star.faults(self.game), [])
+
+    def test_a_test_of_the_game_that_knows_its_letters_by_name_knows_those_of_the_style_after_the_click(self):
+        """An older game held all its words to "Fraunces". The person took pixel art, the words came in other letters, and nothing got into the game any more."""
+        says = 'class BootTest { bool Ours(string name) => name.Contains("%s"); string Of = "%s"; string Other = "Fraunces are flowers"; }\n'
+        test_a_worktree.write(self.game, {"Game.csproj": "<Project>\n</Project>\n", "Assets/Game/Art.cs": "// Art/words.ttf\n", "Assets/Tests/BootTest.cs": says % ("Fraunces", "Fraunces SemiBold")})
+        self.assertTrue(letters.lay(self.game, "storybook"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Its words are in Fraunces")
+        self.taken("pixel")
+        self.assertEqual(letters.there(self.game), "pixels")
+        self.assertEqual((self.game / "Assets/Tests/BootTest.cs").read_text(encoding="utf-8"), says % ("Jersey 15", "Jersey 15"))
+        self.assertEqual(self.git("status", "--porcelain", "--", "games/pong").strip(), "", "it is saved with the click")
 
     def test_it_is_saved_at_once_so_that_no_piece_of_work_waits_for_it(self):
         self.taken()
