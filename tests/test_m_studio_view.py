@@ -1746,7 +1746,7 @@ class TestQuestionsAndWishes(ViewBase):
         wid = wish.make("studio", "A frog that crosses a road", "new-game", "Frog")
         made = self.log()[-1]["ts"]
         self.assertEqual(self.build()["wishes"], [{"id": wid, "project": "studio", "kind": "new-game", "text": "A frog that crosses a road",
-                                                   "title": "Frog", "about": "", "shows": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": []}])
+                                                   "title": "Frog", "about": "", "shows": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": [], "seen": False}])
         wish.take(wid, "The game is made.")
         (w,) = self.build()["wishes"]
         self.assertEqual((w["state"], w["answer"], w["taken"]), ("taken", "The game is made.", self.log()[-1]["ts"]))
