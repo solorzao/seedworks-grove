@@ -18,6 +18,7 @@ from test_p_page_run import PageCase  # noqa: E402
 import test_qr_room  # noqa: E402
 import test_qr_rounds  # noqa: E402
 import test_qr_shelf  # noqa: E402
+import test_qx_models  # noqa: E402
 import test_qx_pins  # noqa: E402
 import factory_common as fc  # noqa: E402
 import godot_run  # noqa: E402
@@ -166,6 +167,118 @@ class TestANameOfTheirOwn(test_qr_rounds.Rounds):
         self.assertEqual(versions.named("pong"), {})
         with self.assertRaises(versions.Refused):
             on_the_page(lambda: versions.name_it(self.game, "nobody", "Mine"))
+
+
+PINNING = """const plain = el; el = (...of) => Object.assign(plain(...of), { style: {}, setPointerCapture() {}, setSelectionRange() {}, blur() {}, focus() {} });
+    const its = { name: "x-", key: () => "x", side: () => 0, to() {}, seen: () => "", spots: (pinned) => { laid = pinned(); for (const pin of laid) pin.parentNode = box; }, asks: "Click", lacks: "Nothing yet" };
+    let laid = []; const box = { getBoundingClientRect: () => ({ width: 200, height: 100 }) }, pins = pinning(its); pins.open(); """
+
+
+class TestThePins(PageCase):
+    def does(self, code, **more):
+        return self.ask([self.studio(**more)], PINNING + code)[0]
+
+    def test_a_pin_goes_where_it_is_dragged_and_no_further_than_the_edge(self):
+        code = """pins.set(.5, .5); const [pin] = laid, { pointerdown, pointermove, pointerup } = pin.on, now = () => { const { x, y } = pins.now().pins[0]; return [x, y]; }, at = (x, y) => ({ button: 0, pointerId: 1, clientX: x, clientY: y });
+            pointerdown(at(100, 50)); pointermove(at(103, 50)); const still = now(); pointermove(at(60, 60)); const moved = now(); pointerup(at(60, 60));
+            let stopped = false; pin.on.click({ stopImmediatePropagation() { stopped = true; } }); const kept = JSON.parse(drafts.x).pins[0];
+            pointerdown(at(60, 60)); pointermove(at(-900, 900)); pointerup(at(-900, 900)); return [still, moved, [kept.x, kept.y], stopped, now()];"""
+        still, moved, kept, stopped, last = self.does(code)
+        self.assertEqual(still, [.5, .5], "a hand that shakes moves nothing")
+        self.assertEqual([round(n, 6) for n in moved + kept], [.3, .6, .3, .6])
+        self.assertTrue(stopped, "the end of a move is no click")
+        self.assertEqual(last, [0, 1])
+
+    def test_a_second_click_on_a_pin_goes_on_after_the_words_that_stand_there(self):
+        code = """pins.set(.5, .5); const input = pins.list.kids[0].kids[1], says = (words) => { input.value = words; input.on.input(); }; globalThis.document = { querySelectorAll: () => [input], querySelector: () => input }; input.dataset.key = "x-pin-says/0";
+            says("a bigger house"); laid[0].on.click({}); const open = input.value; input.on.blur(); const left = [input.value, pins.now().pins[0].says];
+            laid[0].on.click({}); says(input.value + "and a red door"); input.on.blur(); return [open, left, JSON.parse(drafts.x).pins[0].says];"""
+        self.assertEqual(self.does(code), ["a bigger house, ", ["a bigger house", "a bigger house"], "a bigger house, and a red door"])
+
+    def test_the_number_of_a_pin_at_the_edge_is_whole_on_the_picture_that_is_sent(self):
+        code = """const at = (x, y, ...more) => { const rounds = [], on = new Proxy({ canvas: { width: 1280, height: 720 } }, { get: (o, k) => k === "canvas" ? o[k] : k === "arc" ? (x, y, r) => rounds.push([x, y, r]) : () => {}, set: () => true });
+                pinDrawn(on, x, y, 0, ...more); return rounds; };
+            return [[0, 0], [1280, 720], [0, 720], [1280, 0], [640, 20]].map(([x, y]) => at(x, y)).concat([at(300, 34, 300, 700, 34)]);"""
+        *whole, strip = self.does(code)
+        for rounds in whole:
+            x, y, r = max(rounds, key=lambda one: one[2])
+            self.assertTrue(r <= x <= 1280 - r and r <= y <= 720 - r, rounds)
+        x, y, r = max(strip, key=lambda one: one[2])
+        self.assertTrue(x - r >= 300 and y - r >= 34, "and it does not stand on the picture beside it or on the line above")
+
+    def test_take_it_all_away_takes_the_pins_the_words_and_the_picture_of_then(self):
+        code = """const made = el; el = (...of) => { const node = made(...of); if (of[0] === "canvas") Object.assign(node, { getContext: () => any, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }); return node; };
+            let shown = []; openPanel = (from, title, sub, ...nodes) => { shown = nodes; }; asPicture = () => "data:picture"; 
+            localStorage.removeItem = function (k) { delete this.kept[k]; };
+            const key = pointKey("demo", "now"), stored = () => Object.keys(localStorage.kept).filter((k) => k.startsWith(PINNED));
+            await pointAt(el("button"), "demo", { which: "now", at: "a", name: "The game", seen: () => ({ node: { naturalWidth: 10, naturalHeight: 10 } }) });
+            find(shown, "point/picture").on.click({ clientX: 30, clientY: 60 }); const says = find(shown, "point-pin-says/0"); says.value = "brighter"; says.on.input();
+            const before = [!!drafts[key], stored().length, find(shown, "point/away").hidden]; find(shown, "point/away").on.click({});
+            return [before, [!!drafts[key], find(shown, "point-pin-says/0")], sent.length];"""
+        before, after, sent = self.does(code)
+        self.assertEqual((before, after, sent), ([True, 1, False], [False, None], 0))
+
+
+class TestTheRoom(PageCase):
+    """The page with five houses that one line of the game makes."""
+    room, shelf = test_qx_models.TestTheShelf.room, test_qx_models.TestTheShelf.shelf
+
+    def houses(self, **more):
+        view = self.room(["buildings"] * 5 + ["things"])
+        for n, one in enumerate(self.all[:5]):
+            one.update(name="House %d" % (n + 1) if n else "House", like="m0" if n else "", kinds=1 if n else 5)
+        view["games"][0]["models"].update(more)
+        return view
+
+    def test_five_houses_are_one_tile_that_says_so(self):
+        ids, words, _ = self.shelf(self.houses())
+        self.assertEqual(ids, ["m0", "m5"])
+        self.assertIn("5 kinds", words)
+
+    def test_a_house_that_waits_for_a_choice_is_seen_on_the_tile_of_all(self):
+        view = self.houses()
+        self.all[3]["state"] = "choose"
+        ids, words, _ = self.shelf(view)
+        self.assertEqual(ids, ["m0", "m5"])
+        self.assertIn("Choose", words)
+
+    def test_each_of_them_can_be_taken_in_hand_and_it_says_how_many_there_are(self):
+        code = ("globalThis.document = any; globalThis.Image = class { decode() { return Promise.reject(); } }; const plain = el; el = (...of) => { const node = Object.assign(plain(...of), { style: any, blur() {} }); return Object.defineProperty(node, 'children', { get: () => node.kids }); }; faceOf = () => el('span'); figure = heard = () => el('div'); takeInHand = (slug, id) => { taken.push(id); }; const taken = [], all = %s; Object.assign(partsOf('demo'), { sign: 'x', models: all });"
+                "const b = benchOf('demo', all[2], ''); for (let n = 0; n < 5; n++) { const one = find([b], 'kind/m' + n); if (one) one.on.click({}); } return [said([b]), taken];")
+        self.houses()
+        for many, words in ((5, "There are 5 different ones"), (9, "There are 9 different ones in the game, and these are 5 of them")):
+            self.all[0]["kinds"] = many
+            said, taken = self.ask([self.studio()], code % json.dumps([dict(m, turn=test_qr_room.TURN, poses=None, sound=None, size="") for m in self.all]))[0]
+            self.assertIn(words, said)
+            self.assertEqual(taken, ["m0", "m1", "m3", "m4"], "the one in hand is there")
+
+    def test_what_has_no_picture_is_said(self):
+        self.assertIn("12 more small things", self.shelf(self.houses(more=12))[1])
+        self.assertNotIn("more small", self.shelf(self.houses(more=0))[1])
+
+    def test_words_about_what_has_gone_from_the_game_are_there_and_can_be_sent_or_thrown_away(self):
+        draft = "drafts['model/demo/gone/'] = JSON.stringify({ of: 'Windmill', words: 'taller', pins: [{ side: 0, x: .5, y: .5, says: 'red sails' }] });"
+        _, words, _ = self.shelf(self.houses(), draft)
+        for its in ("You had begun to say something about Windmill", "taller", "red sails"):
+            self.assertIn(its, words)
+        self.assertNotIn("had begun", self.shelf(self.houses(), draft.replace("gone", "m1"))[1])
+        code = draft + "const b = leftOver('demo', 'model/demo/gone/'); await find([b], 'left/%s/model/demo/gone/').on.click({}); return [sent, Object.keys(drafts)];"
+        ((route, body),), left = self.ask([self.studio()], "globalThis.document = any; " + code % "send")[0]
+        self.assertEqual((route, body["project"], left), ("/api/wish", "demo", []))
+        self.assertIn("About Windmill, which is not in the game any more:\ntaller\nred sails", body["text"])
+        self.assertEqual(self.ask([self.studio()], "globalThis.document = any; " + code % "gone")[0], [[], []])
+
+
+class TestWhereTheyAreHeard(PageCase):
+    def test_on_a_phone_the_way_to_tell_the_studio_something_is_there_whether_it_runs_or_not(self):
+        runs = [self.studio(), self.studio({"state": "resting"})]
+        self.assertEqual(self.ask(runs, "return !!find([skyDo()].flat(Infinity).filter(Boolean), 'sky/tell');"), [True, True])
+        self.assertIn(".to-tell", self.page.split("@media (min-width: 941px)")[1][:400], "where it stands beside everything no button leads there")
+
+    def test_what_they_pointed_at_stands_small_beside_their_words_and_large_after_a_click(self):
+        code = """el = ((was) => (...of) => Object.assign(was(...of), { remove() {} }))(el); let large = null; showPlaces = (places, n) => { large = [places[n].label, places[n].means]; };
+            const b = whatTheySaw({ id: "W-1a2b3c", project: "demo", text: "Pin 1: brighter" }); b.on.click({}); return [b.kids[0].src, large];"""
+        self.assertEqual(self.ask([self.studio()], code), [["/api/pointed?project=demo&wish=W-1a2b3c", ["What you pointed at", "Pin 1: brighter"]]])
 
 
 class TestTheRoutes(test_qx_pins.Pictures, RouteBase):

@@ -1136,7 +1136,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .turning { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .turning.alone { grid-template-columns: minmax(0, 1fr); }
 .one { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.turns { position: relative; aspect-ratio: 1; border: var(--line-calm); border-radius: var(--r-md); overflow: hidden; background: var(--quiet); }
+.turns { position: relative; aspect-ratio: 1; border: var(--line-calm); border-radius: var(--r-md); background: var(--quiet); }  /* nothing is cut off here: what is cut off takes no click */
 .turns > * { position: absolute; inset: 0; display: grid; justify-content: center; }
 .hold { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .hold:active { cursor: grabbing; }
@@ -1144,7 +1144,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .hold:focus-visible { outline-offset: -4px; border-radius: var(--r-md); }
 .turns .hold > p { position: absolute; inset: auto 12px; top: 50%; translate: 0 -50%; text-align: center; font-size: var(--t-sm); }
 .turns .fits { position: relative; height: 100%; min-height: 0; }
-.turns canvas { display: block; width: 100%; height: 100%; }
+.turns canvas { display: block; width: 100%; height: 100%; border-radius: calc(var(--r-md) - 1px); }
 .spots { pointer-events: none; }
 .pin { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--yours); box-shadow: 0 0 0 2px #fff; font-family: var(--display); font-weight: 800; font-size: var(--t-sm); line-height: 1; }
 .spots .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; }
@@ -3169,13 +3169,13 @@ function pinning(its) {
     line.textContent = now.pins.length ? "And all that is not about one spot" : its.asks;
     list.hidden = !now.pins.length;
     list.replaceChildren(...now.pins.map((pin, n) => {
-      const input = el("input"), to = () => its.to(pin.side);
+      const input = el("input"), to = () => its.to(pin.side), say = (words) => { pin.says = words; keepIt(); };
       input.value = pin.says; input.maxLength = 200; input.dataset.key = its.name + "pin-says/" + n;
       input.placeholder = "In a few words";  // the whole question is its name: here it would be cut off
       input.setAttribute("aria-label", "What should be different at pin " + (n + 1) + its.seen(pin.side) + "?");
-      input.addEventListener("input", () => { pin.says = input.value; lack.replaceChildren(); keepIt(); });
+      input.addEventListener("input", () => { lack.replaceChildren(); say(input.value); });
       input.addEventListener("focus", to);
-      input.addEventListener("blur", () => { input.value = input.value.replace(/, $/, ""); if (pin.says !== input.value) { pin.says = input.value; keepIt(); } });
+      input.addEventListener("blur", () => { input.value = input.value.replace(/, $/, ""); if (pin.says !== input.value) say(input.value); });
       const show = button("pin", its.name + "pin-show/" + n, to, String(n + 1)), gone = button("round", its.name + "pin-gone/" + n, () => remove(n), icon("i-cross", 16));
       show.setAttribute("aria-label", "Show pin " + (n + 1));
       gone.setAttribute("aria-label", "Take pin " + (n + 1) + " away");
@@ -3402,7 +3402,7 @@ section("models", () => {
     inHand = null;
   }
   return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live,
-    left: known.sign ? Object.keys(drafts).filter((key) => key.startsWith("model/" + g.slug + "/") && !known.models.some((m) => m.id === key.split("/")[2])) : [], most: shelfRows(byId("models").parentElement.clientWidth) };
+    left: known.sign && known.models.length ? Object.keys(drafts).filter((key) => key.startsWith("model/" + g.slug + "/") && !known.models.some((m) => m.id === key.split("/")[2])) : [], most: shelfRows(byId("models").parentElement.clientWidth) };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
   const ready = known.filter(hasFace).length, missing = known.length - ready;
