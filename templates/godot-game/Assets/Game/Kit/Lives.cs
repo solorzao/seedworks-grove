@@ -1,7 +1,7 @@
 // Draws people who have a day of their own (Assets/Sim/Lives.cs), and others without a name in the streets. In Begin, and nothing in Live:
 //   _people = _space.People(g.Lives, 24);                    everybody with a name, and 24 others. They walk, sit, work, greet, and talk while it is their line
 //   _people = _space.People(g.Lives, 24, ("Hanne", _space.Figure(Build.Stout, 4, coat: red, skirt: blue)));   who is to look as you say
-//   _people["Hanne"].Gives(letter, _girl)                    each of them is a Figure
+//   _people["Hanne"].Gives(letter, _girl)                    each of them is a Figure. Who is in a room (Assets/Sim/Rooms.cs) is seen in there, when _space.In(g.In, _girl) shows it
 // What somebody does, anybody can:  _man.Does = "sweeps";  also fishes, reads, works (serves, bakes, cooks, mends, paints, writes are the same). "": nothing
 // In a flat game: foreach (Person one in g.Lives.All) if (!one.In) draw them at one.X / 1000f; one.Turn > 180: they look to the left. one.Goes, one.Does, one.Greets > 0
 
@@ -65,20 +65,24 @@ namespace Game.Runtime
 
         private void Shows(int tick)
         {
-            Vector3 who = _space.At(_lives.Plays.X, _lives.Plays.Z) + Vector3.Up * 1.1f;
-            foreach ((Person one, Figure figure) in _all)
+            Person her = _lives.Her;
+            foreach ((Person whole, Figure figure) in _all)
             {
+                Person one = whole.Inside ?? whole; // in a room their place is that in it
+                Chamber room = whole.Room;
                 figure.Visible = !one.In;
                 if (one.In) continue;
+                Vector3 At(int x, int z) { return room == null ? _space.At(x, z) : _space.At(room, x, z); }
                 bool there = !one.Goes && !one.Leaves, named = one.Name != "";
+                if (named) _space.In(room, figure);
                 Land.Ahead(one.Turn, 3000, out int dx, out int dz);
                 figure.Sits = there && one.Does.StartsWith("sits", StringComparison.Ordinal) ? one.High / 1000f : 0f;
-                figure.Go(_space.At(one.X, one.Z), one.Goes ? null : _space.At(one.X + dx, one.Z + dz));
+                figure.Go(At(one.X, one.Z), one.Goes ? null : At(one.X + dx, one.Z + dz));
                 figure.Does = there ? one.Does : "";
                 if (!named) { figure.Talks = one.Does == "talks" && (tick / 170 + one.Number) % 3 == 0; continue; }
                 figure.Wants = one.News;
                 if (_lives.Talk != null) figure.Says(_lives.Talk, one.Name);
-                if (figure.Talks || one.Greets > 0) figure.Eyes = who; else figure.Eyes = null;
+                if (figure.Talks || one.Greets > 0) figure.Eyes = At(her.X, her.Z) + Vector3.Up * 1.1f; else figure.Eyes = null;
                 if (!figure.Talks) figure.Feels = one.Greets > 0 ? "waves" : "";
             }
         }

@@ -213,13 +213,16 @@ Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9). In a game that tells a story, Talk.cs
                              reads all that is said in it from a Talk.txt beside Sim/. In a game with several places
                              each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs). Touch.cs is what answers a press
-                             (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call).
+                             (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call), Turn.cs
+                             one more of these: a clock or a valve that one takes hold of and turns until it is right.
                              Journal.cs is what one wants, knows and has said, and how much of the map one has seen.
                              Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train,
                              Streets.cs a town with its streets, squares and houses.
-                             Lives.cs is people with a day of their own, who remember what was done and said, Crowd.cs others in the
+                             Lives.cs is people with a day of their own, and an hour of their own, who remember what was done and said, Crowd.cs others in the
                              streets, and Ways.cs how all of them walk round what is solid and round each other
-                             Chamber.cs is a room that one goes into, with its furniture and the way in and out.
+                             Chamber.cs is a room that one goes into, with its furniture and the way in and out, and Rooms.cs how the people
+                             of Lives.cs go into them, work there, and are met. House.cs: each house of a town is a file of its own,
+                             which nobody lists, and one in the view (Game/Kit/HouseView.cs), so that several are built at once.
   Game/                      the thin layer that Godot runs: input, picture, F1, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
@@ -228,6 +231,7 @@ Assets/
                              sounds, Bandstand.cs a figure that plays one,
                              Kit/Choices.cs shows what one can answer, Kit/Book.cs is the journal (Chart.cs its map, Ink.cs the pen for both),
                              Kit/Indoors.cs draws the rooms with their light, Kit/Furniture.cs what stands in them,
+                             Kit/Clocks.cs clocks on walls, posts and towers that go, strike and can be set,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kit/Town.cs a town, and leads the camera through its alleys,
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
