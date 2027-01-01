@@ -266,6 +266,9 @@ def _sentence(line, newest, too_much):
     """(what it comes to, its tone). line: the measuring that says how fast it is, or None. newest: the last one at all."""
     if not newest:
         return "Nobody has measured this game yet. The studio does it when the next piece comes into the game.", ""
+    if not line and too_much:  # that is the same on every computer
+        return "It takes more than it should. Nobody can say here how fast it runs, for this computer " + (
+            "was busy with other work when it was measured." if newest.get("real_card") is True else "has no graphics card of its own."), "fair"
     if not line:
         if newest.get("real_card") is True:
             return "This computer was busy with other work when the game was measured, so nobody can say yet how fast it runs.", ""
