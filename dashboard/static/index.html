@@ -3192,7 +3192,7 @@ async function withPins(slug, m, version, pins, side) {
   return "";  // their words go all the same
 }
 
-const MARKS = { choose: ["yours", "i-half", "Choose"], making: ["doing", "i-hammer", "In work"], asked: ["", "i-dots", "Asked"] };
+const STANDS = { choose: ["yours", "i-half", "Choose"], making: ["doing", "i-hammer", "In work"], asked: ["", "i-dots", "Asked"] };
 const MOST_MODELS = 14, modelsSaid = el("div", "answer"), modelTiles = {};
 section("models", () => {
   const g = roomGame(), known = g && partsOf(g.slug);
@@ -3210,7 +3210,7 @@ section("models", () => {
   else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
   if (bench) bench.say(now || {});
   const tile = (one) => {
-    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, v.making && m && !m.turn && !m.poses && !m.sound].join("/"), [cls, sign, word] = has(MARKS, one.state) ? MARKS[one.state] : [];
+    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, v.making && m && !m.turn && !m.poses && !m.sound].join("/"), [cls, sign, word] = has(STANDS, one.state) ? STANDS[one.state] : [];
     if (!m) return null;
     const face = modelTiles[key] = modelTiles[key] || faceOf(d.slug, m, v.making), isOpen = m === open;
     const b = button("model", "model/" + m.id, () => takeInHand(d.slug, isOpen ? "" : m.id), face, el("b", "f clamp", m.name), word ? chip(cls, sign, word) : null);
