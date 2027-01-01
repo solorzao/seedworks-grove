@@ -89,6 +89,9 @@ stands there too, with `mark` "gone", in the column where it was and on a row th
 - `POST /api/wish {"project", "kind": "story", "about": "story <id>" or "", "text"}` is "Show me other ways".
 - In a question a choice may be a way the story could go: `"story": "docs/drafts/story-1a.txt"` with `"decides": ["take-story story-1a"]`. The page draws its
   line on the card. `answer` takes it.
+- An address with a question behind it (`/api/story?project=`, `/api/models?project=`) is only read, by agents too. A click goes to the bare address, and with a question
+  behind it the dashboard takes none.
+- `take` counts only while the draft and the story are what they saw when they clicked, whether the click does it or somebody types it with `--answer`.
 - After any of these the studio wakes, and `tools/whats_next.py` names what follows: three ways to be drawn (the `designer`), or what the change means
   for the plan and the tickets (the `tech-lead`). What nobody has built yet costs nothing more. What is in the game becomes a ticket.
 
@@ -168,6 +171,7 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 - `python tools/models.py ask <game> hanne` shows the person the two or three versions of the newest round on one card, and "Leave it as it is". With `1a` behind it, those.
 - The click lays that version into the copy by itself (`decides`: `take-model hanne/1a`), and the ticket stands in `review`: the reviewer, QA's yes with all checks, once, and
   the landing. An agent cannot do it, and the studio by itself only for the version that the answer names.
+  Before that the ticket gets no yes and does not land, whoever moved it on. A choice that takes a version shows it: `decides` alone is refused.
 - Words beside a click take nothing. They are the next round, in the same copy, from the version that was clicked: `begin <game> hanne --answer Q-...`. What they say in the
   room while a round is open is the next round too. Once one is on its way into the game, it waits until that has landed.
 - "Leave it as it is" gives the ticket up, and its copy goes. Its versions stay: `ask <game> hanne 1a` offers one later, and the click lays it onto the game as it is by then.
