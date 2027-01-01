@@ -1911,36 +1911,6 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
 });
 
-/* What was begun out of the person's own words without a second yes (tools/request.py, `begin`), as long as something of it is still to be built.
-   Each line stays the node it is, for somebody may be writing in it. */
-const NOT_MEANT = "That is not what I meant", begunSaid = el("div", "answer"), begunLines = new Map();
-const inWork = (s, r) => s.tickets.list.filter((t) => r.tickets.includes(t.id) && t.kind !== "playtest" && !["done", "blocked"].includes(t.stage));
-function begunLine({ slug, id, ask, goal, seen, game }) {
-  const key = "begun/" + slug + "/" + id, acts = el("div", "acts"), why = el("div");
-  const ready = () => { why.replaceChildren(); acts.replaceChildren(writer("btn small", key, NOT_MEANT, () => {
-    const note = noteBox(key, drafts[key] || "");
-    note.addEventListener("input", () => keepNote(key, note.value));
-    askTwice(acts, "Stop this? What is in the game already stays.", writer("btn small stop", key + "/sure", "Yes, stop it", () => send("/api/request", { project: slug, request: id, decision: "reject", reason: note.value, seen },
-      { where: () => byId("begun"), lost: "Look here again when the page is connected.", done: () => { keepNote(key, ""); ready(); syncWrites(); } })),
-      button("link", key + "/back", () => { ready(); syncWrites(); focusOn(byKey(key), true); }, "No, go on with it"));
-    why.replaceChildren(el("label", "why", "What did you mean? A few words, if you like.", note));
-  })); };
-  ready();
-  const stands = el("small"), line = el("li", "", el("p", "f clamp", "\u201c", own(ask), "\u201d"), goal ? el("small", "f", "What you get: ", own(goal)) : null, stands, why, acts);
-  line.say = (on) => { stands.textContent = (game ? short(game) + ". " : "") + (on ? "It is being built." : "It comes next."); return line; };
-  return line;
-}
-section("begun", () => {
-  const all = studio.games.flatMap((g) => { const s = stateOf(g.slug); return !s || s.stopped ? [] : s.requests.list.filter((r) => r.begun && inWork(s, r).length).map((r) => (
-    { slug: g.slug, id: r.id, ask: r.ask, goal: r.goal, seen: r.seen, game: studio.games.length > 1 ? g.title : "", on: inWork(s, r).some((t) => BEGUN.includes(t.stage)) })); });
-  return all.length ? all : null;
-}, (all) => {
-  const keep = all.map(({ on, ...d }) => JSON.stringify(d));
-  for (const key of [...begunLines.keys()]) if (!keep.includes(key)) begunLines.delete(key);
-  return [heading("begun", "Built at once, as you said it"), el("p", "soft small", "The studio did not ask you again about these. You can stop each of them."),
-    el("ul", "", all.map((d, i) => { if (!begunLines.has(keep[i])) begunLines.set(keep[i], begunLine(d)); return begunLines.get(keep[i]).say(d.on); })), begunSaid];
-});
-
 /* Whether the studio waits for the person's yes to the plan of a game, and for a second one to their own words: for every game, and theirs alone to
    say, each for itself (tools/running.py, `plans` and `wishes`). */
 const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions and experiments still wait for your yes.";
@@ -4259,6 +4229,35 @@ section("work", () => {
 });
 
 // ==== requests ====
+/* What was begun out of the person's own words without a second yes (tools/request.py, `begin`), as long as something of it is still to be built.
+   Each line stays the node it is, for somebody may be writing in it. */
+const NOT_MEANT = "That is not what I meant", begunSaid = el("div", "answer"), begunLines = new Map();
+const inWork = (s, r) => s.tickets.list.filter((t) => r.tickets.includes(t.id) && t.kind !== "playtest" && !["done", "blocked"].includes(t.stage));
+function begunLine({ slug, id, ask, goal, seen, game }) {
+  const key = "begun/" + slug + "/" + id, acts = el("div", "acts"), why = el("div");
+  const ready = () => { why.replaceChildren(); acts.replaceChildren(writer("btn small", key, NOT_MEANT, () => {
+    const note = noteBox(key, drafts[key] || "");
+    note.addEventListener("input", () => keepNote(key, note.value));
+    askTwice(acts, "Stop this? What is in the game already stays.", writer("btn small stop", key + "/sure", "Yes, stop it", () => send("/api/request", { project: slug, request: id, decision: "reject", reason: note.value, seen },
+      { where: () => byId("begun"), lost: "Look here again when the page is connected.", done: () => { keepNote(key, ""); ready(); syncWrites(); } })),
+      button("link", key + "/back", () => { ready(); syncWrites(); focusOn(byKey(key), true); }, "No, go on with it"));
+    why.replaceChildren(el("label", "why", "What did you mean? A few words, if you like.", note));
+  })); };
+  ready();
+  const stands = el("small"), line = el("li", "", el("p", "f clamp", "\u201c", own(ask), "\u201d"), goal ? el("small", "f", "What you get: ", own(goal)) : null, stands, why, acts);
+  line.say = (on) => { stands.textContent = (game ? short(game) + ". " : "") + (on ? "It is being built." : "It comes next."); return line; };
+  return line;
+}
+section("begun", () => {
+  const all = studio.games.flatMap((g) => { const s = stateOf(g.slug); return !s || s.stopped ? [] : s.requests.list.filter((r) => r.begun && inWork(s, r).length).map((r) => (
+    { slug: g.slug, id: r.id, ask: r.ask, goal: r.goal, seen: r.seen, game: studio.games.length > 1 ? g.title : "", on: inWork(s, r).some((t) => BEGUN.includes(t.stage)) })); });
+  return all.length ? all : null;
+}, (all) => {
+  const keep = all.map(({ on, ...d }) => JSON.stringify(d));
+  for (const key of [...begunLines.keys()]) if (!keep.includes(key)) begunLines.delete(key);
+  return [heading("begun", "Built at once, as you said it"), el("p", "soft small", "The studio did not ask you again about these. You can stop each of them."),
+    el("ul", "", all.map((d, i) => { if (!begunLines.has(keep[i])) begunLines.set(keep[i], begunLine(d)); return begunLines.get(keep[i]).say(d.on); })), begunSaid];
+});
 section("requests", () => { const s = state(); return s && { slug: selected, stopped: s.stopped, requests: s.requests }; }, (d) => {
   const [shown, more] = upTo(5, d.requests.list, "requests/" + d.slug, "requests", (r) => {
     const [cls, sign, words] = requestWords(r, d.stopped), draft = r.status === "draft" && !d.stopped, yours = r.ready && draft;

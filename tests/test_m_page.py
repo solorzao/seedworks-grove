@@ -1323,10 +1323,11 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_an_approval_is_told_without_the_tools_id_for_the_choice(self):
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
-        self.assertIn('("request.approved", "%s approved: %s" % (rid, choice["technique"]),', tool)
+        self.assertIn('("request.approved", "%s %s: %s" % (rid, "begun at once, out of their own words" if words else "approved", choice["technique"]),', tool)
         told = re.search(r'"request\.approved": \(e\) => e\.summary\.replace\(/(.+)/, "\$1"\)', self.page)
         self.assertIsNotNone(told, "the line would show the id the catalog has for the choice")
         self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 approved: realtime-lights"), "R-0005 approved")
+        self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 begun at once, out of their own words: realtime-lights"), "R-0005 begun at once, out of their own words")
 
     def test_what_became_of_a_replaced_request_is_said_in_plain_words(self):
         """One of these lines stood there in the tool's own words: "R-0001: T-0006 was already done"."""

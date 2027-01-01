@@ -84,7 +84,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 
 **play**: the same, a field for each Acceptance criterion of the ticket, each yes with `done T-0001`: with all of them it is done, and its Evidence has their words. Part and ticket go into one form. Not met: a draft with their words and that part.
 
-**look**: the `designer` agent, as its line says. Check its points in its pictures and ask as in the last example. Only a gate's card waits for it. A yes makes a draft.
+**look**: the `designer` agent, as its line says. Check its points in its pictures and ask as in the last example, also beside a gate's card. A yes makes a draft.
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`.
 
