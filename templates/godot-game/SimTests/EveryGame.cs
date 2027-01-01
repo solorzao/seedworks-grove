@@ -1,7 +1,10 @@
 // Controls: C8 (boot smoke), C9 (determinism), C21 (bug-to-regression).
 // What holds for every game, whatever its rules are: no ticket has to touch or read this file. A game's own tests lie in
 // Tests.cs, and who plays it here in Measure.cs. The names and values of its numbers are asked of the game itself.
-// Under "helpers" below stands what those tests use: Check, Equal, Scripted, HashOf, StepThrough, GameOnlyHash, ArgumentRefusal, FindProjectRoot.
+// Those tests use what stands under "helpers" below:
+//   Check(ok, "what is wrong otherwise"), Equal(expected, actual, "what it is")
+//   Scripted(seed, ticks): a tape of Measure.Script. StepThrough(world, tape, () => after each step), HashOf(tape), GameOnlyHash(world)
+//   ArgumentRefusal(tuning): why the game refuses these numbers, or null. Program.Measured(seed, ticks, tuning): counters of the stand-in
 //
 // Rule: tests are plain methods in a list; a failed Check throws. There is no
 // test framework on purpose (no NuGet offline).
@@ -691,7 +694,7 @@ namespace SimTests
             Equal(own, Measured(Tuning.Default, 1, 2, 3), "the same three seeds twice");
             HashSet<string> distinct = new HashSet<string>();
             for (int seed = 1; seed <= 8; seed++) distinct.Add(Measured(Tuning.Default, seed));
-            Check(distinct.Count > 1, "seeds 1 to 8 all measured the same");
+            Check(distinct.Count > 1, "seeds 1 to 8 all measured the same: in a game without chance the stand-in has to use the chance it is given (StandIn in Measure.cs)");
             if (GameFactory.TuningDefaults().Count == 0) return; // a game without numbers
             foreach (Tuning other in Others()) if (Measured(other, 1, 2, 3) != own) return;
             throw new CheckFailed("whatever number is changed, the stand-in measures the same");
