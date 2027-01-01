@@ -84,9 +84,9 @@ KEEPS = "keep_going.py"
 ASKED = dict(ASKED, **{KEEPS: (("Stop", "", {}), (0, ""))})
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
-# The second and the third one fetch a program, or say which one is started as Godot from then on. The last one gives GitHub the work, or mixes in
-# what lies there.
-ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot", "tools/setup_computer.py --program", "tools/carry.py")
+# The second and the third one fetch a program, or say which one is started as Godot from then on. The fourth one gives GitHub the work, or mixes in
+# what lies there. The last one takes a picture of the whole screen: it is for GitHub's computers, where nobody sits.
+ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot", "tools/setup_computer.py --program", "tools/carry.py", "tests/seen_program.py")
 
 
 def no_double_keys(pairs):
