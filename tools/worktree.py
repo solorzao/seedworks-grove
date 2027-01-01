@@ -24,15 +24,19 @@ create  makes the copy from the last commit. Refused when the studio's guards do
         that is still there with work that has not landed is taken up again. A copy whose making was cut off is made anew.
         Where the event log knows of work that no branch here has, it was saved on another computer: then nothing is made, and
         the line that brings it is given. --from-main does without that work, also when the copy is there, and only the person
-        says so. --after makes the copy from another ticket's newest save in place of the main branch, while that one is in review or
-        qa, so that the tests can be written meanwhile. It lands after that one and never with it.
+        says so. --after makes the copy from another ticket's newest save in place of the main branch, as soon as the tests of that one
+        are saved, so that the next tests can be written meanwhile. It lands after that one and never with it. Three tickets at most
+        stand in such a line (LINE).
 save    commits everything in the copy, for whoever asks (factory_common.current_role). Each file that changed is judged
         first, by hooks/protect_tests.py and for that role, however it was written: what a builder's own program wrote went
         past the hooks and ends here. In tickets/ the builder may fill in the Evidence of its own ticket and nothing else. In
         the stages review and qa the builder saves nothing: there somebody looks at what it has handed over. The commit ends
         with the lines Studio-Ticket and Studio-Role. --put-back takes back what this role may not change, and saves the rest.
         What .gitignore names is never saved, and is named.
-update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
+update  brings the main branch into the copy. Into one that was begun with --after it brings first what the ticket before it has saved, from
+        the moment that this one is handed over until it lands, for only then the code can be written. Its tests were written before
+        they could be run. So as long as no builder has saved for it, `update` runs those of the rules, and says which pass already
+        (`told_red`). Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved. In the two lists of tests (LISTS below) whole tests that one side has added stay
         beside what the other one has added or changed at the same place. Then there is nothing to solve there.
@@ -104,6 +108,7 @@ CHECKS = Path(__file__).resolve().parent / "checks.py"
 MAY_HAVE_A_COPY = ("ready", "building", "review", "qa")  # C1 was checked on the way to ready
 MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
+LINE = 3  # tickets that go on at the same time, each begun on the one before: one is judged, one is built, and one gets its tests
 ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
 TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
 READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
@@ -1573,6 +1578,39 @@ def _landed(place):
     return {tid for tid, kind in last.items() if kind == "ticket.landed"}
 
 
+def begun_after(events):
+    """{ticket: (the one that its copy was begun on with `create --after`, whether that one has landed since)}, by the events of one game."""
+    found = {}
+    for event in events:
+        tid, data = event.get("ticket"), data_of(event)
+        if event.get("type") == "ticket.copied" and not data.get("goes_on"):
+            found[tid] = data.get("after"), False
+        elif event.get("type") == "ticket.landed":
+            found = {one: (after, landed or after == tid) for one, (after, landed) in found.items()}
+    return {one: of for one, of in found.items() if records.is_ticket_id(of[0])}
+
+
+def waits_for(place, tid):
+    """The tickets that have to land before this one, the one that it was begun on first."""
+    begun, found = begun_after(kept_events(place)), []
+    while True:
+        after, landed = begun.get(tid, ("", True))
+        if landed or after in found or _never_lands(place, after):
+            return found
+        with contextlib.suppress(Stop):  # there is no such ticket any more
+            if stage_of(place, after) == "done":
+                return found
+        found.append(after)
+        tid = after
+
+
+def has_tests(place, copy, tip, main):
+    """Whether qa has saved something for a ticket that has not landed."""
+    saved = saves(place)
+    return any(commit.id in saved and ticket_for(commit, saved) == copy.ticket and role_for(commit, saved) == "qa"
+               for commit in own_commits(place, tip, main))
+
+
 def _never_lands(place, tid):
     """Whether the person has given a ticket up."""
     with contextlib.suppress(Stop):  # there is no such ticket any more
@@ -1625,14 +1663,21 @@ def lay_sketch(copy):
 
 
 def _handed_over(place, tid, after, head):
-    """The newest save of the ticket `after`, for the copy of `tid` to begin at. Else Stop: only what somebody looks at just now stays as it is."""
+    """The newest save of the ticket `after`, for the copy of `tid` to begin at. Else Stop: its tests have to be there, for the next ones go on
+    from them. What its builder has not saved yet stays out."""
     stage, otherwise = stage_of(place, after), "%s gets no copy from %s" % (tid, after)
-    if stage not in MAY_LAND:
-        raise Stop("%s: that one is in stage %s, and not in review or qa. %s" % (
+    if stage not in ("building", *MAY_LAND):
+        raise Stop("%s: that one is in stage %s, so nothing of it can be gone on from. %s" % (
             otherwise, stage, "It is in the game, so this will do:  " + command(place, "create", tid) if stage == "done" else
             "When %s makes sense without it, this will do:  %s" % (tid, command(place, "create", tid)) if stage == "blocked" else
-            "Wait until its code is saved and handed over."))
-    first = commit_of(settled_copy(place, after, otherwise).folder, "HEAD")
+            "Wait until its tests are saved."))
+    line = [after, *waits_for(place, after)]
+    if len(line) >= LINE:
+        raise Stop("%s: %s stand in one line already, and it ends there. When %s has landed, this will do." % (otherwise, ", ".join(line[::-1]), line[-1]))
+    copy = open_copy(place, after) if stage == "building" else settled_copy(place, after, otherwise)
+    first = commit_of(copy.folder, "HEAD")
+    if stage == "building" and not has_tests(place, copy, first, head):
+        raise Stop("%s: that one is in stage building, and qa has saved no tests for it yet. Wait for them, or until it is handed over." % otherwise)
     if merged_or_stop(place, first, head, otherwise)[1]:
         raise Stop("%s: that one and %s changed the same lines, and that is solved there first:  %s" % (
             otherwise, place.branch, command(place, "update", after)))
@@ -1692,11 +1737,12 @@ def create(place, tid, from_main=False, after=None):
                            tid, "" if here else " on another computer", str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"),
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
         start = _handed_over(place, tid, after, head) if after and not own else head
+        on = {"after": after} if after and not own else {}
         laid = _make(place, copy, start, old, bool(own), is_sketch(place, tid))
     if saved:
         _given_up(place, copy, saved)
     event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else start,
-                 branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own))
+                 branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own), **on)
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
     if laid:
         fc.emit("ticket.saved", "%s: %s" % (tid, LAID), project=place.slug, ticket=tid, control="C12", data={
@@ -1706,8 +1752,8 @@ def create(place, tid, from_main=False, after=None):
               % (tid, named(own)))
     elif start != head:
         bring_in(place, copy, head, start)  # its own ticket may be newer there
-        print("%s has a copy of the game now, made from %s at %s, which has not landed. It lands after that one. When that has landed, and "
-              "before the code is written:  %s" % (tid, after, start[:7], command(place, "update", tid)))
+        print("%s has a copy of the game now, made from %s at %s, which has not landed. It lands after that one. Its tests can be written now. When "
+              "%s is handed over, and before the code is written:  %s" % (tid, after, start[:7], after, command(place, "update", tid)))
     else:
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     print("The game in the copy:  %s" % as_typed(copy.game))
@@ -2147,9 +2193,9 @@ def merged_or_stop(place, ours, theirs, otherwise, at=None):
         raise Stop("%s: %s" % (otherwise, e)) from e
 
 
-def bring_in(place, copy, main, tip, otherwise="", after="qa looks again."):
-    """Merge the commit `main` into the ticket's branch, whose newest commit is `tip`, and into the copy. Returns the newest
-    commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed. otherwise, after: what it
+def bring_in(place, copy, main, tip, otherwise="", after="qa looks again.", name=""):
+    """Merge the commit `main` into the ticket's branch, whose newest commit is `tip`, and into the copy. name: what it is called when it is not
+    the main branch. Returns the newest commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed. otherwise, after: what it
     says then of what has not happened, and of what comes next."""
     if holds(place.top, tip, main):
         return tip
@@ -2164,8 +2210,8 @@ def bring_in(place, copy, main, tip, otherwise="", after="qa looks again."):
     room_for(place, copy, tip, tree, otherwise)
     stayed = both_stayed(place, tip, main)
     commit = git(copy.folder, "commit-tree", tree, "-p", tip, "-p", main, "-F", "-", given="Bring %s into %s\n\n%sStudio-Ticket: %s\n" % (
-        place.branch, copy.branch, stayed and stayed + "\n\n", copy.ticket)).out.strip()
-    forward(place, copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (place.branch, copy.ticket))
+        name or place.branch, copy.branch, stayed and stayed + "\n\n", copy.ticket)).out.strip()
+    forward(place, copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (name or place.branch, copy.ticket))
     if stayed:
         print(stayed, flush=True)
     return commit
@@ -2185,6 +2231,91 @@ def bring_unsaved(place, copy, here, there, tree, both, said, otherwise):
         records.write_atomic(git_home(copy.folder) / _SAID, (there + "\n" + said).encode("utf-8", "surrogateescape"))
         records.write_atomic(git_home(copy.folder) / "MERGE_HEAD", (there + "\n").encode("ascii"))
     print(said)
+
+
+def bring_before(place, copy, tip, main, otherwise):
+    """Bring what the ticket that this one was begun on has saved into the copy, when that is handed over. Returns (whether the code can be written
+    now: nothing is missing that its tests stand on, what is to be said about the one before)."""
+    tid, after = copy.ticket, begun_after(kept_events(place)).get(copy.ticket, ("",))[0]
+    if after and after not in waits_for(place, tid):  # it has landed, or never will
+        if _never_lands(place, after) and after in _begun_on(place, copy, tip, main):
+            all_allowed(place, copy, own_commits(place, tip, main), main, "%s cannot go on as it is, for %s was given up" % (tid, after))
+        return True, ""
+    if not after:
+        return False, ""
+    before, stage = copy_for(place, after), stage_of(place, after)
+    there = commit_of(place.top, "refs/heads/" + before.branch)
+    if stage not in MAY_LAND or not there:
+        return False, "%s was begun on %s, which is in stage %s, so nothing of that one was brought in. %s" % (
+            tid, after, stage, "%s waits for it. When it goes on, or was given up, run this again." % tid if stage == "blocked" else
+            "When it is handed over, and before the builder of %s begins, run this again." % tid)
+    if not holds(place.top, tip, there):
+        not_behind(place, before, there, "%s. What is here of %s is not the newest" % (otherwise, after))
+        if merged_or_stop(place, there, main, otherwise)[1]:
+            raise Stop("%s: %s, which it was begun on, and %s changed the same lines, and that is solved there first:  %s" % (
+                otherwise, after, place.branch, command(place, "update", after)))
+        tree, both = merged_or_stop(place, tip, there, otherwise)
+        if both:
+            raise Stop("%s: it and %s, which it was begun on, changed the same lines.\n%s\nSo %s waits until %s has landed. Then this will do, and it "
+                       "marks these places." % (otherwise, after, some(in_game(place, path) for path in both), tid, after))
+        now = bring_in(place, copy, there, tip, otherwise, name=after)
+        print("%s (%s), which has not landed, is in the copy of %s now, as %s. There was nothing to solve." % (after, there[:7], tid, now[:7]))
+    return True, "%s is reviewed and looked at when %s has landed and this line has brought %s in." % (tid, after, place.branch)
+
+
+def tests_run(game):
+    """(whether the tests of the rules build, what was said then: the errors, or a line for each test). None without .NET."""
+    import checks  # here: only a ticket whose tests were written ahead needs it
+    runner = checks.Runner(game)
+    if runner.dotnet is None:
+        return None
+    try:
+        built, said = runner.build()
+        return (True, runner.simtests().stdout) if built else (False, said)
+    except subprocess.TimeoutExpired as e:
+        return True, "stopped after %d seconds" % e.timeout
+
+
+def not_begun(place, copy, tip, main):
+    """Whether qa has saved tests for a ticket, and no builder has saved for it since."""
+    saved = saves(place)
+    return has_tests(place, copy, tip, main) and not any(commit.id in saved and ticket_for(commit, saved) == copy.ticket and role_for(
+        commit, saved) == "builder" for commit in own_commits(place, tip, main))
+
+
+def told_red(place, copy, tip, main):
+    """What became of the new tests of a ticket, which were written before they could be run. One that passes before the code is written proves
+    nothing (C5)."""
+    tid, saved = copy.ticket, saves(place)
+    waits = [commit_of(place.top, "refs/heads/" + copy_for(place, one).branch) for one in waits_for(place, tid)]
+    others = [main, *filter(None, waits[:1])]
+    file, entry = place.prefix + LISTS[1], re.compile(r'(?m)^[ \t]*T(?:est)?\([ \t]*"((?:[^"\\\n]|\\.)*)"')
+    before, now = [{re.sub(r"\\(.)", r"\1", name) for one in commits for name in entry.findall(text_in(place.top, one, file) or "")} for commits in (others, [tip])]
+    new = sorted(now - before)
+    rest = sorted({str(path) for commit in own_commits(place, tip, main) if commit.id in saved and ticket_for(commit, saved) == tid
+                   for path in data_of(saved[commit.id]).get("files") or () if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!Tests\.cs$)", str(path))
+                   and not str(path).endswith(BESIDE)})
+    unseen = "Nobody has looked at this: %sany test that it has changed under its old name." % "".join("%s, and " % path for path in rest)
+    qa = "a qa agent looks at them, before the builder begins."
+    ran = tests_run(copy.game) if new else (True, "")
+    if ran is None:
+        return "Nobody has seen the new tests of %s fail, for there is no .NET here." % tid
+    built, said = ran
+    if not built:
+        return ("The rules do not build with the tests of %s yet: %s\nThat is right when these names are exactly what the ticket has to add, and then its "
+                "builder can begin. Else %s\n%s" % (tid, said, qa, unseen))
+    ended = {name: (word, why) for word, name, why in re.findall(r"(?m)^  (PASS|FAIL)  (.*?)[ \t\r]*$(?:\r?\n {8}(?=\S)(.*))?", said)}
+    passed, red = [name for name in new if ended.get(name, ("",))[0] == "PASS"], [name for name in new if ended.get(name, ("",))[0] == "FAIL"]
+    lost = [name for name in new if name not in ended]
+    lines = [] if new else ["%s has no new test of the rules." % tid]
+    if red:
+        lines.append("These new tests of %s fail, as they have to before its code is there. Is each for the right reason?\n%s" % (
+            tid, some("%s: %s" % (name, ended[name][1].strip()) for name in red)))
+    if passed:
+        lines.append("These pass already, so they prove nothing. First %s\n%s" % (qa, some(passed)))
+    if lost:
+        lines.append("These did not run (%s). First %s\n%s" % (said.strip()[-200:] or "nothing was printed", qa, some(lost)))
+    return "\n".join(lines + [unseen])
 
 
 def update(place, tid, back=False):
@@ -2208,17 +2339,26 @@ def update(place, tid, back=False):
     lands_here(place, copy)
     tip, main, otherwise = commit_of(copy.folder, "HEAD"), main_tip(place), "%s was not brought into the copy of %s" % (place.branch, tid)
     not_behind(place, copy, tip, otherwise, soon=False)
-    if holds(place.top, tip, main):
-        print("The copy of %s has everything that is in %s (%s)." % (tid, place.branch, main[:7]))
-        return 0
-    tree, both = merged_or_stop(place, "HEAD", main, otherwise, copy.folder)
+    can, said = bring_before(place, copy, tip, main, otherwise)
+    tip = commit_of(copy.folder, "HEAD")
+    tree, both = (None, {}) if holds(place.top, tip, main) else merged_or_stop(place, "HEAD", main, otherwise, copy.folder)
+    unbuilt = not_begun(place, copy, tip, main)
     if not both:
-        print("%s (%s) is in the copy of %s now, as %s. There was nothing to solve. See whether both work together:  python "
-              "tools/checks.py %s --godot"
-              % (place.branch, main[:7], tid, bring_in(place, copy, main, tip, otherwise)[:7], as_typed(copy.game)))
+        if tree is None:
+            print("The copy of %s has everything that is in %s (%s)." % (tid, place.branch, main[:7]))
+        else:
+            tip = bring_in(place, copy, main, tip, otherwise)
+            print("%s (%s) is in the copy of %s now, as %s. There was nothing to solve.%s" % (
+                place.branch, main[:7], tid, tip[:7], "" if unbuilt else " See whether both work together:  python tools/checks.py %s --godot" % (
+                    as_typed(copy.game))))
+        for one in (said, told_red(place, copy, tip, main) if can and unbuilt else ""):
+            if one:
+                print(one, flush=True)
         return 0
     stayed = both_stayed(place, tip, main)
     marks = told_marks(place, copy, tree, both, ("the ticket", tip), (place.branch, main))
+    if can and unbuilt:
+        marks += "\nWhen it is saved, once more, for that runs the tests of %s, which nobody has seen fail yet:  %s" % (tid, command(place, "update", tid))
     bring_unsaved(place, copy, tip, main, tree, both, "%s (%s) is in the copy of %s now, and not saved yet.\n%s%s" % (
         place.branch, main[:7], tid, stayed and stayed + "\n", marks), otherwise)
     return 0
@@ -2890,7 +3030,8 @@ def list_copies(place):
             print("        a sketch: it is there to be played, and never lands")
         for other in _begun_on(place, copy, tip, main) if tip else ():
             print("        begun on %s, which %s" % (other, "has landed without some of what is here" if other in _landed(place) else
-                                                    "was given up" if _never_lands(place, other) else "has not landed. It lands after that one"))
+                                                    "was given up" if _never_lands(place, other) else
+                                                    "has not landed. It lands after that one, which is in stage %s" % stage_of(place, other)))
         saved = copy.folder.is_dir() and tip and never_here(place, copy, tip)
         if saved:
             print("        " + told_behind(place, saved).replace("\n", "\n        "))
@@ -2919,7 +3060,7 @@ def main(argv=None):
             s.add_argument("ticket")
         if name == "create":
             s.add_argument("--from-main", action="store_true", help="what was saved on another computer is gone, or not wanted any more")
-            s.add_argument("--after", metavar="T-0001", help="begin at the newest save of this ticket, which is in review or qa")
+            s.add_argument("--after", metavar="T-0001", help="begin at the newest save of this ticket, whose tests are saved and which has not landed")
         if name == "save":
             s.add_argument("-m", "--message", action="append", required=True, help="what changed; may be given again")
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")

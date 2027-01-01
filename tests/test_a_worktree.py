@@ -683,7 +683,7 @@ class AfterTests(Repos):
         write(self.copy_of("T-0001"), self.CODE)
         self.no("create", "T-0002", "--after", "T-0001", says=("not everything in the copy of T-0001 is saved", "Assets/Game/One.cs"))
         self.move("T-0001", "building")
-        self.no("create", "T-0002", "--after", "T-0001", says="is in stage building")
+        self.no("create", "T-0002", "--after", "T-0001", says=("is in stage building", "qa has saved no tests for it yet"))
         self.assertFalse(self.copy_of("T-0002").exists())
         self.built("T-0001")
         self.yes("land", "T-0001")
@@ -730,6 +730,161 @@ class AfterTests(Repos):
         self.git("commit", "-q", "-am", "Somebody's own work")
         self.no("create", "T-0002", "--after", "T-0001", says=("changed the same lines", "update --project-dir games/pong T-0001"))
         self.assertFalse(self.copy_of("T-0002").exists())
+
+
+class LineTests(Repos):
+    """Three tickets at once, each begun on the one before: T-0001 is judged, T-0002 is built, and T-0003 gets its tests."""
+    def setUp(self):
+        super().setUp()
+        self.commit_in_game({"tickets/%s.md" % tid: TICKET % (tid, "More", "ready", tid) for tid in ("T-0003", "T-0004")})
+        self.ran = mock.patch.object(worktree, "tests_run", side_effect=self.rules).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def rules(self, game):
+        """Stands in for .NET: a test passes when the words of its name are in the code, and the build fails for a test that asks for a name."""
+        code = "".join(path.read_text(encoding="utf-8") for path in (game / "Assets/Sim").glob("*.cs"))
+        names = re.findall(r'T\("([^"]+)"', (game / "SimTests/Tests.cs").read_text(encoding="utf-8"))
+        lacks = [name.split()[1] for name in names if name.startswith("needs ") and name.split()[1] not in code]
+        if lacks:
+            return False, "Tests.cs(9): 'World' does not contain a definition for '%s'" % lacks[0]
+        return True, "".join("  PASS  %s\n" % name if name in code else "  FAIL  %s\n        CheckFailed: not there\n" % name for name in names)
+
+    def with_tests(self, tid, *names, after=""):
+        self.yes("create", tid, *(["--after", after] if after else []))
+        self.move(tid, "building")
+        self.change(self.copy_of(tid), "SimTests/Tests.cs", "    // one\n", "    // one\n%s" % "".join('    T("%s", X),\n' % name for name in names))
+        self.yes("save", tid, "-m", "%s: tests that fail" % tid, role="qa")
+
+    def code_of(self, tid, text, stage="review"):
+        write(self.copy_of(tid), {"Assets/Sim/%s.cs" % tid.replace("-", ""): "// %s\n" % text})
+        self.yes("save", tid, "-m", "%s: built" % tid, role="builder")
+        self.move(tid, stage)
+
+    def lands(self, tid):
+        """It is judged as it is saved, and exactly that is in the game then."""
+        self.move(tid, "qa")
+        self.yes("verify", tid, role="qa")
+        judged = self.git("rev-parse", "HEAD", at=self.copy_of(tid))
+        self.yes("land", tid)
+        words = ("diff", "--name-only", judged, "HEAD", "--", "games/pong/Assets", "games/pong/SimTests", "games/pong/tests", "games/pong/docs")
+        self.assertEqual(self.git(*words), "", "what landed is what was judged")
+
+    def line(self):
+        """T-0001 is handed over, T-0002 has its tests and is built, T-0003 has its tests."""
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball")
+        self.with_tests("T-0002", "needs Wider", "wide paddle", after="T-0001")
+        self.yes("update", "T-0002")
+        write(self.copy_of("T-0002"), {"Assets/Sim/Half.cs": "// half\n"})
+        self.with_tests("T-0003", "loud horn", after="T-0002")
+        (self.copy_of("T-0002") / "Assets/Sim/Half.cs").unlink()
+
+    def test_the_tests_of_the_next_one_begin_as_soon_as_those_of_this_one_are_saved(self):
+        self.line()
+        three = self.copy_of("T-0003")
+        self.assertIn("wide paddle", (three / "SimTests/Tests.cs").read_text(encoding="utf-8"))
+        self.assertFalse((three / "Assets/Sim/Half.cs").exists(), "what the builder has not saved yet stays out")
+        self.assertEqual(self.kept("ticket.copied")[-1]["data"]["after"], "T-0002")
+
+    def test_a_line_ends_with_the_third(self):
+        self.line()
+        self.no("create", "T-0004", "--after", "T-0003", says="T-0001, T-0002, T-0003 stand in one line already, and it ends there. When T-0001 has landed")
+        self.lands("T-0001")
+        self.yes("create", "T-0004", "--after", "T-0003")
+
+    def test_the_code_of_the_one_before_comes_as_soon_as_it_is_handed_over(self):
+        self.line()
+        said = self.yes("update", "T-0003")
+        self.assertIn("begun on T-0002, which is in stage building, so nothing of that one was brought in. When it is handed over", said)
+        self.assertNotIn("loud horn", said, "what it stands on is not built, so nothing was run")
+        self.code_of("T-0002", "Wider wide paddle")
+        said = self.yes("update", "T-0003")
+        self.assertRegex(said, r"T-0002 \(\w+\), which has not landed, is in the copy of T-0003 now")
+        self.assertRegex(said, r"new tests of T-0003 fail, as they have to .*\n  loud horn: CheckFailed: not there\n")
+        self.assertTrue((self.copy_of("T-0003") / "Assets/Sim/T0002.cs").exists())
+        self.no("verify", "T-0003", role="human", says="is in stage building")
+        self.move("T-0003", "review")
+        self.no("verify", "T-0003", role="human", says=("work of T-0002, and main does not have it", "lands with that one first"))
+
+    def test_a_line_lands_in_order_and_everything_as_it_was_judged(self):
+        """Better tests are saved for T-0001 while it is judged, it goes back once, and the other two go on meanwhile."""
+        self.line()
+        self.change(self.copy_of("T-0001"), "SimTests/Tests.cs", "    // two\n", '    // two\n    T("round ball", X),\n')
+        self.move("T-0001", "qa")
+        self.yes("save", "T-0001", "-m", "a better test", role="qa")
+        self.move("T-0001", "building")
+        self.code_of("T-0002", "Wider wide paddle")
+        self.assertIn("is in stage building", self.yes("update", "T-0002"))
+        self.yes("update", "T-0003")
+        self.code_of("T-0003", "loud horn")
+        self.code_of("T-0001", "red ball, round ball")
+        write(self.copy_of("T-0001"), {"tests/expected.json": '{"sample.json": "1"}\n'})
+        self.yes("save", "T-0001", "-m", "its recorded game", role="qa")
+        self.lands("T-0001")
+        for tid, stamp in (("T-0002", "2"), ("T-0003", "3")):
+            self.yes("update", tid)
+            write(self.copy_of(tid), {"tests/expected.json": '{"sample.json": "%s"}\n' % stamp})
+            self.yes("save", tid, "-m", "its recorded game", role="qa")
+            self.lands(tid)
+        game = {path.name: path.read_text(encoding="utf-8") for path in (self.game / "Assets/Sim").glob("T*.cs")}
+        self.assertEqual(game, {"T0001.cs": "// red ball, round ball\n", "T0002.cs": "// Wider wide paddle\n", "T0003.cs": "// loud horn\n"})
+        for name in ("red ball", "round ball", "wide paddle", "loud horn"):
+            self.assertEqual((self.game / "SimTests/Tests.cs").read_text(encoding="utf-8").count('T("%s"' % name), 1)
+        self.assertEqual((self.game / "tests/expected.json").read_text(encoding="utf-8"), '{"sample.json": "3"}\n')
+
+    def test_a_new_test_that_passes_before_the_code_is_there_is_named(self):
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball, wide paddle")
+        self.with_tests("T-0002", "wide paddle", "loud horn", after="T-0001")
+        write(self.copy_of("T-0002"), {"Assets/Tests/BootTest.cs": "class BootTest { int two; }\n"})
+        self.yes("save", "T-0002", "-m", "a boot test", role="qa")
+        said = self.yes("update", "T-0002")
+        self.assertRegex(said, r"These pass already, so they prove nothing\. First a qa agent looks at them, before the builder begins\.\n  wide paddle\n")
+        self.assertRegex(said, r"fail, as they have to .*\n  loud horn: ")
+        self.assertNotIn("red ball", said, "it belongs to the one before")
+        self.assertIn("Nobody has looked at this: Assets/Tests/BootTest.cs, and any test that it has changed under its old name.", said)
+        self.ran.reset_mock()
+        self.code_of("T-0002", "loud horn", stage="building")
+        self.yes("update", "T-0002")
+        self.ran.assert_not_called()
+
+    def test_what_the_build_lacks_is_named_and_a_computer_without_dotnet_is_not_taken_for_red(self):
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball")
+        self.with_tests("T-0002", "needs Wider", after="T-0001")
+        said = self.yes("update", "T-0002")
+        self.assertRegex(said, r"do not build with the tests of T-0002 yet: .* definition for 'Wider'\nThat is right when these names are exactly what the ticket has to add")
+        self.ran.side_effect = lambda game: None
+        said = self.yes("update", "T-0002")
+        self.assertIn("Nobody has seen the new tests of T-0002 fail, for there is no .NET here.", said)
+        self.assertNotIn("as they have to", said)
+
+    def test_a_line_waits_for_a_ticket_that_is_blocked_and_goes_on_without_one_that_was_given_up(self):
+        self.line()
+        self.move("T-0001", "blocked")
+        self.assertIn("is in stage blocked, so nothing of that one was brought in. T-0002 waits for it", self.yes("update", "T-0002"))
+        self.move("T-0001", "blocked", give_up=True)
+        said = self.no("update", "T-0002", says=("T-0002 cannot go on as it is, for T-0001 was given up", "work of T-0001, and that one was given up"))
+        self.typed(re.search(r"git -C \S+ reset --soft \w+", said)[0])
+        (self.copy_of("T-0002") / "Assets/Sim/T0001.cs").unlink()
+        self.change(self.copy_of("T-0002"), "SimTests/Tests.cs", '    T("red ball", X),\n', "")
+        self.yes("save", "T-0002", "-m", "its own tests alone", role="qa")
+        self.yes("update", "T-0002")
+        self.code_of("T-0002", "Wider wide paddle")
+        self.yes("update", "T-0002")
+        self.lands("T-0002")
+        self.assertFalse((self.game / "Assets/Sim/T0001.cs").exists())
+
+    def test_what_both_have_changed_waits_until_the_one_before_has_landed(self):
+        self.line()
+        self.change(self.copy_of("T-0003"), "docs/spec.md", "# Spec", "# Spec three")
+        self.yes("save", "T-0003", "-m", "three", role="human")
+        self.change(self.copy_of("T-0002"), "docs/spec.md", "# Spec", "# Spec two")
+        self.yes("save", "T-0002", "-m", "two", role="human")
+        self.code_of("T-0002", "Wider wide paddle")
+        said = self.no("update", "T-0003", says=("T-0002, which it was begun on, changed the same lines.\n  docs/spec.md", "waits until T-0002 has landed"))
+        self.assertNotIn("Traceback", said)
+        self.assertEqual(self.git("status", "--porcelain", at=self.copy_of("T-0003")), "")
 
 
 class NextComputerTests(Repos):

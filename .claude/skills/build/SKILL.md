@@ -18,7 +18,22 @@ When an agent could write no file at all, and no line with `BLOCKED` says why: t
 - `kind: sketch` goes the short way: "A sketch" below.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Until you have committed what that wrote, verify and land nothing else of this game.
 - Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare what they ask for. Never two that change the rules of the game. In doubt, one after the other.
-- A ticket that has to wait for another one gets its tests meanwhile. When the `builder` has handed over T-0001, and before you start its `reviewer` and `qa`: `python tools/worktree.py create --project-dir <game> T-0002 --after T-0001`, move T-0002 to `building`, commit that, and start its `qa` agent (step 3) in the same message as the two. Its `builder` begins when T-0001 has landed, that `qa` agent has ended, and `python tools/worktree.py update --project-dir <game> T-0002` has brought the game in. When it says that both have changed the same lines of a test, a `qa` agent solves that first. When you do not know any more whether T-0001 has landed, `list` says it.
+- Tickets that have to wait for each other go in a line, three at most at the same time: one is judged, one is built, one gets its tests. "In a line" below says what begins when.
+
+## In a line
+T-0002 has to wait for T-0001, and T-0003 for T-0002. Start in one message what one moment allows:
+
+| The moment | What begins |
+|---|---|
+| The tests of T-0001 are saved | its `builder`. And `python tools/worktree.py create --project-dir <game> T-0002 --after T-0001`, T-0002 to `building`, commit that, its `qa` agent (step 3) |
+| T-0001 is handed over | its step 5. And `python tools/worktree.py update --project-dir <game> T-0002` once the tests of T-0002 are saved, then its `builder`, and the tests of T-0003 (`--after T-0002`) |
+| T-0002 is handed over before T-0001 has landed | `update` of T-0003 and its `builder`. Step 5 of T-0002 waits |
+| T-0001 has landed | `update` of T-0002, then its step 5 when it is handed over. The tests of T-0004 |
+| A no to T-0001 | its `builder` ("At a no"). The agents of the others go on |
+
+- No `builder` begins before that `update`: it brings the code that the tests stand on, and runs those of the rules, which nobody has seen fail until then. When some pass already, or the build lacks a name that is not the ticket's to add, a `qa` agent looks at them first. What it says nobody has looked at, such as the boot tests, you tell the `qa` agent of step 5.
+- When it leaves places to solve, whoever it names solves them, and then it runs once more.
+- T-0001 is blocked: what was begun on it waits with it. Given up: `update` of T-0002 says what to do.
 
 ## When the person is away
 They have said so, for instance that they sleep. Until the report nobody answers you, so ask nothing and wait for nothing.

@@ -255,7 +255,7 @@ One JSON object per line:
 | `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up`, in a run `answer` |
 | `ticket.tried` | `tools/sketch.py` | `try`: the rules of a sketch stand, and the stand-ins have played them. The plan can be begun now | |
-| `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it) |
+| `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it), `after` (the ticket that it was begun on, only with `--after`) |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message`; when QA, the reviewer or the person saved it, `lost`: the older saves that are not on the ticket's branch any more. Whoever saved was told what of them is missing |
 | `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot` |
@@ -388,8 +388,10 @@ of work that was saved on another computer and is not here, it makes nothing and
 `create --from-main` does without that work, also when the copy is there already, when the person says that it is
 gone or not wanted any more.
 
-`create T-0002 --after T-0001` makes the copy from the newest save of T-0001 while that one is in review or qa, so that
-the next tests are written meanwhile. T-0002 gets no yes and does not land before T-0001 has landed. Then `update` brings the game into it.
+`create T-0002 --after T-0001` makes the copy from the newest save of T-0001, as soon as QA has saved the tests of that one, so that
+the next tests are written meanwhile. When T-0001 is handed over, `update T-0002` brings its code, and runs the new tests of the rules, which
+nobody has seen fail until then: it names those that pass already, and what nobody has looked at. Then T-0002 is built. It gets no yes and does
+not land before T-0001 has landed and `update` has brought the game into it. Three tickets at most stand in such a line.
 
 A `sketch` is something to play before there is a plan. `create` lays `templates/sketch/` over the game in its copy, and takes out what
 `AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The

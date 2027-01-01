@@ -30,6 +30,7 @@ import studio_view
 import ticket
 import whats_next
 import wish
+import worktree
 
 TICKET = "---\nid: %s\ntitle: %s\nstage: %s\nspec_ref: \nrequest_ref: %s\nexperiment_ref: %s\nkind: %s\npart: %s\n---\n\n# it\n"
 YES = [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]
@@ -1257,6 +1258,89 @@ class TicketTests(NextBase):
         self.assertIn("pick demo E-0001", [i["key"] for i in whats_next.items(view)["now"]])
         view["game"]["demo"]["tickets"]["list"][0]["stage"] = "done"
         self.assertNotIn("pick demo E-0001", [i["key"] for i in whats_next.items(view)["now"]])
+
+
+class LineTests(NextBase):
+    """Tickets that were begun on one another (`worktree.py create --after`): who is named when, so that nobody is woken for nothing."""
+    def setUp(self):
+        super().setUp()
+        self.slice()
+        for tid in ("T-0001", "T-0002", "T-0003"):
+            self.ticket(tid, "building", title=tid)
+
+    def begun(self, tid, after=""):
+        self.emit("ticket.copied", ticket=tid, data={"goes_on": False, **({"after": after} if after else {})})
+
+    def qa_saved(self, tid):
+        self.emit("ticket.saved", ticket=tid, actor="qa")
+
+    def on(self):
+        """(the tickets to go on with, how)."""
+        found = [i for i in self.items()["now"] if i["kind"] == "carry-on"]
+        return (found[0]["ids"], found[0]["how"]) if found else ([], "")
+
+    def test_a_ticket_whose_tests_are_there_waits_until_the_one_before_it_is_handed_over(self):
+        self.begun("T-0001")
+        self.qa_saved("T-0001")
+        self.begun("T-0002", "T-0001")
+        self.begun("T-0003", "T-0002")
+        ids, how = self.on()
+        self.assertEqual(ids, ["T-0001", "T-0002", "T-0003"], "the tests of each can be written")
+        self.assertIn("T-0002 was begun on T-0001, which is not in the game yet. Now it gets its tests", how)
+        self.qa_saved("T-0002")
+        self.qa_saved("T-0003")
+        self.assertEqual(self.on()[0], ["T-0001"])
+        for stage in worktree.MAY_LAND:
+            self.ticket("T-0001", stage)
+            ids, how = self.on()
+            self.assertEqual(ids, ["T-0001", "T-0002"])
+            self.assertIn("T-0002 was begun on T-0001, which is handed over: first `worktree.py update`, then its builder", how)
+        self.ticket("T-0001", "building")
+        self.assertEqual(self.on()[0], ["T-0001"], "it was sent back")
+
+    def test_one_that_is_handed_over_itself_waits_until_the_one_before_it_is_in_the_game(self):
+        self.begun("T-0001")
+        self.begun("T-0002", "T-0001")
+        self.qa_saved("T-0002")
+        self.ticket("T-0003", "backlog")
+        self.ticket("T-0001", "qa")
+        self.ticket("T-0002", "review")
+        self.assertEqual(self.on()[0], ["T-0001"])
+        self.emit("ticket.landed", ticket="T-0001")
+        self.ticket("T-0001", "done")
+        ids, how = self.on()
+        self.assertEqual(ids, ["T-0002"])
+        self.assertIn("T-0002 was begun on T-0001, which is in the game: first `worktree.py update`", how)
+
+    def test_what_was_begun_on_a_blocked_ticket_waits_with_it_and_goes_on_when_that_was_given_up(self):
+        self.begun("T-0002", "T-0001")
+        self.qa_saved("T-0002")
+        self.ticket("T-0003", "backlog")
+        self.ticket("T-0001", "blocked")
+        self.assertEqual(self.on()[0], [])
+        self.assertIn(". T-0002 was begun on it, and waits with it", self.one("blocked")["how"])
+        self.ticket("T-0001", "blocked", given_up=True)
+        ids, how = self.on()
+        self.assertEqual(ids, ["T-0002"])
+        self.assertIn("which was given up. `worktree.py update` says what becomes of it", how)
+
+    def test_the_tests_of_the_next_one_begin_while_this_one_is_built(self):
+        self.ticket("T-0002", "ready")
+        self.ticket("T-0003", "ready")
+        self.begun("T-0001")
+        self.assertNotIn("--after", self.one("build")["how"], "its own tests are not there")
+        self.qa_saved("T-0001")
+        self.assertRegex(self.one("build")["how"], r"One that has to wait for T-0001 gets its copy and its tests now: python tools/worktree\.py create --project-dir "
+                                                   r"(?!%).+ <its id> --after T-0001\n")
+        self.ticket("T-0002", "building")
+        self.begun("T-0002", "T-0001")
+        self.qa_saved("T-0002")
+        self.assertIn("--after T-0002\n", self.one("build")["how"])
+        self.ticket("T-0003", "building")
+        self.begun("T-0003", "T-0002")
+        self.qa_saved("T-0003")
+        self.ticket("T-0004", "ready")
+        self.assertNotIn("--after", self.one("build")["how"], "three are in the line")
 
 
 class StageTests(NextBase):

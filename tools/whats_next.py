@@ -56,6 +56,7 @@ import running  # noqa: E402
 import sketch  # noqa: E402
 import studio_view  # noqa: E402
 import wish  # noqa: E402
+import worktree  # noqa: E402
 
 KINDS = ("save", "answered", "wish", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
          "concept", "plan", "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
@@ -313,7 +314,9 @@ def _of_game(view, asked, slug, title, state, folder):
             ids = [t["id"] for t in some]
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
-    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
+    before, tested = _line(slug, tickets["list"])
+    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and not _waits(t, before, tested)], "Go on with %s",
+                "The skill build with %(place)s %(ids)s" + _after(work, before, tested))
     # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
     leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
@@ -321,7 +324,7 @@ def _of_game(view, asked, slug, title, state, folder):
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved]  # which of them waits for which, only their own words say
         unsaid = _not_chosen(folder, view, slug, tickets["list"], answers_about("look"))
         add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
-                    "The skill build with %(place)s %(ids)s" + (unsaid and ". " + unsaid) + (
+                    "The skill build with %(place)s %(ids)s" + _tests_ahead(sound, before, tested) + (unsaid and ". " + unsaid) + (
                         ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
                         if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))
         if "tech-lead" not in roles:
@@ -339,7 +342,7 @@ def _of_game(view, asked, slug, title, state, folder):
                 'git log -1 --grep "^%s: %s is blocked" says why. %sThen %s' % (slug, t["id"], (
                     "When it carries more than one outcome of %s and only one is in the way, the tech-lead agent first gives that one a ticket of its own, "
                     "in blocked, and the rest goes on (/build). The question is about the new one then, also in its about. " % t["request_ref"]) if t["request_ref"] in several else "",
-                    _ask(slug, [t["id"]])))
+                    _ask(slug, [t["id"]])) + "".join(". %s was begun on it, and waits with it" % tid for tid, (one, _) in sorted(before.items()) if one["id"] == t["id"]))
         elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
                 and _nothing_to_play(t, sound, aside):
             add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),
@@ -513,6 +516,53 @@ def _of_game(view, asked, slug, title, state, folder):
         add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
+
+
+def _line(slug, tickets):
+    """({ticket: (the one that it was begun on, whether that is in the game)}, the tickets for which qa has saved tests), by the log
+    (`worktree.py create --after`)."""
+    events, by_id = [e for e in studio_view.sound_events() if e.get("project") == slug], {t["id"]: t for t in tickets}
+    events = events[max((at for at, e in enumerate(events) if e.get("type") == "project.created"), default=0):]
+    tested = set()
+    for e in events:
+        if e.get("type") in ("ticket.copied", "ticket.landed") and not worktree.data_of(e).get("goes_on"):
+            tested.discard(e.get("ticket"))
+        elif e.get("type") == "ticket.saved" and e.get("actor") == "qa":
+            tested.add(e.get("ticket"))
+    return {tid: (by_id[after], landed or by_id[after]["stage"] == "done") for tid, (after, landed) in worktree.begun_after(events).items()
+            if after in by_id and tid in by_id}, tested
+
+
+def _waits(t, before, tested):
+    """Does a ticket in work wait for the one that it was begun on? Its tests wait for nothing, its code until that one is handed over, and the
+    looking at it until that one is in the game."""
+    one, landed = before.get(t["id"], (None, True))
+    return not landed and not one["given_up"] and (t["stage"] != "building" or t["id"] in tested and one["stage"] not in worktree.MAY_LAND)
+
+
+def _after(work, before, tested):
+    """What comes first for those that were begun on another one, for a conversation that has nothing but this list."""
+    out = ""
+    for t in work:
+        one, landed = before.get(t["id"], (None, True))
+        if one and t["stage"] in BEGUN and not _waits(t, before, tested):
+            out += ". %s was begun on %s, which " % (t["id"], one["id"]) + (
+                "was given up. `worktree.py update` says what becomes of it" if one["given_up"] and not landed else
+                "is not in the game yet. Now it gets its tests" if t["id"] not in tested else
+                "is %s: first `worktree.py update`" % ("in the game" if landed else "handed over") + (", then its builder" if t["stage"] == "building" else ""))
+    return out
+
+
+def _tests_ahead(tickets, before, tested):
+    """The command that begins the tests of the next ticket while this one is built, as long as the line may get longer (worktree.LINE)."""
+    def line(tid):
+        one, landed = before.get(tid, (None, True))
+        return 1 if landed or one["given_up"] else worktree.LINE if one["stage"] == "blocked" else 1 + line(one["id"])
+    behind = {one["id"] for tid, (one, landed) in before.items() if not landed}
+    last = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and t["id"] not in behind
+            and (t["id"] in tested or t["stage"] != "building") and line(t["id"]) < worktree.LINE]
+    return last and ". One that has to wait for %s gets its copy and its tests now: python tools/worktree.py create --project-dir %%(place)s <its id> --after %s" % (
+        " or ".join(last), last[-1]) or ""
 
 
 def _next(view, asked, slug, title, state, folder):

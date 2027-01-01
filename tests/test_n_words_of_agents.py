@@ -771,8 +771,14 @@ class NameTests(Words):
 
     def test_the_tests_of_the_next_ticket_do_not_wait_for_the_verdict_on_the_last_one(self):
         """Most tickets of a small game change the same files. Its tests waited five minutes, until the ticket before had landed."""
-        which = TEXTS["/build"].split("\n## Which tickets\n")[1].split("\n## ")[0]
-        self.assertRegex(which, r"T-0002 --after T-0001`.* its `qa` agent \(step 3\) in the same message .* `builder` begins when T-0001 has landed, .*update --project-dir")
+        line = TEXTS["/build"].split("\n## In a line\n")[1].split("\n## ")[0]
+        begins = dict(re.findall(r"(?m)^\| (.+?) \| (.+) \|$", line))
+        self.assertRegex(begins["The tests of T-0001 are saved"], r"its `builder`\. .*T-0002 --after T-0001`.* its `qa` agent \(step 3\)")
+        self.assertRegex(begins["T-0001 is handed over"], r"step 5\. .*update --project-dir <game> T-0002` .*then its `builder`, and the tests of T-0003")
+        self.assertIn("Step 5 of T-0002 waits", begins["T-0002 is handed over before T-0001 has landed"])
+        self.assertRegex(begins["T-0001 has landed"], r"`update` of T-0002, then its step 5")
+        self.assertIn("No `builder` begins before that `update`", line)
+        self.assertIn("a `qa` agent makes it tight before the builder begins", TEXTS["qa"])
         self.assertIn("lands with that one first, unless that one was given up", TEXTS["/build"])
 
     def test_qa_tries_its_tests_with_the_work_of_the_builder(self):
