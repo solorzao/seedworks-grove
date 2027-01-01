@@ -115,7 +115,10 @@ tools/
   godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   reached.py                 plays a game by its own rules and looks when one comes to each moment of its story, and has Godot draw those moments. `story.py play`, and by itself after a landing
+  pulse.py                   how a game runs: lets its walk or its stand-in play where most is drawn and measures it, keeps the record, weighs the disk, and says what the page shows. By itself after a landing
   godot_tape.cs              plays the recorded game there, in a copy of the game
+  godot_pulse.gd             lets a recorded game play in real time for it, and before that looks where most is drawn, in a copy of the game
+  godot_pulse.cs             measures an older game there, which has no Assets/Game/Pulse.cs
   godot_marks.cs             says there what words and bars of a picture cannot be read, in a copy of the game
   godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
   godot_land.cs              draws a land of a game from above, and says how one gets to a place in it, for an agent. Without Godot
@@ -170,6 +173,8 @@ These are made while the studio runs and are not in git:
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
 | `.studio/play.json`, `program.json`, `models.json` | the game's window that the dashboard opened last, and the finished program that it began to make, and the pictures of a game's models, for a server that is started after that (`dashboard/server.py`) |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
+| `.studio/behind.lock` | there while something is at work that the studio does by itself after a landing, such as the pictures of a story or a measuring: one after the other (`tools/running.py`) |
+| `.studio/plays.lock` | there while somebody plays a game of the studio: nothing is measured meanwhile (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |
 | `.studio/program-<letters>.log` | what `tools/program.py` printed when the dashboard started it last |
@@ -253,6 +258,8 @@ A tool adds these when they are needed:
 | `<game>/.studio/round.json` | `tools/godot_run.py` (`picture --played`) | the round that the game's own stand-in has played for the last such picture. It is no tape of the game's, and no check reads it. Not in git |
 | `<game>/.studio/film.webp` | the same two | ten seconds of a recorded game, as many pictures in one, which the dashboard shows as a film: those from `mark film` on in a walk, in a round of the stand-in the last thing that happens before it is over, else the last ones. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. A `.studio/film.png` is that of an older studio, and is shown until there is a newer one. Not in git |
 | `<game>/.studio/story/` | `tools/reached.py` (`tools/story.py play`, and by itself after `tools/worktree.py land`) | what the studio saw when it played the story: `played.json` has the tick at which one first came to each moment, or null when nobody did, `<id of a moment>.webp` is its picture, 640 wide, `made.json` what each picture was made from, and `said.txt` what was printed when a landing began it. `play.lock` is there while it plays. Not in git |
+| `<game>/.studio/pulse.jsonl` | `tools/pulse.py` (`take`, and by itself after `tools/worktree.py land`; `keep`, when somebody has played) | how the game runs: a line for each measuring, the newest last, 200 at most. Not in git |
+| `<game>/.studio/pulse/` | `tools/pulse.py` | `studio.json` is the recording that the studio measured last, and `said.txt` what was printed when a landing began it. Not in git |
 | `<game>/.studio/look.webp` | `tools/godot_run.py` (`picture`) | the picture once more, small, for the album. It counts only while it is as old as the one that it was made with. Not in git |
 | `<game>/.studio/album/` | `tools/worktree.py` (`land`, and `remove` of a sketch's copy), with `tools/album.py` | how the game has grown: of each piece its picture, `T-0002.webp`, and its film, `T-0002.film-100-10-10.webp`, which the dashboard shows. A piece without a picture is not there. Not in git |
 | `<game>/.studio/models/<id>/<version>/` | `tools/versions.py` (`keep`) | a version of a model, such as `1a`: its pictures, and `version.json` with what it says, what it began at, its ticket, and what `models.json` says of a model's pictures. The page shows them. What counts is the log and the commit. Not in git |
@@ -368,6 +375,7 @@ One JSON object per line:
 | `pulse.mending` | `tools/weight.py` | `mend` wrote the ticket for what is too heavy (C11). The same number gets another one only when it has grown anew | `numbers` (each with what it was) |
 | `pulse.for` | `tools/weight.py` | the person said what a game shall run well on (C19) | `for`, `was`, `answer` (the question, when they said it there) |
 | `story.drawn` | `tools/story.py` | `add`: the studio filled in what it knows of a moment | `moment`, `added` |
+| `pulse.measured` | `tools/pulse.py` | somebody played, or the studio measured the game after a landing | `by` (`play`, `studio`), `fps`, `low`, `cpu`, `gpu`, `memory`, `draws`, `triangles`, `real_card`, `busy`, `disk` |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`), `text`, `title`, `about` |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |

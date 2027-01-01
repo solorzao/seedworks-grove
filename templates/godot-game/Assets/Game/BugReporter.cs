@@ -6,6 +6,7 @@
 //                   dotnet run --project SimTests -- --replay=bugs/<id>/tape.json
 //   state.json      tick, seed, hash and the canonical state text at report time
 //   log.txt         the last messages on Godot's console before F9 (LogBuffer)
+//   pulse.jsonl     how the game ran in the half minute before F9 (Pulse.cs), for a fault such as "it stutters"
 //   meta.json       note, seed, tick, state hash, Godot version, UTC time, git commit, picture
 // When the replay prints the stateHash of meta.json, it ends exactly where the tester was. When it
 // does not, the rules have changed since (gitCommit), or something breaks the game's own replay. A
@@ -45,6 +46,7 @@ namespace Game.Runtime
         private DateTime _began;
         private ulong _showAtFrame;
         private List<string> _log;
+        private string _pulse;
         private Image _picture;
 
         private CenterContainer _dialog;
@@ -84,6 +86,7 @@ namespace Game.Runtime
             _open = true;
             _began = DateTime.UtcNow;
             _log = LogBuffer.Snapshot(); // now: a game that goes on printing errors would soon push out what came before F9
+            _pulse = Pulse.Lately();
             _showAtFrame = Engine.GetProcessFrames() + 1; // by then this frame, the state that is reported, is on screen
             if (HasWindow()) RenderingServer.RequestFrameDrawnCallback(Callable.From(TakePicture));
         }
@@ -178,6 +181,7 @@ namespace Game.Runtime
             File.WriteAllText(Path.Combine(dir, "state.json"), state.ToString(), utf8);
 
             File.WriteAllText(Path.Combine(dir, "log.txt"), string.Join("\n", _log), utf8);
+            if (_pulse != "") File.WriteAllText(Path.Combine(dir, "pulse.jsonl"), _pulse, utf8);
 
             StringBuilder meta = new StringBuilder();
             meta.Append("{\n");
