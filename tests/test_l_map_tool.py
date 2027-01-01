@@ -146,7 +146,7 @@ Parts for the slice gate
 From earlier stages
 - The idea in one sentence: confirmed at concept; still right?
 Waits for a later stage: Menus and the real look wait for the next stage.
-Unfinished parts do not stop the gate. You decide.
+You can say yes although something here is not finished.
 With your yes this is good enough for this stage: The core loop, playable.
 """
 
@@ -509,7 +509,7 @@ class BriefTests(MapBase):
                          "- The idea in one sentence: done for this stage\n"
                          "- What the player does over and over: not needed (it is a toy with no goal)\n"
                          "Waits for a later stage: Anything you can play waits for the next stage.\n"
-                         "Unfinished parts do not stop the gate. You decide.\n")
+                         "You can say yes although something here is not finished.\n")
 
     def test_a_part_confirmed_again_for_this_gate_is_done_for_this_stage(self):
         self.ok("mark", "idea", "needed")

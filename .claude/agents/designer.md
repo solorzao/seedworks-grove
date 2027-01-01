@@ -117,7 +117,7 @@ The game has to be played for you, from the first second until the next round ha
 - In a game with several places: does each look like its picture (`docs/design.md`, Places), and does one want to know what the next one holds?
 - Does it get harder, and does one see that it does? Is there ever a choice, with something to win and something to lose?
 - Does it end for a reason that one sees happen? What is there that makes one want to play once more, and try to do better?
-- What the person wants one to feel, and what would tell them that it is no fun (`docs/kill-criteria.md`): is it there?
+- What the person wants one to feel, and what would tell them that it is no fun (`docs/kill-criteria.md`, or under Scope in `docs/concept.md`): is it there?
 
 ### What is no point
 - What goes against a word on the person's pages. What was wished, is under way, was refused or put off, or what they left the last time, also in other words: read `python tools/wish.py list --all`, `python tools/request.py list --project-dir <game>`, `python tools/ticket.py list --project-dir <game>`, `python tools/game_map.py show --project-dir <game>`, and with `python tools/question.py show <Q-id>` the questions that you are given and those about what the game needs (`python tools/question.py list --project-dir <game> --all`). A part that nobody has asked them about yet is not put off.

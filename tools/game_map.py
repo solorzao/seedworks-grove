@@ -372,7 +372,7 @@ def brief(project_dir, gate):
     for said in _unread_lines(unread):
         print(said)
     print("Waits for a later stage%s: %s" % (", but for what is in the game already" if there else "", studio["stages"][at]["leaves_out"]))
-    print("Unfinished parts do not stop the gate. You decide.")
+    print("You can say yes although something here is not finished.")
     yes = [] if unread else _carried(project_dir, all_rows, gate)
     if yes:
         print("%s %s." % (map_schema.with_your_yes(yes), "; ".join(row["title"] for row in yes)))

@@ -107,7 +107,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
-        for words in ("<title>Seedworks Grove</title>", '"In Godot: "', '"godot-test": "a test in Godot"', "the game's Godot setup has changed"):
+        for words in ("<title>Seedworks Grove</title>", '"In Godot: "', '"godot-test": "a test in the running game"', "the game's Godot setup has changed"):
             self.assertEqual(self.page.count(words), 1, words)
 
     def test_it_has_the_name_of_the_studio_that_it_shows(self):
@@ -667,7 +667,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         for use, place in (("name = asks, ", card), ("some.map(asks)", self.made("checkNews")), ('el("b", "", asks(c))', self.section("health")),
                            ('  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + ', self.page)):
             self.assertIn(use, place)
-        self.assertIn('[ran.some(notStarted) ? tick(null, "Whether it starts in Godot") : null, old.map(', card)  # the first of what is not checked
+        self.assertIn('[ran.some(notStarted) ? tick(null, "Whether the game starts in its window") : null, old.map(', card)  # the first of what is not checked
         self.assertNotIn("notStarted", self.made("weigh"))  # beside the buttons it counts as passed: else the card would be white after every /playtest
 
     def test_a_check_is_said_to_look_at_no_more_than_it_does(self):

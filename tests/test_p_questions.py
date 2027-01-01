@@ -665,6 +665,19 @@ class AskAndAnswerTests(TalkBase):
             self.assertTrue(self.refused(question.answer, qid, odd))
         question.answer(qid, good)
 
+    def test_no_choice_promises_that_nobody_will_ask(self):
+        """"All four, one after the other, without asking in between", and each was asked about all the same."""
+        for label, means in (("All four, without asking in between", ""), ("All four", "They are built without your yes")):
+            said = spec()
+            said["fields"][0]["choices"][0].update(label=label, means=means)
+            self.assertIn("is asked for all the same", " ".join(question.problems_of(said)))
+
+    def test_the_words_know_where_the_button_of_the_game_stands(self):
+        for text in ("The village is built, and you can play it below.", "Play the sketch below."):
+            self.assertIn("stands above the text", " ".join(question.problems_of(spec(text=text, play="game"))))
+        for fine in (spec(text="You can play it below.") , spec(text="You can play it. Say below what bothers you.", play="game")):
+            self.assertEqual(question.problems_of(fine), [])
+
     def test_a_log_that_cannot_be_read_is_not_taken_for_an_empty_one(self):
         qid = self.ask()
         with mock.patch.object(fc, "read_log", side_effect=OSError("in use")):

@@ -143,7 +143,7 @@
         "If a sign shows up, what happens next? A common rule is to change one thing and test once more, then drop the idea if the sign shows up again."
       ],
       "guides": [],
-      "answered_in": "docs/kill-criteria.md. Signs you see while playing go under \"Fun test\". What you do when a sign shows up, or at the time limit, goes under \"Decision rule\". The limit itself stands in docs/concept.md under \"Scope\", and \"Time and effort\" may stay empty then. \"Scope\" and \"Technical\" may stay empty for a small game.",
+      "answered_in": "docs/kill-criteria.md. Signs you see while playing go under \"Fun test\". What you do when a sign shows up, or at the time limit, goes under \"Decision rule\". The limit itself stands in docs/concept.md under \"Scope\", and \"Time and effort\" may stay empty then. When one answer of yours holds the size and the signs to stop, as on the page of the studio, all of it stands there, and nothing has to stand here. \"Scope\" and \"Technical\" may stay empty for a small game.",
       "often_not_needed_when": "The game is only for practice and you will not share it, in which case the time limit from the part \"How big it is and what it is played on\" is enough."
     },
     {

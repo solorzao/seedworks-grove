@@ -237,7 +237,7 @@ def _first_questions(game):
     choices[0]["wish"] = told
     question.ask(slug, {
         "title": "Your game in your own words", "text": "One line for each is enough. The last one is your first decision: whether the studio begins.",
-        "fields": [{"id": "idea", "label": "What is it, for somebody who has never heard of it?", "suggest": "yours", "words": "may",
+        "fields": [{"id": "idea", "label": "This is your game, as you have said", "suggest": "yours", "words": "may",
                     "into": "docs/concept.md#Hook", "choices": choices},
                    {"id": "loop", "label": "What do you do again and again?", "help": "Three to five steps, each something that you do or see.",
                     "into": "docs/concept.md#Core loop"},
@@ -246,10 +246,9 @@ def _first_questions(game):
                                         ("win", "You can win", "There is a last thing to reach"), ("time", "The time is up", ""))},
                    {"id": "keys", "label": "What do you play it with?", "suggest": "keys",
                     "choices": _choices(("keys", "Keyboard", ""), ("mouse", "Mouse", ""), ("pad", "Controller", "You need one at hand to try it"))},
-                   {"id": "size", "label": "How much time may it take until you can play it all?", "words": "must", "into": "docs/concept.md#Scope"},
+                   {"id": "size", "label": "How big may it get, and when do you stop?", "words": "must", "into": "docs/concept.md#Scope",
+                    "help": "How much of your own time it gets, how you notice that it is no fun, and what you do then."},
                    {"id": "not", "label": "What will it not have?", "must": False, "words": "may"},
-                   {"id": "stop", "label": "By what do you notice that it is no fun?", "help": "Then we stop, and nobody is angry.",
-                    "into": "docs/kill-criteria.md#Fun test"},
                    {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "suggest": "yes",
                     "choices": [{"id": "yes", "label": "Yes, begin", "decides": "approve"}, {"id": "no", "label": "Not yet"}]}],
         "about": [slug + " concept"], "then": "python tools/question.py write puts them on the pages of the game. Then comes the plan."}, game)
