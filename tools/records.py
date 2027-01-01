@@ -16,6 +16,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 
 # A ticket id is exactly what ticket.py hands out: "T-%04d". That is four digits up to
 # T-9999 and, past that, as many digits as the number needs with no leading zero.
@@ -329,6 +330,20 @@ def section_text(body, name):
     if not m:
         return ""
     return _COMMENT.sub("", m.group(1)).strip()
+
+
+# The one picture that everything in a story leads to. It has a line of its own in the plan, so that no tool has to guess which sentence is meant.
+_GREAT = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**The great moment\**:\**[ \t]*(\S.*)$", re.M | re.I)
+GREAT = "its own camera, its own light, everybody in it who belongs there, and nothing in front of them"
+
+
+def great_moment(game_dir):
+    """What docs/spec.md says behind "The great moment:", "" when it has no such line."""
+    try:
+        found = _GREAT.search(_COMMENT.sub("", read_text(Path(game_dir) / "docs" / "spec.md")))
+    except OSError:
+        return ""
+    return one_line(found[1]) if found else ""
 
 
 # How one done_when entry of a request reads in a ticket's "Acceptance criteria": the outcome,
