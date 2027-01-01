@@ -184,7 +184,8 @@ def lay_out(place):
     wrong = []
     for own, copy in sketches(place):
         try:
-            if wt.stage_of(own, copy.ticket) in ("review", "done") and not given_up(place, copy.branch, commit_of(place.top, "refs/heads/" + copy.branch)):
+            tip = commit_of(place.top, "refs/heads/" + copy.branch)
+            if wt.stage_of(own, copy.ticket) in ("review", "done") and not given_up(place, copy.branch, tip):
                 if wt.copy_of_sketch(own, copy.ticket):
                     print("%s is the sketch of %s. Its copy is here now: %s" % (copy.ticket, own.slug, wt.as_typed(copy.game)))
                 bring_pictures(place, copy)
@@ -218,8 +219,9 @@ def pictures_to_push(place):
             files = [copy.game / ".studio" / name for name in PICTURES if (copy.game / ".studio" / name).is_file()]
             held = [(git(place.top, "hash-object", "-w", "--no-filters", "--", file).out.strip(), file.name) for file in files]
             tree = git(place.top, "mktree", given="".join("100644 blob %s\t%s\n" % one for one in held)).out.strip()
-            found.append((git(place.top, "commit-tree", tree, *(("-p", there) if there else ()), "-F", "-", given="%s: how its sketch looks\n\n%d\n" % (
-                copy.ticket, here)).out.strip(), LOOK + copy.branch[len("ticket/"):]))
+            made_now = git(place.top, "commit-tree", tree, *(("-p", there) if there else ()), "-F", "-",
+                           given="%s: how its sketch looks\n\n%d\n" % (copy.ticket, here)).out.strip()
+            found.append((made_now, LOOK + copy.branch[len("ticket/"):]))
     return found
 
 
