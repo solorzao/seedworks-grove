@@ -66,6 +66,8 @@ namespace SimTests
             T("Talk: what is said stands in the file as it has to, and no speaker has two names", TalkIsWritten),
             T("Talk: every moment of the file is reached by the rules, or the file says that it is not in the game yet", TalkIsReached),
             T("Talk: a line comes letter by letter, and the key shows all of it, then the next", TalkIsTurned),
+            T("Talk: whatever one answers, it goes on, and a wrong answer in the file is named with its line", TalkIsAnswered),
+            T("Journal: what is written once stands there once, it is new until it was seen, and nothing goes on while one reads", JournalIsKept),
             T("Places: in each of them the stand-in comes to its end, into the next one and back again", NobodyGetsStuck),
             T("Places: each has a recorded game of its own, that no place beside it can change", EachPlaceHasATape),
             T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
@@ -973,7 +975,7 @@ namespace SimTests
             Check(!talk.On && talk.Who == "" && talk.Says == "" && talk.How == "" && talk.Letters == 0 && !talk.Step(true), "somebody talks before anything was begun");
             foreach (Talk.Moment one in Talk.Moments)
             {
-                if (one.Lines.Count == 0) continue;
+                if (one.Lines.Count == 0 || one.Lines.Exists(line => line.Choices.Count > 0 || line.Only != "")) continue; // those come in TalkIsAnswered
                 talk.Begin(one.Name);
                 foreach (Talk.Line line in one.Lines)
                 {
@@ -995,6 +997,62 @@ namespace SimTests
             string none = null;
             try { talk.Begin("no such moment"); } catch (ArgumentException e) { none = e.Message; }
             Check(none != null && none.Contains("no such moment"), "a moment that the file does not have is begun");
+        }
+
+        private static void TalkIsAnswered()
+        {
+            for (int pick = 1; pick <= 4; pick++) // each answer of this game, as far as one comes with always the same
+            {
+                Talk talk = new Talk();
+                foreach (Talk.Moment one in Talk.Moments)
+                {
+                    if (one.Lines.Count == 0) continue;
+                    talk.Begin(one.Name);
+                    for (int t = 0; talk.On; t++)
+                    {
+                        Check(t < 60000, "\"" + one.Name + "\" never ends when one always says the answer " + pick);
+                        int answers = talk.Answers, asks = talk.Asks;
+                        talk.Step(new[] { asks > 0 ? new Command(1, "choose", Math.Min(pick, asks)) : new Command(1, "again", t % 2) });
+                        Check(talk.Answers == answers + (asks > 0 ? 1 : 0), "an answer is not kept, or one is kept that nobody gave");
+                    }
+                }
+            }
+            const string good = "## A\nHanne: Who was it?\n> The cat. [cat]\n  Hanne (sad): No!\n  > Yes.\n    Hanne: Oh.\n  > No.\n> (say nothing)\nHanne: Bye.\n## B\n[cat] Hanne: She is gone.\n[not cat] Hanne: Sit down.";
+            List<Talk.Moment> read = Talk.Read(good, out List<string> faults);
+            Check(faults.Count == 0, "answers are not read as they stand there: " + string.Join("; ", faults));
+            List<Talk.Line> lines = read[0].Lines;
+            Equal("2/2/0/0", string.Join("/", lines.ConvertAll(line => line.Choices.Count)), "answers below each line");
+            Equal("-1,0/0,0/1,0/-1,0", string.Join("/", lines.ConvertAll(line => line.Under + "," + line.Pick)), "after which answer each line is said");
+            Equal("The cat.|cat|(say nothing)", lines[0].Choices[0].Says + "|" + lines[0].Choices[0].Name + "|" + lines[0].Choices[1].Name, "the words and the name of an answer");
+            Equal("cat False/cat True", string.Join("/", read[1].Lines.ConvertAll(line => line.Only + " " + line.Not)), "when a line is said");
+            foreach ((int row, string wrong) in new[] { (2, "## A\n> Yes."), (2, "## A\nFox: So?\n> Yes."), (7, "## A\nFox: So?\n> 1\n> 2\n> 3\n> 4\n> 5"), (4, "## A\nFox: So?\n> Yes.\n> Yes."), (3, "## A\nFox: So?\n>\n> Yes.\n> No."),
+                (3, "## A\nFox: So?\n> Yes. []\n> Yes.\n> No."), (5, "## A\nFox: So?\n> Yes.\n> No.\n[nay] Fox: Oh."), (2, "## A\n[yes Fox: Oh."), (8, "## A\nFox: So?\n> Yes.\n> No.\nFox: And?\n> Yes.\n> Never.\n[Yes.] Fox: Good.") })
+            {
+                Talk.Read(wrong, out faults);
+                Check(faults.Exists(fault => fault.StartsWith("line " + row + ": ")), "no fault in line " + row + " of " + wrong.Replace("\n", " / ") + ", but: " + string.Join("; ", faults));
+            }
+        }
+
+        private static void JournalIsKept()
+        {
+            Journal book = new Journal();
+            Command[] none = { }, key = { new Command(1, "journal", 1) }, right = { new Command(1, "x", 1) }, left = { new Command(1, "turn", -1) };
+            Check(!book.Step(none) && book.New == 0 && book.Pages == 1, "an empty journal is not empty");
+            book.Clock(2, 615);
+            for (int t = 0; t < 3; t++) { book.Want("Find the key", "Hanne", 5000, 6000); book.Learn("It rains."); book.Met("Hanne"); }
+            Check(book.All.Count == 3 && book.New == 3 && book.Wants("Find the key") && book.All[0].Day == 2 && book.All[0].Minute == 615, "what is written once stands there more than once, or without its hour");
+            book.Done("Find the key"); book.Done("Find the key");
+            Check(!book.Wants("Find the key") && book.All.Count == 3, "what is done is still to be done");
+            for (int i = 0; i < 9; i++) book.Learn("This is number " + i);
+            book.Here(1000, 2000);
+            Check(book.Seen(0, 0) && !book.Seen(40, 0) && book.Step(key) && book.Open, "the key does not open it, or one sees farther than one can");
+            List<Chapter> sides = new List<Chapter>();
+            foreach (Journal.Side one in book.Sides) sides.Add(one.Chapter);
+            Equal("Wants Knows Knows Knows Met Blank Map Map", string.Join(" ", sides), "its pages");
+            Check(book.Step(right) && book.Page == 0 && book.Step(none) && book.Step(right) && book.Step(right) && book.Page == 1, "a key that is still down from walking turns a page, or one that is held turns more than one");
+            Check(book.New == 7, "what was seen is still new, or what was not is no longer: " + book.New);
+            book.Step(new[] { new Command(1, "page", 4) });
+            Check(book.Page == 3 && book.Step(left) && book.Page == 2 && book.Step(key) && !book.Open && !book.Step(none), "the map is not where its sign leads, or the key does not close the book");
         }
 
         // ---------------------------------------------------------------- places (Assets/Sim/Places.cs). A game with one place passes all of this

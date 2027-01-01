@@ -27,10 +27,10 @@
 //   Words.Number("Stars", "2 / 3", 34, 44)        label and number; pop: a Spring's Value makes it jump; Words.Boards = true: on boards, over a restless picture
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
 //   Words.Clear(OnPicture(star), 60f)             in Live or Paint, as long as it counts: boards, lines and the bubble of a key glide out of its way
-//   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters, how: g.Talk.How)   somebody speaks, on a board at the top (y: 380 puts it below; numbers there only while !g.Talk.On). All that is said stands in Assets/Talk.txt
-//                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says,
-//                                                 and talk-badger-sad.svg when the line begins "Badger (sad): ". The other ways stand at the head of Talk.cs.
+//   Words.Talk(g.Talk)                            somebody speaks, on a board at the top (y: 380 puts it below; numbers there only while !g.Talk.On), and what one can answer. All that is said stands in
+//                                                 Assets/Talk.txt: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says, talk-badger-sad.svg when it is "Badger (sad): "
 //   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end. A story has no number there (""): a quiet card at the top, and the picture is seen
+// Book.Show(g.Journal)   last in Write: a journal that J opens (Assets/Sim/Journal.cs), and its map: in Begin Book.Land(Isle.Island, Isle.Wood, Isle.Village)   Book.Name("Seal Bay", -60, 140)
 // Dots (in the world; from Live, but Dot, Arrow, Fill, Key and Under from Paint)
 //   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)  Dots.Fill(at, ...) fills while one holds the key (Sim/Doings.cs)
 //   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it      Dots.Key(at, "sit down") in Paint: what the key does there now (Sim/Touch.cs)
@@ -65,6 +65,9 @@ namespace Game.Runtime
         protected internal Dots Dots;
         /// <summary>What is in the air: snow, rain, leaves, mist.</summary>
         protected internal Weather Weather;
+        /// <summary>The journal of a game that has one (Assets/Sim/Journal.cs). Any other game has nothing of it.</summary>
+        protected Book Book { get { return _book ??= new Book(this); } }
+        private Book _book;
         protected internal readonly Sounds Sounds = new Sounds();
 
         /// <summary>The place that the camera looks at, and how near: 1 shows 960 x 540.</summary>

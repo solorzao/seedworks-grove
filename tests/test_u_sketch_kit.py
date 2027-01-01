@@ -81,7 +81,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Book", "Chart", "Choices", "Dots", "Ease", "Folk", "Ground", "Hour", "Ink", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -400,6 +400,28 @@ public sealed partial class KeysTest : SceneTree
                 Press(key, true); await Frames(4); Press(key, false); await Frames(2);
                 Look("held " + key, Times(action, value) - before >= 3);
             }
+            async Task Offers(Action what, string key, int value)
+            {
+                int before = Times(key, value);
+                for (int i = 0; i < 6; i++)
+                {
+                    InputSource.Offer("choose", 1, new Rect2(300, 300, 360, 40), Key.Key1, "over"); InputSource.Offer("choose", 2, new Rect2(300, 350, 360, 40), Key.Key2, "over");
+                    InputSource.Offer("journal", 1, new Rect2(900, 10, 40, 40), Key.J);
+                    if (i == 2) what();
+                    await Frames(1);
+                }
+                Look("what the picture offers is taken once: " + key + " " + value, Times(key, value) == before + 1);
+            }
+            void Tap(Key key) { Press(key, true); Press(key, false); }
+            Mouse(Vector2.Zero); await Frames(2);
+            await Offers(() => Tap(Key.Key2), "choose", 2);
+            await Offers(() => Tap(Key.Kp1), "choose", 1);
+            await Offers(() => Mouse(new Vector2(480, 370) / 960f * window.X), "over", 2);
+            await Offers(() => { Button(true); Button(false); }, "choose", 2);
+            await Offers(() => Tap(Key.J), "journal", 1);
+            await Offers(() => { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.LeftShoulder, Pressed = down }); }, "journal", 1);
+            await Frames(3); int chosen = Times("choose", 1); Tap(Key.Key1); await Frames(3);
+            Look("and what is gone from the picture is not", Times("choose", 1) == chosen);
             Look("the first key has begun the round", game.Phase == Phase.Playing);
             Press(Key.Right, true); await Frames(2); InputSource.IgnoreHeldKeys(); await Frames(2);
             int there = Times("x", 1); await Frames(4);
@@ -920,7 +942,7 @@ class InGodotTests(unittest.TestCase):
         ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=60,
                                    log=folder / "godot.log", also=godot_run._apart(folder / "home"))
         self.assertIsNone(godot_run.verdict(ran, "the game"), ran.out + ran.err)
-        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3 + KEYS.count("Seen.Add(("), ran.out)  # one of them looks at four keys
+        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3 + 5 + KEYS.count("Seen.Add(("), ran.out)  # one of them looks at four keys, one at six ways to take what is offered
 
 
 if __name__ == "__main__":

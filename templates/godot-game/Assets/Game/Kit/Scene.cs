@@ -58,14 +58,12 @@ namespace Game.Runtime
         {
             float near = Mathf.Clamp(0.5f * W / Mathf.Max(1f, Mathf.Abs(a.X - b.X)), 0.7f, 1.5f);
             Words.Above = Tick;
-            Aim((a + b) * 0.5f + Vector2.Up * BelowTheBoard / near, near, Staged.Ask());
+            Aim((a + b) * 0.5f + Vector2.Up * Words.Below / near, near, Staged.Ask());
         }
 
         /// <summary>In Live, in every tick: the game begins with what it is about, and goes from there to who walks. walks: somebody has walked, and that
         /// shortens it. After four seconds it does nothing any more.</summary>
         protected internal void Open(Vector2 from, float wide, bool walks) { if (Opens(walks)) Aim(from, W / wide, Staged.Ask(Leaves, true)); }
-
-        internal const float BelowTheBoard = 65f; // units from the middle of the picture down to the faces
 
         internal bool Opens(bool walks)
         {
@@ -89,7 +87,7 @@ namespace Game.Runtime
         /// <summary>What is seen in this frame. Look and Zoom are the view's own again after it.</summary>
         private void Stages(float part)
         {
-            Words.Screen.Loud = Dots.Loud = 1f - part;
+            Words.Screen.Loud = Dots.Loud = (1f - part) * (_book == null ? 1f : _book.Leaves); // nor beside an open journal
             if (!_flat || part <= 0f) return;
             Look = Look.Lerp(_at, part);
             Zoom *= Mathf.Pow(_near / Zoom, part);
@@ -120,7 +118,7 @@ namespace Game.Runtime
             float wide = Mathf.Max(3.4f, way.Length() * 2f);
             View.Words.Above = View.Tick;
             (_two, _a, _b) = (true, a, b);
-            Aims(middle + Vector3.Up * wide / Stage.W * Stage.BelowTheBoard, wide, across * _side + Vector3.Up * 0.16f, fresh);
+            Aims(middle + Vector3.Up * wide / Stage.W * View.Words.Below, wide, across * _side + Vector3.Up * 0.16f, fresh);
         }
 
         /// <summary>In Live, in every tick: the game begins with what it is about, and goes from there to who walks. walks: somebody has walked, and that

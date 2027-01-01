@@ -14,6 +14,10 @@
 //     if (dz != 0) doing.Add(new Command(1, "y", Math.Sign(dz)));
 // 2500 is a little less than the 3 metres from which one can talk there. Both are 0 when it is there, and can is false when nobody gets there.
 //
+// Where somebody asks (Assets/Sim/Talk.cs) it chooses, and never always the same:
+//     if (g.Talk.Asks > 0) { doing.Add(new Command(1, "choose", 1 + chance.NextInt(g.Talk.Asks))); return; }
+// and in a game with a journal it reads in it now and then: new Command(1, "journal", 1) opens it and closes it again.
+//
 // Protected by control C5: the builder role may not edit this file.
 
 using System.Collections.Generic;

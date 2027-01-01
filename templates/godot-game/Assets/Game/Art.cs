@@ -160,6 +160,9 @@ namespace Game.Runtime
         /// <summary>Is there an Assets/Art/name.svg?</summary>
         public bool Has(string name) { return _pictures.ContainsKey(name) || typeof(Art).Assembly.GetManifestResourceInfo("Art/" + name) != null; }
 
+        /// <summary>The viewBox of a picture.</summary>
+        internal Rect2 Box(string name) { return Find(name).Box; }
+
         /// <summary>A picture as large as it fits into this box, whatever its own 0,0 is, and standing on its lower edge.</summary>
         public void DrawInto(string name, Rect2 box, Color? tint = null)
         {

@@ -47,6 +47,8 @@ namespace Game.Runtime
             { JoyButton.B, new[] { Key.Backspace, Key.Space } }, // it goes back in the pause
             { JoyButton.Start, new[] { Key.Escape } },
             { JoyButton.Back, new[] { Key.M } },
+            { JoyButton.LeftShoulder, new[] { Key.J } }, // the journal, in a game that has one
+            { JoyButton.RightShoulder, new[] { Key.J } },
         };
 
         /// <summary>The picture that "point_x" and "point_y" count in, as large as it fits into the window.</summary>
@@ -65,6 +67,38 @@ namespace Game.Runtime
         private static Vector2I _point = Nowhere;
         private static int _pad = -1; // the gamepad that was heard last
 
+        /// <summary>What the picture offers just now: an answer, the sign of the journal, the corner of a page. A click into the box gives the command, and so does
+        /// the key; over is the command for a mouse that only comes there. The view says it in each frame in which it is there, and no game without it has it.</summary>
+        internal static void Offer(string command, int value, Rect2 box, Key key = Key.None, string over = "")
+        {
+            ulong now = Engine.GetProcessFrames();
+            if (_offered != now) Offered.Clear();
+            _offered = now;
+            Offered.Add((command, value, box, key, over));
+        }
+
+        /// <summary>Does this key belong to something that is offered now?</summary>
+        internal static bool Offers(Key key)
+        {
+            if (Engine.GetProcessFrames() <= _offered + 1) foreach ((string, int, Rect2, Key Key, string) one in Offered) if (one.Key == key) return true;
+            return false;
+        }
+
+        private static readonly List<(string Command, int Value, Rect2 Box, Key Key, string Over)> Offered = new List<(string, int, Rect2, Key, string)>();
+        private static ulong _offered;
+
+        private static void Take(List<Command> into, Vector2I was)
+        {
+            if (Engine.GetProcessFrames() > _offered + 1) return; // it is gone from the picture
+            bool taken = false;
+            foreach ((string command, int value, Rect2 box, Key key, string over) in Offered)
+            {
+                bool there = _mouse && box.HasPoint(_point), number = key >= Key.Key1 && key <= Key.Key9 && Once(Key.Kp1 + (key - Key.Key1));
+                if (!taken && (there && _clicked || key != Key.None && Once(key) || number)) { into.Add(new Command(1, command, value)); taken = true; }
+                else if (there && over != "" && _point != was) into.Add(new Command(1, over, value));
+            }
+        }
+
         /// <summary>
         /// Called once per simulation tick, for player 1. In every tick in which they are held: "x" and "y" (-1 or 1; arrow keys and
         /// W A S D) and "act" (1; Space). Once for each press: "again" (1; Space or Enter) and "click" (1; the left button of the mouse,
@@ -81,7 +115,10 @@ namespace Game.Runtime
             if (y != 0) into.Add(new Command(1, "move", y)); // the word that Pong has for "y": this line goes when Pong goes
             if (Held(Key.Space)) into.Add(new Command(1, "act", 1));
             if (Once(Key.Space) || Once(Key.Enter) || Once(Key.KpEnter)) into.Add(new Command(1, "again", 1));
+            Vector2I was = _point;
             if (_mouse) Point(into);
+            Take(into, was);
+            _clicked = false;
             Came.Clear();
         }
 
@@ -97,7 +134,6 @@ namespace Game.Runtime
             if (_clicked) into.Add(new Command(1, "click", 1));
             else if (_down && !Input.IsMouseButtonPressed(MouseButton.Left)) into.Add(new Command(1, "click", 0));
             _down = _clicked || _down && Input.IsMouseButtonPressed(MouseButton.Left);
-            _clicked = false;
         }
 
         /// <summary>Every event as it comes, from Frame.cs. Returns the key that went down with it, also for a gamepad, or Key.None.</summary>
@@ -165,6 +201,7 @@ namespace Game.Runtime
             Ignored.Clear();
             Came.Clear();
             Pads.Clear();
+            Offered.Clear();
             _clicked = _down = _mouse = false;
             _point = Nowhere;
             _pad = -1;

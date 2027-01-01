@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- In your game one can decide what to say, and it counts later: you write the answers below the question. A journal keeps what one knows, wants and has said, and its map shows where one has been.
 - The first questions about your game read back what you have said, and ask only once how big it may get and when you stop. Your page is shorter: what a switch means unfolds beside it.
 - Less waiting on a busy computer: a check goes on as long as something comes of it, and work on the first piece begins while you still read the plan.
 - A game in three dimensions can have a railway: a line through the hills with bridges, tunnels and stops, and a train in which people sit and walk about.
