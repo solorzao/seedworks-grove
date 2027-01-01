@@ -54,10 +54,10 @@ All else stays as the sketch has it, also where it is simple or not yet right, u
 
 **The middle lies at five to nine promises in 150 to 350 words.** Each piece pays for its own tests, review and landing, about 25 minutes however thin it is. And a thick one is sent back twice as often, and holds up all that waits for it. So small things that lie in the same files are one piece, such as three more passers-by and what they say. And what has more than nine promises is two: first it is there and can be done, then what makes it rich.
 
-**The tool holds the upper end.** `move ... ready` refuses more than 10 promises or 400 words, and counts again what you change later. Each line under Acceptance criteria is a promise: one thing that somebody can see, hear or count. Files, order and hints stand under `## Files` and `## Notes`, and only their words count. A line that says "as spec 3.2 says" promises all that stands there: so each section of the spec is as small as what one piece takes from it, or the line says which rule of it is meant.
+**The tool holds the upper end.** The move to `ready` refuses more than 10 promises or 400 words, and counts again what you change later. Each line under Acceptance criteria is a promise: one thing that somebody can see, hear or count. Files, order and hints stand under `## Files` and `## Notes`, and only their words count. A line that says "as spec 3.2 says" promises all that stands there: so each section of the spec is as small as what one piece takes from it, or the line says which rule of it is meant.
 - Nothing gets lost to make a ticket smaller. When you are through, hold the pages, the story and the person's words against the tickets: each thing that they want stands in one of them, or in your answer.
 - What they say later, also with their yes to the plan, goes into the piece that it belongs to, or gets one. The first piece takes only what is among its four differences.
-- When each half alone would leave a game that cannot be played, it goes on as it is: `... ready --whole "<why, in a sentence>"`. The person reads that beside the plan. "It belongs together" and "it is quicker at one go" are no reasons.
+- When each half alone would leave a game that cannot be played, it goes on as it is, with `--whole "<why, in a sentence>"` behind `ready`. The person reads that beside the plan. "It belongs together" and "it is quicker at one go" are no reasons.
 
 ## What is in the plan
 The look is in it, with a sketch or without:

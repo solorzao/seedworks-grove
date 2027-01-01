@@ -929,6 +929,8 @@ class TruthTests(Words):
             return "ours"  # how a command of this studio is called, and the names that the texts give to folders
         if re.fullmatch(r'(\[")?(done|needed|not-needed|later|reopen|give-up) ([TRE]-\d{4}|<part>|[a-z-]+)("\])?', span):
             return "ours"  # what a choice of a question decides: tests/test_ee_click.py
+        if span in ("## Files", "## Notes"):
+            return "ours"  # headings of a ticket under which nothing is promised: tests/test_vv_first.py
         if " " in span:
             return "words" if re.fullmatch(r"kind: \w+", span) else None
         return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|user|props|targets|rsp|tscn|scn|tres|res|lmbake|import|uid)$", span) \

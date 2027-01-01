@@ -317,13 +317,16 @@ class BesideTests(unittest.TestCase):
         self.assertIn("One that has to wait for T-0002 gets its copy and its tests now: python tools/worktree.py create --project-dir games/frog <its id> --after T-0002", self.ahead())
         self.assertNotIn("beside", self.ahead())
         one = self.ahead(("T-0003", "T-0002"))
-        self.assertTrue(one.startswith(". One whose `## Files` are its own gets them beside what was begun on T-0002 already: python tools/worktree.py create"), one)
+        self.assertEqual(one, ". One whose `## Files` are its own, beside what was begun on T-0002 already, gets its copy and its tests now: "
+                              "python tools/worktree.py create --project-dir games/frog <its id> --after T-0002")
         both = self.ahead(("T-0003", "T-0002"), tested=("T-0002", "T-0003"))
-        self.assertIn("One that has to wait for T-0003", both)
-        self.assertIn("beside what was begun on T-0002 already", both)
+        self.assertTrue(both.startswith(one) and both.endswith(". One that has to wait for T-0003 gets its copy and its tests now: python tools/worktree.py create "
+                                                               "--project-dir games/frog <its id> --after T-0003"), both)
 
-    def test_a_third_one_and_what_has_no_tests_yet_wait(self):
-        self.assertEqual(self.ahead(("T-0003", "T-0002"), ("T-0004", "T-0002")), "")
+    def test_no_more_than_three_go_on_together_and_what_has_no_tests_yet_waits(self):
+        every = ("T-0002", "T-0003", "T-0004")
+        self.assertEqual(self.ahead(("T-0003", "T-0002"), ("T-0004", "T-0002"), tested=every), "", "two on the first")
+        self.assertEqual(self.ahead(("T-0003", "T-0002"), ("T-0004", "T-0003"), tested=every), "", "a line of three")
         self.assertEqual(self.ahead(tested=()), "")
 
 
@@ -346,11 +349,11 @@ class PageTests(unittest.TestCase):
 
     def test_the_page_names_the_limit_of_the_tool_and_lies_below_it(self):
         cut = self.LEAD.split("\n## How the game is cut into pieces\n")[1].split("\n## ")[0]
-        self.assertIn("`move ... ready` refuses more than %d promises or %d words" % (MOST, WORDS), cut)
+        self.assertIn("The move to `ready` refuses more than %d promises or %d words" % (MOST, WORDS), cut)
         self.assertIn("five to nine promises in 150 to 350 words", cut)
         self.assertTrue(9 < MOST and 350 < WORDS)
         for piece in ("Its Acceptance criteria, ten at most", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
-                      "Nothing gets lost to make a ticket smaller", '`... ready --whole "<why, in a sentence>"`'):
+                      "Nothing gets lost to make a ticket smaller", '`--whole "<why, in a sentence>"` behind `ready`'):
             self.assertIn(piece, cut)
 
 
