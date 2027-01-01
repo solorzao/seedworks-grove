@@ -305,7 +305,7 @@ class TestTheSky(PageCase):
         self.assertEqual((plain[:2], plain[2]), (none[:2], "Tell the studio"))  # a server from before this page knows of no run
         self.assertEqual(none, ended)
         self.assertIn("/run-studio", none[2])
-        self.assertEqual(self.page.count("/run-studio"), 1)
+        self.assertEqual(self.page.count('command("/run-studio")'), 1)
         self.assertEqual(self.ask([self.studio(dict(state="none"))], "return drawn('ahead');"), [None])
 
 

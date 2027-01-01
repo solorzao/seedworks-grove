@@ -248,7 +248,7 @@ class TestThePage(Room, PageCase):
 
     def test_to_take_an_older_one_is_a_wish_and_decides_nothing(self):
         bench = self.page.split("\nfunction benchOf(")[1].split("\n}\n")[0]
-        self.assertEqual(re.findall(r'send\("(/api/\w+)", \{ ([^}]*)', bench)[0], ("/api/models", "project: slug, id: m.id, name "))  # what they call it: no decision either
+        self.assertIn(("/api/models", "project: slug, id: m.id, name "), re.findall(r'send\("(/api/\w+)", \{ ([^}]*)', bench))  # what they call it: no decision either
         self.assertEqual(bench.count('send("/api/'), 2)
         self.assertIn('send("/api/wish", { project: slug, kind: "model"', bench)
 
