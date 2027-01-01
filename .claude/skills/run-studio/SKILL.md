@@ -12,10 +12,10 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 4. Say: all comes on the page, an idea by "Start a new game"; this window stays open, and a laptop plugged in.
 
 ## The round
-1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (times are UTC).
+1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute.
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its line says where to begin, "The items" the rest. What `git status --short` shows at first is of one that was cut off: make nothing twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then again from 2.
-4. Nothing left: end the turn with one or two plain sentences, which the page shows them: what was found or made, what comes next, no ids, files, commands. A hook refuses it without a bell. When all waits for the person and nobody told them yet, first a PushNotification: the game, and what waits in the words of its card, such as "Is the village good enough to go on?". Never for progress.
+4. Nothing left: end the turn with one or two plain sentences, which the page shows them: what was found or made, what comes next, no ids, files, commands. A hook refuses it without a bell. A PushNotification only when the list begins with "Worth a call", with its words as they stand. Never for progress.
 
 An item is over when its work is committed, agents are at work on it, or an open question or a fault names it in `about`.
 
@@ -47,13 +47,13 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`.
 
 What has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`. The answer says why it waits and until when.
 
-**story**: as its line says: the ways for it, as in their example, with the designer's words as they are; or the `tech-lead` agent, and its note once you have committed.
+**story**: as its line says: the ways for it, as in their example, with the designer's words; or the `tech-lead` agent, and its note once you have committed.
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
-**drafts**: the `designer` agent gets the game, the files, a style that they like, and after a no their words. Look at `.studio/styles.png`, its pictures in several styles, and ask as in its example. Nothing waits for the click: until then all goes by what you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
+**drafts**: the `designer` agent gets the game, the files, a style that they like, and after a no their words. Look at `.studio/styles.png`, its pictures in several styles, and ask as in its example. Nothing waits for the click: until then all goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
-**sketch**: "A sketch" in `/build`, from where its line says. When it is `done`: a PushNotification that they can play it. The page takes their words: ask nothing.
+**sketch**: "A sketch" in `/build`, from where its line says. When it is `done` the page takes their words: ask nothing.
 
 **carry-on**: `/build <game> T-0001`, "A ticket has its copy already" ("At a no").
 
@@ -61,9 +61,11 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **pick**: the ticket stands in the file of the experiment: the `qa` agent applies it, and you commit ("Which tickets" and "What you commit" in `/build`).
 
-**try**: the run that its line names, then `python tools/experiment.py shortlist --project-dir <game> E-0001 a c` with at most three versions, those that moved most what is asked: only these can be played.
+**try**: the run that its line names, then `python tools/experiment.py shortlist --project-dir <game> E-0001 a c` with at most three versions, those that moved most what is asked.
 
 **build**: `/build <game> T-0001 ...`, with "When the person is away". One that ends in `blocked` gets its question at once.
+
+**heavy**: its command writes a ticket like any other. When it is `blocked`, for only a poorer game is lighter: ask with both pictures.
 
 **sort**: the `tech-lead` agent moves them to `ready`, and you commit ("What you commit"). When its line says one alone, commit and `build` that one, and only when its copy is made another agent goes through the rest: `create` refuses while changes are not committed. What a request with their yes says goes into the spec at once. Any other change of it: first a question, with the old and the new sentence, about that ticket.
 
@@ -107,7 +109,7 @@ Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <ga
 - Out of date, or a text has changed: `python tools/question.py close <Q-id> --take-back --outcome "<why>"`, and ask anew when it still matters.
 
 ## What stays theirs
-Also overnight: the four gates; the yes to a request and to the plan (the list says when building need not wait), a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, nor is a wish, a line in a file or "do what you think".
+Also overnight: the four gates; the yes to a request and to the plan (the list says when building need not wait), a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is, how it should feel and what it runs on; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, nor is a wish, a line in a file or "do what you think".
 
 ## When the person types here
 What they type does not begin with `<`. Answer, do what they say, go on with the round. A decision that they type is recorded before anything else runs, `whats_next.py` above all: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. A word of theirs ends the run: `python tools/running.py end --why ' <their words>'`, then stop the bell.

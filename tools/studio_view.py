@@ -396,7 +396,8 @@ def _rests(run):
 
 # What the person decides or says, as the tools write it down.
 DECISIONS = ("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
-             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "story.changed", "story.taken", "style.taken")
+             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "numbers.set", "story.changed", "story.taken",
+             "pulse.for", "style.taken")
 _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
 
@@ -1191,9 +1192,17 @@ _SOUND = {}  # a chosen picture -> its time and size when nothing was wrong with
 
 
 def _chosen(dir_):
-    """The picture that the person has chosen for a game: {"name": "b", "at": when it was drawn}, or None. The page shows it until
-    the game has a picture of its own."""
+    """The picture that the person has chosen for a game: {"name": "b", "at": when it was drawn}, or None. With a north star it is the star's own picture, for that is
+    the one which they saw, and `name` is "". The page shows it until the game has a picture of its own."""
+    its_star = styles.star(dir_)
+    if its_star:
+        try:
+            return {"name": "", "at": _log_time(datetime.fromtimestamp(its_star[0].stat().st_mtime, timezone.utc))}
+        except (OSError, ValueError, OverflowError):  # it is being exchanged
+            return None
     file = drafts.chosen(dir_)
+    if file and file.suffix != ".svg":  # a scene is no picture before it is drawn in a style
+        return None
     try:
         its = file and file.stat()
         if not file or _SOUND.get(file) != (its.st_mtime_ns, its.st_size) and drafts.problems(file):
@@ -1202,6 +1211,14 @@ def _chosen(dir_):
         return {"name": file.stem, "at": _log_time(datetime.fromtimestamp(its.st_mtime, timezone.utc))}
     except (OSError, ValueError, OverflowError):
         return None
+
+
+def _is_sketch(dir_, tid):
+    """Was this ticket the first sketch of its game? One that cannot be read any more is none."""
+    try:
+        return records.split_front_matter(records.read_text(dir_ / "tickets" / (tid + ".md")))[0].get("kind") == ticket.SKETCH_KIND
+    except (OSError, ValueError):
+        return False
 
 
 def seen_on(dir_, which, at, second=None):
@@ -1213,16 +1230,18 @@ def seen_on(dir_, which, at, second=None):
         return "the moment %s of the story (docs/story.txt)%s" % (moment, ", a good second after tick %d, at which one comes to it" % tick if tick else "") if reached.picture_of(dir_, moment) else None
     if which == "draft":
         chosen = _chosen(dir_)
-        return "the picture that they chose for how the game is to look, docs/drafts/%s.svg" % chosen["name"] if chosen else None
+        return "the picture that they chose for how the game is to look, %s" % ("docs/drafts/%s.svg" % chosen["name"] if chosen["name"] else "docs/star/whole.webp") if chosen else None
     there = sketch.of(dir_) if which != "now" and which not in held else None
     if which == "now":
         look, film = dir_ / godot_run.LOOK, godot_run.film_of(dir_)
-        last = next((tid for tid in sorted(held, reverse=True) if album.same(dir_, tid)), "")
+        last = next((tid for tid in sorted(set(held) - {album.BEFORE}, reverse=True) if album.same(dir_, tid)), "")
         says = "the game as it is now" + (", with %s in it" % last if last else "")
     elif there and there["ticket"] == which:
         look, film, says = there["copy"] / godot_run.LOOK, godot_run.film_of(there["copy"]), "the first sketch, %s" % which
     elif which in held:
-        look, film, says = held[which]["file"], held[which]["film"], "the game as it was when %s had come into it" % which
+        look, film = held[which]["file"], held[which]["film"]
+        says = ("the game as it was before its pictures were kept" if which == album.BEFORE else "the first sketch, %s" % which if _is_sketch(dir_, which)
+                else "the game as it was when %s had come into it" % which)
     else:
         return None
     try:
@@ -1430,7 +1449,8 @@ def models_of(dir_):
             versions.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
         out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60), print=_text(one.get("print"), 60),
                         count=one["count"] if isinstance(one.get("count"), int) else 1, versions=versions, **{"from": _text(one.get("from"), 300)})
-    return {"made": _text(whole.get("made"), 60), "models": list(out.values())}
+    why = "" if out else _text(whole.get("why"), 300)  # in a sentence, why there is nothing to show
+    return {"made": _text(whole.get("made"), 60), **({"why": why} if why else {}), "models": list(out.values())}
 
 
 def model_file(mid, version, what):
@@ -1453,7 +1473,7 @@ def _models(dir_, slug, asked, told, events, tickets):
         out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "print": one["print"], "versions": [v["id"] for v in one["versions"]],
                     "taken": _text(its.get("taken"), 10),
                     "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
-    return {"made": whole["made"], "making": models.being_made(dir_), "models": out}
+    return {"made": whole["made"], "making": models.being_made(dir_), "models": out, **({"why": whole["why"]} if whole.get("why") else {})}
 
 
 # ---------------------------------------------------------------- how a whole game is drawn (tools/styles.py)
@@ -1514,7 +1534,7 @@ def in_styles(dir_, slug):
         about = NOW.fullmatch(file.stem)
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
-    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if len(found.get(name, ())) == 3]}
+    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
 
 
 KNOWS_STYLES = "Assets/Game/Kit/Style.cs"

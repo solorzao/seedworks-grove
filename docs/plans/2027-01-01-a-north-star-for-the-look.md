@@ -34,7 +34,7 @@ person changes it. They can at any time: "Show me my game in another style" draw
   `"pixel": {"name": "Pixel art", "says": "Large square points and few colours, as on an old console.", "for": "both", "letters": "pixels", "draw": ["..."]}`.
   `for` is `flat` (two dimensions), `deep` (three) or `both`. `letters` is a font of catalog/fonts.json that comes with the style, or "". `draw` holds
   two to five short rules for whoever draws or builds in it ("No line thinner than 4 units: it would break into single points").
-- `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, 800 wide, under 70 KB, made by `tools/styles.py samples`.
+- `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, at most 800 wide, under 60 KB, made by `tools/styles.py samples`.
 - `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`, which
   `tools/palette.py` takes out of the drawing, and `points: 180`, how many points pixel art has from top to foot. Game.csproj takes it into the program, Kit/Style.cs
   reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
@@ -53,7 +53,10 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
 finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`), how a
 drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
+With `Outline` and `Ink` each drawing has a line around it, whatever lies behind it: it is made once, as the drawing's picture is (`Kit/Rim.cs`).
 `space.Lines(colour, width)` in `Dress` gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
+A pass that looks at the picture more softly asks `level_(how many units)` for the copy to read. Godot's two renderers blur these copies to
+a different degree, so a number that fits in one of them loses its lines in the other. Judge a pass in Forward+, as the games run, and not with `gl_compatibility`.
 `Kit/Front.cs` draws the words on a page of their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
 
 - `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written. It can say all that the
@@ -96,10 +99,16 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 
 1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea, as `about: "style water"` of the wish.
 2. The `designer` draws the three pictures as it does now, each for the style in which it is strongest, or all three for the one that the person has named. In three
-   dimensions it builds the one scene.
-3. `tools/styles.py show` draws them in four to six styles that fit. The suggested style comes first.
-4. The question. Meanwhile the sketch goes by the suggested picture and the suggested style: its copy gets a STYLE.txt of its own, which says "suggested".
-5. The click takes both. When it is another than the suggested one, the sketch changes its dress at once: a style is a file, and no work.
+   dimensions it builds the one scene, which is then in place of all three.
+3. `tools/styles.py show` draws them in four to six styles that fit. The suggested style comes first. The designer does it itself, as its last look, so that the
+   question can be asked at once.
+4. The question. Meanwhile the sketch goes by the suggested picture and the suggested style: its copy gets a STYLE.txt of its own, which says "suggested". A scene
+   is the same in every style, so the sketch takes it as soon as it is drawn, and waits for no click.
+5. The click takes both. When it is another than the suggested one, the sketch changes its dress at once: a style is a file, and no work. What was only suggested
+   never comes into the game: without a click it is drawn as the kit does it by itself.
+
+`docs/drafts/scene.cs` is no part of the game: `Game.csproj` leaves `docs` out. An older game whose project would build it gets three drawings, also in three
+dimensions, and `tools/styles.py show` says so.
 
 A game that was begun earlier has no star. Its page offers "See your game in other styles", when its files know styles. Otherwise `tools/older.py` brings them first.
 

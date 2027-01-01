@@ -1,4 +1,4 @@
-"""Watercolour and paper: a thin line stays one line, nothing swims, the rim of the paper leaves the counters alone, and every shape of a drawing is a card.
+"""Watercolour and paper: a thin line stays one line, nothing swims, the rim leaves the counters alone, and every shape of a drawing is a card.
 
 The first class only reads. The second opens the small game of a sketch in the real Godot, once in each style, and looks at single points.
 """
@@ -19,7 +19,7 @@ from test_u_sketch_kit import GAME, lay
 KIT = GAME / "Assets/Game/Kit"
 CARD = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs><radialGradient id="g"><stop offset="0" stop-color="#fff"/>
 <stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-<g transform="rotate(90)"><rect x="-40" y="-40" width="80" height="80" fill="#e6c25a"/><circle r="16" fill="#e6c25a"/></g></svg>"""
+<g transform="rotate(90)"><rect x="-40" y="-40" width="80" height="80" fill="#e6c25a"/><circle r="16" fill="#e6c25a" transform="rotate(180)"/></g></svg>"""
 GLOW = CARD.replace('fill="#e6c25a"', 'fill="url(#g)"')
 VIEW = """
 using Godot;
@@ -154,9 +154,11 @@ class InGodotTests(unittest.TestCase):
         self.assertLess(max(right, down), min(left, up) - 8)
 
     def test_a_shape_in_a_drawing_lies_on_the_one_before_it(self):
-        """The disc has the colour of the card: without its shadow nobody could tell it. It reaches 32 units around 480, 150."""
+        """The disc has the colour of the card: without its shadow nobody could tell it. It reaches 32 units around 480, 150.
+        It is turned by itself, too: its shadow fell to the other side then."""
         card = light(self.at("paper", 430, 100))
         self.assertLess(light(self.at("paper", 480 + 25, 150 + 24)), card - 15)
+        self.assertLess(light(self.at("paper", 480 + 25, 150 + 24)), light(self.at("paper", 480 - 25, 150 - 24)) - 8)
         self.assertGreater(light(self.at("paper", 480, 150)), card - 8)
 
     def test_light_and_mist_throw_none(self):

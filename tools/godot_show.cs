@@ -325,6 +325,12 @@ namespace Game.Runtime
             public static readonly Track Line = new Track(4, 40, Track.Stop("the harbour", -150, 40, 60), Track.Via(-60, 30), Track.Via(20, -10), Track.Stop("the vineyard", 110, 30, 60));
             public static readonly Land Valley = new Land(420, 5, Land.Isle(0, 0, 900, 8), Land.Hill(65, 0, 90, 34), Land.River(10, -40, -150, -30, -20, -50, 240), Land.Rail(Line));
             public static readonly Track Ropeway = new Track(3, 900, Track.Via(-40, 10, 12), Track.Via(0, 0, 18), Track.Via(40, -12, 30));
+
+            public static readonly Streets Harbour = new Streets(7, Streets.Market("the market", 0, 8, 26, 20, 9), Streets.Square("the quay", 0, 62, 56, 9, 2), Streets.Street(4, -8, 62, -12, 40, -6, 12),
+                Streets.Terrace(4, 0, -28, 42, -26), Streets.Shop("the bakery", -13, 12), Streets.Home("Hanne", -12, 44), Streets.Tower("the clock tower", 13, 0));
+            public static readonly Land Town = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
+            public static readonly Chamber Workshop = new Chamber("Hanne", 7000, 4600, Trade.Clocks, Chamber.Door(-2500), Chamber.Window(-300), Chamber.Window(1300), Chamber.Workbench(-600, 90), Chamber.Stove(2500),
+                Chamber.Clock(-1400), Chamber.Shelf(0, 270), Chamber.Table(600, 300), Chamber.Chair(600, 1100, 180), Chamber.Lamp(600, 300));
         }
 
         // ---- the sheets
@@ -434,9 +440,53 @@ namespace Game.Runtime
             Laid(() => [Land.River(10, 0, -90, 0, 0, 10, 130), Land.Path(3, -80, 10, 0, 0, 80, 10)], 60f, 0.5f);
             Deep(() => { _space.Land(Isle.Cove, grass, sand, rock, path); _space.Sea(shallow, deep); });
             Deep(() => _space.Build(Isle.Village), Ground3);
+            Deep(() => _space.SnowAbove(12f), Place);
+            Deep(() => _space.Autumn(-20f, -20f, 120f), Place);
+            Deep(() => _space.Flowers(10f, 14f, 40f, gold, white), Place);
+            Deep(() => _space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Vine)), Ground3);
+            Deep(() => _space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Corn)), Ground3);
+            Deep(() => _space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Tulip)), Ground3);
+            Deep(() => _space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Lavender)), Ground3);
+            foreach (ShowShot one in _sheet.Shots.Skip(15)) { one.View = Low; one.Hour = 10f; }
+            foreach (ShowShot one in _sheet.Shots.Skip(12).Take(3)) one.View = Shore;
+            Deep(() => _boat.Position = _space.Afloat(0, 0), () => { Lay(new Land(200, 7, Land.Isle(0, 0, 420, 4), Land.Lake(0, 0, 70, 3))); _boat = _space.Boat(at, 0f); }).View = () => (new Vector3(0f, 3f, 0f), new Vector3(8f, 12f, 40f));
             foreach (ShowShot one in _sheet.Shots.Skip(10)) { one.Floor = null; one.Fov = 40f; }
             _sheet.Shots[0].Begin = () => Lay(new Land(260, 7, Land.Isle(0, 0, 150, 6)));
             _sheet.Shots[10].View = () => (new Vector3(0f, 0f, 5f), new Vector3(60f, 70f, 170f)); _sheet.Shots[11].View = () => (new Vector3(0f, 3f, 4f), new Vector3(8f, 13f, 32f));
+
+            Sheet("town", "A town, rooms, a band, and dials on things", 4, 352, 198);
+            void Harbour() { _space.Land(Isle.Town, grass, sand, rock, path); _space.Sea(shallow, deep); }
+            ShowShot From(ShowShot one, Vector3 look, Vector3 from, float fov = 40f) { one.Floor = null; one.View = () => (look, from); one.Fov = fov; return one; }
+            From(Deep(() => _space.Town(Isle.Harbour), Harbour), new Vector3(0f, 8f, 20f), new Vector3(40f, 60f, 130f));
+            From(Deep(() => _space.Town(Isle.Harbour), Harbour, hour: 20.5f), new Vector3(0f, 12f, 4f), new Vector3(2f, 13f, 36f), 50f);
+            Lives day = null;
+            From(Deep(() => _space.People(day, 24), () => { Harbour(); _space.Town(Isle.Harbour); day = new Lives(Isle.Town, Isle.Harbour.Houses).Has("Hanne", "6 the market"); day.Start(8); }), new Vector3(0f, 10f, 8f), new Vector3(3f, 15f, 30f), 50f);
+            Deep(() => _space.Stall(at, 0f, 1), size: true);
+            Deep(() => _space.Stall(at, 0f, 3));
+            Deep(() => _space.Well(at), size: true);
+            Indoors rooms = null;
+            ShowShot Inside(Action line, float hour, [CallerArgumentExpression(nameof(line))] string words = "")
+            {
+                return Add(new ShowShot { Deep = true, Own = true, Floor = null, Hour = hour, Ticks = 120, Live = () => { int x = 0, z = 0, turn = 0; rooms.Goes(ref x, ref z, ref turn); line(); },
+                    Begin = () => { Girl(); rooms = new Indoors(Isle.Village, Isle.Workshop); rooms.Go("Hanne"); _girl.Go(new Vector3(-0.8f, 0f, 1.2f)); } }, words);
+            }
+            Inside(() => _space.In(rooms, _girl), 10f);
+            Inside(() => _space.In(rooms, _girl), 21f);
+            ShowShot pink = Inside(() => _space.In(rooms, _girl), 10f); pink.Begin += () => _space.Room(Isle.Workshop, gold, brown); pink.Words = "_space.Room(Isle.Workshop, gold, brown);";
+            Band song = new Band(Mood.Merry, 7, null, Plays.Accordion, Plays.Tuba, Plays.Fiddle);
+            Does(() => _man.Plays(song, Plays.Accordion), Man, 1);
+            Does(() => _man.Plays(song, Plays.Tuba), Man, 1);
+            Does(() => _man.Plays(song, Plays.Fiddle), Man, 1);
+            foreach (Plays one in Enum.GetValues<Plays>())
+            {
+                ShowShot alone = Deep(() => _space.Put(Model.Instrument(one), at));
+                alone.Floor = null; alone.Words = "_space.Put(Model.Instrument(Plays." + one + "), at);"; // a clarinet lies below its place, and the floor hid it
+            }
+            Gauge dial = null;
+            Deep(() => dial = _space.Gauge(new Vector3(0f, 0.4f, 0f), 0.3f, from: 0.3f, to: 0.8f), live: () => dial.Shows = 0.6f).Words = "_space.Gauge(at, 0.3f, from: 0.3f, to: 0.8f).Shows = 0.6f;";
+            Deep(() => dial = _space.Thermometer(new Vector3(0f, 0.1f, 0f), 0.9f), live: () => dial.Shows = 0.7f).Words = "_space.Thermometer(at, 0.9f).Shows = 0.7f;";
+            Deep(() => dial = _space.Clock(new Vector3(0f, 0.5f, 0f), 0.4f), live: () => dial.Shows = 17.5f).Words = "_space.Clock(at, 0.4f).Shows = 17.5f;";
+            Shape(m => m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f));
 
             Sheet("sky", "The hour: _space.Hour(...), and what falls and floats in three dimensions (once in Begin it stays)", 4, 352, 198);
             void Hours(Action line, float hour, bool paint = false, [CallerArgumentExpression(nameof(line))] string words = "")
@@ -540,6 +590,7 @@ namespace Game.Runtime
             Shape(m => m.Pebble(rock, new Vector3(0f, 0.5f, 0f), new Vector3(0.9f, 0.6f, 0.7f), 0.15f, 4));
             Shape(m => m.Tube(brown, 0.16f, 0.05f, at, new Vector3(0.2f, 0.8f, 0f), new Vector3(1f, 1.3f, 0f)));
             Shape(m => m.Cloth(red, 0.3f, new Vector3(-1f, 2f, 0f), new Vector3(1f, 2f, 0f), new Vector3(1f, 0.6f, 0f), new Vector3(-1f, 0.6f, 0f)));
+            Shape(m => m.Leaf(green, 0.3f, at, new Vector3(0.3f, 0.8f, 0f), new Vector3(0.9f, 1f, 0f)));
             Shape(m => m.Swept(grey, way, Model.Rect(0.6f, 0.9f)));
             Deep(() => _space.Ball(0.5f, red, new Vector3(0f, 0.5f, 0f)));
             Deep(() => _space.Box(new Vector3(1.6f, 1f, 1f), blue, new Vector3(0f, 0.5f, 0f)));
@@ -604,6 +655,16 @@ namespace Game.Runtime
             ShowShot clear = Said(() => Words.Clear(new Vector2(480f, 490f), 60f)); // the line lies lower without it, over the star
             clear.Live = clear.Write; clear.Write = () => Words.Line("The line makes room for the star");
             clear.Paint += () => Art.Draw("star", new Vector2(480f, 490f));
+
+            Said(() => Words.Bar("Fire", 0.6f, 34f, 112f, from: 0.35f, to: 0.85f));
+            Said(() => Words.Strip(0.5f, new[] { ("Vineyard", 0f), ("Forest", 0.4f), ("Sea", 1f) }));
+            Said(() => Words.Dial("Steam", 0.7f, 880f, 470f, number: "7 bar", from: 0.2f));
+            Said(() => Words.Name("Lise", new Vector2(470f, 360f), near: true));
+            Journal journal = null;
+            Said(() => Book.Show(journal), () =>
+            {
+                Book.Land(Isle.Town); Book.Name("The quay", 0f, 62f); journal = new Journal(); journal.Clock(2, 540); journal.Want("Bring Hanne her letter", "Hanne"); journal.Learn("The bell rings when a ship comes"); journal.Met("Hanne", "She mends clocks");
+            }, () => journal.Step(Tick == 9 ? new[] { new Command(1, "journal", 1) } : Array.Empty<Command>()), 90).Words = "Book.Land(Isle.Town); Book.Name(\"The quay\", 0f, 62f); Book.Show(g.Journal);";
 
             Sheet("dots", "What answers at once (from Live, but Dot, Arrow, Key and Fill from Paint)", 5, 280, 158);
             Once(() => Dots.Burst(here, gold), 12);

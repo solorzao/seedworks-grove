@@ -2,7 +2,8 @@
 // drawn that small to begin with, and what is painted in two stands and moves in whole points, so that nothing swims.
 // Surfaces are plain. Only where one colour slowly goes over into the next lies a row of both, one beside the other.
 //   palette: 0b0d1a 1b2140 ...   in Assets/STYLE.txt: the colours of this game, out of its chosen picture (tools/palette.py)
-//   points: 180                  so many points from the top of the picture to its foot: more when the one whom one steers is small. Without it 180, in three dimensions 240
+//   points: 180                  so many points from the top of the picture to its foot: more when the one whom one steers is small. Without it there are
+//                                180, and 240 in three dimensions
 
 using System;
 using System.Collections.Generic;
@@ -13,8 +14,10 @@ namespace Game.Runtime
     internal sealed class PixelStyle : Style
     {
         private const int Fine = 48; // so many steps of red, green and blue in the table that says what becomes of a colour
-        private const string Otherwise = "12101e 24173a 1e2546 3c3168 2f4a86 4a6fb4 62a5d4 a6d8e6 e4f0f2 fffdf0 0f2a30 1a4a46 2f7358 5f9c50 a3c45c e3e08e "
-            + "3a1c28 5c2c34 8c4438 b8683e dd9a50 f5c060 ffe39a 7c2240 c03c46 ea6e50 f8a47c fbd2b0 6c4088 a05ca0 d488b0 8a7a8c";
+        // Out of a town, an island and a railway of the kit, by day, in the evening and at night, for a game that says none of its own
+        // (tools/palette.py GLOW: b6aad6 and dcb8c6 lie between the blue of an evening and a flame, and without them the shine of a lamp is a hard disc)
+        private const string Otherwise = "12101e 35254c 3a3a22 5f312b 34496b 6f5253 436949 486396 ba4437 916d5d 678a54 9470a4 81809a ae8048 d0806a aa9781 92aad1 "
+            + "b6aad6 a4b358 c0b098 e9a272 dcb8c6 a3c78e f2bc6e e5d1ba cadbea ffe58c fffdf0";
         private static readonly StringName FirstName = "first", OtherName = "other", PointsName = "points", DeepName = "deep";
         private readonly int _points = int.TryParse(Say("points", ""), out int said) ? Mathf.Clamp(said, 90, 360) : 0;
         private ImageTexture _first, _other;
@@ -31,22 +34,27 @@ vec3 few(sampler2D from, vec3 c) { ivec3 k = ivec3(clamp(c, 0.0, 1.0) * 47.0 + 0
 void fragment() {
   float cell = max(2.0, floor(unit * 540.0 / points + 0.5)); // as Point() has it
   vec2 px = SCREEN_PIXEL_SIZE, one = px * cell, i = floor(SCREEN_UV / one + 0.001), at = (i + 0.5) * one;
-  vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c, beside[4]; float all = 1.0, rough = 0.0; int n_ = 0;
+  vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c, side[4], beside[4]; float all = 1.0, rough = 0.0; int n_ = 0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) if (x != 0 || y != 0) { // a grain that one hardly sees is gone, an edge stays
     vec3 n = texture(screen, at + vec2(float(x), float(y)) * one).rgb, d = abs(n - c); float far = max(d.r, max(d.g, d.b)), w = max(0.0, 1.0 - far / 0.11);
-    sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); beside[n_++] = n; } }
+    sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); side[n_++] = n; } }
   vec3 h = abs(texture(screen, at + vec2(3.0, 0.0) * one).rgb - texture(screen, at - vec2(3.0, 0.0) * one).rgb), v = abs(texture(screen, at + vec2(0.0, 3.0) * one).rgb - texture(screen, at - vec2(0.0, 3.0) * one).rgb);
   h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
   int also = 0;
-  for (int k = 0; k < 4; k++) { vec3 n = few(first, beside[k]); if (n != few(other, beside[k])) also++; beside[k] = n; }
+  for (int k = 0; k < 4; k++) { beside[k] = few(first, side[k]); if (beside[k] != few(other, side[k])) also++; }
   c = sum / all; goes = goes && also > 2; // a single row of dots would be a dotted line
-  c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
+  vec3 mixed = c; c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
+  float off = 0.06; // on an edge lies a mixture of both sides, in a colour of neither: it becomes the one or the other
+  if (rough > 0.12) for (int a = 0; a < 3; a++) for (int b = a + 1; b < 4; b++) {
+    vec3 way_ = side[b] - side[a]; float part = dot(mixed - side[a], way_) / max(0.0001, dot(way_, way_)), by = length(mixed - side[a] - way_ * part);
+    if (part > 0.1 && part < 0.9 && by < off && dot(way_, way_) > 0.03) { off = by; c = part < 0.5 ? beside[a] : beside[b]; } }
   if (!goes && rough < 0.15 && c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) // one alone in a surface that is nearly plain is no star and no eye, only a grain
     c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c;
   COLOR = vec4(c, 1.0);
 }"; } }
 
         internal override bool Stepped { get { return true; } }
+        internal override Color Line { get { return Colors.Black; } } // which becomes the darkest colour of the game
 
         private float High { get { return _points > 0 ? _points : _deep ? 240f : 180f; } }
 
@@ -101,7 +109,7 @@ void fragment() {
                 {
                     Vector3 way = looks[n] - looks[near];
                     float far = way.Length(), part = (its - looks[near]).Dot(way) / Mathf.Max(0.00001f, far * far), beside = (its - looks[near] - way * part).Length();
-                    if (far < 0.001f || far > 0.15f || part < 0.39f || beside > 0.035f || beside + far * 0.5f >= least) continue;
+                    if (far < 0.001f || far > 0.18f || part < 0.42f || beside > 0.04f || beside + far * 0.5f >= least) continue;
                     (least, next) = (beside + far * 0.5f, n);
                 }
                 Put(first, i, colors[near]); Put(other, i, colors[next]);

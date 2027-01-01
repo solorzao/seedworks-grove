@@ -10,6 +10,7 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
   python tools/running.py plans at-once | ask-first    whether it begins with the plan of a game before their yes: theirs too, for every game
   python tools/running.py wishes at-once | ask-first   whether it builds what they wish in their own words without a second yes: the same
   python tools/running.py awake on | off | on-battery  whether this computer is kept awake while the studio works, or also on battery: the same
+  python tools/running.py numbers on | off     whether a game shows how it runs while they play it from the page: the same
 
 One conversation of Claude Code runs the studio (the skill run-studio). It does what tools/whats_next.py names, puts every
 question on the dashboard, and rests when nothing is left that can go on without the person. A bell wakes it (whats_next.py --bell): a program in the
@@ -44,16 +45,20 @@ background that ends as soon as there is something new to do.
   nudged     how often in a row the hook has sent it back to set a bell
   said       the last words of its last turns for the person, the newest last: [{"at", "text"}]. The page shows them (hooks/keep_going.py)
   asleep     {"from", "to"}: when this computer slept last while the studio would have gone on (tools/awake.py)
+.studio/behind.lock is there while something is at work that the studio does by itself after a landing: one after the other (in_line). .studio/plays.lock
+is there while the window of a game is open that somebody plays (plays).
 .studio/paused is there while the person wants nothing new begun.
 
 Whether the studio waits for the person's yes to a plan stands in the kept log and in no file: `plans.set` with `at_once`, and the last one
 counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first. `wishes.set` says the
 same of what they wish in their own words (tools/request.py `begin`). Neither says anything about the other.
 Whether the computer is kept awake stands there as `awake.set` with `how`, and without one it is (tools/awake.py).
+Whether the numbers are shown while they play stands there as `numbers.set` with `on`, and without one they are not.
 
 Python stdlib only.
 """
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -430,6 +435,33 @@ def go_on():
     records._past_a_meeting(lambda: (home() / "paused").unlink(missing_ok=True))  # Windows refuses it while the page reads it
 
 
+def in_line(wait=0):
+    """The turn of something that the studio does by itself behind the person's back: the pictures of a story, those of the models, a measuring. They take
+    the computer one after the other. Raises records.Busy when the turn did not come within so many seconds."""
+    home().mkdir(parents=True, exist_ok=True)
+    return records.locked(home() / "behind", wait)
+
+
+@contextlib.contextmanager
+def plays():
+    """While this lasts, somebody plays a game of the studio: nothing is measured meanwhile, and nobody takes the computer from them for it."""
+    with contextlib.ExitStack() as stack:
+        with contextlib.suppress(OSError):  # two windows at once: the first one says it for both
+            home().mkdir(parents=True, exist_ok=True)
+            stack.enter_context(records.locked(home() / "plays", 1))
+        yield
+
+
+def somebody_plays():
+    try:
+        if not (home() / "plays.lock").exists():
+            return False
+        with records.locked(home() / "plays", 0):
+            return False
+    except OSError:
+        return True
+
+
 def plans_at_once(events=None):
     """Has the person decided that a studio that works by itself begins with a plan before their yes to it? None when they never said anything.
     events: the log, for who has read it already."""
@@ -445,6 +477,11 @@ def awake(events=None):
     """Whether this computer is kept awake while the studio works, as the person has said: one of AWAKE. "on" when they never said anything, for
     whoever starts the studio and goes to bed expects it."""
     return _said_last("awake.set", events, "how", lambda value: isinstance(value, str) and value in AWAKE) or "on"
+
+
+def numbers(events=None):
+    """Does the person want to see how a game runs while they play it from the page?"""
+    return bool(_said_last("numbers.set", events, "on"))
 
 
 def _said_last(kind, events, key="at_once", sound=lambda value: isinstance(value, bool)):
@@ -468,6 +505,12 @@ def set_wishes(at_once):
 def set_awake(how):
     """Write down whether this computer is kept awake. Returns why not, or None."""
     return _set("awake.set", "Whether the studio keeps this computer awake", awake, how, AWAKE[how], "how")
+
+
+def set_numbers(on):
+    """Write down whether they want to see how a game runs while they play it. Returns why not, or None."""
+    return _set("numbers.set", "Whether a game shows its numbers while the person plays", numbers, on,
+                "the numbers of a game are %s while you play it from the page" % ("shown" if on else "not shown"), "on")
 
 
 def _set(kind, what, now, value, words, key="at_once"):
@@ -547,6 +590,7 @@ def main(argv=None):
     for name in ("plans", "wishes"):
         sub.add_parser(name).add_argument("how", choices=["at-once", "ask-first"])
     sub.add_parser("awake").add_argument("how", choices=list(AWAKE))
+    sub.add_parser("numbers").add_argument("how", choices=["on", "off"])
     args = ap.parse_args(argv)
     if args.cmd in ("begin", "end"):
         why = begin() if args.cmd == "begin" else end(args.why)
@@ -566,6 +610,12 @@ def main(argv=None):
               "The studio asks you once more before it builds a wish of yours. What is begun goes on." if args.cmd == "wishes" else
               "When it works by itself, the studio begins with each plan at once, in every game." if args.how == "at-once" else
               "The studio waits for the yes to each plan. What is begun goes on.")
+    elif args.cmd == "numbers":
+        refused = set_numbers(args.how == "on")
+        if refused:
+            print("BLOCKED [C19] %s" % refused, file=sys.stderr)
+            return 1
+        print("From now on a game %s how it runs while you play it from the page." % ("shows" if args.how == "on" else "does not show"))
     elif args.cmd == "awake":
         refused = set_awake(args.how)
         if refused:

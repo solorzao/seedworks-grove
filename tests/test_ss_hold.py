@@ -7,6 +7,7 @@ import shutil
 import unittest
 from unittest import mock
 
+from test_p_page_run import PageCase  # noqa: E402
 import test_a_worktree
 from studio_case import REPO, a_run, on_the_page
 
@@ -77,7 +78,7 @@ class TakingIt(Stars):
         text, *pictures, page = self.all_of_it()
         self.assertEqual(text.split(b"\n")[0], b"water")
         self.assertEqual(pictures, [b"seen: b-water-%s.webp" % view.encode() for view in styles.VIEWS])
-        self.assertIn(b"The style: Watercolour\nThe picture: docs/drafts/b.svg\n", page)
+        self.assertIn(b"The picture: docs/drafts/b.svg\nThe style: Watercolour\n", page)
         self.assertEqual([(e["actor"], e["data"]["style"], e["data"]["picture"]) for e in self.log() if e["type"] == "style.taken"], [("human", "water", "b")])
         self.assertEqual(star.faults(self.game), [])
 
@@ -94,7 +95,7 @@ class TakingIt(Stars):
         self.drawn("pixel", ["now"], "12")
         self.taken("pixel", None)
         page = file.read_text(encoding="utf-8")
-        self.assertIn("Like a letter from the sea.\n\nThe style: Pixel art\nThe picture: docs/drafts/b.svg\n", page)
+        self.assertIn("Like a letter from the sea.\n\nThe picture: docs/drafts/b.svg\nThe style: Pixel art\n", page)
         self.assertNotIn("Watercolour", page)
         self.assertEqual(self.all_of_it()[3], b"seen: now-pixel-1.webp", "a game with two moments shows the first one twice")
         self.assertEqual(star.faults(self.game), [])
@@ -251,11 +252,11 @@ class ItHolds(Stars):
         home = self.root / "games/pong"
         self.assertEqual(star.around(home), ([], []))
         test_a_worktree.write(home, {"Assets/Game/PongView.cs": "// Style.Wear is not for views\nclass View { void Begin() { Style . Wear(\"comic\"); } }\n",
-                                     "Assets/Game/Sky.cs": "class Sky {\n object a = new CanvasLayer { Layer = -5 };\n object b = new CanvasLayer { Layer = 3 };\n object c = new WorldEnvironment(); }\n",
+                                     "Assets/Game/Sky.cs": "class Sky {\n object a = new CanvasLayer { Layer = -5 };\n object b = new CanvasLayer { Layer = 3 };\n object c = new WorldEnvironment();\n object d = new Label { Text = \"new Label()\" };\n Rect2 e = new Rect2(0, 0, 1, 1); }\n",
                                      "Assets/Game/Kit/Own.cs": "class Own : CanvasLayer { }\n", "Assets/Game/Frame.cs": "class Frame : CanvasLayer { }\n"})
         wrong, look = star.around(home)
         self.assertEqual([one.split(" ")[0] for one in wrong], ["Assets/Game/PongView.cs:2"])
-        self.assertEqual([one.split(" ")[0] for one in look], ["Assets/Game/Sky.cs:3", "Assets/Game/Sky.cs:4"])
+        self.assertEqual([one.split(" ")[0] for one in look], ["Assets/Game/Sky.cs:3", "Assets/Game/Sky.cs:4", "Assets/Game/Sky.cs:5"])
         (home / styles.STYLE).unlink()
         self.assertEqual(star.around(home), ([], []), "a game without a style may do what it likes")
 
@@ -319,6 +320,21 @@ class HowCloseItIs(Stars):
         self.handed_over()
         self.yes("verify", "T-0001")
         self.assertEqual(star.held(self.root / "games" / "blocks", None, 0), (None, ""))
+
+
+class OnThePage(PageCase):
+    def test_under_the_star_stands_how_close_the_newest_piece_is(self):
+        views = []
+        for said in ("", "The houses are paler than in your picture.", None):
+            view = self.studio()
+            view["games"][0].update(star={"style": "water", "name": "Watercolour", "says": "", "views": ["/a", "/b", "/c"], "now": "/now", "said": said}, styles=None)
+            views.append(view)
+        close, differs, nobody = self.ask(views, "return said([starBox(studio.games[0])]);")
+        self.assertIn("close to your north star", close)
+        self.assertNotIn("What is different", close)
+        self.assertIn("What is different: The houses are paler than in your picture.", differs)
+        self.assertNotIn("the newest piece", nobody, "nobody has looked, so nothing is said")
+        self.assertIn("Watercolour", nobody)
 
 
 if __name__ == "__main__":
