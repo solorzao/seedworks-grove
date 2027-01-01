@@ -1050,7 +1050,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .station .mark { position: absolute; right: -8px; bottom: -8px; width: 21px; height: 21px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: var(--grow); }
 .station.building .mark { background: var(--agent); color: #fff; }
 .station:hover .pic { transform: translateY(-2px); }
-.station[aria-expanded="true"] .pic, .station.lit .pic { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agent); }
+.station[aria-expanded="true"] .pic { border-color: var(--ink); box-shadow: 0 0 0 3px #fff, 0 0 0 5.5px var(--ink); }
 .station.lit .pic { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--stop); }
 .station[aria-expanded="true"] b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .tale-map.some .station:not(.lit) { opacity: .4; }
@@ -1075,6 +1075,20 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .tale-map.tall .station.wide .more { display: -webkit-box; grid-column: 2; -webkit-line-clamp: 2; font-size: var(--t-xs); color: var(--ink-soft); margin-top: 3px; line-height: 1.35; }
 .tale-map.tall .station:not(.wide) { padding: 7px 5px 8px; background: #fff; border: 1.5px solid var(--hair); border-radius: 14px; }
 .tale-all { display: flex; justify-content: center; padding: 4px 0 12px; background: #FCFDFA; }
+/* a way the story could go: new in one colour, gone struck through */
+.way { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 6px; }
+.way .tale-box { border: 1.5px solid var(--hair); border-radius: var(--r-md); }
+.way > .btn { justify-self: start; }
+.marks { display: grid; gap: 3px; font-size: var(--t-sm); }
+.marks li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 9px; }
+.marks li i { width: 13px; height: 13px; margin-top: 3px; border: 2px solid var(--mark-of); border-radius: 50%; background: color-mix(in srgb, var(--mark-of) 40%, #fff); }
+.is-new { --mark-of: #14904A; } .is-changed { --mark-of: #C98A00; } .is-moved { --mark-of: var(--agent); } .is-gone { --mark-of: #8A938C; }
+.marks .is-gone bdi, .station.is-gone b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.station.station:is(.is-new, .is-changed, .is-moved) .pic { border: 2.5px solid var(--mark-of); box-shadow: 0 0 0 3px #fff, 0 0 0 5.5px var(--mark-of); }
+.station.station:is(.is-new, .is-changed, .is-moved) .pic > * { opacity: 1; }
+.station:is(.is-new, .is-changed, .is-moved) b { color: color-mix(in srgb, var(--mark-of) 70%, var(--ink)); }
+.station.is-gone { opacity: .55; filter: grayscale(1); }
+.way-text h3 small { font-family: var(--body); font-weight: 600; font-size: var(--t-sm); color: var(--ink-soft); }
 /* one moment, opened */
 .moment { border-top: 1.5px solid var(--ink); background: var(--card); padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 26px; text-align: left; }
 .tale-map .moment { position: absolute; left: 0; right: 0; z-index: 5; border-bottom: 1.5px solid var(--ink); padding: 18px 14px; }
@@ -1093,6 +1107,34 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .moment .talk small { color: var(--ink-soft); }
 .moment .leads { display: grid; gap: 4px; font-size: var(--t-sm); }
 .moment .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 14px 24px; }
+.moment .doing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; border-top: 1.5px solid var(--hair); padding-top: 16px; }
+:is(.moment, .noticed) .acts { gap: 10px 18px; }
+:is(.moment, .noticed) .answer:empty { display: none; }
+.moment textarea, .noticed textarea { min-height: 84px; }
+.moment .anew, :is(.moment, .noticed) .asked { display: flex; gap: 10px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--yours-pale); font-size: var(--t-sm); }
+:is(.moment, .noticed) .asked { background: var(--quiet); }
+.moment .doing details .acts { margin-top: 6px; }
+#story summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+#story summary::-webkit-details-marker { display: none; }
+#story details[open] summary svg { transform: rotate(90deg); }
+.one-of { display: flex; flex-wrap: wrap; gap: 7px; }
+.one-of button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 13px 4px 9px; border: 1.5px solid var(--edge); border-radius: 999px; background: #fff; font-size: var(--t-sm); }
+.one-of button:hover { background: var(--quiet); }
+.one-of button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--grow-pale); font-weight: 700; }
+.one-of i { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--tone); }
+.one-of i[class^="size"] { background: var(--ink); width: var(--size); height: var(--size); }
+.size-1 { --size: 5px; } .size-2 { --size: 8px; } .size-3 { --size: 11px; } .size-4 { --size: 14px; } .size-5 { --size: 18px; }
+.noticed { display: grid; gap: 10px; padding: 16px 20px 18px; border-top: 1.5px solid var(--hair); }
+.noticed h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
+.noticed ul { display: grid; gap: 4px; }
+.notice { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 11px; width: 100%; padding: 8px 12px; border: 1.5px solid transparent; border-radius: var(--r-sm); background: none; text-align: left; font-size: var(--t-sm); line-height: 1.45; }
+.notice i { width: 10px; height: 10px; margin-top: 5px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--yours); }
+.notice:hover { background: var(--quiet); }
+.notice[aria-pressed="true"] { border-color: var(--ink); background: var(--stop-pale); }
+.notice[aria-pressed="true"] i { background: var(--stop); }
+.tale-far .marks { gap: 4px 18px; flex-wrap: wrap; }
+.tale-far i { display: grid; place-items: center; width: 17px; height: 17px; border: 1.5px solid var(--ink); border-radius: 50%; }
+.tale-far i.there { background: var(--grow); } .tale-far i.building { background: var(--agent); color: #fff; } .tale-far i.planned { border: 1.5px dashed var(--edge); }
 .moment .link { font-size: var(--t-sm); padding: 2px 0; text-decoration-thickness: 1.5px; }
 @media (forced-colors: active) { .tale, .station .pic { border-color: CanvasText; } .ground { border: 1px solid CanvasText; } .moment .how i, .tale-map.dots .station .pic { forced-color-adjust: none; } }
 </style>
@@ -2287,7 +2329,7 @@ section("show", () => {
    so nothing flickers, and the line stays where somebody has moved it. */
 const FEELINGS = ["quiet", "glad", "funny", "tender", "curious", "tense", "sad", "angry", "afraid", "solemn"], STRENGTH = ["", "a breath of it", "gently", "clearly", "strongly", "as strongly as can be"];
 const tone = (m) => FEELINGS.includes(m.feels) ? " tone-" + m.feels : "";
-const tale = { open: "", whole: false, lit: -1, map: null, moment: null };
+const tale = { open: "", whole: false, lit: -1, map: null, moment: null, doing: "", said: "", then: "" };  // doing: what the person is at with the open moment: "change", "ask", "after", "way" or nothing
 const taleGame = () => [game(), largeGame()].find((g) => g && !g.problem && g.story && g.story.moments.length) || null;
 const IS = { there: "in your game", building: "being built now", planned: "planned" };
 const momentOf = (story, id) => story.moments.find((m) => m.id === id);
@@ -2309,12 +2351,12 @@ function pictureOf(g, m) {
   pic.append(img);
   return pic;
 }
-function stationOf(g, m, says, onClick) {
+function stationOf(g, m, says, onClick, key) {
   const pic = pictureOf(g, m), mark = { there: "i-check", building: "i-hammer" }[m.state];
   if (mark) pic.append(el("span", "mark", icon(mark, 12)));
-  const node = button("station " + (has(IS, m.state) ? m.state : "planned") + (m.great ? " great" : "") + (m.mark ? " is-" + m.mark : "") + tone(m), "story/" + m.id, () => onClick(m.id), says ? el("span", "says f", says) : null, pic, el("b", "f", m.name),
+  const node = button("station " + (has(IS, m.state) ? m.state : "planned") + (m.great ? " great" : "") + (m.mark ? " is-" + m.mark : "") + tone(m), key + m.id, () => onClick(m.id), says ? el("span", "says f", says) : null, pic, el("b", "f", m.name),
     m.who.length ? el("small", "f", m.who.join(", ")) : null, el("span", "more clamp f", m.text));
-  node.setAttribute("aria-label", [says, m.name, m.great ? "the great moment" : "", m.who.join(", "), m.feels && "it feels " + m.feels, IS[m.state]].filter(Boolean).join(". "));
+  node.setAttribute("aria-label", [says, m.name, m.great ? "the great moment" : "", m.who.join(", "), m.feels && "it feels " + m.feels, m.mark ? MARKS[m.mark] : IS[m.state]].filter(Boolean).join(". "));
   node.moment = m;
   node.tabIndex = -1;
   return node;
@@ -2326,10 +2368,10 @@ function waysOf(story, from) {
   const join = Math.min(...[...all[0]].filter((id) => all.every((way) => way.has(id))).map(x));
   return [...new Set(all.flatMap((way) => [...way]))].filter((id) => x(id) < join);
 }
-function taleMap(g, story, onClick) {
+function taleMap(g, story, onClick, key = "way/" + ++taleMap.nr + "/") {
   const map = el("div", "tale-map"), at = {}, into = {};
   for (const l of story.lines) if (l.says && l.kind !== "jump" && momentOf(story, l.to).x - momentOf(story, l.from).x < 2) into[l.to] = [...(into[l.to] || []), l.says];
-  for (const m of story.moments) at[m.id] = stationOf(g, m, (into[m.id] || []).join(" / "), onClick);
+  for (const m of story.moments) at[m.id] = stationOf(g, m, (into[m.id] || []).join(" / "), onClick, key);
   Object.assign(map, { story, at, ink: shape("svg", { class: "ink", "aria-hidden": "true" }), arcs: shape("svg", { class: "ink arcs", "aria-hidden": "true" }), laid: "" });
   const grounds = el("div", "", story.places.map((p) => el("div", "ground", el("b", "f", p.name))));
   map.loose = el("div");  // words that belong to no moment: how it feels, what stands on a long line
@@ -2346,6 +2388,7 @@ function taleMap(g, story, onClick) {
   Object.values(at)[0].tabIndex = 0;
   return map;
 }
+taleMap.nr = 0;
 const stroke = (d, set) => shape("path", { d, fill: "none", stroke: "var(--pine)", "stroke-width": 3.5, "stroke-linecap": "round", ...set });
 /* A curve that leaves and arrives level, or upright when the line runs downwards. */
 const bendOf = ([x1, y1], [x2, y2], tall) => tall ? `C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}` : `C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
@@ -2393,7 +2436,7 @@ function layWide(map, W) {
   }
   let row = dots ? 130 : 60;
   for (const a of story.moments) for (const b of story.moments) if (a.x === b.x && a.y < b.y) row = Math.max(row, (size[a.id].below + size[b.id].above + 16) / (b.y - a.y));
-  const top = 48 + Math.max(...story.moments.map((m) => size[m.id].above - m.y * row)), Y = (m) => top + m.y * row, foot = Math.max(...story.moments.map((m) => Y(m) + size[m.id].below));
+  const top = 64 + Math.max(...story.moments.map((m) => size[m.id].above - m.y * row)), Y = (m) => top + m.y * row, foot = Math.max(...story.moments.map((m) => Y(m) + size[m.id].below));
   for (const node of Object.values(at)) node.style.top = Y(node.moment) - size[node.moment.id].real + "px";
   const ink = [], edge = (m, side) => [mid[m.x] + side * (size[m.id].half + (m.great && !dots ? 6 : 1)), Y(m)];
   for (const l of story.lines) {
@@ -2507,15 +2550,15 @@ function showTale(map) {
   for (const [id, node] of Object.entries(at)) { node.classList.toggle("lit", lit.includes(id)); node.setAttribute("aria-expanded", String(id === tale.open && map === tale.map)); }
   for (const old of map.querySelectorAll(":scope > .wonder")) old.remove();
   if (map.spot) threads.forEach((t, i) => {
-    const [x1, y1] = map.spot(t.from), [x2, y2] = t.to ? map.spot(t.to) : [x1 + 70, 30], apex = 20 + (threads.length > 1 ? i * 7 : 0), c = (y) => (apex - .25 * y) / .75;
+    const [x1, y1] = map.spot(t.from), [x2, y2] = t.to ? map.spot(t.to) : [x1 + 70, 44], apex = 42 + (threads.length > 1 ? i * 7 : 0), c = (y) => (apex - .25 * y) / .75;
     const set = { stroke: INK, "stroke-width": 1.8, "stroke-dasharray": "1 5" };
-    arcs.push(t.to ? stroke(`M${x1} ${y1}C${x1} ${c(y1)} ${x2} ${c(y2)} ${x2} ${y2}`, set) : stroke(`M${x1} ${y1}C${x1} 26 ${x1 + 20} ${y2} ${x2 - 6} ${y2}`, set),
+    arcs.push(t.to ? stroke(`M${x1} ${y1}C${x1} ${c(y1)} ${x2} ${c(y2)} ${x2} ${y2}`, set) : stroke(`M${x1} ${y1}C${x1} 40 ${x1 + 20} ${y2} ${x2 - 6} ${y2}`, set),
       shape("circle", { cx: x1, cy: y1, r: 4, fill: "var(--yours)", stroke: INK, "stroke-width": 1.8 }), shape("circle", { cx: x2, cy: y2, r: t.to ? 4 : 6, fill: t.to ? "var(--grow)" : "#fff", stroke: INK, "stroke-width": 1.8 }));
     if (threads.length > 1) return;
     const says = el("span", "wonder f", t.asks + (t.to ? "" : " Nobody answers it."));
     map.append(says);
     const half = says.offsetWidth / 2, left = t.to ? (x1 + x2) / 2 : x2 + 10 + half;
-    Object.assign(says.style, { left: Math.min(Math.max(left, half + 4), map.offsetWidth - half - 4) + "px", top: "21px" });
+    Object.assign(says.style, { left: Math.min(Math.max(left, half + 4), map.offsetWidth - half - 4) + "px", top: "43px" });
   });
   map.arcs.replaceChildren(...arcs);
 }
@@ -2536,11 +2579,87 @@ function walkTale(map, e) {
 const layTales = (all) => { for (const box of all.querySelectorAll(".tale-box")) box.place(); };
 new ResizeObserver(() => layTales(document)).observe(document.querySelector(".path"));
 function openMoment(id) {
-  tale.open = tale.open === id ? "" : id;
+  Object.assign(tale, { open: tale.open === id ? "" : id, doing: "", said: "" });
   redraw("story");
   if (tale.open) intoView(tale.moment);
 }
-const goMoment = (id) => { tale.open = id; redraw("story"); const node = tale.map.at[id], box = tale.map.parentNode; box.scrollTo({ left: node.offsetLeft + node.offsetWidth / 2 - box.clientWidth / 2, behavior: smoothly() }); focusOn(node, true); };
+function goMoment(id) {
+  Object.assign(tale, { open: id, doing: "", said: "" });
+  redraw("story");
+  toStation(id);
+  focusOn(tale.map.at[id], true);
+}
+function toStation(id) {
+  const node = tale.map.at[id], box = tale.map.parentNode;
+  if (node) box.scrollTo({ left: node.offsetLeft + node.offsetWidth / 2 - box.clientWidth / 2, behavior: smoothly() });
+}
+/* ---- changing it. What they write stands in the story at once (POST /api/story), and what is in the game already becomes work for the studio. ---- */
+const storyKey = (g, id, what) => "story/" + g.slug + "/" + id + "/" + what, CAN_CHANGE = ["name", "text", "feels", "strong"];
+const inMoment = () => tale.moment;
+function doIt(what) {  // open one of the small forms below a moment, or shut it
+  Object.assign(tale, { doing: what, said: "" });
+  redraw("story");
+  const first = what && tale.moment.querySelector(".doing :is(input, textarea, [aria-pressed])");
+  if (!first || !focusOn(first, true)) focusOn(byKey("story/change"), true);
+  if (what) intoView(tale.moment.querySelector(".doing"));
+}
+function changeStory(g, m, what, then, says) {
+  return send("/api/story", { project: g.slug, sign: g.story.sign || "", moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
+    for (const key of Object.keys(drafts)) if (key.startsWith("story/" + g.slug + "/" + m.id + "/") && !key.endsWith("/ask")) keepNote(key, "");
+    Object.assign(tale, { open: then ? answer.moment || m.id : "", then: then ? answer.moment || m.id : "", doing: "", said: says });
+    redraw("story");
+  } });
+}
+const builtAnew = (m, what) => m.state === "there" ? el("p", "anew", icon("i-hammer", 18), el("span", "", "This is in your game already. " + what + " the studio builds it anew, and until then you play it as it is."))
+  : m.state === "building" ? el("p", "anew", icon("i-hammer", 18), el("span", "", "This is being built right now. The studio takes your change along.")) : null;
+/* One of a few, each with its colour or its size. What is pressed is kept as the words are. */
+function oneOf(key, label, list, now, draw) {
+  const row = el("div", "one-of", list.map((value) => button("", key + "/" + value, () => { keepNote(key, value); tell(); }, draw(value))));
+  const tell = () => { [...row.children].forEach((b, i) => b.setAttribute("aria-pressed", String(list[i] === node.value()))); };
+  const node = el("div", "typed", el("b", "", label), row);
+  node.value = () => drafts[key] || now;
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", label);
+  tell();
+  return node;
+}
+const leave = (g, m) => button("link", "story/leave", () => { for (const what of [...CAN_CHANGE, "says"]) { keepNote(storyKey(g, m.id, what), ""); keepNote(storyKey(g, m.id, "new-" + what), ""); } doIt(""); }, "Leave it as it is");
+function changeForm(g, m) {
+  const key = (what) => storyKey(g, m.id, what), name = typing(key("name"), "Its name", m.name, 80, "input"), text = typing(key("text"), "What happens, and what one does", m.text, 2000);
+  const feels = oneOf(key("feels"), "What one feels", FEELINGS, m.feels, (word) => [el("i", "tone-" + word), word]), strong = oneOf(key("strong"), "How strongly", ["1", "2", "3", "4", "5"], String(m.strong || 2), (n) => [el("i", "size-" + n), ["a breath", "gently", "clearly", "strongly", "the most"][n - 1]]);
+  return el("div", "doing", name, text, feels, strong, builtAnew(m, "When you keep a change,"), el("div", "answer"), el("div", "acts", writer("btn yes", "story/keep", "Keep it", () => {
+    const said = { name: name.area.value.trim(), text: text.area.value.trim(), feels: feels.value(), strong: Number(strong.value()) }, what = {};
+    for (const k of ["name", "text"]) if (said[k] !== m[k]) what[k] = said[k];
+    if (said.feels && (said.feels !== m.feels || said.strong !== m.strong)) Object.assign(what, { feels: said.feels, strong: said.strong });
+    return Object.keys(what).length ? changeStory(g, m, { do: "say", ...what }, true, "It stands so in your story now." + (m.state === "planned" ? "" : " " + comesToIt())) : doIt("");
+  }), leave(g, m)));
+}
+function newForm(g, m, way) {
+  const key = (what) => storyKey(g, m.id, "new-" + what), says = way ? typing(key("says"), "What does one do or choose to go there?", "", 200, "input") : null, name = typing(key("name"), "The name of the new moment", "", 80, "input"), text = typing(key("text"), "What happens, and what one does", "", 2000);
+  return el("div", "doing", el("h4", "", way ? ["Another way from \u201c", own(m.name), "\u201d"] : ["A new moment after \u201c", own(m.name), "\u201d"]), says, name, text, el("div", "answer"), el("div", "acts", writer("btn yes", "story/add", "Put it in", () =>
+    changeStory(g, m, { do: way ? "way" : "after", ...(way ? { says: says.area.value.trim() } : {}), name: name.area.value.trim(), text: text.area.value.trim() }, true, "It is in your story now. " + comesToIt())), leave(g, m)));
+}
+/* "Show me other ways": for one moment, or with none for the whole story. */
+function askForm(g, m) {
+  const box = typing(storyKey(g, m ? m.id : "-", "ask"), m ? "What do you miss here, or what should go otherwise?" : "What do you miss in this story, or what should go otherwise?");
+  return el("div", "doing", box, el("p", "soft small", "The studio writes two or three ways in which the story could go, and shows you each as a line of its own. Nothing changes until you take one. If nothing comes to your mind, just send it."), el("div", "answer"),
+    el("div", "acts", writer("btn first", "story/ask", "Show me other ways", () => send("/api/wish", { project: g.slug, kind: "story", title: "", about: m ? "story " + m.id : "", text: box.area.value.trim() || "Show me other ways." },
+      { where: () => m ? tale.moment : byId("story").querySelector(".noticed"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => { box.sent(); Object.assign(tale, { doing: "", said: "" }); redraw("story"); } })),
+    button("link", "story/leave", () => doIt(""), "Not now")));
+}
+const asksFor = (g, id) => (studio.wishes || []).filter((w) => w.kind === "story" && w.project === g.slug && w.state === "waits" && (w.about || "").replace(/^story ?/, "") === id);
+const askedFor = (g, id) => asksFor(g, id).slice(0, 1).map((w) => el("p", "asked f", icon("i-note", 18), el("span", "", "You asked for other ways " + atTime(w.made) + ": ", own("\u201c" + cut(w.text, 160) + "\u201d"), ". " + comesToIt())));
+function actsOf(g, story, m) {
+  if (tale.doing === "ask") return askForm(g, m);
+  if (["after", "way"].includes(tale.doing)) return newForm(g, m, tale.doing === "way");
+  const small = (what, label, onClick) => writer("link", "story/" + what, label, onClick), moved = "It has changed places in your story. " + comesToIt(), acts = el("div", "acts"), ways = story.lines.some((l) => l.from === m.id && ["one", "all", "beside"].includes(l.kind));
+  const out = small("out", "Take it out", () => askTwice(acts, "Take \u201c" + m.name + "\u201d out of the story?" + (ways ? " The ways that begin there go with it." : "") + (m.state === "planned" ? "" : " It is in the work already, and the studio then takes it out of the game, too."),
+    writer("btn stop", "story/out-yes", "Yes, take it out", () => changeStory(g, m, { do: "out" }, false, "")), button("btn", "story/out-no", () => doIt(""), "No, go back")));
+  const more = unfolds("story/more", "More", el("div", "acts", button("link", "story/after", () => doIt("after"), "A new moment after this one"), m.end ? null : button("link", "story/way", () => doIt("way"), "Another way from here"),
+    small("earlier", "Earlier", () => changeStory(g, m, { do: "earlier" }, true, moved)), small("later", "Later", () => changeStory(g, m, { do: "later" }, true, moved)), out));
+  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"));
+  return el("div", "doing", tale.said ? el("p", "said f good", tale.said) : null, askedFor(g, m.id), el("div", "answer"), acts, more);
+}
 function momentBox(g, story, m) {
   const to = (id) => { const other = momentOf(story, id); return button("link", "story/to/" + id, () => goMoment(id), own(other.name)); }, next = story.lines.filter((l) => l.from === m.id), said = m.said || [];
   const talk = said.flatMap((s) => s.lines), [lines, all] = upTo(6, talk, "story/said/" + m.id, "story", (l) => el("li", "f", el("b", "", own(l.who)), l.how ? el("small", "", " (", own(l.how), ")") : null, ": ", own(l.says)));
@@ -2550,40 +2669,86 @@ function momentBox(g, story, m) {
       m.feels ? el("p", "how", el("i"), el("span", "", "It feels " + m.feels + ", " + STRENGTH[m.strong] + ".")) : null,
       el("p", "", m.state === "there" ? "It is in your game." : m.state === "building" ? "It is being built now." : "It is planned, and not in your game yet."),
       typeof m.minute === "number" ? el("p", "", m.minute < 1 ? "One comes to it right at the start." : "One comes to it after about " + plural(Math.round(m.minute), "minute") + ".") : null),
-    el("div", "tells", el("div", "", m.great ? el("p", "over", "The great moment") : null, el("h3", "f", m.name), el("p", "f", m.text)),
+    tale.doing === "change" ? el("div", "tells", el("h3", "f", "Change \u201c", own(m.name), "\u201d"), changeForm(g, m)) : el("div", "tells", el("div", "", m.great ? el("p", "over", "The great moment") : null, el("h3", "f", m.name), el("p", "f", m.text)),
       m.who.length ? el("p", "f", el("b", "", "Who is in it: "), and(m.who.map(own)).concat(".")) : null,
       talk.length ? el("section", "", el("h4", "", "What is said"), el("ul", "talk", lines), all) : null,
       el("div", "pairs",
         block("What one wonders", story.threads.filter((t) => t.from === m.id).map((t) => el("p", "f", own(t.asks), " ", t.to ? ["It is answered in ", to(t.to), "."] : el("b", "", "Nobody answers it yet.")))),
         block("What is answered here", story.threads.filter((t) => t.to === m.id).map((t) => el("p", "f", own(t.asks), " One has wondered since ", to(t.from), "."))),
-        m.end ? block("What follows", ["The story ends here."]) : block("What follows", next.map((l) => el("p", "f", l.says ? [own(l.says), ": "] : null, to(l.to)))))));
+        m.end ? block("What follows", ["The story ends here."]) : block("What follows", next.map((l) => el("p", "f", l.says ? [own(l.says), ": "] : null, to(l.to))))),
+      actsOf(g, story, m)));
 }
-section("story", () => { const g = taleGame(); return g && { slug: g.slug, title: g.title, story: g.story, open: tale.open, whole: tale.whole, lit: tale.lit, all: opened.has("story/all"), said: opened.has("story/said/" + tale.open) }; }, (d) => {
-  const g = gameOf(d.slug), { story } = d, sign = JSON.stringify([d.slug, story]), m = momentOf(story, d.open);
-  if (!tale.map || tale.sign !== sign) { tale.map = taleMap(g, story, openMoment); tale.sign = sign; tale.box = el("div", "tale-box", tale.map); tale.box.dataset.hold = "story/" + d.slug; }
-  const map = tale.map, box = tale.box, count = (state) => story.moments.filter((x) => x.state === state).length, far = ["there", "building", "planned"].filter(count);
+/* ---- a way the story could go, on the card of a question: only the part of it that is different, and a click shows it large. ---- */
+const MARKS = { new: "New", changed: "Different", moved: "At another place", gone: "Gone" }, wayOf = {};
+function aroundIt(story) {  // what is different, with the moment before it and the one after
+  const its = story.moments.filter((m) => m.mark).map((m) => m.x), from = Math.max(0, Math.min(...its) - 1), to = Math.max(...its) + 1, moments = story.moments.filter((m) => m.x >= from && m.x <= to).map((m) => ({ ...m, x: m.x - from })), there = new Set(moments.map((m) => m.id));
+  return !its.length ? story : { ...story, moments, threads: [], lines: story.lines.filter((l) => there.has(l.from) && there.has(l.to)), places: story.places.filter((p) => p.to >= from && p.from <= to).map((p) => ({ ...p, from: Math.max(p.from, from) - from, to: Math.min(p.to, to) - from })), size: { ...story.size, across: Math.max(...moments.map((m) => m.x)) + 1 } };
+}
+function wayBox(g, story, onClick) {
+  const map = taleMap(g, story, onClick), box = el("div", "tale-box", map);
+  map.whole = true;
+  box.place = () => layTale(map, true);
+  return box;
+}
+const whatIsNew = (story) => el("ul", "marks", Object.entries(MARKS).map(([mark, word]) => [mark, word, story.moments.filter((m) => m.mark === mark)]).filter(([, , list]) => list.length).map(([mark, word, list]) => el("li", "f is-" + mark, el("i"), el("span", "", el("b", "", word + ": "), and(list.map((m) => own(m.name))), "."))));
+function showWay(from, g, c, story) {
+  const text = el("div", "way-text"), tell = (id) => { const m = momentOf(story, id); text.replaceChildren(el("h3", "f", m.name, m.mark ? el("small", "", " " + MARKS[m.mark].toLowerCase()) : null), el("p", "f", m.text)); }, box = wayBox(g, story, tell), first = story.moments.find((m) => m.mark && m.mark !== "gone") || story.moments[0];
+  openPanel(from, c.label, c.means, el("div", "way large", box), text, whatIsNew(story));
+  tell(first.id);
+  box.place();
+}
+function wayLine(slug, c, key) {
+  const name = c.story.split("/").pop().replace(".txt", ""), node = el("div", "way"), g = gameOf(slug) || { slug }, its = [slug, name, key].join("/");
+  (wayOf[its] = wayOf[its] || fetch("/api/story?project=" + encodeURIComponent(slug) + "&draft=" + encodeURIComponent(name), { cache: "no-store" }).then((a) => a.ok ? a.json() : null).catch(() => null)).then((story) => {
+    if (!story || !story.moments.length) { delete wayOf[its]; node.replaceChildren(el("p", "soft small", "This way cannot be drawn just now.")); return; }
+    const open = (from) => showWay(from, g, c, story), larger = button("btn small", "larger/" + its, () => open(larger), "See it large"), box = wayBox(g, aroundIt(story), () => open(larger));
+    larger.setAttribute("aria-label", "See it large: " + c.label);
+    node.replaceChildren(whatIsNew(story), box, larger);
+    box.place();
+  });
+  return node;
+}
+/* What the studio notices, each a button that lights up its moments. And other ways for all of it. */
+function noticedBox(g, story, lit) {
+  const list = story.notices || [], all = tale.doing === "ask" && !tale.open;
+  return el("div", "noticed", list.length ? [el("h3", "", "What the studio notices"), el("ul", "", list.map((one, i) => {
+    const b = button("notice", "story/notice/" + i, () => { tale.lit = lit === i ? -1 : i; redraw("story"); if (tale.lit === i && one.about.length) { toStation(one.about[0]); tale.map.parentNode.scrollIntoView({ block: "nearest", behavior: smoothly() }); } }, el("i"), el("span", "f", one.says));
+    b.setAttribute("aria-pressed", String(lit === i));
+    return el("li", "", b);
+  }))] : null, tale.doing === "ask" && !tale.open ? askForm(g, null) : [askedFor(g, ""), el("div", "acts", button("link", "story/all-other", () => { Object.assign(tale, { open: "", doing: "ask" }); redraw("story"); focusOn(byId("story").querySelector(".noticed textarea"), true); }, "Show me other ways for the whole story"))]);
+}
+section("story", () => { const g = taleGame(); return g && { slug: g.slug, title: g.title, story: g.story, open: tale.open, doing: tale.doing, did: tale.said, whole: tale.whole, lit: tale.lit, soon: comesToIt(), asked: (studio.wishes || []).filter((w) => w.kind === "story").map((w) => [w.id, w.state, when(w.made)]), all: opened.has("story/all"), said: opened.has("story/said/" + tale.open) }; }, (d) => {
+  const g = gameOf(d.slug), { story } = d, m = momentOf(story, d.open);
+  const made = (name, sign, make) => { const its = JSON.stringify([d.slug, ...sign]); if (!tale[name] || tale[name].sign !== its) { tale[name] = make(); tale[name].sign = its; } return tale[name]; };  // the same node, until it says something else
+  const map = made("map", [story], () => taleMap(g, story, openMoment, "story/")), box = made("box", [story], () => { const node = el("div", "tale-box", map); node.dataset.hold = "story/" + d.slug; return node; });
+  if (map.parentNode !== box) box.replaceChildren(map);
+  const moment = tale.moment = m ? made("moment", d.doing ? [d.open, d.doing] : [story, d.open, d.did, d.said, d.asked, d.soon], () => momentBox(g, story, m)) : null;  // while somebody writes in it, it stays
+  const noticed = made("noticed", d.doing === "ask" && !d.open ? ["ask"] : [story.notices, d.lit, d.asked, d.soon], () => noticedBox(g, story, d.lit));
+  const count = (state) => story.moments.filter((x) => x.state === state).length, far = ["there", "building", "planned"].filter(count);
   map.whole = d.whole;
   map.lit = d.lit >= 0 && story.notices && story.notices[d.lit] ? story.notices[d.lit].about : [];
-  if (map.moment) map.moment.remove();
-  const moment = tale.moment = m ? momentBox(g, story, m) : null, goes = el("span", "goes"), cut = button("btn small", "story/all", () => { opened.has("story/all") ? opened.delete("story/all") : opened.add("story/all"); redraw("story"); }, d.all ? "Show less of it" : "Show the whole story");
-  const whole = button("btn small", "story/whole", () => { tale.whole = !tale.whole; redraw("story"); }, d.whole ? "See it large" : "See it whole"), under = el("div", "tale-all", cut), beside = el("div", "", moment);
-  const places = () => {  // once it stands in the page, and each time its width changes
+  for (const old of map.querySelectorAll(":scope > .moment")) if (old !== moment) old.remove();
+  const goes = el("span", "goes"), cut = button("btn small", "story/all", () => { opened.has("story/all") ? opened.delete("story/all") : opened.add("story/all"); redraw("story"); }, d.all ? "Show less of it" : "Show the whole story");
+  const whole = button("btn small", "story/whole", () => { tale.whole = !tale.whole; redraw("story"); }, d.whole ? "See it large" : "See it whole"), under = el("div", "tale-all", cut), beside = el("div", "", moment && moment.parentNode !== map ? moment : null);
+  box.place = () => {  // once it stands in the page, and each time its width changes
     const tall = box.clientWidth < 560;
     map.moment = tall ? moment : null;
     if (moment && moment.parentNode !== (tall ? map : beside)) (tall ? map : beside).append(moment);
     layTale(map, true);
-    const long = tall && map.offsetHeight > 760;
+    const long = tall && map.offsetHeight > 760, over = map.offsetWidth > box.clientWidth + 2;
     under.hidden = !long || !!m;
     box.classList.toggle("cut", long && !d.all && !m);
     box.style.maxHeight = long && !d.all && !m ? "640px" : "";
-    const over = map.offsetWidth > box.clientWidth + 2;
     whole.hidden = tall || !(over || d.whole);
     goes.textContent = over ? "It goes on to the right" : "";
+    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; toStation(id); focusOn(map.at[id]); }
   };
-  box.place = places;
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", own(d.title)), heading("story", story.title || "The story"), story.about ? el("p", "f", story.about) : null), whole),
-    box, under, beside, el("p", "tale-far", far.map((state) => el("span", "", count(state) + " " + IS[state])), goes))];
+    box, under, el("div", "tale-far", el("span", "marks", far.map((state) => el("span", "", el("i", state, state === "planned" ? null : icon(state === "there" ? "i-check" : "i-hammer", 10)), count(state) + " " + IS[state]))), goes), beside, noticed),
+    (story.wrong || []).length ? mendBox("A part of this story cannot be read.", story.wrong.map(([row, says]) => "Line " + row + ": " + says), d.slug) : null];
 });
+/* A form in the moment grows while somebody writes in it, and on a phone the line goes on below it. */
+new MutationObserver(() => { if (tale.map && tale.map.moment) layTale(tale.map, true); }).observe(byId("story"), { subtree: true, attributes: true, attributeFilter: ["open"] });
 
 /* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */
 function lookOnCard(slug, place, first) {
@@ -3696,7 +3861,7 @@ function form(key, fields, waiting, slug) {
         more.setAttribute("aria-label", "Larger: " + c.label);
         return [c.id, b, el("div", "shot", b, el("div", "corner", more))];
       }
-      return [c.id, b, c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
+      return [c.id, b, c.story ? el("div", "own-text", b, wayLine(slug, c, key)) : c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), [shot, more] = f.picture ? placeShot(f, key, slug, places) : [], row = el("section", "ask" + (f.picture ? " place" : ""), shot,
       el("h3", "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
