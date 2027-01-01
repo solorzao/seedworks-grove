@@ -68,7 +68,7 @@ namespace Game.Runtime
         private readonly double[] _frames = new double[Most], _cpu = new double[Most], _gpu = new double[Most];
         private readonly Second[] _lately = new Second[Kept]; // the newest at (_meter.Done - 1) % Kept
         private int _seconds, _count;
-        private bool _measures, _idle, _told;
+        private bool _measures, _idle, _told, _hasWindow;
         private long _began, _ends, _frame, _drawing; // by the Stopwatch
         private Rid _window;
         private string _file;
@@ -94,6 +94,7 @@ namespace Game.Runtime
             if (_measures) return;
             _measures = true;
             _window = GetTree().Root.GetViewportRid();
+            _hasWindow = DisplayServer.GetName() != "headless"; // that one says it can never draw
             string card = RenderingServer.GetVideoAdapterName();
             RealCard = IsCard(card, RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu);
             RenderingServer.ViewportSetMeasureRenderTime(_window, true);
@@ -131,7 +132,7 @@ namespace Game.Runtime
             if (InputSource.Pressed(GameKey.Numbers)) { Shown = !Shown; Measure(); }
             if (!_measures) return;
             long now = Stopwatch.GetTimestamp();
-            bool still = Runner == null || Runner.Paused || Runner.Waits || Runner.Coming || Runner.Blocked || !DisplayServer.WindowCanDraw();
+            bool still = Runner == null || Runner.Paused || Runner.Waits || Runner.Coming || Runner.Blocked || _hasWindow && !DisplayServer.WindowCanDraw();
             if (!_told)
             {
                 if (still && !(Runner?.Blocked ?? true)) { Begin(now); return; } // it opens: nobody can play yet
