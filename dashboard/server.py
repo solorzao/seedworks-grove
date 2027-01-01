@@ -594,12 +594,12 @@ _slow = None  # the picture of a slowest moment that was asked for last: see `sl
 
 
 def _slow_file(game_dir, its):
-    """(where the picture of the slowest moment lies once it is drawn, its tick), or None when there is no recording of that round. The studio keeps
-    that of its own last measuring. What a person plays is not recorded."""
-    tick, tape = (its["worst"] or {}).get("tick"), game_dir / pulse.TAPE
-    if its["from"] != "studio" or type(tick) is not int or tick < 1 or not tape.is_file():
+    """(where the picture of the slowest moment lies once it is drawn, its tick, the recording), or None when there is no recording of that round: a game
+    that was ended from outside leaves none."""
+    tick, tape = (its["worst"] or {}).get("tick"), game_dir / {"studio": pulse.TAPE, "play": godot_run.PLAYED}.get(its["from"], "none")
+    if type(tick) is not int or tick < 1 or not tape.is_file():
         return None
-    return game_dir / pulse.FOLDER / ("slow-%d-%d.png" % (tick, tape.stat().st_mtime)), tick
+    return game_dir / pulse.FOLDER / ("slow-%s-%d-%d.png" % (its["from"], tick, tape.stat().st_mtime)), tick, tape
 
 
 def slowest(game_dir):
@@ -610,7 +610,7 @@ def slowest(game_dir):
     none = 404, _as_json({"error": "no picture"})
     if not of:
         return none
-    file, tick = of
+    file, tick, tape = of
     with _opening:
         drawn = _slow and _slow["file"] == file
         if not file.is_file():
@@ -620,7 +620,7 @@ def slowest(game_dir):
                 for old in file.parent.glob("slow-*.png"):
                     with contextlib.suppress(OSError):
                         old.unlink()
-                proc, said = _start_apart(["godot_run.py", "picture", str(game_dir), str(file), "--tape", str(game_dir / pulse.TAPE), "--ticks", str(tick)], "slow-")
+                proc, said = _start_apart(["godot_run.py", "picture", str(game_dir), str(file), "--tape", str(tape), "--ticks", str(tick)], "slow-")
                 _slow = {"file": file, "said": said, "until": ""}
                 threading.Thread(target=_until_closed, args=(proc, _slow), daemon=True).start()
             return 202, _as_json({"drawing": True})

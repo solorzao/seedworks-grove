@@ -49,7 +49,9 @@ class WhatThePersonPlaysTests(Base):
         def window(cmd, cwd, timeout, listen=None, also=None, **_):
             self.given = also
             if lines:
-                written(Path(also["STUDIO_PULSE"]), *lines, half=half)
+                file = written(Path(also["STUDIO_PULSE"]), *lines, half=half)
+                if how.get("tape"):
+                    written(file.with_suffix(".tape.json"), {})
             return godot_run.Ran(how.get("code", 0), "", "", 60)
         with mock.patch.multiple(godot_run, _game=lambda _: self.game, _godot=lambda: "godot", prepare=lambda *_: None, _commit=lambda _: "x", run=window):
             godot_run.play(self.game, variant=how.get("variant"), report=lambda _: None)
@@ -63,6 +65,13 @@ class WhatThePersonPlaysTests(Base):
     def test_a_game_that_was_ended_from_outside_loses_at_most_its_last_second(self):
         kept = self.play(RAN, *(second(n) for n in range(1, 20)), half='{"at": 20, "fp', code=-9)
         self.assertEqual(kept[0]["seconds"], 18)
+
+    def test_the_recording_of_the_slowest_round_is_kept_and_belongs_to_the_last_play(self):
+        tape = self.game / godot_run.PLAYED
+        with mock.patch.object(pulse, "keep", side_effect=lambda *_: self.assertEqual(tape.exists(), self.taped)):
+            for self.taped in (True, False):
+                self.play(RAN, *(second(n) for n in range(1, 20)), tape=self.taped)
+                self.assertEqual(([path.name for path in self.folder.iterdir()]), ["play.json"] * self.taped)
 
     def test_an_hour_of_sleep_counts_for_nothing(self):
         kept = self.play(RAN, *(second(n) for n in range(1, 12)), *(second(3600 + n) for n in range(1, 11)))
@@ -154,8 +163,9 @@ class ServerTests(TellBase):
         its = pulse.read(written(self.tmp / "a.jsonl", RAN, *(second(n, fps=20 if n == 7 else 60) for n in range(9))))
         pulse.keep(self.game, its, "play", "T-0001")
         self.assertEqual((ask()[0], self.pulse()[1]["slow"]), (404, False))
-        pulse.keep(self.game, its, "studio", "T-0002")
-        tape = written(self.game / pulse.TAPE, {})
+        written(self.game / pulse.TAPE, {})
+        self.assertIs(self.pulse()[1]["slow"], False, "that is another round")
+        tape = written(self.game / godot_run.PLAYED, {})
         self.assertIs(self.pulse()[1]["slow"], True)
         self.assertEqual(ask()[0], 202)
         self.until(lambda: ask()[0] == 200, "the picture")

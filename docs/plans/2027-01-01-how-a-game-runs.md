@@ -91,11 +91,15 @@ After every landing the new numbers are held against these and against the last 
 
 ## 6. On the page
 
-- `GET /api/pulse?project=<slug>`: `{"card": ..., "live": [the last 120 seconds] or null}`. While somebody plays, the page asks once a second.
-- `POST /api/play` may have `"numbers": true`: the board in the corner is open from the beginning (`STUDIO_BOARD=1`). Whether it is or not, the game is given `STUDIO_PULSE`, and
-  the measuring is kept when it ends. The switch is remembered for the whole studio.
+- `GET /api/pulse?project=<slug>`: `{"card", "may", "kinds", "slow", "live"}`. `live` is null, or while a person plays `{"ran": the first line of section 3, "seconds": [the last 120
+  lines], "now": {"fps": {"value", "word", "tone"}, "cpu", "gpu", "memory"}}`. With `&live=1` the answer has only that, and the page asks so once a second while the card can be seen.
+- What a person plays measures itself into `.studio/pulse/play-<time>.jsonl` of the game. `tools/godot_run.py play` names the file and, when the window is gone, puts it into the
+  record: it goes on when the page or its server is closed. A file with another name is nobody who plays.
+- `POST /api/play` may have `"numbers": true`: the board in the corner is open from the beginning (`STUDIO_BOARD=1`). Whether it is or not, the measuring is kept
+  when it ends. The switch is remembered for the whole studio: `numbers.set` in the log, by `POST /api/run` `numbers-on` or `numbers-off` (`tools/running.py`).
 - `POST /api/pulse` `{"project", "for": "laptop"}`: the person's choice of section 5.
-- `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round.
+- `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round, or 202 while that goes on.
+  The recordings are `studio.json` and `play.json` in `.studio/pulse/`. A game that was ended from outside leaves none, and its slow moment is named by its place alone.
 
 `docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) and `pulse.heavier`.
 
