@@ -253,6 +253,14 @@ def draw(wanted, scene=None):
     return wrong + ["%s: Godot cannot draw it" % Path(one["to"]).name for one in wanted if one["to"] not in made]
 
 
+def _leaves_it_out(game):
+    """Does the project of this game build nothing in docs? Else the scene would be in the game, which does not know StudioStyles, and nothing would build."""
+    try:
+        return 'Compile Remove="docs/**"' in records.read_text(game / "Game.csproj")
+    except (OSError, ValueError):
+        return True  # a folder without a project builds nothing at all
+
+
 def show(game_dir, names=(), only=(), views=VIEWS):
     """Draw the pictures of a game in several styles. Returns ([the files], what is wrong, in sentences)."""
     game = Path(game_dir).resolve()
@@ -263,7 +271,8 @@ def show(game_dir, names=(), only=(), views=VIEWS):
     for name in names:
         deep = name == SCENE
         if deep:
-            data, said = b"", [] if scene is not None else ["%s is not there" % SCENE_FILE]
+            data, said = b"", ["%s is not there" % SCENE_FILE] if scene is None else [] if _leaves_it_out(game) else [
+                "this game was begun before there were scenes, and would build %s too. Take it away and draw a.svg, b.svg and c.svg" % SCENE_FILE]
         else:
             file = drafts.file_of(game, name)
             data, said = drafts.sound(file) if file else (b"", ["it is not there"])
