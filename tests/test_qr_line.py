@@ -71,6 +71,11 @@ class TestTheLine(PageCase):
         self.assertIn("the great moment", names[-1])
         self.assertEqual(len(names), 6)
 
+    def test_a_moment_may_have_any_name(self):
+        """Every object of JavaScript has a "constructor", and a moment of that name left the whole page undrawn."""
+        self.assertEqual(self.told('return Object.keys(taleMap(game(), game().story, () => {}, "x/").at).includes("constructor");',
+                                   LINE.replace("## The storm", "## Constructor")), True)
+
     def test_the_bracket_round_ways_in_any_order_ends_where_they_come_together(self):
         self.assertEqual(self.told('return waysOf(game().story, "she-sets-out").sort();'), ["the-mouse-asks", "the-owl-asks"])
 
