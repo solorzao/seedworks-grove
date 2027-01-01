@@ -71,7 +71,7 @@ class TestPageFile(unittest.TestCase):
     def test_what_is_being_made_stands_apart_and_says_that_nobody_has_checked_it(self):
         """The real game could be seen for an hour in the copy of its ticket, and the page showed the old sketch."""
         show = self.page.split('\nsection("show", ')[1].split("\n});\n")[0]
-        self.assertLess(show.index('": being made now, not checked yet"'), show.index('el("div", "shown"'))  # before what can be played, and not among it
+        self.assertLess(show.index('": being made now, not checked yet" : ": begun, and not checked yet"'), show.index('el("div", "shown"'))  # before what can be played, and not among it
         being = self.page.split("\nfunction inMaking(")[1].split("\n}\n")[0]
         for words in ('one.what', 'when(one.since) ? " since "', "if (one.same && one.film)"):
             self.assertIn(words, being)

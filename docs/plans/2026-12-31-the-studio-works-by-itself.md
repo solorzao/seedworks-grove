@@ -286,7 +286,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
 - The game that changed last stands large on the wide side, with its film and the button that opens it: first when nothing waits for the person, else
   below what waits. "How it has grown" shows the other pictures of its album, small and with their names, and a click makes one large. While it stands
-  there its card in the grove shows no picture. Above it, in a frame of its own, stands what its tickets look like that are in the making: "being made now, not checked yet", each with its title and since when.
+  there its card in the grove shows no picture. Above it, in a frame of its own, stands what its tickets look like that are in the making: "being made now, not checked yet", each with its title and since when. When nobody is at it any more, it says "begun, and not checked yet".
 - The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
   that landed (`tools/worktree.py land` keeps it), of a round that the stand-in played, with its time. Without one the picture that they have chosen stands there, "This is how it is to look", and without that nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.
