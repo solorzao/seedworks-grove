@@ -113,7 +113,7 @@ MESSAGES = {
     **{line: ("templates/godot-game/SimTests/Walk.cs", *pieces) for line, pieces in {  # lines of a walk, and where its head shows such
         "x to 560000": ("x to 560000",), "again each 50 until talk = 0": ("again each 50 until talk = 0",), "again": ("again",),
         "x 1 until found grows": ("x 1 until ", " grows"), "wait 25": ("wait ",), "mark the lamp burns": ("mark the lamp burns",),
-        "mark at the bridge": ("mark ",)}.items()},
+        "mark at the bridge": ("mark ",), "go to lamp": ("go to lamp",), "go to -17 -23": ("go to -17 -23",), "3 times:": ("3 times:",)}.items()},
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
     "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Numbers.cs", "tuning: unknown value '"),

@@ -6,8 +6,10 @@
 // What lies in tests/walks/ is walked with every run of the tests: each has to come to its end.
 //
 //   seed 3                                  only as the first line; else it is 1
-//   x to 560000                             holds x 1 or x -1 and lets go where `x` comes to stand nearest to that
-//   tilt_x to ball.x 500                    the same, when the value has another name than the action
+//   x to 560000                             holds x 1 or x -1 and lets go where `x` comes to stand nearest to that. `z to 23000`: finds the key for z
+//   tilt_x to ball.x 500                    the same, with this key
+//   go to -17 -23                           round all that stands in the way, in a land or on a field. In metres, or units of the picture
+//   go to lamp                              the same, when the state has lamp.x and lamp.z (or lamp_x, and y for z)
 //   x 1 until x >= 560000                   holds it until that is true. Also: for 30
 //   x 1, y -1 until found = 2 and y < 10    two at once
 //   again                                   presses it once. Another value: hop 3
@@ -15,10 +17,16 @@
 //   hop so that row = 2 after 30            presses it at the first moment from which, 30 ticks later, that is true: onto what moves, over a gap
 //   wait 20                                 or: wait until shone = 25
 //   mark the lamp burns                     this moment, by a name
+//   point at star                           the mouse, to star.x and star.y in the state, in a game that shows all of its field at once.
+//                                           Or: point at 480 270. Then `click`
+//   3 times:                                the lines below it that are set in, once more and once more
+//     hop                                   or `until caught = 20:`, which looks after each time. None of these in another
+//     wait 30
 //
 // An action is one of the game's commands, a name one that its Write gives to the state, and # begins a remark. = != < <= > >= compare a
-// name with a number or with another name; `grows`, `falls` and `changes` compare it with what it was when the line began.
-// After 3600 ticks, a minute, an `until` has failed; `within 9000` behind it gives it longer. What has gone from the state, such as a ship
+// name with a number or with another name; `grows`, `falls` and `changes` compare it with what it was when the line began. `talk` is 0 while
+// nobody talks, and not 0 while somebody does (Assets/Sim/Talk.cs).
+// After 3600 ticks, a minute, an `until` or a `to` has failed; `within 9000` behind it gives it longer. What has gone from the state, such as a ship
 // that has sunk, is not true of anything until it is back. A walk is at most 36000 ticks long and has at most 40 marks.
 
 using System;
@@ -52,7 +60,7 @@ namespace SimTests
         /// <summary>Walks at once. It ends at the first line that fails.</summary>
         public Walk(string text, int seed, Tuning tuning)
         {
-            string[] lines = text.Replace("\r", "").Split('\n').Select(line => line.Split('#')[0].Trim()).ToArray();
+            string[] lines = text.Replace("\r", "").Replace("\t", "    ").Split('\n').Select(line => line.Split('#')[0].TrimEnd()).ToArray();
             int first = Array.FindIndex(lines, line => line != "");
             string[] begins = first < 0 ? new string[0] : Words(lines[first]);
             if (begins.Length == 2 && begins[0] == "seed" && int.TryParse(begins[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int own))
@@ -65,15 +73,17 @@ namespace SimTests
             _world = GameFactory.CreateWorld(seed, tuning);
             _watch = new Watch(_world);
             _before = _watch.Kept();
-            int at = 0;
+            int at = 0, time = 0;
             try
             {
-                for (; at < lines.Length; at++) if (lines[at] != "") Do(lines[at]);
+                for (; at < lines.Length; at++)
+                    if (IsHead(lines[at])) Again(lines, ref at, ref time);
+                    else if (lines[at] != "") Do(lines[at].Trim());
                 if (Tape.Ticks == 0) Problem = "nobody does anything in it";
             }
             catch (Stopped ex)
             {
-                Problem = "line " + (at + 1) + " `" + lines[at] + "`, tick " + _world.Tick + ": " + ex.Message;
+                Problem = "line " + (at + 1) + " `" + lines[at].Trim() + "`" + (time > 1 ? ", time " + time : "") + ", tick " + _world.Tick + ": " + ex.Message;
                 if (_world.Tick > 0) Mark("it stopped here", true);
                 Problem += ". The state then: " + string.Join(" ", _watch.State.Take(60).Select(Shown));
             }
@@ -117,17 +127,25 @@ namespace SimTests
         private void Do(string line)
         {
             string[] words = Words(line);
+            int within = Longest;
+            if (words.Length > 4 && words[words.Length - 2] == "within" && words[1] == "to") // behind an `until` it belongs to that
+            {
+                within = Whole(words[words.Length - 1]);
+                words = words.Take(words.Length - 2).ToArray();
+            }
             int each = Array.IndexOf(words, "each"), ends = Array.FindIndex(words, word => word == "for" || word == "until");
             if (words[0] == "mark" && words.Length > 1) Mark(line.Substring(4).Trim());
             else if (words[0] == "wait" && words.Length == 2) Hold(new List<Command>(), new End(this, new[] { "for", words[1] }));
             else if (words[0] == "wait" && ends == 1) Hold(new List<Command>(), new End(this, words.Skip(1).ToArray()));
             else if (words[0] == "mark" || words[0] == "wait" || words[0] == "seed") throw NotAWalk();
+            else if (words[0] == "go" && words.Length > 2 && words.Length < 5 && words[1] == "to") GoTo(words.Skip(2).ToArray(), within);
+            else if (words[0] == "point" && words.Length > 2 && words.Length < 5 && words[1] == "at") Point(words.Skip(2).ToArray());
             else if (words.Length == 3 && words[1] == "to")
             {
                 if (_watch.State.All(one => one.Key != words[0])) throw new Stopped("the state has no `" + words[0] + "`. So say what it moves: `" + words[0] + " to <name> " + words[2] + "`, with one of " + Names(_watch.State));
-                To(words[0], words[0], words[2]);
+                To(words[0], words[0], words[2], within);
             }
-            else if (words.Length == 4 && words[1] == "to") To(words[0], words[2], words[3]);
+            else if (words.Length == 4 && words[1] == "to") To(words[0], words[2], words[3], within);
             else if (words.Length > 5 && Array.IndexOf(words, "so") > 0 && words[Array.IndexOf(words, "so") + 1] == "that" && words[words.Length - 2] == "after")
             {
                 int so = Array.IndexOf(words, "so");
@@ -143,11 +161,43 @@ namespace SimTests
             else Step(Commands(words));
         }
 
+        private static bool IsHead(string line) { return line.EndsWith(":", StringComparison.Ordinal) && Words(line)[0] != "mark"; }
+
+        /// <summary>"3 times:" or "until caught = 20:", and the lines below it that are set in. `at` comes to the last of them.</summary>
+        private void Again(string[] lines, ref int at, ref int time)
+        {
+            string[] words = Words(lines[at].TrimEnd(':'));
+            bool counts = words.Length == 2 && words[1] == "times";
+            if (!counts && words[0] != "until") throw new Stopped("with `:` at its end a line is `3 times:` or `until caught = 20:`");
+            int head = at, most = counts ? Whole(words[0]) : 0, ends = at + 1;
+            End end = counts ? null : new End(this, words, Most);
+            while (ends < lines.Length && (lines[ends] == "" || SetIn(lines[ends]) > SetIn(lines[head]))) ends++;
+            while (lines[ends - 1] == "") ends--;
+            if (ends == head + 1) throw new Stopped("what is done again stands below it, each line set in by two spaces");
+            for (time = 1; counts ? time <= most : !end.Reached(); time++)
+            {
+                int began = _world.Tick;
+                try
+                {
+                    for (at = head + 1; at < ends; at++)
+                        if (IsHead(lines[at])) throw new Stopped("it cannot stand in another one. So write its lines out");
+                        else if (lines[at] != "") Do(lines[at].Trim());
+                }
+                catch (Stopped) when (!counts && end.True(_watch.State)) { break; } // the last star is caught, and there is none to walk to
+                at = head;
+                if (_world.Tick == began) throw new Stopped("no time goes by in the lines below it, so this has no end");
+            }
+            at = ends - 1;
+            time = 0;
+        }
+
+        private static int SetIn(string line) { return line.Length - line.TrimStart().Length; }
+
         private static string[] Words(string line) { return line.Replace(",", " , ").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries); }
 
         private static Stopped NotAWalk()
         {
-            return new Stopped("this is no line of a walk. Such are: `x to 560000`, `x 1 until found grows`, `again`, `again each 50 until talk = 0`, `wait 20`, `mark the lamp burns`");
+            return new Stopped("this is no line of a walk. Such are: `x to 560000`, `x 1 until found grows`, `again`, `again each 50 until talk = 0`, `go to -17 -23`, `wait 20`, `mark the lamp burns`");
         }
 
         private static int Whole(string word)
@@ -237,13 +287,23 @@ namespace SimTests
 
         // ------------------------------------------------------------ to a place
         /// <summary>Nobody has to know how the game speeds up and slides: each way there is tried in a world of its own first.</summary>
-        private void To(string action, string name, string where)
+        private void To(string action, string name, string where, int longest)
         {
             long from = Number(name), goal = Value(_watch.State, where);
             if (from == goal) return;
             int up = goal > from ? 1 : -1;
             long plus = After(action, 1, Tries, name), minus = After(action, -1, Tries, name);
-            if (plus == minus) throw new Stopped("neither `" + action + " 1` nor `" + action + " -1` moves " + name + ", which is " + from);
+            if (plus == minus)
+            {
+                string other = Key(name);
+                if (other == null || other == action) throw new Stopped("neither `" + action + " 1` nor `" + action + " -1` moves " + name + ", which is " + from + Talks(action));
+                if (action != name) throw new Stopped("`" + action + "` does not move " + name + ", and `" + other + "` does: `" + other + " to " + name + " " + where + "`");
+                string said = "`" + other + "` is the key that moves " + name;
+                if (!Said.Contains("NOTE " + said)) Said.Add("NOTE " + said);
+                action = other;
+                plus = After(action, 1, Tries, name);
+                minus = After(action, -1, Tries, name);
+            }
             int way = plus > minus ? up : -up;
 
             List<long> passed = new List<long> { from };    // where it is after so many ticks of holding
@@ -253,9 +313,9 @@ namespace SimTests
                 ahead.Step(new[] { new Command(1, action, way) });
                 passed.Add(Number(ahead, name));
                 since = passed[passed.Count - 1] == passed[passed.Count - 2] ? since + 1 : 0;
-                if (since < Stuck && passed.Count <= Longest) continue;
+                if (since < Stuck && passed.Count <= longest) continue;
                 Hold(new List<Command> { new Command(1, action, way) }, new End(this, new[] { "for", (passed.Count - 1).ToString(CultureInfo.InvariantCulture) }));
-                throw new Stopped(name + " came from " + from + " to " + Number(name) + " and not to " + goal + (since < Stuck ? "" : ": it has not moved for " + Stuck + " ticks"));
+                throw new Stopped(name + " came from " + from + " to " + Number(name) + " and not to " + goal + (since < Stuck ? " within " + longest + " ticks" : ": it has not moved for " + Stuck + " ticks"));
             }
             int least = 0, most = passed.Count - 1, best = 0, coasts = 0;
             long off = Math.Abs(goal - from);
@@ -270,6 +330,26 @@ namespace SimTests
             }
             for (int n = 0; n < best + coasts; n++) Step(n < best ? new List<Command> { new Command(1, action, way) } : new List<Command>());
         }
+
+        /// <summary>The key that moves it most, of those that this walk and every game have, or null.</summary>
+        private string Key(string name)
+        {
+            return new[] { "x", "y", "move" }.Concat(Tape.Entries.Select(entry => entry.Command.Action)).Distinct()
+                .Select(key => new KeyValuePair<string, long>(key, Math.Abs(After(key, 1, Tries, name) - After(key, -1, Tries, name))))
+                .Where(one => one.Value > 0).OrderByDescending(one => one.Value).FirstOrDefault().Key;
+        }
+
+        /// <summary>Why nothing moves: somebody talks, or would begin to.</summary>
+        private string Talks(string action)
+        {
+            const string Over = "`again each 50 until talk = 0`";
+            if (Talking(_watch.State)) return ". Somebody talks now, so this comes first: " + Over;
+            World world = Copy();
+            world.Step(new[] { new Command(1, action, 1) });
+            return Talking(Watch.Of(world)) ? ". This key begins a talk, so these come first: `" + action + " 1` and then " + Over : "";
+        }
+
+        private static bool Talking(List<KeyValuePair<string, string>> state) { return state.Any(one => one.Key == "talk" && one.Value != "0"); }
 
         private World Copy() { return Tape.Replay(); }
 
@@ -300,6 +380,199 @@ namespace SimTests
                 at = now;
             }
             return at;
+        }
+
+        // ------------------------------------------------------------ round what stands in the way
+        private const int Stride = 13, Turns = 6, Runs = 12; // ticks to go the length of a square, and until somebody may turn; so often the way is tried
+
+        /// <summary>Nobody has to say what stands where: somebody goes there in a world of its own and learns what stops them. Then they go again from the
+        /// beginning and round it, until nothing stops them any more. That is the way that is walked.</summary>
+        private void GoTo(string[] where, int longest)
+        {
+            Who(out string x, out string z, out long[] right, out long[] down);
+            int square = (int)Math.Max(1, Math.Max(Far(right[0], right[1]), Far(down[0], down[1])) * Stride / Tries); // so wide
+            long near = square / 2, slides = Slides(x);
+            HashSet<(int, int)> shut = new HashSet<(int, int)>();
+            List<Command[]> best = null, its;
+            for (int run = 0, known = -1; run < Runs && known != shut.Count; run++)
+            {
+                known = shut.Count;
+                its = Go(where, longest, x, z, right, down, square, slides, ref near, shut);
+                if (best == null || its.Count < best.Count) best = its;
+            }
+            if (best.Count > longest) throw new Stopped(string.Join(" ", where) + " is " + best.Count + " ticks away, so this is the line: `go to " + string.Join(" ", where) + " within " + best.Count + "`");
+            foreach (Command[] doing in best) Step(doing.ToList());
+        }
+
+        private List<Command[]> Go(string[] where, int longest, string x, string z, long[] right, long[] down, int square, long slides, ref long near, HashSet<(int, int)> shut)
+        {
+            World world = Copy();
+            List<Command[]> done = new List<Command[]>();
+            List<(int, int)> way = null;
+            (int, int) here = default;
+            (long X, long Z) was = default;
+            (long X, long Z) goal = default;
+            long far = long.MaxValue;
+            Dictionary<(int, int), int> spent = new Dictionary<(int, int), int>(); // ticks in each square: who slides to and fro is in none of them for long
+            int still = 0;
+            Command[] doing = null;
+            Stopped Fails(string why)
+            {
+                foreach (Command[] one in done.Take(longest)) Step(one.ToList()); // so that the picture shows where
+                return new Stopped(string.Join(" ", where) + " is not reached: " + x + " is " + Number(x) + " and " + z + " " + Number(z) + ". " + why);
+            }
+            while (true)
+            {
+                List<KeyValuePair<string, string>> state = Watch.Of(world);
+                (long X, long Z) at = (Number(state, x), Number(state, z)), old = goal;
+                try { goal = Goal(state, where, "z", "y"); }
+                catch (Stopped) when (far <= square * 4) { return done; }       // it was there and is gone: somebody has taken it
+                if (far <= square * 4 && Far(goal.X - old.X, goal.Z - old.Z) > square) return done; // and here the next one has its name
+                (int, int) now = Square(at.X, at.Z, square), last = Square(goal.X, goal.Z, square);
+                (long X, long Z) then = done.Count == 0 ? at : (at.X + (at.X - was.X) * slides, at.Z + (at.Z - was.Z) * slides); // where the keys let go
+                far = Far(goal.X - then.X, goal.Z - then.Z);
+                if (far <= near)
+                {
+                    for (int n = 0; n < slides * 2; n++) done.Add(new Command[0]);
+                    return done;
+                }
+                still = done.Count > 0 && at == was ? still + 1 : 0;
+                was = at;
+                if (still >= Stuck) throw Fails("Nobody has moved for " + Stuck + " ticks" + Talks("x"));
+                if (done.Count >= longest * 3L || done.Count >= Most) throw Fails("That was after " + longest + " ticks. `within " + longest * 2 + "` behind it gives it longer"); // to learn takes longer than to go
+                spent[now] = spent.TryGetValue(now, out int so) ? so + 1 : 1;
+                if (way == null || now != here) way = Way(now, last, shut);
+                here = now;
+                if (way != null && spent[now] > Stride * 3)
+                {
+                    (int, int) next = way.Count > 0 ? way[0] : last;
+                    if (next == last) near = far + square / 4;      // what stands there itself lets nobody nearer
+                    shut.Add(next);
+                    spent[now] = 0;
+                    way = Way(now, last, shut);
+                }
+                if (way == null) throw Fails("Something stands all round it. Name a place beside it");
+                if (slides > 0 || done.Count % Turns == 0)
+                {
+                    (long X, long Z) to = way.Count < 2 ? goal : ((long)way[0].Item1 * square, (long)way[0].Item2 * square);
+                    doing = Towards(to.X - then.X, to.Z - then.Z, right, down);
+                }
+                world.Step(doing);
+                done.Add(doing);
+            }
+        }
+
+        /// <summary>The state's own names for where somebody is whom the keys x and y move, and how far each key moves them.</summary>
+        private void Who(out string x, out string z, out long[] right, out long[] down)
+        {
+            Dictionary<string, string>[] then = new[] { ("x", 1), ("x", -1), ("y", 1), ("y", -1) }.Select(key =>
+            {
+                World world = Copy();
+                for (int n = 0; n < Tries; n++) world.Step(new[] { new Command(1, key.Item1, key.Item2) });
+                return Watch.Of(world).GroupBy(one => one.Key).ToDictionary(all => all.Key, all => all.First().Value);
+            }).ToArray();
+            foreach (KeyValuePair<string, string> one in _watch.State.Where(one => (one.Key == "x" || one.Key.EndsWith(".x") || one.Key.EndsWith("_x"))))
+            {
+                string stem = one.Key.Substring(0, one.Key.Length - 1);
+                string[] both = { one.Key, _watch.Knows(stem + "z") ? stem + "z" : stem + "y" };
+                if (!both.All(name => then.All(state => state.TryGetValue(name, out string text) && long.TryParse(text, out _)))) continue;
+                long[][] moves = { new long[2], new long[2] };
+                for (int key = 0; key < 2; key++)
+                    for (int n = 0; n < 2; n++) moves[key][n] = (long.Parse(then[key * 2][both[n]]) - long.Parse(then[key * 2 + 1][both[n]])) / 2;
+                x = both[0]; z = both[1]; right = moves[0]; down = moves[1];
+                if (right.Any(far => far != 0) && down.Any(far => far != 0)) return;
+            }
+            throw new Stopped("the keys x and y move nothing that the state calls x and z, or x and y, such as `x` or `fox.x`. Where one goes along one line it is `x to 560000`" + Talks("x"));
+        }
+
+        /// <summary>So many ticks of its speed somebody still goes on when the key is let go. 0 where they stand at once.</summary>
+        private long Slides(string x)
+        {
+            World world = Copy();
+            long[] at = new long[Tries * 4];
+            for (int n = 0; n < at.Length; n++)
+            {
+                world.Step(n < Tries ? new[] { new Command(1, "x", 1) } : new Command[0]);
+                at[n] = Number(world, x);
+            }
+            long speed = at[Tries - 1] - at[Tries - 2];
+            return speed == 0 ? 0 : Math.Min(Tries, Math.Abs((at[at.Length - 1] - at[Tries - 1]) / speed));
+        }
+
+        /// <summary>The keys that lead there most nearly.</summary>
+        private static Command[] Towards(long dx, long dz, long[] right, long[] down)
+        {
+            (int X, int Y) best = default;
+            double most = double.MinValue;
+            for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                {
+                    double goes = x * right[0] + y * down[0], far = x * right[1] + y * down[1], length = Math.Sqrt(goes * goes + far * far);
+                    if (length == 0 || (goes * dx + far * dz) / length <= most) continue;
+                    most = (goes * dx + far * dz) / length;
+                    best = (x, y);
+                }
+            return new[] { new Command(1, "x", best.X), new Command(1, "y", best.Y) }.Where(command => command.Value != 0).ToArray();
+        }
+
+        /// <summary>From square to square, the shortest round all that are shut, without the first one. Null when there is none.</summary>
+        private static List<(int, int)> Way((int I, int J) from, (int I, int J) to, HashSet<(int, int)> shut)
+        {
+            const int Beyond = 40; // so many squares round both
+            Dictionary<(int, int), ((int, int) Before, int Cost)> seen = new Dictionary<(int, int), ((int, int), int)> { [from] = (from, 0) };
+            PriorityQueue<(int I, int J), (int, int)> open = new PriorityQueue<(int I, int J), (int, int)>();
+            open.Enqueue(from, (0, 0));
+            int count = 0;
+            while (open.TryDequeue(out (int I, int J) at, out _))
+            {
+                if (at == to)
+                {
+                    List<(int, int)> way = new List<(int, int)>();
+                    for (; at != from; at = seen[at].Before) way.Insert(0, at);
+                    return way;
+                }
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        (int I, int J) next = (at.I + i, at.J + j);
+                        if (shut.Contains(next) && next != to || i != 0 && j != 0 && (shut.Contains((at.I + i, at.J)) || shut.Contains((at.I, at.J + j)))) continue;
+                        if (next.I < Math.Min(from.I, to.I) - Beyond || next.I > Math.Max(from.I, to.I) + Beyond || next.J < Math.Min(from.J, to.J) - Beyond || next.J > Math.Max(from.J, to.J) + Beyond) continue;
+                        int cost = seen[at].Cost + (i != 0 && j != 0 ? 14 : 10), di = Math.Abs(next.I - to.I), dj = Math.Abs(next.J - to.J);
+                        if (seen.TryGetValue(next, out ((int, int) Before, int Cost) known) && known.Cost <= cost) continue;
+                        seen[next] = (at, cost);
+                        open.Enqueue(next, (cost + 10 * Math.Max(di, dj) + 4 * Math.Min(di, dj), count++));
+                    }
+            }
+            return null;
+        }
+
+        private static (int, int) Square(long x, long z, int wide) { return ((int)Math.Floor((double)x / wide + 0.5), (int)Math.Floor((double)z / wide + 0.5)); }
+        private static long Far(long x, long z) { return (long)Math.Sqrt((double)x * x + (double)z * z); }
+
+        /// <summary>"-17 -23", or a name of which the state has both numbers: lamp.x and lamp.z, lamp_x and lamp_y, lamp_x2 and lamp_y2 for lamp2.</summary>
+        private static (long X, long Z) Goal(List<KeyValuePair<string, string>> state, string[] where, params string[] seconds)
+        {
+            if (where.Length == 2)
+            {
+                long[] two = where.Select(word => long.TryParse(word, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long number) ? number
+                    : throw new Stopped("`" + word + "` is no whole number. So: `go to -17 -23`, or `go to lamp` when the state has lamp.x and lamp.z")).ToArray();
+                return (two[0] * 1000, two[1] * 1000);
+            }
+            string stem = where[0].TrimEnd("0123456789".ToCharArray()), number = where[0].Substring(stem.Length);
+            foreach (string cut in new[] { ".", "_" })
+                foreach (string second in seconds)
+                    foreach (string[] both in new[] { new[] { where[0] + cut + "x", where[0] + cut + second }, new[] { stem + cut + "x" + number, stem + cut + second + number } })
+                        if (both.All(name => state.Any(one => one.Key == name))) return (Number(state, both[0]), Number(state, both[1]));
+            throw new Stopped("the state has no " + where[0] + ".x with a " + where[0] + "." + seconds[0] + ". So say it in numbers, or with one of these: " + Names(state));
+        }
+
+        /// <summary>To where the mouse is: point_x and point_y, as InputSource.cs has them.</summary>
+        private void Point(string[] where)
+        {
+            (long X, long Y) at = Goal(_watch.State, where, "y");
+            if (at.X > 960 || at.Y > 540) at = ((at.X + 500) / 1000, (at.Y + 500) / 1000); // else they are units of the picture already
+            if (at.X < 0 || at.Y < 0 || at.X > 960 || at.Y > 540) throw new Stopped("that is " + at.X + " " + at.Y + ", and no place in the picture, which is 960 by 540");
+            Step(new List<Command> { new Command(1, "point_x", (int)at.X), new Command(1, "point_y", (int)at.Y) });
         }
 
         // ------------------------------------------------------------ the state
@@ -358,11 +631,11 @@ namespace SimTests
             private readonly int _began, _most;
             private readonly List<string[]> _tests = new List<string[]>(); // name, how, with what, what it was when the line began
 
-            public End(Walk walk, string[] words)
+            public End(Walk walk, string[] words, int most = Longest)
             {
                 _walk = walk;
                 _began = walk._world.Tick;
-                _most = Longest;
+                _most = most;
                 int within = Array.IndexOf(words, "within");
                 if (words[0] == "for" && words.Length == 2) _most = Whole(words[1]);
                 else if (words[0] != "until" || within >= 0 && within != words.Length - 2) throw NotAWalk();
@@ -434,6 +707,8 @@ namespace SimTests
                 foreach (string line in writer.Canonical.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     int cut = line.IndexOf('=');
+                    if (cut == 11 && line.StartsWith("talk.moment", StringComparison.Ordinal) && !("\n" + writer.Canonical).Contains("\ntalk=")) // the kit's Talk, in one number
+                        found.Add(new KeyValuePair<string, string>("talk", line.Length == 12 ? "0" : "1"));
                     found.Add(new KeyValuePair<string, string>(line.Substring(0, cut), line.Substring(cut + 1)));
                 }
                 return found;

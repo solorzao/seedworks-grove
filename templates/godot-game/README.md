@@ -332,8 +332,8 @@ PROBLEM E-0003: variant b: tuning: paddle_speed must be from 1 to 90000
 python tools/godot_run.py picture <game> --played
 ```
 
-**A walk in words.** What somebody does, in a few lines such as `x to 560000`, `again each 50 until talk = 0` and `mark the lamp
-burns`. The rules walk it, so it holds when a speed changes. `SimTests/Walk.cs` begins with all such lines:
+**A walk in words.** What somebody does, in a few lines such as `x to 560000`, `go to lamp`, `again each 50 until talk = 0` and
+`mark the lamp burns`. The rules walk it, so it holds when a speed changes. `SimTests/Walk.cs` begins with all such lines:
 
 ```powershell
 python tools/godot_run.py picture <game> --walk <file.txt>
