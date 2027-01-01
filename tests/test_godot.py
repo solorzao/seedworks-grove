@@ -2072,6 +2072,15 @@ class GodotRunTests(TempFolder):
         self.assertEqual(status, "fail")
         self.assertRegex(detail, r"forbidden API World\.cs:\d+: DateTime")
 
+    def test_a_part_of_the_boot_test_in_the_game(self):
+        """Its own Check would come before the one that the tests mean, and every test of the game would pass."""
+        for text in ("namespace Game.Tests { public sealed partial class BootTest { private static new void Check(bool ok, string otherwise) { } } }",
+                     "namespace Game { namespace Tests { static class Math { } } }"):
+            (self.game / "Assets/Game/More.cs").write_text(text + "\n", encoding="utf-8")
+            status, detail = checks.check_c7(checks.Runner(self.game))
+            self.assertEqual(status, "fail")
+            self.assertIn("forbidden in the game More.cs:1: the boot test, which only Assets/Tests may name", detail)
+
     def test_another_ball_speed(self):
         self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000)', '"ball_start_speed", 1001)')
         status, detail = checks.check_c9(checks.Runner(self.game))

@@ -12,7 +12,8 @@ Usage:
 C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
     Godot, so they would check other code than the game runs), a lint for C# 10+
-    syntax anywhere in Assets/, no file name that Windows cannot hold (a pull
+    syntax anywhere in Assets/, nothing of the boot test outside Assets/Tests
+    (it is built into the game), no file name that Windows cannot hold (a pull
     there would fail from then on), and game.json validated against
     tools/game_schema.py and, for the title, the version of Godot and the
     renderer, against the Godot project itself (tools/project_facts.py).
@@ -173,6 +174,10 @@ FORBIDDEN = [
     (r"\bSimTests\b", "SimTests"),  # names put in there win over the ones the tests mean, and the tests can be changed from there
     (r"\bGuid\s*\.\s*NewGuid\b|" + _SHORT % "Guid", "Guid.NewGuid"),
 ]
+
+# The boot test is built into the game, and its classes are `partial`, for Godot asks for that: a part of one that stood in the
+# game's own code could put a Check of its own before the one that the tests mean.
+BOOT_TEST = [(r"\b(?:BootTest|EveryGame)\b|\bnamespace\s+(?:Game\s*\.\s*)?Tests\b", "the boot test, which only Assets/Tests may name")]
 
 # C# 10+ syntax. Godot could compile it. SimTests holds to C# 9, and the lints above were written and tested for that.
 CSHARP10 = [
@@ -448,6 +453,8 @@ def check_c7(r: Runner) -> tuple[str, str]:
         problems += [f"code that depends on a symbol {p}" for p in conditional(f)]
     for f in sorted((r.game / "Assets").rglob("*.cs")):
         problems += [f"C# 10+ {p}" for p in lint_file(f, CSHARP10)]
+        if f.relative_to(r.game).parts[:2] != ("Assets", "Tests"):
+            problems += [f"forbidden in the game {p}" for p in lint_file(f, BOOT_TEST)]
     problems += names_not_for_windows(r.game)
     problems += game_schema.validate_file(r.game / "game.json")
     problems += project_facts.drift(r.game)
