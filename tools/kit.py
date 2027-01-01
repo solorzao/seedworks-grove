@@ -10,8 +10,10 @@ Principles: P5 (evidence: it reads the files of the game itself, so what it says
 
 <game_dir> is a game, or a ticket's copy of it. The kit is what every new game has and no game writes anew: the template's own files in
 Assets/Game/Kit, Assets/Game and Assets/Sim, and the helpers of the tests in Assets/Tests and SimTests. In a game that began earlier it is
-those of them that it has. Two files of one name come together, as `everygame` does. Claude Code cuts an answer off behind 30,000 characters,
-which is room for about six of them.
+those of them that it has. Two files of one name come together, as `everygame` does.
+
+Claude Code cuts an answer off behind 30,000 characters. So when the files that are asked for are longer together, less is said about each
+call, and the first line says so. What finds no room even then is named at the end.
 
 A line is what stands in the file: what one gets, the name, what goes in, and behind // the summary. {get} can be read and not set.
 What is `protected` is there for a class that is made of this one, such as the view of the game.
@@ -34,6 +36,8 @@ BEFORE = re.compile(r"(?:\[[^\]]*\]\s*)*((?:(?:public|protected|internal|private
                     r"override|new|extern|unsafe|event|delegate)\s+)*)")
 KEPT = ("static", "const", "event", "delegate", "abstract", "virtual")
 OPENS, CLOSES = "([{", ")]}"
+ROOM = 29000  # characters for an answer, a little less than what Claude Code passes on
+SAID = (None, 160, 100, 60, 30, 0)  # characters at most for what is said about a call: all of it, or so much less until the answer has room
 
 
 def bare(text):
@@ -162,12 +166,31 @@ def files(game):
             sorted("%s/%s" % (folder, one.name) for one in (TEMPLATE / folder).glob("*.cs") if one.name not in ITS_OWN) if (game / rel).is_file()]
 
 
-def listed(rel, text):
-    """A file of the kit as an agent reads it."""
+def listed(rel, text, most=None):
+    """A file of the kit as an agent reads it. most: so many characters are said about each call, and no number means all."""
     lines = ["== " + rel] + head(text) + [""]
     for deep, line, said in calls(text):
+        if most is not None and len(said) > most:
+            said = textwrap.shorten(said, most, placeholder=" ...") if most else ""
         lines.append("  " * deep + line + ("   // " + said if said else ""))
     return "\n".join(lines)
+
+
+def in_one_piece(wanted):
+    """These files, [(path from the game on, text)], in an answer that nobody cuts off in the middle."""
+    for most in SAID:
+        whole = [listed(rel, text, most) for rel, text in wanted]
+        if sum(map(len, whole)) < ROOM:
+            break
+    left = []
+    while len(whole) > 1 and sum(map(len, whole)) >= ROOM:
+        whole.pop()
+        left.insert(0, Path(wanted[len(whole)][0]).stem.lower())
+    if most is not None:
+        whole.insert(0, "Only a few words about each call, for together these files are too long for one answer. Ask for fewer of them to read all.")
+    if left:
+        whole.append("There was no room for: %s. Ask for them next." % " ".join(dict.fromkeys(left)))
+    return "\n\n".join(whole)
 
 
 def main(argv=None):
@@ -188,7 +211,7 @@ def main(argv=None):
         return 0
     wanted = [one.lower().removesuffix(".cs") for one in args]
     missing = [one for one in wanted if one not in {path.stem.lower() for _, path in there}]
-    print("\n\n".join(listed(rel, path.read_text(encoding="utf-8")) for name in wanted for rel, path in there if path.stem.lower() == name))
+    print(in_one_piece([(rel, path.read_text(encoding="utf-8")) for name in wanted for rel, path in there if path.stem.lower() == name]))
     if missing:
         print("Not in the kit of this game: %s. It has: %s" % (", ".join(missing), ", ".join(dict.fromkeys(path.stem.lower() for _, path in there))), file=sys.stderr)
     return 1 if missing else 0

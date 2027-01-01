@@ -115,9 +115,27 @@ class TemplateTests(unittest.TestCase):
                     for one in kit.parts(line.split(" { ")[0]):
                         self.assertIn(one, text)
 
-    def test_six_of_them_come_back_in_one_piece(self):
+    def test_however_many_are_asked_for_they_come_back_in_one_piece(self):
         """Claude Code cuts an answer off behind 30,000 characters."""
-        self.assertLess(len(said("stage", "space", "land", "folk", "village", "words")[1]), 30000)
+        few = said("space", "land", "words")[1]
+        for name in ("Space", "Land", "Words"):
+            path = next(path for _, path in kit.files(kit.TEMPLATE) if path.name == name + ".cs")
+            for _, line, about in kit.calls(path.read_text(encoding="utf-8")):
+                self.assertIn(line + ("   // " + about if about else "") + "\n", few + "\n")  # all that is said
+        six = ("stage", "space", "land", "folk", "village", "words")
+        out = said(*six)[1]
+        self.assertLess(len(out), 30000)
+        self.assertRegex(out, r"^Only a few words about each call, .* Ask for fewer of them to read all\.\n\n== Assets/Game/Kit/Stage\.cs\n")
+        self.assertNotIn("There was no room", out)
+        for name in six:
+            text = next(path for _, path in kit.files(kit.TEMPLATE) if path.stem.lower() == name).read_text(encoding="utf-8")
+            for line in kit.head(text) + [line for _, line, _ in kit.calls(text)]:  # how they are used, and every call, are there as ever
+                self.assertIn(line, out)
+        every = [path.stem.lower() for _, path in kit.files(kit.TEMPLATE)]
+        code, out, _ = said(*dict.fromkeys(every))
+        self.assertEqual((code, len(out) < 30000), (0, True))
+        there, left = re.findall(r"^== .*/(\w+)\.cs$", out, flags=re.M), re.search(r"\n\nThere was no room for: (.+)\. Ask for them next\.\n$", out)[1].split()
+        self.assertEqual([name.lower() for name in there] + left, [name for n, name in enumerate(every) if name not in every[:n] or name in map(str.lower, there)])
 
 
 class KitTests(unittest.TestCase):

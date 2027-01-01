@@ -948,13 +948,14 @@ class TestWhatThePageGets(TellBase):
         tickets.mkdir(exist_ok=True)
         (made / ".studio").mkdir(parents=True)
         (made / "game.json").write_text("{}", encoding="utf-8")
-        for name in ("look", "film"):
-            (made / ".studio" / (name + ".png")).write_bytes(b"\x89PNG\r\n\x1a\nmaking " + name.encode())
+        (made / ".studio" / "look.png").write_bytes(b"\x89PNG\r\n\x1a\nmaking look")
+        (made / ".studio" / "film.webp").write_bytes(b"RIFF\0\0\0\0WEBPmaking film")
         for stage, kind, given in (("building", "code", 200), ("review", "code", 200), ("qa", "code", 200), ("done", "code", 404), ("ready", "code", 404), ("building", "sketch", 404)):
             (tickets / "T-0007.md").write_text("---\nid: T-0007\nstage: %s\nkind: %s\n---\n" % (stage, kind), encoding="utf-8")
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=T-0007")[0], given, (stage, kind))
         (tickets / "T-0007.md").write_text("---\nid: T-0007\nstage: qa\nkind: code\n---\n", encoding="utf-8")
-        self.assertEqual([self.ask("GET", "/api/picture?project=demo&making=T-0007" + more)[2][8:] for more in ("", "&film=1")], [b"making look", b"making film"])
+        for more, held in (("", b"\nmaking look"), ("&film=1", b"WEBPmaking film")):
+            self.assertTrue(self.ask("GET", "/api/picture?project=demo&making=T-0007" + more)[2].endswith(held), more)
         for tid in ("T-0008", "../demo", "T-0007/..", "%2e%2e", "demo-T-0007"):
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=" + tid)[0], 404, tid)
         self.assertEqual(self.ask("GET", "/api/picture?project=other&making=T-0007")[0], 404)
