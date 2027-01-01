@@ -22,7 +22,7 @@
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
 //   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
 //   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
-//   m.Pebble(...)  Tube(...)  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
+//   m.Pebble(...)  Tube(...)  Cloth(...)  Leaf(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
 //   _space.Put(m, at, turn) puts it there; m.Mesh() for more of it     Model.Part(number, what)  0 to 1, always the same: what makes one differ from the next
 
 using System.Collections.Generic;

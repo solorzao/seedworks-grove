@@ -453,6 +453,8 @@ public sealed partial class KeysTest : SceneTree
                 if (vale.GetChildren().OfType<MeshInstance3D>().Any(one => one.Mesh is ArrayMesh && one.MaterialOverride is ShaderMaterial && one.Mesh.SurfaceGetArrays(0)[0].AsVector3Array()
                     .Any(at => Mathf.Abs(at.Y - river.High[i] / 1000f) < 0.3f && new Vector2(at.X - river.X[i] / 1000f, at.Z - river.Z[i] / 1000f).Length() < 2f))) seen++;
             Look("a river is drawn where the rules have it", seen >= river.X.Length / 10);
+            Look("and it is seen from above", vale.GetChildren().OfType<MeshInstance3D>().Where(one => one.Mesh is ArrayMesh && one.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.TexUV].VariantType != Variant.Type.Nil && one.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Color].VariantType != Variant.Type.Nil)
+                .Any(one => { var all = one.Mesh.SurfaceGetArrays(0); Vector3[] at = all[0].AsVector3Array(); int[] of = all[(int)Mesh.ArrayType.Index].AsInt32Array(); return at.All(p => p.Y < 11.1f) && of.Length > 300 && (at[of[1]] - at[of[0]]).Cross(at[of[2]] - at[of[0]]).Y < 0f; }));
             Look("who crosses the bridge is above the one in the boat", vale.At(bridge.X[mid], bridge.Z[mid]).Y > vale.Afloat(bridge.X[mid], bridge.Z[mid]).Y + 1.2f);
             float step = 0f, high = 0f;
             for (float at = -99f; at < 99f; at += 0.7f) foreach (Vector3 way in new[] { new Vector3(1f, 0f, at / 100f), new Vector3(-1f, 0f, at / 100f), new Vector3(at / 100f, 0f, 1f), new Vector3(at / 100f, 0f, -1f) })

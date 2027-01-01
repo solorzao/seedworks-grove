@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Game.Sim;
 using Godot;
 
@@ -205,6 +206,7 @@ void fragment() {
             float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, places.Every > 0 ? 260f : 60f, 2000f), piece = seen < 200f ? 24f : 60f;
             if (material == null && mesh.SurfaceGetMaterial(0) == Painted) material = Standing;
             if (places.Every > 0) Till(places);
+            if (mesh.GetAabb().Size.Y > 1.2f) mesh = Coarser(mesh); // small flowers would lose their blossoms first, and a field its colour
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
             foreach (Spot place in places.All)
             {
@@ -221,6 +223,21 @@ void fragment() {
                 AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, Position = middle, VisibilityRangeEnd = seen < 2000f ? seen : 0f,
                     CastShadow = large < 1.2f ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On });
             }
+        }
+
+        private static readonly ConditionalWeakTable<Mesh, Mesh> Coarse = new ConditionalWeakTable<Mesh, Mesh>();
+
+        /// <summary>The same shape, and for far away with fewer and fewer triangles: a wood then costs a quarter, and nobody sees it.</summary>
+        private static Mesh Coarser(Mesh mesh)
+        {
+            if (!(mesh is ArrayMesh shape) || shape.GetSurfaceCount() != 1 || shape.SurfaceGetPrimitiveType(0) != Mesh.PrimitiveType.Triangles || shape.SurfaceGetArrayIndexLen(0) < 600) return mesh;
+            if (Coarse.TryGetValue(mesh, out Mesh there)) return there;
+            ImporterMesh made = new ImporterMesh();
+            made.AddSurface(Mesh.PrimitiveType.Triangles, mesh.SurfaceGetArrays(0), null, null, mesh.SurfaceGetMaterial(0), "shape");
+            made.GenerateLods(60f, 25f, new Godot.Collections.Array());
+            there = made.GetSurfaceLodCount(0) > 0 ? made.GetMesh() : mesh;
+            Coarse.Add(mesh, there);
+            return there;
         }
 
         // So many tufts lie in a square around the camera and no more. Who leaves it on one side comes in again on the other, at the height of the map there.
