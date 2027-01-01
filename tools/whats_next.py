@@ -26,7 +26,7 @@ The sketch (tools/sketch.py) is one item from its ticket to its last look. The p
 is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it.
 When everything that is planned for a stage is built, somebody looks at the game who sees it for the first time (`look`), and the person is asked
 what of it they want: once, and again when something else has come into the game. The question about "<game> suggestions" says that there was a
-look, or a note in the log when nothing was found. No gate and no question waits for it.
+look, unless it was taken back, or a note in the log when nothing was found. No gate and no question waits for it.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
 
@@ -435,7 +435,7 @@ def _of_game(view, asked, slug, title, state, folder):
     def look():
         """Somebody sees the game for the first time, when nothing else is to be done about it but to play it and to decide."""
         seen = [q for q in asked if "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
-        when = [q["asked"] for q in seen] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
+        when = [q["asked"] for q in seen if q["answered"] or q["state"] != question.CLOSED] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
                                              and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)]
         all_, drafts_ = tickets["list"], [x for x in requests["list"] + experiments["list"] if x["status"] in ("draft", "approved", "ran")]
         if not planned or "designer" in roles or not free(IDEAS) or max(when, default="") > fresh or not (folder and studio_view._picture(folder)) \
@@ -450,7 +450,7 @@ def _of_game(view, asked, slug, title, state, folder):
         told = [q["id"] for q in seen if q["answered"]]
         add("look", [IDEAS], "Look at your game with fresh eyes, for what would do it the most good", (
             "The designer agent, in the background, with %s and its task \"A look with fresh eyes\"%s. Go on with the next item meanwhile. Its points become one question, "
-            "as in the last example: %s. When it has found nothing: python tools/studio_events.py emit --type note --actor designer --project %s "
+            "as in the last example: %s. When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note --actor designer --project %s "
             "--summary \"%s: nothing that is worth their time\"") % (
                 place, ", and what they have said to earlier points: %s" % ", ".join("python tools/question.py show " + i for i in told) if told else "",
                 _ask(slug, [IDEAS]), slug, LOOKED))

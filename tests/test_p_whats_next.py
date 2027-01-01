@@ -1743,6 +1743,18 @@ class LookTests(NextBase):
         self.landed("T-0001")
         self.assertIn(self.LOOK, self.now())
 
+    def test_a_question_that_was_taken_back_has_told_the_person_nothing(self):
+        self.built()
+        question.close(self.ask("demo suggestions"), "one point is out of date", take_back=True)
+        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.suggest()
+        self.assertEqual(self.now(), ["gate demo slice"])
+
+    def test_a_look_of_which_no_point_holds_is_written_down_too(self):
+        """Else the list would name it again and again, and each time an agent would look for minutes."""
+        self.built()
+        self.assertIn("When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note", self.one("look")["how"])
+
     def test_the_card_of_the_gate_comes_at_the_same_time_and_the_look_goes_on_beside_it(self):
         self.built()
         self.gate("slice")

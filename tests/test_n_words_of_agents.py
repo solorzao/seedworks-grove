@@ -1283,11 +1283,14 @@ class RunTests(Words):
         """They have never made a game, and sat before an empty field when all that was planned was built."""
         task = TEXTS["designer"].split("\n## A look with fresh eyes\n")[1].split("\n## ")[0]
         for rule in ("at most three points", "What could be said of any game", "Always name the file", "so that somebody else can check it in the picture",
-                     '"nothing that is worth their time" is a good answer too', "Never say that the game is fun", "You write nothing into the game's folder"):
+                     '"nothing that is worth their time" is a good answer too', "Never say that the game is fun", "You write nothing into the game's folder",
+                     "let the end of a round stand for three seconds"):
             self.assertIn(rule, task)
         named = {command for command in code(task) if command.startswith("python tools/") and " list" in command}
         self.assertEqual({command.split()[1] for command in named}, {"tools/wish.py", "tools/request.py", "tools/ticket.py", "tools/question.py"}, "what they have said already")
         self.assertIn("as its line says", self.item("look"))
+        self.assertIn("also beside a gate's card", self.item("look"), "else the one who holds to \"no question beside a card\" asks nothing, and the list names it for ever")
+        self.assertIn("what its line says holds the game back", self.item("next"), "the line also names what was put off, and that is asked about")
         *points, own = self.good["fields"]
         self.assertLessEqual(len(points), 3)
         for field in points:

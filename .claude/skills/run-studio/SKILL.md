@@ -82,11 +82,11 @@ When the first form stays without an answer for five minutes, both come from the
 
 **play**: the same, a field for each Acceptance criterion of the ticket. Part and ticket go into one form. Then step 5 of `/playtest`, with `--answer <Q-id>` behind `done`. Not met: a draft with their words and that part.
 
-**look**: the `designer` agent, as its line says. Check its points in its picture. Ask like the last example: a field for each, one for what they have noticed. A yes makes a draft.
+**look**: the `designer` agent, as its line says. Check its points in its pictures and ask as in the last example, also beside a gate's card. A yes makes a draft.
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`.
 
-**next**: mend first what its line names. Else one question with the choices: a part put off, one not good enough yet, the decision about this stage, which can also stop the game, or a rest. Then the marks, a draft or `gate`.
+**next**: mend first what its line says holds the game back. Else one question with the choices: a part put off, one not good enough yet, the decision about this stage, which can also stop the game, or a rest. Then the marks, a draft or `gate`.
 
 ## Instead of asking
 Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds five: read both before your first question.
