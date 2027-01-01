@@ -247,7 +247,7 @@ class RealClaudeTests(unittest.TestCase):
 
         self.check(self.claude.end(), "the end of Claude Code when its window closes")
         stands = self.now()["run"]
-        self.check((stands["state"], stands["gone"]) == ("ended", False), "a run that has ended, on the page: " + json.dumps(stands))
+        self.check((stands["state"], stands["gone"]) == ("silent", True), "a run whose window was closed, on the page: " + json.dumps(stands))
 
     def test_a_question_in_the_window_gets_a_no_and_a_run_that_was_killed_is_gone(self):
         self.wait_shorter()
