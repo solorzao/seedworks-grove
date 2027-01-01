@@ -101,6 +101,7 @@ ELSEWHERE = {
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
     "System.Random",
     'viewBox="0 0 960 540"', 'width="960" height="540"', '<g id="frog">', '<svg ... font-family="storybook">', "foreignObject",  # SVG
+    'data-lamps="300,120 640,80,60"', "The style: Watercolour",  # tests/test_ss_show.py reads such a line, tests/test_ss_hold.py such a one
     "AGENTS.md", ".mcp.json",  # other files that agents read as their instructions. No game has one
 }
 EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
@@ -172,6 +173,8 @@ MADE = {
     "docs/gates": ("tools/studio_view.py", '"gates"'),
     "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
     "docs/drafts": ("tools/drafts.py", 'FOLDER = "docs/drafts"'),
+    "Assets/STYLE.txt": ("tools/styles.py", '"Assets/STYLE.txt"'),
+    "docs/star": ("tools/styles.py", '"docs/star"'),
     "docs/story.txt": (".claude/agents/tech-lead.md", "You write it with the first plan"),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
     "tests/walks/x.txt": (".claude/agents/qa.md", "save as `tests/walks/<name>.txt`"),
@@ -205,7 +208,8 @@ SECTIONS = {
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--says": "versions", "--from": "versions", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
-           "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events"}
+           "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events", "--deep": "styles",
+           "--star": "worktree"}
 # Words that come with a file of another part.
 COMES_WITH = {"findings": ".claude/agents/reviewer.md", "stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
@@ -1195,6 +1199,7 @@ class GuardTests(Words):
 
     def test_the_designer_draws_and_writes_no_page_of_the_person(self):
         self.assertIsNone(self.protected("docs/drafts/a.svg", "designer"))
+        self.assertIsNone(self.protected("docs/drafts/scene.cs", "designer"))
         for name, role in (("docs/concept.md", "designer"), ("docs/direction.md", "designer"), ("docs/drafts/a.svg", "builder")):
             self.assertEqual(self.protected(name, role), "C3", (name, role))
 

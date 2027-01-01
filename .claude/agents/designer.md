@@ -71,7 +71,7 @@ Last, all that the person sees: `python tools/styles.py show <game> a --in water
 
 ### A scene in three dimensions
 When the person says 3D, or their idea lives by it (one drives, flies or walks through a landscape), you build one scene in place of three drawings: `docs/drafts/scene.cs`. One place is enough, for it is the styles that differ.
-1. Copy `templates/scene/Scene.cs` there. It is a whole one and stands for itself: a valley, somebody in it, light, three views. Put the person's own place and people into it, line by line. What is at hand stands in the heads of `templates/godot-game/Assets/Game/Kit/Space.cs`, `Folk.cs` and `Village.cs` beside it, and of `templates/godot-game/Assets/Sim/Land.cs`.
+1. Copy `templates/scene/Scene.cs` there. It is a whole one and stands for itself: a valley, somebody in it, light, three views. Put the person's own place and people into it, line by line. `python tools/kit.py <game> space folk village land` names all that is at hand, a line each.
 2. See it early: `python tools/styles.py show <game> scene --in toy --views whole` (`timeout: 600000`). It says what does not build. A camera that looks into a hill, somebody who floats or has the back to one, a large empty foreground: those come first, before any small thing.
 3. What holds for a drawing holds here: the running game in its most typical second, one colour that nobody else has, something near, something in the middle and something far. Near shows a face.
 4. Then four to six styles and all views in one go. Its name is that of the place.

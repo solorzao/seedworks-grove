@@ -259,7 +259,7 @@ def _export(godot, made, game, name, kind, version, draft, work, report, star=No
         settings |= {"rendering/textures/vram_compression/import_etc2_astc": True}  # Godot makes none for a Mac without
     given = work / "program.json"
     given.write_text(json.dumps({"platform": what, "options": options, "settings": settings, "licences": str(work / "godot.txt"),
-                                 "title": str(game["title"]), "draft": str(draft or ""), "icon": str(icons), "star": str(star or ""), "told": str(work / "told.json")}),
+                                 "title": str(game["title"]), "draft": str(draft if draft and draft.suffix == ".svg" else ""), "icon": str(icons), "star": str(star or ""), "told": str(work / "told.json")}),
                      encoding="utf-8")
     godot_run._must(godot_run.verdict(godot_run.windowless(godot, made, "--script", str(SCRIPT), "--", str(given), timeout=120,
                                                            log=work / "1.log"), "writing how the program is made"))
