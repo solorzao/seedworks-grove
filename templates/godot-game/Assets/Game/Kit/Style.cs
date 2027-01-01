@@ -26,13 +26,8 @@ namespace Game.Runtime
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
         private static readonly Dictionary<string, string> Said = new Dictionary<string, string>();
 
-<<<<<<< HEAD
         /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures: what the file says, with ; for a new line.</summary>
-        public static readonly Style Now = Chosen();
-=======
-        /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures.</summary>
         public static Style Now { get; private set; } = Chosen();
->>>>>>> auto/ss-show
 
         /// <summary>The code of a canvas_item shader that is laid over the finished picture, or "".</summary>
         internal virtual string Pass { get { return ""; } }

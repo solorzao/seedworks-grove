@@ -27,6 +27,12 @@ list under "The places" of docs/spec.md, place-2b.svg the same drawn again. Such
 of the place, <desc> two or three sentences. A question shows them in a row (`picture` of a field), and with the person's yes they stand under
 "Places" of docs/design.md, each with "The picture: docs/drafts/place-2.svg" below it. Then a ticket for that place names this file.
 
+A game in three dimensions is not drawn but built: docs/drafts/scene.cs, after templates/scene/Scene.cs. There is one, and `chosen` gives it too.
+
+With the picture the person takes a style (tools/styles.py), and `chosen` dresses the sketch that is being made in both: its Assets/STYLE.txt, and the letters
+of the style, or those of the picture when the style has none. Until they have clicked that is the style which the studio suggests, and "suggested: yes" in the
+second line says so. It is never the star of the game: that is Assets/STYLE.txt of the game itself, and only their click writes it.
+
 `problems(path)` says what is wrong with such a file, in sentences, [] when it is sound. It needs no Godot. The file is shown in the
 person's browser, so everything in it is drawn by itself: no program, nothing from elsewhere, no page inside the picture.
 `chosen(game_dir)` is the picture that the game is to look like, or None.
@@ -49,6 +55,7 @@ import letters  # noqa: E402
 import records  # noqa: E402
 
 FOLDER = "docs/drafts"
+SCENE = "scene"  # docs/drafts/scene.cs, the one of a game in three dimensions
 NAME = re.compile(r"[a-z]{1,2}")
 PLACE = re.compile(r"place-([1-9][0-9]?)([a-z]?)")  # the number of the place, and a letter when it was drawn again
 PLACED = re.compile(r"The picture: (docs/drafts/(place-([1-9][0-9]?)[a-z]?)\.svg)")  # what `question.py write` puts under "Places"
@@ -209,7 +216,18 @@ def chosen(game_dir):
     except (question.Refused, OSError):
         return None
     lines = [m for m in map(LINE.fullmatch, map(str.strip, text[begins:ends].splitlines())) if m]
-    return file_of(game_dir, lines[-1][2]) if lines else None
+    return _named(game_dir, lines[-1]) if lines else None
+
+
+def scene_of(game_dir):
+    """The scene of a game in three dimensions, or None."""
+    file = Path(game_dir).resolve() / FOLDER / (SCENE + ".cs")
+    return file if file.is_file() and not file.is_symlink() else None
+
+
+def _named(game_dir, line):
+    """The file that a line "The picture: ..." names (a match of LINE), or None."""
+    return file_of(game_dir, line[2]) if line[2] else scene_of(game_dir)
 
 
 def _asked(game_dir):
@@ -242,7 +260,7 @@ def clicked(game_dir):
 
     def picture(choice):
         found = LINE.fullmatch("The picture: %s" % question._chosen(field, {"choice": choice}, "picture"))
-        return file_of(game_dir, found[2]) if found else None
+        return _named(game_dir, found) if found else None
     new = picture(q["answers"].get(field["id"], {}).get("choice")) if q["state"] == question.ANSWERED else None
     return new or on_page, picture(field["suggest"]), bool(q["answered"])
 
@@ -257,18 +275,56 @@ def answered_meanwhile(game_dir):
     return [line for q in sketch._forms(asked, factory_common.game_slug(game_dir) or Path(game_dir).name) if q["answered"] for line in question._said(q, q["answers"])]
 
 
-def font_of(picture):
-    """The font of the shelf that a picture names, or None."""
-    return letters.named(sound(picture)[0]) if picture else None
+def style_of(game_dir):
+    """(the style of a game by its short name, whether the person has taken it): theirs, or else the first one of the picture that the studio suggests, and
+    "" when nobody has suggested any."""
+    import question
+    import styles
+    taken, asked = styles.chosen(game_dir), _asked(game_dir)
+    if taken:
+        return taken, True
+    if not asked or asked[-1][0]["answered"] and not asked[-1][0]["answers"].get(asked[-1][1]["id"], {}).get("style"):
+        return "", False  # also when they want none of these
+    q, field = asked[-1]
+    clicked_on = q["answers"].get(field["id"], {}).get("style") if q["state"] == question.ANSWERED else ""
+    return clicked_on or next(iter(question._chosen(field, {"choice": field["suggest"]}, "styles") or [""])), bool(clicked_on)
+
+
+def font_of(picture, style=""):
+    """The font of the shelf for a game with this picture in this style, or None."""
+    import styles
+    own = styles.styles().get(style, {}).get("letters", "")
+    return own or (letters.named(sound(picture)[0]) if picture and picture.suffix == ".svg" else None)
+
+
+def dress(game_dir, copy):
+    """Put the style of a game and its letters into the copy of its sketch. Returns what is new there, as sentences."""
+    import styles
+    (style, theirs), copy, told = style_of(game_dir), Path(copy), []
+    picture, suggested, _ = clicked(game_dir)
+    picture = picture or suggested
+    if style and (copy / "Assets/Game/Kit/Style.cs").is_file():
+        file, its = copy / styles.STYLE, Path(game_dir) / styles.STYLE
+        text = (records.read_text(its) if styles.chosen(game_dir) == style else styles.says(style, *(
+            [picture.read_bytes()] if picture and picture.suffix == ".svg" else []))) if theirs else styles.says(style).rstrip("\n") + "\nsuggested: yes\n"
+        if not file.is_file() or records.read_text(file) != text:
+            records.write_atomic(file, text.encode("utf-8"))
+            told.append("It is drawn in this style now: %s, which %s (%s). `python tools/styles.py list` has the rules for whoever draws in it." % (
+                styles.styles()[style]["name"], "the person has taken" if theirs else "the studio suggests", styles.STYLE))
+    name = font_of(picture, style)
+    if name and letters.lay(copy, name):
+        told.append("Its letters, %s, are in the copy now (%s), and every word of the game is written with them." % (name, letters.FONT))
+    return told
 
 
 def _lay(game_dir, given, picture):
-    """Put the letters of this picture into the copy that was named, or else into that of the sketch that is being made, and say so."""
-    import sketch
-    made = sketch.making(game_dir)
-    copy = given if Path(given).resolve() != Path(game_dir).resolve() else sketch.copy_of(game_dir, made["ticket"]) if made else None
-    name = font_of(picture)
-    if copy and name and letters.lay(copy, name):
+    """Dress the sketch that is being made in the style of the game. A copy that was named gets the letters alone: the style of a piece comes with the game."""
+    import worktree
+    if Path(given).resolve() == Path(game_dir).resolve():
+        print("".join(one + "\n" for one in worktree.dress(game_dir)), end="")
+        return
+    name = font_of(picture, style_of(game_dir)[0])
+    if name and letters.lay(given, name):
         print("Its letters, %s, are in the copy now (%s), and every word of the game is written with them." % (name, letters.FONT))
 
 

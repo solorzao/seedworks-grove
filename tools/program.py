@@ -17,7 +17,8 @@ name does not stand there.
 The version is the day, in Assets/VERSION.txt of the program and in its name. When the game has changed since the one that was made earlier
 on that day, it gets a letter: 2027-01-01b.
 The icon is Assets/Art/icon.svg: a whole picture, square, that can still be told at 16 pixels. Without it Godot draws one from the figure in
-Assets/Art that is called like the game or has the most in it, or from the first letter of the game's name (tools/godot_program.gd).
+Assets/Art that is called like the game or has the most in it, out of the near view of the north star that the person has chosen (docs/star), or from the
+first letter of the game's name (tools/godot_program.gd).
 The window shows it too until the game draws, in place of Godot's sign.
 
 A pass is only what was seen. The .zip is unpacked into an empty folder and started there without a window, with nothing of Godot, .NET
@@ -52,6 +53,7 @@ import godot_run  # noqa: E402
 import goes_on  # noqa: E402
 import letters  # noqa: E402
 import setup_computer  # noqa: E402
+import styles  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_program.gd"
 LICENCE = Path(__file__).resolve().parent.parent / "LICENSE"  # every game has parts of the template in it
@@ -236,7 +238,7 @@ def _dotnets_licences(names):
     return "\n\n".join(texts)
 
 
-def _export(godot, made, game, name, kind, version, draft, work, report):
+def _export(godot, made, game, name, kind, version, draft, work, report, star=None):
     """Let Godot make the program out of a copy. Returns (the folder that is to be packed, the words of READ ME, from what the icon was made)."""
     what, processors, ending, dotnets = KINDS[kind]
     options = {"custom_template/release": str(setup_computer.part(kind)), "binary_format/architecture": processors,
@@ -257,7 +259,7 @@ def _export(godot, made, game, name, kind, version, draft, work, report):
         settings |= {"rendering/textures/vram_compression/import_etc2_astc": True}  # Godot makes none for a Mac without
     given = work / "program.json"
     given.write_text(json.dumps({"platform": what, "options": options, "settings": settings, "licences": str(work / "godot.txt"),
-                                 "title": str(game["title"]), "draft": str(draft or ""), "icon": str(icons), "told": str(work / "told.json")}),
+                                 "title": str(game["title"]), "draft": str(draft or ""), "icon": str(icons), "star": str(star or ""), "told": str(work / "told.json")}),
                      encoding="utf-8")
     godot_run._must(godot_run.verdict(godot_run.windowless(godot, made, "--script", str(SCRIPT), "--", str(given), timeout=120,
                                                            log=work / "1.log"), "writing how the program is made"))
@@ -369,7 +371,7 @@ def make(game_dir, kind=HERE, report=godot_run._say):
         godot_run.copy(game, made)
         _strip(made)
         unknown, said = _origins(made)[1], about(made / ABOUT)
-        folder, words, icon = _export(godot, made, its, name, kind, version, drafts.chosen(game), work, report)
+        folder, words, icon = _export(godot, made, its, name, kind, version, drafts.chosen(game), work, report, (styles.star(game) or [None])[-1])
         _pack(folder, kind, zipped)
         _look_into(zipped, name, kind, words, work / "icon")
         if can_start(kind):
@@ -394,6 +396,7 @@ def make(game_dir, kind=HERE, report=godot_run._say):
     if not said.get("Known problems"):
         also += " It names no known problem. If you know of one, tell Claude that too."
     also += {"own": "", "figure": "\nIts icon was made from a picture of the game. Claude can draw one of its own, if you want another.",
+             "star": "\nIts icon was cut out of the picture of your north star. Claude can draw one of its own, if you want another.",
              "letter": "\nIts icon is a plain one, for the game has no picture that would do. Claude can draw one, if you want."}[icon] + "\n"
     if unknown:
         also += (f"Nobody has written down where these come from: {godot_run._few(unknown)}. Find out whether you may give them away "
