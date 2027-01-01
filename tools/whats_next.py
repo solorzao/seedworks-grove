@@ -605,7 +605,7 @@ def _of_game(view, asked, slug, title, state, folder):
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
             "%s. When a ticket that is there builds one of them, nobody is asked: the tech-lead agent adds the part to its `part:` line, as in part: controls, "
-            "one-round, and you commit that. For the others the skill walk-the-map, with %s. When the game has one of them already, the same form asks "
+            "one-round, and you commit that (the ticket of a request keeps its line). For the others the skill walk-the-map, with %s. When the game has one of them already, the same form asks "
             "whether it is done like this" % (show, ", ".join(r["id"] for r in start)) + "".join(
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
                 for part, ids in noes.items() if ids) + there(start) + (wishes if not undecided else ""))
