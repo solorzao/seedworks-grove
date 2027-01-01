@@ -1667,6 +1667,7 @@ class StageTests(NextBase):
         self.mark("slice")
         self.mark("slice", done=False, only=["controls"])
         self.assertIn("the same form asks whether it is done like this", self.one("start")["how"])
+        self.assertEqual(self.one("start")["text"], 'Begin with: "Controls that feel right"', "without the signs two such titles read as one endless sentence")
 
     def test_what_every_new_game_has_is_one_click_and_a_game_from_before_is_asked_as_ever(self):
         self.slice()
