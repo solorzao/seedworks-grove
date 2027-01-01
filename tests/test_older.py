@@ -186,6 +186,17 @@ class LayTests(Older):
         self.assertEqual(["Assets/Game/Runner.cs"], older.lay(self.game)["own"])
         self.assertEqual(its, self.read("Assets/Game/Runner.cs"))
 
+    def test_what_a_game_had_put_into_the_runner_is_named_for_it_is_not_in_the_newest_one(self):
+        runner = member("Main", "PlayTheTape();", kind="public static void %s()")
+        write(self.root / KIT, {"SimTests/Program.cs": text("Program", runner)})
+        self.keep("The runner as it was")
+        write(self.root / KIT, {"SimTests/Program.cs": text("Program", runner.replace("PlayTheTape", "PlayAnyTape"))})
+        self.keep("The runner as it is")
+        write(self.game, {"SimTests/Program.cs": text("Program", runner, member("TheWholeRound", "HopToTheOtherSide();", kind="public static void %s()"))})
+        told = older.lay(self.game)
+        self.assertNotIn("TheWholeRound", self.read("SimTests/Program.cs"))
+        self.assertIn("`SimTests/Program.cs`: TheWholeRound", told["tests"])
+
     def test_a_second_time_there_is_nothing_left_to_do(self):
         older.lay(self.game)
         write(self.game, {"Assets/Game/InputSource.cs": NEW["Assets/Game/InputSource.cs"]})

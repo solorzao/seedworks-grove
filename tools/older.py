@@ -391,11 +391,13 @@ def lay(game):
         mine = _text(its)
         if mine == new or path.suffix == ".uid":  # a file keeps the name that Godot knows it by
             continue
+        base = None if _id(mine) in ids else _base(root, ids, mine)
         if _id(mine) in ids or name == RUNS:
             put(name, new)
             told["newer"].append(name)
+            its_own = [one for one, _ in _members(mine) if one and one not in _names(base or mine) | _names(new)]
+            told["tests"] += ["`%s`: %s" % (name, ", ".join(its_own))] if its_own else []
             continue
-        base = _base(root, ids, mine)
         if base is None:
             told["own"].append(name)
             continue
