@@ -24,7 +24,8 @@ vec4 lines(vec2 uv, vec2 window, float wide, mat4 back, out vec3 face, out float
   vec2 px = min(window.x / 960.0, window.y / 540.0) / window;
   vec2 ring[4] = { vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.707, 0.707), vec2(0.707, -0.707) };
   float here = near_(uv, back), most = here, around = 0.0;
-  vec2 sides[4]; for (int i = 0; i < 4; i++) { sides[i] = vec2(near_(uv + ring[i] * px * wide, back), near_(uv - ring[i] * px * wide, back)); most = max(most, max(sides[i].x, sides[i].y)); }
+  vec2 sides[4]; for (int i = 0; i < 4; i++) { vec2 by = max(vec2(1.0), round(abs(ring[i]) * px * wide * window)) * sign(ring[i]) / window; // whole points, or both sides are not equally far
+    sides[i] = vec2(near_(uv + by, back), near_(uv - by, back)); most = max(most, max(sides[i].x, sides[i].y)); }
   for (int i = 0; i < 4; i++) { float leap = abs(sides[i].x + sides[i].y - 2.0 * here) / max(here, 0.0001) / most; around += smoothstep(0.7, 1.3, leap / (0.16 + 0.02 / most)); }
   vec4 mine = textureLod(looks_, uv, 0.0); face = normalize(mine.xyz * 2.0 - 1.0); far = 1.0 / here;
   float meets = 0.0, they = 0.0, me = walks_(mine.a), green = grows_(mine.a);
@@ -35,27 +36,29 @@ vec4 lines(vec2 uv, vec2 window, float wide, mat4 back, out vec3 face, out float
   return vec4(clamp(around * 0.62 - thin, 0.0, 1.0) * (1.0 - green) * gone, clamp(meets * 0.6 - thin * 1.6, 0.0, 1.0) * (1.0 - green) * gone, clamp(they * 0.6 - thin * 0.5, 0.0, 1.0) * gone, me);
 }
 ";
-        private static readonly Shader LinesShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
-uniform vec3 ink : source_color; uniform float wide = 1.6;
+        private const string LinesCode = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
+uniform vec3 ink : source_color; uniform float broad = 1.6;
 " + Seen + @"
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 void fragment() {
-  vec3 face; float far; vec4 l = lines(SCREEN_UV, VIEWPORT_SIZE, wide, INV_PROJECTION_MATRIX, face, far);
-  ALBEDO = ink; ALPHA = max(max(l.x, l.y * 0.8), l.z); }" };
-        private static readonly StringName InkPart = "ink", WidePart = "wide";
+  vec3 face; float far; vec4 l = lines(SCREEN_UV, VIEWPORT_SIZE, broad, INV_PROJECTION_MATRIX, face, far);
+  ALBEDO = ink; ALPHA = max(max(l.x, l.y * 0.8), l.z); }";
+        private static readonly StringName InkPart = "ink", WidePart = "broad";
 
-        /// <summary>For a style: lines in this colour around everything, so many units of the picture wide.</summary>
-        internal ShaderMaterial Lines(Color ink, float wide = 1.6f)
+        /// <summary>For a style: lines in this colour around everything, so many units of the picture wide. False where there can be none, see Over.</summary>
+        internal bool Lines(Color ink, float wide = 1.6f)
         {
-            ShaderMaterial made = Over(LinesShader);
-            made.SetShaderParameter(InkPart, ink); made.SetShaderParameter(WidePart, wide);
-            return made;
+            ShaderMaterial made = Over(LinesCode);
+            made?.SetShaderParameter(InkPart, ink); made?.SetShaderParameter(WidePart, wide);
+            return made != null;
         }
 
-        /// <summary>For a style: a shader over the whole scene, before smoke, snow and the shine of the lamps come.</summary>
-        internal ShaderMaterial Over(Shader shader)
+        /// <summary>For a style: a shader over the whole scene, before smoke, snow and the shine of the lamps come. On a computer with an old graphics card
+        /// Godot draws in a simpler way, which does not know how things look: there is none then (null), and the style goes by the colours of the picture.</summary>
+        internal ShaderMaterial Over(string code)
         {
-            ShaderMaterial made = new ShaderMaterial { Shader = shader, RenderPriority = (int)Material.RenderPriorityMin };
+            if (RenderingServer.GetCurrentRenderingMethod() != "forward_plus") return null;
+            ShaderMaterial made = new ShaderMaterial { Shader = new Shader { Code = code }, RenderPriority = (int)Material.RenderPriorityMin };
             AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2f, 2f) }, MaterialOverride = made, CustomAabb = Everywhere,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             return made;

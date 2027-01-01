@@ -34,8 +34,9 @@ void fragment() {
     float l = pow(luma(m), 0.75), k = l * 4.5, step_ = (floor(k) + net(FRAGCOORD.xy / (unit * dots), smoothstep(0.34, 0.66, fract(k)))) / 4.5;
     m *= pow(step_ + 0.1, 1.333) / max(pow(l, 1.333), 0.04);
   }
+  else m = pow(m, vec3(1.0 + 0.45 * smoothstep(0.35, 0.8, luma(m)))); // daylight in three dimensions is pale
   float gray = luma(m);
-  m = mix(vec3(gray), m, 1.16);
+  m = mix(vec3(gray), m, 1.16 + 0.2 * deep);
   m = mix(m, m * m * (3.0 - 2.0 * m), 0.45) * vec3(1.02, 1.0, 0.96) + vec3(0.0, 0.0, 0.02);
   COLOR = vec4(mix(clamp(m, 0.0, 1.0), vec3(0.06, 0.05, 0.1), ink), 1.0);
 }"; } }
@@ -49,11 +50,7 @@ float halves(float much_, vec2 spot_, vec2 window_) { spot_ /= min(window_.x / 9
 "; } }
         internal override string Falls { get { return "halves(d * ATTENUATION, FRAGCOORD.xy, VIEWPORT_SIZE)"; } }
 
-        internal override void Dress(Space space)
-        {
-            _deep = true;
-            space.Lines(new Color("0f0d1a"), 1.5f);
-        }
+        internal override void Dress(Space space) { _deep = space.Lines(new Color("0f0d1a"), 1.5f); }
 
         internal override void Each(ShaderMaterial pass, int tick) { pass.SetShaderParameter(DeepName, _deep ? 1f : 0f); }
     }

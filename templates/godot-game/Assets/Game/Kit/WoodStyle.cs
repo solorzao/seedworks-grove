@@ -53,7 +53,7 @@ void fragment() {
   COLOR = vec4(mix(m * paper, m + 0.05 * (chance(floor(u * 1.5)) - 0.3), inked), 1.0);
 }"; } }
 
-        private static readonly Shader Cuts = new Shader { Code = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
+        private const string Cuts = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
 uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 " + Space.Seen + Cutting + Space.Noise + @"
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -84,13 +84,9 @@ void fragment() {
   ink = max(ink, max(max(l.x * (1.0 - l.z * (1.0 - l.w)), l.y * 0.85), l.z * l.w));
   vec3 print = print_(shown(textureLod(scene, SCREEN_UV + px * vec2(1.4, 0.9), 0.7).rgb));
   print = mix(print, sheet, l.z * (1.0 - l.w));
-  ALBEDO = pow(mix(print, black, ink), vec3(2.2)); }" };
+  ALBEDO = pow(mix(print, black, ink), vec3(2.2)); }";
 
-        internal override void Dress(Space space)
-        {
-            _deep = true;
-            space.Over(Cuts);
-        }
+        internal override void Dress(Space space) { _deep = space.Over(Cuts) != null; }
 
         internal override void Each(ShaderMaterial pass, int tick) { pass.SetShaderParameter(DeepName, _deep ? 1f : 0f); }
     }
