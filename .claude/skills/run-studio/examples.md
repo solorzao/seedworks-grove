@@ -80,7 +80,7 @@ Here the sketch was T-0001. What the person has said about it stands in the text
  "play": "sketch",
  "show": ["docs/spec.md", "tickets/T-0002.md", "tickets/T-0003.md", "tickets/T-0004.md"],
  "about": ["frog plan", "frog T-0002", "frog T-0003", "frog T-0004"],
- "then": "The game is games/frog. On plan=yes: close this one and commit log/events.jsonl. The three tickets go through the tech-lead agent to ready then, and are built. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text. Nothing is built before a yes."
+ "then": "The game is games/frog. On plan=yes without words: `python tools/ticket.py move --project-dir games/frog T-0002 ready`, for the others build on this one, close this one, commit games/frog/tickets and log/events.jsonl, and begin T-0002 at once (the skill build). The other two go through the tech-lead agent to ready meanwhile. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text. Nothing is built before a yes."
 }
 ```
 

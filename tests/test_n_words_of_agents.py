@@ -1211,6 +1211,13 @@ class RunTests(Words):
         for rule in ("is taken up at once too", "made with `--waits-for T-0004`", "why it waits and until when"):
             self.assertIn(rule, said)
 
+    def test_the_building_begins_at_the_yes_to_the_plan_whatever_else_they_wish_then(self):
+        """Two wishes came half a minute after the yes. They were asked about, the plan was changed by them, a second yes was asked for, and
+        the first test of the game was begun thirteen minutes late."""
+        self.assertIn("After the yes the building does not wait for it: each point is a draft", self.item("wish"))
+        self.assertIn("After a yes without new words move its first ticket to `ready` yourself, commit and `build` it", self.item("plan"))
+        self.assertIn("On plan=yes without words: `python tools/ticket.py move --project-dir games/frog T-0002 ready`", self.plan["then"])
+
     def item(self, kind):
         return self.RUN.split("\n**%s**: " % kind)[1].split("\n**")[0].split("\n## ")[0]
 
