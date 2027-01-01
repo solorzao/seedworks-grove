@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import Base, a_run, on_the_page  # noqa: E402
 from test_a_worktree import Repos, write  # noqa: E402
+import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -188,6 +189,23 @@ class TicketTests(Sketches):
         self.assertEqual(pages, {p: p.read_bytes() for p in (self.game / "docs").rglob("*") if p.is_file()}, "nothing of it is theirs")
         self.assertEqual({question.OPEN}, {q["state"] for q in question.everything().values()})
         self.assertTrue(sketch.made_alone(question.everything().values(), self.game, "T-0001"))
+
+    def test_whoever_builds_it_hears_what_they_have_answered_since(self):
+        """They come home while the sketch is being made from the idea alone. Its builder asks for the chosen picture once more before the drawing."""
+        qid = self.form(sketch.WAITED + 20)
+        self.assertEqual(0, self.new()[0])
+        before = said_by(drafts.main, "chosen", self.game)[1]
+        self.assertNotIn("have answered", before)
+        on_the_page(lambda: question.answer(qid, {"hook": {"choice": "yours"}, "loop": {"choice": "sting", "words": "With a hat on"}, "sign": {"choice": "x"}}))
+        said = said_by(drafts.main, "chosen", self.game)[1]
+        self.assertTrue(said.startswith(before), said)
+        self.assertIn("Since this was begun they have answered what their game is.", said)
+        for theirs in ("Sting a bear", "With a hat on"):
+            self.assertIn("\n| ", said[:said.index(theirs)])
+        question.write(qid)  # also when the pages hold it already
+        self.assertIn("Sting a bear", said_by(drafts.main, "chosen", self.game)[1])
+        with mock.patch.object(sketch, "making", lambda game: None):
+            self.assertEqual(before, said_by(drafts.main, "chosen", self.game)[1], "nobody builds it any more")
 
     def test_an_answer_that_nobody_has_written_down_yet_goes_first(self):
         qid = self.form(sketch.WAITED + 20)

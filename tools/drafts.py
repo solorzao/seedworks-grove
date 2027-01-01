@@ -19,7 +19,8 @@ leaves out otherwise is said too.
 
 says which picture the person has clicked, also when nobody has written it on their page yet, and what they have said about the look: their
 words count more than any picture. With --wait it waits for that click, at most so long, and then says the one that the studio suggested, and
-that it is that. <game> can be a ticket's copy.
+that it is that. While a sketch is being made from the idea alone, it also says what they have answered since about their game. <game> can
+be a ticket's copy.
 
 `problems(path)` says what is wrong with such a file, in sentences, [] when it is sound. It needs no Godot. The file is shown in the
 person's browser, so everything in it is drawn by itself: no program, nothing from elsewhere, no page inside the picture.
@@ -200,6 +201,16 @@ def clicked(game_dir):
     return new or on_page, picture(field["suggest"]), bool(q["answered"])
 
 
+def answered_meanwhile(game_dir):
+    """What the person has answered about their game since somebody began its sketch from the idea alone, as lines."""
+    import question
+    import sketch
+    asked, made = question.everything().values(), sketch.making(game_dir)
+    if not made or not sketch.made_alone(asked, game_dir, made["ticket"]):
+        return []
+    return [line for q in sketch._forms(asked, factory_common.game_slug(game_dir) or Path(game_dir).name) if q["answered"] for line in question._said(q, q["answers"])]
+
+
 def tell_chosen(game_dir, wait):
     """Print which picture it is, for `chosen`. Returns the exit code: 1 when there is none to go by."""
     until = time.monotonic() + wait
@@ -218,6 +229,10 @@ def tell_chosen(game_dir, wait):
     if said:
         print("What they have said about the look counts more than %s:" % ("the picture" if picture or suggested else "anything else"))
         print("\n".join("| " + line for line in said.splitlines()))
+    new = answered_meanwhile(game_dir)
+    if new:
+        print("Since this was begun they have answered what their game is. Go by it in all that is still to be done, and name what goes another way:")
+        print("\n".join("| " + line for line in new))
     return 0 if picture or suggested else 1
 
 
