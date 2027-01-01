@@ -10,10 +10,16 @@
 // finished picture, "most": bytes, "to": the file}. With "view" in place of a drawing it is the class Scene that was laid beside this one, in three
 // dimensions: it is built once, and looks at View to see which camera is asked for. With "sheet": rows of files that are laid beside each other.
 // It says "@ made <file>" of each, and "@ cannot <file>" of one that Godot cannot read.
+//
+// One with "timed": true makes no picture: its view runs for a second in a window of that width, and nothing waits for the screen. tools/speed.py reads what comes of
+// it. First "@ times <how many of these there are>", and then around each second that counts "@ begins" and "@ timed <how quickly it ran, as JSON>". That is only
+// where a graphics card draws: the processor says nothing about one, and passes these over. STUDIO_CARD=<name> pretends a card, for the studio's own tests.
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Godot;
@@ -23,12 +29,14 @@ namespace Game.Runtime
     public sealed partial class StudioStyles : SceneTree
     {
         private const int Frames = 3, Settles = 40, Grows = 16; // for a picture; the ticks until all in a scene stands still; and frames for a light that gets right in many
+        private const double Warms = 0.4, Counts = 1.0; // seconds of a view that is timed: until it is at home in its new size, and those that count. No look may take longer than 2
 
         /// <summary>Which view of a scene is asked for: whole, evening or near.</summary>
         public static string View { get; private set; } = "whole";
 
         private RefCounted _words;
         private int _finer; // a picture is drawn so many times larger than it is shown, but not where the processor draws
+        private string _card = ""; // the graphics card that draws, or nothing
         private SubViewport _scene;
 
         public override void _Initialize() { _ = Go(); }
@@ -40,12 +48,17 @@ namespace Game.Runtime
             {
                 string file = Array.Find(OS.GetCmdlineUserArgs(), one => one.StartsWith("--jobs=")).Substring(7);
                 RenderingServer.SetDefaultClearColor(Colors.Black);
-                _finer = RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu ? 1 : 2;
+                bool processor = RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
+                _finer = processor ? 1 : 2;
+                _card = OS.GetEnvironment("STUDIO_CARD");
+                if (_card == "" && Pulse.IsCard(RenderingServer.GetVideoAdapterName(), processor)) _card = RenderingServer.GetVideoAdapterName();
                 RenderingServer.ViewportSetActive(Root.GetViewportRid(), false);
                 _words = (RefCounted)ResourceLoader.Load<GDScript>("res://Assets/Game/StudioWords.gd").New();
                 using JsonDocument jobs = JsonDocument.Parse(File.ReadAllText(file));
+                if (_card != "") GD.Print("@ times " + jobs.RootElement.EnumerateArray().Count(IsTimed));
                 foreach (JsonElement job in jobs.RootElement.EnumerateArray())
                 {
+                    if (IsTimed(job) && _card == "") continue;
                     if (job.TryGetProperty("sheet", out JsonElement rows)) Sheet(rows, job.GetProperty("wide").GetInt32(), job.GetProperty("to").GetString());
                     else if (job.TryGetProperty("view", out JsonElement view)) await Look(job, view.GetString());
                     else await Make(job);
@@ -59,7 +72,7 @@ namespace Game.Runtime
         private async Task Make(JsonElement job)
         {
             string to = job.GetProperty("to").GetString();
-            int wide = job.GetProperty("wide").GetInt32() * _finer;
+            int wide = job.GetProperty("wide").GetInt32() * (IsTimed(job) ? 1 : _finer);
             Style.Wear(job.GetProperty("style").GetString());
             SimRunner runner = new SimRunner();
             Stage stage = Drawing(job, wide / Stage.W, runner);
@@ -69,9 +82,13 @@ namespace Game.Runtime
             Root.AddChild(runner);
             view.AddChild(stage);
             Root.AddChild(view);
-            await Drawn(Frames);
-            using Image image = view.GetTexture().GetImage();
-            Save(image, wide / _finer, job.GetProperty("most").GetInt32(), to);
+            if (IsTimed(job)) await Times(view, to);
+            else
+            {
+                await Drawn(Frames);
+                using Image image = view.GetTexture().GetImage();
+                Save(image, wide / _finer, job.GetProperty("most").GetInt32(), to);
+            }
             view.QueueFree();
             runner.QueueFree();
         }
@@ -81,6 +98,7 @@ namespace Game.Runtime
         {
             int wide = job.GetProperty("wide").GetInt32();
             if (_finer == 1) wide = Math.Min(wide, 960); // where the processor draws, a view of a scene takes a minute and more
+            Vector2I size = new Vector2I(wide, wide * 9 / 16) * (IsTimed(job) ? 1 : _finer);
             View = view;
             if (_scene == null)
             {
@@ -88,14 +106,16 @@ namespace Game.Runtime
                 SimRunner runner = new SimRunner();
                 Stage stage = (Stage)Activator.CreateInstance(Type.GetType("Game.Runtime.Scene", true));
                 stage.Runner = runner;
-                _scene = new SubViewport { Size = new Vector2I(wide, wide * 9 / 16) * _finer, OwnWorld3D = true };
+                _scene = new SubViewport { Size = size, OwnWorld3D = true };
                 Root.AddChild(runner);
                 _scene.AddChild(stage);
                 Root.AddChild(_scene);
             }
             _scene.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+            if (_scene.Size != size) _scene.Size = size;
             for (int i = 0; i < Settles; i++) await ToSignal(this, SceneTree.SignalName.ProcessFrame);
             _scene.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            if (IsTimed(job)) { await Times(_scene, job.GetProperty("to").GetString()); return; }
             await Drawn(_scene.FindWorld3D().Environment is { } air && (air.SdfgiEnabled || air.VolumetricFogEnabled || air.SsrEnabled || air.SsilEnabled) ? Grows : Frames);
             using Image image = _scene.GetTexture().GetImage();
             Save(image, wide, job.GetProperty("most").GetInt32(), job.GetProperty("to").GetString());
@@ -104,6 +124,36 @@ namespace Game.Runtime
         private async Task Drawn(int frames)
         {
             for (int i = 0; i < frames; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        }
+
+        private static bool IsTimed(JsonElement job) { return job.TryGetProperty("timed", out JsonElement yes) && yes.GetBoolean(); }
+
+        /// <summary>How many pictures a second this view shows here: the time of whole frames by the clock, with everything that the processor and the card have to do for
+        /// one. In the first moments a card still gets ready for the new size, and the last shaders come out of the background: these do not count.</summary>
+        private async Task Times(SubViewport view, string to)
+        {
+            await Goes(Warms);
+            GD.Print("@ begins");
+            TimeSpan worked = System.Environment.CpuUsage.TotalTime;
+            (int frames, double seconds) = await Goes(Counts);
+            double share = Pulse.Percent((System.Environment.CpuUsage.TotalTime - worked).TotalSeconds, seconds, System.Environment.ProcessorCount);
+            GD.Print("@ timed " + JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["to"] = to, ["fps"] = Math.Round(frames / seconds, 1), ["frames"] = frames, ["cpu"] = Math.Round(share, 1),
+                ["window"] = new[] { view.Size.X, view.Size.Y }, ["card"] = _card, ["computer"] = OS.GetProcessorName(),
+            }));
+        }
+
+        /// <summary>Draws as many frames as fit into so many seconds, and one at least. Returns how many there were, and how long they took.</summary>
+        private async Task<(int Frames, double Seconds)> Goes(double most)
+        {
+            long began = Stopwatch.GetTimestamp();
+            for (int frames = 1; ; frames++)
+            {
+                await Drawn(1);
+                double took = Stopwatch.GetElapsedTime(began).TotalSeconds;
+                if (took + took / frames > most) return (frames, took);
+            }
         }
 
         private static void Sheet(JsonElement rows, int wide, string to)
