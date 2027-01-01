@@ -63,7 +63,7 @@ namespace Game.Runtime
         private Vector2 _turned, _was;
 
         /// <summary>How far the world has moved on the picture, in its units. What a pass paints goes along with it, else it swims as soon as the camera moves.</summary>
-        protected Vector2 Drift()
+        internal Vector2 Drift()
         {
             if (Its?.Art == null) return Vector2.Zero;
             Vector2 window = Its.GetViewportRect().Size;
