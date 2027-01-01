@@ -123,13 +123,20 @@ def _origins(made):
     return text, [file.as_posix() for file in files if not {file.as_posix(), *(folder.as_posix() for folder in file.parents)} & set(known)]
 
 
+def _read(line):
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:  # Notepad has saved it in its old way
+        return line.decode("cp1252", errors="replace")
+
+
 def about(path):
     """What Assets/ABOUT.txt says: {"": [what the game is], and the lines under each heading that is there}. {} when it says nothing."""
     data = path.read_bytes() if path.is_file() else b""
-    try:
-        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
-    except UnicodeDecodeError:  # Notepad has saved it in its old way
-        text = data.decode("cp1252", errors="replace")
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):  # Notepad calls that Unicode
+        text = data.decode("utf-16", errors="replace")
+    else:
+        text = "\n".join(map(_read, data.removeprefix(b"\xef\xbb\xbf").splitlines()))
     if PONGS.is_file() and text.split() == PONGS.read_text(encoding="utf-8-sig").split():
         return {}  # nobody has written anything about this game yet
     said, under = {}, ""

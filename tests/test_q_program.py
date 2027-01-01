@@ -286,6 +286,9 @@ class Program(Base):
                 self.assertIn("\n\nEin B\u00e4r fliegt.\n\nHOW TO START IT\n", words)
                 self.assertIn("\nKEYS\nSpace: fly\n\nHOW TO GET RID OF IT\n", words)
                 self.assertIn("\nMade by \u00c4nne\n", words)
+        (self.game / program.ABOUT).write_bytes("Ein B\u00e4r.\n\nMade by\n".encode("utf-8") + b"\xc4nne\n")  # one line alone is otherwise
+        self.make()
+        self.assertRegex(self.readme().decode("utf-8"), "\n\nEin B\u00e4r\\.\n\n(?s:.*)\nMade by \u00c4nne\n")
 
     def test_read_me_names_no_key_that_the_game_has_taken_from_the_frame(self):
         self.write("Assets/Game/Frame.cs", "//   Frame.M = false;   the same for M\n")
