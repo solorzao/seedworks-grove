@@ -37,12 +37,15 @@ person changes it. They can at any time: "Show me my game in another style" draw
 - `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, 800 wide, under 70 KB, made by `tools/styles.py samples`.
 - `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`. Game.csproj takes it into the
   program, Kit/Style.cs reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
-- `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, 1280 wide, each under 250 KB. They belong to the game and are tracked.
+- `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, the very pictures that the person has clicked. They belong to the game and are tracked.
 - `docs/direction.md`, under "Look": `The style: Pixel art`, below `The picture: docs/drafts/b.svg`.
-- `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 960 wide, under 120 KB. Not tracked.
+- `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 1280 wide, under 240 KB. Not tracked.
 
 Only the person's click writes `Assets/STYLE.txt`, `docs/star/` and the line in docs/direction.md: through `tools/styles.py take`, which wants the answer or
-the click, as every decision does (C3). The edit hook, the shell guard and C3 of `tools/checks.py` hold this.
+the click, as every decision does (C3). `tools/star.py` does it: it writes them in one go, with the very pictures that the person has chosen from, writes
+`style.taken` into the log and saves all of it in git. The edit hook, the shell guard and C7 of `tools/checks.py` hold this. C7 also finds a view that switches
+the style off. What only may lie in front of it is a sentence behind a check that passes, for whoever looks at the pictures. With its yes, QA says how the
+game looks beside the star (`worktree.py verify --star`), and the person reads that under their star as soon as the piece is in the game.
 
 ## 4. In the game
 
@@ -62,17 +65,18 @@ their own in front of a pass, so they stay sharp. Nobody who builds a view think
   `star(game_dir)` the files of its star, `[]` without one.
 - `list`: each style with its name and what one sees.
 - `show <game> [a b c | scene] [--in pixel,water] [--views whole,evening,near]`: draws these with Godot and says where they lie and what is wrong with one. One
-  start of Godot for all of them: a prepared project lies in `.studio/godot/` of the studio, so that a picture takes a second and no build.
+  start of Godot for all of them: a prepared project lies in `.studio/styles/` of the studio, so that a picture takes a second and no build.
+  `.studio/styles.png` of the game shows all of them beside each other.
 - `take <game> <style> [<picture>] --answer Q-...`: the person's choice, with everything in section 3. On the page the click does it.
 - `beside <game>`: the star and the game as it is now, in one picture, for the builder, the reviewer and QA.
 - `again <game> [--in ...]`: the newest moments of the game itself in other styles: `.studio/styles/now-<style>-<1 to 3>.webp`.
 - `samples`: makes the studio's own examples anew. For whoever works on the studio.
 
 A drawing says in its first line what its views need: `<svg ... data-lamps="300,120 640,80" data-near="420,200,320">`: where lamps shine in the evening, in
-units of the picture, and the left edge, the top and the width of the close view. Without them it has no lamps, and the near view goes to its middle.
+units of the picture (a third number says how far one shines, else 130), and the left edge, the top and the width of the close view. Without them it has no lamps, and the near view goes to its middle.
 
 A game in three dimensions is not drawn but built, in a few lines of the kit: `docs/drafts/scene.cs`, a class `Scene : Stage` with its `Begin`, and three cameras.
-`templates/scene/` holds the example and how a view is named. What one sees is then what the game can do.
+`templates/scene/` holds the example. It is built once and looks at `StudioStyles.View` in its `Live`: "whole", "evening" or "near". What one sees is then what the game can do.
 
 ## 6. On the page
 

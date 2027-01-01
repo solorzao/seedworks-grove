@@ -515,6 +515,8 @@ def check_c7(r: Runner) -> tuple[str, str]:
     problems += project_facts.drift(r.game)
     problems += [f"{story.FILE}, which the tech-lead mends: {fault}" for fault in story.faults(r.game)]
     problems += star.faults(r.game)
+    around, look = star.around(r.game)
+    problems += around
 
     if r.dotnet is not None:
         ok, detail = r.build()
@@ -522,7 +524,7 @@ def check_c7(r: Runner) -> tuple[str, str]:
             problems.append("dotnet build failed: " + detail)
     if problems:
         return "fail", " | ".join(problems[:6]) + (f" (+{len(problems) - 6} more)" if len(problems) > 6 else "")
-    linted = f"lint clean ({len(sim_files)} Sim files); game.json valid"
+    linted = f"lint clean ({len(sim_files)} Sim files); game.json valid" + (f"; to look at in the pictures: {'; '.join(look[:4])}" if look else "")
     if r.dotnet is None:  # half a gate is not a pass
         return "skipped", f"{linted}; dotnet build skipped: dotnet not found"
     return "pass", f"build clean; {linted}"

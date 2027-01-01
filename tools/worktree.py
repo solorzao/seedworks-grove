@@ -1852,12 +1852,11 @@ def dress(game_dir):
 
 
 def letters_of(place, copy):
-    """Put the letters of the style that the person has chosen into a copy, or those of the picture when the style has none of its own (tools/letters.py).
-    Returns whether that was anything new."""
+    """Put the letters of the picture and the style that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
     import drafts
     import letters
-    import star
-    name = star.letters_of(place.game) or drafts.font_of(drafts.chosen(place.game))
+    import styles
+    name = drafts.font_of(drafts.chosen(place.game), styles.chosen(place.game))
     return bool(name) and letters.lay(copy.game, name)
 
 

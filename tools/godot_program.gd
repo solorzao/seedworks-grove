@@ -2,7 +2,7 @@
 #
 # Controls: C24 (scene safety). Principle: P3.
 # Run by `tools/program.py`, only ever in a copy of a game. Its one argument is a file with
-#   {"platform", "options", "settings", "licences": the file to write, "title", "draft": the picture that the game is to look like, or "",
+#   {"platform", "options", "settings", "licences": the file to write, "title", "draft": the picture that the game is to look like, or "", "star": its north star, or "",
 #    "icon": the folder for the icon, as 16.png to 1024.png, "told": the file for {"home": where the game keeps what it keeps, "icon": from what}}
 extends SceneTree
 
@@ -21,7 +21,7 @@ func _initialize() -> void:
 	if error == OK:
 		var home := OS.get_user_data_dir().trim_prefix(OS.get_data_dir()).trim_prefix("/")
 		var told := FileAccess.open(given["told"], FileAccess.WRITE)
-		told.store_string(JSON.stringify({"home": home, "icon": _draw_icon(given["title"], given["draft"], given["icon"])}))
+		told.store_string(JSON.stringify({"home": home, "icon": _draw_icon(given["title"], given["draft"], given["icon"], given.get("star", ""))}))
 		error = told.get_error()
 	if error == OK:
 		error = _write_preset(given["platform"], given["options"])
@@ -71,8 +71,8 @@ func _write_licences(path: String) -> Error:
 	return file.get_error()
 
 
-# Draws the icon in every size, each anew, so that the small ones are sharp too. Says from what: "own", "figure" or "letter".
-func _draw_icon(title: String, draft: String, folder: String) -> String:
+# Draws the icon in every size, each anew, so that the small ones are sharp too. Says from what: "own", "figure", "star" or "letter".
+func _draw_icon(title: String, draft: String, folder: String, star: String) -> String:
 	if FileAccess.file_exists(OWN):
 		var own := FileAccess.get_file_as_string(OWN)
 		var whole := _drawn(own, 1.0)
@@ -89,6 +89,10 @@ func _draw_icon(title: String, draft: String, folder: String) -> String:
 			_save(part, folder)
 		return "own"
 	var figure := _figure(title)
+	var seen: Image = Image.load_from_file(star) if star and figure.is_empty() else null
+	if seen != null and not seen.is_empty():
+		_out_of(seen, folder)
+		return "star"
 	var ground := _ground(title, draft, figure)
 	var letter := "" if figure else _letter(title)
 	for size in SIZES:
@@ -104,6 +108,19 @@ func _draw_icon(title: String, draft: String, folder: String) -> String:
 			_in_the_middle(icon, _written(letter, size))
 		_save(icon, folder)
 	return "figure" if figure else "letter"
+
+
+# The middle of a picture, square and with round corners, as every drawn icon has them.
+func _out_of(picture: Image, folder: String) -> void:
+	var side := mini(picture.get_width(), picture.get_height())
+	var middle := picture.get_region(Rect2i((picture.get_size() - Vector2i(side, side)) / 2, Vector2i(side, side)))
+	middle.convert(Image.FORMAT_RGBA8)
+	for size in SIZES:
+		var part: Image = middle.duplicate()
+		part.resize(size, size, Image.INTERPOLATE_LANCZOS)
+		var round_one := _empty(size)
+		round_one.blit_rect_mask(part, _drawn(ROUNDED % ["ffffff", "ffffff", ""], size / 64.0), Rect2i(0, 0, size, size), Vector2i.ZERO)
+		_save(round_one, folder)
 
 
 # The picture that shows what the game is about: one that is called like the game, or else the one with the most in it.

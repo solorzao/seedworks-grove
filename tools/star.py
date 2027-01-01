@@ -11,6 +11,7 @@ Python stdlib only.
 """
 import contextlib
 import hashlib
+import re
 from pathlib import Path
 
 import factory_common as fc
@@ -21,7 +22,7 @@ SAYS, SHOWS = "The style: ", "The picture: "
 SUGGESTED = "suggested"  # a line of the STYLE.txt that a sketch has before the person has chosen
 
 
-class Refused(Exception):
+class Refused(ValueError):
     """It was not taken, and nothing was changed."""
 
 
@@ -131,17 +132,14 @@ def take(game_dir, style, picture=None, answer=None):
     return data
 
 
-def letters_of(game):
-    """The name of the letters that go with the star of a game, "" when it has none or its style leaves that open."""
-    import styles
-    return styles.styles()[styles.chosen(game)]["letters"] if styles.star(game) else ""
-
-
 def _letters(game):
     """Give the game the letters of its style, as far as it has none of somebody else's. Returns the files that may be new."""
+    import drafts
     import letters
+    import styles
     with contextlib.suppress(OSError):
-        if letters_of(game) and letters.lay(game, letters_of(game)):
+        name = drafts.font_of(drafts.chosen(game), styles.chosen(game))
+        if name and letters.lay(game, name):
             return [game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")]
     return []
 
@@ -188,17 +186,46 @@ def faults(game_dir):
         return ["%s names no style of the studio (%s)%s" % (styles.STYLE, ascii(style[:40]), instead)]
     if any(SUGGESTED in line for line in text[1:]):
         return [] if in_copy else ["%s says %s, and the person has not chosen it yet%s" % (styles.STYLE, SUGGESTED, instead)]
+    taken = _taken(fc.game_slug(game))
+    if in_copy and not named and not any(pictures) and (taken is None or style in [one.get("style") for one in taken]):
+        return []  # a sketch wears the style alone (tools/drafts.py dress)
     wrong = []
     if named != [known[style]["name"]]:
         wrong.append("%s says %s, and %s says %s" % (styles.STYLE, style, LOOK[0], SAYS + named[0] if named else "nothing of a style"))
     if not all(pictures):
         wrong.append("%s lacks a picture of the star" % styles.STAR)
-    taken = _taken(fc.game_slug(game))
     if not wrong and taken is not None:
         theirs = [one.get("sign") for one in (taken if in_copy else taken[-1:])]
         if sign(text, pictures) not in theirs:
             wrong.append("%s and %s are not as the person has taken them" % (styles.STYLE, styles.STAR))
     return [one + instead for one in wrong]
+
+
+# ---------------------------------------------------------------- is it the style that draws
+
+GENERAL = {"Frame.cs", "Curtain.cs", "DebugOverlay.cs", "BugReporter.cs", "Boot.cs"}  # of every game: the pause, the curtain and the studio's own lines lie in front of the picture on purpose
+AROUND = re.compile(r"\bStyle\s*\.\s*Wear\b")
+BEFORE = re.compile(r"(?:\bnew\s+CanvasLayer\b(?!\s*\{[^}]*\bLayer\s*=\s*-)|\bclass\s+\w+\s*:\s*(?:Godot\s*\.\s*)?CanvasLayer\b)")
+AIR = re.compile(r"\bnew\s+(?:Godot\s*\.\s*)?WorldEnvironment\b")
+
+
+def around(game_dir):
+    """(what in the views of a game switches its style off, what may lie in front of it or beside it, for whoever looks at the pictures), both as sentences."""
+    import checks
+    import styles
+    game = Path(game_dir)
+    wrong, look = [], []
+    if not (game / styles.STYLE).is_file():
+        return wrong, look
+    for file in sorted((game / "Assets/Game").rglob("*.cs")):
+        name = file.relative_to(game).as_posix()
+        if name.startswith("Assets/Game/Kit/") or file.parent == game / "Assets/Game" and file.name in GENERAL:
+            continue
+        code = checks._code(file)
+        for into, what, says in ((wrong, AROUND, "puts on another style while the game runs (Style.Wear), and the whole game is drawn in the one that the person has chosen"),
+                                 (look, BEFORE, "has a CanvasLayer of its own: what it draws lies in front of the style"), (look, AIR, "has an air of its own beside that of the style")):
+            into += ["%s:%d %s" % (name, code[:one.start()].count("\n") + 1, says) for one in what.finditer(code)]
+    return wrong, look
 
 
 # ---------------------------------------------------------------- the game beside it

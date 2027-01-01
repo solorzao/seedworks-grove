@@ -245,6 +245,31 @@ class ItHolds(Stars):
                 ran = self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root)})
                 self.assertEqual((ran.returncode, ran.stderr), (0, ""))
 
+    def test_who_switches_the_style_off_is_red_and_what_lies_in_front_is_looked_at(self):
+        self.taken()
+        home = self.root / "games/pong"
+        self.assertEqual(star.around(home), ([], []))
+        test_a_worktree.write(home, {"Assets/Game/PongView.cs": "// Style.Wear is not for views\nclass View { void Begin() { Style . Wear(\"comic\"); } }\n",
+                                     "Assets/Game/Sky.cs": "class Sky {\n object a = new CanvasLayer { Layer = -5 };\n object b = new CanvasLayer { Layer = 3 };\n object c = new WorldEnvironment(); }\n",
+                                     "Assets/Game/Kit/Own.cs": "class Own : CanvasLayer { }\n", "Assets/Game/Frame.cs": "class Frame : CanvasLayer { }\n"})
+        wrong, look = star.around(home)
+        self.assertEqual([one.split(" ")[0] for one in wrong], ["Assets/Game/PongView.cs:2"])
+        self.assertEqual([one.split(" ")[0] for one in look], ["Assets/Game/Sky.cs:3", "Assets/Game/Sky.cs:4"])
+        (home / styles.STYLE).unlink()
+        self.assertEqual(star.around(home), ([], []), "a game without a style may do what it likes")
+
+    def test_a_sketch_wears_the_style_alone(self):
+        self.taken()
+        self.yes("create", "T-0001")
+        copy = self.copy_of("T-0001")
+        for view in styles.VIEWS:
+            (copy / styles.STAR / (view + ".webp")).unlink()
+        page = copy / "docs/direction.md"
+        page.write_text("".join(line for line in page.read_text(encoding="utf-8").splitlines(True) if not line.startswith(star.SAYS)), encoding="utf-8")
+        self.assertEqual(star.faults(copy), [])
+        (copy / styles.STYLE).write_text("wood\n", encoding="utf-8")
+        self.assertTrue(star.faults(copy), "nobody has taken that one")
+
 
 class HowCloseItIs(Stars):
     def setUp(self):
