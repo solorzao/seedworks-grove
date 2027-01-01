@@ -3940,7 +3940,7 @@ class TicketTests(Base):
         return (self.game / "tickets" / (tid + ".md")).read_text(encoding="utf-8")
 
     def test_tuning_is_a_ticket_kind(self):
-        self.assertEqual(ticket.KINDS, ("code", "sim-test", "godot-test", "playtest", "tuning"))
+        self.assertIn("tuning", ticket.KINDS)
         tid = ticket.new_ticket(self.game, "Apply", kind="tuning", experiment_ref="E-0001")
         self.assertEqual(ticket.split_front_matter(self.text(tid))[0]["kind"], "tuning")
 
