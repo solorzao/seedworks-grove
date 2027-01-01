@@ -47,7 +47,6 @@ THROUGH = [
     ("builder", "copy", "dotnet run --project SimTests -- --replay=tests/tapes/a.json"),
     ("builder", "copy", "dotnet run --project SimTests -- --play={out}/a.json --seed=2"),
     ("builder", "copy", "printf 'x to 500\\nmark there\\n' > {out}/a.txt; dotnet run --project SimTests -- --play={out}/a.json --walk={out}/a.txt"),
-    ("builder", "studio", "python tools/godot_run.py picture {copy} --walk {out}/a.txt"),
     ("qa", "copy", "dotnet format; dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
     # only looking whether a script can be read
     ("builder", "copy", "cat > {out}/run.sh <<'E'\nrm -rf tests\nE\nbash -n {out}/run.sh && sh -n {out}/run.sh && echo fine"),
@@ -662,6 +661,7 @@ SAID = [
     ("builder", "copy", "cd ../../../../.. && python tools/worktree.py<> save --project-dir games/pong T-0001 -m 'Paddle stops'"),
     ("builder", "studio", "python tools/checks.py<> {copy} --godot && python tools/ticket.py<> move --project-dir games/pong T-0001 review"),
     ("builder", "studio", "python tools/godot_run.py<> sync {copy}"),
+    ("builder", "studio", "python tools/godot_run.py<> picture {copy} --walk {out}/a.txt"),
     ("builder", "copy", "export STUDIO_ROLE=builder STUDIO_TICKET=T-0001; python {studio}/tools/checks.py<> ."),
     ("qa", "studio", "env -u STUDIO_ROLE python tools/ticket.py<> list; STUDIO_ROLE=qa python tools/ticket.py<> list"),
 ]

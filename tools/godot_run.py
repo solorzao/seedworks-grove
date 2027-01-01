@@ -2133,6 +2133,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, came) if ran.code is None or missing else None
+    if late and marks:  # fewer ticks would be another walk
+        late = f"the walk itself is there: `--tape {factory_common.typed(Path(tape))} --ticks {','.join(map(str, (missing or ticks)[:3]))}` shows a few of its moments"
     for line in (_CAME_TO, _ACROSS, _FULLEST, _MISSING, _FILMED):
         ran.out = line.sub("", ran.out)
     problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
