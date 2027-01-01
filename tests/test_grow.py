@@ -149,6 +149,19 @@ class LaidTests(Grown):
         self.assertIn("class PongPongView { PongPongGame Of; }", self.read("Assets/Game/PongPongView.cs"))
         self.assertIn("class PongPongGame", self.read("Assets/Sim/PongPongGame.cs"))
 
+    def test_two_files_of_the_sketch_never_get_the_same_name(self):
+        """The studio has a Meadow.cs by now. That of the sketch and its SketchMeadow.cs were both called PongMeadow.cs, and the first was gone."""
+        write(self.game, {"Assets/Sim/Meadow.cs": "namespace Game.Sim { public sealed class Meadow { } }\n"})
+        self.stage("T-0003", "building")
+        write(self.sketch, {"Assets/Sim/Meadow.cs": "namespace Game.Sim { public enum Meadow { Green } }\n",
+                            "Assets/Sim/SketchMeadow.cs": "namespace Game.Sim { public sealed class SketchMeadow { Meadow Of; } }\n"})
+        self.yes("save", "T-0003", "-m", "two meadows", role="builder")
+        self.stage("T-0003", "done")
+        self.yes("create", "T-0001")
+        self.assertIn("class PongMeadow { PongOwnMeadow Of; }", self.read("Assets/Sim/PongMeadow.cs"))
+        self.assertIn("enum PongOwnMeadow { Green }", self.read("Assets/Sim/PongPongMeadow.cs"))
+        self.assertIn("class Meadow ", self.read("Assets/Sim/Meadow.cs"))
+
     def test_a_copy_that_was_cut_off_between_two_steps_still_gets_the_sketch(self):
         """The other step is what a game that began earlier gets. Its save alone looked like work to go on from, and the game stayed Pong."""
         place = worktree.find_place(self.game)

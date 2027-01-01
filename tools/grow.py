@@ -260,7 +260,9 @@ def lay(game, name, given, changed, base, numbers=()):
                     continue
         if path == FACTORY:
             data = data.replace(PLAYS.encode(), REFUSES.encode())
-        where = re.sub(r"(\w+\.cs)$", name + r"\1", path) if own_file else its_path(path)
+        where = its_path(path)
+        while own_file and (where in aims or where in given):  # never that of another file: Land.cs and SketchLand.cs would both be OwlLand.cs
+            where = re.sub(r"(\w+\.cs)$", name + r"\1", where)
         if path == RULES:
             data, left = begun_with(data, numbers)
         put(where, renamed(data) if code else data)
