@@ -98,6 +98,7 @@ import sys
 import tempfile
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -144,8 +145,10 @@ SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
+NOT_GROWN = "Its sketch could not be laid in"
 LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
+LOOKED = ".studio/looked.txt"  # what was said while the game was looked at after a landing
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -1689,6 +1692,15 @@ def is_look(place, tid):
     return False
 
 
+def taken_by_them(place, tid, otherwise):
+    """Else Blocked: a ticket that makes new versions of a model goes on only when the person has taken one of them (C19)."""
+    if is_look(place, tid):
+        import versions  # here: it needs this file
+        if not any(one["ticket"] == tid and one["taken"] for one in versions.of(place.slug).values()):
+            raise Blocked("C19", "C19 human gates (P6): %s, for the person has taken no version yet, and which one goes into the game is theirs alone. Keep what "
+                          "is there with `python tools/models.py keep`, show it to them with `python tools/models.py ask`, and wait for their click." % otherwise)
+
+
 def no_sketch(place, *tids):
     """Raise Stop when one of these tickets is the sketch of a game."""
     for tid in tids:
@@ -1771,10 +1783,11 @@ def lay_what_all_have(place, copy):
 
 
 def lay_grown(place, sketch, copy):
-    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns the commit."""
+    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns (the commit, what it says). It is
+    a help and no condition: when something in it goes wrong, the copy is there without it, and the ticket says what is missing and where it lies."""
     import grow
     import sketch as sketch_tool
-    name, its = grow.called(place.slug), copy_for(place, sketch["ticket"])
+    name, its, file = grow.called(place.slug), copy_for(place, sketch["ticket"]), copy.game / "tickets" / (copy.ticket + ".md")
     try:
         tip, deep = commit_of(its.folder, "HEAD"), place.prefix + "Assets"
         begun = git(its.folder, "log", "--format=%H", "-1", "--fixed-strings", "--grep=" + LAID, tip).out.strip()
@@ -1785,16 +1798,24 @@ def lay_grown(place, sketch, copy):
         found = sketch_tool.numbers(its.game)
         came, own, left, other = grow.lay(copy.game, name, given, changed, lambda path: (git(
             its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode("utf-8", "surrogateescape"), found)
-        wrong = grow.record(copy.game)
-        file = copy.game / "tickets" / (copy.ticket + ".md")
-        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(
-            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes(), found, left, other))
-        records.write_atomic(file, text.encode("utf-8"))
-    except OSError as e:
-        raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
+        numbers = b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes()
+        try:
+            wrong = grow.record(copy.game)
+        except Exception as e:  # noqa: BLE001  (what it has laid in is there all the same)
+            wrong = ["it could not be tried: %s" % _why(e)]
+        what, lines = GROWN, grow.for_ticket(name, sketch["ticket"], came, own, wrong, numbers, found, left, other)
+    except Exception as e:  # noqa: BLE001  (whatever it is, the first piece of the game can be begun)
+        git(copy.folder, "reset", "-q", "--hard")
+        git(copy.folder, "clean", "-q", "-f", "-d", "-x")
+        what, lines = NOT_GROWN, grow.not_laid(sketch["ticket"], seen_from_studio(its.game), _why(e))
+    records.write_atomic(file, ticket_tool.fill_section(records.read_text(file), "Evidence", lines).encode("utf-8"))
     _all_taken(copy)
-    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GROWN], copy.ticket, "system"))
-    return commit_of(copy.folder, "HEAD")
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([what], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD"), what
+
+
+def _why(e):
+    return records.one_line("%s: %s" % (type(e).__name__, e))[:300]
 
 
 def lay_later(place, copy):
@@ -1946,7 +1967,10 @@ def create(place, tid, from_main=False, after=None):
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     if GIVEN in dict(map(reversed, laid)):
         print("What every new game has is laid into it and saved. Its ticket says there, under Evidence, what is left to do and for whom.")
-    if grown and laid:
+    if NOT_GROWN in dict(map(reversed, laid)):
+        print("WARNING: the copy is there, and the sketch %s is not laid into it. Its ticket says under Evidence why, and where the sketch lies."
+              % grown["ticket"])
+    elif grown and laid:
         print("The game as its sketch %s was is laid into it and saved, under its own names. Its ticket says there, under Evidence, what is where%s" % (
             grown["ticket"], "." if not any("At the beginning" in line for line in records.read_text(copy.game / "tickets" / (tid + ".md")).splitlines()) else
             ", and what was not as it should be."))
@@ -2011,7 +2035,7 @@ def _make(place, copy, head, old, go_on, lay=()):
         git(place.top, "branch", "-q", "--set-upstream-to=refs/heads/" + place.branch, copy.branch)  # what it lands on
         if not (copy.game / "game.json").is_file():
             raise Stop("%s got no copy: git made one, and the game was not in it." % copy.ticket)
-        laid = [(commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
+        laid = [commit if isinstance(commit, tuple) else (commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)
@@ -2722,6 +2746,7 @@ def _to_say_yes_to(place, tid, otherwise):
         raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
                    "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
     all_allowed(place, copy, own, main, otherwise)
+    taken_by_them(place, tid, otherwise)
     not_behind(place, copy, tip, otherwise)
     nothing_lost(place, copy, main, tip, otherwise)
     itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
@@ -2780,8 +2805,8 @@ def land(place, tid, without_godot=False):
        (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
        meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
-    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), and the copy
-       and its branch go (`finish`).
+    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), or a new one of the
+       game is begun when that does not show all of it (`look_anew`), and the copy and its branch go (`finish`).
     """
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
@@ -2818,6 +2843,7 @@ def land(place, tid, without_godot=False):
                            otherwise, place.branch, place.shown, place.shown, tid))
         nothing_outside(place, tid, otherwise)
         all_allowed(place, copy, own, main, otherwise)
+        taken_by_them(place, tid, otherwise)
         not_behind(place, copy, tip, otherwise)
         nothing_lost(place, copy, main, tip, otherwise)
         yes = approved(place, copy, main, tip)
@@ -3183,10 +3209,16 @@ def finish(place, copy, commit, yes, checks, godot):
         return 0
     import album  # here, as godot_run above
     album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
-    keep_look(place, copy)
+    its, news_since = keep_look(place, copy), [e.get("ts") or "" for e in kept_events(place) if e.get("type") == "ticket.landed" and e.get("ticket") != tid]
+    if godot is not False and (its is None or max(news_since, default="") > its):  # what came into the game after the picture was made is not in it
+        with contextlib.suppress(OSError):
+            look_anew(place.game)
     import grow
     with contextlib.suppress(OSError):
         grow.landed(place.game, tid)
+    import versions
+    with contextlib.suppress(OSError):
+        versions.landed(place.game, tid)
     import reached
     with contextlib.suppress(OSError):
         reached.begin(place.game)  # when one comes to each moment of its story, and what it looks like there
@@ -3210,18 +3242,19 @@ def finish(place, copy, commit, yes, checks, godot):
 def keep_look(place, copy):
     """The picture that qa has made of the copy (tools/godot_run.py picture) is how the game looks now, and the dashboard shows it. It keeps its
     own time, so one that is older than the game's stays behind. The film of the same moment goes along, and an old one never stays beside a
-    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. A landing never fails for it."""
+    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. One with nothing to see on it stays behind, too.
+    Returns when the picture was made that is there from this copy now, as the log writes a time, or None. A landing never fails for it."""
     import godot_run
     made, its = (game / ".studio" / "look.png" for game in (copy.game, place.game))
     with contextlib.suppress(OSError):
-        if made.is_symlink() or not made.is_file():
-            return
+        if made.is_symlink() or not made.is_file() or godot_run.blank(made):
+            return None
         plays, kept = godot_run.shows_play(made), godot_run.shows_play(its)
         if its.exists() and its.stat().st_mtime >= made.stat().st_mtime and (kept or not plays):
-            return
+            return None
         if kept and not plays:
             print("The person's page keeps its picture and its film of the game: they show somebody who plays, and nobody does in those of this copy.")
-            return
+            return None
         its.parent.mkdir(exist_ok=True)
         shutil.copy2(made, its.with_name("look.new"))
         # Windows refuses it while the page reads the old one
@@ -3232,6 +3265,17 @@ def keep_look(place, copy):
         if film.is_file() and not film.is_symlink():
             shutil.copy2(film, its.with_name("film.new"))
             records._past_a_meeting(lambda: os.replace(its.with_name("film.new"), its.with_name(film.name)))
+        return datetime.fromtimestamp(its.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return None
+
+
+def look_anew(game):
+    """Let a program of its own play a round of the game as it is now, for its picture and its film on the person's page (tools/godot_run.py), and wait for
+    nothing. What it says lies in LOOKED."""
+    if not (game / "Assets" / "Game").is_dir():  # nothing is drawn in it
+        return
+    (game / LOOKED).parent.mkdir(exist_ok=True)
+    fc.on_its_own([fc.TOOLS_DIR / "godot_run.py", "picture", game, "--played"], game / LOOKED)
 
 
 def _commit_the_end(place, tid, news):

@@ -284,14 +284,16 @@ class DenyListTests(unittest.TestCase):
     """C24, C16: the list in the settings and the one in hooks/protect_tests.py are the same."""
 
     def test_it_is_the_list_of_the_hook(self):
+        """Godot's files in the studio's own folder: one slash. With two it is the whole computer, and then Claude Code refuses them also in a copy
+        that somebody made to try something, where the hook lets them through (test_rr_guard.py sees it in the real program)."""
         guard = protect_tests
-        wanted = (["Edit(//**/*%s)" % suffix for suffix in guard.GODOT_SUFFIXES + (guard.REMAP,)] + ["Edit(//**/%s)" % name for name in guard.GODOT_FILES]
-                  + ["Edit(//**/%s/**)" % folder for folder in (guard.GODOT_DIR, guard.STUDIO_DIR)] + ["Edit(/%s)" % "/".join(guard.KEPT_LOG)])
+        wanted = (["Edit(/**/*%s)" % suffix for suffix in guard.GODOT_SUFFIXES + (guard.REMAP,)] + ["Edit(/**/%s)" % name for name in guard.GODOT_FILES]
+                  + ["Edit(/**/%s/**)" % guard.GODOT_DIR, "Edit(//**/%s/**)" % guard.STUDIO_DIR, "Edit(/%s)" % "/".join(guard.KEPT_LOG)])
         self.assertEqual(sorted(SETTINGS["permissions"]["deny"]), sorted(wanted))
 
     def test_the_hook_says_no_to_each_for_every_role(self):
         for rule in SETTINGS["permissions"]["deny"]:
-            rel = rule[len("Edit("):-1].replace("//**/", "games/pong/", 1).replace("**", "a/b.txt").replace("*", "a").lstrip("/")
+            rel = rule[len("Edit("):-1].replace("//**/", "/**/", 1).replace("/**/", "games/pong/", 1).replace("**", "a/b.txt").replace("*", "a").lstrip("/")
             for role in protect_tests.KNOWN_ROLES:
                 with self.subTest(rule=rule, role=role):
                     self.assertIn((protect_tests.decide(str(REPO / rel), role, str(REPO)) or (None,))[0], ("C24", "C16"))

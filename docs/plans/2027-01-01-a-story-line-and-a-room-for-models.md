@@ -80,7 +80,7 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
      "sign":    a fingerprint of the file, "wrong": [[line, sentence]]}
 
 `GET /api/story?project=<slug>&draft=story-1a` gives a draft in the same shape, and each of its moments has `mark`: "", "new", "changed" or "moved". What is gone
-stands there too, with `mark` "gone", in the column where it was and on a row that is free. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
+stands there too, with `mark` "gone", in the column where it was and on a row that is free. A moment without a `Piece:` is "there" when the studio has come to it while it played. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
 
 ### 1.5 What a click does
 
@@ -89,6 +89,9 @@ stands there too, with `mark` "gone", in the column where it was and on a row th
 - `POST /api/wish {"project", "kind": "story", "about": "story <id>" or "", "text"}` is "Show me other ways".
 - In a question a choice may be a way the story could go: `"story": "docs/drafts/story-1a.txt"` with `"decides": ["take-story story-1a"]`. The page draws its
   line on the card. `answer` takes it.
+- An address with a question behind it (`/api/story?project=`, `/api/models?project=`) is only read, by agents too. A click goes to the bare address, and with a question
+  behind it the dashboard takes none.
+- `take` counts only while the draft and the story are what they saw when they clicked, whether the click does it or somebody types it with `--answer`.
 - After any of these the studio wakes, and `tools/whats_next.py` names what follows: three ways to be drawn (the `designer`), or what the change means
   for the plan and the tickets (the `tech-lead`). What nobody has built yet costs nothing more. What is in the game becomes a ticket.
 
@@ -109,7 +112,7 @@ After a landing the studio does that by itself, in the background. A moment that
 On the page of a game, "What it is made of": its people, animals, buildings and things, its drawings, its sounds and tunes, each with a picture out of
 the game itself. A click opens one, large. One turns it with the mouse, a finger or the arrow keys, sees how somebody stands, walks, is glad or sad, and
 plays a sound. Where something bothers them they click on the very spot: a numbered pin with room for a few words. Below is room for everything else, and
-"Make new versions". Minutes later two or three new versions stand beside the one that is in the game, each can be turned, and the same spot can be
+"Make new versions". Until somebody opens the whole shelf it shows two rows, and with them whatever waits for a choice. Minutes later two or three new versions stand beside the one that is in the game, each can be turned, and the same spot can be
 compared. They take one, or say what should still be different, and the next round goes on from the one they like best. What they take goes into the
 game as a piece of work with its checks. Every version stays and can be taken later.
 
@@ -119,6 +122,7 @@ game as a piece of work with its checks. Every version stays and can be taken la
   game in a copy, as the other tools do, and change nothing in it.
 - In three dimensions a model is what the game's own files put into its `Space`, found while the game runs: its name is that of the field, of who is
   `Called` so, or of the call, and the place in the code is kept, for that is what has to be changed. What the same line makes many times counts once.
+  It is called what one sees: `CatOnTheWell` is "Well", `Houses` that five houses come from is "House", and of two drawings of one name the later has what its file says beyond it.
 - In two dimensions it is a family of drawings in `Assets/Art`, whose names begin alike (`fox-body`, `fox-tail`), as the game puts them together.
 - Sounds and tunes are those of `godot_run.py sounds`. Their ids begin with `sound-` and `tune-`, and their `from` is the name that they have in the code.
 - It works in a game that began before there was this tool, and it asks nothing of the game's own files.
@@ -143,6 +147,7 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 ### 2.3 What the page is given
 
 `games[].models` of `GET /api/studio`: `{"made": time or "", "making": true while the pictures are being made, "trouble": what the tool said when they could not be made, or "",
+"why": in a sentence, why nothing can be shown one by one, only then,
 "models": [{"id", "name", "kind", "count", "print", "versions": ["1a", "1b"], "taken": "1a" or "", "state": "" | "asked" | "making" | "choose"}]}`, `null` for a game that is not built yet. `GET /api/models?project=<slug>` gives `models.json` whole, with the
 `version.json` of each version. `GET /api/model?project=<slug>&id=hanne&version=1a&what=turn` (or `poses`, `sound`) gives one file, `version` empty for the one in the game.
 
@@ -152,7 +157,11 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 - `POST /api/wish {"project", "kind": "model", "about": "model hanne/1a" or "model hanne", "text", "pins": [{"step": 5, "x": 0.43, "y": 0.2, "says"}], "picture"}`. `x` and `y` are
   parts of the picture, and a pin on a pose has `pose`, its name, instead of `step`. What they say of each pin goes into the text of the wish, a line for each:
   "Pin 1: a smaller hat". `picture` is the side with the numbered pins on it, or each side that has one beside the other, drawn by the page, as a data URL of a
-  PNG or WebP of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp` or `.png`, so that the agent sees what they saw.
+  PNG, WebP or JPEG of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp`, `.png` or `.jpg`, so that the agent sees what they saw.
+- On each large picture of the game, and on a moment of the story, "Point at something" gives the same pins: `{"kind": "picture", "about": "picture now" (or "picture T-0003" of the
+  album, "picture draft", "picture story/<moment>"), "text", "pins": [{"x", "y", "says"}], "picture", "at": when it was made, "second": how far its film had come}`. The server lays the
+  picture into `.studio/pointed/<W-id>.webp` and writes into the wish which moment of the game it `shows`. It is a wish about the game, and when all of it is about the look of one
+  model, `models.py begin <game> hanne --wish W-...` takes it as well.
 - "I want this one after all", at a version that was not taken, is the same wish with these words and no pins.
 - In a question a choice may be a version: `"model": "hanne/1a"` with `"decides": ["take-model hanne/1a"]`. The page shows it turning on the card, beside the one in the game.
 
@@ -168,8 +177,11 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 - `python tools/models.py ask <game> hanne` shows the person the two or three versions of the newest round on one card, and "Leave it as it is". With `1a` behind it, those.
 - The click lays that version into the copy by itself (`decides`: `take-model hanne/1a`), and the ticket stands in `review`: the reviewer, QA's yes with all checks, once, and
   the landing. An agent cannot do it, and the studio by itself only for the version that the answer names.
+  Before that the ticket gets no yes and does not land, whoever moved it on. A choice that takes a version shows it: `decides` alone is refused.
 - Words beside a click take nothing. They are the next round, in the same copy, from the version that was clicked: `begin <game> hanne --answer Q-...`. What they say in the
   room while a round is open is the next round too. Once one is on its way into the game, it waits until that has landed.
+- When it has landed, its pictures stand in the room as the one in the game at once, and `ask` offers it no more. One that the builder had to make once more gets its
+  pictures with the next `show`.
 - "Leave it as it is" gives the ticket up, and its copy goes. Its versions stay: `ask <game> hanne 1a` offers one later, and the click lays it onto the game as it is by then.
   When that does not go, the ticket stays in `building`, and the builder makes that version once more.
 - `model.begun`, `model.kept` and `model.taken` in the log are the truth about rounds and versions. `.studio/models/hanne/1a/` has the pictures and `version.json`, for the page.

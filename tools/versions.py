@@ -61,7 +61,7 @@ def _about(slug, events=None):
         if e.get("project") == slug:
             if e.get("type") == "project.created":
                 found = []
-            elif e.get("type") in ("model.begun", "model.kept", "model.taken"):
+            elif e.get("type") in ("model.begun", "model.kept") or e.get("type") == "model.taken" and e.get("actor") == "human":  # nobody else takes one
                 found.append(e)
     return found
 
@@ -93,6 +93,14 @@ def version_of(slug, name):
 def newest(one):
     """The versions of the newest round, the first first."""
     return sorted((v for v in one["versions"] if int(v["version"][:-1]) == one["round"]), key=lambda v: v["version"])
+
+
+def in_the_game(game, one):
+    """The version that the game has, since the ticket of the one that was taken last is done, else ""."""
+    with contextlib.suppress(OSError):
+        meta = records.split_front_matter(records.read_text(Path(game) / "tickets" / ("%s.md" % one["ticket"])))[0] if one and one["ticket"] and one["taken"] else {}
+        return one["taken"] if meta and meta.get("stage") == "done" and not ticket_tool.given_up(meta) else ""
+    return ""
 
 
 def taken_by(slug, qid):
@@ -142,6 +150,8 @@ def _words(slug, model, wid, qid, begins):
         return words, begins or liked, [], qid
     said = next((e for e in events if e.get("type") == "wish.made" and wt.data_of(e).get("wish") == wid and e.get("project") == slug and e.get("actor") == "human"), None)
     data = wt.data_of(said) if said else {}
+    if data.get("kind") == "picture":  # they pointed at it on a picture of the game
+        return data["text"].strip(), begins, [], wid
     about = re.fullmatch(r"model (%s)(?:/([0-9]{1,3}[a-z]))?" % MODEL.pattern, str(data.get("about", "")))
     if not about or about[1] != model:
         raise Refused("%s is no wish of this game about %s" % (wid, model))
@@ -154,8 +164,8 @@ def _told(game, model, words, pins, source, round_):
     for n, pin in enumerate(pins, 1):
         if isinstance(pin, dict) and str(pin.get("says", "")).strip():
             lines.append("  > Pin %d: %s" % (n, records.one_line(str(pin["says"]))))
-    seen = [path for path in (Path(game) / FOLDER / model / "notes").glob(source + ".*")]
-    return lines + (["  The side that they marked, with the pins: %s" % fc.typed(seen[0], fc.studio_root())] if seen else [])
+    seen = [path for path in (Path(game) / FOLDER / model / "notes").glob(source + ".*")] or [path for path in (Path(game) / ".studio" / "pointed").glob(source + ".*")]
+    return lines + (["  What they saw, with their pins on it: %s" % fc.typed(seen[0], fc.studio_root())] if seen else [])
 
 
 def _new_ticket(game, model, wanted):
@@ -393,20 +403,24 @@ def ask(game, model, some=()):
     """Show versions to the person: those of the newest round, or these. Returns the question's id. Raises wt.Stop or question.Refused."""
     place = wt.find_place(game)
     one, name = of(place.slug).get(model), name_of(game, model)
-    shown = [v for v in one["versions"] if v["version"] in some] if one and some else newest(one) if one else []
+    there = in_the_game(place.game, one)
+    shown = [v for v in one["versions"] if v["version"] in some] if one and some else [v for v in newest(one) if v["version"] != there] if one else []
+    if there and (there in some or not shown):
+        raise Refused("%s/%s is in the game already, so nobody has to choose it" % (model, there))
     if not shown or len(shown) < len(set(some)):
         raise Refused("there is no such version of %s yet" % model)
     goes_on = _open(place.game, one)
     if goes_on in wt.MAY_LAND:
         raise Refused("%s is on its way into the game with the one that they took" % one["ticket"])
-    choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The new one", "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
+    new = "new " if goes_on else ""  # one that was made earlier is none
+    choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The %sone" % (new or "other "), "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
                 "decides": ["take-model %s/%s" % (model, v["version"])], "outcome": "%s goes into your game like this, as soon as it is checked." % name} for n, v in enumerate(shown[:5])]
-    leaves = {"id": STAYS, "label": "Leave %s as it is now" % name, "outcome": "%s stays as it is. The new versions are kept, and you can take one later." % name}
+    leaves = {"id": STAYS, "label": "Leave it as it is now", "outcome": "%s stays as before. The new versions are kept, and you can take one later." % name}
     if goes_on:
         leaves["decides"] = ["give-up " + one["ticket"]]
     return question.ask(place.slug, {
         "title": "Which one shall it be: %s" % name, "about": ["%s %s" % (place.slug, one["ticket"])] if goes_on else [],
-        "text": "%s from what you said. Nothing of it is in your game yet." % ("Here is a new version, made" if len(shown) == 1 else "Here are %s new versions, made" % {2: "two", 3: "three"}.get(len(shown), len(shown))),
+        "text": "%s from what you said. Nothing of it is in your game yet." % ("Here is a %sversion, made" % new if len(shown) == 1 else "Here are %s %sversions, made" % ({2: "two", 3: "three"}.get(len(shown), len(shown)), new)),
         "fields": [{"id": "version", "label": "Which one do you like best?", "choices": [*choices, leaves], "words": "may",
                     "help": "Shall something still be different? Click the one that comes closest and write what. Then there are newer versions of it first, and nothing goes into your game yet."}],
         "then": "They wrote something, so nothing was taken. What they want to be different is the next round, from the version that they clicked:  python tools/models.py begin %s %s "
@@ -470,6 +484,26 @@ def given_up(game, tid):
     if wt.is_look(place, tid) and wt.copy_for(place, tid).folder.is_dir():
         with _quietly():
             wt.remove(place, tid)
+
+
+def landed(game, tid):
+    """The version that they took is in the game: its pictures are those of the game now, without a new start of it. One that the builder had to make once
+    more may look different, so its pictures are made by the next `show`."""
+    for model, one in of(wt.slug_of(Path(game).resolve())).items():
+        if one["ticket"] != tid or not one["taken"] or not one["laid"]:
+            continue
+        top = Path(game) / FOLDER
+        about = records.read_json(top / model / one["taken"] / "version.json")[0]
+        with contextlib.suppress(records.Busy), records.locked(top / "models.json", 1):
+            whole = records.read_json(top / "models.json")[0]
+            there = next((m for m in whole["models"] if m.get("id") == model), None) if isinstance(whole, dict) and isinstance(whole.get("models"), list) else None
+            if there is None or not isinstance(about, dict) or not any(about.get(key) for key in ("turn", "poses", "sound")):
+                continue
+            for path in (top / model / one["taken"]).iterdir():
+                if path.suffix in (".webp", ".wav"):
+                    records.write_atomic(top / model / path.name, path.read_bytes())
+            there.update({key: about[key] for key in ("turn", "poses", "sound", "size") if about.get(key)}, print="%s-%s" % (tid, one["taken"]))
+            records.write_atomic(top / "models.json", (json.dumps(whole, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
 # --------------------------------------------------------------------------- the commands

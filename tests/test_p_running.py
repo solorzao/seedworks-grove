@@ -948,7 +948,7 @@ class KeepGoingTests(Case):
 
     def test_a_question_in_the_window_that_nobody_answers_gets_a_no_and_never_a_yes(self):
         """An agent stood still from ten in the evening until the person came, and every ticket that waited for it."""
-        for agent, then in (({}, "question.py ask"), ({"agent_id": "a1", "agent_type": "builder"}, "end your work and say what you need")):
+        for agent, then in (({}, "do not ask for it. Go on with what does not need it"), ({"agent_id": "a1", "agent_type": "builder"}, "end your work and say what you need")):
             self.begin()
             shown = []
 

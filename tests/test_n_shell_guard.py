@@ -702,13 +702,13 @@ UNWATCHED = [  # sessions in which the studio's hooks would not run
 ]
 
 
-def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, real=protect_tests.decide):
+def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, certain=True, real=protect_tests.decide):
     """The file guard with the rule that no agent, whatever its role, writes a request, an experiment's record, tuning.json or the map
     by hand (C25, C27, C28). A stand-in for that rule: so these tests hold with a file guard that has it and with one that lacks it."""
     name = path.rpartition("/")[2]
     control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else
                "C28" if name == "game-map.json" else None)
-    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session)
+    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session, certain)
 
 
 class ShellCase(Base):
@@ -1979,17 +1979,15 @@ class HookTests(ShellCase):
         self.assertEqual(self.run_it("qa", "game", "rm Assets/Sim/Gone.cs.uid")[0], "through")
 
     def test_a_copy_to_try_something_in_is_made_anew(self):
-        """C24: such a copy of a game comes and goes as a whole. One file of Godot's in it is changed by nobody, as in the game."""
+        """C24: such a copy of a game comes and goes as a whole, and a file of Godot's in it is written like any other (test_rr_guard.py)."""
         (self.root / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
         shutil.copytree(self.real, self.out / "try")
         for who in ("builder", "qa", "helper", "person"):
             for command in ("cp -r Assets {out}/try/", "rm -rf {out}/try/* && cp -r . {out}/try/", "rm -rf {out}/try && cp -r . {out}/try",
-                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes"):
+                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes", "echo x > {out}/try/Assets/Scenes/Boot.tscn",
+                            "sed -i 's/a/b/' {out}/try/project.godot"):
                 with self.subTest(who=who, command=command):
                     self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "through")
-            for command in ("echo x > {out}/try/Assets/Scenes/Boot.tscn", "sed -i 's/a/b/' {out}/try/project.godot"):
-                with self.subTest(who=who, command=command):
-                    self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "C24")
         (self.real / "docs" / "concept.md").write_text("mine\n")
         shutil.copytree(self.root, self.out / "studio2")  # another studio is none, also behind one that is
         self.assertEqual(self.run_it("helper", "studio", self.fill("rm -rf {out}/studio2"))[0], "through")  # that agent works on the studio itself

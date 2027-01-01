@@ -18,7 +18,8 @@ import models
 import records
 
 TEMPLATE = REPO / "templates" / "godot-game"
-HANNE = {"id": "hanne", "name": "Hanne", "kind": "people", "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "", "turn": None, "poses": None, "sound": None, "print": ""}
+HANNE = {"id": "hanne", "name": "Hanne", "kind": "people", "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "",
+         "turn": None, "poses": None, "sound": None, "print": ""}
 HOP = {**HANNE, "id": "sound-hop", "name": "Hop", "kind": "sounds", "from": "Hop"}
 TURN = {"steps": 24, "across": 6, "wide": 480, "high": 480}
 
@@ -81,6 +82,12 @@ class ModelsTests(Case):
         self.assertEqual((self.one("hanne")["turn"], self.one("hanne")["from"], self.one("sound-hop")["sound"]), (TURN, HANNE["from"], {"seconds": 1.2}))
         self.assertTrue(models.up_to_date(self.game))
         self.assertRegex(models.read(self.game)["made"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_two_of_the_same_name_are_told_apart(self):
+        bell = {**HANNE, "id": "bell", "name": "Bell", "kind": "drawings", "turn": TURN, "print": "a"}
+        said = self.made(bell, {**bell, "id": "bell-2"}, {**bell, "id": "tune-bell", "kind": "music"}, {**bell, "id": "bell-3"})
+        self.assertEqual([one["name"] for one in models.read(self.game)["models"]], ["Bell", "Bell 2", "Bell", "Bell 3"])
+        self.assertIn("Bell 2 (bell-2)", said)
 
     def test_what_is_as_it_was_keeps_its_pictures(self):
         self.made({**HANNE, "turn": TURN, "print": "a", "size": "1.5 m tall"})
@@ -225,6 +232,7 @@ namespace Game.Runtime
         private Space _space;
         private Figure _hanne;
         private Node3D _barrel;
+        private static readonly float[] Point = Waves.Chime(659f);
         protected override void Begin()
         {
             _space = new Space(); AddChild(_space);
@@ -241,7 +249,10 @@ namespace Game.Runtime
         {
             if (_barrel == null && Tick > 300) { _barrel = _space.Drum(0.3f, 0.3f, 0.8f, new Color("7a5638"), new Vector3(-2f, 0.4f, 0f)); }
             _hanne.Go(Vector3.Zero);
+            if (Tick == 60) Sounds.Play(Point);
         }
+        protected override void Paint() { Art.Draw("ball", new Vector2(480f, 270f), Tick * 0.1f, new Vector2(6f, 6f)); }
+        protected override void Write() { }
     }
 }
 """
@@ -258,7 +269,7 @@ class GodotTests(Base):
         said = models.make(game, report=lambda line: None)
         there = {one["id"]: one for one in said["models"]}
         self.assertEqual((there["hanne"]["name"], there["hanne"]["kind"], there["hanne"]["count"]), ("Hanne", "people", 1))
-        self.assertEqual(there["hanne"]["from"], "Assets/Game/PongView.cs:14")
+        self.assertEqual(there["hanne"]["from"], "Assets/Game/PongView.cs:15")
         self.assertEqual(said["models"][0]["id"], "hanne")  # whoever has a name comes first
         self.assertEqual((there["tree"]["count"], there["tower"]["kind"], there["tower"]["count"]), (3, "buildings", 1))
         self.assertIn("barrel", there)  # it came only after five seconds
