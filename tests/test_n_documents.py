@@ -77,7 +77,7 @@ STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "t
 A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
-EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|plans|wishes|awake|bug|tool|agent|check|control|budget)"
+EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|model|plans|wishes|awake|bug|tool|agent|check|control|budget)"
                         r"\.(?!(?:godot|binary|md|py|json)\b)[a-z]+(?:_[a-z]+)*|note")
 
 

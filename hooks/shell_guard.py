@@ -114,12 +114,13 @@ PERSONS = {
     "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
     "running": (("begin", "end", "pause", "go-on", "plans", "wishes", "awake"), "C19",
                 "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan or a wish, and whether it keeps the computer awake"),
+    "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 # What takes `--answer Q-...` in a run: the tool itself sees whether the person has said it there (factory_common.not_the_person).
 ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon"),
-            ("ticket", "more-steps")}
+            ("ticket", "more-steps"), ("models", "take")}
 # The same for what the dashboard is asked for (shell_words.API).
 CALLS = {"gate": GATE, "request": PERSONS["request"][1:], **dict.fromkeys(
     ("answer", "wish", "experiment", "run", "play", "program", "newer"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}

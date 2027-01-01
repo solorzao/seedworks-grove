@@ -7,6 +7,8 @@ Principles: P5 (evidence: a picture is the thing itself, out of the running game
   python tools/models.py list <game_dir> [--json]      what it is made of, each with its id and the place in the code that makes it
   python tools/models.py show <game_dir> [<id> ...]    makes the pictures that are missing or out of date, or those of these ids anew
 
+New versions of a model are made with `begin`, `keep`, `ask`, `take` and `versions`: tools/versions.py.
+
 Both let the real game play its recording once, in a copy, without a picture of it, and change nothing in it. A game needs no list of its things: who stands
 in its Space is asked where he was made, and that line of the game's own file gives the name. The same line many times is one thing with a count. The
 drawings of Assets/Art are put together as the game draws them, and the sounds are those of `godot_run.py sounds`. tools/godot_models.cs does that.
@@ -209,6 +211,10 @@ def told(said):
 
 
 def main(argv=None):
+    import versions  # here, for it takes the pictures from this file
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in versions.COMMANDS:
+        return versions.main(argv)
     ap = argparse.ArgumentParser(description="What a game is made of, and its pictures.")
     sub = ap.add_subparsers(dest="command", required=True)
     one = sub.add_parser("list", help="what the game is made of, with the place in the code that makes each")
