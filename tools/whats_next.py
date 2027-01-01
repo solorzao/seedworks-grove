@@ -79,6 +79,7 @@ import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import speed  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
@@ -444,10 +445,11 @@ def _of_game(view, asked, slug, title, state, folder):
         add("story", *one)
     follows = _moments_of(folder, news_of_it)
 
-    shown, (took, by) = answers_about("look"), _look_taken(slug)
-    newer = took if took and not (shown and (by == shown[-1]["id"] or took <= shown[-1]["answered"])) else ""  # a click on the page of their game since they were asked
-    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(shown), _wished_real(slug, shown, took)
-    look = _drafts(folder, place, shown, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
+    events = studio_view.sound_events()
+    of_look, (took, in_which) = answers_about("look"), studio_view.look_taken(events, slug)
+    newer = took if took and not (of_look and (in_which == of_look[-1]["id"] or took <= of_look[-1]["answered"])) else ""  # a click on the page of their game since they were asked
+    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.for_real(slug, wish.read(events).values(), asked, took)
+    look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
     if look:
         first = "The plan was written before there were pictures, and no ticket asks for a look. So first take back a question about the plan that is open, and the " \
             "tech-lead agent gives the spec its section \"The look\", for whichever they choose, and the look to the tickets that draw something and are not begun. " \
@@ -551,7 +553,7 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved and t["id"] not in follows]  # which of them waits for which, only their own words say
-        unsaid = _not_chosen(folder, view, slug, tickets["list"], shown) if not newer else ""
+        unsaid = _not_chosen(folder, view, slug, tickets["list"], of_look) if not newer else ""
         # What every new game has goes into all of a game at once, so it is built alone. Behind a large ticket it held up eight others
         whole = next((t for t in sound if folder and t["request_ref"] and t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready", *BEGUN)
                       and free(t["id"]) and older.comes_with(folder, t)), None)
@@ -1289,38 +1291,31 @@ def _drawn(folder):
 
 
 def _in_styles(folder, place, real=False):
-    """What is there of the pictures that wait to be shown, and in which styles each has all its views. A picture that was changed since has to be drawn in them again.
-    real: they have asked for that style. A scene is shown in it each time."""
+    """What is there of the pictures that wait to be shown, in which styles each is seen whole, and in which it is still being drawn. A picture that was changed since has
+    to be drawn in them again. real: they have asked for that style. A scene is shown in it each time."""
     names = [drafts.SCENE] if drafts.scene_of(folder) else drafts.newest(folder)[1]
-    there, lacks = {}, []
+    there, comes, lacks = {}, {}, []
     for name in names:
         since = (drafts.scene_of(folder) if name == drafts.SCENE else drafts.file_of(folder, name)).stat().st_mtime
-        files = {style: [folder / styles.MADE / ("%s-%s-%s.webp" % (name, style, view)) for view in styles.VIEWS] for style in styles.styles()}
-        there[name] = [style for style, views in files.items() if all(one.is_file() and one.stat().st_mtime >= since for one in views)]
-        lacks += [] if question.REAL in there[name] or there[name] and name != drafts.SCENE else [name]
+        files = {style: [folder / styles.MADE / styles._file(name, style, view) for view in styles.VIEWS] for style in styles.styles()}
+        waits = styles.waits_for(folder, [one.name for views in files.values() for one in views])
+        mine = [style for style, views in files.items() if all(waits[one.name] != styles.NOBODY if one.name in waits else one.stat().st_mtime >= since for one in views)]
+        there[name] = [style for style in mine if files[style][0].name not in waits]
+        comes[name] = [style for style in mine if waits.get(files[style][0].name) == "" or waits.get(files[style][0].name) and style == question.REAL]
+        can = question.REAL in there[name] + comes[name] if name == drafts.SCENE else bool(there[name])
+        lacks += [] if can and len(there[name]) >= min(styles.ENOUGH, len(there[name] + comes[name])) else [name]
     begins = "The scene is there: docs/drafts/scene.cs. Commit it. " if names == [drafts.SCENE] else "The three are there: python tools/drafts.py show %s. Commit them. " % place
     if lacks:
         begins += "First python tools/styles.py show %s %s --in %s. Only when Godot cannot do that %s. " % (
-            place, " ".join(lacks), question.REAL if any(there.values()) and names == [drafts.SCENE] else
+            place, " ".join(lacks), ",".join(there[lacks[0]] + comes[lacks[0]]) if comes[lacks[0]] else question.REAL if any(there.values()) and names == [drafts.SCENE] else
             "<those that the designer has named>, or four to six that fit: %s" % ", ".join(styles.fits(names == [drafts.SCENE])),
             "the designer draws three pictures and takes scene.cs away" if names == [drafts.SCENE] else "they are shown without styles")
-    return begins + "".join("%s is drawn in %s. " % (name, ", ".join(some)) for name, some in there.items() if some) + (
+    runs = [said for said in (speed.in_words(folder, name, some) for name, some in there.items()) if said]
+    return begins + "".join("%s is drawn in %s%s. " % (name, ", ".join(some), ", and right now in %s: that comes onto the card by itself, so name it too" % ", ".join(comes[name]) if comes[name] else "")
+                            for name, some in there.items() if some) + ("%s. One that runs smoothly comes first, unless they have asked for another. " % "; ".join(dict.fromkeys(runs)) if runs else "") + (
         "Each choice with a picture gets its \"styles\" in the question, four to six, first the one that the designer suggests for it. " if names != [drafts.SCENE] else
         "It gets its \"styles\" in the question, four to six, and %s is among them each time%s. " % (
             question.REAL, ", here as the first, for that is what they want" if real else ". First stands the one that the designer suggests"))
-
-
-def _look_taken(slug):
-    """(when the person has taken a look for this game the last time, the question in which they did, "" when it was on the page of their game), ("", "") when they never did."""
-    found = [(e.get("ts") or "", e["data"].get("answer") or "") for e in studio_view.sound_events()
-             if (e.get("type"), e.get("actor"), e.get("project")) == ("style.taken", "human", slug) and isinstance(e.get("data"), dict)]
-    return found[-1] if found else ("", "")
-
-
-def _wished_real(slug, told, took):
-    """Their click on "See it as real as it gets" on the page of a flat game, {} without one, and as soon as a scene was shown to them, or they have taken a look, since then."""
-    its = wish.for_real(slug, studio_view.sound_events())
-    return {} if its and (took > its["made"] or any(question.SCENE in q["texts"] and q["asked"] > its["made"] for q in told)) else its
 
 
 def _drafts(folder, place, told, tickets, form=None, nobody=False, like="", newer="", wished=None):

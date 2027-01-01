@@ -13,10 +13,12 @@ from unittest import mock
 import test_a_worktree
 import test_p_whats_next
 import test_ss_hold
+import test_ss_show
 from studio_case import REPO
 from studio_case import on_the_page
 
 import drafts
+import factory_common
 import godot_run
 import older
 import question
@@ -178,14 +180,16 @@ class DrawnInIt(test_ss_hold.Stars):
             self.projects.append("scene" if scene is not None else "drawings")
             yield Path(self.tmp)
 
-        def run(command, *_, **__):
+        def run(command, *_, watch, **__):
             jobs = json.loads(Path(command[-1].partition("=")[2]).read_text(encoding="utf-8"))
             for one in jobs:
                 Path(one["to"]).write_bytes(b"drawn")
-            starts.append((self.projects[-1], [Path(one["to"]).name for one in jobs]))
+                watch("@ made " + one["to"])
+            starts.append((self.projects[-1], [Path(one["to"]).name for one in jobs if not one.get("timed")]))  # no picture comes of a look that is timed
             return SimpleNamespace(code=0, out="".join("@ made %s\n" % one["to"] for one in jobs), seconds=1)
         self.projects, said = [], io.StringIO()
         with mock.patch.object(styles, "_project", project), mock.patch.object(godot_run, "run", run), mock.patch.object(godot_run, "verdict", lambda *_: None), \
+                mock.patch.object(factory_common, "on_its_own", test_ss_show.here), \
                 mock.patch.object(godot_run, "binary", lambda: "godot"), mock.patch.object(godot_run, "_screen", lambda: []), contextlib.redirect_stdout(said):
             self.assertEqual(styles.main(["show", str(self.game), *words]), 0)
         return starts, said.getvalue()
@@ -220,11 +224,11 @@ class DrawnInIt(test_ss_hold.Stars):
         self.assertEqual(starts, [("scene", ["scene-toy-whole.webp"]), ("scene", ["styles.png"])])
 
     def test_drawings_lay_it_in_theirs(self):
-        self.show("a", "--in", "water")
+        self.show("a", "--in", "comic", "--views", "evening")
         self.assertEqual(self.projects, ["drawings"])
-        starts, _ = self.show("a", "scene", "--in", "water", "--views", "whole")
+        starts, _ = self.show("a", "scene", "--in", "comic", "--views", "whole")
         self.assertEqual(self.projects, ["scene", "drawings"])
-        self.assertEqual(starts[-1], ("drawings", ["a-water-whole.webp", "styles.png"]))
+        self.assertEqual(starts[-1], ("drawings", ["a-comic-whole.webp", "styles.png"]))
 
 
 class Listed(test_p_whats_next.PagesBase):
@@ -370,10 +374,15 @@ class AGameThatIsThere(Listed):
         self.take()
         self.assertEqual(self.drafts(), [])
         self.assertNotIn("as real as it gets", self.one("build")["how"])
-        self.clicked()
+
+    def test_what_the_page_has_promised_them_is_built_also_when_they_take_another_look_meanwhile(self):
+        wid = self.clicked()
+        self.take()
+        self.assertEqual(len(self.drafts()), 1, "the page still says that it is being built")
+        wish.take(wid, "One scene of it is being built.")
         self.assertEqual(len(self.drafts()), 1)
         self.take("water")
-        self.assertEqual(self.drafts(), [])
+        self.assertEqual(self.drafts(), [], "they have read that answer, and have chosen")
 
 
 class TheWay(test_p_whats_next.PagesBase):
@@ -406,6 +415,14 @@ class TheWay(test_p_whats_next.PagesBase):
             with self.subTest(how), mock.patch.object(older, "how_far", return_value=(how, which)):
                 self.assertIn(says, self.way())
                 self.assertNotIn("older.py ask", self.way())
+
+    def test_a_question_that_holds_the_piece_with_the_styles_is_named(self):
+        (self.game / older.LOOKS).unlink(missing_ok=True)
+        with mock.patch.object(older, "how_far", return_value=("comes", "T-0009")):
+            self.assertNotIn("as soon as they have answered", self.way())
+            qid = question.ask("demo", {"title": "Well?", "about": ["demo T-0009"], "then": "do it", "fields": [
+                {"id": "go", "label": "Well?", "choices": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]}]})
+            self.assertIn("as soon as they have answered %s on the page" % qid, self.way())
 
     def test_a_flat_game_sees_itself_in_flat_styles_and_a_scene_for_the_others(self):
         test_a_worktree.write(self.game, {older.LOOKS: "class Style { }\n"})

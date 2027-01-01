@@ -332,6 +332,8 @@ namespace Game.Runtime
             public static readonly Land Town = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
             public static readonly Chamber Workshop = new Chamber("Hanne", 7000, 4600, Trade.Clocks, Chamber.Door(-2500), Chamber.Window(-300), Chamber.Window(1300), Chamber.Workbench(-600, 90), Chamber.Stove(2500),
                 Chamber.Clock(-1400), Chamber.Shelf(0, 270), Chamber.Table(600, 300), Chamber.Chair(600, 1100, 180), Chamber.Lamp(600, 300));
+            public static readonly Chamber Bakery = new Chamber("Ole", 6000, 4400, Trade.Bakery, Chamber.Door(-2100), Chamber.Stove(1700, 0, 1900), Chamber.Clock(-400, name: "the clock"), Chamber.Window(-300, 90),
+                Chamber.Counter(-300, 700), Chamber.Shelf(300, 270), Chamber.Sacks(2300, 1500), Chamber.Lamp(300, 600));
         }
 
         // ---- the sheets
@@ -488,6 +490,31 @@ namespace Game.Runtime
             Deep(() => dial = _space.Thermometer(new Vector3(0f, 0.1f, 0f), 0.9f), live: () => dial.Shows = 0.7f).Words = "_space.Thermometer(at, 0.9f).Shows = 0.7f;";
             Deep(() => dial = _space.Clock(new Vector3(0f, 0.5f, 0f), 0.4f), live: () => dial.Shows = 17.5f).Words = "_space.Clock(at, 0.4f).Shows = 17.5f;";
             Shape(m => m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f));
+
+            Sheet("clocks", "Clocks that go, strike and can be set: _space.Clock(...)", 4, 280, 280, new Vector3(0.3f, 0.06f, 1f));
+            Clock clock = null;
+            foreach (Clocks one in Enum.GetValues<Clocks>())
+            {
+                Vector3 hangs = Vector3.Up * (one == Clocks.Tower ? 9f : one == Clocks.Door ? 3.2f : one == Clocks.Post || one == Clocks.Case ? 0f : 1.9f); // at is the middle of its face, or its foot
+                Deep(() => clock = _space.Clock(hangs, one), size: true).Words = "_space.Clock(at, Clocks." + one + ");";
+            }
+            void Over(ShowShot made, Vector3 look, Vector3 from) { made.Floor = null; made.Fov = 40f; made.View = () => (clock.GlobalTransform * look, clock.GlobalBasis * from); } // before the house that has it
+            void Town() { Harbour(); _space.Town(Isle.Harbour); }
+            Over(Deep(() => clock = _space.Clock("the clock tower"), Town, live: () => clock.Shows = 3.17f), new Vector3(0f, 10.6f, 0f), new Vector3(7f, 2f, 15f));
+            Over(Deep(() => clock = _space.Clock("the bakery"), Town, live: () => clock.Shows = 7.5f), new Vector3(0.6f, -1f, 0f), new Vector3(-6.4f, 0.4f, 4.4f));
+            Turn hands = null;
+            void Bakery() { Girl(); rooms = new Indoors(Isle.Village, Isle.Bakery); rooms.Go("Ole"); clock = _space.Clock(Isle.Bakery, "the clock"); hands = new Turn(-400, -1400, 900, 75, 490, 720); _girl.Go(new Vector3(-0.4f, 0f, -1.45f)); }
+            ShowShot Sets(Action line, bool held, [CallerArgumentExpression(nameof(line))] string words = "")
+            {
+                return Add(new ShowShot { Deep = true, Own = true, Floor = null, Hour = 8.17f, Ticks = 170, Begin = Bakery, Live = () =>
+                {
+                    int x = 0, z = 0, turn = 0; rooms.Goes(ref x, ref z, ref turn); _space.In(rooms, _girl);
+                    hands.Step(-400, -1400, held && Tick == 60, false, Array.Empty<Command>()); line();
+                } }, words);
+            }
+            Sets(() => clock.Turns(hands, _girl), false);
+            Sets(() => clock.Turns(hands, _girl), true).Words = "clock.Turns(hands, _girl);   while she has hold of it";
+            Said(() => Words.Watch(17.6f, 480f, 270f, 90f));
 
             Sheet("sky", "The hour: _space.Hour(...), and what falls and floats in three dimensions (once in Begin it stays)", 4, 352, 198);
             void Hours(Action line, float hour, bool paint = false, [CallerArgumentExpression(nameof(line))] string words = "")

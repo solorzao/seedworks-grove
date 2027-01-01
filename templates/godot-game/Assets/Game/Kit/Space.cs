@@ -31,11 +31,14 @@
 //   in Live, behind Hour and Follow: _space.In(g.In, _girl)   she is in there or out again, softly: light through the windows, lamps in the evening, fire, clocks, a camera that sees it all
 //   _space.At(g.In, g.X, g.Z)   where she is, in there or on the land     In(Isle.Bakery, _baker)   he is in that room (null: outside)     Room(Isle.Bakery, wall, floor)   its colours, and what Put puts things into
 //   m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f)   small things in a row on a shelf or a stall of your own
+//   _houses = Doors(g.Houses.All, _space, _girl)   in Begin, in a town whose houses are files of their own (HouseView.cs)     in Live: _houses.Live()     in Write: _houses.Write()     _space.People(g.Lives, 24, _houses.Who())
+// Clocks that go, tick and strike by themselves (Clocks.cs)   _clock = _space.Clock(at, Clocks.Wall)   Clock("the clock tower")   Clock(Isle.Bakery, "the clock")   in Live: _clock.Shows = 5.5f, Limps = 0.6f, Goes, Strike(3)
+//   in Live: _clock.Turns(g.Clock, _girl)   she takes hold of its hands and sets it (Assets/Sim/Turn.cs), and the camera is before its face meanwhile     in Write: Words.Watch(17.5f, 900f, 70f)   a pocket watch
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
 //   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Sits, Eyes, Wants, Take(), Reach()
 //   _girl.Says(g.Talk, "Girl")   in Live: she talks while it is her line, and her body shows how: "Girl (looks away): ..."   Feels = "sad", PointsAt, Gives(thing, _man), Does = "sweeps"
 //   _otto.Plays(Song, Plays.Tuba)   in Begin: it holds its instrument and plays its part in a Band (Bandstand.cs)   Model.Instrument(Plays.Fiddle): that alone
-//   _space.People(g.Lives, 24)   all who have a day of their own (Assets/Sim/Lives.cs), and 24 others in the streets. Nothing in Live
+//   _space.People(g.Lives, 24)   all who have a day of their own (Assets/Sim/Lives.cs), in the streets and in their rooms, and 24 others. Nothing in Live
 //   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)  Flag(at, color)  Washing(from, to)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
 //   _lise.Called = "Lise"   in Begin: her name stands over her when one is near     _steam = _space.Gauge(at, 0.2f, turn, _engine)  Thermometer(at, 0.8f)  Clock(at, 0.4f)   in Live: _steam.Shows = 0.7f (Gauge.cs)
@@ -107,7 +110,7 @@ void fragment() {
             Goes(Painted); Goes(Standing); Goes(Smokes); // what is made of Models takes the light of the hour, too
             Dress();
             Style.Now.Dress(this);
-            if (GetParent() is Stage stage) { stage.Ticked += Stages; stage.Ticked += Lives; stage.Ticked += Rests; stage.Drawing += Names; } // the camera of a great moment; what walks, rocks and flies by itself
+            if (GetParent() is Stage stage) { stage.Ticked += Stages; stage.Ticked += Lives; stage.Ticked += Rests; stage.Drawing += Names; stage.Drawing += Dials; } // the camera of a great moment; what walks, rocks and flies by itself
             _Process(0.0);
         }
 

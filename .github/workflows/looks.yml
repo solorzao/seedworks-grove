@@ -1,5 +1,5 @@
 # Every look of the games, drawn on a real graphics processor. Of the machines that GitHub lends, only the Macs have one that Godot draws with: on the
-# others the processor draws. So this shows what the other tests cannot: that each look is drawn there as it should be, and how it comes out.
+# others the processor draws. So this shows what the other tests cannot: that each look is drawn there as it should be, how it comes out, and how quickly it runs.
 # It runs after a push to main that changes how games are drawn, and by hand (Actions, Looks, Run workflow).
 name: Looks
 
@@ -13,6 +13,8 @@ on:
       - "templates/scene/**"
       - "tools/godot_styles.cs"
       - "tools/styles.py"
+      - "tools/speed.py"
+      - "catalog/pulse.json"
 
 permissions:
   contents: read
@@ -36,7 +38,7 @@ jobs:
           git config --global user.name "A machine of GitHub's"
           git config --global user.email "nobody@example.com"
           python tools/setup_computer.py --godot
-      - name: The studio's own example in every look
+      - name: The studio's own example in every look, and how quickly each one runs here  # the table stands at the end of this step
         run: |
           rm dashboard/static/styles/*.webp
           python tools/styles.py samples
