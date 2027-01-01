@@ -1577,7 +1577,8 @@ def no_sketch(place, *tids):
 
 def lay_sketch(copy):
     """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
-    goes first, with what Godot has written beside it."""
+    goes first, with what Godot has written beside it. A game that began before there were pictures gets what draws them."""
+    import new_game  # here, for only a sketch needs it
     kit, away = fc.studio_root() / "templates" / "sketch", []
     try:
         if not (kit / "Assets").is_dir():
@@ -1594,7 +1595,9 @@ def lay_sketch(copy):
             else:
                 records._past_a_meeting(lambda: path.unlink(missing_ok=True))
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True)
-    except (OSError, shutil.Error) as e:
+        if (copy.game / new_game.godot_run.PROJECT).is_file():
+            new_game.give_art(copy.game, kit.parent / "godot-game")
+    except (OSError, shutil.Error, SystemExit) as e:
         raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
     _all_taken(copy)
     git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([LAID], copy.ticket, "system"))

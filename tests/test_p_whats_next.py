@@ -340,6 +340,17 @@ class DraftsTests(PagesBase):
         self.say(qid, "c")
         self.assertNotIn("docs/drafts", self.one("build")["how"])
 
+    def test_a_game_from_before_learns_to_draw_its_pictures_before_it_is_built(self):
+        self.told()
+        self.slice()
+        self.ticket("T-0001", "ready")
+        self.draw("a", "b", "c")
+        self.assertNotIn("new_game.py art", self.one("build")["how"])
+        (self.game / "Assets" / "Game" / "Art.cs").unlink()
+        self.assertIn("first python tools/new_game.py art", self.one("build")["how"])
+        shutil.rmtree(self.game / "docs" / "drafts")
+        self.assertNotIn("new_game.py art", self.one("build")["how"], "it has no pictures, so it needs nothing")
+
 
 class SketchTests(PagesBase):
     """Something to play a quarter of an hour after the idea, and the plan is written from it. `sketch.py` itself has test_u_sketch."""

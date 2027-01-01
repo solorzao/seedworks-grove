@@ -220,6 +220,19 @@ class CopyTests(Repos):
         write(copy, {"Assets/Game/SketchView.cs": "class SketchView { }\n"})
         self.assertIn("1 file:", self.yes("save", "T-0003", "-m", "The view", role="builder"))
 
+    def test_a_game_that_began_before_there_were_pictures_can_draw_them_in_its_sketch(self):
+        project = "<Project Sdk=\"Godot.NET.Sdk/4.8.0\">\n</Project>\n"
+        write(self.root / "templates" / "godot-game", {name: (REPO / "templates/godot-game" / name).read_text(encoding="utf-8") for name in (
+            "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid")})
+        write(self.game, {"Game.csproj": project})
+        self.commit()
+        self.yes("create", "T-0003")
+        copy = self.copy_of("T-0003")
+        self.assertTrue((copy / "Assets/Game/Art.cs").is_file(), "the helpers of a sketch draw with it")
+        self.assertIn("Assets/Art/*.svg", (copy / "Game.csproj").read_text(encoding="utf-8"))
+        self.assertEqual("", self.git("status", "--porcelain", at=copy))
+        self.assertEqual((project, False), ((self.game / "Game.csproj").read_text(encoding="utf-8"), (self.game / "Assets/Game/Art.cs").exists()))
+
     def test_the_copy_of_any_other_ticket_is_the_game_as_it_is(self):
         self.yes("create", "T-0001")
         self.assertTrue((self.copy_of("T-0001") / "Assets/Tests/BootTest.cs").is_file())

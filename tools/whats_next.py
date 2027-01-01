@@ -284,7 +284,9 @@ def _of_game(view, asked, slug, title, state, folder):
         unsaid = _not_chosen(folder, view, slug)
         add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
                     "The skill build with %(place)s %(ids)s" + (". They have not chosen how it is to look yet. What is drawn goes by the picture that "
-                                                                "you have suggested, " + unsaid if unsaid else ""))
+                                                                "you have suggested, " + unsaid if unsaid else "") + (
+                        ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
+                        if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))
         if "tech-lead" not in roles:
             rest = [t for t in work if t["stage"] == "backlog"]
             first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in NO_WORK for t in sound)
