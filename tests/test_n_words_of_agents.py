@@ -115,6 +115,7 @@ MESSAGES = {
     "Play it:": (EXPERIMENT, "Play it:"),
     "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
     "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
+    "Made by": (LAYER, "Made by"),
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
@@ -187,7 +188,8 @@ SECTIONS = {
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
-           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run"}
+           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
+           "--played": "godot_run", "--seed": "godot_run"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
@@ -1292,7 +1294,7 @@ class RunTests(Words):
         task = TEXTS["designer"].split("\n## A look with fresh eyes\n")[1].split("\n## ")[0]
         for rule in ("at most three points", "What could be said of any game", "Always name the file", "so that somebody else can check it in the picture",
                      '"nothing that is worth their time" is a good answer too', "Never say that the game is fun", "You write nothing into the game's folder",
-                     "let the end of a round stand for three seconds"):
+                     "`python tools/godot_run.py picture <game> <your folder>/a.png --played`"):
             self.assertIn(rule, task)
         named = {command for command in code(task) if command.startswith("python tools/") and " list" in command}
         self.assertEqual({command.split()[1] for command in named}, {"tools/wish.py", "tools/request.py", "tools/ticket.py", "tools/question.py"}, "what they have said already")
@@ -1324,6 +1326,23 @@ class RunTests(Words):
         self.assertIn("a second sketch", self.item("wish"))
         self.assertIn('"A sketch" in `/build`', TEXTS["/new-game"])
         self.assertIn("`python tools/worktree.py remove --project-dir <game> T-0001` takes its copy away", TEXTS["/gate"])
+
+    def test_nobody_builds_or_tests_again_what_every_new_game_has(self):
+        """The frog and the owl had tickets for a pause, for sounds and for the best number. Now each game begins with them."""
+        for text, pieces in (("builder", ("Write none of this a second time", "`Assets/Game/Kit/Stage.cs`", "`Frame.Wear`", "`Best.Take`", "`Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
+                                          "for both stand on the same kit", "A game without `Assets/Game/Kit` is older")),
+                             ("a sketch", ("`Assets/Game/Kit/Stage.cs`", "a `Tune` in the mood", "`Frame.Wear`", "`Best.Take(points)` once", "`Assets/ABOUT.txt`")),
+                             ("qa", ("the pause with its settings, the best score, the gamepad, faults of sounds. Never write one of those again", "picture <copy> --played",
+                                     "its `Assets/Sim/StandIn.cs` becomes the stand-in", "`Played`", "godot_run.py sounds <copy>")),
+                             ("reviewer", ("something that every game has built a second time",))):
+            for piece in pieces:
+                self.assertIn(piece, TEXTS[text], text)
+        layer = self.text_of(LAYER)
+        for there in ("static void Wear(Color paper, Color ink, Color glow)", "static bool Take(int points"):
+            self.assertIn(there, layer)
+        self.assertIn('becomes StandIn', self.text_of(GAME + "SimTests/Measure.cs"), "qa reads there how")
+        self.assertIn("static int Played(string", self.text_of(GAME + "Assets/Tests/EveryGame.cs"))
+        self.assertNotIn("C# program", TEXTS["designer"], "the stand-in's round is made by a tool")
 
     def test_the_plan_is_written_from_the_sketch_and_the_words_about_it(self):
         lead = TEXTS["tech-lead"]
@@ -1432,8 +1451,7 @@ class SaidTests(Words):
         self.assertIn("but for the numbers of an experiment, which `qa` applies with the tool", page)
         self.assertIn("`dotnet run --project <game>/SimTests`", page)
         self.assertEqual([line for line in SPANS if line.startswith("dotnet ") and not re.match(r"dotnet run --project <(game|copy)>/SimTests\b", line)],
-                         ["dotnet run --project <your folder>", "dotnet build <copy>/Game.csproj -v q"],
-                         "the designer's recording of a whole round; a sketch has no checks, and Godot takes minutes to say what does not build")
+                         ["dotnet build <copy>/Game.csproj -v q"], "a sketch has no checks, and Godot takes minutes to say what does not build")
         for name in ("concept.md", "design.md", "direction.md", "kill-criteria.md"):
             for text in ("CLAUDE.md", "tech-lead"):
                 self.assertIn(f"`docs/{name}`", TEXTS[text], text)

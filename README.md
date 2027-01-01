@@ -187,6 +187,10 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | `/bug <folder>` | plays a bug of yours again and turns it into a test before anybody mends it. The folder is the one that was named when you closed the game. Type it on the computer where you pressed F9: the report lies only there |
 | `/gate milestone`, `/gate release` | **you decide** twice more |
 
+**Every new game has some things from its first minute**, so you need not ask for them: small sounds and a quiet tune, a pause with the key Escape,
+where one sets how loud both are and lets the game fill the whole screen, a best score that is still there the next day, and a gamepad that works like the
+keys. The agents give all that the colours and the mood of your game. Nobody has listened to the sounds yet: programs have only measured them.
+
 ## Play
 
 On the page a button opens the game. Or type this, with the name of your game in the place of `my-game`:
@@ -197,7 +201,7 @@ python tools/godot_run.py play games/my-game
 
 It builds the newest state and opens the window. In the small Pong
 W and S or the arrow keys move the left paddle. F3 shows and hides the small line at the top left, which is for us.
-F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
+Escape pauses, M turns the sound off and on. F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
 again. On a Mac, and on some other laptops, hold the key fn with them. When you close the game, the line `New bug report:`
 names the folder.
 
