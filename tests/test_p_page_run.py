@@ -230,6 +230,34 @@ class TestTheSky(PageCase):
         self.assertIn("Begun, and not done yet:The harbour", stopped[0])
         self.assertNotIn("And then:", stopped[0])
 
+    def test_a_piece_that_is_being_made_does_not_come_after_itself(self):
+        """"Being made now: The harbour. And then: Go on with the ticket The harbour." """
+        one = {"id": "T-0002", "what": "The harbour", "stage": "building", "since": "", "moved": "", "back": "", "at": "", "film": None, "same": False}
+        on = {"key": "carry-on demo T-0002", "kind": "carry-on", "project": "demo", "title": "Demo", "ids": ["T-0002"], "text": "Go on with the ticket The harbour"}
+        views = [self.studio(dict(state=state), next=[on, NEXT[0]]) for state in ("working", "silent")] + [self.studio({}, next=[on])] * 2
+        for view in views[:3]:
+            view["games"][0]["making"] = [one]
+        views[3] = self.studio({}, next=[on])
+        works, silent, alone, other = self.ask(views, "return said(drawn('ahead'));")
+        self.assertIn("Being made now:The harbourAnd then:The ticket", works)
+        self.assertIn("When it is at work again:Go on with the ticket The harbour", silent)
+        self.assertNotIn("Go on with", alone)
+        self.assertNotIn("And then:", alone)
+        self.assertIn("Go on with the ticket The harbour", other)  # a sketch is told nowhere else
+
+    def test_nothing_is_called_being_made_now_when_nobody_is_at_it(self):
+        """A run had ended with a piece half done, and its picture stood there as "being made now" from then on."""
+        one = {"id": "T-0002", "what": "The harbour", "stage": "building", "since": RUN["at"], "moved": "", "back": "", "at": RUN["at"], "film": None, "same": False}
+        runs = [({}, [], True), (dict(state="resting"), [], True), (dict(state="failed"), [AGENT], False), (dict(state="silent"), [AGENT], False),
+                (dict(state="ended"), [], False), (dict(state="ended", paused=RUN["at"]), [], False), (dict(state="ended"), [AGENT], True), (None, [], False), (None, [AGENT], True)]
+        views = [self.studio(run, working=crew) for run, crew, _ in runs]
+        for view in views:
+            view["games"][0].update(making=[one], picture=RUN["at"], album=[{"id": "now", "what": "", "sketch": False, "ts": RUN["at"], "at": RUN["at"], "film": None}])
+        for (run, crew, now), words in zip(runs, self.ask(views, "return said(drawn('show')) + said(drawn('ahead'));")):
+            with self.subTest(run=run, crew=len(crew)):
+                self.assertIn(": being made now, not checked yet" if now else ": begun, and not checked yet", words)
+                self.assertEqual("eing made now" in words, now)
+
     def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
         runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]
         for head, line, _ in self.ask([self.studio(run, waiting=[GATE, GATE]) for run in runs], self.SKY):
@@ -1090,7 +1118,7 @@ class TestPlaying(PageCase):
           press(a); await run(3); press(a); await run(); tell(a);
           press(a); await run(3); a.canvas.on.click(); await run(); tell(a);
           press(a); await run(3); tell(a); press(b); await run(3); tell(a); press(b); await run();
-          const c = look("c", "grove"); c.img.on.error(); await run(); const bare = [away(c.canvas), watched.at(-1) === c.canvas];
+          const c = look("c", "grove"); c.img.on.error(); await run(); const bare = [away(c.canvas), watched.at(-1) === c.canvas, [...c.canvas.drawn]];
           eyes.get(c.canvas)(true); await run(); out.push([...bare, c.canvas.drawn.length, away(c.canvas)]);
           return out;"""
         kinds = [self.studio(dict(state="working"), calm=calm, broken=broken) for calm, broken in ((0, 0), (1, 0), (0, 1))]
@@ -1100,8 +1128,9 @@ class TestPlaying(PageCase):
         self.assertEqual(plain[3:6], [["Watch again", True, 3, 2], ["Watch again", True, 3, 2], ["Watch it moving", True, 0, 2]],
                          "once, although the game stands in two places")
         self.assertEqual(plain[6], [["0 0 320 180", "320 0 320 180", "0 180 320 180"], 600, True, 0], "at rest nothing runs")
-        self.assertEqual(plain.pop(), [False, True, 3, False], "without a picture the film stands alone, and rests on its last moment")
-        calm.pop(), broken.pop()
+        bare = [False, True, ["0 180 320 180"]]  # its last moment, before it was watched: who wants less movement saw an empty frame until then
+        self.assertEqual((plain.pop(), calm.pop()), ([*bare, 4, False], [*bare, 1, False]), "without a picture the film stands alone, and rests on its last moment")
+        broken.pop()
         self.assertEqual([one[:2] + one[3:] for one in plain[7:]], [["Watch again", True, 2]] * 2 + [["Stop", False, 2], ["Watch again", True, 2]],
                          "stopped, or when another one begins, it goes over into the picture")
         self.assertIn(".look canvas.over { opacity: 0; transition: opacity .6s; pointer-events: none; }", self.page, "and nobody presses on what is not seen")

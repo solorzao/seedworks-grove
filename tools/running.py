@@ -74,9 +74,14 @@ SILENT = 30 * 60    # seconds without a sign after which a conversation at work 
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
 HANGS = 3600        # seconds after which an agent that is still at work holds nothing back any more: it may never end
 MOST_SAID, LONGEST_SAID = 10, 320  # turns whose words are kept, and characters of one
+LOOKED_AT = 4000    # characters of a turn's words that are looked at for them: the hook that waits for this must not take long
 _LINK, _ADDRESS = re.compile(r"\[([^\]]*)\]\([^)]*\)"), re.compile(r"(?:\s*:|\s+at)?\s*[(<]?\bhttps?://[^\s,;)>]*[^\s,;)>.:!?][)>]?")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
-_NOT_FOR_THEM = re.compile(r"`|\b[TRQEW]-[0-9a-f]{4,}\b|\bpython3? |\b[\w-]+\.(?:py|md|cs|jsonl?|html|tscn)\b|(?<![\w/<])/[a-z]+(?:-[a-z]+)*\b")  # an id, a command, a file
+_NO_WORDS = re.compile(r"\s*(?:\||([-*_=])(?:\s*\1)+\s*$)")  # a line of a table, and one that only parts what is above from what is below
+_SIGNS = re.compile(r"\*\*|__|^\s*#+\s|^(?:\s*>)+\s?|(?<!\w)([*_])(?=\S)([^*_]*[^*_\s])\1(?!\w)")
+_NOT_FOR_THEM = re.compile(r"`|\b[TRQEW]-[0-9a-f]{4,}\b|\bpython3? -|\b(?:git|dotnet) [a-z]|(?<![\w/<])/[a-z]+(?:-[a-z]+)*\b"  # an id, a command
+                           r"|[\w.-]+/[\w.-]+/|\w\\\w|\w:\\|[\w-]+\.(?:py|md|cs|csproj|jsonl?|html|tscn|tres|godot|txt|svg|png|webp|ogg|wav|sh|ya?ml|log)\b"
+                           r"|\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{7,40}\b")  # a folder, a file, a commit
 AWAKE = {"on": "this computer does not fall asleep while the studio works, unless it runs on battery",
          "off": "this computer may fall asleep while the studio works", "on-battery": "this computer does not fall asleep while the studio works, also on battery"}
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
@@ -152,11 +157,13 @@ def note(only=None, **changes):
 def in_short(words):
     """One or two whole sentences of what the conversation said, as the page shows them: without signs of markup, the address of the page (they are on
     it), and every sentence that only Claude Code needs. "" when nothing is left."""
-    kept = []
-    for line in _ADDRESS.sub("", _LINK.sub(r"\1", re.sub(r"```.*?(?:```|$)", "", words, flags=re.S))).splitlines():
+    kept, words = [], re.sub(r"(```|~~~).*?(?:\1|$)", "", re.sub(r"[^\S\n]+", " ", words[:LOOKED_AT]), flags=re.S)
+    for line in _ADDRESS.sub("", _LINK.sub(r"\1", words)).splitlines():
         if _ITEM.match(line) and kept:  # what stands before a list says enough
             break
-        line = " ".join(re.sub(r"\*\*|__|^\s*#+\s", "", _ITEM.sub("", line, count=1)).split())
+        if _NO_WORDS.match(line):
+            continue
+        line = " ".join(_SIGNS.sub(r"\2", _ITEM.sub("", line, count=1)).split())
         if line and line[-1] not in ".!?\u2026\"\u201d')":
             line = line.rstrip(":;,") + "."
         kept += [one for one in re.split(r"(?<=[.!?\u2026])\s+|(?<=[.!?\u2026][\"\u201d')])\s+", line) if one and not _NOT_FOR_THEM.search(one)]

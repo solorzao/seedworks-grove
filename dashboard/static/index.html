@@ -1899,9 +1899,11 @@ const howLong = (took) => { const [a, b] = [Math.min(...took), Math.max(...took)
 /* How far a piece is that is being made now: since when, and who has sent it back. */
 const howFar = (one) => [when(one.since) ? "since " + when(one.since) : "", one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
   : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : ""].filter(Boolean).join("; ");
-section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: awakeWords(), making: studio.games.flatMap((g) => (g.making || []).map((one) => [one.what, [studio.games.length > 1 ? short(g.title) : "", howFar(one)].filter(Boolean).join(", ")])), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, making, took, paused, stands, what, waits, builds, list }) => [
+/* To go on with a piece that stands under "Being made now" comes not after it. */
+const isToldAbove = (x) => x.kind === "carry-on" && isAtIt(x.project) && x.ids.every((id) => ((gameOf(x.project) || {}).making || []).some((one) => one.id === id));
+section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: awakeWords(), atIt: studio.games.some((g) => (g.making || []).length > 0 && isAtIt(g.slug)), making: studio.games.flatMap((g) => (g.making || []).map((one) => [one.what, [studio.games.length > 1 ? short(g.title) : "", howFar(one)].filter(Boolean).join(", ")])), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).filter((x) => !isToldAbove(x)).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, atIt, making, took, paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
-  making.length ? [el("p", "", ["failed", "silent"].includes(stands) ? "Begun, and not done yet:" : "Being made now:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
+  making.length ? [el("p", "", atIt ? "Being made now:" : "Begun, and not done yet:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
       const some = list.slice(0, MOST_AHEAD).filter((x) => x[2] === later);
@@ -2154,6 +2156,8 @@ function inMaking(g, one) {
   if (film) { film.say(); film.save.hidden = true; }
   return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", one.what), when(one.since) ? " since " + when(one.since) : ""), film && film.again));
 }
+/* Is somebody at it? Of a studio that has stopped nobody is, and where none works by itself only an agent that is seen at work tells it. */
+const isAtIt = (slug) => ["working", "resting", "asking"].includes(theRun().state) || (!["failed", "silent"].includes(theRun().state) && underWay(slug));
 const madeNow = (g) => (g.making || []).filter((one) => one.at && !broken.has(g.slug + "/" + one.id + "/" + one.at));
 function tileOf(g, one) {
   const at = when(one.ts), key = [g.slug, one.id, one.at, nameOfShot(one), at].join("/");
@@ -2171,12 +2175,12 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : null);
   const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
-  return [d.made.length ? el("div", "being", el("h3", "f", d.title, ": being made now, not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
+  return [d.made.length ? el("div", "being", el("h3", "f", d.title, d.atIt ? ": being made now, not checked yet" : ": begun, and not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
       !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? commandButton("btn small first", "show/play", "Play the game", "play", g.slug) : null),
     largeOf(g, big)), small.length ? [el("h3", "", "How it has grown"), el("ul", "album", small), more] : null];
 });
@@ -2316,7 +2320,16 @@ function filmOf(g, img, its) {
     if (seen.at(-1).isIntersecting) { inView.add(film); nextFilm(); } else inView.delete(film);
   }, { threshold: .5 });
   eye.observe(img);
-  img.addEventListener("error", () => { canvas.hidden = false; eye.unobserve(img); eye.observe(canvas); });  // without a picture the film stands alone, and rests on its last moment
+  img.addEventListener("error", async () => {  // without a picture the film stands alone, and rests on its last moment, also before it was watched
+    canvas.hidden = false;
+    eye.unobserve(img);
+    eye.observe(canvas);
+    const its = await fetched();
+    if (!its || shown.has(film.id)) return;
+    canvas.width = its.wide;
+    canvas.height = its.high;
+    show(canvas.getContext("2d"), moments - 1, its);
+  });
   return film;
 }
 
