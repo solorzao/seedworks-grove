@@ -2723,12 +2723,14 @@ def _to_say_yes_to(place, tid, otherwise):
 def read_together(place, copy, main, tip, yes, otherwise):
     """Stop when something has come into the game since the yes that touches the same as the ticket (tools/mixture.py), and no reviewer has read
     that together. main, tip: what is brought together, the main branch and the ticket's branch that holds it. A yes to `tip` itself will do too."""
-    tid, read = copy.ticket, data_of(yes)["commit"]
+    tid, read, said = copy.ticket, data_of(yes)["commit"], {}
     for event in kept_events(place):
         one = str(data_of(event).get("commit"))
-        if event.get("ticket") == tid and event.get("actor") == "reviewer" and str(event.get("summary")).startswith("review verdict: approve"):
+        if event.get("ticket") == tid and event.get("actor") == "reviewer" and str(event.get("summary")).startswith("review verdict"):
             one = commit_of(place.top, one) if re.fullmatch("[0-9a-f]{7,64}", one) else None
-            read = one if one and holds(place.top, tip, one) and holds(place.top, one, read) else read
+            said[one] = str(event["summary"]).startswith("review verdict: approve")  # the last word about it counts
+    for one, good in said.items():
+        read = one if one and good and holds(place.top, tip, one) and holds(place.top, one, read) else read
     since = git(place.top, "merge-base", read, main).out.strip()
     if since == main:
         return

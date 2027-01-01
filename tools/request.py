@@ -41,7 +41,8 @@ and words to which they have said no once. The log says `system` began it, and o
 stop it with a no (`reject`): its open tickets are put aside then, and what is in the game stays.
 
 `needs_yes` is theirs to fill in who write the request out: what of it costs money, takes something away that is there, changes what the game is,
-or stores or sends something outside of the game, in one plain sentence, or "nothing". Only what says "nothing" is begun without their click.
+or stores or sends something outside of the game, in one plain sentence, or "nothing". Only what says "nothing" is begun without their click,
+and only when its text does not speak of money or of taking something out all the same (request_schema.needs_yes).
 
 What the goal and the outcomes name and neither their words nor the game's pages do (request_schema.added) is refused by nobody. `check`, the card and
 the event of the yes say it.

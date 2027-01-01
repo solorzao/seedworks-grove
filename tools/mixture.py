@@ -14,7 +14,8 @@ So it may name one too many, such as another thing of the same name. It never de
 import collections
 import re
 
-_MEMBER = re.compile(r"^[ \t]*(?:(?:public|private|protected|internal|static|override|virtual|abstract|sealed|readonly|partial|const|async|new)[ \t]+)+"
+_MEMBER = re.compile(r"^[ \t]*(?!new[ \t]+[\w.]+[ \t]*(?:<[^>\n]*>)?[ \t]*[\[({])"  # "new Vector2(" goes on with a line
+                     r"(?:(?:public|private|protected|internal|static|override|virtual|abstract|sealed|readonly|partial|const|async|new)[ \t]+)+"
                      r"(?!class\b|struct\b|enum\b|record\b|interface\b)[^=(;{}\n]*?\b(\w+)[ \t]*(?:<[^>\n]*>[ \t]*)?(?=[=(;{\r\n]|$)", re.M)
 _NOT_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|@?\$?"(?:[^"\\\n]|\\.)*"', re.S)
 _TYPE = re.compile(r"\b(?:class|struct)[ \t]+(\w+)(?:[ \t]*:[ \t]*([\w., \t<>]+))?")

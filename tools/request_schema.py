@@ -59,7 +59,11 @@ APPROVED_FIELDS = ("id", "ask", "goal", "topic", "engine", "facts", "answers", "
                    "supersedes")
 # What the studio never begins by itself, also where the person's own words need no second yes: the record says it in `needs_yes`.
 NEEDS_YES = "costs money, takes something away that is there, changes what the game is, or stores or sends something outside of the game"
-_OUTSIDE = re.compile(r"\b(costs? money|subscription|an account|licen[cs]e|online|internet|server|uploads?|downloads?|e-?mails?)\b", re.I)
+# What a text says that is mostly not "nothing": a word too many costs them one click, and a word too few their money or a part of their game.
+_OUTSIDE = re.compile(r"""\b(?:(?:costs?|real)\ money|dollars?|euros?|paid|purchase[sd]?|hire[sd]?|subscription|an\ account|licen[cs]e|online|internet|website|web\ page
+    |server|uploads?|downloads?|e-?mails?)\b|(?:^|(?<=[.!?;:]\ ))(?:please\ )?(?:buy|pay)\b""", re.I | re.X | re.M)
+_TAKES = re.compile(r"""\b(?:remov(?:e[sd]?|ing)|delet(?:e[sd]?|ing)|get(?:s|ting)?\ rid\ of|replace[sd]?|leave\ out|instead|throw\ (?:[\w'-]+\ ){0,5}away
+    |take\ (?:[\w'-]+\ ){0,5}(?:away|out\ of\ the\ game|out(?=\ please|\s*(?:[.,;:!?]|$))))\b""", re.I | re.X | re.M)
 NOT_PLAIN = "must be plain text: it holds a character that cannot be shown"
 # Lines that git writes into a file when it cannot put two versions of it together.
 _MERGE_MARK = re.compile(r"^(?:<{7}|>{7}) ", re.M)
@@ -159,12 +163,16 @@ def needs_yes(req):
     said = req.get("needs_yes")
     if not _text(said):
         return "nobody has written down whether it %s" % NEEDS_YES
-    if said.strip(" .!").casefold() != "nothing":
+    if said.strip(" .!").casefold() not in ("nothing", "none", "no"):
         return records.one_line(said)
-    parts = [req.get("ask"), req.get("goal"), *(req["choice"].values() if isinstance(req.get("choice"), dict) else ()),
-             *(one.get("outcome") for one in req.get("done_when") or [] if isinstance(one, dict))]
-    named = next((found[1] for found in (_OUTSIDE.search(one) for one in parts if isinstance(one, str)) if found), "")
-    return 'its text speaks of "%s", so it may cost something or reach outside of the game' % named if named else ""
+    choice = req["choice"] if isinstance(req.get("choice"), dict) else {}
+    parts = [req.get("ask"), req.get("goal"), *(one.get("outcome") for one in req.get("done_when") or [] if isinstance(one, dict))]
+    for speaks, where, may in ((_OUTSIDE, (*parts, choice.get("technique"), choice.get("cost")), "cost something or reach outside of the game"),
+                               (_TAKES, parts[:2], "take something away that is there, or change what the game is")):
+        found = next((one[0] for one in (speaks.search(text) for text in where if isinstance(text, str)) if one), "")
+        if found:
+            return 'its text says "%s", so it may %s' % (records.one_line(found), may)
+    return ""
 
 
 # Words that lead to no thing, and things that every game and every test of one has.
