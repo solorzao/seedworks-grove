@@ -34,6 +34,8 @@ Routes:
                       with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
                       there is of it,
                       with &moment=<id> that of a moment of its story (tools/reached.py)
+                      with &style=b-water-near one of those in which the person chooses how it is drawn, with &star=whole one of its north star (tools/styles.py)
+  GET  /api/styles    every style with its name, what one sees, and the studio's own example in three views
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   GET  /api/models?project=<slug>   what a game is made of (tools/models.py), with what is said of each version
@@ -125,6 +127,7 @@ if __name__ == "__main__":
     _in_order()
 STATIC = HERE / "static"
 DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src data:; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
+KEPT = {"Cache-Control": "private, max-age=86400"}
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
 import album  # noqa: E402
@@ -757,9 +760,15 @@ class Handler(BaseHTTPRequestHandler):
                 return 400, _as_json({"error": "bad limit"})
             limit = max(1, min(limit, 1000))
             return 200, _as_json({"events": studio_view.sound_events()[:-limit - 1:-1]})
+        if parts.path == "/api/styles":
+            return 200, _as_json(studio_view.gallery(STATIC))
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            if "style" in asked or "star" in asked:
+                name = studio_view.style_file(asked.get("style", [""])[0], asked.get("star", [""])[0])
+                found = self._picture(game_dir if name else None, name)
+                return found if found[0] != 200 else (*found, False, KEPT)  # its address says when it was made, and the card shows many of them
             if game_dir and "moment" in asked:
                 name = reached.picture_of(game_dir, asked["moment"][0])
                 return self._picture(game_dir if name else None, name)
@@ -839,7 +848,7 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
-        return 200, body, ctype
+        return (200, body, "image/webp", False, KEPT) if target.parent.name == "styles" else (200, body, ctype)  # their addresses say how old they are
 
     def _drain_body(self):
         """Read and discard a refused request's body (bounded), then close.

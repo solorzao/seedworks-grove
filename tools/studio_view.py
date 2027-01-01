@@ -66,6 +66,7 @@ import running  # noqa: E402
 import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
+import styles  # noqa: E402
 import ticket  # noqa: E402
 import versions  # noqa: E402
 import wish  # noqa: E402
@@ -1452,6 +1453,31 @@ def _models(dir_, slug, asked, told, events, tickets):
                     "taken": _text(its.get("taken"), 10),
                     "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
     return {"made": whole["made"], "making": models.being_made(dir_), "models": out}
+
+
+# ---------------------------------------------------------------- how a whole game is drawn (tools/styles.py)
+
+STYLE_VIEWS = ("whole", "evening", "near")
+STYLED = re.compile(r"(?:[a-z]{1,2}|scene|now)-[a-z][a-z0-9]*-(?:whole|evening|near|[1-3])")
+
+
+def gallery(static):
+    """Every style with the studio's own example of it, for whoever begins a game: [{"id", "name", "says", "for", "views": [their addresses]}].
+    One without all its pictures is not among them."""
+    out = []
+    for name, one in styles.styles().items():
+        files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in STYLE_VIEWS]
+        if all(file.is_file() for file in files):
+            out.append({"id": name, "name": _text(one["name"], 60), "says": _text(one["says"], 300), "for": one["for"],
+                        "views": ["/styles/%s?at=%d" % (file.name, file.stat().st_mtime) for file in files]})
+    return out
+
+
+def style_file(name, view=""):
+    """The name of one of the pictures in which the person chooses, such as b-water-near, or of a view of the star, inside the game. None for what is no name of one."""
+    if view:
+        return Path("docs", "star", view + ".webp") if view in STYLE_VIEWS else None
+    return Path(".studio", "styles", name + ".webp") if STYLED.fullmatch(name) else None
 
 
 PIECES = 5  # so many of the last ones say how long one takes

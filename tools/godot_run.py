@@ -1992,9 +1992,10 @@ def drawn_from(game):
     return sum_of(_prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES)[:16]
 
 
-def stills(game_dir, wanted, report=_say):
+def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None):
     """Small pictures of moments of some recordings, for the story on the person's page. wanted: [(the file of a recording, {tick: the .webp file})]. Godot starts
-    once for each recording. What was made is laid there at once. Returns what was wrong, in sentences."""
+    once for each recording. What was made is laid there at once. also: more environment variables; wide, most: points and bytes of a larger picture. Returns what
+    was wrong, in sentences."""
     game, godot, wrong = _game(game_dir), _godot(), []
     _its_own_copy(game)
     _with_tape(game)
@@ -2008,8 +2009,9 @@ def stills(game_dir, wanted, report=_say):
             out.mkdir()
             limit = 3 * _time_for(max(ticks))  # no shell ends it after ten minutes (tools/goes_on.py), and after a landing the next piece is built beside it
             ran = run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync", "--fixed-fps", "60",
-                       "--script", str(PICTURE), "--", f"--stills={out}", f"--ticks={','.join(map(str, ticks))}", f"--seconds={limit - PICTURE_SAVING}", f"--settles={settles}"],
-                      work / "game", limit, values.listen, also=values.put_into(work / "game", work / "home"))
+                       "--script", str(PICTURE), "--", f"--stills={out}", f"--ticks={','.join(map(str, ticks))}", f"--seconds={limit - PICTURE_SAVING}", f"--settles={settles}",
+                       *([f"--stills-wide={wide}", f"--stills-most={most}"] if wide else [])],
+                      work / "game", limit, values.listen, also={**values.put_into(work / "game", work / "home"), **(also or {})})
             for tick in ticks:
                 if whole(out / f"{tick}.webp"):
                     files[tick].parent.mkdir(parents=True, exist_ok=True)

@@ -70,6 +70,11 @@ words stand there then. That line is the studio's: `now` leaves it out, and an a
 Two questions never ask for the same heading at once, but for this one: the first form and the pictures may, when nothing stood there for the
 form, and both answers stay.
 
+Such a picture is shown in several styles: "styles": ["water", "pixel", "book"], names of catalog/styles.json, the suggested one first. `ask` wants all three views
+of each to be there (python tools/styles.py show). In three dimensions the picture is "docs/drafts/scene.cs", which is only there in styles. Then the answer
+says both, {"look": {"choice": "b", "style": "water", "words": ""}}, and the click does both by itself: what `write` does, and tools/styles.py `take`. An answer
+counts for these pictures as they were. Words alone take nothing. The line "The style: Watercolour" above that of the picture is the studio's too.
+
 A choice may be a way the story of the game could go: in a field with "into": "docs/design.md#Story" a choice may have a `text`, such as
 {"id": "a", "label": "The light that was lent", "means": "Quiet, and a little sad", "text": "Four or five short sentences."}. The page shows it
 below the label, and `write` puts the label and the text there. A page that has no such heading yet, in an older game, gets it with the answer.
@@ -117,7 +122,7 @@ No choice offers something "without asking": each yes that is the person's is as
 `outcome` of a choice is for one after which nobody has anything left to do: when everything was done, each chosen choice has one, and there are
 neither words nor a page to write, the question closes itself with it.
 
-The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
+The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}, and "style" beside a picture that is shown in several
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
 """
@@ -135,6 +140,7 @@ import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
+import styles  # noqa: E402
 
 MEASURED = re.compile(r"\bfps\b|\bframe ?(?:rate|time)\b|\b(?:frames|pictures|images) (?:a|an|per|each|every|in a) second\b|\bmilliseconds?\b", re.I)
 UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|checking\ (?:back\ )?with|waiting\ for)\b
@@ -157,6 +163,7 @@ A_LIMIT, OF_WORK = re.compile(r"\b(?:limit|used up|fit within|at most|may take|r
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+A_STYLE = re.compile(r"(?:[a-z]{1,2}|scene)/[a-z][a-z0-9]{0,19}")  # a picture, and the style in which it was chosen
 A_MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,59}/[0-9]{1,3}[a-z]")  # a version of a model (tools/versions.py)
 KINDS = ("question.asked", "question.answered", "question.left_out", "question.closed")
 EMPTY = records.fingerprint("")
@@ -178,6 +185,7 @@ STORY = "docs/design.md#Story"  # where the story of the game goes: its choices 
 PLACES, GAME = "docs/design.md#Places", "game"  # where the places go that they said yes to, and the picture of the one that is there already
 WORLD = "With \"%s\" each place is built like its picture, when you have played the first one and said yes to it. What stands below the pictures comes " \
     "onto the page of your game. Where you have written something, that place alone is drawn again first, and you see it here."
+SCENE = drafts.FOLDER + "/scene.cs"  # the picture of a game in three dimensions: built, and not drawn
 LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
 LINE, WAY = "docs/story.txt", re.compile(r"docs/drafts/(story-[1-9][0-9]{0,2}[a-z])\.txt")  # the story as a line of moments, and another way for it (tools/story.py)
 ADDED = re.compile(r"\s*(?:talk|reached|piece|picture)\s*:", re.I)  # lines of it that the studio fills in: with another one nothing else happens in the story
@@ -190,9 +198,9 @@ DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TR", "this does
          ("give-up", "E", "this is not tried out: %s"), ("approve", "R", "the studio builds %s"), ("more-steps", "T", "the studio goes on with %s, for as long again as a piece may take"),
          ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
-         ("done", "P", "this is good enough for now: %s"), ("take-model", "V", "%s comes into your game"))
+         ("done", "P", "this is good enough for now: %s"), ("take-model", "V", "%s comes into your game"), ("take-style", "L", "your game is drawn like this: %s"))
 HARD = ("give-up", "approve", "more-steps", "not-needed", "done")
-KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
+KNOWN = ", ".join(dict.fromkeys(verb for verb, kinds, _ in DEEDS if kinds != "L"))  # a style is taken by the click on its picture, and no `decides` says it
 
 
 class Refused(Exception):
@@ -352,6 +360,8 @@ def problems_of(spec, game_dir=None):
             takes = any(one and one[0] == "take-model" for one in _deeds_of(c))  # and nobody takes what they do not see
             if (takes or c.get("model", "") != "") and not (isinstance(c.get("model"), str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
                 out.append("%s: 'model' of the choice %r is a version such as \"hanne/1a\", and the same choice has \"decides\": [\"take-model hanne/1a\"]" % (name, c["id"]))
+            if c.get("styles") and not c.get("picture"):
+                out.append("%s: 'styles' of the choice %r belong to a picture" % (name, c["id"]))
             if not _is_text(c.get("outcome", ""), MOST["outcome"], empty=True):
                 out.append("%s: 'outcome' of the choice %r must be a sentence for the person" % (name, c["id"]))
             if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish") and field.get("into") != STORY:
@@ -392,16 +402,18 @@ def problems_of(spec, game_dir=None):
 
 
 def _kind(thing):
-    """"T", "R", "E" for an id, "S" for another way for the story, "V" for a version of a model, "P" for a part of the map."""
+    """"T", "R", "E" for an id, "S" for another way for the story, "V" for a version of a model, "L" for a picture in a style, "P" for a part of the map."""
     if WAY.fullmatch("%s/%s.txt" % (drafts.FOLDER, thing)):
         return "S"
+    if A_STYLE.fullmatch(thing):
+        return "L"
     return "V" if A_MODEL.fullmatch(thing) else thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
 
 
 def _deed(text):
     """(verb, thing) of a line in `decides`, None when it is none."""
     verb, _, thing = text.partition(" ") if isinstance(text, str) else ("", "", "")
-    fits = any(verb == v and _kind(thing) in kinds for v, kinds, _ in DEEDS)
+    fits = any(verb == v and _kind(thing) in kinds and kinds != "L" for v, kinds, _ in DEEDS)
     return (verb, thing) if fits and (_kind(thing) != "P" or FIELD_ID.fullmatch(thing)) else None
 
 
@@ -480,14 +492,42 @@ def _wrong_pictures(field, choices, game_dir):
         out.append("the choice between pictures goes onto the person's page: \"into\": \"%s\"" % LOOK)
     for name in named:
         about = re.fullmatch(drafts.FOLDER + r"/([a-z]{1,2})\.svg", name) if isinstance(name, str) else None
-        if about is None:
+        if name == SCENE and named.count(name) == 1:
+            if game_dir is not None and not _print_of(game_dir, name):
+                out.append("%s: it is not there" % name)
+        elif about is None:
             out.append("'picture' must name one of the game's own in %s/, such as \"%s/a.svg\"" % (drafts.FOLDER, drafts.FOLDER))
         elif named.count(name) > 1:
             out.append("two of its choices have the same picture")
         elif game_dir is not None:
             file = drafts.file_of(game_dir, about[1])
             out += ["%s: %s" % (name, said) for said in (["it is not there"] if file is None else drafts.problems(file))]
-    return list(dict.fromkeys(out))
+    return list(dict.fromkeys(out + _wrong_styles(choices, game_dir)))
+
+
+def _wrong_styles(choices, game_dir):
+    """What is wrong with the styles in which the pictures of a field are shown, in sentences."""
+    shown, out = [c for c in choices if c.get("picture", "") != ""], []
+    some = [c for c in shown if c.get("styles")]
+    if not some:
+        return ["%s is only there in styles: \"styles\": [\"toy\", \"water\"]" % SCENE] if any(c["picture"] == SCENE for c in shown) else []
+    if len(some) != len(shown):
+        out.append("either every picture is shown in styles, or none is")
+    for c in some:
+        names = c["styles"]
+        if not isinstance(names, list) or len({str(one) for one in names}) != len(names) or not all(isinstance(one, str) and A_STYLE.fullmatch("a/" + one) for one in names):
+            out.append("'styles' of the choice %r must be a list such as [\"water\", \"pixel\"], the suggested one first and each once" % c.get("id"))
+        elif game_dir is not None:
+            out += ["there is no style %r. There are: %s" % (one, ", ".join(styles.styles())) for one in names if one not in styles.styles()]
+            lacks = [one for one in names if not all(_print_of(game_dir, view) for view in _seen_in(c["picture"], one))]
+            if lacks:
+                out.append("%s is not drawn in: %s. First: python tools/styles.py show <game> %s --in %s" % (c["picture"], ", ".join(lacks), Path(str(c["picture"])).stem, ",".join(lacks)))
+    return out
+
+
+def _seen_in(picture, style):
+    """The names of the files that show a picture in a style, one for each view."""
+    return ["%s/%s-%s-%s.webp" % (styles.MADE, Path(str(picture)).stem, style, view) for view in styles.VIEWS]
 
 
 def _theirs(text):
@@ -543,6 +583,11 @@ def pictures(question):
     return [one["picture"] for f in question["fields"] for one in (f, *f["choices"]) if one["picture"] not in ("", GAME)]
 
 
+def _in_styles(question):
+    """The names of all pictures that show these in styles."""
+    return [name for f in question["fields"] for c in f["choices"] for one in c["styles"] for name in _seen_in(c["picture"], one)]
+
+
 def ways(question):
     """The drafts of the story that a question offers."""
     return [c["story"] for f in question["fields"] for c in f["choices"] if c["story"]]
@@ -552,7 +597,7 @@ def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "story", "model", "decides", "outcome")}, id=c["id"], label=c["label"])
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "story", "model", "decides", "outcome")}, id=c["id"], label=c["label"], styles=list(c.get("styles") or []))
                    for c in f.get("choices", [])]
         yes = next((c["label"] for c in choices if _begins(c["decides"]) or f.get("into") == PLACES and c["id"] == "yes"), "")
         fields.append({"id": f["id"], "label": f["label"], "help": (WORLD if f.get("into") == PLACES else DECIDES) % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
@@ -577,6 +622,12 @@ def _print_of(game_dir, name):
     if name.startswith(drafts.FOLDER) and name.endswith(".svg"):
         file = drafts.file_of(game_dir, Path(name).stem)
         return hashlib.sha256(file.read_bytes()).hexdigest() if file else ""
+    if name == SCENE or name.startswith(styles.MADE + "/"):
+        try:
+            home, file = Path(game_dir).resolve(), (Path(game_dir) / name).resolve()
+            return hashlib.sha256(file.read_bytes()).hexdigest() if file == home / name else ""  # not one that leads elsewhere
+        except (OSError, ValueError, RuntimeError):
+            return ""
     file = shown_file(game_dir, name)
     if file is None:
         return ""
@@ -600,7 +651,7 @@ def _drawn_from(question):
 def changed(question):
     """The names of the texts and pictures of a question that are not what they were when it was asked."""
     import running  # here: a program that only asks needs none of it
-    shown = question["show"] + pictures(question) + _drawn_from(question)
+    shown = question["show"] + pictures(question) + _in_styles(question) + _drawn_from(question)
     if "%s plan" % question["project"] in map(records.one_line, question["about"]) and running.plans_at_once() is not None:
         shown = [name for name in shown if not records.is_ticket_id(Path(name).stem)]  # a ticket changes while it is built, before their yes
     try:
@@ -720,10 +771,11 @@ def _page(game_dir, name):
 
 
 def _apart(stands):
-    """(what the person has said about the look, the line that names the picture they chose, "" while there is none)."""
-    lines = stands.splitlines(keepends=True)
+    """(what the person has said about the look, the lines that name the style and the picture they chose, "" while there are none)."""
+    lines, known = stands.splitlines(keepends=True), {"The style: " + one["name"] for one in styles.styles().values()}
     named = [line.strip() for line in lines if drafts.LINE.fullmatch(line.strip())]
-    return ("".join(line for line in lines if line.strip() not in named).strip(), named[-1]) if named else (stands, "")
+    style = [line.strip() for line in lines if line.strip() in known]
+    return ("".join(line for line in lines if line.strip() not in named + style).strip(), "\n".join(style[-1:] + named[-1:])) if named or style else (stands, "")
 
 
 def _without_old_choice(stands, project, known):
@@ -831,6 +883,8 @@ def _name_for(verb, thing, home):
         import map_schema  # here, as those below: they import this file
         part = map_schema.part_by_id(map_schema.load_map(), thing)
         wrong, name = (None, part["title"]) if part else ("is no part of the map (python tools/game_map.py show --project-dir <game>)", "")
+    elif kind == "L":
+        return '"%s"' % styles.styles()[thing.partition("/")[2]]["name"]
     elif kind == "V":
         import versions
         wrong = None if versions.version_of(fc.game_slug(home), thing) else "is no version that was kept (python tools/models.py versions <game>)"
@@ -1054,7 +1108,8 @@ def _clicked(question):
     said = [{one for c in f["choices"] if c["id"] == question["answers"].get(f["id"], {}).get("choice") for one in _deeds_of(c)
              if one[0] != "take-model" or not question["answers"][f["id"]].get("words", "").strip()}
             for f in question["fields"]]
-    return _in_order(one for one in sorted(set().union(*said)) if all(one in s for h, s in zip(has, said) if one in h))
+    look = [("take-style", "%s/%s" % (Path(_chosen(f, one, "picture")).stem, one["style"])) for f in question["fields"] for one in [question["answers"].get(f["id"], {})] if one.get("style")]
+    return _in_order([one for one in sorted(set().union(*said)) if all(one in s for h, s in zip(has, said) if one in h)] + look)
 
 
 def _not_yet(question):
@@ -1074,6 +1129,8 @@ def _not_yet(question):
         if since and e.get("project") == question["project"] and e.get("actor") == "human":
             if e["type"] in ("story.changed", "story.taken"):  # also their own change since then: the draft knows nothing of it
                 own.update(one for one in left if one[0] == "take-story")
+            if e["type"] == "style.taken" and data.get("answer") != question["id"]:  # they have taken another one on the page of their game
+                own.update(one for one in left if one[0] == "take-style")
             part = {"map.marked": "mark", "map.done": "done", "map.reopened": "done"}.get(e.get("type"))
             if part and data.get("answer") != question["id"]:
                 own.add((part, data.get("part")))
@@ -1088,6 +1145,8 @@ def _not_yet(question):
         kind = _kind(thing)
         if verb == "approve":  # the click is the yes itself: tools/request.py begin goes by it once the request is written out
             return True
+        if kind == "L":
+            return styles.chosen(home) == thing.partition("/")[2] and bool(styles.star(home))
         if kind == "V":
             import versions
             return thing in versions.taken_by(question["project"], question["id"])
@@ -1132,6 +1191,9 @@ def _act(question):
         kind = _kind(thing)
         if kind == "S":
             _safely(lambda: _take_story(question, home, thing))
+        elif kind == "L":
+            _safely(write, qid)
+            _safely(lambda: styles.take(home, *reversed(thing.split("/")), answer=qid))
         elif verb == "more-steps":
             _safely(lambda: ticket.more_steps(home, thing, answer=qid))
         elif verb == "take-model":
@@ -1268,7 +1330,7 @@ def _known():
 def _whole_answers(question, answers):
     """{field: {"choice", "words"}} for each field that was answered, both always there. A choice that comes without a word about
     the words leaves those that stand on the page."""
-    return {f["id"]: {"choice": one.get("choice", ""), "words": one.get("words", f["now"] if one.get("choice") else "")}
+    return {f["id"]: dict({"choice": one.get("choice", ""), "words": one.get("words", f["now"] if one.get("choice") else "")}, **({"style": one["style"]} if one.get("style") else {}))
             for f in question["fields"] for one in [answers.get(f["id"])] if one is not None}
 
 
@@ -1280,10 +1342,12 @@ def answer_problems(question, answers):
     out += [NOT_OURS] if set(answers) - set(fields) else []
     for fid, field in fields.items():
         one = answers.get(fid, {})
-        if not isinstance(one, dict) or not all(isinstance(one.get(k, ""), str) for k in ("choice", "words")) or set(one) - {"choice", "words"}:
+        if not isinstance(one, dict) or not all(isinstance(one.get(k, ""), str) for k in ("choice", "words", "style")) or set(one) - {"choice", "words", "style"}:
             out.append("%s: %s" % (field["label"], NOT_OURS))
             continue
         choice, words = one.get("choice", ""), one.get("words", "")
+        if one.get("style", "") not in (_chosen(field, one, "styles") or [""]):  # also one without a style, where there are some
+            out.append("%s: %s" % (field["label"], NOT_OURS))
         if len(words) > MOST["words"]:
             out.append("%s: this is %d characters long, and there is room for %d. Make it shorter" % (field["label"], len(words), MOST["words"]))
         if choice and choice not in [c["id"] for c in field["choices"]]:
@@ -1307,6 +1371,11 @@ def _chosen(field, one, key="label"):
     return next((c[key] for c in field["choices"] if c["id"] == one.get("choice")), "")
 
 
+def _style_of(one):
+    """The name of the style in an answer, as the person knows it."""
+    return styles.styles().get(one["style"], {"name": one["style"]})["name"]
+
+
 def in_words(question, answers=None):
     """[(the field's label, what was said to it)] of an answer: the choice by its label, or by how the words of theirs begin for which it stands,
     and then what they have written beside it."""
@@ -1317,6 +1386,7 @@ def in_words(question, answers=None):
         if _chosen(f, one, "wish") and _chosen(f, one, "text"):  # "Your own words, as you sent them" tells nobody what they are
             own = records.one_line(_chosen(f, one, "text"))
             chosen = own if len(own) <= OWN_SHOWN else own[:OWN_SHOWN].rsplit(" ", 1)[0].rstrip(",;:. ") + " ..."
+        chosen += " (%s)" % _style_of(one) if one.get("style") else ""
         said = [t for t in (chosen, one.get("words", "").strip()) if t]
         if said:
             out.append((f["label"], ". ".join(said) if len(said) == 1 or chosen[-1:] not in ".!?" else " ".join(said)))
@@ -1418,7 +1488,7 @@ def ask(project, spec, game_dir=None):
                           "--why \"<what is in the way>\" --about \"%s\"" % (
                               last["id"], last["outcome"], records.one_line(spec["about"][0])))
         stood = {one: _file_of(home, one) for one in _pieces(project, spec["about"])} if game_dir else {}
-        texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec) + _drawn_from(spec)}
+        texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec) + _in_styles(spec) + _drawn_from(spec)}
         if any(map(_has_pictures, spec["fields"])):  # `now` is not all that stands there, so its fingerprint says whether that is still the same
             texts[LOOK] = records.fingerprint(_look_of(_page(game_dir, LOOK.partition("#")[0])[1]))
         qid = new_id("Q", project, spec["title"])
@@ -1569,7 +1639,7 @@ def _pages_with(question):
         same = _stands(here) == _stands(asked)  # an older question has the comment below them in it too
         if _has_pictures(f):
             picture, same = _chosen(f, one, "picture"), records.fingerprint(here) == question["texts"].get(LOOK)
-            chosen, line = (chosen, "The picture: " + picture) if picture else ("", "")  # "None of these" is no look
+            chosen, line = (chosen, ("The style: %s\n" % _style_of(one) if one.get("style") else "") + "The picture: " + picture) if picture else ("", "")  # "None of these" is no look
         elif f["into"] == LOOK:
             before, line = _apart(here)
             same = _stands(before) == _stands(asked)
@@ -1665,6 +1735,7 @@ def _said(question, answers):
         out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
                                       "no choice" if f["choices"] else ""))
         out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
+        out += ["    the style that they chose: %s (%s)" % (_style_of(one), one["style"])] if one.get("style") else []
         out += ["    its picture: " + f["picture"]] if f["picture"] else []
         if _begins(_chosen(f, one, "decides")) and question["answers"]:
             out.append("    with this they have said yes to the first stage, and that is written down")
@@ -1680,7 +1751,7 @@ def tell(question):
         for f in question["fields"]:
             lines.append("- %s%s" % (f["label"], " [%s]" % " | ".join(c["label"] for c in f["choices"]) if f["choices"] else ""))
             lines += [line for c in f["choices"] for line in _in_full("the text of '%s'" % c["label"], c["text"])]
-            lines += ["    the picture of '%s': %s" % (c["label"], c["picture"]) for c in f["choices"] if c["picture"]]
+            lines += ["    the picture of '%s': %s%s" % (c["label"], c["picture"], " in " + ", ".join(c["styles"]) if c["styles"] else "") for c in f["choices"] if c["picture"]]
             lines += ["    the way of '%s': %s" % (c["label"], c["story"]) for c in f["choices"] if c["story"]]
         other = changed(question)
         if other:
