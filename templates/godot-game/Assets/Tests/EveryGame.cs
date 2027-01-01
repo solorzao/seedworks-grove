@@ -1310,8 +1310,8 @@ namespace Game.Tests
             foreach ((string text, bool says) in new[] { ("", false), (whole.Substring(0, whole.Length - 5), false), ("\0\n\n\n\uffff", false), (whole.Replace(good[1], other), false),
                 (With(good[1], good[2], "nobody wrote this\n"), false), (With(other, good[2], good[3]), true), (With(good[1], "{\"other\": 1}", good[3]), true) })
             {
+                await Restart(); // the one that ends here may write its own
                 File.WriteAllText(file, text);
-                await Restart();
                 Keeps(folder);
                 Frame.Now.Return();
                 await Frames(2);
