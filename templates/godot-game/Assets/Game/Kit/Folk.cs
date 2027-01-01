@@ -178,8 +178,9 @@ namespace Game.Runtime
         private readonly Node3D[] _thigh = new Node3D[2], _shin = new Node3D[2], _shoe = new Node3D[2], _arm = new Node3D[2], _elbow = new Node3D[2];
         private readonly Vector2[] _bends = new Vector2[2];
         private readonly MeshInstance3D _eyes, _mouth;
-        private readonly float _torso, _wide, _stoop, _size, _hip, _high;
+        private readonly float _torso, _wide, _stoop, _size, _hip, _high, _flat;
         private readonly Holds _holds;
+        private Node3D _skirt;
         private float _take, _talk, _sit, _lean, _spread, _deep;
         private Vector2 _turned;
 
@@ -201,8 +202,10 @@ namespace Game.Runtime
             };
             _hip = _wide * 0.5f;
             _high = Legs + _torso + 2.9f * _size;
+            _flat = build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f;
             T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
-            Color skinned = skin ?? Any(Skins, 1), cloth = coat ?? Any(Coats, 2), leg = trousers ?? Any(Trousers, 3);
+            T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
+            Color skinned = skin ?? Next(Skins, 2), cloth = coat ?? Next(Coats, 3), leg = trousers ?? Any(Trousers, 3);
             Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? cloth.Darkened(0.35f);
             Hair style = hair ?? (skirt != null ? (build == Build.Child ? Hair.Braids : Hair.Bun) : Hair.Short);
 
@@ -225,7 +228,7 @@ namespace Game.Runtime
             float girth = _wide / 0.2f, arm = _torso * 0.98f;
             Model thigh = new Model(), shin = new Model(), shoe = new Model(), upper = new Model(), lower = new Model();
             float a = Legs * 0.48f, b = Legs * 0.44f;
-            thigh.Tube(leg, 0.085f * girth, 0.068f * girth, Vector3.Zero, Vector3.Down * a);
+            thigh.Tube(skirt ?? leg, 0.085f * girth, (skirt == null ? 0.068f : 0.085f) * girth, Vector3.Zero, Vector3.Down * a);
             shin.Tube(leg, 0.068f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * b);
             shoe.Pebble(Leather, new Vector3(0f, 0.02f, 0.045f), new Vector3(0.068f, 0.062f, 0.12f) * Mathf.Sqrt(girth));
             upper.Tube(cloth, 0.062f * girth, 0.056f * girth, Vector3.Zero, Vector3.Down * arm * 0.46f);
@@ -249,12 +252,16 @@ namespace Game.Runtime
 
         private Model Torso(Build build, Color coat, Color? scarf, Color? skirt)
         {
-            Model m = new Model { Place = new Transform3D(Basis.FromScale(new Vector3(1f, 1f, build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f)), Vector3.Zero) };
+            Model m = new Model { Place = new Transform3D(Basis.FromScale(new Vector3(1f, 1f, _flat)), Vector3.Zero) };
             float t = _torso, w = _wide, hem = skirt != null ? 0.02f : Legs * (build == Build.Child ? 0.42f : 0.3f), belly = build == Build.Stout ? 1.1f : 0.93f;
             m.Turned(coat, Vector3.Zero, 0.06f, new Vector2(w * 0.9f, -hem), new Vector2(w * (skirt != null ? 0.95f : build == Build.Child ? 1.34f : 1.16f), -hem), new Vector2(w * belly, t * 0.3f),
                 new Vector2(w * 0.97f, t * 0.72f), new Vector2(w * 0.72f, t * 0.95f), new Vector2(w * 0.3f, t * 1.04f));
             if (skirt is Color cloth)
-                m.Turned(cloth, Vector3.Zero, 0.05f, new Vector2(w * 1.5f, -Legs * 0.66f), new Vector2(w * 1.66f, -Legs * 0.66f), new Vector2(w * 1.25f, -Legs * 0.12f), new Vector2(w * belly * 1.03f, t * 0.3f));
+            {
+                Model hangs = new Model { Place = m.Place };
+                hangs.Turned(cloth, Vector3.Zero, 0.05f, new Vector2(w * 1.5f, -Legs * 0.66f), new Vector2(w * 1.66f, -Legs * 0.66f), new Vector2(w * 1.25f, -Legs * 0.12f), new Vector2(w * belly * 1.03f, t * 0.3f));
+                _skirt = Part(hangs, Vector3.Zero, _body);
+            }
             for (int i = 0; i < 3; i++) m.Pebble(coat.Lightened(0.55f), new Vector3(0f, t * (0.68f - 0.22f * i), w * (i == 0 ? 0.985f : belly * 1.0f) * 1.01f), Vector3.One * 0.016f, 0f, 0, 1);
             if (scarf is Color wool)
             {
@@ -380,7 +387,36 @@ namespace Game.Runtime
                 _shoe[i].Position = Bend(_thigh[i], _shin[i], hip, ankle, Legs * 0.48f, Legs * 0.44f, 1f) - new Vector3(0f, Legs * 0.1f - 0.045f, 0f);
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
             }
+            if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
+        }
+
+        /// <summary>The skirt begins at the waist, hangs straight down from there, never into the ground, and lies on her knees when she sits. To the front and to the back it is as wide as her legs are.</summary>
+        private void Hangs()
+        {
+            float cut = 0.3f * _torso, low = -0.66f * Legs; // the waist and the hem, as it was made
+            Basis upright = new Basis(Vector3.Right, -_body.Rotation.X);
+            Transform3D back = (_body.Transform * new Transform3D(upright, Vector3.Zero)).AffineInverse();
+            Vector3 waist = upright.Inverse() * new Vector3(0f, cut, 0f);
+            float ground = Mathf.Max(0f, Mathf.Max(Rise(0.3f), Rise(-0.3f))) + 0.05f - _body.Position.Y;
+            float hem = Mathf.Max(low * (1f - 0.65f * _sit), Mathf.Min(ground, waist.Y - 0.3f * (cut - low))), high = (waist.Y - hem) / (cut - low); // beside a cliff there is still a skirt
+            float thick = 0.5f * _wide, front = 0f, behind = 0f, shift = 0f, wide = 1f;
+            for (int pass = 0; pass < 2; pass++) // first to the middle of her legs, and then as wide as they need it from there
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 at = back * _shin[i / 2].Position, heel = back * _shoe[i / 2].Position;
+                    if (i % 2 == 1) at = at.Lerp(heel, Mathf.Clamp((at.Y - hem) / Mathf.Max(0.01f, at.Y - heel.Y), 0f, 1f)); // the knee, and the leg where the hem is
+                    float under = waist.Y - at.Y, z = at.Z - waist.Z, made = under / high; // and there it was made so wide, and before each leg so deep:
+                    float round = Mathf.Min(1.16f + 0.76f * (made - cut) / Legs, 0.96f + 0.29f * made / (cut + 0.12f * Legs)), aside = Mathf.Abs(at.X) / _wide + 0.1f;
+                    float deep = 0.95f * _flat * _wide * Mathf.Sqrt(Mathf.Max(0.3f, round * round - aside * aside));
+                    if (pass == 0) { front = Mathf.Max(front, z + thick); behind = Mathf.Max(behind, thick - z); }
+                    else if (under > 0f) wide = Mathf.Max(wide, Mathf.Max(z + thick - shift * under, thick - z + shift * under) / deep);
+                }
+                if (pass == 0) shift = 0.5f * (front - behind) / (waist.Y - hem) * (1f - _sit);
+            }
+            Vector3 down = new Vector3(0f, high, -shift * high);
+            _skirt.Transform = new Transform3D(upright * new Basis(Vector3.Right, down, new Vector3(0f, 0f, Mathf.Lerp(wide, 1f, _sit))), upright * (waist - down * cut));
         }
     }
 

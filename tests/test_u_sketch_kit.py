@@ -480,6 +480,49 @@ public sealed partial class KeysTest : SceneTree
             }
             GD.Print("on a slope a standing foot moved by ", drag, " at most and was ", off, " off the ground, on a jetty ", even);
             Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.02f && off < 0.035f && even < 0.035f);
+            string Wears(int number, int parts) // the colours of the coat, and with 2 also those of the head
+            {
+                Figure one = space.Figure(Build.Grown, number);
+                return string.Join(" ", one.FindChildren("*", "MeshInstance3D", true, false).Take(parts).SelectMany(part => ((MeshInstance3D)part).Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Color].AsColorArray()).Distinct());
+            }
+            Look("seven people in a row have seven coats, and no two of thirty are the same", Enumerable.Range(1, 7).Select(n => Wears(n, 1)).Distinct().Count() == 7
+                && Enumerable.Range(1, 30).Select(n => Wears(n, 2)).Distinct().Count() == 30);
+            Figure sits = space.Figure(Build.Grown, 2, skirt: Colors.Plum);
+            for (int i = 0; i < 90; i++) { sits.Go(Vector3.Zero); sits.Sits = 0.45f; sits.Step(i); }
+            float hem = sits.GetChild(0).GetChildren().OfType<MeshInstance3D>().Min(part => (part.GlobalTransform * part.Mesh.GetAabb()).Position.Y);
+            Look("a skirt does not hang to the ground when she sits", hem > 0.25f);
+            int bare = 0;
+            float low = 1f;
+            foreach (Build build in new[] { Build.Child, Build.Grown, Build.Old })
+            {
+                Figure wears = space.Figure(build, 2, skirt: Colors.Plum);
+                MeshInstance3D skirt = wears.GetChild(0).GetChildren().OfType<MeshInstance3D>().MinBy(part => (part.GlobalTransform * part.Mesh.GetAabb()).Position.Y);
+                Vector3[] faces = skirt.Mesh.GetFaces();
+                for (int i = 0; i < 240; i++) // she walks, runs, stands, and bends down
+                {
+                    wears.Go(new Vector3(0f, 0f, i < 80 ? i * 0.035f : 2.8f + Mathf.Min(i - 80, 80) * 0.06f)); if (i == 190) wears.Take(); wears.Step(i);
+                    low = Mathf.Min(low, (skirt.GlobalTransform * skirt.Mesh.GetAabb()).Position.Y);
+                    Transform3D back = skirt.GlobalTransform.AffineInverse();
+                    foreach (int shin in new[] { 2, 5 }) // from the front of each knee one looks at the skirt
+                    {
+                        Vector3 from = back * (wears.GetChild<Node3D>(shin).GlobalPosition + new Vector3(0f, 0f, 0.06f)), way = back.Basis * Vector3.Back;
+                        if (!Enumerable.Range(0, faces.Length / 3).Any(f => Geometry3D.RayIntersectsTriangle(from, way, faces[3 * f], faces[3 * f + 1], faces[3 * f + 2]).VariantType != Variant.Type.Nil)) bare++;
+                    }
+                }
+            }
+            GD.Print("a knee came through a skirt ", bare, " times, and the lowest hem was at ", low);
+            Look("no knee comes through a skirt, and no skirt goes into the ground", bare == 0 && low >= 0f);
+            Figure close = space.Figure(Build.Grown, 2, skirt: Colors.Plum); close.Ground = (x, z) => z > 0.1f ? 3f : 0f;
+            for (int i = 0; i < 30; i++) { close.Go(Vector3.Zero, Vector3.Back); close.Step(i); }
+            Look("a skirt is not turned over beside a cliff", close.GetChild(0).GetChildren().OfType<MeshInstance3D>().All(part => part.Basis.Y.Y > 0.1f));
+            string Paint(int number) // the colours of its walls and its roof
+            {
+                Color[] Of(string name) { return (Color[])typeof(Space).GetField(name, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null); }
+                Model made = new Model(); Space.HouseModel(made, number);
+                Color[] all = made.Mesh().SurfaceGetArrays(0)[(int)Mesh.ArrayType.Color].AsColorArray().Distinct().ToArray();
+                return string.Join(" ", Of("Walls").Concat(Of("Roofs").Select(tiles => tiles.Darkened(0.12f))).Where(one => all.Any(c => Mathf.Abs(c.R - one.R) + Mathf.Abs(c.G - one.G) + Mathf.Abs(c.B - one.B) < 0.01f)));
+            }
+            Look("no two of thirty houses in a row are painted the same", Paint(3).Split(' ').Length == 8 && Enumerable.Range(1, 30).Select(Paint).Distinct().Count() == 30);
             Model house = new Model(); Space.HouseModel(house, 3);
             Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
             Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);

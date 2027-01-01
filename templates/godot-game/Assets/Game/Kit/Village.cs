@@ -33,13 +33,13 @@ namespace Game.Runtime
         public static Vector3 HouseModel(Model m, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null)
         {
             float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number, what)); }
-            Color Of(Color[] all, int what) { return all[(int)(Model.Part(number, what) * all.Length)]; }
             if (wide <= 0f) wide = Any(1, 3.6f, 5.4f);
             if (floors <= 0) floors = Model.Part(number, 2) < 0.55f ? 1 : 2;
             bool front = Model.Part(number, 3) < 0.45f; // does the gable look to the front?
             float deep = Any(4, 3.4f, 4.4f), high = 0.35f + 2.15f * floors, across = front ? wide : deep, along = front ? deep : wide, steep = Any(5, 0.85f, 1.25f), over = 0.3f;
             float top = high + 0.5f * across * steep;
-            Color walls = wall ?? Of(Walls, 6), tiles = roof ?? Of(Roofs, 7), shutter = Of(Shutters, 8);
+            Color Next(Color[] all, int step) { return all[Mathf.PosMod(number * step, all.Length)]; } // by turns: of 30 numbers in a row no two are painted the same
+            Color walls = wall ?? Next(Walls, 1), tiles = roof ?? Next(Roofs, 2), shutter = Next(Shutters, 1);
 
             m.Raised(Stone, new Vector3(0f, -0.6f, 0f), 0.95f, 0.05f, Model.Rect(wide + 0.16f, deep + 0.16f)); // it goes on below the ground, for a slope
             Transform3D stands = m.Place, ridge = front ? stands : stands * Model.Turn(Vector3.Zero, 90f);
