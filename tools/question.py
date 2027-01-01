@@ -1032,6 +1032,12 @@ def _act(question):
     return _not_yet(question)
 
 
+def star_of(question):
+    """The name of the style that their click in this answer has taken, "" when there was none or it is not laid in yet."""
+    styled = [one for one in question["answers"].values() if one.get("style")]
+    return _style_of(styled[0]) if styled and not any(verb == "take-style" for verb, _ in _not_yet(question)) else ""
+
+
 def _take_story(question, home, thing):
     """Lay the way in that they have clicked, as long as it and the story are still those that they have seen."""
     import story
