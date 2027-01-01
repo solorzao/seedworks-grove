@@ -215,7 +215,7 @@ namespace Game.Runtime
             if (picture.Rim == null) return;
             There = one.At;
             Go();
-            _on.DrawTextureRect(picture.Rim, picture.Inked, false, Faded(new Color(Style.Now.Ink, one.Seen)));
+            _on.DrawTextureRect(picture.Rim, picture.Inked, false, Faded(Style.Now.Ink with { A = one.Seen }));
             Place(Vector2.Zero);
         }
 
@@ -306,7 +306,7 @@ namespace Game.Runtime
             Color dark = Style.Now.Shadow;
             if (dark.A <= 0f) return;
             Place(new Vector2(2f, 0f));
-            for (float wide = 2f; wide < 18f; wide += 2.5f) _on.DrawPolyline(edge, new Color(dark, dark.A * 0.14f), wide, true);
+            for (float wide = 2f; wide < 18f; wide += 2.5f) _on.DrawPolyline(edge, dark with { A = dark.A * 0.14f }, wide, true);
             Place(Vector2.Zero);
         }
 
@@ -333,9 +333,9 @@ namespace Game.Runtime
             {
                 if (picture.Shade == null) Shade(picture);
                 Color dark = Style.Now.Shadow;
-                Long(picture.Shade, picture.Around, at + Away(picture, 1f), left, right, longer, new Color(dark, dark.A * (tint?.A ?? 1f)));
+                Long(picture.Shade, picture.Around, at + Away(picture, 1f), left, right, longer, dark with { A = dark.A * (tint?.A ?? 1f) });
             }
-            if (picture.Rim != null) Long(picture.Rim, picture.Inked, at, left, right, longer, new Color(Style.Now.Ink, tint?.A ?? 1f));
+            if (picture.Rim != null) Long(picture.Rim, picture.Inked, at, left, right, longer, Style.Now.Ink with { A = tint?.A ?? 1f });
             Long(picture.Texture, picture.Box, at, left, right, longer, tint);
         }
 
