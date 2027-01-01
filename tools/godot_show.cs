@@ -135,6 +135,9 @@ namespace Game.Runtime
         public float Hour = 10f, Fov = 30f;
         public Color? Floor = new Color("9dbb78");
         public float Zoom = 1f;
+
+        /// <summary>The line alone would look otherwise: this stands before it, too.</summary>
+        public void After(string words) { Words = words + " " + Words; }
     }
 
     /// <summary>One picture: a view as every game has it, with the line in the place where it belongs.</summary>
@@ -144,15 +147,15 @@ namespace Game.Runtime
         public ShowShot Shot;
         public string Size = "";
 
-        private static readonly Color red = new Color("c8553d"), blue = new Color("3f6fa3"), green = new Color("5b8a4a"), brown = new Color("8a5a38"), gold = new Color("ffcf5a"), white = new Color("f3ead8"), grey = new Color("8d8a86"),
-            wood = new Color("a9794d"), grass = new Color("86ad5a"), sand = new Color("e6d3a0"), rock = new Color("9a9188"), path = new Color("cdb489"), dark = new Color("232c5c"), shallow = new Color("5fb9b4"), deep = new Color("2b6f9a");
+        private static readonly Color red = new Color("c8553d"), blue = new Color("3f6fa3"), green = new Color("5b8a4a"), brown = new Color("8a5a38"), gold = new Color("ffcf5a"), white = new Color("f3ead8"), grey = new Color("8d8a86");
+        private static readonly Color wood = new Color("a9794d"), grass = new Color("86ad5a"), sand = new Color("e6d3a0"), rock = new Color("9a9188"), path = new Color("cdb489"), dark = new Color("232c5c"), shallow = new Color("5fb9b4"), deep = new Color("2b6f9a");
         private static readonly Vector3 at = Vector3.Zero;
         private static readonly Vector2 here = new Vector2(480f, 270f), there = new Vector2(640f, 210f), foot = new Vector2(480f, 360f);
         private Vector3 place { get { return new Vector3((Tick - Shot.Ticks) * 0.03f, 0f, 0f); } } // somebody walks, and is in the middle when the picture is taken
 
         private Space _space;
         private Figure _girl, _man;
-        private Animal _dog;
+        private Animal _dog, _fox;
         private Boat _boat;
         private Wagon _engine, _coach, _cart;
         private Node3D _thing;
@@ -392,13 +395,13 @@ namespace Game.Runtime
             Deep(() => _space.Glint(new Vector3(0f, 0.5f, 0f)));
             Deep(() => _space.Lamp(new Vector3(0f, 1.6f, 1.5f), 8f, gold), () => { Man(); _thing = _space.Tree(new Vector3(1.6f, 0f, -1f), Trees.Round, 2); }, hour: 22f);
 
-            Sheet("nature", "Animals, trees, and what is strewn", 5, 280, 186, new Vector3(0.45f, 0.2f, 1f));
+            Sheet("nature", "Animals, trees, and what is strewn (Grass and Strew after _space.Land)", 5, 280, 186, new Vector3(0.45f, 0.2f, 1f));
             Deep(() => _space.Animal(Beast.Dog), size: true);
             Deep(() => _space.Animal(Beast.Fox), size: true);
             Deep(() => _space.Animal(Beast.Cat), size: true);
             Deep(() => _space.Animal(Beast.Dog, white));
             Deep(() => _space.Animal(Beast.Cat, grey));
-            Does(() => _dog.Sits = true, () => _dog = _space.Animal(Beast.Fox));
+            Does(() => _fox.Sits = true, () => _fox = _space.Animal(Beast.Fox));
             Does(() => _dog.Go(place), () => _dog = _space.Animal(Beast.Dog));
             Deep(() => _space.Gull(new Vector3(0f, 2f, 0f), 2f));
             Deep(() => _space.Tree(at, Trees.Round, 1), size: true);
@@ -448,7 +451,10 @@ namespace Game.Runtime
             Hours(() => _space.Hour(19.7f), 19.7f);
             Hours(() => _space.Hour(21f), 21f);
             Hours(() => _space.Hour(24f), 24f);
-            Hours(() => _space.Sky("sky", "hills"), -1f);
+            Hours(() => { _space.Sky("sky", "hills"); _space.Air.FogLightColor = new Color("f2957f"); }, -1f);
+            ShowShot still = _sheet.Shots[8]; // for a scene without a land: the picture has to reach down to where the ground ends, and the mist has its colour there
+            still.Floor = green; still.Begin = () => { Man(); _space.Tree(new Vector3(-2.6f, 0f, -2f), Trees.Round, 2); _space.Tree(new Vector3(3.4f, 0f, -5f), Trees.Fir, 2); _space.Bench(new Vector3(1.6f, 0f, 0f)); };
+            still.View = () => (new Vector3(0f, 2.6f, 0f), new Vector3(0f, -1.3f, 9f));
             Hours(() => Weather.Snow(1f), 9f, true);
             Hours(() => Weather.Rain(1f), 16f, true);
             Hours(() => Weather.Leaves(1f), 17.5f, true);
@@ -527,10 +533,10 @@ namespace Game.Runtime
             Flat(() => Art.Strew(new[] { "fir" }, 7, 60f, Hill), () => { Art.Fill("sky"); Ground(Hill, green, dark); });
             Flat(() => { Art.Far(0.3f); Art.Row("hills", 0f); Art.Far(1f); }, () => Art.Fill("sky"), Firs, () => Look = new Vector2(900f, 270f));
             Flat(() => Night(dark, 0.8f), after: Wood);
-            Flat(() => Lamp(new Vector2(470f, 380f), 260f, gold), () => Night(dark, 0.8f), Wood);
-            Flat(() => { Lamp(new Vector2(190f, 390f), 200f, red); Lamp(new Vector2(700f, 380f), 220f, gold, strong: 0.7f); }, () => Night(dark, 0.9f), Wood);
+            Flat(() => Lamp(new Vector2(470f, 380f), 260f, gold), () => Night(dark, 0.8f), Wood).After("Night(dark, 0.8f);");
+            Flat(() => { Lamp(new Vector2(190f, 390f), 200f, red); Lamp(new Vector2(700f, 380f), 220f, gold, strong: 0.7f); }, () => Night(dark, 0.9f), Wood).After("Night(dark, 0.9f);");
             Flat(() => Art.Glow(new Vector2(470f, 400f), 200f, gold), Wood);
-            Flat(() => { Art.Bright = true; Art.Draw("star", here); Art.Bright = false; }, () => { Night(dark, 0.9f); Wood(); });
+            Flat(() => { Art.Bright = true; Art.Draw("star", here); Art.Bright = false; }, () => { Night(dark, 0.9f); Wood(); }).After("Night(dark, 0.9f);");
             Flat(() => { Art.Place(foot, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 60f, new Color(0f, 0f, 0f, 0.3f)); Art.Place(Vector2.Zero); }, Day,
                 () => Art.Draw("dot", foot - new Vector2(0f, 30f)));
 
@@ -550,9 +556,9 @@ namespace Game.Runtime
             Flat(() => Weather.Leaves(1f), Wood);
             Flat(() => Weather.Leaves(1f, 0.3f, white), Wood);
             Flat(() => Weather.Mist(400f, 1f), Wood);
-            Flat(() => Weather.Sparks(1f), Dusk);
-            Flat(() => Weather.Fireflies(1f), Dusk);
-            Flat(() => Weather.Snow(1f), Dusk);
+            Flat(() => Weather.Sparks(1f), Dusk).After("Night(dark, 0.75f);");
+            Flat(() => Weather.Fireflies(1f), Dusk).After("Night(dark, 0.75f);");
+            Flat(() => Weather.Snow(1f), Dusk).After("Night(dark, 0.75f);");
             foreach (ShowShot one in _sheet.Shots) one.Ticks = 120;
 
             Sheet("words", "Words and boards, in Write", 3, 470, 264);
@@ -585,15 +591,13 @@ namespace Game.Runtime
                 Flat(() => Dots.Arrow(here - new Vector2(0f, 24f)), Meadow),
                 Flat(() => Dots.Key(here - new Vector2(0f, 24f), "sit down"), Meadow),
                 Flat(() => Dots.Fill(here - new Vector2(0f, 60f), 55f, 70f, 16f, gold), Meadow) }) one.Zoom = 2.4f;
+
+            foreach (ShowShot one in Sheets.SelectMany(sheet => sheet.Shots)) // what shines does so by night, and the same line by day looks otherwise
+                if (one.Deep && one.Hour > 20f && !one.Words.Contains("Hour(")) one.After("_space.Hour(" + one.Hour.ToString(System.Globalization.CultureInfo.InvariantCulture) + "f);");
         }
 
         private static Mesh bush { get { Model m = new Model(); m.Pebble(green, new Vector3(0f, 0.35f, 0f), new Vector3(0.42f, 0.42f, 0.42f), 0.15f, 3); return m.Mesh(); } }
         private static Model model { get { Model m = new Model(); m.Block(wood, new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.16f, 2.6f)); m.Turned(brown, new Vector3(0f, 0.63f, 0f), 0.05f, new Vector2(0.4f, 0f), new Vector2(0.52f, 0.5f), new Vector2(0.4f, 1f)); return m; } }
-        private static List<Transform3D> way { get
-        {
-            List<Transform3D> way = new List<Transform3D>();
-            for (int i = 0; i <= 12; i++) { float a = i * 0.13f; way.Add(new Transform3D(new Basis(Vector3.Up, -a), new Vector3(3f * Mathf.Cos(a) - 2f, 0.5f, 3f * Mathf.Sin(a) - 1.5f))); }
-            return way;
-        } }
+        private static List<Transform3D> way { get { return Enumerable.Range(0, 13).Select(i => i * 0.13f).Select(a => new Transform3D(new Basis(Vector3.Up, -a), new Vector3(3f * Mathf.Cos(a) - 2f, 0.5f, 3f * Mathf.Sin(a) - 1.5f))).ToList(); } }
     }
 }
