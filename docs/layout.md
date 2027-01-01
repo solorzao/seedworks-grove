@@ -460,7 +460,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/models` | with `?project=<slug>`: what the game is made of, its `.studio/models/models.json` (`tools/models.py`), and with each model the `version.json` of its versions |
 | `GET /api/pointed` | with `?project=<slug>&wish=<W-id>`: the picture at which the person pointed, with their numbers on it |
 | `GET /api/model` | with `?project=<slug>&id=hanne&version=1a&what=turn`: one file of a model, the sheet with all its sides (`what=turn`), how it stands and moves (`what=poses`) or its sound (`what=sound`). Without a `version` it is the one in the game |
-| `GET /api/styles` | every style of which there is an example, with its name, what one sees in it, and the addresses of the studio's own example in it: the whole, the evening, near |
+| `GET /api/styles` | every style of which there is an example, with its name, what one sees in it, and the addresses of the studio's own example in it: the whole, the evening, near. Three that lie far apart come first, and the realistic one is among them |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
