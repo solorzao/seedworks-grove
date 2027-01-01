@@ -67,7 +67,7 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **sort**: the `tech-lead` agent moves them to `ready`, and you commit ("What you commit"). When its line says one alone, commit and `build` that one, and only when its copy is made another agent goes through the rest: `create` refuses while changes are not committed. What a request with their yes says goes into the spec at once. Any other change of it: first a question, with the old and the new sentence, about that ticket.
 
-**blocked**: what is not theirs to decide, decide. Else a question: what was wanted, what is in the way, what you suggest, and giving it up (`give-up T-0001`). After the answer: "A ticket in `blocked` goes on" in `/build`. When given up, its copy goes, never with `--force`. "Not now" has an `outcome`.
+**blocked**: what is not theirs to decide, decide. Else a question: what was wanted, what is in the way, what you suggest, and giving it up (`give-up T-0001`). After the answer: "A ticket in `blocked` goes on" in `/build`. When given up, its copy goes, as `/build` says, never with `--force`. "Not now" has an `outcome`.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question: what words, pages and facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says ready, commit the draft: the page takes the yes, or the list names `begin`. When it cannot be done like that: a question about it, with giving it up as a choice, and the id `later` for leaving it.
 
@@ -113,7 +113,7 @@ Also overnight: the four gates; the yes to a request and to the plan (the list s
 What they type does not begin with `<`. Answer, do what they say, go on with the round. A decision that they type is recorded before anything else runs, `whats_next.py` above all: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. A word of theirs ends the run: `python tools/running.py end --why ' <their words>'`, then stop the bell.
 
 ## When it does not go on
-- About the studio's own programs, limits, settings and files ask nothing: no click opens them. Take the way that needs nobody, else put the piece aside and go on: `python tools/studio_events.py fault "<what of their game waits>" --why "<what went wrong, where>" --about "<slug> T-0001"`. What a guard or Claude Code refuses stays refused: no way around it, no second try.
+- About the studio's own programs, limits, settings and files ask nothing: no click opens them. Take the way that needs nobody, else put the piece aside and go on: `python tools/studio_events.py fault "<what of their game waits>" --why "<what went wrong>" --about "<slug> T-0001"`. What a guard or Claude Code refuses stays refused: no way around it, no second try.
 - Something of the game fails twice: a question with what you tried. Offer only what you can do after the click.
 - A program is missing: a question about all that needs it (`python tools/setup_computer.py` says how).
 - They hold the studio: only `save` is named. End the turn.

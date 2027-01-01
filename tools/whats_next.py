@@ -1083,8 +1083,9 @@ def _tests_ahead(tickets, before, tested):
 
 
 def _next(view, asked, slug, title, state, folder):
-    """The item of a game that has none: nothing waits for the person, nobody is at work, and they have not said since how it goes on."""
-    if any(one.split(" ")[0] == slug for one in _in_hand(view)) or any(w["game"] == slug for w in view.get("waiting", [])) \
+    """The item of a game that has none: nothing waits for the person, nobody is at work, and they have not said since how it goes on.
+    What waits for a newer studio does not stop the game: they are asked about all the rest, and not about that."""
+    if any(one.split(" ")[0] == slug for one in _in_hand(dict(view, faults=[]))) or any(w["game"] == slug for w in view.get("waiting", [])) \
             or any(q["project"] == slug and q["state"] != question.CLOSED for q in view.get("questions", [])) \
             or any(a["project"] == slug and not a["quiet"] for a in view.get("working", [])) or _story_news(slug):
         return []
@@ -1109,12 +1110,16 @@ def _next(view, asked, slug, title, state, folder):
     drafts = [x["id"] for x in state["requests"]["list"] + state["experiments"]["list"]
               if x["status"] == "draft" and not x["ready"] and not x.get("waits_for") and not x.get("changed")]
     played = [t["id"] for t in tickets if t["kind"] == "playtest" and t["stage"] not in ("done", "blocked")]
-    left = blocked + drafts + played + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
+    aside = {a.partition(" ")[2] for one in view.get("faults", []) for a in one["about"] if a.startswith(slug + " ")}
+    blocked, drafts, played = ([i for i in ids if i not in aside] for ids in (blocked, drafts, played))
+    waits = {i: of for i, of in waits.items() if i not in aside}
+    left = blocked + drafts + played + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED) and r["id"] not in aside]
     lie = ["They have put off %s, which cannot go on: ask about it too." % _listed(blocked)] if blocked else []
     lie += ["They have left %s for now: ask about it too, about each in a field whose id is its own in small letters, such as %s." % (
         _listed(drafts), drafts[0].lower())] if drafts else []
     lie += ["They were not content with %s, and nothing is under way for it: ask whether it is good enough now." % _listed(played)] if played else []
     lie += ["Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()]
+    lie += ["Ask nothing about %s: that waits for a newer studio, and the page says so." % _listed(sorted(aside))] if aside else []
     if stage and _as_it_was(slug, stage, state["gates"]["stages"][stage], fresh):
         note = _short(state["gates"]["stages"][stage]["note"], 1000)
         lie.append("They have sent this stage back%s, and nothing in the game has changed since: ask what is still to be different, or whether it is good as it is." % (

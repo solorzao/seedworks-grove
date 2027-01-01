@@ -127,6 +127,17 @@ class FaultTests(NextBase):
         self.emit("ticket.moved", ticket="T-0001", data={"to": "blocked"})
         self.assertNotIn("carry-on demo T-0001", self.now(), "it is blocked again, and for another reason")
 
+    def test_the_game_does_not_stand_still_for_it_and_they_are_asked_only_about_the_rest(self):
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        self.ticket("T-0001", "blocked")
+        self.fault("demo T-0001")
+        self.assertEqual(self.now(), ["next demo next"])
+        how = self.one("next")["how"]
+        self.assertIn("Ask nothing about T-0001", how)
+        self.assertNotIn("demo T-0001", how.split('"about"')[1])
+
 
 class AskTests(TalkBase):
     def form(self, title, text, label):
