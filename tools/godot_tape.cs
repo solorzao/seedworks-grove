@@ -24,6 +24,7 @@ namespace Game.Sim
         private static readonly Dictionary<int, List<Command>> Commands = new Dictionary<int, List<Command>>();
         private static readonly Godot.StringName Far = "studio_far"; // and says there up to which tick nobody looks
         private static readonly Godot.StringName Paused = "Paused", TimeScale = "TimeScale";
+        private static readonly Godot.StringName Rounds = "studio_rounds"; // godot_pulse.gd asks there what the program takes when a round begins, and what of it is fresh, in KB
         private static readonly System.Reflection.FieldInfo Silent = Type.GetType("Game.Runtime.Sounds")?.GetField("Silent"); // an older game has none
         private static Tape _tape;
         private static List<Godot.Node> _all; // what has a turn in each frame. null: somebody has come or gone
@@ -49,6 +50,7 @@ namespace Game.Sim
             seed = _tape.Seed;
             tuning = _tape.Tuning;
             Godot.Engine.Singleton.SetMeta(Shown, 0); // a new round, also when it begins in the very frame that ends the last one
+            if (Godot.Engine.Singleton.HasMeta(Rounds)) Godot.Engine.Singleton.SetMeta(Rounds, new Godot.Vector2I((int)(Environment.WorkingSet / 1024), (int)(Fresh() / 1024)));
         }
 
         /// <summary>What a world gets for its next step: what the recording has for that tick, and not <paramref name="commands"/>.</summary>
@@ -99,6 +101,9 @@ namespace Game.Sim
             }
             return !_broken && !_runner.Get(Paused).AsBool() && _runner.Get(TimeScale).AsSingle() >= 1f;
         }
+
+        /// <summary>What the code has made since C# cleared away last: nobody knows yet what of it is rubbish.</summary>
+        private static long Fresh() { return Math.Max(0L, GC.GetTotalMemory(false) - GC.GetGCMemoryInfo(GCKind.Any).HeapSizeBytes); }
 
         private static bool Has(Godot.Node node, string turn)
         {

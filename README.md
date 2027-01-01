@@ -144,8 +144,8 @@ say whether it builds what you wish in your own words at once. Then the page sho
 **What it needs from you:** the computer on, a laptop plugged in and not closed, and the window of Claude Code open. While the studio works by itself,
 it keeps the computer from falling asleep. The screen may go dark. On battery it does not do that, and the page says so. Under "Keep this computer awake"
 you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard".
-Leave it open in a tab and press "Tell me" on it, and your browser shows a message when there is something new to play, or when everything waits for
-your answer, at most once in an hour. When Claude Code has to ask you
+Leave it open in a tab, unfold "Tell me when there is something to play or to answer" on it and press "Tell me": then your browser shows a message when there
+is something new to play, or when everything waits for your answer, at most once in an hour. When Claude Code has to ask you
 something in its own window, the page says so. If nobody answers there within two minutes, the answer is no: the studio does
 without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
@@ -154,8 +154,8 @@ there.
 **How it runs.** Each game has a card with five numbers: how many pictures a second it shows, how much of the processor and of the graphics card it
 takes, how much memory, and how much room on the disk. The studio measures with every piece that comes into the game, and the game measures itself while you
 play it. There you can watch the numbers move while you play. You say whether a game shall run on a small laptop, an ordinary
-computer or a computer for games. When it takes more than such a computer has, the studio finds out why and makes it lighter, and asks you only when the game
-would lose something that you wanted. How fast it is, only a computer with a graphics card can say: on another one the card says "not measured here".
+computer or a computer for games. When it takes more than such a computer has, or more and more of it the longer one plays, the studio finds out why and makes
+it lighter, and asks you only when the game would lose something that you wanted. How fast it is, only a computer with a graphics card can say: on another one the card says "not measured here".
 
 **While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning. When all that is left
 waits for you, the computer may fall asleep after an hour, and goes on when you come back.

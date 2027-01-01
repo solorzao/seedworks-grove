@@ -41,6 +41,8 @@ person changes it. They can at any time: "Show me my game in another style" draw
 - `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, the very pictures that the person has clicked. They belong to the game and are tracked.
 - `docs/direction.md`, under "Look": `The style: Pixel art`, below `The picture: docs/drafts/b.svg`.
 - `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 1280 wide, under 240 KB. Not tracked.
+- `.studio/styles/speed.json` beside them: how quickly each look runs on this very computer, `{"scene": {"real": {"fps": 14.2, "window": [1920, 1080], "card": "...",
+  "others": 3, "at": "..."}}}`, as far as a graphics card draws here. `tools/speed.py` decides what counts, by the rule of `tools/pulse.py`. Not tracked.
 
 Only the person's click writes `Assets/STYLE.txt`, `docs/star/` and the line in docs/direction.md: through `tools/styles.py take`, which wants the answer or
 the click, as every decision does (C3). `tools/star.py` does it: it writes them in one go, with the very pictures that the person has chosen from, writes
@@ -51,8 +53,8 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 ## 4. In the game
 
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
-finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`), how a
-drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
+finished picture (`Pass`, and `Deep` where three dimensions need another one), whether shapes are made of few flat triangles (`Folded`), how painted
+things take the light (`Light`), what three dimensions get once (`Dress`), how a drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
 With `Outline` and `Ink` each drawing has a line around it, whatever lies behind it: it is made once, as the drawing's picture is (`Kit/Rim.cs`).
 `space.Lines(colour, width)` in `Dress` gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
 A pass that looks at the picture more softly asks `level_(how many units)` for the copy to read. Godot's two renderers blur these copies to
@@ -70,14 +72,15 @@ a different degree, so a number that fits in one of them loses its lines in the 
 
 - `styles()` gives catalog/styles.json; `fits(deep)` the names of those for three dimensions or for two; `chosen(game_dir)` the style of a game or "";
   `star(game_dir)` the files of its star, `[]` without one.
-- `list`: each style with its name and what one sees.
+- `list [<game>]`: each style with its name and what one sees, and of a game how quickly its looks run on this computer.
 - `show <game> [a b c | scene] [--in pixel,water] [--views whole,evening,near]`: draws these with Godot and says where they lie and what is wrong with one. One
   start of Godot for all of them: a prepared project lies in `.studio/styles/` of the studio, so that a picture takes a second and no build.
-  `.studio/styles.png` of the game shows all of them beside each other.
+  `.studio/styles.png` of the game shows all of them beside each other. Behind the pictures of a style the same view runs for a second in a window of 1920 x 1080
+  where a graphics card draws, as soon as the card is ready for it, and `show` says what came of that.
 - `take <game> <style> [<picture>] --answer Q-...`: the person's choice, with everything in section 3. On the page the click does it.
 - `beside <game>`: the star and the game as it is now, in one picture, for the builder, the reviewer and QA.
-- `again <game> [--in ...]`: the newest moments of the game itself in other styles: `.studio/styles/now-<style>-<1 to 3>.webp`.
-- `samples`: makes the studio's own examples anew. For whoever works on the studio.
+- `again <game> [--in ...]`: the newest moments of the game itself in other styles: `.studio/styles/now-<style>-<1 to 3>.webp`. The game is timed behind them.
+- `samples`: makes the studio's own examples anew, and says how quickly each look runs here. For whoever works on the studio.
 
 A drawing says in its first line what its views need: `<svg ... data-lamps="300,120 640,80" data-near="420,200,320">`: where lamps shine in the evening, in
 units of the picture (a third number says how far one shines, else 130), and the left edge, the top and the width of the close view. Without them it has no lamps, and the near view goes to its middle.
@@ -91,6 +94,9 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 - `GET /api/picture?project=<slug>&style=<picture>-<style>-<view>` and `&star=<view>`: one picture.
 - The question about the pictures has the field `look` as it has now, and each of its choices may have `"styles": ["water", "pixel", "book"]`, the suggested one
   first. The card shows each picture in its styles and views; the answer holds both in the field `look`: `{"choice": "b", "style": "water", "words": ""}`. Both are taken with the one click.
+- `GET /api/studio` says in `speeds` how the looks of each open card run on this computer: `{"Q-0007": {"scene-real": {"fps": 14.2, "tone": "poor", "says": "Too much
+  for this computer: about 14 pictures a second"}}}`. The card shows the sentence under the name of the style that is large, and nothing where nothing was measured.
+  It lies beside the questions, for a question whose own data change is another card to whoever has it open. The moments of a game in other styles have the same in `speed`.
 - `POST /api/styles` `{"project", "do": "show"}`: the game itself in other styles, made in the background. `{"do": "take", "style"}`: the person takes one.
 - The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>, "said": <what QA said of the newest piece beside
   the star: "" for close, a sentence, or null>}` or null.
@@ -112,8 +118,6 @@ dimensions, and `tools/styles.py show` says so.
 
 A game that was begun earlier has no star. Its page offers "See your game in other styles", when its files know styles. Otherwise `tools/older.py` brings them first.
 
-## 8. Who builds it
-
-`ss-pixel` (pixel art), `ss-ink` (comic, woodcut, lines around things with depth), `ss-water` (watercolour, paper cut-outs), `ss-real` (as real as it gets, and a
-photographed miniature), `ss-poly` (folded shapes, neon), `ss-show` (`tools/styles.py`, the views, the examples), `ss-choose` (the gallery, the card, the star on
-the page), `ss-start` (the way of a new game and the agents' pages, the scene in code), `ss-hold` (who may write it, what checks it, the picture beside the star).
+No style makes the pictures of a flat game real. So there `real` stands among the others with the studio's own example, which says that it is one, and "Show me my game like this"
+is a wish about `style real`. It takes nothing: the designer builds `docs/drafts/scene.cs` of a moment of the game as it is now, and they are asked. After their yes a ticket gives the
+game its view in three dimensions, and its rules stay. When they want none of it, the game keeps the look that it has.

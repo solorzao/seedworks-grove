@@ -415,7 +415,7 @@ class TestTheRest(unittest.TestCase):
 
     def test_no_step_is_offered_while_the_studio_works_by_itself(self):
         for name in ("nextStep", "goOn"):
-            self.assertRegex(taken(name).split("\n\n")[0], r"\n  if \(byItself\(\)(?: && \(studio\.games\.length .*)?\) return null;", name)  # but for the first game
+            self.assertRegex(taken(name).split("\n\n")[0], r"\n  if \(byItself\(\)(?: && !hasNoWork\(\))?\) return null;", name)  # but when nothing is left that it could do
 
     def test_on_a_wide_card_the_box_for_own_words_stands_beside_its_name(self):
         self.assertRegex(PAGE, r"@container \(min-width: 561px\) \{[^\n]*\n  \.choices \+ label:has\(textarea\) \{ grid-template-columns: auto ")

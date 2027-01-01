@@ -10,20 +10,21 @@
     "laptop": {
       "name": "a small laptop",
       "means": "Light and thrifty: it runs on a laptop without a graphics card of its own, also on one that is some years old.",
-      "takes": {"fps": 30, "cpu_ms": 16, "gpu_ms": 22, "rules_ms": 2, "memory": 1000, "graphics": 500, "draws": 1000, "triangles": 700000, "garbage": 500, "disk": 300}
+      "takes": {"fps": 30, "cpu_ms": 16, "gpu_ms": 22, "rules_ms": 2, "memory": 1000, "graphics": 500, "draws": 1000, "triangles": 700000, "garbage": 500, "disk": 300, "grows": 2, "piles": 8}
     },
     "computer": {
       "name": "an ordinary computer",
       "means": "Room for a rich world: it runs on most computers that people play on.",
-      "takes": {"fps": 60, "cpu_ms": 8, "gpu_ms": 11, "rules_ms": 3, "memory": 2000, "graphics": 1500, "draws": 2500, "triangles": 2500000, "garbage": 1000, "disk": 600}
+      "takes": {"fps": 60, "cpu_ms": 8, "gpu_ms": 11, "rules_ms": 3, "memory": 2000, "graphics": 1500, "draws": 2500, "triangles": 2500000, "garbage": 1000, "disk": 600, "grows": 4, "piles": 20}
     },
     "gaming": {
       "name": "a computer for games",
       "means": "All that looks beautiful, also where it costs much: it needs a computer with a strong graphics card.",
-      "takes": {"fps": 60, "cpu_ms": 8, "gpu_ms": 11, "rules_ms": 4, "memory": 4000, "graphics": 4000, "draws": 6000, "triangles": 8000000, "garbage": 2000, "disk": 2000}
+      "takes": {"fps": 60, "cpu_ms": 8, "gpu_ms": 11, "rules_ms": 4, "memory": 4000, "graphics": 4000, "draws": 6000, "triangles": 8000000, "garbage": 2000, "disk": 2000, "grows": 8, "piles": 50}
     }
   },
-  "matters": {"rules_ms": 0.5, "memory": 150, "graphics": 100, "draws": 250, "triangles": 250000, "garbage": 200, "disk": 80, "files": 20, "cpu_ms": 2, "gpu_ms": 2},
+  "matters": {"rules_ms": 0.5, "memory": 150, "graphics": 100, "draws": 250, "triangles": 250000, "garbage": 200, "disk": 80, "files": 20, "cpu_ms": 2, "gpu_ms": 2, "grows": 20, "piles": 60},
+  "looks": {"scene": {"smooth": 90, "stutters": 45}, "game": {"smooth": 55, "stutters": 30}},
   "why": {
     "fps": "A usual screen shows 60 pictures a second. A laptop may show 30, which is still even to look at; fewer one sees as stutter.",
     "cpu_ms": "Reckoned. At 60 pictures a second one has 16.7 ms, at 30 it has 33.3 ms. Half of that, so that the other programs, a hot laptop and the next pieces have room.",
@@ -35,7 +36,10 @@
     "triangles": "Reckoned. Cards draw many millions in a frame, but most of ours are smaller than a few points of the screen, and small ones cost most. At 1920x1080 there are 2 million points: about one triangle for each on an ordinary computer, a third of that on a laptop, four times as many with a strong card. Those drawn for shadows count too, and in the town of our kit they are two of five: 2.5 million are about 1.4 million that one sees. By the limit for a small laptop that town, with 1.1 million, is too heavy. Nobody has seen it run on one: this is the first number to move when somebody has.",
     "garbage": "Reckoned. KB that the code throws away in a second. An empty game of ours throws away about 10. C# clears away in between, and each time may be seen as a short stop: at 500 KB a second that comes seldom, and more always had a cause in the code that could be mended.",
     "disk": "Measured: a finished program of ours has 68 MB for Linux, 75 MB for Windows and 130 MB for a Mac. Nearly all of that is Godot and .NET, and the game itself has about 3. Reckoned: 300 MB are three minutes of waiting with a slow line of 16 Mbit, 600 MB are six. What counts as heavier (`matters`) is more than lies between a program for Linux and one for a Mac. Without a program the game's own files are weighed (`files`): they have about 15 MB, and a single picture of 40 MB has to be noticed.",
-    "matters": "So much at least has to come on top of half as much again before something has become heavier, or an almost empty game would be called heavy for a tree. Reckoned with 4000 pretended landings of games that stay as they are: when the numbers sway by 6 of a hundred, as the draws of the fox do between five moments, nothing is called heavier and three times something is called too heavy. At 10 of a hundred 17 are called heavier, at 20 every fourth: then the limits have to be wider."
+    "grows": "MB of memory that come on top with every minute of play. Reckoned: somebody may sit at a game for two hours, and then it may not have taken more on top than a quarter of its `memory`: 240, 480 and 960 MB.",
+    "piles": "Nodes that come on top with every minute while the very same round is played over and over, so that none of them is anything new. Reckoned: each may be drawn, and after two hours they may not be as many as the `draws` of a whole picture.",
+    "looks": "Reckoned. Before a game is built one chooses its look from a single scene, and that scene is what runs for a second in a window of 1920x1080 (tools/speed.py). A whole game has more to do in every frame: more things, people who walk about, the rules, sounds. So the scene gets the same share of a frame as a picture has on the graphics card (gpu_ms), two thirds, and the rest of the game a third. 90 pictures a second of the scene are then 60 of the game, which is all that a usual screen shows: smooth. 45 are 30 of the game: below that one sees it stutter, so the look is too much. Moments of the game itself have all of it in them: they are judged as a game is that somebody plays, by the words of tools/pulse.py, 55 (a screen with 60 pictures shows 59.9) and 30. Nobody has held a scene against the game that came of it yet. Move the first two when somebody has.",
+    "matters": "So much at least has to come on top of half as much again before something has become heavier, or an almost empty game would be called heavy for a tree. Reckoned with 4000 pretended landings of games that stay as they are: when the numbers sway by 6 of a hundred, as the draws of the fox do between five moments, nothing is called heavier and three times something is called too heavy. At 10 of a hundred 17 are called heavier, at 20 every fourth: then the limits have to be wider. `grows` and `piles` are no share but all that has to have come on top in one go before anybody speaks of it: 20 MB and 60 nodes. What a game still loads, and what C# has not cleared away yet, is mostly less. Reckoned with made-up plays (tests/test_uu_leak.py), and measured: our small game of two paddles takes 1 MB more in twelve minutes, and its nodes stay the same to the last one."
   },
   "measured": {
     "how": "On 2027-01-01, without a graphics card, so only what is the same everywhere. Of the fox the most of five moments of a recorded game, of the others one picture. graphics is what Godot says of its own memory, in MB.",

@@ -138,7 +138,7 @@ ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), 
             ("ticket", "more-steps"), ("story", "change"), ("story", "take"), ("models", "take"), ("styles", "take"), ("weight", "runs-on")}
 # The same for what the dashboard is asked for (shell_words.API).
 CALLS = {"gate": GATE, "request": PERSONS["request"][1:], "story": PERSONS["story"][1:], **dict.fromkeys(
-    ("answer", "wish", "experiment", "run", "play", "program", "newer", "models", "styles", "pulse"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
+    ("answer", "wish", "experiment", "run", "play", "program", "newer", "models", "styles", "pulse", "wait"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
 INSTEAD = (". This command would do it in their place. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
 ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "

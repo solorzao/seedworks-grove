@@ -91,10 +91,15 @@ def _sketches(game_dir):
     return [(tid, meta.get("stage", "").strip().lower()) for tid, meta in _tickets(game_dir) if meta.get("kind") == ticket_tool.SKETCH_KIND]
 
 
+def _last(game_dir, tid, kind, to=None):
+    """The last event of this kind about a ticket, or {}."""
+    return next((event for event in reversed(ticket_tool._told(game_dir)) if event.get("ticket") == tid and event.get("type") == kind
+                 and (to is None or (event.get("data") or {}).get("to") == to)), {})
+
+
 def _when(game_dir, tid, kind, to=None):
-    """When the last event of this kind about a ticket happened, as text, or ""."""
-    return next((event.get("ts") or "" for event in reversed(ticket_tool._told(game_dir)) if event.get("ticket") == tid and event.get("type") == kind
-                 and (to is None or (event.get("data") or {}).get("to") == to)), "")
+    """When that happened, as text, or ""."""
+    return _last(game_dir, tid, kind, to).get("ts") or ""
 
 
 def copy_of(game_dir, tid):
@@ -112,7 +117,8 @@ def of(game_dir):
     for tid, stage in _sketches(game_dir):
         copy = copy_of(game_dir, tid) if stage == "done" else None
         if copy:
-            return {"ticket": tid, "copy": copy, "done": _when(game_dir, tid, "ticket.moved", "done")}
+            moved = _last(game_dir, tid, "ticket.moved", "done")
+            return {"ticket": tid, "copy": copy, "done": moved.get("ts") or "", **({"older": True} if (moved.get("data") or {}).get("older_picture") is True else {})}
     return None
 
 

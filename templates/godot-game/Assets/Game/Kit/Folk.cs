@@ -42,7 +42,8 @@ namespace Game.Runtime
         private Walker _who;
         private int _seen;
         private Mark _mark;
-        private Vector3 _to, _way = Vector3.Back;
+        private Vector3 _to;
+        private protected Vector3 _way = Vector3.Back;
         private Vector3? _face;
         private bool _there, _away;
         private Vector3 _last;
@@ -269,7 +270,7 @@ namespace Game.Runtime
         private Node3D _thing;
         private Figure _other; // with whom it is giving or taking
         private const int Hands = 76; // ticks for giving something
-        private readonly MeshInstance3D _eyes, _mouth;
+        private MeshInstance3D _eyes, _mouth;
         private readonly float _torso, _wide, _stoop, _size, _hip, _high, _flat;
         private readonly Holds _holds;
         private Node3D _skirt, _tails; // _tails: of a coat
@@ -334,61 +335,64 @@ namespace Game.Runtime
                 Build.Stout => (0.60f, 0.60f, 0.30f, 0.215f, -0.04f),
                 _ => (0.74f, 0.54f, 0.20f, 0.20f, 0.02f),
             };
-            if (Grown) _size *= 0.74f;
+            if (Grown) (_wide, _stoop, _size, _lift) = Grows(build, number);
             _hip = _wide * 0.5f;
-            _high = Legs + _torso + 2.9f * _size;
+            _high = Grown ? 0.97f * Legs + 0.98f * _torso + _lift + 0.4f : Legs + _torso + 2.9f * _size;
             _flat = build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f;
             T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
             T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
             Color skinned = skin ?? Next(Skins, 2), cloth = coat ?? Next(Coats, 3), leg = trousers ?? Any(Trousers, 3);
             Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? (hat == Hat.Straw ? new Color("e2c27a") : cloth.Darkened(0.35f));
-            Model.Who = (skinned, haired);
+            if (Grown && hairs == null && build != Build.Old && skinned.V < 0.88f) haired = Hairs[number % 2 * 4]; // dark
             Hair style = hair ?? (skirt != null ? (build == Build.Child ? Hair.Braids : Hair.Bun) : Hair.Short);
 
             Feet = new Foot[2];
             AddChild(_body);
-            Part(Torso(build, cloth, scarf, skirt), Vector3.Zero, _body);
-            _body.AddChild(_neck);
-            _neck.Position = new Vector3(0f, _torso * 0.98f, build == Build.Old ? 0.05f : 0f);
-            Part(Face(build, skinned, haired, style, hat, head, beard, cloth), new Vector3(0f, _size * 0.95f, 0f), _neck);
-            Model eyes = new Model(), mouth = new Model();
-            for (int side = -1; side <= 1; side += 2)
+            float arm = _torso * 0.98f;
+            Mesh[][] meshes = new Mesh[2][]; // of its left side and of its right one
+            if (Grown) meshes = Born(build, skinned, haired, style, hat, head, beard, cloth, leg, scarf, skirt);
+            else
             {
-                eyes.Pebble(Dark, new Vector3(side * (Grown ? 0.32f : 0.37f), 0f, 0f) * _size, new Vector3(0.095f, Grown ? 0.075f : 0.15f, 0.05f) * _size);
-                eyes.Glow = -0.6f; eyes.Pebble(Colors.White, new Vector3(side * (Grown ? 0.32f : 0.37f) + 0.035f, Grown ? 0.025f : 0.06f, 0.045f) * _size, new Vector3(0.032f, 0.04f, 0.015f) * (Grown ? 0.5f : 1f) * _size, 0f, 0, 1); eyes.Glow = 0f;
-            }
-            mouth.Pebble(new Color("8c3b3b"), Vector3.Zero, new Vector3(0.14f, 0.11f, 0.04f) * _size, 0f, 0, 1);
-            _eyes = Part(eyes, new Vector3(0f, 0.95f, 0.85f) * _size, _neck);
-            _mouth = Part(mouth, new Vector3(0f, 0.5f, 0.895f) * _size, _neck);
+                Part(Torso(build, cloth, scarf, skirt), Vector3.Zero, _body);
+                _body.AddChild(_neck);
+                _neck.Position = new Vector3(0f, _torso * 0.98f, build == Build.Old ? 0.05f : 0f);
+                Part(Face(build, skinned, haired, style, hat, head, beard, cloth), new Vector3(0f, _size * 0.95f, 0f), _neck);
+                Model eyes = new Model(), mouth = new Model();
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    eyes.Pebble(Dark, new Vector3(side * 0.37f, 0f, 0f) * _size, new Vector3(0.095f, 0.15f, 0.05f) * _size);
+                    eyes.Glow = -0.6f; eyes.Pebble(Colors.White, new Vector3(side * 0.37f + 0.035f, 0.06f, 0.045f) * _size, new Vector3(0.032f, 0.04f, 0.015f) * _size, 0f, 0, 1); eyes.Glow = 0f;
+                }
+                mouth.Pebble(new Color("8c3b3b"), Vector3.Zero, new Vector3(0.14f, 0.11f, 0.04f) * _size, 0f, 0, 1);
+                _eyes = Part(eyes, new Vector3(0f, 0.95f, 0.85f) * _size, _neck);
+                _mouth = Part(mouth, new Vector3(0f, 0.5f, 0.895f) * _size, _neck);
 
-            float girth = _wide / 0.2f, arm = _torso * 0.98f;
-            Model thigh = new Model(), shin = new Model(), shoe = new Model(), upper = new Model(), lower = new Model();
-            float a = Legs * 0.48f, b = Legs * 0.44f;
-            thigh.Tube(skirt ?? leg, 0.085f * girth, (skirt == null ? 0.068f : 0.085f) * girth, Vector3.Zero, Vector3.Down * a);
-            shin.Tube(leg, 0.068f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * b);
-            shoe.Pebble(Leather, new Vector3(0f, 0.02f, 0.045f), new Vector3(0.068f, 0.062f, 0.12f) * Mathf.Sqrt(girth));
-            upper.Tube(cloth, 0.062f * girth, 0.056f * girth, Vector3.Zero, Vector3.Down * arm * 0.46f);
-            lower.Tube(cloth, 0.056f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * arm * 0.34f);
-            lower.Pebble(skinned, Vector3.Down * arm * 0.52f, new Vector3(0.045f, 0.06f, 0.05f) * Mathf.Sqrt(girth));
-            Mesh[] meshes = { thigh.Mesh(), shin.Mesh(), shoe.Mesh(), upper.Mesh(), lower.Mesh() };
+                float girth = _wide / 0.2f;
+                Model thigh = new Model(), shin = new Model(), shoe = new Model(), upper = new Model(), lower = new Model();
+                float a = Legs * 0.48f, b = Legs * 0.44f;
+                thigh.Tube(skirt ?? leg, 0.085f * girth, (skirt == null ? 0.068f : 0.085f) * girth, Vector3.Zero, Vector3.Down * a);
+                shin.Tube(leg, 0.068f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * b);
+                shoe.Pebble(Leather, new Vector3(0f, 0.02f, 0.045f), new Vector3(0.068f, 0.062f, 0.12f) * Mathf.Sqrt(girth));
+                upper.Tube(cloth, 0.062f * girth, 0.056f * girth, Vector3.Zero, Vector3.Down * arm * 0.46f);
+                lower.Tube(cloth, 0.056f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * arm * 0.34f);
+                lower.Pebble(skinned, Vector3.Down * arm * 0.52f, new Vector3(0.045f, 0.06f, 0.05f) * Mathf.Sqrt(girth));
+                meshes[0] = meshes[1] = new Mesh[] { thigh.Mesh(), shin.Mesh(), shoe.Mesh(), upper.Mesh(), lower.Mesh() };
+            }
             for (int i = 0; i < 2; i++)
             {
                 int side = i == 0 ? 1 : -1; // 0 is its left one: it looks towards +z
                 Feet[i] = new Foot { Side = i, Home = new Vector3(side * _hip, 0f, 0f) };
-                AddChild(_thigh[i] = new MeshInstance3D { Mesh = meshes[0] });
-                AddChild(_shin[i] = new MeshInstance3D { Mesh = meshes[1] });
-                AddChild(_shoe[i] = new MeshInstance3D { Mesh = meshes[2] });
-                _body.AddChild(_arm[i] = new MeshInstance3D { Mesh = meshes[3], Position = new Vector3(side * _wide * 0.86f, _torso * 0.84f, 0f) });
-                _arm[i].AddChild(_elbow[i] = new MeshInstance3D { Mesh = meshes[4], Position = Vector3.Down * arm * 0.46f });
+                AddChild(_thigh[i] = new MeshInstance3D { Mesh = meshes[i][0] });
+                AddChild(_shin[i] = new MeshInstance3D { Mesh = meshes[i][1] });
+                AddChild(_shoe[i] = new MeshInstance3D { Mesh = meshes[i][2] });
+                _body.AddChild(_arm[i] = new MeshInstance3D { Mesh = meshes[i][3], Position = new Vector3(side * _wide * _shoulder, _torso * 0.84f, 0f) });
+                _arm[i].AddChild(_elbow[i] = new MeshInstance3D { Mesh = meshes[i][4], Position = Vector3.Down * arm * 0.46f });
+                if (Grown) _elbow[i].AddChild(_palm[i]);
             }
             _elbow[1].AddChild(Hand); _elbow[0].AddChild(_left);
             Hand.Position = _left.Position = Vector3.Down * arm * 0.54f;
-            Model.Who = null;
             if (holds != Holds.Nothing) Part(Held(holds), Vector3.Zero, Hand);
         }
-
-        /// <summary>No toy, but somebody who stands between true houses: a head as people have it, with a jaw and a nose, and no painted cheeks.</summary>
-        private static bool Grown { get { return Style.Now.Real && !Style.Now.Small; } }
 
         private Model Torso(Build build, Color coat, Color? scarf, Color? skirt)
         {
@@ -426,15 +430,13 @@ namespace Game.Runtime
             Model m = new Model();
             float r = _size;
             Vector3 At(float x, float y, float z) { return new Vector3(x, y, z) * r; }
-            float w = Grown ? 0.85f : 1f; // narrower
-            m.Pebble(skin, Vector3.Zero, At(0.96f * w, 1f, 0.93f), 0f, 0, 3);
-            if (Grown) { m.Pebble(skin, At(0f, -0.43f, 0.2f), At(0.58f, 0.62f, 0.66f), 0f, 0, 3); m.Tube(skin, 0.045f * r, 0.095f * r, At(0f, 0.14f, 0.87f), At(0f, -0.16f, 0.96f)); }
-            else m.Pebble(skin.Lerp(new Color("e07a5f"), 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
+            m.Pebble(skin, Vector3.Zero, At(0.96f, 1f, 0.93f), 0f, 0, 3);
+            m.Pebble(skin.Lerp(new Color("e07a5f"), 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
             for (int side = -1; side <= 1; side += 2)
             {
-                m.Pebble(skin, At(side * 0.95f * w, -0.04f, 0f), At(0.12f, 0.2f, 0.15f), 0f, 0, 1);
-                if (!Grown) m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
-                m.Tube(hair.Darkened(0.15f), 0.028f * r, 0.022f * r, At(side * 0.26f * w, 0.3f, 0.895f), At(side * 0.38f * w, 0.335f, 0.855f), At(side * 0.5f * w, 0.29f, 0.795f));
+                m.Pebble(skin, At(side * 0.95f, -0.04f, 0f), At(0.12f, 0.2f, 0.15f), 0f, 0, 1);
+                m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
+                m.Tube(hair.Darkened(0.15f), 0.028f * r, 0.022f * r, At(side * 0.26f, 0.3f, 0.895f), At(side * 0.38f, 0.335f, 0.855f), At(side * 0.5f, 0.29f, 0.795f));
                 if (style == Hair.Braids)
                 {
                     m.Tube(hair, 0.17f * r, 0.13f * r, At(side * 0.82f, 0f, -0.35f), At(side * 1.16f, -0.35f, -0.25f), At(side * 1.2f, -0.95f, -0.12f));
@@ -443,13 +445,21 @@ namespace Game.Runtime
                 }
                 if (beard) m.Pebble(hair, At(side * 0.17f, -0.3f, 0.9f), At(0.21f, 0.09f, 0.11f), 0f, 0, 1);
             }
-            if (style == Hair.Bald) m.Pebble(hair, At(0f, -0.02f, -0.2f), At(1.03f * w, 0.42f, 0.9f), 0f, 0, 2);
-            else m.Pebble(hair, At(0f, 0.2f, -0.17f), At(1.05f * w, 0.98f, 1f), 0.02f, Number, 3);
+            if (style == Hair.Bald) m.Pebble(hair, At(0f, -0.02f, -0.2f), At(1.03f, 0.42f, 0.9f), 0f, 0, 2);
+            else m.Pebble(hair, At(0f, 0.2f, -0.17f), At(1.05f, 0.98f, 1f), 0.02f, Number, 3);
             if (style == Hair.Long) m.Pebble(hair, At(0f, -0.55f, -0.36f), At(1.08f, 1.45f, 0.62f), 0f, 0, 2);
             if (style == Hair.Bun) m.Pebble(hair, At(0f, 0.95f, -0.72f), At(0.42f, 0.4f, 0.4f), 0.05f, Number, 2);
             if (beard) m.Pebble(hair, At(0f, -0.62f, 0.47f), At(0.68f, 0.62f, 0.5f), 0.04f, Number, 2);
-            else m.Tube(Grown ? skin.Lerp(new Color("7a3a34"), 0.55f) : new Color("a8504a"), 0.022f * r, 0.022f * r, At(-0.17f, -0.4f, 0.845f), At(0f, Grown ? -0.42f : -0.46f, Grown ? 0.87f : 0.845f), At(0.17f, -0.4f, 0.845f));
+            else m.Tube(new Color("a8504a"), 0.022f * r, 0.022f * r, At(-0.17f, -0.4f, 0.845f), At(0f, -0.46f, 0.845f), At(0.17f, -0.4f, 0.845f));
             m.Place = Model.Turn(At(0f, 0.42f, -0.06f), 0f, -7f);
+            Hatted(m, hat, hats, ribbon, r);
+            return m;
+        }
+
+        private static void Hatted(Model m, Hat hat, Color hats, Color ribbon, float r)
+        {
+            Vector3 At(float x, float y, float z) { return new Vector3(x, y, z) * r; }
+            Vector2 At2(float x, float y) { return new Vector2(x, y) * r; }
             if (hat == Hat.Cap)
             {
                 m.Turned(hats, Vector3.Zero, 0.03f, At2(1.03f, -0.05f), At2(1.04f, 0.3f), At2(1.3f, 0.55f), At2(0.95f, 0.72f));
@@ -467,8 +477,6 @@ namespace Game.Runtime
                 m.Turned(hats, Vector3.Zero, 0.04f, At2(1.9f, -0.06f), At2(1.9f, 0.02f), At2(1.06f, 0.14f), At2(0.96f, 0.72f), At2(0.55f, 0.86f));
                 m.Turned(ribbon, Vector3.Zero, 0.01f, At2(1.15f, 0.12f), At2(1.1f, 0.38f));
             }
-            return m;
-            Vector2 At2(float x, float y) { return new Vector2(x, y) * r; }
         }
 
         /// <summary>Whoever plays an instrument has both arms at it (Bandstand.cs).</summary>
@@ -556,10 +564,12 @@ namespace Game.Runtime
 
                 Vector3 sole = Transform.AffineInverse() * foot.At, ankle = sole + new Vector3(0f, Legs * 0.1f, 0f);
                 float heel = foot.Part < 1f ? 0.9f * Mathf.Clamp(1f - 1.7f * foot.Part, -0.35f, 1f) * (0.35f + 0.65f * fast) : 0f;
+                if (Grown) ankle += Rolls(i, fast, ref heel);
                 Vector3 hip = _body.Transform * new Vector3(side * _hip, 0f, 0f);
                 _shoe[i].Position = Bend(_thigh[i], _shin[i], hip, ankle, Legs * 0.48f, Legs * 0.44f, 1f) - new Vector3(0f, Legs * 0.1f - 0.045f, 0f);
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
             }
+            if (Grown) Palms();
             Performs();
             if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down

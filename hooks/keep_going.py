@@ -36,7 +36,7 @@ WAIT = 110  # seconds. After 120 Claude Code itself ends some of its questions, 
 BELL = ("whats_next.py", "--bell")
 NO_WORK = (BELL, ("dashboard", "server.py"), ("godot_run.py", "play"))  # programs in the background that the studio does not wait for
 NOBODY = "BLOCKED [C19] Claude Code asked the person in its window"
-LIMIT = re.compile(r"(?:hit|reached) your [\w -]*limit|(?:usage|session|hour|weekly) limit", re.I)
+LIMIT = re.compile(r"(?:hit|reached) your [\w -]*limit|(?<!not your )(?:usage|session|hour|weekly) limit", re.I)  # "not your": it is busy
 PAY = re.compile(r"spend limit|credit balance|out of (?:usage )?credits|out of extra usage", re.I)  # no time ends these
 ENDS = re.compile(r"(?:resets?|lifted|again)\b(?: at| on)? (?:([A-Z][a-z]{2})[a-z]* (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d\d))? ?([ap])m\b", re.I)
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -234,7 +234,9 @@ def main():
     elif event == "StopFailure":
         said = next(filter(None, (text(call.get(key)) for key in ("last_assistant_message", "error_details", "error"))), "")
         run = running.read()
-        failing = run.get("failing") if 0 <= running.age(run.get("at")) < SOON else ""  # a turn that lasted longer got somewhere
+        failing = run.get("failing")
+        if not 0 <= running.age(run.get("at")) < SOON and running.heard(run) != run.get("at"):  # it lasted longer, and ran something: it got somewhere
+            failing = ""
         kind = kind_of(call.get("error"), " ".join(filter(None, (said, text(call.get("error_details"))))))
         until = limit_ends(said) if kind == "limit" else ""
         pause = pause_of(running, failing or now, until)

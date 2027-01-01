@@ -7,6 +7,7 @@
 //   Flat(() => Dots.Arrow(here));               drawn in Paint    Said(() => Words.Line("..."));  in Write
 // What the words should not show stands in the other parts: begin (what is there before), live (what happens then), ticks (how long).
 // at and place are places, and colours are called as they look. Then: python tools/kit.py show houses
+// Somebody who does not program could wish for it, too? Then it gets its place in catalog/shelf.json, which the page shows them: python tools/kit.py shelf
 
 using System;
 using System.Collections.Generic;

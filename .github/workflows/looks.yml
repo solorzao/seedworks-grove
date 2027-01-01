@@ -1,0 +1,55 @@
+# Every look of the games, drawn on a real graphics processor. Of the machines that GitHub lends, only the Macs have one that Godot draws with: on the
+# others the processor draws. So this shows what the other tests cannot: that each look is drawn there as it should be, how it comes out, and how quickly it runs.
+# It runs after a push to main that changes how games are drawn, and by hand (Actions, Looks, Run workflow).
+name: Looks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/looks.yml"
+      - "templates/godot-game/Assets/Game/**"
+      - "templates/scene/**"
+      - "tools/godot_styles.cs"
+      - "tools/styles.py"
+      - "tools/speed.py"
+      - "catalog/pulse.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: looks
+  cancel-in-progress: true
+
+jobs:
+  looks:
+    if: github.repository == 'solorzao/seedworks-grove'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Get this computer ready, as README.md says
+        run: |
+          git config --global user.name "A machine of GitHub's"
+          git config --global user.email "nobody@example.com"
+          python tools/setup_computer.py --godot
+      - name: The studio's own example in every look, and how quickly each one runs here  # the table stands at the end of this step
+        run: |
+          rm dashboard/static/styles/*.webp
+          python tools/styles.py samples
+      - name: Who works on this machine when nobody draws  # a time in the table counts only when other programs took less than a quarter of the processor
+        if: ${{ !cancelled() }}
+        run: top -l 2 -s 5 -n 12 -o cpu -stats pid,command,cpu,time
+      - name: The pictures as text  # a session in the cloud can read this log, but may not fetch the files from GitHub's store
+        if: ${{ !cancelled() }}
+        run: python -c "import base64, glob; [print(name, base64.encodebytes(open(name, 'rb').read()).decode(), sep='\n') for name in sorted(glob.glob('dashboard/static/styles/*.webp'))]"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: looks
+          path: dashboard/static/styles/*.webp

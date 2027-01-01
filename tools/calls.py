@@ -1,4 +1,5 @@
-"""What is worth a call to somebody who is not at the page: something new can be played, everything waits for their answer, or the studio stands.
+"""What is worth a call to somebody who is not at the page: something new can be played, everything waits for their answer, the studio has nothing
+left to do, or it stands.
 
 Control: C16 (event log, read side).  Principles: P5 (everything leaves evidence), P6 (it decides nothing).
 
@@ -19,6 +20,10 @@ The studio stands (`stands`) when Claude Code waits for a yes in its window, whe
 any more. That is said once for each such time, when it has lasted for a while, and at most once in an hour, whatever else was called out in that
 hour. Most of these reach only the browser: what would send the message to the phone is what stands.
 
+Nothing is left to do (`idle`) when the run rests, its list is empty, nothing waits for them, and neither an agent nor a program in the background is
+at work. After five minutes that is called out as a stand is, once for each such rest. A rest is over when they decide something or a piece goes on:
+that its bell has woken the conversation for this very call makes no new one. What is stopped is named then, for it is what they can do something about.
+
 They can say that they want no calls at all, or none between 10 pm and 8 am by the clock of this computer (tools/running.py). What comes up in the
 night is called out at eight.
 
@@ -26,7 +31,7 @@ It stands in .studio/calls.json, for it holds for this computer alone:
   known   the names of all that was called out, or was there before
   last    {"id", "at", "text", "keys": what it was about, "game", "card": the one that waits, as "<kind>/<game>/<id>", "" when one can play}
   waited  when they were told last that all waits for them
-  stand   {"name", "since"}: how the studio stands just now, and since when that was seen. {} while it goes on
+  stand   {"name", "since"}: how the studio stands just now, or that it has nothing left to do, and since when that was seen. {} while it goes on
   stood   when they were told last that it stands
   sent    the id of the last call that the conversation has read, and rung: of the last one that its bell rang for
   phone   why the last message did not reach their phone, in the tool's own words, "" when it did or none was sent
@@ -49,12 +54,15 @@ import whats_next  # noqa: E402
 
 APART = 3600   # seconds between two calls
 LASTS = 120    # seconds that the studio has to stand before it is worth one: by then somebody has answered, or the computer is awake again
-TRIES = 1800   # the same for an error that often passes by itself
+TRIES = 1800   # so long it has to go on failing with an error that often passes by itself
+EMPTY = 300    # so long the studio has to have nothing left to do: they may just be typing what comes next
 NIGHT, MORNING = 22, 8  # by the clock of this computer
 TO_TYPE = "type /run-studio in the window of Claude Code"
 ASKS = {"Bash": "run a command", "PowerShell": "run a command", "Edit": "change a file", "Write": "write a file",
         "WebFetch": "read a page of the internet", "WebSearch": "search the internet"}
 LONGEST = 190  # characters: a phone shows no more
+# Why a piece does not go on (studio_view._making, `stopped`), as the page says it (whyStopped in dashboard/static/index.html)
+WHY_STOPPED = {"steps": "it needs more work than a piece may take", "other": "something is in its way"}
 # A word in what Claude Code calls it, and how its tool says it
 WHY = {"no_transport": "Remote Control inactive", "config": "mobile push is disabled in /config"}
 
@@ -150,7 +158,7 @@ def in_time(ts):
 
 
 def stands(view):
-    """(name, its words, the seconds that it has to last) when something holds the studio that is no question on the page, else None."""
+    """(name, its words) when something holds the studio that is no question on the page, else None."""
     how, run = view.get("run") or {}, running.read()
     state, kind, when = how.get("state"), how.get("kind"), in_time(how.get("until"))
     if how.get("paused"):
@@ -158,25 +166,74 @@ def stands(view):
     if state == running.ASKING and not how.get("until"):
         since = next((q.get("at") for q in running.asked(run) if not q.get("until")), "") or run.get("at")
         return "asks %s" % since, "The studio waits in its window for your yes: may it %s? One click there, and it goes on." % ASKS.get(
-            how.get("tool"), "do what it asks there"), LASTS
+            how.get("tool"), "do what it asks there")
     if state == "silent":
-        return "silent %s" % run.get("at"), (
+        return "%s %s" % ("gone" if how.get("gone") else "silent", run.get("at")), (  # one that was only quiet for long can still be closed later
             "The studio has stopped: its window was closed, or the computer went off. To let it go on, open Claude Code in its folder "
             "and type /run-studio."
-            if how.get("gone") else "Nothing is heard of the studio any more. To let it go on, %s. That takes a minute." % TO_TYPE), LASTS
+            if how.get("gone") else "Nothing is heard of the studio any more. To let it go on, %s. That takes a minute." % TO_TYPE)
     if state != running.FAILED:
         return None
-    said, lasts = {
-        "limit": ("The studio has used up what your plan allows for now. It goes on by itself %s, you need not do anything. "
-                  "Only leave its window open." % ("at " + when if when else "when that is over"), LASTS),
-        "login": ("The studio has stopped: Claude Code is signed out. Type /login in its window and sign in, and then /run-studio. "
-                  "That takes two minutes.", LASTS),
-        "pay": ("The studio has stopped: your account with Claude has nothing left to spend. See to it in the settings there, and then %s."
-                % TO_TYPE, LASTS),
-        "error": ("The studio has stood for half an hour: Claude Code reports an error. It tries again by itself%s. "
-                  "If that goes on, look into its window." % (" at " + when if when else ""), TRIES),
-    }.get(kind, ("The studio has stopped. To let it go on, %s. That takes a minute." % TO_TYPE, LASTS))
-    return "failed %s %s" % (kind, run.get("failing") or run.get("at")), said, lasts
+    said = {
+        "limit": "The studio has used up what your plan allows for now. It goes on by itself %s, you need not do anything. "
+                 "Only leave its window open." % ("at " + when if when else "when that is over"),
+        "login": "The studio has stopped: Claude Code is signed out. Type /login in its window and sign in, and then /run-studio. "
+                 "That takes two minutes.",
+        "pay": "The studio has stopped: your account with Claude has nothing left to spend. See to it in the settings there, and then %s."
+               % TO_TYPE,
+        "error": "The studio has stood for half an hour: Claude Code reports an error. It tries again by itself%s. "
+                 "If that goes on, look into its window." % (" at " + when if when else ""),
+    }.get(kind, "The studio has stopped. To let it go on, %s. That takes a minute." % TO_TYPE)
+    if kind == "error" and running.age(run.get("failing")) < TRIES:  # each try that fails as well ends its stand for a moment, so that says nothing
+        return None
+    return "failed %s %s" % (kind, run.get("failing") or run.get("at")), said
+
+
+def idle(view, now, rests):
+    """The games for which the studio has nothing left to do, [] while there is something, it waits for them or for a limit, or they hold it."""
+    how, run = view.get("run") or {}, running.read()
+    if now or not rests or how.get("paused") or how.get("state") not in (running.RESTING, running.WORKING) or view["waiting"] \
+            or any(not a["quiet"] for a in view["working"]) or run.get("helpers") and 0 <= running.age(run.get("at")) < running.HANGS:
+        return []
+    return [g["slug"] for g in view["games"] if not g["problem"] and not (view["game"].get(g["slug"]) or {"stopped": True})["stopped"]]
+
+
+def _stopped(view, games):
+    """[(the title of its game, the title of the piece, why it does not go on)] of all that is stopped in these games, what was begun already first."""
+    newer, out = {about for one in view.get("faults", []) for about in one["about"]}, []
+    for g in games:
+        state, why = view["game"][g["slug"]], {one["id"]: one["stopped"] for one in g.get("making") or []}
+        over = studio_view.over(state)
+        still = [t for t in state["tickets"]["list"] if t["stage"] == "blocked" and not t["given_up"] and not {t["request_ref"], t["experiment_ref"]} & over]
+        out += [(g["title"], t["title"], "newer" if "%s %s" % (g["slug"], t["id"]) in newer else why.get(t["id"]) or "other")
+                for t in sorted(still, key=lambda t: t["id"] not in why)]
+    return out
+
+
+def _nothing(games, stopped, most):
+    """The sentence for it, with names of at most so many characters."""
+    names = [whats_next._short(records.one_line(title), most) for title in dict.fromkeys(title for title, *_ in stopped or games)]
+    if not stopped:
+        whose = " and ".join(names) if len(names) < 3 else "your games"
+        return "The studio has nothing left to do for %s. Say what you would like next, or look at what it suggests." % whose
+    what = whats_next._named([{"title": whats_next._short(what, most)} for _, what, _ in stopped]).removeprefix("the piece ")
+    many, whys = len(stopped) > 1, {why for *_, why in stopped}
+    if whys == {"newer"}:
+        how = "%s for a newer studio" % ("wait" if many else "waits")
+    else:
+        how = "have stopped" if many else "has stopped, for " + WHY_STOPPED.get(*whys, WHY_STOPPED["other"])
+    return "%s%s %s, and nothing else is left to do. Say what you would like next." % (names[0] + ": " if len(names) == 1 else "", what, how)
+
+
+def nothing_left(view, now, rests):
+    """(name, its words, the seconds that it has to last, where LASTS is too short) when nothing is left to do, else None. What is stopped is said instead."""
+    slugs = idle(view, now, rests)
+    games = [g for g in view["games"] if g["slug"] in slugs]
+    if not games:
+        return None
+    last = max((e.get("ts") or "" for e in studio_view.sound_events() if studio_view._decided(e) or str(e.get("type")).startswith("ticket.")), default="")
+    said = [_nothing([(g["title"],) for g in games], _stopped(view, games), most) for most in (60, 40, 30)]
+    return "nothing left %s" % last, next((one for one in said if len(one) <= LONGEST), said[-1]), EMPTY
 
 
 def _asks(one):
@@ -206,8 +263,8 @@ def _came(since):
 def look(view, now, rests):
     """Write down a call when one is due. now: what the studio can go on with (whats_next.items). rests: has the conversation ended its turn?
     Raises OSError."""
-    play, waiting, stand, night = to_play(view), waits(view, now, rests), stands(view), at_night()
-    its = stand[0] if stand else ""
+    play, waiting, stand, night = to_play(view), waits(view, now, rests), stands(view) or nothing_left(view, now, rests), at_night()
+    its, lasts = (stand[0], (*stand, LASTS)[2]) if stand else ("", LASTS)
     names = [name for name, *_ in play + waiting]
 
     def new(here):
@@ -218,7 +275,7 @@ def look(view, now, rests):
         return [one for one in play if one[0] not in here["known"]], asks
 
     def standing(here):
-        return its and its == here["stand"].get("name") and its not in here["known"] and running.age(here["stand"].get("since")) >= stand[2] \
+        return its and its == here["stand"].get("name") and its not in here["known"] and running.age(here["stand"].get("since")) >= lasts \
             and not 0 <= running.age(here["stood"]) < APART
 
     def due(here):
@@ -288,7 +345,7 @@ def to_send(view, now):
         if not here or here["sent"] == one["id"]:
             return ""
         _write(dict(here, sent=one["id"]))
-    still = {name for name, *_ in to_play(view) + waits(view, now, True) + list(filter(None, [stands(view)]))}
+    still = {name for name, *_ in to_play(view) + waits(view, now, True) + list(filter(None, [stands(view), nothing_left(view, now, True)]))}
     return one["text"] if still & set(one.get("keys") or []) else ""
 
 
