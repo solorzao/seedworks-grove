@@ -85,6 +85,48 @@ static class Program
         bool right = wood.All.Concat(grass.All).All(p => land.Height(p.X, p.Z) >= M && land.Steep(p.X, p.Z) <= 60 && land.FromPath(p.X, p.Z) >= 600);
         bool apart = wood.All.All(a => wood.All.All(b => a.Equals(b) || Math.Abs(a.X - b.X) + Math.Abs(a.Z - b.Z) >= 3 * M / 2));
         Console.WriteLine($"strewn {wood.All.Length > 120} {grass.All.Length > 400} {right} {apart} {wood.All.Select(p => p.Size).Distinct().Count() > 30}");
+        // A house, turned: it is solid as far as its walls, and no farther. One slides along it from all sides, and none goes through.
+        Spots village = new Spots(0, Spot.House("Hanne", 0, 20 * M, 30, 3, 5000), Spot.Bench("the bench", 9 * M, 26 * M), Spot.Post("the lamp", -6 * M, 26 * M));
+        Land field = new Land(200, 3, Land.Isle(0, 0, 160, 3), Land.Flat(0, 20, 60, 2), Land.Path(3, 0, 50, 0, 32, 20, 10, 40, 0));
+        Spot home = village.Named("Hanne");
+        int through = 0, passed = 0, closest = 9999;
+        for (int a = 0; a < 360; a += 3)
+        {
+            Land.Ahead(a, 12 * M, out int ox, out int oz); Land.Ahead(a + 180, 70, out int dx, out int dz);
+            int hx = home.X + ox, hz = home.Z + oz;
+            for (int t = 0; t < 700; t++)
+            {
+                field.Walk(ref hx, ref hz, dx, dz, village);
+                home.Beside(0, 0, out int mx, out int mz);
+                long ax = hx - mx, az = hz - mz, cos = Land.Sin(120), sin = Land.Sin(30), aside = Math.Abs(ax * cos - az * sin) / M, before = Math.Abs(ax * sin + az * cos) / M;
+                if (aside < home.Wide / 2 + 200 && before < home.Deep / 2 + 200) through++;
+                closest = Math.Min(closest, (int)Math.Max(aside - home.Wide / 2, before - home.Deep / 2));
+            }
+            if ((long)(hx - home.X) * -ox + (long)(hz - home.Z) * -oz > 0) passed++;
+        }
+        village.Before("Hanne", out int bx1, out int bz1);
+        bool free = village.Gap(bx1, bz1) >= 0 && village.By(bx1, bz1) == "Hanne" && village.By(bx1 + 9 * M, bz1 + 20 * M) == null;
+        home.Beside(home.Door, home.Deep / 2 + 400, out int step1, out int step2);
+        Console.WriteLine($"house {through} {passed > 100} {closest < 360} {free} {home.OnStep(step1, step2)} {home.OnStep(bx1, bz1)}");
+        string wrong = "nothing";
+        try { village.Named("Hannah"); } catch (ArgumentException e) { wrong = e.Message; }
+        Console.WriteLine($"called {wrong}");
+        home.Beside(0, 1000, out int fx, out int fz);
+        Console.WriteLine($"front {fx > home.X} {fz > home.Z}");
+
+        Spots thick = field.Strew(5, 120, 0, 10, 110, 3, 500, 1, village), lights = field.Beside(3, 3, 0, 10, 90, 15, thick, village);
+        bool good = lights.All.Length == 3 && lights.All.All(p => field.Height(p.X, p.Z) >= M && field.FromPath(p.X, p.Z) > 3 * M && thick.Gap(p.X, p.Z) >= 1000 && village.Gap(p.X, p.Z) >= 1000
+            && lights.All.All(q => p.Equals(q) || (long)(p.X - q.X) * (p.X - q.X) + (long)(p.Z - q.Z) * (p.Z - q.Z) >= 225L * M * M));
+        foreach (Spot light in lights.All) // the way that it looks leads to the path
+        {
+            bool there = false;
+            for (int far = M; far < 18 * M; far += 500) { light.Beside(0, far, out int wx, out int wz); there |= field.FromPath(wx, wz) <= 1500; }
+            good &= there;
+        }
+        string none = "nothing";
+        try { field.Beside(3, 30, 0, 10, 40, 15, thick); } catch (InvalidOperationException e) { none = e.Message; }
+        Console.WriteLine($"lights {good}");
+        Console.WriteLine($"none {none}");
         Console.WriteLine($"ahead {Land.Sin(0)} {Land.Sin(90)} {Land.Sin(-90)} {Land.Sin(30)}");
     }
 }
@@ -134,6 +176,15 @@ class LandTests(unittest.TestCase):
 
     def test_what_is_strewn_lies_right(self):
         self.assertEqual(self.said["strewn"], "True True True True True")
+
+    def test_a_house_is_solid_as_large_as_it_is_and_one_slides_along_its_walls(self):
+        self.assertEqual(self.said["house"], "0 True True True True False")
+        self.assertEqual(self.said["front"], "True True", "turned to the right its front looks to the right")
+        self.assertEqual(self.said["called"], "nothing here is called Hannah, only Hanne, the bench, the lamp")
+
+    def test_places_off_the_path_are_found_seen_from_it_and_apart(self):
+        self.assertEqual(self.said["lights"], "True")
+        self.assertRegex(self.said["none"], "^only [0-9]+ of 30 places are to be found")
 
     def test_directions_are_whole_numbers(self):
         self.assertEqual(self.said["ahead"], "0 1000 -1000 500")
