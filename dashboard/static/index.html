@@ -672,6 +672,7 @@ html.has-bar:has(dialog[open]) { scrollbar-gutter: stable; }
 .tickets { margin-top: 18px; display: grid; gap: 8px; }
 .tickets li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 9px 12px; border: var(--line-calm); border-radius: var(--r-sm); }
 .tickets .f { font-size: var(--t-sm); }
+.to-come { margin-top: 14px; }
 .stuck { margin-top: 12px; font-size: var(--t-sm); display: flex; gap: 8px; align-items: flex-start; }
 .stuck svg { margin-top: 2px; }
 #work > .small { margin-top: 12px; }
@@ -1159,6 +1160,14 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .shown { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); overflow: clip; }
 .shown header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 18px; }
 .shown h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {  /* the name and the button stand in one line, and the switch for the numbers under them */
+  .shown header { gap: 4px 10px; padding: 12px 14px 10px 18px; }
+  .shown header h2 { flex: 1 1 0; }
+  .shown header:has(.on-off) h2 { font-size: calc(var(--t-lg) * .88); }
+  .shown header .to-play { display: contents; }
+  .shown header :is(.on-off, .answer) { order: 1; flex: 1 0 100%; }
+  .shown header .answer:empty { display: none; }
+}
 .shown .look figcaption { align-items: baseline; padding: 8px 18px 10px; font-size: var(--t-sm); }
 .shown .look figcaption > span { flex: 1 1 16em; }
 #show h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin: 22px 0 10px; }
@@ -2457,7 +2466,7 @@ function sketchWords() {
   const said = (x) => (studio.wishes || []).some((w) => w.kind === "played" && w.project === x.slug && w.about === x.sketch.ticket);  // perhaps in another browser
   const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket && !said(x));
   return g ? [el("p", "f new", canPlay(), studio.games.length > 1 ? [": ", own(g.title)] : "", "."),
-    el("div", "sky-do", button("btn small first", "sky/sketch", () => lookAt(g.slug), "Look at it"))] : null;
+    el("div", "sky-do", button(wayOn() ? "btn small" : "btn small first", "sky/sketch", () => lookAt(g.slug), "Look at it"))] : null;
 }
 /* A game that has grown while they were away, and what it looks like now: that is the joy of it. */
 function grownGame() {
@@ -2483,7 +2492,7 @@ function awayWords() {
   const grown = grownGame();
   return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
     slept ? el("p", "small num", "This computer was asleep from ", when(asleep.from), " to ", day(dateOf(asleep.from)) === day(dateOf(asleep.to)) ? clock(dateOf(asleep.to)) : when(asleep.to), ", and the studio with it.") : null,
-    grown ? el("div", "sky-do", button("btn small first", "sky/game", () => lookAt(grown.slug), "Look at the game")) : null,
+    grown ? el("div", "sky-do", button(wayOn() ? "btn small" : "btn small first", "sky/game", () => lookAt(grown.slug), "Look at the game")) : null,
     news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => { const h = byId("news-h"); focusOn(h); h.scrollIntoView({ block: "start", behavior: smoothly() }); }, "See what is new")) : null];
 }
 /* What one can do when the studio has nothing left to do, beside telling it something. */
@@ -2493,6 +2502,7 @@ function whatNext() {
     g && studio.screen && (sketch || g.built) ? button("btn small", "sky/play", (e) => playGame(e.currentTarget, g.slug, sketch ? "sketch" : ""), sketch ? "Play the sketch" : "Play the game") : null,
     button("btn small", "sky/another", (e) => commandPanel("new-game", e.currentTarget), "Begin another game"));
 }
+const wayOn = () => !!studio.run && hasNoWork() && !(runStands() || {}).first && !!nextStep();  // then "See what it suggests" is the yellow one
 /* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */
 function skyDo() {
   const run = runStands(), type = () => command("/run-studio");
@@ -2592,7 +2602,7 @@ const times = () => studio.games.filter((g) => !g.stopped && !g.problem).map((g)
 }).filter(Boolean);
 section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: isEmpty() ? "" : awakeWords(), atIt: studio.games.some((g) => (g.making || []).some((one) => !one.stopped) && isAtIt(g.slug)), making: piecesOf(false), stuck: piecesOf(true), paused: theRun().paused, stands: theRun().state === "asking" && theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, times: goesOnNow() ? times() : [], list: (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind) && !isToldAbove(x)).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, atIt, making, stuck, paused, stands, what, waits, times, list }) => { const [still, more] = upTo(MOST_AHEAD, stuck, "stuck", "ahead", ([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)), "stopped pieces"); return [
   heading("ahead", "What the studio does next"),
-  making.length ? [el("p", "", atIt ? "Being made now:" : "Begun, and not done yet:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
+  making.length ? [el("p", "", atIt ? "Being made now:" : "Begun, and not done yet:"), el("ul", "", making.slice(0, MOST_AHEAD).map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), making.length > MOST_AHEAD ? el("p", "soft", "And " + (making.length - MOST_AHEAD) + " more.") : null, list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
       const some = list.slice(0, MOST_AHEAD).filter((x) => x[2] === later);
@@ -6206,10 +6216,10 @@ function wishesOf(s, tickets) {
   const asks = s.requests.list.filter((r) => tickets.some((t) => t.request_ref === r.id));
   return [asks.map((r) => "\u201c" + r.ask + "\u201d"), tickets.filter((t) => !asks.some((r) => r.id === t.request_ref)).map((t) => t.title || "(no title)")];
 }
-/* What a card is about, a line for each: [its number, its words, a word behind them]. Nine lines at most. whole: the
-   words are there to be read, and not only to say which piece it is. The number is there for the line to copy, which calls it so. */
+/* What a card is about, a line for each: [its number, its words, a word behind them]. whole: the words are there to be read, and there are
+   nine lines at most. Else they only say which pieces it is about, and five do. The number is there for the line to copy, which calls it so. */
 function inLines(rows, whole) {
-  const most = rows.length > 9 ? 8 : 9;
+  const room = whole ? 9 : 5, most = rows.length > room ? room - 1 : room;
   return el("ul", "made", rows.slice(0, most).map(([id, words, more]) => el("li", "", el("span", whole ? "f" : "f clamp", words), id && !byItself() ? idBox(id) : null, more ? el("small", "soft", more) : null)), rows.length > most ? el("li", "soft", "And " + (rows.length - most) + " more.") : null);
 }
 /* What is the person's move, and is not decided by a click here but said in Claude Code: a ticket that is blocked, the
@@ -6970,10 +6980,15 @@ function waiting(left, more, lost) {
   return (left ? plural(left, "piece") + (left === 1 ? " was" : " were") + " begun and left" + (more ? ", and " + more + " more " + (more === 1 ? "waits" : "wait") : "") : plural(more, "piece") + (more === 1 ? " waits" : " wait")) + ", and no agent on this computer is working on " + (n === 1 ? "it." : "them.");
 }
 const isOpen = (t) => !["done", "blocked"].includes(t.stage) && t.kind !== "playtest";
+/* What is built next in a game: as the studio's own list has it, then what is ready, and then what is only planned. */
+function comesNext(slug) {
+  const s = stateOf(slug), free = ["ready", "backlog"].flatMap((stage) => s.stopped ? [] : s.tickets.list.filter((t) => t.stage === stage && !["playtest", "sketch"].includes(t.kind)).map((t) => t.id));
+  return [...new Set([...(studio.next || []).filter((x) => x.project === slug && x.kind === "build").flatMap((x) => x.ids).filter((id) => free.includes(id)), ...free])];
+}
 const LANES = { backlog: "Planned", ready: "Ready", building: "Building", review: "Checking", qa: "Testing", done: "Done", blocked: "Stuck" };
 section("work", () => {
   const s = state();
-  return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), unknown: mayBeAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), replaced: replacedIn(s),
+  return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), unknown: mayBeAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), next: comesNext(selected), replaced: replacedIn(s),
     givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), agents: agents().map(({ role, agent_type, project, ticket, since, quiet, last }) => ({ role, agent_type, project, ticket, since, quiet: !!quiet, last: quiet ? last : "" })),
     unstarted: underWay(selected) ? [] : unstarted(selected), begun: begun(selected), lost: quietSince(selected), goingOn: !s.stopped && !atWork(selected) ? goingOn(selected) : "", open: s.tickets.list.some(isOpen),
     titles: studio.games.map((g) => [g.slug, g.title]) };
@@ -7009,6 +7024,7 @@ section("work", () => {
     })) : d.tickets.problems.length ? null : el("p", "", "Nothing to build yet. The studio cuts its work into small pieces. The first ones come with the plan of your game, and later ones with what you wish for."),
     each > 1 ? el("p", "soft small", "One block stands for " + each + " pieces.") : null,
     shown.length ? el("ul", "tickets", shown) : null, more,
+    d.next.length ? el("p", "small num to-come", "Next: ", pieces(d.slug, d.next), ".") : null,
     stuck.length ? el("p", "stuck num", icon("i-warn", 16), el("span", "", areBlocked(stuck.length) + ": ", pieces(d.slug, stuck.map((t) => t.id)), ". ",
       d.blocked.length ? commandButton("link", "work/blocked", "See what is in the way", "unblock", d.slug, d.blocked) : null)) : null,
     aside.map(([what, mine]) => mine.length ? el("p", "soft small num", "Put aside" + what + ": ", pieces(d.slug, mine.map((t) => t.id)), ".") : null),
