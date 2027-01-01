@@ -99,7 +99,7 @@ void fragment() {
             for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece) Field(made, i, j, Math.Min(i + Piece, land.Cells), Math.Min(j + Piece, land.Cells));
             Camera.Far = Mathf.Max(Camera.Far, land.Wide / 1000f * 3f);
             Sun.DirectionalShadowMaxDistance = 130f;
-            Air.FogDepthBegin = 60f; Air.FogDepthEnd = Camera.Far * 0.8f;
+            Air.FogDepthBegin = 60f; Air.FogDepthEnd = Camera.Far * 0.8f; Air.FogDensity = 1f; // the sea ends in the sky
         }
 
         private void Fit(ShaderMaterial made)

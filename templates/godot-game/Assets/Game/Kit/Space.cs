@@ -1,5 +1,6 @@
 // The world in three dimensions, behind everything that Paint and Write draw. Made in Begin of SketchView: _space = new Space(); AddChild(_space);
-// One unit is about a metre, y is up, and the camera looks towards -z. The rules stay flat: height is only for the eye.
+// One unit is about a metre, y is up, and the camera looks towards -z. Height is only for the eye, but on a Land (Ground.cs).
+// This file is things and the camera. Ground.cs is land, sea, what is strewn and the camera that follows; Hour.cs is sun, sky, stars and lamps.
 
 using System.Collections.Generic;
 using System.IO;

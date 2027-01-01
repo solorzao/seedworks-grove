@@ -76,7 +76,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Sounds", "Space", "Stage", "Tune", "Waves", "Words"})
+                         {"Dots", "Ease", "Ground", "Hour", "Sounds", "Space", "Stage", "Tune", "Waves", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""

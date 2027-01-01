@@ -106,23 +106,24 @@ namespace Game.Sim
         {
             Rng rng = new Rng(number * 7919 + _number);
             List<Place> all = new List<Place>();
-            HashSet<(int, int)> taken = new HashSet<(int, int)>();
-            int half = wide * M / 2, near = Math.Max(1, apart * M);
-            for (int i = 0; i < many * 14 && all.Count < many; i++)
+            Dictionary<(int, int), Place> taken = new Dictionary<(int, int), Place>(); // never two in one of these small squares
+            int half = wide * M / 2, near = apart * M, small = Math.Max(1, near * 7 / 10);
+            for (int i = 0; i < many * 30 && all.Count < many; i++)
             {
                 int dx = rng.NextRange(-half, half), dz = rng.NextRange(-half, half), turn = rng.NextInt(360), size = rng.NextRange(70, 130);
                 int px = x * M + dx, pz = z * M + dz;
                 long from = Root((long)dx * dx + (long)dz * dz);
-                if (from > half || Rough(px, pz, 17 * M, number) < from * 1100 / half - 800) continue; // thinner towards the edge
+                if (from > half || Rough(px, pz, 17 * M, number) < from * 1000 / half - 900) continue; // thinner towards the edge
                 if (Height(px, pz) < low * M || Steep(px, pz) > 60 || FromPath(px, pz) < 600 + thick) continue;
                 if (thick > 0 && Near(_calm, px, pz) > One / 2 && FromPath(px, pz) > 8 * M) continue; // what was made even is for something else
                 bool free = true;
                 foreach (Places other in not) free &= other.Gap(px, pz, 5 * M) > M + thick;
-                int cx = (px + Wide) / near, cz = (pz + Wide) / near;
-                for (int b = -1; apart > 0 && b <= 1; b++) for (int a = -1; a <= 1; a++) free &= !taken.Contains((cx + a, cz + b));
+                int cx = (px + Wide) / small, cz = (pz + Wide) / small;
+                for (int b = -2; apart > 0 && b <= 2; b++)
+                    for (int a = -2; a <= 2; a++)
+                        if (taken.TryGetValue((cx + a, cz + b), out Place there)) free &= (long)(there.X - px) * (there.X - px) + (long)(there.Z - pz) * (there.Z - pz) >= (long)near * near;
                 if (!free) continue;
-                taken.Add((cx, cz));
-                all.Add(new Place(px, pz, turn, size));
+                all.Add(taken[(cx, cz)] = new Place(px, pz, turn, size));
             }
             return new Places(thick, all.ToArray());
         }
@@ -151,7 +152,7 @@ namespace Game.Sim
                     long from = Root(dx * dx + dz * dz);
                     if (p.Kind != "flat") from += (long)Rough(x, z, half * 2 / 3 + M, 3) * half / (6 * M) + Rough(x, z, 13 * M, 4) * 2; // no shore is a circle
                     long inside = half - from, h = _high[n];
-                    if (p.Kind == "isle") h = Math.Max(h, inside < 0 ? Math.Max(Deepest, inside / 7) : p.High * inside / (inside + 12L * p.High + 1));
+                    if (p.Kind == "isle") h = Math.Max(h, inside < 0 ? Math.Max(Deepest, inside / 7) : p.High * inside / (inside + 7L * p.High + 1));
                     else if (p.Kind == "hill") h += (long)p.High * Soft(inside, half) / One;
                     else if (p.Kind == "flat")
                     {
@@ -231,11 +232,11 @@ namespace Game.Sim
         {
             if (dx == 0 && dz == 0) return false;
             int now = Amiss(x, z, sails, standing);
-            for (int turn = 0; turn <= 75; turn += 15)
+            for (int turn = 0; turn <= 90; turn += 15)
                 for (int side = 1; side >= (turn == 0 ? 1 : -1); side -= 2)
                 {
-                    long cos = Sin(90 + turn), sin = side * Sin(turn); // the farther it turns away the slower it goes
-                    int nx = x + (int)((dx * cos - dz * sin) / M * cos / M), nz = z + (int)((dx * sin + dz * cos) / M * cos / M);
+                    long cos = Sin(90 + turn), sin = side * Sin(turn), slow = Math.Max(M / 4, cos); // the farther it turns away the slower it goes
+                    int nx = x + (int)((dx * cos - dz * sin) / M * slow / M), nz = z + (int)((dx * sin + dz * cos) / M * slow / M);
                     int then = Amiss(nx, nz, sails, standing);
                     if (then > 0 && then >= now) continue; // who stands where nobody can may come out
                     x = nx; z = nz;
