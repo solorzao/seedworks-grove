@@ -122,7 +122,7 @@ def _laid(to):
             art.write_bytes((text[:found.end()] + SAYS + text[found.end():]).encode("utf-8", "surrogateescape"))
 
 
-def make(game_dir, ids=None, into=None, draw=True, report=print):
+def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
     """Let the game begin in a copy and make the pictures that are missing or out of date, or those of `ids` anew. Returns what models.json then
     says. Each one lies there as soon as it is made. `into`: another folder than .studio/models of the game, for a version of a model."""
     game, godot = godot_run._game(game_dir, True), godot_run._godot()

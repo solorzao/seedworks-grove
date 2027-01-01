@@ -108,6 +108,7 @@ tools/
   mixture.py                 which files two tickets have both changed, and which helpers of the one the other calls: what `worktree.py land` lets a reviewer read (C6)
   goes_on.py                 lets a check that an agent has started go on in the background before its shell ends the command, and shows the same one to whoever asks again
   kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files. `show` makes docs/kit
+  models.py                  what a game is made of, found while it runs: people, animals, buildings, things, drawings, sounds, each with the line that makes it, and its pictures
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load a game's files, to find those that are broken
@@ -118,6 +119,7 @@ tools/
   godot_land.cs              draws a land of a game from above, and says how one gets to a place in it, for an agent. Without Godot
   godot_show.cs              the sheets of docs/kit: a line for each call of the kit, and how it is looked at
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
+  godot_models.cs            finds there what the game is made of, by the line that puts it into its Space, and turns each alone in the light of the morning
   godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
@@ -250,6 +252,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/along.png`, `<game>/.studio/along-<number>.png` | `tools/godot_run.py` (`picture --along`) | a place that is wider than the window from end to end in one picture, for the agent who asked, and the one with that number of several. Not in git |
 | `<game>/.studio/land.png` | `tools/godot_run.py` (`land`) | a land that one walks on, from above, with a line every ten metres, for the agent who asked. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
+| `<game>/.studio/models/models.json`, `<game>/.studio/models/<id>/` | `tools/models.py` (`list`, `show`) | what the game is made of, and of each its sides (`turn.webp`), its ways (`poses.webp`) or its sound (`sound.wav`), for the page. Made again only for what has changed. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
