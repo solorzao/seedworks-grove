@@ -6,7 +6,7 @@
 //   Pass      a shader over the finished picture, before the words come: Screen is its head
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Falls     the same for each point of the window, for who draws light with dots or strokes
-//   Dress     once, in three dimensions: the sun, the air, outlines
+//   Dress     once, in three dimensions: the sun, the air, space.Lines(ink, 1.6f) around things (Lines.cs)
 //   Each      in every frame: numbers that the pass needs
 
 using System;

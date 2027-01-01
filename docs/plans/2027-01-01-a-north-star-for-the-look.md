@@ -47,8 +47,9 @@ the click, as every decision does (C3). The edit hook, the shell guard and C3 of
 ## 4. In the game
 
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
-finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`). `Kit/Front.cs` draws the words on a page of
-their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
+finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`).
+`space.Lines(colour, width)` there gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
+`Kit/Front.cs` draws the words on a page of their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
 
 - `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written.
 - A style holds in every window, at every hour, in motion and in the pause. Nothing flickers or swims when the camera moves slowly.
