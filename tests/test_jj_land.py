@@ -78,6 +78,25 @@ static class Program
         for (int t = 0; t < 400; t++) land.Walk(ref tx, ref tz, 0, -70, one);
         Console.WriteLine($"past {tz < 25 * M}");
 
+        // Straight at a house 30 cm beside its middle, on both sides: past it, too. Into a corner between two: there one stands still and does not tremble.
+        int past = 0, back = 0, still = 0;
+        foreach (int beside in new[] { -300, 300 })
+        {
+            int hx = -10 * M + beside, hz = 40 * M;
+            for (int t = 0; t < 600; t++) land.Walk(ref hx, ref hz, 0, -70, new Spots(3600, new Spot(-10 * M, 30 * M)));
+            if (hz < 25 * M) past++;
+        }
+        Spots corner = new Spots(3600, new Spot(-14 * M, 30 * M), new Spot(-7 * M, 30 * M));
+        int cx = -10 * M, cz = 40 * M, last = 0;
+        for (int t = 0; t < 600; t++)
+        {
+            int wasx = cx;
+            if (!land.Walk(ref cx, ref cz, 0, -70, corner)) still++;
+            if (t > 300 && (cx - wasx) * last < 0) back++;
+            last = cx - wasx;
+        }
+        Console.WriteLine($"house {past} {back} {still > 300}");
+
         int sx = -10 * M, sz = 140 * M, top = -9999;
         for (int t = 0; t < 3000; t++) { land.Sail(ref sx, ref sz, t % 900 < 450 ? 40 : -40, -80); top = Math.Max(top, land.Height(sx, sz)); }
         Console.WriteLine($"sail {top <= -700} {sz < 120 * M}");
@@ -131,6 +150,9 @@ class LandTests(unittest.TestCase):
 
     def test_one_slides_past_a_tree_and_a_boat_stays_on_the_water(self):
         self.assertEqual((self.said["past"], self.said["sail"]), ("True", "True True"))
+
+    def test_one_comes_past_a_house_on_both_sides_and_stands_still_in_a_corner(self):
+        self.assertEqual(self.said["house"], "2 0 True")
 
     def test_what_is_strewn_lies_right(self):
         self.assertEqual(self.said["strewn"], "True True True True True")
