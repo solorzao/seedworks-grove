@@ -46,6 +46,7 @@ class Font:
         self.wide = {one: read("H", self.tables["hmtx"][0] + 4 * min(glyph, many - 1))[0] for one, glyph in self.glyphs.items()}
         at, size = self.tables.get("GSUB", (0, 0))
         self.evens = b"tnum" in data[at:at + size]
+        self.tall = read("h", self.tables["OS/2"][0] + 88)[0] / read("H", self.tables["head"][0] + 18)[0]  # its capitals, as a part of its size
 
 
 class ShelfTests(unittest.TestCase):
@@ -58,6 +59,7 @@ class ShelfTests(unittest.TestCase):
                 font = Font((letters.SHELF / (name + ".ttf")).read_bytes())
                 self.assertEqual([one for one in WEST if one not in font.glyphs], [])
                 self.assertEqual(its["middle"], all(one in font.glyphs for one in MIDDLE))
+                self.assertTrue(0.66 < font.tall < 0.73, "the same size is as large in each: in a small one F9 reads like F8. %.2f" % font.tall)
                 self.assertEqual(its["even"], font.evens or len({font.wide[one] for one in "0123456789"}) == 1)
                 licence = (letters.SHELF / (name + ".txt")).read_text(encoding="utf-8")
                 self.assertRegex(licence, r"^Copyright ")

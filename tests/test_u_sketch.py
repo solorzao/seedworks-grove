@@ -22,6 +22,7 @@ from studio_case import Base, a_run, on_the_page  # noqa: E402
 from test_a_worktree import Repos, write  # noqa: E402
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
+import letters  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
@@ -355,12 +356,15 @@ class CopyTests(Repos):
         its = (copy / "Game.csproj").read_text(encoding="utf-8")
         self.assertIn("Assets/Art/*.svg", its)
         self.assertTrue((copy / "Assets/Sim/Talk.cs").is_file() and its.count('LogicalName="Text/Talk"') == 1 and its.rstrip().endswith("</Project>"), its)
+        self.assertEqual(1, its.count('LogicalName="Art/words.ttf"'), its)
         its = {name: (copy / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("Boot.cs", "Kit/Words.cs", "Kit/Words.cs.uid", "Mine.cs")}
         self.assertEqual({"Boot.cs": "of the template\n", "Kit/Words.cs": "of the template\n", "Kit/Words.cs.uid": "uid://a\n", "Mine.cs": "its own\n"}, its)
         self.assertEqual("an older one\n", (self.game / "Assets/Game/Boot.cs").read_text(encoding="utf-8"), "the game itself stays as it is")
         self.assertFalse((copy / "Assets/Game/View.cs").exists(), "what AWAY.txt names comes back from the template")
         self.assertEqual("", self.git("status", "--porcelain", at=copy))
         self.assertEqual((project, False), ((self.game / "Game.csproj").read_text(encoding="utf-8"), (self.game / "Assets/Game/Art.cs").exists()))
+        self.assertTrue(letters.lay(copy, "round"))  # as `drafts.py chosen` does for its builder, who may not change Game.csproj
+        self.yes("save", "T-0003", "-m", "The letters of the picture", role="builder")
 
     def test_the_copy_of_any_other_ticket_is_the_game_as_it_is(self):
         self.yes("create", "T-0001")

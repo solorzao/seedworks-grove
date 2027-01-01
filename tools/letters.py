@@ -4,7 +4,8 @@ Controls: C3 (the letters come with the picture that the person has chosen), C7 
 
 The shelf: catalog/fonts.json says what each is called and its mood, catalog/fonts/<name>.ttf is the font as its makers gave it out, <name>.txt
 its licence with their names, the SIL Open Font License. "middle": it has the letters of Central Europe too. "even": its numbers all have the
-same width, so what counts up does not jump. For letters that a font has not, the game takes those of Godot's own.
+same width, so what counts up does not jump. For letters that a font has not, the game takes those of Godot's own. Only "pixels" is changed, which its
+licence allows: it was so small that F9 read like F8, so its file says that its letters are measured by 1080 and not by 1350 (unitsPerEm).
 
 A picture of how the game may look names one in its first line: <svg ... font-family="storybook">. All its words are written with it then, in
 the browser (`dressed`) and when Godot draws the picture (`drawn`, for tools/godot_drafts.gd).
@@ -165,12 +166,19 @@ def lay(game, name):
     records.write_atomic(there, font)
     records.write_atomic(game / LICENCE, (SHELF / (name + ".txt")).read_bytes())
     _first_line(game / ORIGINS, name)
+    give_line(game)
+    return True
+
+
+def give_line(game):
+    """Give the project of a game that began before games had letters of their own the line that puts them into the program. A sketch has it from
+    the beginning (tools/worktree.py), for its builder may not change that file."""
+    project = Path(game) / "Game.csproj"
     text = project.read_bytes().decode("utf-8", "surrogateescape")
-    if KNOWN not in text:  # it began before games had letters of their own
+    if KNOWN not in text:
         before, last, behind = text.rpartition("</Project>")
         new = ("  <ItemGroup>\n%s\n  </ItemGroup>\n\n" % LINE).replace("\n", "\r\n" if "\r\n" in text else "\n")
         records.write_atomic(project, (before + new + last + behind).encode("utf-8", "surrogateescape"))
-    return True
 
 
 def _first_line(path, name):
