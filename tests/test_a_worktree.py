@@ -2093,6 +2093,9 @@ class LandTests(Repos):
             self.git("mv", "games/pong/Assets/Game/%s.cs" % name, "games/pong/Assets/Look/New%s.cs" % name)
             write(self.game, {"Assets/Look/New%s.cs" % name: text + "more\n"})
         self.git("commit", "-q", "-am", "Another place for two files")
+        self.no("land", "T-0001", says="nobody has read both together")  # both have changed them
+        fc.emit("note", "review verdict: approve", project="pong", actor="reviewer", ticket="T-0001", control="C6", data={
+            "commit": self.git("rev-parse", "HEAD", at=self.copy_of("T-0001"))})
         self.yes("land", "T-0001")
         for name, text in texts.items():
             self.assertEqual((self.game / "Assets" / "Look" / ("New%s.cs" % name)).read_text(encoding="utf-8"), text.replace(" 1\n", " one\n") + "more\n")
