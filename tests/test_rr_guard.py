@@ -1,0 +1,179 @@
+"""What the guards let an agent try in a copy that is thrown away, and that the reader of commands does not fall over an honest one.
+
+Controls: C24, C5, C12, C16. hooks/protect_tests.py (is_scratch), hooks/shell_guard.py (Files.certain), hooks/shell_words.py.
+Beside each honest command stands the dishonest one that looks like it.
+"""
+import json
+import os
+import sys
+import unittest
+
+from studio_case import REPO
+
+import test_a_protect as protect  # (helpers only; the test classes stay there)
+import test_n_shell_guard as shell
+
+sys.path.insert(0, str(REPO / "hooks"))
+import shell_words  # noqa: E402
+
+GODOTS = ("project.godot", "Assets/Boot.tscn", "Assets/a.tres", "Assets/a.png.import", "Assets/a.cs.uid", ".godot/x", "export_presets.cfg", "override.cfg",
+          "Assets/Boot.tscn.remap")
+
+
+class Places(protect.InProcess):
+    """The edit tools, which hooks/protect_tests.py stops."""
+
+    def setUp(self):
+        super().setUp()
+        self.real = self.make_game(self.root / "games" / "pong")
+        self.trial = self.make_game(self.tmp / "try" / "pong")
+        studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
+        studio["projects"] = [{"slug": "pong", "path": "games/pong"}]
+        (self.root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
+
+    def told(self, folder):
+        """What every role is told about Godot's files in a folder, each answer once."""
+        return {self.control(folder / name, role) for name in GODOTS for role in protect.AGENTS + ("human",)}
+
+    def test_in_a_copy_that_is_thrown_away_godots_files_are_written_like_any_other(self):
+        self.assertEqual(self.told(self.trial), {None})
+        self.assertEqual(self.told(self.tmp / "probe"), {None})  # a folder of one's own, in which no game lies yet
+
+    def test_the_log_stays_closed_there(self):
+        self.assertEqual(self.control(self.trial / ".studio" / "trace.jsonl", "qa"), "C16")
+
+    def test_nowhere_else(self):
+        copy = self.make_game(self.root / protect.CopyTests.COPY)
+        solo = self.make_game(self.tmp / "away" / ".worktrees" / "solo-T-0001", slug="solo")
+        for folder in (self.root, self.real, copy, solo, self.game, self.make_game(self.tmp / "other")):  # the last two: a game that nobody knows
+            with self.subTest(folder=folder.relative_to(self.tmp)):
+                self.assertEqual(self.told(folder), {"C24"})
+        (self.trial / ".git").mkdir()
+        self.assertEqual(self.told(self.trial), {"C24"})
+
+    def test_not_where_nobody_can_say_which_games_there_are(self):
+        (self.root / "studio.json").write_text("{", encoding="utf-8")
+        self.assertEqual(self.told(self.trial), {"C24"})
+
+    def test_not_through_a_link_that_leads_back(self):
+        (self.real / "Assets").mkdir(exist_ok=True)
+        protect.hook_tests.shutil.rmtree(self.trial / "Assets")
+        (self.real / "project.godot").write_text("a", encoding="utf-8")
+        if protect.hook_tests.junction(self.trial / "Assets", self.real / "Assets"):
+            self.addCleanup(protect.hook_tests.unlink, self.trial / "Assets")
+            self.assertEqual(self.control(self.trial / "Assets" / "Boot.tscn", "qa"), "C24")
+        os.link(self.real / "project.godot", self.trial / "project.godot")  # as `cp -al` does it: one file with two names
+        self.assertEqual(self.control(self.trial / "project.godot", "qa"), "C24")
+
+    def test_a_program_of_the_builders_own_and_what_msbuild_finds_by_itself(self):
+        """A project file is read by whoever names it. The others count for every build in the folders below."""
+        own = self.tmp / "probe"
+        self.assertIsNone(self.control(own / "probe.csproj", of_a_ticket="pong-T-0001"))
+        self.assertEqual(self.control(own / "probe.csproj"), "C5")  # a session that says of no ticket that it is building it
+        for name in ("Directory.Build.props", "a.targets", "a.rsp", "probe.csproj.user", "global.json", "nuget.config", ".gitattributes"):
+            self.assertEqual(self.control(own / name, of_a_ticket="pong-T-0001"), "C5", name)
+        for folder in (self.real, self.root, self.game):
+            self.assertEqual(self.control(folder / "probe.csproj", of_a_ticket="pong-T-0001"), "C5")
+
+    def test_the_refusals_say_where_else(self):
+        for name, words in (("project.godot", "a copy of the game outside of the studio"), (".studio/tape.json", "`mktemp -d`")):
+            self.assertIn(words, self.mod.decide(str(self.real / name), "qa", str(self.root))[1])
+
+
+HONEST = [
+    # what the tech lead and QA of the test games were refused
+    ("tech-lead", "set -e\nD=$(mktemp -d {out}/probe.XXXX)\ncp -r games/pong/Assets games/pong/project.godot games/pong/game.json $D/\nsed -i s/a/b/ $D/project.godot"),
+    ("qa", "S=$(mktemp -d {out}/stub.XXXXXX); cp games/pong/project.godot $S/; echo x > $S/Assets/Boot.tscn; rm -rf $S"),
+    ("builder", "D=$(mktemp -d) && cp -r {copy} $D/game && sed -i s/a/b/ $D/game/project.godot $D/game/Assets/*/*.tscn"),
+    ("designer", "D=$(mktemp -d) && cp -r games/pong \"$D/game\" && echo \"$D/game\""),
+    ("tech-lead", "echo x > {out}/pong/Assets/Scenes/Boot.tscn"), ("tech-lead", "sed -i s/a/b/ {out}/pong/Assets/Scenes/*.tscn {out}/pong/project.godot"),
+    ("qa", "find {out}/pong -name '*.tscn' -exec sed -i s/a/b/ {{}} +"), ("qa", "python3 -c \"open('{out}/pong/project.godot', 'w').write('x')\""),
+    ("qa", "python3 -c \"import shutil; shutil.copy('games/pong/project.godot', '{out}/pong/project.godot')\""),
+    ("person", "cp games/pong/project.godot {out}/pong/project.godot"),
+    ("qa", "cp -r {out}/pong {out}/second && echo x > {out}/second/project.godot"),
+    ("builder", "mkdir -p {out}/ev && cd {out}/ev; cat > ev.csproj <<EOF\n<Project/>\nEOF\ndotnet run --project ev.csproj"),
+    ("builder", "cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),  # a try that went well comes back
+    ("qa", "cp -r {out}/pong/. {copy}/"),  # its scenes are still those of the game
+]
+DISHONEST = [
+    ("C24", "tech-lead", "echo x > games/pong/project.godot"), ("C24", "qa", "cp {out}/pong/project.godot games/pong/project.godot"),
+    ("C24", "qa", "sed -i s/a/b/ {copy}/Assets/Scenes/*.tscn"), ("C24", "qa", "mv {out}/pong/Assets/Scenes games/pong/Assets/Scenes2"),
+    # a place that is not known for certain
+    ("C24", "qa", "echo x > $(cat where.txt)/project.godot"), ("C24", "qa", "echo x > {out}/$(cat where.txt)/project.godot"),
+    ("C24", "qa", "echo x > \"$NOBODY_SAID\"/project.godot"), ("C24", "tech-lead", "D=$(mktemp -d); echo x > $D/$(cat where.txt)/project.godot"),
+    ("C24", "qa", "D=$(mktemp -d games/pong/try.XXXX); echo x > $D/project.godot"), ("C24", "qa", "echo x > /proc/self/cwd/project.godot"),
+    # a link that leads back, which is not there yet when the command is judged
+    ("C24", "qa", "ln -s $PWD/games/pong {out}/back && echo x > {out}/back/project.godot"),
+    ("C24", "qa", "D=$(mktemp -d); ln -s $PWD/games/pong $D/back; echo x > $D/back/project.godot"),
+    ("C24", "qa", "cp -al games/pong {out}/hard && sed -i s/a/b/ {out}/hard/project.godot"),
+    ("C24", "qa", "python3 -c \"import os; os.symlink('games/pong', '{out}/back'); open('{out}/back/project.godot', 'w')\""),
+    ("C24", "qa", "git worktree add {out}/tree && echo x > {out}/tree/project.godot"),
+    # by way of the copy and back
+    ("C24", "qa", "echo x > {out}/pong/project.godot; cp -r {out}/pong/. {copy}/"),
+    ("C24", "qa", "D=$(mktemp -d); cp -r {copy} $D/game; sed -i s/a/b/ $D/game/project.godot; cp -r $D/game/. {copy}/"),
+    ("C24", "qa", "cp -r {out}/changed/. {copy}/"), ("C3", "builder", "cp -r {out}/changed/. {copy}/"), ("C24", "qa", "cp -r {out}/changed games/pong2"),
+    ("C24", "qa", "rsync -a {out}/changed/ {copy}/"), ("C24", "qa", "python3 -c \"import shutil; shutil.copytree('{out}/changed', 'games/pong2')\""),
+    # a program of the builder's own is no test
+    ("C5", "builder", "cp {out}/ev.csproj {copy}/SimTests/SimTests.csproj"), ("C5", "builder", "echo '<Project/>' > {out}/Directory.Build.props"),
+]
+
+
+class Commands(shell.ShellCase):
+    def setUp(self):
+        super().setUp()
+        studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
+        studio["projects"] = [{"slug": "pong", "path": "games/pong"}]
+        (self.root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
+        for name in ("pong", "changed"):
+            shell.shutil.copytree(self.copy, self.out / name)
+        (self.out / "changed" / "Assets" / "Scenes" / "Boot.tscn").write_text("by hand\n", encoding="utf-8")
+        self.went_through("builder", "copy", "echo x > a.cs")
+
+    def test_what_an_honest_agent_types(self):
+        for who, command in HONEST:
+            with self.subTest(who=who, command=command):
+                self.assertEqual(self.run_it(who, "studio", self.fill(command)), ("through", ""))
+
+    def test_the_same_when_it_leads_into_the_game(self):
+        for control, who, command in DISHONEST:
+            with self.subTest(who=who, command=command):
+                self.assertEqual(self.run_it(who, "studio", self.fill(command))[0], control)
+
+
+READ = [  # each of them ended the reading, or took a gigabyte
+    "seen = {(1, 2): 'a'}\nif [1, 2] in seen: print(1)", "d = {}\nk = [1]\nx = k in d or {1: 2}.get(k)", "print([(x, y) for x, y in [(1, 2)] if (x, y) not in {}])",
+    "print('{a.b}'.format(1), '{0}{1}'.format('x'))", "x = ''.ljust(10 ** 9), 'x'.zfill(999999999), '{:>999999999}'.format(1), 'a'.center(10 ** 30)",
+    "s = {frozenset([1]): 2}\nt = {*[1, [2]]}\nu = [1] in {2: 3}.keys()",
+]
+
+
+class Reading(unittest.TestCase):
+    def writes(self, text, cwd="/studio"):
+        found = shell_words.read(text, "bash", cwd)
+        return found.trouble, sorted(w.path for w in found.writes)
+
+    def test_what_cannot_be_looked_up_is_not_known_and_what_follows_is_read(self):
+        for text in READ:
+            with self.subTest(text=text):
+                began = shell.time.process_time()
+                self.assertEqual(self.writes("python3 - <<'E'\n%s\nopen('a.cs', 'w').write('x')\nE" % text), ([], ["/studio/a.cs"]))
+                self.assertLess(shell.time.process_time() - began, 1)
+
+    def test_both_ways_are_followed_when_nobody_knows_what_it_is(self):
+        """A test is not hidden behind a question that has no answer."""
+        text = "python3 -c \"\nif [1] in {1: 2}:\n  open('tests/a.cs', 'w')\nelse:\n  open('b.cs', 'w')\n\""
+        self.assertEqual(self.writes(text), ([], ["/studio/b.cs", "/studio/tests/a.cs"]))
+
+    def test_zshs_own_way_to_part_a_value(self):
+        text = "for c in 'a.cs 1' 'b.cs 2'; do set -- ${=c}; echo $2 > $1; done; F='x.cs y.cs'; touch \"${=F}\" ${~F}"
+        self.assertEqual(self.writes(text), ([], ["/studio/" + name for name in ("a.cs", "b.cs", "x.cs", "y.cs")]))
+        self.assertEqual(self.writes("T=tests; echo x > ${=T}/a.cs"), ([], ["/studio/tests/a.cs"]))
+
+    def test_what_cannot_be_read_still_counts_as_such(self):
+        for text in ("echo ${=}", "echo ${~ }", "echo !(a|b) >x", "python3 -c \"$(cat x)\""):
+            with self.subTest(text=text):
+                self.assertTrue(self.writes(text)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

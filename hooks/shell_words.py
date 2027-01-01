@@ -634,6 +634,9 @@ class Bash:
         if text[self.i:self.i + 1] in ("#", "!") and text[self.i + 1:self.i + 2] not in ("}", ""):
             before = text[self.i]
             self.i += 1
+        elif text[self.i:self.i + 1] in ("=", "~") and _NAME.match(text, self.i + 1, n):  # zsh's own: the value is parted at its blanks, or * filled in
+            quoted = quoted and text[self.i] != "="
+            self.i += 1
         m = _NAME.match(text, self.i, n) or self.at("[0-9]+") or _SPECIAL.match(text, self.i, n)
         if not m:
             raise Unreadable("%r is no variable" % text[self.i - 2:self.i + 8])
@@ -902,6 +905,7 @@ class Reader:
         self.power = False  # reading PowerShell or cmd, where a \\ parts the names of a path on every system
         self.exported = {}  # functions that a shell started here knows too: export -f
         self.unused = {}  # functions that nothing has called yet: name -> (function, world)
+        self.fresh = []  # folders that mktemp makes: nobody knows the name, and nothing was there before
         self.mixed = set()  # texts whose lines come in an order that is not known: which of them `head` takes nobody can say
 
     @property
@@ -2223,7 +2227,10 @@ class Programs(Reader):
         found, names = options(call.args, "p")
         folder = last(found, "p", "tmpdir") or (temp() if not names or has(found, "t", "tmpdir", "p") else "")
         path = self.place((folder + "/" if folder else "") + re.sub("X{3,}", PART, names[0] if names else "tmp.XXXX"), call.world)
-        call.world.files[path] = FOLDER if has(found, "d", "directory") else ""
+        is_folder = has(found, "d", "directory")
+        call.world.files[path] = FOLDER if is_folder else ""
+        if is_folder and PART in path and exact(path.rpartition("/")[0]):
+            self.fresh.append(path)
         return path + "\n"
 
     def made(self, top):
@@ -3305,7 +3312,16 @@ class Python:
     # ---- values
 
     def value(self, node, names):
-        return getattr(self, "v_" + type(node).__name__, self.within)(node, names)
+        """What an expression is worth. What goes wrong in one that calls nothing only leaves its value unknown. Anywhere else nobody can say
+        what was not seen, and the command counts as one that could not be read."""
+        try:
+            return getattr(self, "v_" + type(node).__name__, self.within)(node, names)
+        except (TooLong, Unreadable, RecursionError):
+            raise
+        except Exception:
+            if any(isinstance(n, self.ast.Call) for n in self.ast.walk(node)):
+                raise
+            return None
 
     def v_Constant(self, node, names):
         return node.value
@@ -3368,7 +3384,8 @@ class Python:
         op = type(node.ops[0]).__name__
         if op[:2] in ("Gt", "Lt") and isinstance(a, int) and isinstance(b, int):
             return a > b if op == "Gt" else a >= b if op == "GtE" else a < b if op == "Lt" else a <= b
-        if op not in ("Eq", "NotEq", "In", "NotIn") or not known(a) or not known(b) or op[-2:] == "In" and not isinstance(b, (str, list, dict)):
+        if op not in ("Eq", "NotEq", "In", "NotIn") or not known(a) or not known(b) or op[-2:] == "In" and not (
+                isinstance(b, (str, list)) or isinstance(b, dict) and isinstance(a, (str, int))):  # a list is in no dict, and asking for it is an error
             return None
         return (a == b if op[-2:] == "Eq" else str(a) in b if isinstance(b, str) else a in b) != op.startswith("Not")
 
@@ -3525,11 +3542,12 @@ class Python:
         if name == "join":
             texts = [text_of(i) for i in self.items(first)]
             return owner.join(texts) if sum(map(len, texts)) + len(owner) * len(texts) < LONGEST else ANY
-        small = len(owner) * max(1, len(text_of(args[-1]) if args else "")) < LONGEST
+        wide = [a if isinstance(a, int) else len(text_of(a)) for a in args] + [int(n[:9]) for n in re.findall("[0-9]{6,}", owner) if name == "format"]
+        small = max(1, len(owner)) * max([1, *wide]) < LONGEST  # "".ljust(10 ** 9) is a long text too
         if small and hasattr(str, name) and known(owner) and known(args) and not given:
             try:
                 done = getattr(str(owner), name)(*args)
-            except (TypeError, ValueError):
+            except Exception:  # "{a.b}".format(1), and whatever else a text can be asked for in vain
                 return None
             return list(done) if isinstance(done, tuple) else done if not isinstance(done, str) or len(done) <= LONGEST else ANY
         return ANY if hasattr(str, name) and name[:2] != "is" and not name.endswith("with") else None

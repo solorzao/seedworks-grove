@@ -697,13 +697,13 @@ UNWATCHED = [  # sessions in which the studio's hooks would not run
 ]
 
 
-def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, real=protect_tests.decide):
+def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, certain=True, real=protect_tests.decide):
     """The file guard with the rule that no agent, whatever its role, writes a request, an experiment's record, tuning.json or the map
     by hand (C25, C27, C28). A stand-in for that rule: so these tests hold with a file guard that has it and with one that lacks it."""
     name = path.rpartition("/")[2]
     control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else
                "C28" if name == "game-map.json" else None)
-    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session)
+    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session, certain)
 
 
 class ShellCase(Base):

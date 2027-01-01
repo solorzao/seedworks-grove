@@ -23,8 +23,11 @@ In this order:
    - `*`, `?` and find mean the files that are there and fit, and one with a made-up name: `rm Assets/*.tscn` is a scene.
    - A folder that is deleted, moved or copied as a whole stands for what lies in it, as far as the studio, its games and
      their copies go. A game that is copied as a whole takes along what only Godot or the studio's tools write (C24, C16, C25,
-     C27 and C28 do not mind) and the person's own pages, and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and
+     C27 and C28 do not mind) and the person's own pages, but out of a place where somebody tries something no file of Godot's
+     that was changed there, and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and
      dotnet make those anew. A copy that somebody made to try something, outside of the studio, comes and goes as a whole.
+   - In such a copy Godot's files are written like any other (protect_tests.is_scratch). Not when the path may lead somewhere
+     else by the time the command writes: a part of it is not known, or the command makes a link, or copies a folder back.
    - No agent deletes or moves a whole game of this studio, or writes another one over it (C25), or takes away a ticket's copy
      (C12). The conversation with the person may, unless git says that something in it is not committed. While it works by itself it
      takes away no game, and no request, experiment or ticket of one: giving something up is the person's.
@@ -72,6 +75,7 @@ for everybody else what could be read is judged. When shell_words.py is missing 
 plainly HARMLESS one, whatever its role, and when protect_tests.py is, or cannot judge a path, none that writes files; the
 conversation with the person goes on. Hook input that holds no command is exit 0.
 """
+import filecmp
 import json
 import os
 import re
@@ -96,6 +100,8 @@ TICKET = re.compile(r"T-[0-9]{4,}")
 COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
 SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
+# What gives a file or a folder a second name or makes a repository of it: when the command is judged it is not there yet.
+LINKS = re.compile(r"(?i)\bln\b|(?<!un)(?<!read)link|junction|\bmount\b|\bcp\b[^;|&\n]*\s-\w*[ls]|\bgit\b[^;|&\n]*\s(?:clone|worktree|init)\b")
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
 RECORD = re.compile(r"[RET]-[0-9]{4,}\.(?:json|md)")
 ORDINARY = re.compile(r"[\w() +-][\w.() +-]*(\.[A-Za-z0-9]{1,9})")  # a name with an ending, without any sign that Windows reads in its own way
@@ -183,7 +189,10 @@ class Files:
     def __init__(self, found, role, ticket, of_a_ticket, words, guard, session=None):
         self.session, self.role, self.ticket, self.of_a_ticket, self.words, self.guard = session, role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
-        self.gone, self.made, self.asks = set(), set(), found.ask
+        self.gone, self.made, self.asks, self.fresh, self.sure = set(), set(), found.ask, found.fresh, True
+        self.leads_back = bool(LINKS.search(found.command)) or any(
+            w.source and w.kind == "write" and (not words.exact(w.source) or self.thrown_away(w.source)) and not self.thrown_away(self.meant(w.path))
+            for w in found.writes)
         self.alone, self.takes = role == "human" and guard.alone(session), False  # takes: this write takes away what was there
         # the names and endings that the file guard has a rule for: every text in its constants
         self.named = {text.lower() for name, value in vars(guard).items() if name.isupper() for text in (
@@ -194,6 +203,7 @@ class Files:
             (self.gone if write.kind == "gone" else self.made).add(self.words.norm(self.meant(write.path)))
         for write in self.writes:
             path, result, self.takes = self.meant(write.path), None, write.kind in ("gone", "git")
+            self.sure = not self.leads_back and self.certain(write.path)
             if self.role == "builder" and not self.words.exact(write.path):
                 result = self.unknown(write.path)
             if self.tired():
@@ -206,13 +216,13 @@ class Files:
     def ask(self, path):
         """What the file guard says about a path: (control, reason, path) or None."""
         folder, _, name = path.rpartition("/")
-        plain, key = ORDINARY.fullmatch(name.lower()), (path, self.takes)
+        plain, key = ORDINARY.fullmatch(name.lower()), (path, self.takes, self.sure)
         if plain and not {plain.group(), plain.group(1)} & self.named and not os.path.islink(path):
             key = folder, plain.group(1), self.takes  # thousands of files in one folder: one answer
         if key not in self.answers:
             self.count += 1
             try:
-                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session) or self.a_record(folder, name)
+                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session, self.sure) or self.a_record(folder, name)
             except Exception as e:  # as in protect_tests.main: a path nobody can judge is not known to be allowed
                 result = None if self.role == "human" else (
                     "C5", "C5/C3 test and spec protection (P2, P1): role %r may not write %s: the path could not be judged (%s), "
@@ -282,7 +292,7 @@ class Files:
     def moved(self, path):
         """True if a file of this ending is moved in the same command: one that is made up is not."""
         ending = os.path.splitext(path)[1]
-        return any(gone.endswith(ending) for gone in self.gone)
+        return any(gone.endswith(ending) and not (ending == ".import" and self.thrown_away(gone)) for gone in self.gone)
 
     def matters(self, folder):
         """True inside a studio, a game or a ticket's copy. Elsewhere the names of folders say nothing."""
@@ -297,6 +307,7 @@ class Files:
         source = (write.source or top).rstrip("/") or "/"
         if not self.words.exact(source) or not self.matters(top) or not os.path.isdir(source):
             return None
+        tried = self.thrown_away(source) and not self.thrown_away(top)
         whole = set()  # folders of games, and of studios that are not this one, that go along as a whole
         home = str(self.guard.STUDIO_HOME).replace("\\", "/")
         for folder, folders, files in os.walk(source):
@@ -312,6 +323,8 @@ class Files:
                 if self.tired():
                     return None if self.role != "builder" else self.too_many(top)
                 result = self.ask(top.rstrip("/") + below + "/" + name)
+                if tried and result and result[0] == "C24" and not name.lower().endswith(".uid") and not same(folder + "/" + name, result[2]):
+                    return result
                 if result and (result[0] in NOT_BY_HAND or name.lower() in self.guard.PERSONS_PAGES) and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
                 if result and result[0] == "C24" and os.path.splitext(name)[1] in (".uid", ".import") and os.path.splitext(name)[0] in files:
@@ -368,6 +381,19 @@ class Files:
 
     # ---- paths that are not known in full
 
+    def certain(self, path):
+        """True if it is known which folder a path leads into. That is so for one that `mktemp` has just made, and for a * that the shell
+        fills in, when the file lies in such a folder or in a copy of a game: what is there and fits is judged by its own name."""
+        words, made = self.words, next((folder for folder in self.fresh if path.startswith(folder + "/")), "")
+        path = words.MARKS.sub("x", made) + path[len(made):]
+        folder, _, name = path.rpartition("/")
+        if words.exact(path) or words.exact(folder) and words.ANY not in name:
+            return True
+        if any(sign in folder for sign in (words.ANY, words.PART, words.SOME)) or words.ANY in name:
+            return False
+        known = folder[:words.MARKS.search(folder).start()].rpartition("/")[0]
+        return bool(made or self.guard.holding(Path(known) / "x", "game.json"))
+
     def meant(self, path):
         """The path that is judged for one with marks: its known parts, with a made-up name in the place of the marks."""
         words = self.words
@@ -393,6 +419,14 @@ class Files:
             if result:
                 return (result[0], reason % (shown, "it could lead into %s/" % place), shown)
         return None
+
+
+def same(one, other):
+    """True if two files hold the same."""
+    try:
+        return filecmp.cmp(one, other, shallow=False)
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- 3. what only the person records
