@@ -56,7 +56,7 @@ class TestPageFile(unittest.TestCase):
         # What the server says stands in the address only as a value
         # `address` is that of a model's sheet or sound, and filePart makes each of them
         # `onShow` is given what the server has named: the pictures in several styles, and the star
-        self.assertEqual(self.page.count('el("img")'), 7 + 7)
+        self.assertEqual(self.page.count('el("img")'), 7 + 8)
         self.assertIn('const filePart = (slug, id, version, what) => "/api/model?project=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id) + "&version=" + encodeURIComponent(version)', self.page)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
                                                                    '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id))',
@@ -64,7 +64,7 @@ class TestPageFile(unittest.TestCase):
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"',
                                                                    'm.shot ? "/api/picture?project=" + encodeURIComponent(g.slug) + "&moment=" + encodeURIComponent(m.id) + "&at=" + encodeURIComponent(m.shot) : "/api/draft?project=" + encodeURIComponent(g.slug) + "&name=" + encodeURIComponent(m.picture)',
-                                                                   'from.src', 'byKey(keyFor("answer")).querySelector("img").src',
+                                                                   'from.src', 'img.shows = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; }', 'byKey(keyFor("answer")).querySelector("img").src',
                                                                    'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
 
     def test_the_game_stands_large_before_all_that_was_settled(self):

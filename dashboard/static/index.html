@@ -1029,7 +1029,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   .easel-look .easel-more { flex-direction: column; }
 }
 /* the star below the game as it is now */
-.star-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 18px 16px; }
+.star-box { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 18px 16px; }
 .star { display: flex; align-items: center; gap: 16px; }
 .star-pic { flex: 0 0 clamp(120px, 30%, 190px); padding: 0; border: var(--line-calm); border-radius: var(--r-sm); overflow: hidden; background: var(--ink); box-shadow: 0 0 0 3px var(--yours), 0 0 0 4.5px var(--ink); margin: 4px; }
 .star-pic img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
@@ -4953,10 +4953,10 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     small.forEach((b, i) => { const address = list[i].views[s.view] || Object.values(list[i].views)[0]; onShow(b.img, address); pressed(b, i === s.at || two && i === s.other); });
     eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address) onShow(b.img, address); pressed(b, views[i][0] === s.view); });
     pics.forEach((b, i) => { onShow(b.img, Object.values(sets[i].styles[i === s.set ? s.at : firstOf(sets[i], s)].views)[0]); pressed(b, i === s.set); });
-    about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name), " "]), set.says] : []));
+    about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
     both.hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
-    said.textContent = [list[s.at].name, views.find(([view]) => view === s.view)[1]].join(", ");
+    said.textContent = [...(pics.length ? [set.name] : []), list[s.at].name, views.find(([view]) => view === s.view)[1]].join(", ");
     if (isLargeNow) for (const b of [...small, ...pics]) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
   }
