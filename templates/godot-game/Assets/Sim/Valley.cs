@@ -106,7 +106,7 @@ namespace Game.Sim
         {
             long h = _high[n], more = Math.Max(0, beside - 6 * M);
             if (beside <= 0) h = Math.Min(h, level - deep);
-            else if (!open) h = Math.Clamp(h, level + 300 - more * 4 / 10, level + 300 + Math.Min(beside, 6 * M) * 35 / 100 + more);
+            else if (!open) h = Math.Clamp(h, level + Math.Min(300, beside * 4 / 10) - more * 4 / 10, level + Math.Min(beside * 6 / 10, 300 + Math.Min(beside, 6 * M) * 35 / 100) + more);
             _high[n] = (int)h;
             if (beside < _bank[n] && beside <= Edge) _water[n] = level;
             _bank[n] = (int)Math.Min(_bank[n], beside);
@@ -124,14 +124,14 @@ namespace Game.Sim
                     long dx = x - p.X, dz = z - p.Z;
                     if (Math.Max(Math.Abs(dx), Math.Abs(dz)) > far) continue;
                     long from = Root(dx * dx + dz * dz) + (long)Rough(x, z, half * 2 / 3 + M, 3) * half / (5 * M) + Rough(x, z, 13 * M, 4) * 2, inside = half - Cell * 3 / 4 - from;
-                    Shore(n, -inside, p.High, Math.Min(6 * M, 700 + inside / 6), false);
+                    Shore(n, -inside, p.High, Math.Min(6 * M, Math.Min(inside * 4 / 10, M + inside / 6)), false);
                 }
         }
 
         private void Dig(Part p)
         {
             List<(int X, int Z)> line = Bends(p);
-            int many = line.Count, half = Math.Max(p.Wide / 2 - Cell * 3 / 4, Cell * 143 / 100), deep = Math.Clamp(p.Wide / 3, 1600, 3000);
+            int many = line.Count, half = Math.Max(p.Wide / 2, Cell * 215 / 100), deep = Math.Clamp(p.Wide / 3, 1600, 3000);
             int[] most = new int[many], high = new int[many];
             bool[] still = new bool[many];
             for (int i = 0; i < many; i++)
@@ -191,17 +191,25 @@ namespace Game.Sim
                 if (near[n] == long.MaxValue) continue;
                 long beside = Root(near[n]) - half;
                 bool open = still[step[n]] || _bank[n] <= 0 || _high[n] < 0 && high[step[n]] < M; // what is water already needs no bank
-                Shore(n, beside, high[step[n]], Math.Min(deep, 1200 - beside / 2), open);
+                Shore(n, beside, high[step[n]], Math.Min(deep, Math.Min(-beside * 3 / 4, 400 - beside / 2)), open);
             }
-            _courses.Add(new Course(2 * half + Cell * 3 / 2, line, high, still));
+            _courses.Add(new Course(2 * half, line, high, still));
         }
 
         private void Shallow(Part p)
         {
-            long far = Math.Max(p.Wide / 2, Cell * 3 / 2);
+            long far = Math.Max(p.Wide / 2, Cell * 3 / 2), least = far + 15 * M;
+            int x = p.X, z = p.Z;
+            foreach (Course river in _courses) // it lies in the river that bends past there, from bank to bank
+                for (int i = 0; i < river.X.Length; i++)
+                {
+                    long dx = river.X[i] - p.X, dz = river.Z[i] - p.Z, from = Root(dx * dx + dz * dz);
+                    if (from >= least) continue;
+                    least = from; x = river.X[i]; z = river.Z[i]; far = Math.Max(p.Wide / 2, river.Wide / 2 + Cell);
+                }
             for (int n = 0; n < _high.Length; n++)
             {
-                long dx = At(n % _side) - p.X, dz = At(n / _side) - p.Z;
+                long dx = At(n % _side) - x, dz = At(n / _side) - z;
                 if (_bank[n] <= 0 && dx * dx + dz * dz <= far * far) _high[n] = Math.Max(_high[n], _water[n] - 350);
             }
         }
