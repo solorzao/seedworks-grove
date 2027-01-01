@@ -166,22 +166,19 @@ def parsed(text):
         elif head:
             level, name = len(head[1]), head[2].strip()
             one = _moment(name, row, level, max(0, len(places) - 1))
-            if not one["id"]:
+            above = [other for other in open_ if other["level"] < level]
+            open_ = above + [one]
+            if not one["id"]:  # what stands below it is its own all the same, and not that of the moment before
                 say("a moment needs a name with letters in it")
-                continue
-            if one["id"] in seen:
+            elif one["id"] in seen:
                 say("two moments are called \"%s\" (the other one in line %d). Each has a name of its own" % (name, seen[one["id"]]))
-                continue
-            seen[one["id"]] = row
-            open_ = [other for other in open_ if other["level"] < level]
-            if level == 2:
+            elif level == 2:
                 line.append(one)
-            elif not open_ or open_[-1]["level"] != level - 1 or not open_[-1]["ways"]:
+            elif not above or above[-1]["level"] != level - 1 or not above[-1]["ways"]:
                 say("\"%s\" has %d signs #, so a way has to stand above it: a line that begins with >, + or ?, under the moment where the line parts" % (name, level))
-                continue
             else:
-                open_[-1]["ways"][-1]["line"].append(one)
-            open_.append(one)
+                above[-1]["ways"][-1]["line"].append(one)
+            seen.setdefault(one["id"], row)
         elif sign:
             open_ = [one for one in open_ if one["level"] <= len(sign[1]) + 1]
             if not open_ or open_[-1]["level"] != len(sign[1]) + 1:
@@ -243,7 +240,8 @@ def _lay(line, x):
 
 def _down(line, by):
     for one in every(line):
-        one["y"] += by
+        if "y" in one:  # what lies beside the way is laid last, below all the others
+            one["y"] += by
 
 
 def _beside(line):
@@ -601,13 +599,18 @@ def notices(story):
             todo += new
         return there
 
-    def missed(begin, them, way=()):
+    def missed(begin, them):
         """Can one play from here to the end and come by none of them?"""
-        if begin in them or begin in way:  # round in a circle is no end
-            return False
-        goes = [one for one in leads.get(begin, []) if one["kind"] != BESIDE]
-        ends = [missed(one["to"], them, (*way, begin)) for one in goes]
-        return not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+        known = dict.fromkeys(them, False)
+
+        def can(one):
+            if one not in known:  # each moment is looked at once: with twenty choices in a row there are a million ways
+                known[one] = False  # round in a circle is no end
+                goes = [line for line in leads.get(one, []) if line["kind"] != BESIDE]
+                ends = [can(line["to"]) for line in goes]
+                known[one] = not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+            return known[one]
+        return can(begin)
 
     first = story["moments"][0]["id"]
     there = after(first) | {first}
