@@ -432,6 +432,21 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(text.split("\n")[1:], said.split("\n")[1:], "it is set through Tuning, for the list is filled once when the program begins")
         self.assertIn(breaks.READS, (REPO / "templates/godot-game/Assets/Sim/Tuning.cs").read_text(encoding="utf-8"))
 
+    def test_what_is_filled_once_when_the_program_begins_is_not_broken_in_its_later_lines_either(self):
+        """No switch turns there, and each of these numbers was named as one that no test sees."""
+        text = ("static readonly Land Isle = new Land(200, 7,\n    Land.Isle(0, 0, 170, 4),\n    Land.Hill(40, 50, 90, 18));\n"
+                "static readonly int[] At = {\n    3,\n};\nstatic int Of(int a = 3)\n{\n    Found++;\n}\n")
+        self.assertEqual([(9, "`Found++;` left out", None)], self.switched(text)[1])
+
+    def test_it_builds_with_a_c_sharp_in_which_a_struct_may_leave_a_field_empty(self):
+        """`X = x;` with a switch before it, in a line of its own in `Spot(int x)`: C# 9 says CS0171 in the line of the head, and nothing was known of the whole game."""
+        asked = []
+        with mock.patch.object(godot_run, "run", lambda cmd, folder, limit: asked.append(cmd) or godot_run.Ran(None, "", "", 1)):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(breaks.shutil, "which", return_value="dotnet"), mock.patch("sys.stderr"):
+                write(Path(folder), {"SimTests/Tests.cs": "", "Assets/Sim/Hop.cs": "if (a) X = 1;\n"})
+                breaks.main([folder])
+        self.assertIn("-p:LangVersion=11.0", asked[0])
+
     def played(self, *runs, words=()):
         """What it says when the program that plays the tests answers so, one after the other: (its exit code, what it prints). With what it was begun each time."""
         game, asked, runs = Path(tempfile.mkdtemp()) / "pong", [], list(runs)
