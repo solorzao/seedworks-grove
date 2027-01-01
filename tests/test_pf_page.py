@@ -234,6 +234,12 @@ class PageTests(PageCase):
         self.assertIn("It became much heavier with \u201cThe harbour\u201d: it draws six times as many things as before.", self.shown(card(heavier=[grown])))
         self.assertNotIn("heavier", self.shown(card(heavier=[dict(grown, piece="T-0000")])), "that was long ago")
 
+    def test_from_the_card_one_finds_the_place_where_one_says_how_it_was(self):
+        for state, says in (("starting", "The game opens."), ("closed", "Say how it was"), ("failed", "could not be played. See why")):
+            playing = {"project": "demo", "variant": "", "sketch": False, "state": state, "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
+            self.assertIn(says, self.shown(card(), playing=playing))
+            self.assertNotIn(says, self.shown(card(), playing=dict(playing, project="other")))
+
     def test_the_switch_is_sent_for_the_whole_studio_and_goes_with_the_next_game(self):
         code = "drawn('pulse'); numbersSwitch('x').on.click({ detail: 0 }); const now = toPlayIt(slug, ''); studio.numbers = true; numbersSwitch('x').on.click({ detail: 0 }); " \
                "return [sent.map(([route, body]) => [route, body.do]), now, toPlayIt(slug, ''), toPlayIt(slug, 'sketch')];"

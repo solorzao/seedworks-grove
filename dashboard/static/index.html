@@ -2583,18 +2583,16 @@ const HEAVIER = { draws: ["it draws", "times as many things as before"], triangl
 function heavierLine(c) {
   const its = c.piece ? c.heavier.filter((h) => h.piece === c.piece.id && has(HEAVIER, h.number)).sort((a, b) => b.now / b.was - a.now / a.was)[0] : null;
   if (!its) return null;
-  const [it, much] = HEAVIER[its.number], times = its.now / its.was;
+  const [it, much] = wordsFor(HEAVIER, its.number, ["", ""]), times = its.now / its.was;
   return el("p", "", "It became much heavier with ", own("\u201c" + (its.name || "the newest piece") + "\u201d"), ": " + it + " " + (times < 3 ? number(times, 1) : inWord(Math.round(times))) + " " + much + ".");
 }
 let slowShot = { of: "", state: "" };  // the picture of the slowest moment: "", "asked" while it is drawn, "there", "none"
 function askSlow(slug, of, tries = 0) {
-  const its = slowShot, img = new Image();
-  readOnly("/api/picture?project=" + encodeURIComponent(slug) + "&slow=1&at=" + encodeURIComponent(of)).then((r) => {
+  const its = slowShot, address = "/api/picture?project=" + encodeURIComponent(slug) + "&slow=1&at=" + encodeURIComponent(of);
+  readOnly(address).then((r) => {
     if (slowShot !== its) return;
     if (r.status === 202 && tries < 60) return void setTimeout(() => askSlow(slug, of, tries + 1), 3000);
-    if (r.status !== 200) { its.state = "none"; return render(); }
-    img.src = "/api/picture?project=" + encodeURIComponent(slug) + "&slow=1&at=" + encodeURIComponent(of);
-    return img.decode().then(() => { Object.assign(its, { state: "there", img }); render(); });
+    return (r.status === 200 ? pictureAt(address) : Promise.resolve(null)).then((img) => { Object.assign(its, { state: img ? "there" : "none", img }); render(); });
   }).catch(() => { its.state = "none"; render(); });
 }
 function slowestBox(slug, c) {
@@ -2686,9 +2684,9 @@ async function watchLive() {
   onAir.timer = setTimeout(watchLive, Math.max(200, 1000 - (performance.now() - began)));
 }
 section("pulse", () => {
-  const g = pulseGame(), p = studio.playing, opens = g && p && p.project === g.slug && !p.sketch && ["starting", "open"].includes(p.state);
+  const g = pulseGame(), p = studio.playing, its = g && p && p.project === g.slug && !p.sketch && drafts[PLAYED] !== p.since ? p.state : "";
   if (g && g.pulse.live && !onAir.timer) onAir.timer = setTimeout(watchLive, 0);
-  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, opens, numbers: !!studio.numbers, card: cardOfRuns(g), apart: !isLarge(g.slug) && studio.screen };
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, its, numbers: !!studio.numbers, card: cardOfRuns(g), apart: !isLarge(g.slug) && studio.screen };
 }, (d) => {
   const c = d.card, title = d.many ? "How " + d.title + " runs" : "How it runs", foot = d.apart ? el("div", "to-play", commandButton("btn small", "pulse/play", "Play the game", "play", d.slug), numbersSwitch("pulse"), numbersSaid) : null;
   if (d.live) {
@@ -2698,7 +2696,8 @@ section("pulse", () => {
   }
   if (!c) return [el("div", "room runs-room", heading("pulse", title), el("p", "soft", "Looking up what was measured."))];
   const open = runsOpen.slug === d.slug ? runsOpen.id : "", sign = { good: "i-check", fair: "i-dots", poor: "i-warn" }[c.tone], machine = c.computer && [c.computer.name, ownCard(c) ? c.computer.card : ""].filter(Boolean).join(", ");
-  return [el("div", "room runs-room", el("header", "", heading("pulse", title), d.opens ? el("p", "", "The game opens. Its numbers come here as soon as you can play.") : null),
+  return [el("div", "room runs-room", el("header", "", heading("pulse", title), ["starting", "open"].includes(d.its) ? el("p", "", "The game opens. Its numbers come here as soon as you can play.")
+    : d.its ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
     el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
     drawsLine(c), heavierLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
