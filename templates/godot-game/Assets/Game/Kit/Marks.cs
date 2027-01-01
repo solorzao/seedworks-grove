@@ -114,7 +114,7 @@ namespace Game.Runtime
                 foreach (Rect2 other in _rooms) fits &= !other.Grow(5f).Intersects(room);
                 if (!fits) continue;
                 _rooms.Add(room);
-                Say(name, room.Position.X, y + 18f, 15f, new Color(i == next ? Seen(Gold, Board, 4.5f) : Ink, show), 0f, false);
+                Say(name, room.Position.X, y + 18f, 15f, new Color(i == next ? Seen(Gold, Board, 5.5f) : Ink, show), 0f, false);
             }
             Dot(new Vector2(left + wide * at, line), 11f, new Color(Ink, show));
             Dot(new Vector2(left + wide * at, line), 8f, new Color(Seen(Gold, Ink, 2f), show));
@@ -195,7 +195,7 @@ namespace Game.Runtime
                 one.Full = _lies[one.Id].Crowded;
                 float show = Ease.Out(one.Shown);
                 Rounded(box, High * 0.5f, show);
-                Say(name, box.GetCenter().X, box.End.Y - 7.5f, Size, new Color(one.Speaks ? Seen(Gold, Board, 4.5f) : Ink, show), 0.5f, false);
+                Say(name, box.GetCenter().X, box.End.Y - 7.5f, Size, new Color(one.Speaks ? Seen(Gold, Board, 5.5f) : Ink, show), 0.5f, false);
             }
         }
 
