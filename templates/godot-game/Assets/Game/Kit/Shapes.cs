@@ -310,6 +310,7 @@ namespace Game.Runtime
         private static readonly Shader PaintedShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform float night = 0.0; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
 varying vec3 n;
+" + Clears + @"
 vec3 linear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }
 void vertex() {
   n = normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -318,6 +319,7 @@ void vertex() {
   VERTEX += (vec4(by, 0.0, 0.4 * by, 0.0) * MODEL_MATRIX).xyz / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 }
 void fragment() {
+  " + Clear + @"
   float t = 0.5 + 0.5 * dot(normalize(n), sun);
   vec3 c = COLOR.rgb, dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);
   ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3));
@@ -346,7 +348,12 @@ void fragment() {
             return made;
         }
 
-        private T Alive<T>(T one) where T : ILive { _alive.Add(one); return one; }
+        private T Alive<T>(T one) where T : ILive
+        {
+            _alive.Add(one);
+            if (one is Walker who) foreach (Node part in who.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)part).SetInstanceShaderParameter(SolidName, 1f);
+            return one;
+        }
 
         /// <summary>After each Live of the view: figures walk, boats rock, gulls fly.</summary>
         private void Lives(int tick)

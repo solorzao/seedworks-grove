@@ -107,7 +107,7 @@ static class Program
         village.Before("Hanne", out int bx1, out int bz1);
         bool free = village.Gap(bx1, bz1) >= 0 && village.By(bx1, bz1) == "Hanne" && village.By(bx1 + 9 * M, bz1 + 20 * M) == null;
         home.Beside(home.Door, home.Deep / 2 + 400, out int step1, out int step2);
-        Console.WriteLine($"house {through} {passed > 100} {closest < 360} {free} {home.OnStep(step1, step2)} {home.OnStep(bx1, bz1)}");
+        Console.WriteLine($"walls {through} {passed > 100} {closest < 360} {free} {home.OnStep(step1, step2)} {home.OnStep(bx1, bz1)}");
         string wrong = "nothing";
         try { village.Named("Hannah"); } catch (ArgumentException e) { wrong = e.Message; }
         Console.WriteLine($"called {wrong}");
@@ -178,7 +178,7 @@ class LandTests(unittest.TestCase):
         self.assertEqual(self.said["strewn"], "True True True True True")
 
     def test_a_house_is_solid_as_large_as_it_is_and_one_slides_along_its_walls(self):
-        self.assertEqual(self.said["house"], "0 True True True True False")
+        self.assertEqual(self.said["walls"], "0 True True True True False")
         self.assertEqual(self.said["front"], "True True", "turned to the right its front looks to the right")
         self.assertEqual(self.said["called"], "nothing here is called Hannah, only Hanne, the bench, the lamp")
 

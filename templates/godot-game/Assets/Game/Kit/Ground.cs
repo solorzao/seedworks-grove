@@ -2,7 +2,8 @@
 //   _space.Land(Isle.Island, grass, sand, rock, path);   _space.Sea(shallow, deep);
 //   _space.Strew(Isle.Wood, mesh);                       one shape many times, each turned and as large as its place says
 //   _space.Grass(grass, Colors.Gold);                    grass that moves in the wind, with flowers here and there
-// In Live: Vector3 her = _space.At(g.X, g.Z); stands on the ground there, and _space.Follow(her, g.Turn) looks at her from behind and above.
+// In Live: Vector3 her = _space.At(g.X, g.Z); stands on the ground there, and _space.Follow(her, g.Turn, tall: 0.33f, horizon: 0.4f)
+// looks at her from behind and above, as in the picture that was chosen. _space.Build(Isle.Village) puts the houses there that stop her in the rules.
 
 using System;
 using System.Collections.Generic;
@@ -81,6 +82,7 @@ void fragment() {
         private ShaderMaterial _sea;
         private readonly List<ShaderMaterial> _meadows = new List<ShaderMaterial>();
         private float _behind, _up = -1f;
+        private const float Lens = 35f; // on a land one looks from farther away: with a wide lens houses lean
 
         /// <summary>Draws this land. Colours: what grows, what lies at the water, what is steep, and the paths (without it a light brown).</summary>
         public void Land(Game.Sim.Land land, Color grass, Color sand, Color rock, Color? path = null)
@@ -102,6 +104,7 @@ void fragment() {
             Fit(made);
             const int Piece = 24; // squares on a side: what the camera does not see is not drawn
             for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece) Field(made, i, j, Math.Min(i + Piece, land.Cells), Math.Min(j + Piece, land.Cells));
+            Fov = Lens;
             Camera.Far = Mathf.Max(Camera.Far, land.Wide / 1000f * 3f);
             Sun.DirectionalShadowMaxDistance = 130f;
             Air.FogDepthBegin = 60f; Air.FogDepthEnd = Camera.Far * 0.8f; Air.FogDensity = 1f; // the sea ends in the sky
@@ -164,10 +167,17 @@ void fragment() {
         }
 
         /// <summary>A place of the rules (thousandths of a metre) on the ground, or so far above it. On the water it is 0.</summary>
-        public Vector3 At(int x, int z, float above = 0f) { return new Vector3(x / 1000f, Mathf.Max(0f, _land.Height(x, z) / 1000f) + above, z / 1000f); }
+        public Vector3 At(int x, int z, float above = 0f) { return new Vector3(x / 1000f, Mathf.Max(0f, High(x / 1000f, z / 1000f)) + above, z / 1000f); }
 
-        /// <summary>How high the ground is, in metres, as everything here.</summary>
-        public float High(float x, float z) { return _land == null ? 0f : _land.Height((int)(x * 1000f), (int)(z * 1000f)) / 1000f; }
+        /// <summary>How high the ground is, or the step before a door, in metres, as everything here.</summary>
+        public float High(float x, float z)
+        {
+            if (_land == null) return 0f;
+            int ax = Mathf.RoundToInt(x * 1000f), az = Mathf.RoundToInt(z * 1000f);
+            foreach (Spot home in _homes) if (home.OnStep(ax, az)) return _land.Height(home.X, home.Z) / 1000f + 0.25f;
+            return _land.Height(ax, az) / 1000f;
+        }
+        private readonly List<Spot> _homes = new List<Spot>();
 
         /// <summary>One shape at all these places, drawn as a few things however many they are. Without a material it has the one of the shape.
         /// What is small is left out far away. sink: so far it stands in the ground, for slopes.</summary>
@@ -253,27 +263,75 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
                 CustomAabb = new Aabb(-Vector3.One * 5000f, Vector3.One * 10000f) }); // it is always where the camera is
         }
 
-        /// <summary>In Live: the camera follows somebody from so far behind and so high above, glides, and goes up where a hill is in its way.
-        /// turn: where somebody goes, in degrees, as Land.Ahead takes it: 0 is away from the one who looks.</summary>
-        public void Follow(Vector3 who, float turn = 0f, float far = 9f, float up = 4.5f)
+        /// <summary>Puts there what the rules have built (Assets/Sim/Land.cs), the very same that stops who walks: houses, lanterns, benches, boats.</summary>
+        public void Build(Spots all) { foreach (Spot one in all.All) if (one.Is != Built.Any) Build(one); }
+
+        /// <summary>One of them, and a house in the colours of the game: foreach (Spot one in Isle.Village.All) _space.Build(one, wall, roof).</summary>
+        public Node3D Build(Spot one, Color? wall = null, Color? roof = null)
         {
+            Vector3 at = At(one.X, one.Z);
+            if (one.Is == Built.House) _homes.Add(one);
+            return one.Is switch
+            {
+                Built.House => House(at, one.Turn, one.Number, one.Wide / 1000f, one.Floors, wall, roof, one.Deep / 1000f, one.Door / 1000f),
+                Built.Post => Post(at, one.Turn),
+                Built.Bench => Bench(at, one.Turn),
+                Built.Boat => Boat(at, one.Turn),
+                _ => throw new ArgumentException("only what Spot.House and its kin have made is built; for the rest there is Strew"),
+            };
+        }
+
+        // What is between the camera and who it follows, or right before the lens, is seen through: fine holes, more of them towards the middle.
+        // Shadows stay, and people never vanish (solid).
+        private const string Clears = @"
+uniform vec4 her = vec4(0.0); instance uniform float solid = 0.0;
+float clears(vec3 v, vec3 h, vec2 at) {
+  float before = smoothstep(0.7, 1.6, v.z - h.z), beside = length((v.xy * h.z / v.z - h.xy) * vec2(1.0, 0.8));
+  float gone = max(before * (1.0 - smoothstep(0.9, 2.1, beside)), 1.0 - smoothstep(1.2, 3.0, -v.z)) * her.w * (1.0 - solid);
+  return gone * 1.02 - fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))); }
+";
+        private const string Clear = "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, FRAGCOORD.xy) > 0.0) discard;";
+        private static readonly StringName HerName = "her", SolidName = "solid";
+        private const float Person = 1.5f; // so many metres high, a child and a grown one
+        private float _clear;
+        private int _followed = -9;
+        private Vector3 _her, _stood;
+
+        /// <summary>In Live: the camera follows somebody as in the picture that was chosen. tall: how much of the picture's height a person has, such as a third
+        /// (0.33) or a sixth; horizon: how far from the top of the picture the sky ends. It glides, goes up where a hill is in its way, and houses and trees between
+        /// it and her are seen through. turn: where somebody goes, in degrees, as Land.Ahead takes it: 0 is away from the one who looks.</summary>
+        public void Follow(Vector3 who, float turn = 0f, float tall = 0.23f, float horizon = 0.36f)
+        {
+            if (tall > 0.9f || horizon > 1f) throw new ArgumentException("Follow is told parts of the picture and no metres: how tall she stands in it (0.23) and where the horizon lies (0.36 from the top)");
+            float half = Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f), feet = Mathf.Min(0.94f, 0.7f + 0.6f * tall); // where she stands in it: the nearer, the lower
+            float below = Mathf.Atan((2f * feet - 1f) * half), down = Mathf.Atan((1f - 2f * horizon) * half);
+            float far = Person / (2f * tall * half), up = Mathf.Max(0.8f, far * Mathf.Tan(below + down));
             if (_up < 0f) { _behind = turn; _up = up; }
             float away = Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
             _behind += away * (Mathf.Abs(away) > 150f ? 0.004f : 0.03f); // who comes towards it is seen from the front for a while
-            Vector3 head = who + Vector3.Up * 1.3f, back = new Vector3(-Mathf.Sin(Mathf.DegToRad(_behind)), 0f, Mathf.Cos(Mathf.DegToRad(_behind)));
+            Vector3 back = new Vector3(-Mathf.Sin(Mathf.DegToRad(_behind)), 0f, Mathf.Cos(Mathf.DegToRad(_behind))), head = who + Vector3.Up * 1.3f;
             float needs = up;
             for (int i = 1; i <= 12; i++) // the straight line from the head to the camera stays above the ground
             {
                 float part = i / 12f;
                 Vector3 there = head + back * far * part;
-                needs = Mathf.Max(needs, (Mathf.Max(0f, High(there.X, there.Z)) + 0.7f - head.Y) / part);
+                needs = Mathf.Max(needs, 1.3f + (Mathf.Max(0f, High(there.X, there.Z)) + 0.7f - head.Y) / part);
             }
             _up = Mathf.Lerp(_up, needs, needs > _up ? 0.12f : 0.03f);
-            float near = Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)); // under a steep wall it comes nearer, too
-            Vector3 look = head - back * 3f + Vector3.Up * 0.5f; // a little ahead, where the world is
-            Glide(look, back * (far * near + 3f) + Vector3.Up * (_up - 0.5f), 0.14f);
+            float near = Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)), ahead = far * near + 3f; // under a steep wall it comes nearer, too
+            float tilt = Mathf.Atan(_up / (far * near)) - below; // she stays where she stands in the picture, and the horizon when nothing is in the way
+            Vector3 look = who - back * 3f + Vector3.Up * (_up - ahead * Mathf.Tan(tilt));
+            Glide(look, back * ahead + Vector3.Up * (_up + who.Y - look.Y), 0.14f);
             float lowest = Mathf.Max(0f, High(Camera.Position.X, Camera.Position.Z)) + 0.5f;
             if (Camera.Position.Y < lowest) Camera.LookAtFromPosition(new Vector3(Camera.Position.X, lowest, Camera.Position.Z), _look, Vector3.Up);
+            _her = who + Vector3.Up * 0.5f * Person; _stood = Camera.Position; _followed = (GetParent() as Stage)?.Tick ?? 0;
+        }
+
+        /// <summary>Once a tick: only while the camera is where Follow has it is anything seen through, so that a great moment keeps its houses.</summary>
+        private void Clearing(int tick)
+        {
+            _clear = Mathf.MoveToward(_clear, tick - _followed <= 1 && Camera.Position.DistanceTo(_stood) < 0.1f ? 1f : 0f, 0.05f);
+            foreach (ShaderMaterial one in _goes) one.SetShaderParameter(HerName, new Vector4(_her.X, _her.Y, _her.Z, _clear));
         }
     }
 }

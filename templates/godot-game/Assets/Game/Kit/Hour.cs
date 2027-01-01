@@ -150,6 +150,7 @@ void fragment() {
             int tick = (GetParent() as Stage)?.Tick ?? 0;
             if (tick == _seen) return;
             _seen = tick;
+            Clearing(tick);
             foreach (ShaderMaterial one in _goes) one.SetShaderParameter(NowName, tick / 60f);
             if (_sea == null || _lamps.Count == 0) return;
             _lamps.RemoveAll(one => !IsInstanceValid(one.Lamp));

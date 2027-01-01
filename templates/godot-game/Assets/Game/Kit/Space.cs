@@ -9,7 +9,8 @@
 //   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
 // A world   Assets/Sim/Land.cs is hills, bays, paths and woods on a page that the rules walk on
 //   _space.Land(Isle.Island, grass, sand, rock)   Sea(shallow, deep)   At(g.X, g.Z): that place on the ground   High(x, z)
-//   _space.Grass(grass, flowers)   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them
+//   _space.Grass(grass, flowers)   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them   Build(Isle.Village)   their houses, lanterns, benches. Bench(at, turn) alone
+//   Follow as the chosen picture has it: _space.Follow(her, g.Turn, 0.33f, 0.4f)   she is a third of its height, and the horizon is 0.4 from its top. What hides her is seen through
 //   in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
 //   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
@@ -33,10 +34,11 @@ namespace Game.Runtime
 
         /// <summary>Light from the sun's side and shade on the other, whatever the lamp does: that is what makes a scene look painted.</summary>
         private static readonly Shader SoftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
-uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
+uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);" + Clears + @"
 varying vec3 n;
 void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
+  " + Clear + @"
   float t = 0.5 + 0.5 * dot(normalize(n), sun);
   ALBEDO = t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, light, (t - 0.7) / 0.3);
   EMISSION = ALBEDO * glow; ROUGHNESS = 1.0; }" };

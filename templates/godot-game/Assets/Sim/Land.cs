@@ -286,14 +286,15 @@ namespace Game.Sim
         private bool Go(ref int x, ref int z, int dx, int dz, bool sails, Spots[] standing)
         {
             if (dx == 0 && dz == 0) return false;
-            int now = Amiss(x, z, sails, standing);
             if (Wall(x + dx, z + dz, standing) is Spot wall)
             {
-                wall.Along(x, z, ref dx, ref dz);
-                int then = Amiss(x + dx, z + dz, sails, standing);
-                if (then == 0 || then < now) { x += dx; z += dz; return true; }
-                if (Wall(x + dx, z + dz, standing) != null) return false; // a corner between two walls
+                int ax = dx, az = dz;
+                wall.Along(x, z, ref ax, ref az);
+                int then = Amiss(x + ax, z + az, sails, standing);
+                if (then == 0 || then < Amiss(x, z, sails, standing)) { x += ax; z += az; return true; }
+                if (Wall(x + ax, z + az, standing) != null) return false; // a corner between two walls
             }
+            int now = Amiss(x, z, sails, standing);
             for (int turn = 0; turn <= 90; turn += 15)
                 for (int side = 1; side >= (turn == 0 ? 1 : -1); side -= 2)
                 {
@@ -307,14 +308,6 @@ namespace Game.Sim
             return false;
         }
 
-        /// <summary>What is built and in whose wall somebody there would be.</summary>
-        private static Spot? Wall(int x, int z, Spots[] standing)
-        {
-            foreach (Spots all in standing)
-                if (all.Built) foreach (Spot one in all.All) if (one.Is != Game.Sim.Built.Any && one.Off(x, z, 0) < 300) return one;
-            return null;
-        }
-
         /// <summary>0 where one can be, else how far from it.</summary>
         private int Amiss(int x, int z, bool sails, Spots[] standing)
         {
@@ -322,6 +315,14 @@ namespace Game.Sim
             if (!sails && high > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
             foreach (Spots all in standing) if (all.Solid) much = Math.Max(much, -all.Gap(x, z, 0));
             return much;
+        }
+
+        /// <summary>What is built and in whose wall somebody there would be.</summary>
+        private static Spot? Wall(int x, int z, Spots[] standing)
+        {
+            foreach (Spots all in standing)
+                if (all.Built) foreach (Spot one in all.All) if (one.Is != Game.Sim.Built.Any && one.Off(x, z, 0) < 300) return one;
+            return null;
         }
 
         /// <summary>From 0 (at = 0 and less) softly to 1024 (at = all and more).</summary>
