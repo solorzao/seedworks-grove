@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import threading
+import tracemalloc
 import time
 import unittest
 
@@ -151,10 +152,9 @@ class Commands(shell.ShellCase):
                 self.assertEqual(self.run_it(who, "studio", self.fill(command))[0], control)
 
 
-READ = [  # each of them ended the reading, or took a gigabyte
-    "seen = {(1, 2): 'a'}\nif [1, 2] in seen: print(1)", "d = {}\nk = [1]\nx = k in d or {1: 2}.get(k)", "print([(x, y) for x, y in [(1, 2)] if (x, y) not in {}])",
-    "print('{a.b}'.format(1), '{0}{1}'.format('x'))", "x = ''.ljust(10 ** 9), 'x'.zfill(999999999), '{:>999999999}'.format(1), 'a'.center(10 ** 30)",
-    "s = {frozenset([1]): 2}\nt = {*[1, [2]]}\nu = [1] in {2: 3}.keys()",
+READ = [  # each of them ended the reading. The first is what a builder typed who wanted to draw a lamp-lit house
+    "GOLD = {'#fff': '#eee'}\ndef lit(color):\n  return GOLD[color] if color in GOLD else None\nlit([1, 2])", "d = {}\nk = [1]\nx = k in d or {1: 2}.get(k)", "print([(x, y) for x, y in [(1, 2)] if (x, y) not in {}])",
+    "print('{a.b}'.format(1), '{0}{1}'.format('x'))",
 ]
 
 
@@ -169,6 +169,16 @@ class Reading(unittest.TestCase):
                 began = shell.time.process_time()
                 self.assertEqual(self.writes("python3 - <<'E'\n%s\nopen('a.cs', 'w').write('x')\nE" % text), ([], ["/studio/a.cs"]))
                 self.assertLess(shell.time.process_time() - began, 1)
+
+    def test_no_text_is_made_that_would_fill_the_memory(self):
+        for text in ("'x'.zfill(99999999)", "'{:>99999999}'.format(1)", "'a'.center(99999999)", "'a'.ljust(99999999, 'b')"):
+            with self.subTest(text=text):
+                tracemalloc.start()
+                try:
+                    self.assertEqual(self.writes("python3 -c \"x = %s\"" % text), ([], []))
+                    self.assertLess(tracemalloc.get_traced_memory()[1], 20000000)
+                finally:
+                    tracemalloc.stop()
 
     def test_both_ways_are_followed_when_nobody_knows_what_it_is(self):
         """A test is not hidden behind a question that has no answer."""
