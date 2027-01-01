@@ -33,11 +33,12 @@ namespace Game.Runtime
         private readonly List<Rect2> _clear = new List<Rect2>();
         private int _cleared = -1;
 
-        private readonly CanvasItem _on;
+        private readonly CanvasItem _its;
+        private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } }
         private readonly StyleBoxFlat _board = new StyleBoxFlat { AntiAliasing = true, ShadowSize = 7, ShadowOffset = new Vector2(0f, 3f),
             CornerDetail = 12 };
 
-        public Words(CanvasItem on) { _on = on; Screen = new Art(on); }
+        public Words(CanvasItem on) { _its = on; Screen = new Art(on); }
 
         /// <summary>Words whose line begins at x (lies 0), has its middle there (0.5) or ends there (1). The size may change in every frame.</summary>
         public void Say(string words, float x, float y, float size = 22f, Color? color = null, float lies = 0f, bool shadow = true)

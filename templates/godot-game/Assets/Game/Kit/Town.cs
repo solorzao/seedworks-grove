@@ -61,7 +61,7 @@ void fragment() {
   c *= mix(1.0, (0.84 + 0.3 * any) * mix(0.58, 1.06, joint), near * 0.9);
   c = mix(c, vec3(0.36, 0.43, 0.24), near * (1.0 - joint) * smoothstep(0.5, 0.75, bumps(at.xz * 0.35 + 20.0)) * 0.6); // grass between them here and there
   c *= COLOR.rgb;
-  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(normalize(n), sun)) * shade; ROUGHNESS = 1.0; }" + Lamps };
+  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun))) * shade; ROUGHNESS = 1.0; }" + Lamps };
 
         private static readonly Color Forged = new Color("3a3f4a"), Slab = new Color("c9c1b2"), Beams = new Color("6b4a38"), Gold = new Color("e9bd55"), Leaf = new Color("6c9650");
         private static readonly Color[] Plaster = { new Color("f6ead6"), new Color("ecc98f"), new Color("f1d3c4"), new Color("c9dadd"), new Color("e4a784"), new Color("dfe3c8"), new Color("e8d9b8"), new Color("d98f78") };

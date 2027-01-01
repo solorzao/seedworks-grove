@@ -1,0 +1,101 @@
+# A north star for the look
+
+A wish of the person who owns this studio, from 1 January 2027:
+
+> To go one step above the model iteration, when a user first starts a game, there should be a graphical north star set that the game follows, aka
+> ultrarealistic, pixel art, etc. Ideally we can offer multiple views of the ideas as well so they can see before they commit.
+
+This page holds the names and shapes that several builders rely on. Who changes one changes it here.
+
+## 1. What the person gets
+
+They write their idea. At once, before anybody has worked, they see what a game of this studio can look like: one scene in every style, such as pixel art,
+watercolour or as real as it gets, each a picture that the game engine itself has made, and a click shows it large and from other sides. Who knows already
+what they want says so there. Nobody has to.
+
+A few minutes later they see their own idea. Not one drawing but the same moment of their game in several styles, and each of them in three views: the
+whole, the same in the evening with its lamps, and close up, where one sees the figure's face. What they see is no promise. The game engine has drawn it
+with the same code that will draw the game. They take one with one click, or say in their own words why none is right, and see others.
+
+What they have taken is the north star of the game. It stands at the top of the game's page, beside the game as it is now. All that is built later is
+drawn in it: places, people, words, the pause, the finished program's icon. Whoever builds or checks a piece holds it against the star. Nobody but the
+person changes it. They can at any time: "Show me my game in another style" draws the real moments of their game in each of them, and a click takes one.
+
+## 2. The words
+
+- **Style**: how everything is drawn. It has a short name in files (`pixel`) and one for people ("Pixel art").
+- **Picture**: what is to be seen, and its colours. A letter: `a`, `b`, `c` are the designer's drawings in docs/drafts. `scene` is one that is built.
+- **View**: `whole`, `evening`, `near`.
+- **Star**: the style and the picture that the person has taken, and its three views as files.
+
+## 3. The files
+
+- `catalog/styles.json`: all styles, in the order in which they are shown.
+  `"pixel": {"name": "Pixel art", "says": "Large square points and few colours, as on an old console.", "for": "both", "letters": "pixels", "draw": ["..."]}`.
+  `for` is `flat` (two dimensions), `deep` (three) or `both`. `letters` is a font of catalog/fonts.json that comes with the style, or "". `draw` holds
+  two to five short rules for whoever draws or builds in it ("No line thinner than 4 units: it would break into single points").
+- `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, 800 wide, under 70 KB, made by `tools/styles.py samples`.
+- `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`. Game.csproj takes it into the
+  program, Kit/Style.cs reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
+- `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, 1280 wide, each under 250 KB. They belong to the game and are tracked.
+- `docs/direction.md`, under "Look": `The style: Pixel art`, below `The picture: docs/drafts/b.svg`.
+- `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 960 wide, under 120 KB. Not tracked.
+
+Only the person's click writes `Assets/STYLE.txt`, `docs/star/` and the line in docs/direction.md: through `tools/styles.py take`, which wants the answer or
+the click, as every decision does (C3). The edit hook, the shell guard and C3 of `tools/checks.py` hold this.
+
+## 4. In the game
+
+`Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
+finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`). `Kit/Front.cs` draws the words on a page of
+their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
+
+- `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written.
+- A style holds in every window, at every hour, in motion and in the pause. Nothing flickers or swims when the camera moves slowly.
+- Faces, what one steers and what one wants to reach are told at a glance, also at night, also on a small laptop.
+- It costs little: at most 20 readings of the picture for each point of the window, and a style that needs more works on a smaller copy.
+- The letters are those of the style, and they can be read.
+
+## 5. `tools/styles.py`
+
+- `styles()` gives catalog/styles.json; `fits(deep)` the names of those for three dimensions or for two; `chosen(game_dir)` the style of a game or "";
+  `star(game_dir)` the files of its star, `[]` without one.
+- `list`: each style with its name and what one sees.
+- `show <game> [a b c | scene] [--in pixel,water] [--views whole,evening,near]`: draws these with Godot and says where they lie and what is wrong with one. One
+  start of Godot for all of them: a prepared project lies in `.studio/godot/` of the studio, so that a picture takes a second and no build.
+- `take <game> <style> [<picture>] --answer Q-...`: the person's choice, with everything in section 3. On the page the click does it.
+- `beside <game>`: the star and the game as it is now, in one picture, for the builder, the reviewer and QA.
+- `again <game> [--in ...]`: the newest moments of the game itself in other styles: `.studio/styles/now-<style>-<1 to 3>.webp`.
+- `samples`: makes the studio's own examples anew. For whoever works on the studio.
+
+A drawing says in its first line what its views need: `<svg ... data-lamps="300,120 640,80" data-near="420,200,320">`: where lamps shine in the evening, in
+units of the picture, and the left edge, the top and the width of the close view. Without them it has no lamps, and the near view goes to its middle.
+
+A game in three dimensions is not drawn but built, in a few lines of the kit: `docs/drafts/scene.cs`, a class `Scene : Stage` with its `Begin`, and three cameras.
+`templates/scene/` holds the example and how a view is named. What one sees is then what the game can do.
+
+## 6. On the page
+
+- `GET /api/styles`: `[{"id", "name", "says", "for", "views": [3 addresses]}]`, for the gallery at the start.
+- `GET /api/picture?project=<slug>&style=<picture>-<style>-<view>` and `&star=<view>`: one picture.
+- The question about the pictures has the field `look` as it has now, and each of its choices may have `"styles": ["water", "pixel", "book"]`, the suggested one
+  first. The card shows each picture in its styles and views; the answer holds `look: "b"` and `style: "water"`. Both are taken with the one click.
+- `POST /api/styles` `{"project", "do": "show"}`: the game itself in other styles, made in the background. `{"do": "take", "style"}`: the person takes one.
+- The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>}` or null.
+
+## 7. The way of a new game
+
+1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea.
+2. The `designer` draws the three pictures as it does now, each for the style in which it is strongest, or all three for the one that the person has named. In three
+   dimensions it builds the one scene.
+3. `tools/styles.py show` draws them in four to six styles that fit. The suggested style comes first.
+4. The question. Meanwhile the sketch goes by the suggested picture and the suggested style: its copy gets a STYLE.txt of its own, which says "suggested".
+5. The click takes both. When it is another than the suggested one, the sketch changes its dress at once: a style is a file, and no work.
+
+A game that was begun earlier has no star. Its page offers "See your game in other styles", when its files know styles. Otherwise `tools/older.py` brings them first.
+
+## 8. Who builds it
+
+`ss-pixel` (pixel art), `ss-ink` (comic, woodcut, lines around things with depth), `ss-water` (watercolour, paper cut-outs), `ss-real` (as real as it gets, and a
+photographed miniature), `ss-poly` (folded shapes, neon), `ss-show` (`tools/styles.py`, the views, the examples), `ss-choose` (the gallery, the card, the star on
+the page), `ss-start` (the way of a new game and the agents' pages, the scene in code), `ss-hold` (who may write it, what checks it, the picture beside the star).

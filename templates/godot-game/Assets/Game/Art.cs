@@ -41,7 +41,8 @@ namespace Game.Runtime
 
         private readonly Dictionary<string, Picture> _pictures = new Dictionary<string, Picture>();
         private readonly List<ImageTexture> _old = new List<ImageTexture>(); // what was drawn a moment ago may still need them
-        private readonly CanvasItem _on;
+        private readonly CanvasItem _its;
+        private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } } // the words of some styles have a page of their own (Kit/Front.cs)
         private float _pixels; // for one unit of the draft
         private float _far; // the same without the camera
         private float _settled; // and that, when the textures were made
@@ -87,7 +88,7 @@ namespace Game.Runtime
         /// <summary>Draws on this node, in its _Draw. One for each node, made in its _Ready.</summary>
         public Art(CanvasItem on)
         {
-            _on = on;
+            _its = on;
             on.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps; // else what is shown much smaller than it was made flickers
             on.TreeExiting += () => { Forget(); Free(); _round?.Dispose(); _round = null; };
         }

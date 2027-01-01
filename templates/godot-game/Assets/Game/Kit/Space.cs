@@ -62,7 +62,7 @@ varying vec3 n; varying vec3 shade;
 void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); shade = cloudy((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz); }
 void fragment() {
   " + Clear + @"
-  float t = 0.5 + 0.5 * dot(normalize(n), sun);
+  float t = tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun));
   ALBEDO = (t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, bright, (t - 0.7) / 0.3)) * shade;
   EMISSION = ALBEDO * glow + edge(NORMAL, VIEW, n.y); ROUGHNESS = 1.0; }" + Lamps };
         private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "bright", GlowName = "glow";
@@ -105,6 +105,7 @@ void fragment() {
             AddChild(Camera);
             Goes(Painted); Goes(Standing); Goes(Smokes); // what is made of Models takes the light of the hour, too
             Dress();
+            Style.Now.Dress(this);
             if (GetParent() is Stage stage) { stage.Ticked += Stages; stage.Ticked += Lives; stage.Ticked += Rests; stage.Drawing += Names; } // the camera of a great moment; what walks, rocks and flies by itself
             _Process(0.0);
         }

@@ -14,14 +14,15 @@ namespace Game.Runtime
 
         private struct One { public Vector2 At; public float A, B, Show; public int I; }
 
-        private readonly CanvasItem _on;
+        private readonly CanvasItem _its;
+        private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } }
         private readonly Art _art;
         private readonly List<One> _some = new List<One>();
         private readonly double[] _blown = new double[6], _fallen = new double[6]; // how far, so that another wind never makes them jump
         private readonly float?[] _wind = new float?[6];
         private int _tick;
 
-        public Weather(CanvasItem on, Art art) { _on = on; _art = art; }
+        public Weather(CanvasItem on, Art art) { _its = on; _art = art; }
 
         internal void Step()
         {

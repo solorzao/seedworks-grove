@@ -353,7 +353,7 @@ void vertex() {
 }
 void fragment() {
   " + Clear + @"
-  float t = 0.5 + 0.5 * dot(normalize(n), sun);
+  float t = tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun));
   vec3 c = COLOR.rgb;
   if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);
   vec3 dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);

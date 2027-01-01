@@ -168,7 +168,7 @@ namespace Game.Runtime
                 }
             }
             Art.Place(Vector2.Zero);
-            RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), corners, points, colors);
+            RenderingServer.CanvasItemAddTriangleArray(To.GetCanvasItem(), corners, points, colors);
             DrawPolyline(line, rim ?? above, thick, true);
         }
 
@@ -191,6 +191,7 @@ namespace Game.Runtime
             Weather = new Weather(this, Art);
             AddChild(Sounds);
             Begin();
+            Wear();
             Frame.Wear(Words.Board, Words.Ink, Words.Gold); // the pause is a board of this game, too
             Runner.Seen = See;
         }
@@ -201,6 +202,7 @@ namespace Game.Runtime
             Sounds.Held = Runner.Paused || Runner.Waits;
             See();
             QueueRedraw();
+            _front?.QueueRedraw(); // after the stage: it takes over where the camera was
         }
 
         private void See()
@@ -244,7 +246,8 @@ namespace Game.Runtime
             Art.Far(1f);
             Art.Bright = true;
             Dots.Draw(Words);
-            if (!along) { Words.Names(); Write(); PaintWay(); }
+            (_sawAt, _sawBy) = (Look, Zoom);
+            if (_front == null) Says();
             (Look, Zoom) = (look, zoom);
             if (_dark) _light.Reckon(_night, window);
             if (_dark && !_lit) _day = Material;

@@ -20,7 +20,8 @@ namespace Game.Runtime
 
         private readonly List<One> _all = new List<One>();
         private readonly Random _chance = new Random(3); // only for the look
-        private readonly CanvasItem _on;
+        private readonly CanvasItem _its;
+        private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } }
         private readonly Art _art;
         private int _tick;
         private bool _under, _asked, _stays;
@@ -29,7 +30,7 @@ namespace Game.Runtime
         private float _shown;
         internal float Loud = 1f; // an arrow fades while a great moment is shown
 
-        public Dots(CanvasItem on, Art art) { _on = on; _art = art; }
+        public Dots(CanvasItem on, Art art) { _its = on; _art = art; }
 
         /// <summary>Dots in all directions. speed: units in a tick; fall: how they are pulled down (0: not at all).</summary>
         public void Burst(Vector2 at, Color color, int many = 12, float speed = 3.5f, float size = 4f, float fall = 0.09f)

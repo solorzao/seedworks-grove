@@ -71,7 +71,7 @@ namespace Game.Runtime
 
         private bool HasSpace()
         {
-            foreach (Node one in _on.GetChildren()) if (one is Space) return true;
+            foreach (Node one in _its.GetChildren()) if (one is Space) return true;
             return false;
         }
     }

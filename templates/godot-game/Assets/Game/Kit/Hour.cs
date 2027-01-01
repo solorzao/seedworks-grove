@@ -11,7 +11,8 @@ namespace Game.Runtime
     public sealed partial class Space
     {
         // What every painted thing takes from the hour: clouds whose shadows wander over the land with the wind, and edges that catch the light of the sky.
-        private const string Painting = @"
+        private static string Painting { get { return Style.Now.Light + Shades; } }
+        private const string Shades = @"
 uniform float clouds = 0.0; uniform vec3 rim = vec3(0.0);
 vec3 cloudy(vec3 p) { vec2 q = (p.xz - sun.xz / max(0.35, sun.y) * p.y - blown.xz) * 0.02;
   return mix(vec3(1.0), vec3(0.38, 0.5, 0.74), clouds * smoothstep(0.53, 0.63, bumps(q) * 0.72 + bumps(q * 2.7) * 0.28)); }
@@ -22,7 +23,7 @@ vec3 edge(vec3 face, vec3 to, float high) { float e = 1.0 - clamp(dot(face, to),
 void light() {
   float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
   if (!LIGHT_IS_DIRECTIONAL) { d = 0.3 + 0.7 * d; SPECULAR_LIGHT += d * ATTENUATION * LIGHT_COLOR * 0.035; }
-  DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR / PI;
+  DIFFUSE_LIGHT += reach(d * ATTENUATION) * LIGHT_COLOR / PI;
 }";
         private static readonly Shader HaloShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled, skip_vertex_transform;
 varying vec3 c;

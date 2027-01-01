@@ -45,7 +45,7 @@ void fragment() {
   c = mix(c, vec3(0.86, 0.91, 1.0), white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g)));
   c *= mix(0.68, 1.0, smoothstep(0.05, 0.4, over + (fine - 0.5) * 0.12)); // wet
   c *= 0.95 + 0.1 * fine;
-  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(up, sun)) * shade; ROUGHNESS = 1.0; }" + Lamps };
+  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), tone(0.5 + 0.5 * dot(facing(up, VERTEX, INV_VIEW_MATRIX), sun))) * shade; ROUGHNESS = 1.0; }" + Lamps };
 
         private static readonly Shader SeaShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, shadows_disabled;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0;

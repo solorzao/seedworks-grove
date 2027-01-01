@@ -20,6 +20,7 @@
     <EmbeddedResource Include="Assets/Art/words.ttf" LogicalName="Art/words.ttf" Condition="Exists('Assets/Art/words.ttf')" />
     <EmbeddedResource Include="Assets/ABOUT.txt" LogicalName="Text/ABOUT" Condition="Exists('Assets/ABOUT.txt')" />
     <EmbeddedResource Include="Assets/Talk.txt" LogicalName="Text/Talk" Condition="Exists('Assets/Talk.txt')" />
+    <EmbeddedResource Include="Assets/STYLE.txt" LogicalName="Text/STYLE" Condition="Exists('Assets/STYLE.txt')" />
     <EmbeddedResource Include="Assets/VERSION.txt" LogicalName="Text/VERSION" Condition="Exists('Assets/VERSION.txt')" />
   </ItemGroup>
 
