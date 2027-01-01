@@ -178,6 +178,7 @@ namespace Game.Runtime
         private readonly MeshInstance3D _eyes, _mouth;
         private readonly float _torso, _wide, _stoop, _size, _hip, _high;
         private readonly Holds _holds;
+        private Node3D _skirt;
         private float _take, _talk, _sit, _lean, _spread, _deep;
         private Vector2 _turned;
 
@@ -200,7 +201,8 @@ namespace Game.Runtime
             _hip = _wide * 0.5f;
             _high = Legs + _torso + 2.9f * _size;
             T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
-            Color skinned = skin ?? Any(Skins, 1), cloth = coat ?? Any(Coats, 2), leg = trousers ?? Any(Trousers, 3);
+            T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
+            Color skinned = skin ?? Next(Skins, 2), cloth = coat ?? Next(Coats, 3), leg = trousers ?? Any(Trousers, 3);
             Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? cloth.Darkened(0.35f);
             Hair style = hair ?? (skirt != null ? (build == Build.Child ? Hair.Braids : Hair.Bun) : Hair.Short);
 
@@ -223,7 +225,7 @@ namespace Game.Runtime
             float girth = _wide / 0.2f, arm = _torso * 0.98f;
             Model thigh = new Model(), shin = new Model(), shoe = new Model(), upper = new Model(), lower = new Model();
             float a = Legs * 0.48f, b = Legs * 0.44f;
-            thigh.Tube(leg, 0.085f * girth, 0.068f * girth, Vector3.Zero, Vector3.Down * a);
+            thigh.Tube(skirt ?? leg, 0.085f * girth, (skirt == null ? 0.068f : 0.085f) * girth, Vector3.Zero, Vector3.Down * a);
             shin.Tube(leg, 0.068f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * b);
             shoe.Pebble(Leather, new Vector3(0f, 0.02f, 0.045f), new Vector3(0.068f, 0.062f, 0.12f) * Mathf.Sqrt(girth));
             upper.Tube(cloth, 0.062f * girth, 0.056f * girth, Vector3.Zero, Vector3.Down * arm * 0.46f);
@@ -252,7 +254,11 @@ namespace Game.Runtime
             m.Turned(coat, Vector3.Zero, 0.06f, new Vector2(w * 0.9f, -hem), new Vector2(w * (skirt != null ? 0.95f : build == Build.Child ? 1.34f : 1.16f), -hem), new Vector2(w * belly, t * 0.3f),
                 new Vector2(w * 0.97f, t * 0.72f), new Vector2(w * 0.72f, t * 0.95f), new Vector2(w * 0.3f, t * 1.04f));
             if (skirt is Color cloth)
-                m.Turned(cloth, Vector3.Zero, 0.05f, new Vector2(w * 1.5f, -Legs * 0.66f), new Vector2(w * 1.66f, -Legs * 0.66f), new Vector2(w * 1.25f, -Legs * 0.12f), new Vector2(w * belly * 1.03f, t * 0.3f));
+            {
+                Model hangs = new Model { Place = m.Place };
+                hangs.Turned(cloth, Vector3.Zero, 0.05f, new Vector2(w * 1.5f, -Legs * 0.66f), new Vector2(w * 1.66f, -Legs * 0.66f), new Vector2(w * 1.25f, -Legs * 0.12f), new Vector2(w * belly * 1.03f, t * 0.3f));
+                _skirt = Part(hangs, Vector3.Zero, _body);
+            }
             for (int i = 0; i < 3; i++) m.Pebble(coat.Lightened(0.55f), new Vector3(0f, t * (0.68f - 0.22f * i), w * (i == 0 ? 0.985f : belly * 1.0f) * 1.01f), Vector3.One * 0.016f, 0f, 0, 1);
             if (scarf is Color wool)
             {
@@ -350,6 +356,11 @@ namespace Game.Runtime
             _body.Position = new Vector3(0.012f * Mathf.Sin(own * 0.021f) * still, Mathf.Lerp(hips, Sits + 0.1f, _sit), -down * 0.1f - _stoop * 0.1f);
             _body.Rotation = new Vector3(_lean * (1f - 0.4f * _sit) + down * 0.95f, -0.16f * step, 0f);
             _body.Scale = new Vector3(1f, 1f + 0.008f * Mathf.Sin(own * 0.05f), 1f);
+            if (_skirt != null) // it hangs straight down, opens with a step, and lies on her knees when she sits
+            {
+                _skirt.Rotation = new Vector3(-0.85f * _body.Rotation.X, 0f, 0f);
+                _skirt.Scale = new Vector3(1f, 1f - 0.65f * _sit, 1f + 0.8f * _spread / Legs * (1f - _sit));
+            }
 
             _turned = _turned.Lerp(Glance(_high - 0.4f) + (Eyes == null ? new Vector2(0.35f * (Model.Part(Number, 50 + own / 190) - 0.5f) * 2f * still, 0f) : Vector2.Zero), 0.1f);
             float word = Mathf.Sin(tick * 0.31f + Number) * Mathf.Sin(tick * 0.117f);
