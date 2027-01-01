@@ -187,12 +187,19 @@ namespace Game.Sim
         {
             Land land = _first.On;
             way = new List<Spot>();
+            Place begins = from;
+            for (int j = -18; !Stands(from.X, from.Z) && j <= 18; j++) // out of a house one comes where one can stand beside it
+                for (int i = -18; i <= 18; i++)
+                {
+                    Place one = new Place { Name = from.Name, X = from.X + i * M / 2, Z = from.Z + j * M / 2 };
+                    if (Stands(one.X, one.Z) && (begins == from || Away(one.X, one.Z, from) < Away(begins.X, begins.Z, from))) begins = one;
+                }
             int room = M;
             bool inside = !Stands(to.X, to.Z); // a house fills its place: then as near as somebody can stand beside it
             while (inside && room < 9 * M && !Enumerable.Range(0, 24).Any(k => Stands(to.X + (room - 200) * Land.Sin(k * 15) / M, to.Z + (room - 200) * Land.Sin(k * 15 + 90) / M))) room += M / 2;
             for (int within = room; within <= (inside ? room + M : room); within += M / 2)
             {
-                int x = from.X, z = from.Z, ticks = 0;
+                int x = begins.X, z = begins.Z, ticks = 0;
                 long gone = 0;
                 while (land.Way(x, z, to.X, to.Z, within, _step, out int dx, out int dz, _first.Standing))
                 {
