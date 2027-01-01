@@ -122,6 +122,11 @@ def _only_the_conversation(what):
         raise Refused("only the conversation that runs the studio %s, and here the role %r asks" % (what, fc.current_role()))
 
 
+def _clicked(asked):
+    """The version that the choice shows which they clicked, for each field, "" where it shows none."""
+    return [question._chosen(f, asked["answers"].get(f["id"], {}), "model") for f in asked["fields"]]
+
+
 def _words(slug, model, wid, qid, begins):
     """(their words, the version to begin at, the spots that they marked, what the ticket says of where the words stand)."""
     events = fc.read_log(tool_calls=False, quietly=True)[0]
@@ -129,7 +134,7 @@ def _words(slug, model, wid, qid, begins):
         asked = question.read(events).get(qid)
         if not asked or asked["project"] != slug or asked["state"] != question.ANSWERED:
             raise Refused("%s is no question of this game with an answer that is still to be acted on" % qid)
-        chosen = [VERSION.fullmatch(question._chosen(f, asked["answers"].get(f["id"], {}), "model")) for f in asked["fields"]]
+        chosen = [VERSION.fullmatch(one) for one in _clicked(asked)]
         liked = next((c[2] for c in chosen if c and c[1] == model), "")
         words = "\n".join(filter(None, (one["words"].strip() for one in asked["answers"].values())))
         if not words:
@@ -395,6 +400,9 @@ def take(game, name, qid=None):
     refused = fc.not_the_person("To take %s" % name, qid, place.slug, name)
     if refused:
         raise wt.Blocked("C19", "C19 human gates (P6): " + refused)
+    clicked = qid and [one for one in _clicked(question.everything()[qid]) if one]
+    if clicked and name not in clicked:
+        raise wt.Blocked("C19", "C19 human gates (P6): in %s the person clicked %s, and not %s" % (qid, clicked[0], name))
     it = version_of(place.slug, name)
     if it is None:
         raise Refused("there is no version %s" % name)

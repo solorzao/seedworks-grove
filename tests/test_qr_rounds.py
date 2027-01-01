@@ -127,6 +127,18 @@ class FromTheNoteToTheCard(Rounds):
         self.assertIn("Pin 1: too long here", body)
         self.assertIn(wid + ".webp", body)
 
+    def test_the_ticket_says_where_the_code_of_the_model_stands(self):
+        test_a_worktree.write(self.game, {".studio/models/models.json": json.dumps({"models": [{"id": "hanne", "name": "Old Hanne", "from": "Assets/Game/Hanne.cs:1"}]})})
+        self.begun()
+        body = records.read_text(self.game / "tickets/T-0003.md")
+        self.assertIn("Its code stands at Assets/Game/Hanne.cs:1.", body)
+        self.assertIn("New versions of Old Hanne", body)
+
+    def test_an_agent_begins_no_round_and_no_wish_about_another_model_begins_one(self):
+        wid = self.says()
+        self.refuses("begin", self.game, "hanne", "--wish", wid, role="builder", says="only the conversation")
+        self.refuses("begin", self.game, "boat", "--wish", wid, says="no wish of this game about boat")
+
     def test_a_round_that_was_cut_off_goes_on_with_the_same_ticket(self):
         wid = self.says()
         with mock.patch.object(worktree, "create", side_effect=worktree.Stop("the computer went off")):
@@ -244,6 +256,15 @@ class TheyTakeOne(Rounds):
         self.keep(copy, "a", "wide and red", "wide as before, and red")
         self.click(self.asked(), "v2a")
         self.assertIn("wide and red", self.looks(copy))
+
+    def test_words_that_ask_for_nothing_are_acted_on_by_the_version_that_they_clicked_and_no_other(self):
+        copy = self.two()
+        with a_run():
+            qid = self.asked()
+            self.click(qid, "v1b", "how lovely")
+            self.refuses("take", self.game, "hanne/1a", "--answer", qid, says="BLOCKED [C19]")
+            self.does("take", self.game, "hanne/1b", "--answer", qid)
+        self.assertIn("wide", self.looks(copy))
 
     def test_only_words_begin_at_the_game_or_at_the_one_that_they_name(self):
         copy = self.two()
