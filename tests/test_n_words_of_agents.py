@@ -1222,7 +1222,7 @@ class RunTests(Words):
         (self.root / "studio.json").write_text('{"projects": [{"slug": "frog", "path": "games/frog"}]}', encoding="utf-8")
         shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
         for name in self.plan["show"]:
-            (self.frog / name).write_text("x\n", encoding="utf-8")
+            (self.frog / name).write_text("---\nstage: backlog\n---\n" if name.startswith("tickets/") else "x\n", encoding="utf-8")
         (self.frog / "docs" / "drafts").mkdir()
         for name in "abc":
             (self.frog / "docs" / "drafts" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")

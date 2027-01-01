@@ -13,6 +13,10 @@ Principles: P6 (the person decides), P5 (everything leaves evidence), P3 (enforc
   python tools/question.py close  <Q-id> --take-back --outcome "<why it needs no answer any more>"
   python tools/question.py close  <Q-id> --not-done --outcome "<why what their click was to do can never be done>"
 
+`ask` refuses a question about the studio itself: its programs, limits, hooks, settings and files. No click opens any of them, so the piece that
+cannot go on is put aside (`python tools/studio_events.py fault`). It refuses a choice whose click would not go through at that moment, and a
+question about a ticket, a request or an experiment when their last answer about it came to nothing and nothing has changed since.
+
 A studio that works by itself has nobody beside it whom it could ask. So it asks on the dashboard, goes on with what does not
 hang on the answer, and comes back when the answer is there. A question is a small form: a title, a text in plain words, and one
 to twelve fields. A field has choices to click, or room for the person's own words, or both.
@@ -137,8 +141,10 @@ PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:a
 # What the studio is made of, tried on every question that it asked in its test games (tests/test_rr_quiet.py has those of the night it was made for)
 INNARDS = re.compile(r"""[\w./\\-]*\w\.(?:jsonl?|py|cs|gd|csproj|tscn|ttf)\b | \b(?:CLAUDE|SKILL|CONTROLS)\.md\b | (?<![\w/])(?:tools|hooks|dashboard|SimTests|\.claude|\.studio)/[\w./-]*
     | \bwindow\ of\ Claude\ Code\b | \bClaude\ Code(?:['\u2019]s\b|\ refuse) | ["\u201c]Bring\ it\ in["\u201d] | \btyp(?:e|es|ed|ing)\b[^.\n]{0,60}\binto\ the\ window\b
-    | \bstudio['\u2019]s\ (?:own\ )?(?:tools?|programs?|guards?|hooks?|settings|files?|limits?)\b
-    | \b(?:tools?|programs?|guards?|hooks?|settings|files?|limits?)\ of\ the\ studio\b | \bthe\ studio\ has\ (?:a|its)\ limits?\b""", re.I | re.X)
+    | \bstudio['\u2019]s\ (?:own\ )?(?:tools?|programs?|guards?|hooks?|settings|files?)\b
+    | \b(?:tools?|programs?|guards?|hooks?|settings|files?)\ of\ the\ studio\b""", re.I | re.X)
+LIMITS = re.compile(r"\bstudio['\u2019]s\ (?:own\ )?limits?\b | \blimits?\ of\ the\ studio\b | \bthe\ studio\ has\ (?:a|its)\ limits?\b", re.I | re.X)
+TO_TYPE = re.compile(r"\bpython3?\ tools[\\/]\w+\.py\b", re.X)  # installing a program and making the finished game are theirs, and take a line to type
 STEPS = re.compile(r"\b(?:steps|tool calls)\b", re.I)  # in one sentence with the next two it is the limit of C14, and not one of a game
 A_LIMIT, OF_WORK = re.compile(r"\b(?:limit|used up|fit within|at most|may take|raise[sd]?|up to)\b", re.I), re.compile(r"\b(?:studio|builder|piece of work|(?:each|every|later|this) piece|pieces)\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
@@ -211,7 +217,7 @@ def text_of(value):
 
 def innards(text):
     """The words of a text for the person that speak of what the studio is made of, "" when there are none."""
-    found = INNARDS.search(text)
+    found = INNARDS.search(TO_TYPE.sub(" ", text))
     return '"%s"' % found.group().strip() if found else ""
 
 
@@ -225,7 +231,7 @@ def about_the_studio(spec):
     if found or any(verb == "more-steps" for c in choices for verb, _ in filter(None, _deeds_of(c))):
         return found
     sentences = (one for text in said for one in re.split(r"(?<=[.!?:])\s|\n", text))
-    return next(('"%s"' % _brief(one) for one in sentences if STEPS.search(one) and A_LIMIT.search(one) and OF_WORK.search(one)), "")
+    return next(('"%s"' % _brief(one) for one in sentences if LIMITS.search(one) or STEPS.search(one) and A_LIMIT.search(one) and OF_WORK.search(one)), "")
 
 
 def _misleads(spec):
@@ -873,13 +879,13 @@ def _can_be_done(spec, home):
     choices = [_deeds_of(c) for f in spec["fields"] for c in f["choices"]]
     things, wrong = {thing for deeds in choices for _, thing in deeds}, ""
     studio_map, game_map = map_schema.load_map() if things else None, map_schema.read_game_map(home)[0] if things else None
-    work, tickets, _ = map_schema.read_work(home) if things else ([], [], [])
+    work, tickets, unread = map_schema.read_work(home) if things else ([], [], [])
     rows = {row["id"]: row for row in map_schema.rows(studio_map, game_map, work, tickets)} if studio_map else {}
     for verb, thing, deeds in ((verb, thing, deeds) for deeds in choices for verb, thing in deeds):
         row = rows.get(thing) or {}
         left = [one for one in row.get("open", ()) if one not in things]  # a ticket to play is done by the same form
-        if verb == "done" and left:
-            wrong = "there is open work on %s: %s" % (thing, ", ".join(left))
+        if verb == "done" and row and (left or unread):
+            wrong = "there is open work on %s: %s" % (thing, ", ".join(left)) if left else "nobody can read %s" % unread[0][0]
         elif verb == "reopen" and row and not row["done"]:
             wrong = "%s is not marked done" % thing
         elif verb in ("not-needed", "later") and row.get("done") and ("reopen", thing) not in deeds:
@@ -917,6 +923,15 @@ def _pieces(project, about):
     return [one for one in named if records.is_ticket_id(one) or records.is_request_id(one) or records.is_experiment_id(one)]
 
 
+def _is_new(e, project, piece):
+    """Does this event change something about the piece? So does a newer studio, and whatever came into the game: a "not now" holds until then
+    (tools/whats_next.py)."""
+    data = studio_events._data(e)
+    return e.get("type") == "studio.updated" or e.get("project") == project and e.get("type") not in KINDS + fc.TRACE_TYPES and (
+        piece in (e.get("ticket"), data.get("request"), data.get("experiment"))
+        or e.get("type") == "experiment.applied" or e.get("type") == "ticket.moved" and data.get("to") == "done")
+
+
 def _came_to_nothing(spec, project, home, known, events):
     """The last question about the same, when its answer brought nothing and all stands as it stood then. None when there is something new to ask."""
     pieces, last = _pieces(project, spec["about"]), None
@@ -928,8 +943,7 @@ def _came_to_nothing(spec, project, home, known, events):
         brought = _clicked(before) or any(f["into"] and any(before["answers"].get(f["id"], {}).values()) for f in before["fields"])
         if brought and not before["not_done"]:
             return None
-        if any(e.get("type") == "studio.updated" or e.get("project") == project and one in (e.get("ticket"), studio_events._data(e).get("request"), studio_events._data(e).get("experiment"))
-               and e.get("type") not in KINDS + fc.TRACE_TYPES for e in events if (e.get("ts") or "") > before["answered"]):
+        if any(_is_new(e, project, one) for e in events if (e.get("ts") or "") > before["answered"]):
             return None
         last = before if last is None or before["answered"] > last["answered"] else last
     if last is None or not set(map(records.one_line, spec["about"])) <= set(map(records.one_line, last["about"])):
@@ -1413,7 +1427,7 @@ def close(qid, outcome, take_back=False, not_done=False):
             outcome = "%s%s The studio took this for no answer, and left it off the page of your game: %s" % (
                 outcome.strip(), stop, "; ".join('"%s"' % short(words) for _, words in _left_out(question)))
         return _written(fc.emit("question.closed", outcome, project=question["project"], actor="system" if role == "human" else role, control="C19",
-                                data=dict({"question": qid, "outcome": outcome}, **({"not_done": True} if left else {}))))
+                                data=dict({"question": qid, "outcome": outcome}, **({"not_done": True} if not_done else {}))))
 
 
 def _home(slug):

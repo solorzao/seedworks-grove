@@ -77,6 +77,7 @@ import records  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
 import story  # noqa: E402
+import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import versions  # noqa: E402
 import wish  # noqa: E402
@@ -135,11 +136,12 @@ def _short(text, most=80):
 
 
 def _in_hand(view):
-    """What a question is about, as "<game> <id>", as long as the person has the question, or the studio their answer (`answered` names it).
+    """What a question is about, as "<game> <id>", as long as the person has the question, or the studio their answer (`answered` names it), and what waits
+    for a newer studio (tools/studio_events.py `fault`).
     Once the studio need not wait for the yes to a plan, the question about one holds no ticket: may_begin says whether one may begin, and what is begun goes on."""
     free = _switch() is not None
     return {records.one_line(a) for q in view.get("questions", []) if q["state"] != question.CLOSED for a in q["about"]
-            if not (free and _of_plan(q, q["project"]) and records.is_ticket_id(records.one_line(a).split(" ")[-1]))}
+            if not (free and _of_plan(q, q["project"]) and records.is_ticket_id(records.one_line(a).split(" ")[-1]))} | {a for one in view.get("faults", []) for a in one["about"]}
 
 
 def _of_plan(q, slug):
@@ -185,6 +187,18 @@ def _steps(slug, tid):
             elif e.get("type") == "ticket.moved" and data.get("to") != "blocked":
                 now = ""
     return now
+
+
+def _mended(slug):
+    """The tickets that waited for a newer studio (tools/studio_events.py `fault`), which has come, and that nobody has taken up since."""
+    events, out = studio_view.sound_events(), {}
+    for one in studio_events.faults(events)[1]:
+        out.update((about.partition(" ")[2], one["ts"]) for about in one["about"] if about.startswith(slug + " "))
+    for e in events:
+        data = e["data"] if isinstance(e.get("data"), dict) else {}
+        if e.get("project") == slug and e.get("type") == "ticket.moved" and data.get("to") != "blocked" and (e.get("ts") or "") > out.get(e.get("ticket"), "~"):
+            del out[e["ticket"]]
+    return set(out)
 
 
 def _ask(slug, ids):
@@ -527,10 +541,14 @@ def _of_game(view, asked, slug, title, state, folder):
             "The tech-lead agent, in the background, for %s: a section of docs/spec.md and a ticket for each of %s, as \"In a game with several places\" in its page says, with "
             "--part %s and its picture: %s. They have said yes to what stands under Places of docs/design.md, and that is the sign-off for it. Two or three of them are built at "
             "once, as it names them. Commit, and this list names the building") % (place, _in_line(uncut), OF_PLACES, ", ".join("%s docs/drafts/%s.svg" % one for one in uncut.items())))
+    mended = _mended(slug)
     several = {r["id"] for r in requests["list"] if sum(o["check"] in catalog_schema.TESTS for o in r["done_when"]) > 1}
     for t in can:
         steps = _steps(slug, t["id"]) if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) else ""
-        if steps == "given again":
+        if t["stage"] == "blocked" and t["id"] in mended and t["id"] not in moved and not aside(t):
+            add("carry-on", [t["id"]], "Go on with %s, which waited for a newer studio" % _named([t]),
+                "The studio is newer than the fault that stopped it: the skill build with %s %s, as it says of a ticket in blocked" % (place, t["id"]))
+        elif steps == "given again":
             add("carry-on", [t["id"]], "Go on with %s, which has as many steps again" % _named([t]),
                 "The skill build with %s %s, as it says of a ticket in blocked" % (place, t["id"]))
         elif t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \

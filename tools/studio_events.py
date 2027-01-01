@@ -117,23 +117,26 @@ def emit(type, summary, *, project="studio", actor="system", ticket=None,
     })
 
 
-def _news():
-    """What this studio says is new in it: another text belongs to a newer studio, also when nobody pressed the page's button for it."""
-    try:
-        return hashlib.sha256((factory_common.TOOLS_DIR.parent / "NEWS.md").read_bytes()).hexdigest()[:12]
-    except OSError:
-        return ""
+def _version():
+    """The print of this studio's programs and of its news. Another one belongs to a newer studio, also when it came without the page's button."""
+    home, said = factory_common.TOOLS_DIR.parent, hashlib.sha256()
+    for file in sorted([home / "NEWS.md", *home.glob("tools/*.*"), *home.glob("hooks/*.py")], key=lambda one: (one.parent.name, one.name)):
+        try:
+            said.update(file.read_bytes())
+        except OSError:  # a folder, or gone at this moment
+            pass
+    return said.hexdigest()[:12]
 
 
 def faults(events):
     """(what is put aside because of the studio itself, the same of which a newer studio has come since), each a list of {"ts", "text", "about"}."""
-    found, news = [], _news()
+    found, now = [], None  # the page asks every few seconds, and mostly there is no fault
     for e in events:
         if e.get("type") == "studio.updated":
             found = [dict(one, over=True) for one in found]
         elif e.get("type") == "studio.fault" and _text(_data(e).get("aside")):
-            about = _data(e).get("about")
-            found.append({"ts": _text(e.get("ts")) or "", "text": _data(e)["aside"], "over": _data(e).get("news") != news,
+            about, now = _data(e).get("about"), now or _version()
+            found.append({"ts": _text(e.get("ts")) or "", "text": _data(e)["aside"], "over": _data(e).get("studio") != now,
                           "about": [one for one in about if isinstance(one, str)] if isinstance(about, list) else []})
     still, over = ([{k: one[k] for k in ("ts", "text", "about")} for one in found if one["over"] == is_over] for is_over in (False, True))
     return still, over
@@ -141,7 +144,7 @@ def faults(events):
 
 def fault(aside, why, about=()):
     """Write down what is put aside because something is wrong in the studio itself. Returns why not, or None."""
-    from question import innards  # here: it imports this file
+    from question import Refused, _home, innards  # here: it imports this file
     aside, why = " ".join(aside.split()), why.strip()
     role = factory_common.current_role()
     if role != "human":
@@ -154,11 +157,16 @@ def fault(aside, why, about=()):
     wrong = [one for one in about if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63} [A-Za-z0-9-]{1,60}", one)]
     if wrong:
         return "--about is a game and what waits in it, such as \"frog T-0001\", and not %r" % wrong[0]
+    games = {one.partition(" ")[0] for one in about}
+    for game in sorted(games):
+        try:
+            _home(game)
+        except Refused as e:
+            return str(e)
     if any((one["text"], one["about"]) == (aside, list(about)) for one in faults(read_events())[0]):
         return "this stands there already. Go on with something else"
-    games = {one.partition(" ")[0] for one in about}
     emit("studio.fault", aside, project=games.pop() if len(games) == 1 else "studio", status="blocked",
-         data={"aside": aside, "why": why, "about": list(about), "news": _news()})
+         data={"aside": aside, "why": why, "about": list(about), "studio": _version()})
     return None
 
 

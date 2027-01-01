@@ -949,7 +949,7 @@ p.says + p, .before + p { font-size: var(--t-sm); }
 .desk textarea { min-height: 64px; font-size: var(--t-sm); }
 .desk .switch { flex-wrap: wrap; gap: 6px; }
 .desk .switch button { border: 1.5px solid var(--ink); border-radius: 999px; max-width: 12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#newer ul { font-size: var(--t-sm); }
+:is(#faults, #newer) ul { font-size: var(--t-sm); }
 .desk ul li { padding: 8px 0; border-top: 1.5px solid var(--hair); }
 .desk ul li:first-child { border-top: 0; padding-top: 2px; }
 .desk ul li:last-child { padding-bottom: 0; }
@@ -1315,6 +1315,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
   <section id="begun" class="desk" aria-labelledby="begun-h" hidden></section>
   <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
+  <section id="faults" class="desk" aria-labelledby="faults-h" hidden></section>
   <section id="newer" class="desk" aria-labelledby="newer-h" hidden></section>
   <nav id="games" aria-labelledby="games-h" hidden></nav>
   <section id="news" class="news" aria-labelledby="news-h" hidden></section>
@@ -1751,7 +1752,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#show, #story, #models, #waiting, #next, #playing, #ahead, #tell, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#show, #story, #models, #waiting, #next, #playing, #ahead, #tell, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -2219,6 +2220,13 @@ section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: st
       el("div", "acts", letWish)],
     awake ? awakeSwitch(awake) : null, plansSaid];
 });
+
+/* What waits because something is wrong in the studio itself (tools/studio_events.py `fault`). Nobody is asked about it: the newer studio that ends it has
+   its button below. */
+section("faults", () => (studio.faults || []).length ? { faults: studio.faults } : null, (d) => [
+  heading("faults", "Waits for a newer studio"),
+  el("p", "", "Something in the studio itself does not work yet. You need not do anything: this goes on by itself once a newer studio is here."),
+  el("ul", "", d.faults.map((one) => el("li", "f", el("span", "num", when(one.ts)), " ", one.text)))]);
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
    new one take its place, and this page loads itself again. */
