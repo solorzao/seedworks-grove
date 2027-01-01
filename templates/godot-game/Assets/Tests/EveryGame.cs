@@ -353,7 +353,7 @@ namespace Game.Tests
         {
             await Restart("--tuning=" + NewFile("good.json", Good), "--variant=E-0001/a");
             Plays(Tuning.FromJson(Good), "E-0001/a");
-            Printed("tuning: E-0001/a " + Good);
+            Printed("tuning: E-0001/a " + (Tuning.FromJson(Good).Equals(Tuning.Default) ? "(defaults)" : Good)); // a game may have no such number at all
             await Ticks(5, "the game does not tick");
             Shows(OverlayDraw.TagOnly, "with a variant");
             await Tap(Key.F3);
