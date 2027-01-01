@@ -586,11 +586,13 @@ def live(game_dir):
 
 
 def _with_pulse(games):
-    """For each game that was built whether somebody plays it now, and by what the page knows that there is a new measuring."""
+    """For each game that was built whether somebody plays it now, by what the page knows that there is a new measuring, and whether it can measure
+    itself: one that began before every game could does not."""
     for game in games:
         game_dir = studio_view.game_dir(game["slug"]) if game.get("built") else None
         if game_dir:
-            game["pulse"] = {"sign": "%s %s" % (_written(game_dir / pulse.RECORD), _written(game_dir / "game.json")), "live": live(game_dir) is not None}
+            game["pulse"] = {"sign": "%s %s" % (_written(game_dir / pulse.RECORD), _written(game_dir / "game.json")), "live": live(game_dir) is not None,
+                             "itself": (game_dir / pulse.ITS_OWN).is_file()}
 
 
 _slow = None  # the picture of a slowest moment that was asked for last: see `slowest`

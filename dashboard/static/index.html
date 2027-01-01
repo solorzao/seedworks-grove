@@ -2818,7 +2818,7 @@ async function watchLive() {
 section("pulse", () => {
   const g = pulseGame(), p = studio.playing, its = g && p && p.project === g.slug && !p.sketch && drafts[PLAYED] !== p.since ? p.state : "";
   if (g && g.pulse.live && !onAir.timer) onAir.timer = setTimeout(watchLive, 0);
-  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, its, numbers: !!studio.numbers, card: cardOfRuns(g), shot: slowShot.state, apart: !isLarge(g.slug) && studio.screen };
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, older: g.pulse.itself === false, its, numbers: !!studio.numbers, card: cardOfRuns(g), shot: slowShot.state, apart: !isLarge(g.slug) && studio.screen };
 }, (d) => {
   const c = d.card, title = d.many ? "How " + d.title + " runs" : "How it runs", foot = d.apart ? el("div", "to-play", commandButton("btn small", "pulse/play", "Play the game", "play", d.slug), numbersSwitch("pulse"), numbersSaid) : null;
   if (d.live) {
@@ -2828,11 +2828,12 @@ section("pulse", () => {
   }
   if (!c) return [el("div", "room runs-room", heading("pulse", title), el("p", "soft", "Looking up what was measured."))];
   const open = runsOpen.slug === d.slug ? runsOpen.id : "", sign = { good: "i-check", fair: "i-dots", poor: "i-warn" }[c.tone], machine = c.computer && [c.computer.name, ownCard(c) ? c.computer.card : ""].filter(Boolean).join(", ");
-  return [el("div", "room runs-room", el("header", "", heading("pulse", title), ["starting", "open"].includes(d.its) ? el("p", "", "The game opens. Its numbers come here as soon as you can play.")
-    : d.its ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
+  return [el("div", "room runs-room", el("header", "", heading("pulse", title), ["starting", "open"].includes(d.its) && !d.older ? el("p", "", "The game opens. Its numbers come here as soon as you can play.")
+    : d.its && !["starting", "open"].includes(d.its) ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
     el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), whatNow(c) ? el("span", "f", whatNow(c)) : null, c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
-    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
+    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c),
+    d.older ? el("p", "soft small", "This game was begun before games could show their numbers while you play. Tell the studio that you want them, and it adds them.") : null, foot)];
 });
 
 // ==== what the game is made of: a shelf, and each model turning in one's hand ====

@@ -127,6 +127,17 @@ class TheCardTests(test_pf_page.PageTests):
         self.assertIn("The studio finds out why", self.shown(dict(its, beyond=[{"number": "fps", "now": 20, "may": 60}])))
         self.assertNotIn("Play it once more.", self.shown(card()))
 
+    def test_a_game_that_cannot_measure_itself_promises_no_numbers_while_it_is_played(self):
+        playing = {"project": "demo", "variant": "", "sketch": False, "state": "open", "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
+        for itself in (True, False):
+            view = self.view(playing=playing)
+            view["games"][0]["pulse"]["itself"] = itself
+            with mock.patch.object(self, "view", return_value=view):
+                said = self.shown(card())
+            self.assertEqual("Its numbers come here" in said, itself)
+            self.assertEqual("begun before games could show their numbers" in said, not itself)
+            self.assertNotIn("could not be played", said)
+
     def test_ten_seconds_are_not_called_a_minute(self):
         its = card()
         its["play"]["seconds"] = 10
