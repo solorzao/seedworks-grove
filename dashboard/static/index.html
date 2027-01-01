@@ -1006,8 +1006,8 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel-big figcaption b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.2; letter-spacing: -0.02em; }
 .easel-big figcaption .hint { font-size: var(--t-xs); vertical-align: middle; letter-spacing: 0; }
 /* How it runs on this computer: one line under the name. The words say it, and the point in front of them lets one find the better one. */
-.runs-here { display: block; margin-top: 4px; font-size: var(--t-sm); font-weight: 600; }
-.runs-here:is(.good, .fair, .poor)::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--grow); }
+.runs-here { display: flex; gap: 7px; align-items: baseline; margin-top: 4px; font-size: var(--t-sm); font-weight: 600; }
+.runs-here:is(.good, .fair, .poor)::before { content: ""; flex: none; width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--grow); }
 .runs-here.fair::before { background: var(--yours); } .runs-here.poor::before { background: var(--stop); }
 .easel-more { display: flex; flex-wrap: wrap; gap: 8px; }
 .easel-big .here { flex: 1 1 100%; }
