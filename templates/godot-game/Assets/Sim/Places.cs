@@ -7,8 +7,10 @@
 //     if (Places.Step(commands, rng)) { if (Places.Arrived) X = Places.Way > 0 ? 70 : Places.Here.Wide - 70; return; }      first in Step
 //     if (X >= Places.Here.Wide - 70) Places.Go(1);  the way out: 1 to the next place, -1 back. Where there is none, nothing happens
 //     Places.Write(w);                               in Write, and Places.Validate() in Validate
-//   Assets/Sim/FoxPlace.cs   abstract class FoxPlace : Place, with what the places of this game have in common, such as who stands where and
+//   Assets/Sim/FoxPlace.cs   abstract class FoxPlace : Place, with what the places of this game have in common, such as who stands where,
 //                            what a key does there:  public abstract void Step(FoxGame g, bool again);
+//                            and where one goes next:  public abstract int Aim(FoxGame g);  the stand-in (SimTests/Measure.cs) asks that and names
+//                            no place, so nobody changes it for a new one
 //   Assets/Sim/Forest.cs     public sealed class Forest : FoxPlace: one place, with what stands in it, who lives there and the rules that only it has
 //
 // Nobody lists the places: they are found by themselves and come in the order of their numbers. A number is for good, for recorded games hold it.

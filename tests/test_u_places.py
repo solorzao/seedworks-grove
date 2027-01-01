@@ -124,6 +124,11 @@ class RealPlaces(unittest.TestCase):
         before = {name: self.hash(name) for name in ("sample", "cellar", "attic")}
         self.assertEqual(json.loads((self.game / "tests/tapes/attic.json").read_text(encoding="utf-8"))["commands"][0], [0, 1, "place", 5])
         self.assertIn("PASS  Places: each has a recorded game", self.play())
+        attic = self.game / "tests/tapes/attic.json"  # one that stops before anything was done there holds none of its rules
+        whole = attic.read_text(encoding="utf-8")
+        attic.write_text(json.dumps({**json.loads(whole), "ticks": 1, "commands": [[0, 1, "place", 5]]}), encoding="utf-8")
+        self.assertIn('no recorded game stays in "The attic" until it is done', self.play())
+        attic.write_text(whole, encoding="utf-8")
         self.assertIn("there is no place with the number 4", self.play("--record-sample=tests/tapes/none.json", "--place=4"))
 
         (self.game / "Assets/Sim/Hall.cs").write_text(STUCK, encoding="utf-8")  # between the two, and nobody can finish it
@@ -131,7 +136,7 @@ class RealPlaces(unittest.TestCase):
         self.assertEqual(before, {name: self.hash(name) for name in before})
         said = self.play()
         self.assertIn('the stand-in does not come to the end of "The hall" in ten minutes', said)
-        self.assertIn('no recorded game stays in "The hall". One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/hall.json --place=3', said)
+        self.assertIn('no recorded game stays in "The hall" until it is done. One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/hall.json --place=3', said)
 
 
 class Along(unittest.TestCase):
