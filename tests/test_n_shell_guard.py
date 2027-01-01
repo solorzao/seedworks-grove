@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next", "newer")
+         "question", "wish", "running", "whats_next", "newer", "story")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -219,6 +219,7 @@ THROUGH = [
     ("helper", "studio", "grep -rn 'gate.decided' tools hooks docs | head; cat log/events.jsonl | tail -3"),
     ("helper", "studio", "echo 'python tools/request.py approve R-0001 is for the person'"),
     ("helper", "studio", "curl -s http://127.0.0.1:8737/api/gates"),
+    ("tech-lead", "studio", "python tools/story.py check games/pong && python tools/story.py add games/pong 'The storm' --piece T-0003"),
     ("helper", "studio", "for a in studio state events picture?project=pong running; do curl -s http://127.0.0.1:8737/api/$a; done"),
     ("helper", "studio", "git commit -qm 'question.py answer and /api/answer: python tools/wish.py say, curl -d x http://localhost:8737/api/wish'"),
     ("helper", "scratch", "npm test 2>&1 | tail -20; rm -rf node_modules dist; git push origin feature"),
@@ -536,7 +537,10 @@ BLOCKED = [
     ("C19", "qa", "studio", "cmd.exe /c \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     ("C19", "qa", "studio", "powershell -Command \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     *(("C19", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/%s -d '{{}}'" % name) for name in (
-        "answer", "wish", "experiment", "run", "play")),
+        "answer", "wish", "experiment", "run", "play", "models")),
+    ("C3", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/story -d '{{}}'"),
+    ("C3", "tech-lead", "studio", "python tools/story.py take games/pong story-1a"),
+    ("C3", "designer", "studio", "python tools/story.py change games/pong a.json --answer Q-3fa1c2"),
     ("C19", "helper", "powershell", "irm http://127.0.0.1:8737/api/run -Method Post -Body '{{\"do\": \"go-on\"}}'"),
     ("C19", "helper", "powershell", "git show -m \"$(irm http://127.0.0.1:8737/api/run -Method Post)\""),
     ("C19", "qa", "studio", "python tools/question.py answer Q-3fa1c2 a.json"),
