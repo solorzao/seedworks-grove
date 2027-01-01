@@ -1,0 +1,351 @@
+"""A newer studio comes in with one click (tools/newer.py, C19, C12), and the dashboard goes on as the new one.
+The public address is a folder on this disk, by git's own `insteadOf`. Nothing here asks the network."""
+import contextlib
+import http.client
+import io
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+for folder in ("tools", "dashboard"):
+    sys.path.insert(0, str(REPO / folder))
+import factory_common as fc  # noqa: E402
+import newer  # noqa: E402
+import running  # noqa: E402
+import server  # noqa: E402
+import setup_computer  # noqa: E402
+import studio_events  # noqa: E402
+import whats_next  # noqa: E402
+import worktree as wt  # noqa: E402
+
+NAMED = ("-c", "user.name=Somebody", "-c", "user.email=somebody@example.invalid")
+
+
+def git(folder, *words):
+    ran = subprocess.run(["git", "-C", str(folder), *NAMED, *words], capture_output=True, encoding="utf-8", timeout=60)
+    if ran.returncode:
+        raise AssertionError("git %s: %s" % (words, ran.stderr))
+    return ran.stdout.strip()
+
+
+def put(folder, files, says):
+    """Write files, and commit exactly them."""
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8", newline="\n")
+    git(folder, "add", "--", *files)
+    git(folder, "commit", "-q", "-m", says)
+    return git(folder, "rev-parse", "HEAD")
+
+
+class NewerCase(unittest.TestCase):
+    FILES = {"studio.json": '{"name": "Studio", "projects": []}\n', "tools/a.py": "one\ntwo\nthree\nfour\nfive\n", ".gitignore": ".studio/\n*.lock\n"}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.public, self.studio = self.tmp / "the public one", self.tmp / "my studio"
+        self.public.mkdir()
+        git(self.public, "init", "-q", "-b", "main")
+        self.begin()
+        self.clone()
+        env = {k: v for k, v in os.environ.items() if k not in fc.OTHER_AGENTS and not k.startswith(("STUDIO_", "CLAUDE"))}
+        for patch in (mock.patch.dict(os.environ, dict(env, STUDIO_ROOT=str(self.studio)), clear=True), mock.patch.object(fc, "TOOLS_DIR", self.studio / "tools"),
+                      mock.patch.object(setup_computer, "ROOT", self.studio)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def begin(self):
+        put(self.public, self.FILES, "A studio")
+
+    def clone(self, *how):
+        shutil.rmtree(self.studio, ignore_errors=True)
+        git(self.tmp, "clone", "-q", *how, self.public.as_uri(), str(self.studio))
+        self.here(self.studio)
+
+    def here(self, studio):
+        git(studio, "config", "url.%s.insteadOf" % self.public.as_uri(), newer.ADDRESS)
+
+    def found(self):
+        newer.ask()
+        return newer.found()
+
+    def refused(self, *seen):
+        """What the person reads, and that nothing at all has changed."""
+        before = self.all_of_it()
+        with self.assertRaises(newer.Refused) as no:
+            newer.bring(*seen)
+        self.assertEqual(self.all_of_it(), before)
+        return str(no.exception)
+
+    def all_of_it(self):
+        return git(self.studio, "for-each-ref"), git(self.studio, "status", "--porcelain", "--untracked-files=all"), git(self.studio, "stash", "list"), {
+            p.relative_to(self.studio).as_posix(): p.read_bytes() for p in self.studio.rglob("*") if p.is_file() and ".git" not in p.parts and p.suffix != ".lock"}
+
+    def log(self):
+        return [e for e in studio_events.read_events() if e["type"] == "studio.updated"]
+
+
+class LookTests(NewerCase):
+    def test_what_is_new_is_told_the_newest_first_and_no_branch_of_the_persons_changes(self):
+        self.assertIsNone(self.found(), "nothing is new")
+        for n in range(14):
+            put(self.public, {"tools/b.py": "%d\n" % n}, "Change %d" % n)
+        last = put(self.public, {"tools/b.py": "x\n"}, "Join: two parts")
+        branches = git(self.studio, "for-each-ref", "refs/heads", "refs/remotes", "refs/tags")
+        self.assertEqual(self.found(), {"id": last, "new": ["Change %d" % n for n in range(13, 1, -1)], "more": 2})
+        self.assertEqual(git(self.studio, "for-each-ref", "refs/heads", "refs/remotes", "refs/tags"), branches)
+        self.assertFalse((self.studio / "tools" / "b.py").exists())
+        git(self.studio, "merge", "-q", newer.REF)  # brought in by hand
+        self.assertIsNone(newer.found())
+
+    def test_nothing_is_said_and_nothing_asked_where_it_cannot_be_known(self):
+        put(self.public, {"tools/b.py": "x\n"}, "New")
+        self.assertTrue(self.found())
+        with mock.patch.object(newer, "_from_there") as asked:
+            for why, patch in (("switched off", mock.patch.object(fc, "load_studio_json", return_value={"newer": False})),
+                               ("no git", mock.patch.object(newer.shutil, "which", return_value=None)),
+                               ("a pretend studio", mock.patch.dict(os.environ, STUDIO_ROOT=str(self.tmp))),
+                               ("no repository", mock.patch.object(wt, "git", return_value=wt.Said(128, "", "")))):
+                with self.subTest(why=why), patch:
+                    self.assertIsNone(self.found())
+            self.assertFalse(asked.called)
+
+    def test_without_an_answer_nothing_is_said_and_nobody_waits_for_it(self):
+        git(self.studio, "config", "--unset", "url.%s.insteadOf" % self.public.as_uri())
+        git(self.studio, "config", "url.%s.insteadOf" % (self.tmp / "gone").as_uri(), newer.ADDRESS)
+        self.assertIsNone(self.found())
+        slow = [sys.executable, "-c", "import time; time.sleep(60)"]
+        real, began = subprocess.Popen, time.monotonic()
+        with mock.patch.object(newer.subprocess, "Popen", side_effect=lambda cmd, **how: real(slow if "ls-remote" in cmd else cmd, **how)):
+            self.assertIsNone(newer._from_there(self.studio, 0.3, "ls-remote"))
+        self.assertLess(time.monotonic() - began, 10)
+
+    def test_the_question_asks_nobody_and_sends_no_password(self):
+        with mock.patch.object(newer.subprocess, "Popen", side_effect=OSError) as asked, contextlib.suppress(OSError):
+            newer._from_there(self.studio, 1, "ls-remote", newer.ADDRESS)
+        (cmd,), how = asked.call_args
+        self.assertIn("credential.helper=", cmd)
+        self.assertEqual((how["env"]["GIT_TERMINAL_PROMPT"], how["env"]["GIT_ASKPASS"], how["stdin"]), ("0", "", subprocess.DEVNULL))
+        self.assertEqual(newer.ASK, 10)
+
+
+class BringTests(NewerCase):
+    def setUp(self):
+        super().setUp()
+        self.mine = put(self.studio, {"games/frog/game.json": '{"slug": "frog"}\n', "log/events.jsonl": '{"type": "wish.made"}\n'}, "My game")
+
+    def test_it_comes_in_and_the_games_the_log_and_the_commits_stay(self):
+        new = put(self.public, {"tools/a.py": "one\ntwo\nthree\nfour\n5\n", "tools/b.py": "new\n"}, "Better")
+        with open(self.studio / "log" / "events.jsonl", "a", encoding="utf-8", newline="\n") as log:
+            log.write('{"type": "wish.taken"}\n')  # not saved yet, and not in the way
+        newer.bring(self.found()["id"])
+        self.assertEqual((self.studio / "tools" / "b.py").read_text(), "new\n")
+        self.assertEqual(git(self.studio, "rev-list", "--parents", "-n1", "HEAD").split()[1:], [self.mine, new])
+        self.assertTrue((self.studio / "games" / "frog" / "game.json").is_file())
+        lines = (self.studio / "log" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[:2], ['{"type": "wish.made"}', '{"type": "wish.taken"}'])
+        [said] = self.log()
+        self.assertEqual((said["actor"], said["control"], said["data"]), (
+            "human", "C19", {"from": self.mine, "to": git(self.studio, "rev-parse", "HEAD"), "newest": new}))
+        self.assertIsNone(newer.found())
+        self.assertIn("is here already", self.refused())
+
+    def test_one_who_has_no_commits_of_their_own_gets_no_new_one(self):
+        self.clone()
+        new = put(self.public, {"tools/b.py": "new\n"}, "Better")
+        newer.bring(self.found()["id"])
+        self.assertEqual(git(self.studio, "rev-parse", "HEAD"), new)
+
+    def test_git_that_knows_no_name_gets_the_studios(self):
+        put(self.public, {"tools/b.py": "new\n"}, "Better")
+        self.found()
+        empty = self.tmp / "empty"
+        empty.touch()
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(empty), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0"}):
+            for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
+                os.environ.pop(name, None)
+            newer.bring()
+        self.assertEqual(git(self.studio, "log", "-1", "--format=%an"), setup_computer.NAME)
+
+    def test_the_same_lines_on_both_sides_change_nothing(self):
+        put(self.public, {"tools/a.py": "one\ntwo\nTHEIRS\nfour\nfive\n"}, "Theirs")
+        put(self.studio, {"tools/a.py": "one\ntwo\nMINE\nfour\nfive\n"}, "Mine")
+        self.found()
+        said = self.refused()
+        self.assertRegex(said, "^Nothing was changed. The same lines .* Say to Claude: \u201c.+\u201d$")
+        self.assertIsNone(wt.under_way(self.studio))
+
+    def test_a_change_that_is_not_saved_and_is_in_the_way_changes_nothing(self):
+        put(self.public, {"tools/a.py": "one\ntwo\nthree\nfour\n5\n", "tools/b.py": "theirs\n"}, "Theirs")
+        self.found()
+        for name in ("tools/a.py", "tools/b.py"):
+            with self.subTest(name=name):
+                (self.studio / name).write_text("mine\n", encoding="utf-8")
+                self.assertIn("git has not saved that yet. Say to Claude: \u201cSave everything in git", self.refused())
+                (self.studio / name).unlink()
+                if name == "tools/a.py":
+                    git(self.studio, "checkout", "--", name)
+        with open(self.studio / ".git" / "info" / "exclude", "a", encoding="utf-8") as left_out:
+            left_out.write("tools/b.py\n")
+        (self.studio / "tools" / "b.py").write_text("mine\n", encoding="utf-8")  # git would write over this one without a word
+        self.assertIn("has not saved", self.refused())
+
+    def test_it_takes_turns_with_a_landing(self):
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        self.found()
+        place = types.SimpleNamespace(common=self.studio / ".git")
+        with wt._turn_to_land(place, "T-0001", "no"), mock.patch.object(newer, "TURN", 0.1):
+            self.assertIn("A piece of a game is just being put into its game", self.refused())
+        newer.bring()
+
+    def test_what_came_after_the_person_had_read_is_not_brought_in_unread(self):
+        put(self.public, {"tools/b.py": "x\n"}, "First")
+        seen = self.found()["id"]
+        put(self.public, {"tools/b.py": "y\n"}, "Second")
+        self.found()
+        self.assertIn("something newer still", self.refused(seen))
+
+    def test_a_folder_on_no_branch_says_what_helps_and_another_branch_is_as_good_as_main(self):
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        self.found()
+        git(self.studio, "checkout", "-q", "--detach")
+        self.assertIn("Say to Claude: ", self.refused())
+        git(self.studio, "switch", "-q", "-c", "mine")
+        newer.bring()
+        self.assertEqual(git(self.studio, "symbolic-ref", "--short", "HEAD"), "mine")
+
+    def test_a_clone_with_the_newest_commit_alone_gets_the_rest_first(self):
+        put(self.public, {"tools/c.py": "x\n"}, "Older")
+        self.clone("--depth", "1")
+        put(self.studio, {"games/frog/game.json": "{}\n"}, "My game")
+        self.assertIsNone(self.found())
+        self.assertTrue((self.studio / ".git" / "shallow").exists(), "nothing is new, so nothing is fetched")
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        self.assertEqual(self.found()["new"], ["Theirs"])
+        newer.bring()
+        self.assertTrue((self.studio / "tools" / "b.py").exists())
+
+    def test_a_private_copy_whose_beginning_is_not_here_says_what_to_say(self):
+        private = self.tmp / "private"
+        git(self.tmp, "clone", "-q", "--bare", str(self.studio), str(private))
+        shutil.rmtree(self.studio)
+        git(self.tmp, "clone", "-q", "--depth", "1", private.as_uri(), str(self.studio))
+        self.here(self.studio)
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        self.assertEqual(self.found()["new"], [], "nobody can tell what is missing here")
+        self.assertIn("Get the whole history of this studio", self.refused())
+        git(self.studio, "fetch", "-q", "--unshallow", "origin")
+        self.assertEqual(newer.found()["new"], ["Theirs"])
+        newer.bring()
+
+    def test_no_agent_and_no_studio_that_works_by_itself_brings_it_in(self):
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        self.found()
+        for who in ({"STUDIO_ROLE": "builder"}, {"STUDIO_ROLE": "tech-lead"}, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "unguarded"}):
+            with self.subTest(who=who), mock.patch.dict(os.environ, who):
+                before = git(self.studio, "rev-parse", "HEAD")
+                with contextlib.redirect_stderr(io.StringIO()) as said:
+                    self.assertEqual(newer.main(["bring"]), 1)
+                self.assertIn("BLOCKED [C19]", said.getvalue())
+                self.assertEqual(git(self.studio, "rev-parse", "HEAD"), before)
+        running.home().mkdir(parents=True, exist_ok=True)
+        running.note(session="run-1", state="working", here=False)
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "run-1"}):
+            self.assertIn("the studio works by itself", self.refused())
+
+    def test_the_run_is_told_once_to_read_its_rules_again(self):
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        self.found()
+        running.note(session="run-1", state="resting", here=False)
+        newer.bring()
+        found = whats_next.items({})
+        self.assertEqual(found["now"][0]["key"], "newer")
+        self.assertIn(".claude/skills/run-studio/SKILL.md", found["now"][0]["how"])
+        self.assertEqual(whats_next.items({"run": {"paused": "x"}})["now"], [])
+        whats_next._shown("run-1", found)
+        self.assertEqual(whats_next.items({})["now"], [])
+
+
+class ServerTests(NewerCase):
+    """The whole of it with a studio that has its own programs."""
+    def begin(self):
+        for name in ("tools", "hooks", "dashboard", "catalog", "templates"):
+            shutil.copytree(REPO / name, self.public / name, ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("studio.json", ".gitignore", ".gitattributes"):
+            shutil.copy(REPO / name, self.public)
+        git(self.public, "add", "-A")
+        git(self.public, "commit", "-q", "-m", "A studio")
+
+    def ask(self, method, path, body=None, origin=True):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        try:
+            conn.request(method, path, None if body is None else json.dumps(body), {"Origin": "http://127.0.0.1:%d" % self.port} if origin and body else {})
+            got = conn.getresponse()
+            return got.status, json.loads(got.read())
+        finally:
+            conn.close()
+
+    def view(self, wanted):
+        ends = time.monotonic() + 30
+        while time.monotonic() < ends:
+            with contextlib.suppress(OSError, ValueError, http.client.HTTPException):
+                view = self.ask("GET", "/api/studio")[1]
+                if wanted(view):
+                    return view
+            time.sleep(0.1)
+        self.fail("the page never got that far: %s" % (self.tmp / "said.txt").read_text(encoding="utf-8"))
+
+    def test_after_the_click_the_new_server_answers_on_the_same_port_and_ends_with_the_old_one(self):
+        name = "dashboard/static/index.html"
+        put(self.public, {name: (self.public / name).read_text(encoding="utf-8") + "<!-- newer -->\n"}, "A newer page")
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            self.port = free.getsockname()[1]
+        with open(self.tmp / "said.txt", "wb") as said:
+            old = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(self.port)], cwd=self.studio, stdin=subprocess.DEVNULL, stdout=said, stderr=said)
+        self.addCleanup(old.wait, 20)
+        self.addCleanup(old.terminate)
+        before = self.view(lambda v: v["newer"])
+        self.assertEqual(before["newer"]["new"], ["A newer page"])
+        seen = {"seen": before["newer"]["id"]}
+        self.assertEqual(self.ask("POST", "/api/newer", seen, origin=False)[0], 403)
+        self.assertEqual(self.ask("POST", "/api/newer", {"seen": "HEAD"})[0], 400)
+        self.assertEqual(self.ask("POST", "/api/newer", {"seen": "0" * 40})[0], 409)
+        self.assertEqual(self.ask("POST", "/api/newer", seen), (200, {"ok": True}))
+        after = self.view(lambda v: v["started"] != before["started"])
+        self.assertTrue(after["current"])
+        self.assertNotEqual(after["page"], before["page"])
+        self.assertIsNone(after["newer"])
+        self.assertIsNone(old.poll(), "it waits for the new one, which is its child")
+        self.assertEqual([e["actor"] for e in studio_events.read_events(self.studio / "log" / "events.jsonl") if e["type"] == "studio.updated"], ["human"])
+        if os.name != "nt":  # there Claude Code ends a program with everything below it
+            old.send_signal(signal.SIGTERM)
+            old.wait(20)
+            with self.assertRaises(OSError):
+                self.ask("GET", "/api/studio")
+        else:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(old.pid)], capture_output=True)
+
+
+class DoorTests(unittest.TestCase):
+    def test_the_new_server_waits_until_the_old_one_has_left_the_port(self):
+        with mock.patch.object(server, "make_server", side_effect=[OSError("in use"), OSError("in use"), "it"]), mock.patch.object(server.time, "sleep"):
+            self.assertEqual(server._at_the_door("127.0.0.1", 1, 30), "it")
+        with mock.patch.object(server, "make_server", side_effect=OSError("in use")), self.assertRaises(OSError):
+            server._at_the_door("127.0.0.1", 1, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

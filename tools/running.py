@@ -36,6 +36,7 @@ background that ends as soon as there is something new to do.
   windows    {conversation: the same as claude} of the runs before this one whose Claude Code was still there when this one began
   cut        {conversation: until when} of those whose Claude Code went away without a word, and their agents with it (cut_off)
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
+  newer      a newer studio was brought in since it read its rules (tools/newer.py), and whats_next.py has not told it yet
   failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
 .studio/paused is there while the person wants nothing new begun.

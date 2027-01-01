@@ -317,10 +317,10 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .wishes .tied { font-weight: 600; }
 .wishes [hidden] { display: none; }
 .wish-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 40px; margin: 2px 0 4px; }
-.wishes summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.wishes summary::-webkit-details-marker { display: none; }
-.wishes summary:hover { text-decoration-thickness: 3px; }
-.wishes details[open] summary svg { transform: rotate(90deg); }
+:is(.wishes, #newer) summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+:is(.wishes, #newer) summary::-webkit-details-marker { display: none; }
+:is(.wishes, #newer) summary:hover { text-decoration-thickness: 3px; }
+:is(.wishes, #newer) details[open] summary svg { transform: rotate(90deg); }
 .wishes .now-body { padding: 12px 0 2px; }
 .for-all { min-height: 62px; }  /* the button goes when all are taken out, and nothing moves for that */
 .spot.over .wish-do { display: none; }
@@ -1035,6 +1035,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
   <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
   <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
+  <section id="newer" class="desk" aria-labelledby="newer-h" hidden></section>
   <nav id="games" aria-labelledby="games-h" hidden></nav>
   <section id="news" class="news" aria-labelledby="news-h" hidden></section>
 </div>
@@ -1470,7 +1471,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#waiting, #next, #playing, #ahead, #tell, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#waiting, #next, #playing, #ahead, #tell, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -1597,10 +1598,12 @@ async function poll() {
       : !answer.ok ? ["The server had a problem: " + (body.error || "it gave no reason") + ".", ""]
       : loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];
     if (!answer.ok) throw new Error(trouble);
+    if (coming && body.started !== coming.started) return location.reload();  // the new server answers. What is typed here is kept
     // A button that is drawn again while it is pressed loses the click, so the new state waits for it, a second at most.
     for (let i = 0; i < 20 && document.querySelector("button:active, summary:active"); i++) await new Promise((r) => setTimeout(r, 50));
     studio = body; live = true;
   } catch (e) { live = false; }
+  if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
   try {
     if (studio) { choose(); render(); }  // without an answer too: what was "today" may be yesterday by now
     if (live) asOf = new Date();
@@ -1844,6 +1847,27 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
   return [heading("tell", "Tell the studio"), whom, tellBox,
     el("div", "acts", tellSend),
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
+});
+
+/* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
+   new one take its place, and this page loads itself again. */
+const COMES = "The newer studio starts. This page comes back by itself in a moment.", NEW_ONE = "seedworks-grove/newer", newerSaid = el("div", "answer");
+let coming = null, isNew = false;
+try { isNew = !!sessionStorage.getItem(NEW_ONE); sessionStorage.removeItem(NEW_ONE); } catch (e) { /* it may not be kept: then only the page says it, by being the new one */ }
+section("newer", () => studio.newer || isNew ? { ...studio.newer, comes: !!coming } : null, (d) => {
+  if (!d.id) return [heading("newer", "This is the newer studio now"), el("p", "", "Your games and all that you have said are as they were.")];
+  if (newerSaid.of !== d.id) { newerSaid.replaceChildren(); newerSaid.of = d.id; }
+  const summary = el("summary", "", "What is new", icon("i-chev", 16));
+  summary.dataset.key = "newer/what";
+  return [heading("newer", "There is a newer studio"),
+    d.new.length ? el("details", "", summary, el("ul", "", d.new.map((line) => el("li", "f", line)), d.more ? el("li", "soft", "And " + d.more + " more.") : null)) : null,
+    d.comes ? el("p", "", COMES) : el("p", "", "Your games and all that you have said stay as they are. It takes a few seconds."),
+    d.comes ? null : el("div", "acts", writer("btn small", "newer/bring", "Bring it in", () => send("/api/newer", { seen: d.id }, { where: () => byId("newer"), lost: "When the page is connected again, look here once more.", done: () => {
+      coming = { started: studio.started, at: Date.now() };
+      try { sessionStorage.setItem(NEW_ONE, "1"); } catch (e) { /* see above */ }
+      redraw("newer");
+    } }))),
+    newerSaid];
 });
 
 /* The game's window on this computer. The page says how it stands, and asks afterwards how it was. */
