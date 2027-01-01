@@ -981,7 +981,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look-now:empty { display: none; }
 /* ==== styles: one moment of a game, drawn in several of them ==== */
 .easel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.easel-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; }
+.easel-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px; }
 .easel-big figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .easel-big img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--ink); border: var(--line-calm); border-radius: var(--r-md); cursor: zoom-in; }
 .easel-big figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
@@ -989,14 +989,28 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel-big figcaption b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.2; letter-spacing: -0.02em; }
 .easel-big figcaption .hint { font-size: var(--t-xs); vertical-align: middle; letter-spacing: 0; }
 .easel-more { display: flex; flex-wrap: wrap; gap: 8px; }
+.easel-big .here { flex: 1 1 100%; }
+.here:empty { display: none; }
+.easel-take { display: grid; gap: 7px; justify-items: center; }
+.easel-take small { font-size: var(--t-xs); color: var(--ink-soft); }
+.easel-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.easel + .prose { margin-top: 12px; padding-top: 20px; border-top: 1.5px solid var(--hair); }
+.pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30%, 180px), 1fr)); gap: 8px; }
+.pics .thumb { border: 1.5px solid var(--edge); border-radius: var(--r-md); background: #fff; padding: 5px 5px 7px; }
+.pics .thumb img, .pics .thumb[aria-pressed="true"] img { border-radius: 9px; box-shadow: none; }
+.pics .thumb:hover { border-color: var(--ink); }
+.pics .thumb[aria-pressed="true"] { border-color: var(--ink); background: var(--yours); box-shadow: 0 0 0 1px var(--ink); }
 .easel h4, .easel-row > b { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
 .easel-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* On the card the others lie right below the large one, like a strip of film, and its name below them: so one sees at once that there is a choice. */
 :not(#large) > .easel:not(.two) :is(.easel-big, .easel-big figure) { display: contents; }
-.easel > * { order: 4; }
-.easel figcaption { order: 3; }
-.easel > .chips, .easel-big img { order: 1; }
-.easel > .strip-of { order: 2; }
+.easel > * { order: 5; }
+.easel figcaption { order: 4; }
+.easel > .strip-of { order: 3; }
+.easel > .easel-says { order: 2; margin-top: -6px; font-size: var(--t-sm); color: var(--ink-soft); }
+.easel-says:empty { display: none; }
+.easel-says b { color: var(--ink); }
+.easel > .pics, .easel-big img { order: 1; }
 .easel > .strip-of > b { font-size: var(--t-sm); font-weight: 700; }
 :not(#large) > .easel.two > .easel-big { order: 1; }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 112px), 1fr)); gap: 12px 10px; }
@@ -1005,6 +1019,15 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .thumb:hover img { box-shadow: 0 0 0 2px var(--ink); }
 .thumb[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--yours), 0 0 0 4.5px var(--ink); }
 .thumb[aria-pressed="true"] { font-weight: 800; }
+.strip-of .thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.strip-of .thumbs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 561px) {
+  .pics .thumb { grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; padding: 5px; text-align: left; }
+  .strip-of .thumbs, .strip-of .thumbs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(30%, 90px), 1fr)); }
+  .easel-look { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .easel-look .thumbs { grid-template-columns: repeat(3, minmax(0, 120px)); }
+  .easel-look .easel-more { flex-direction: column; }
+}
 /* the star below the game as it is now */
 .star-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 18px 16px; }
 .star { display: flex; align-items: center; gap: 16px; }
@@ -1048,6 +1071,12 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large .thumb[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--yours); }
 #large .easel :focus-visible { outline-color: #fff; }
 #large .easel .btn { color: var(--ink); }
+#large .easel-take small { color: #fff; }
+/* there the pictures are names between the words and the button, so that the one that is large gets the room */
+#large .pics { display: flex; gap: 8px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: none; }
+#large .pics .thumb { flex: none; display: block; padding: 7px 14px; border-color: #fff; border-radius: 999px; background: none; white-space: nowrap; }
+#large .pics .thumb[aria-pressed="true"] { border-color: var(--yours); background: var(--yours); color: var(--ink); box-shadow: none; }
+#large .pics img, #large .two .pics { display: none; }
 #large .easel-row > b { font-size: var(--t-sm); font-weight: 700; }
 @media (max-width: 860px) {
   .gallery > header > div:last-child { display: none; }  /* there one swipes */
@@ -2576,13 +2605,20 @@ function programRow(slug, p) {
 
 /* How a game looks now. The picture is kept as the node it is, one for each place, or it would flicker each time that place is drawn. */
 const shots = {};
+/* The picture that the person has chosen: with a north star the one that they saw, in its style, and else the drawing. */
+function chosenShot(g, alt) {
+  if (!g.star) return sketch(g.slug, g.chosen.name, alt, g.chosen.at);
+  const img = onShow(el("img"), g.star.views[0], alt);
+  img.addEventListener("error", () => { img.hidden = true; });
+  return img;
+}
 function lookOf(g, place = "grove", first = false) {  // first: that of the sketch, also when the game has a picture of its own
   const s = playable(g), ofSketch = !!s && !!s.at && (first || !g.picture);
   if (ofSketch) g = { ...g, picture: s.at, film: s.film, ofSketch };
   if (g && !g.picture && !g.chosen && g.sketch && !s && place === "grove") return el("figure", "look", el("div", "none", icon("i-sprout", 64)), el("figcaption", "", "Its picture comes with the sketch"));
   if (g && !g.picture && g.chosen) {  // there is nothing to see of it yet but the picture that the person has chosen
     const its = place + "/" + g.slug + "/", key = its + "draft/" + g.chosen.name + g.chosen.at;
-    if (!has(shots, key)) shots[key] = sketch(g.slug, g.chosen.name, "The picture that you chose for " + g.title, g.chosen.at);
+    if (!has(shots, key)) shots[key] = chosenShot(g, "The picture that you chose for " + g.title);
     return el("figure", "look", shots[key], el("figcaption", "", el("span", "", "This is how it is to look"),
       place === "grove" ? pointer(g.slug, { which: "draft", at: g.chosen.at, name: "The picture that you chose", seen: seenOf(shots[key]) }) : null));
   }
@@ -2622,7 +2658,7 @@ const isLarge = (slug) => (largeGame() || {}).slug === slug;
 const brief = (title) => (/^(?:"[^"]*"|(?![:,](?:\s|$)).)+/.exec(title.replace(/\s*\(\d+ of \d+\)$/, "")) || [title])[0];
 const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what ? brief(one.what) : ({ now: one.behind ? "The game" : "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
 function shotOf(g, one) {
-  if (one.id === "draft") return sketch(g.slug, g.chosen.name, "", one.at);
+  if (one.id === "draft") return chosenShot(g, "");
   const img = el("img");
   img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id));
   return img;
@@ -4305,11 +4341,11 @@ const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 20
   : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
-async function send(route, body, { title, text, next, where, done, lost }) {
+async function send(route, body, { title, text, next, where, done, lost, here }) {  // here: where its words stand, when that is not the foot
   const pressed = document.activeElement.dataset.key, began = Date.now();
   sending = true;
   syncWrites();
-  const box = where().querySelector(".answer"), wait = el("p", "said", "On its way. This can take a few seconds.");
+  const box = here || where().querySelector(".answer"), wait = el("p", "said", "On its way. This can take a few seconds.");
   wait.setAttribute("role", "status");
   // most answers come at once: words that nobody can read would only make the text jump
   const slow = setTimeout(() => { box.replaceChildren(wait); intoView(wait); }, 400);
@@ -5001,7 +5037,7 @@ const styleOf = (id) => ({ id, name: id, says: "", ...wordsFor(studio.styles || 
 const styled = (f) => f.choices.some((c) => (c.styles || []).length);
 const inStyles = (slug, f, key) => f.choices.filter((c) => c.picture).map((c) => ({ id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "",
   views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })) }));
-const OWN_IDEA = "Your own idea, drawn by the game itself. The one that you take is how the whole game will look. You can take another one later.";
+const OWN_IDEA = "Your own idea, drawn by the game itself. Choose how your whole game looks.", LATER = "You can take another one later.";
 const ADDED = "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.";
 const PLACE_ADDED = "Should anything be different here?";
 const sketchName = (c) => c.picture.split("/").pop().replace(/\.(svg|cs)$/, "");
@@ -5012,7 +5048,7 @@ function placeShot(f, key, slug, places) {
   const shown = f.picture === "game" ? lookOnCard(slug, "place") : sketches[key + "/" + f.picture] = sketches[key + "/" + f.picture] || sketch(slug, sketchName(f), f.label + ", as it was drawn", key);
   return [el("div", "shot", shown), more];
 }
-function form(key, fields, waiting, slug) {
+function form(key, fields, waiting, slug, below) {  // below: what stands under the pictures in styles, when they are all that is asked
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
   const isHinted = (f) => f.choices.some((c) => c.id === f.suggest), untouched = (f) => !said[f.id].choice && said[f.id].words === (f.now || "");
@@ -5020,23 +5056,29 @@ function form(key, fields, waiting, slug) {
   /* One click takes the picture and its style together. Where nothing else is asked it sends them too: what it says is then done. */
   const easelFor = (f, one) => {
     const sets = inStyles(slug, f, key), is = sets.findIndex((set) => set.id === (one.choice || f.suggest)), s = { set: Math.max(0, is), at: 0, view: "whole", other: -1 }, all = new Set();
-    s.at = Math.max(0, sets[s.set].styles.findIndex((style) => style.id === one.style));
-    return easelOf("easel/" + f.id, sets, s, (now) => {
+    s.mine = one.style;
+    s.at = firstOf(sets[s.set], s);
+    const node = easelOf("easel/" + f.id, sets, s, (now) => {
       const b = writer("btn go", "take/" + f.id + (all.size ? "/" + all.size : ""), "Make it look like this", () => {
         const [style, set] = now();
         Object.assign(one, { choice: set.id, style: style.id });
+        const here = large.open ? node.querySelector(".here") : box.here;
         if (large.open) large.close();
         edited();
-        if (fields.length === 1) sendIt();
+        if (fields.length === 1) sendIt(null, here);
       });
       b.say = () => { const [style, set] = now(); nowSays(b, one.choice === set.id && one.style === style.id && fields.length > 1 ? "It will look like this" : "Make it look like this"); };
       all.add(b);
-      return b;
+      const box = el("div", "easel-take", b, el("small", "", LATER));
+      box.say = b.say;
+      box.here = el("div", "here");
+      return box;
     });
+    return node;
   };
   let at = null;  // the field that the hand was in last: ADDED stands there alone, or else in the first one that has a choice and a box
   const atIt = (row, hand, then) => { const was = hand.getBoundingClientRect().top; at = row; then(); scrollBy({ top: hand.getBoundingClientRect().top - was, behavior: "instant" }); };  // it may go above, and nothing moves under the hand
-  const asking = fields.filter((f) => !f.picture).length, places = [];  // a place of the game is there to be seen: it needs no answer
+  const alone = fields.length === 1 && styled(fields[0]), asking = fields.filter((f) => !f.picture).length, places = [];  // a place of the game is there to be seen: it needs no answer
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     if (styled(f) && one.choice) { const has = f.choices.find((c) => c.id === one.choice).styles; if (has.length) one.style = has.includes(was.style) ? was.style : has[0]; }
@@ -5054,7 +5096,7 @@ function form(key, fields, waiting, slug) {
       return [c.id, b, c.story ? el("div", "own-text", b, wayLine(slug, c, key)) : c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b, c];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), [shot, more] = f.picture ? placeShot(f, key, slug, places) : [], row = el("section", "ask" + (f.picture ? " place" : ""), shot,
-      el("h3", "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null, easel && el("p", "", OWN_IDEA), easel,
+      el("h3", alone ? "sr" : "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), easel ? [el("p", "", OWN_IDEA), easel, below ? el("div", "prose", below) : null] : null, f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
       f.choices.some((c) => c.model) ? modelsOnCard(key + "/" + f.id, slug, f.choices, press) : press.length ? el("div", "choices" + (shots.length && !easel ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : f.picture ? PLACE_ADDED : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
@@ -5109,7 +5151,7 @@ function form(key, fields, waiting, slug) {
     take.hidden = !free().length;
     also.textContent = (yesToo() ? "Your yes is among them: when you send it, the studio begins with this game. " : "") + "You can still change each one.";
     took.textContent = words;
-    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it." + (marksMap(fields) ? ONTO_MAP : "");
+    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + (alone ? "This sends what you say here. A picture is taken with \u201cMake it look like this\u201d." : "What you choose and type is kept here until you send it.") + (marksMap(fields) ? ONTO_MAP : "");
   };
   const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
   const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
@@ -5131,14 +5173,14 @@ function form(key, fields, waiting, slug) {
   node.id = "note";
   node.key = key;
   show();
-  return { taking, node, rows, said, foot: (sent) => foot(el("div", "decide", go = writer("btn" + (fields.length === 1 && styled(fields[0]) ? "" : " go"), "answer/send", "Send", sendIt = () => {
+  return { taking, node, rows, said, foot: (sent) => foot(el("div", "decide", go = writer("btn" + (alone ? "" : " go"), "answer/send", "Send", sendIt = (e, here) => {
     if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
     const lack = rows.filter((row) => row.lack());
-    if (!lack.length) return sent();
+    if (!lack.length) return sent(here);
     counted = el("span", "", fields.length < 3 ? "" : " Nothing is sent yet: " + plural(lack.length, "question") + (lack.length === 1 ? " still needs" : " still need") + " an answer, and all go out together. What you have so far is kept here.");
     lack[0].querySelector(".lack").querySelector("span").append(counted);  // there, for the same reason
     goThere(lack[0].place);
-  })), el("p", "small num", took, count), " slim") };
+  })), el("p", "small num", took, count), " slim" + (alone ? " still" : "")) };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
 /* The name of the game stands beside the title wherever a question is shown. So a title that begins with it says it once. */
@@ -5200,7 +5242,8 @@ function questionCard({ w, shows }) {
     foot(el("div", "decide"), null, " still")];
   carryOver(q, keyOf(w));
   const find = () => { const now = waits("question", w.game, w.id); return now && questionStop(now).shows; }, shown = JSON.stringify(shows);
-  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
+  const pictures = q.fields.length === 1 && styled(q.fields[0]);
+  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game, pictures && q.text.trim() ? prose(q.text) : null), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
   const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map((one) => one.name === "docs/story.txt" && planStory(w.game) || textFold(one)))) : null;  // a plan is read before the yes to it
@@ -5215,13 +5258,13 @@ function questionCard({ w, shows }) {
       ofSketch || (tick && q.play === "sketch" ? el("div", "wide", sketchFirst(w.game)) : null),
       tick && begun,
       asked.taking,  // above all that there is to read: the foot would hide it when the card opens
-      first.trim() ? el("div", "wide prose", prose(first), more && el("p", "", button("link small", "answer/more", () => { focusOn(more); more.scrollIntoView({ block: "start", behavior: "instant" }); }, "Read more about it"))) : null,
+      first.trim() && !pictures ? el("div", "wide prose", prose(first), more && el("p", "", button("link small", "answer/more", () => { focusOn(more); more.scrollIntoView({ block: "start", behavior: "instant" }); }, "Read more about it"))) : null,
       tick && texts,
       el("div", "wide", asked.node), tick,
       rest ? el("div", "wide prose", more, prose(rest)) : null,
       tick ? null : texts),
-    asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
-      { title: "You answered", text: (a) => a.star ? "This is the north star of your game now: " + a.star + ". All that is built from here on is drawn like it." : a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => beginsIt(c) && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
+    asked.foot((here) => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
+      { title: "You answered", text: (a) => a.star ? "This is the north star of your game now: " + a.star + ". All that is built from here on is drawn like it." : a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => beginsIt(c) && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard, here }))];
 }
 /* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
@@ -5252,10 +5295,12 @@ const onShow = (img, address, says) => { if (img.shows !== address) img.src = im
    s: where one is, {set, at, view, other}: `other` is the one beside it, or -1. It is the same on the card and in the large window.
    take(now): the button below one of them, where now() gives [the style, its set]; its say() is called when another one is shown. views: what one can look at. */
 const VIEWS = [["whole", "All of it"], ["evening", "In the evening"], ["near", "Close"]];
+/* A picture shows itself in the style that one has pressed, and before that in the one that suits it best. */
+const firstOf = (set, s) => Math.max(0, set.styles.findIndex((one) => one.id === s.mine));
 function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
-  const styles = () => sets[s.set].styles, big = el("div", "easel-big"), sides = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "chips"), said = el("p", "sr");
+  const styles = () => sets[s.set].styles, big = el("div", "easel-big"), sides = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "pics"), about = el("p", "easel-says"), said = el("p", "sr");
   const shown = [0, 1].map((n) => {
-    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), node = el("figure", "", img, el("figcaption", "", el("p", "", b, says), act));
+    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), node = el("figure", "", img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
     if (!isLargeNow) img.addEventListener("click", () => openLarge());
     return { node, img, b, says, act };
   });
@@ -5264,11 +5309,11 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const pressed = (b, yes) => b.setAttribute("aria-pressed", String(yes));
   const eye = views.map(([view, label]) => thumb("view-" + view, label, () => { s.view = view; draw(); }));
   let small = [], of = -1;
-  const pick = (i) => { if (s.other >= 0 && i === s.other) s.other = s.at; s.at = i; draw(); };
+  const pick = (i) => { if (s.other >= 0 && i === s.other) s.other = s.at; s.at = i; s.mine = styles()[i].id; draw(); };
   const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i === s.other && n > 1); pick(i); };
   const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : (s.at + 1) % styles().length; if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
   const bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
-  const pics = sets.length < 2 ? [] : sets.map((set, i) => button("", key + (isLargeNow ? "/large" : "") + "/set-" + set.id, () => { const id = styles()[s.at].id; s.set = i; s.at = Math.max(0, styles().findIndex((one) => one.id === id)); s.other = -1; draw(); }, el("span", "f", set.name)));
+  const pics = sets.length < 2 ? [] : sets.map((set, i) => thumb("set-" + set.id, set.name, () => { if (i === s.set) return; s.set = i; s.at = firstOf(set, s); s.other = -1; draw(); }));
   function draw() {
     const list = styles(), set = sets[s.set], two = s.other >= 0 && list.length > 1;
     if (of !== s.set) {
@@ -5288,11 +5333,12 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     fill(big, shown.slice(0, two ? 2 : 1).map((one) => one.node));
     small.forEach((b, i) => { const address = list[i].views[s.view] || Object.values(list[i].views)[0]; onShow(b.img, address); pressed(b, i === s.at || two && i === s.other); });
     eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address) onShow(b.img, address); pressed(b, views[i][0] === s.view); });
-    pics.forEach((b, i) => pressed(b, i === s.set));
+    pics.forEach((b, i) => { onShow(b.img, Object.values(sets[i].styles[i === s.set ? s.at : firstOf(sets[i], s)].views)[0]); pressed(b, i === s.set); });
+    about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name), " "]), set.says] : []));
     both.hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
     said.textContent = [list[s.at].name, views.find(([view]) => view === s.view)[1]].join(", ");
-    if (isLargeNow) for (const b of small) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    if (isLargeNow) for (const b of [...small, ...pics]) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
   }
   for (const [box, label] of [[tabs, "The picture"], [sides, "What you look at"], [others, "The same in another style"]]) { box.setAttribute("role", "group"); box.setAttribute("aria-label", label); }
@@ -5300,7 +5346,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   sides.append(...eye);
   tabs.append(...pics);
   const rows = [el("div", "easel-row", el("b", "", "Look at it"), sides), el("div", "easel-row strip-of", el("b", "", "The same in another style"), others)], more = el("div", "easel-more", both, bigger);
-  const node = isLargeNow ? el("div", "easel", big, el("div", "easel-foot", ...rows, more), said) : el("div", "easel", pics.length ? tabs : null, big, rows[1], rows[0], more, said);
+  const node = isLargeNow ? el("div", "easel", big, el("div", "easel-foot", ...rows, more), said) : el("div", "easel", pics.length ? tabs : null, big, about, rows[1], el("div", "easel-look", rows[0], more), said);
   node.turn = turn;
   node.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); turn(by); } });
   node.draw = draw;

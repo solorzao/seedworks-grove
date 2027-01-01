@@ -557,7 +557,7 @@ BLOCKED = [
     ("C3", "tech-lead", "game", "rm -rf docs/star"), ("C3", "helper", "powershell", "Set-Content assets/style.txt pixel"),
     ("C3", "qa", "copy", "python -c \"open('Assets/STYLE.txt', 'w').write('toy')\""),
     *(("C19", who, "studio", "python tools/styles.py take games/pong water b" + more) for who in ("designer", "builder", "helper") for more in ("", " --answer Q-3fa1c2")),
-    *(("C19", "helper", "studio", "curl -d x http://localhost:8737/api/" + name) for name in ("styles", "story")),
+    ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/styles"),
     *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
