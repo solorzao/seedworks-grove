@@ -83,8 +83,9 @@ Write = collections.namedtuple("Write", "path kind tree source names", defaults=
 # a program of the agent's own that works with the studio's tools the tool is "a program", and at is that same place. No tool can
 # have that name: one is called tools/program.py.
 Start = collections.namedtuple("Start", "tool args at typed why role ticket")
-# moves: it leaves the branch for another one or for a commit. message: the text of the commit that it makes.
-Git = collections.namedtuple("Git", "sub args moves message")
+# moves: it leaves the branch for another one or for a commit. message: the text of the commit that it makes. sets: it writes a setting of
+# git's, or goes by another one than those that are written down.
+Git = collections.namedtuple("Git", "sub args moves message sets")
 
 
 class Unreadable(Exception):
@@ -1701,6 +1702,8 @@ class Programs(Reader):
         """Follow one command, given as the shell hands it over: its name and its arguments."""
         self.clock.tick()
         name = args[0].partition("\n")[0]  # "$(which python3 || which python)": one of them
+        if any(one.startswith("GIT_CONFIG") and value for one, value in world.names.items()):  # a program that starts git hands them on
+            self.gits.append(Git("config", [], False, None, True))
         if name in world.functions:
             return self.function(name, args[1:], world, stdin)
         tool = self.tool(name, world)
@@ -2731,6 +2734,8 @@ NETWORK = re.compile(r"(?i)https?://[^\s'\"]*/api/|urlopen|urllib|http\.(?:clien
 
 class Repository(Programs):
     """What git does to files, and what it is asked for."""
+    # Settings that lead a fetch or a push elsewhere, or start a program
+    LEADS = re.compile(r"(?i)(?:url|remote|include|includeif|http|alias|core\.(?:sshcommand|gitproxy|hookspath|fsmonitor))(?:\.|=|\Z)")
 
     def ask(self, cwd, *args, given=(), paths=()):
         """What git itself answers to a question that changes nothing, else None. given: words of the command, so no option may be among
@@ -2764,24 +2769,35 @@ class Repository(Programs):
             self.write(path, world, "git", True, None, None if answer is None or not top else tuple(top + "/" + n for n in answer.split("\0") if n))
 
     def p_git(self, call):
-        args, world = list(call.args), call.world.copy(out="")
+        args, world, sets = list(call.args), call.world.copy(out=""), False
         while args and args[0][:1] == "-":
             self.clock.tick()
             a, _, value = args.pop(0).partition("=")
-            if a in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") and not value and args:
+            if a in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env") and not value and args:
                 value = args.pop(0)
+            sets = sets or a in ("-c", "--config-env") and bool(self.LEADS.match(value))
             if a in ("-C", "--work-tree"):
                 world.cwd = norm(self.place(value, world))
         if not args:
             return None
         sub, rest = args[0], args[1:]
-        self.moves, self.message = False, None
+        self.moves, self.message, self.sets = False, None, sets
         printed = getattr(self, "git_" + re.sub(r"\W", "_", sub), lambda *_: None)(rest, world, call.stdin)
         for a, value in zip(rest, rest[1:] + [""]):  # diff, log, archive and many others write a file when they are told to
             if a == "--output" or a.startswith("--output=") or a == "-o" and sub in ("archive", "format-patch"):
                 self.write(a[9:] or value, world)
-        self.gits.append(Git(sub, rest, self.moves, self.message))
+        self.gits.append(Git(sub, rest, self.moves, self.message, self.sets))
         return printed
+
+    def git_config(self, args, world, stdin):
+        """With a name alone it reads, and with a value behind it writes. git takes the beginning of an option for the whole."""
+        found, words = options(args, "ft", ("file", "blob", "type", "default", "value", "url", "comment"))
+        reads = "l" in found or words[:1] in (["get"], ["list"]) or any(name.startswith(("get", "list")) for name in found)
+        self.sets = self.sets or not reads and (len(words) > 1 or words == ["edit"]) or "e" in found or any(
+            name.startswith(("ad", "un", "rem", "ren", "rep", "ed")) for name in found)
+
+    def git_remote(self, args, world, stdin):
+        self.sets = self.sets or options(args)[1][:1] in (["add"], ["set-url"], ["rename"], ["remove"], ["rm"], ["set-branches"])
 
     def git_checkout(self, args, world, stdin):
         at = args.index("--") if "--" in args else None

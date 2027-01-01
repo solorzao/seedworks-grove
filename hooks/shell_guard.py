@@ -57,9 +57,9 @@ In this order:
 5. git (C12). No agent of the studio, and none that keeps a ticket, runs `git add` or `git commit`, nor stash, reset, merge and
    what else commits or puts work aside: tools/worktree.py saves its work, and only the conversation with the person commits by
    hand. That is said before the files are judged, for what git would do to them does not matter then. The builder may also
-   not push, change branches, make and remove copies, or change git's settings. No agent at all, and no studio that works by
-   itself, may push with force, or run
-   `git revert`, which can take back a decision of the person's, or write a line `Studio-Role:` into a message: that line says
+   not push, change branches, or make and remove copies. No agent at all, and no studio that works by itself, may push with force,
+   write a setting of git (also with `git remote`, for one command with `git -c url...` or in GIT_CONFIG_*: it can send the next fetch
+   to another place, and with it the question for a newer studio), or run `git revert`, which can take back a decision of the person's, or write a line `Studio-Role:` into a message: that line says
    whose work a commit is, and only tools/worktree.py writes it.
 
 Block = exit code 2 and a reason on stderr. Let through = exit code 0; when a command is changed, the new one is on stdout as
@@ -520,13 +520,18 @@ def of_git(found, role, ticket):
                     "a decision of the person's. %s" % (
                         ("while the studio works by itself, nobody", "Ask them: `python tools/question.py ask`.") if role == "human" else
                         ("no agent", "The conversation with the person does it: say in your answer which commit, and why.")), None)
+        if git.sets:
+            return ("C12", "C12 worktree isolation (P4, P3): %s may write a setting of git, or change one for a single command. It can send the next "
+                    "fetch or push to another place, or start a program. To read them is free: `git config --list`. If one is missing or wrong, "
+                    "%s" % (("while the studio works by itself, nobody", "ask the person: `python tools/question.py ask`.") if role == "human" else
+                            ("no agent", "say in your answer which, and why.")), None)
         if role == "builder" and forbidden(git, flags, letters, words):
             return refused(git, role, ticket)
     return None
 
 
 def forbidden(git, flags, letters, words):
-    """True for what the builder may not do with git beside GIT_BY_HAND: what moves its copy or its branch, and git's settings."""
+    """True for what the builder may not do with git beside GIT_BY_HAND: what moves its copy or its branch."""
     if git.sub in ("push", "switch", "filter-branch", "update-ref", "symbolic-ref"):
         return True
     if git.sub == "worktree":
@@ -535,9 +540,6 @@ def forbidden(git, flags, letters, words):
         return any(sign in letters for sign in "dDmMcCf") or any(a.startswith(("--delete", "--move", "--copy", "--force")) for a in flags) or bool(
             words) and not any(a.startswith(("--list", "--contains", "--merged", "--no-merged", "--points-at", "--sort", "--format")) for a in flags
                                ) and "l" not in letters
-    if git.sub == "config":
-        reads = any(a.startswith(("--get", "--list", "--show")) for a in flags) or "l" in letters or words[:1] in (["get"], ["list"])
-        return not reads and len(words) != 1 or any(a.startswith(("--unset", "--remove", "--rename", "--add", "--replace", "--edit")) for a in flags)
     return git.moves
 
 
