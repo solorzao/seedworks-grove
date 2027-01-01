@@ -849,7 +849,6 @@ def seen(game_dir, tickets=(), draft=""):
 
 # ---------------------------------------------------------------- writing
 
-CHANGED, TAKEN, DRAWN = "story.changed", "story.taken", "story.drawn"
 FILLED = ("talk", "reached", "piece", "picture")  # what the studio adds, and nobody is asked about
 WRITTEN = {"say": "%s is told in another way", "after": "a new moment after %s", "way": "a new way from %s", "out": "%s is taken out", "earlier": "%s comes earlier", "later": "%s comes later"}
 
@@ -919,7 +918,7 @@ def change(game_dir, what, sign=None, answer=None):
         said = (_place_of(before, one), _place_of(after, one)) if do in ("earlier", "later") else (_told(one), None) if do == "out" else (
             _told(one) if do == "say" else None, _told(now[fresh]) if do == "say" or fresh != one["id"] else what["says"])
         data = {"what": what, "moment": one["name"], "before": said[0] or "", "after": said[1] or ""}
-        _lay_in(game_dir, old, new, CHANGED, "In the story %s" % WRITTEN[do] % _named(one), data)
+        _lay_in(game_dir, old, new, "story.changed", "In the story %s" % WRITTEN[do] % _named(one), data)
         return data
 
 
@@ -944,7 +943,7 @@ def take(game_dir, draft, answer=None):
         if way == old:
             return None
         data = {"draft": draft, "differs": marks}
-        _lay_in(game_dir, old, way, TAKEN, "The story goes another way. " + _in_short(marks, read(old), read(way)), data)
+        _lay_in(game_dir, old, way, "story.taken", "The story goes another way. " + _in_short(marks, read(old), read(way)), data)
         return data
 
 
@@ -985,7 +984,7 @@ def add(game_dir, moment, **what):
             raise Refused("With this the story could not be read any more: %s." % read(new)["wrong"][0][1])
         if new != old:
             role = fc.current_role()
-            _lay_in(home, old, new, DRAWN, "The studio fills in the story: %s" % one["name"], {"moment": one["name"], "added": what}, "system" if role == "human" else role)
+            _lay_in(home, old, new, "story.drawn", "The studio fills in the story: %s" % one["name"], {"moment": one["name"], "added": what}, "system" if role == "human" else role)
 
 
 def may_write(game_dir):
@@ -997,7 +996,7 @@ def may_write(game_dir):
     import question
     import whats_next
     slug, events = slug_of(game_dir), fc.read_log(tool_calls=False, quietly=True)[0]
-    if any(e.get("type") in (CHANGED, TAKEN) and e.get("project") == slug and e.get("actor") == "human" for e in events):
+    if any(e.get("type") in ("story.changed", "story.taken") and e.get("project") == slug and e.get("actor") == "human" for e in events):
         return "the person has changed something in it"
     yes = whats_next.has_yes(list(question.read(events).values()), slug, [(one.get("kind"), one["stage"]) for one in tickets_of(game_dir)])
     return "the person has said yes to the plan that stands on it" if yes else None
