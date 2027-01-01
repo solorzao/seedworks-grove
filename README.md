@@ -36,6 +36,13 @@ sugar cubes before the time runs out." Twenty-five minutes later this was its sk
 
 ![A short film: a yellow toy car drives over a green checked tablecloth, around a bowl of cereal rings and boxes with smiling faces, slides through the curves and collects white sugar cubes. Above stand the number of cubes and the time that is left](docs/pictures/breakfast-racer.webp)
 
+**And it can have a place to explore, people and a story.** "An adventure in three dimensions: a girl comes to the small island where her grandfather
+keeps the lighthouse, and he is gone and the light is out. She walks over the hills and beaches and through the harbour village, talks to the people"
+and so on. Four minutes later the page showed three ways in which its story could go, without giving the secret away to whoever does not want to know it.
+Fifteen minutes after the sentence one could walk about in this sketch, with the story and the picture that had been chosen:
+
+![A short film: a girl in a red coat walks from a jetty through a harbour village at dusk, talks to a woman and to a man who mends nets, and climbs a wooded hill to a lighthouse above the sea, while it becomes night and the windows shine](docs/pictures/island-sketch.webp)
+
 You need not sit there for it. Whoever types a sentence and goes away finds three pictures and a sketch of it later: when nobody has answered
 the first questions after five minutes, the studio makes them from the sentence alone.
 
