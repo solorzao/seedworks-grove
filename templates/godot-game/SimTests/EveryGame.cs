@@ -715,6 +715,7 @@ namespace SimTests
         private static void CountersReported()
         {
             List<string> names = new List<string>(GameFactory.CounterNames());
+            Check(!names.Contains("ticks"), "the game counts \"ticks\" itself: every game has that counter already, so take it out of CounterNames and out of Measure.Counters");
             int at = 0;
             foreach (KeyValuePair<string, long> kv in Measure.Counters(GameFactory.CreateWorld(1).Sim))
             {
