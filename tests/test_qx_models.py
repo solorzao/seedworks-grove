@@ -88,12 +88,12 @@ class TestAPictureThatIsNotThere(PageCase):
 class TestWhatTheyAreCalled(unittest.TestCase):
     def test_a_thing_is_called_what_one_sees_and_not_who_sits_there(self):
         """The well stood on the shelf as "Cat on the well", and there was no cat."""
-        for code, name in (("Cat on the well", "Well"), ("Fox by the stump", "Stump"), ("Close lamp", "Lamp"), ("Nets", "Nets"), ("Lamp room", "Lamp room"), ("Snow in front", "Snow in front")):
+        for code, name in (("Cat on the well", "Well"), ("Fox by the stump", "Stump"), ("Close lamp", "Lamp"), ("Nets", "Nets"), ("Lamp room", "Lamp room"), ("Snow in front", "Snow in front"), ("Rebuild site", "Rebuild site")):
             self.assertEqual(models.called(code, "things"), name)
         self.assertEqual([models.called("Cat on the well", kind) for kind in ("animals", "drawings")], ["Cat on the well"] * 2)
 
     def test_one_of_many_is_named_as_one(self):
-        for many, one in (("Houses", "House"), ("Bushes", "Bush"), ("Berries", "Berry"), ("Boxes", "Box"), ("Grass", "Grass"), ("Cactus", "Cactus"), ("Vines", "Vine"), ("Tree", "Tree")):
+        for many, one in (("Houses", "House"), ("Bushes", "Bush"), ("Berries", "Berry"), ("Boxes", "Box"), ("Grass", "Grass"), ("Cactus", "Cactus"), ("Vines", "Vine"), ("Tree", "Tree"), ("Leaves", "Leaves")):
             self.assertEqual((models.called(many, "things", 5), models.called(many, "things")), (one, many))
 
     def test_drawings_of_one_name_are_told_apart_by_what_their_files_say(self):
@@ -135,7 +135,7 @@ class TestWhatTheCardSays(test_qr_rounds.Rounds):
         """The room showed the old Hanne as "In the game" until somebody let all pictures be made anew."""
         self.two()
         top = self.game / ".studio/models"
-        (top / "models.json").write_text(json.dumps({"made": "x", "of": "x", "why": "", "models": [{"id": "hanne", "name": "Hanne", "kind": "people", "count": 1, "turn": {"steps": 1}, "print": "p"}]}), encoding="utf-8")
+        (top / "models.json").write_text(json.dumps({"made": "x", "of": "x", "why": "", "models": ["damaged", {"id": "hanne", "name": "Hanne", "kind": "people", "count": 1, "turn": {"steps": 1}, "print": "p"}]}), encoding="utf-8")
         (top / "hanne/turn.webp").write_bytes(b"old")
         self.click(self.asked(), "v1b")
         self.assertEqual((top / "hanne/turn.webp").read_bytes(), b"old")
@@ -143,7 +143,7 @@ class TestWhatTheCardSays(test_qr_rounds.Rounds):
         self.yes("verify", "T-0003", role="qa")
         self.yes("land", "T-0003")
         self.assertEqual((top / "hanne/turn.webp").read_bytes(), (top / "hanne/1b/turn.webp").read_bytes())
-        one, = json.loads((top / "models.json").read_text(encoding="utf-8"))["models"]
+        _, one = json.loads((top / "models.json").read_text(encoding="utf-8"))["models"]
         self.assertEqual((one["turn"], one["print"]), ({"steps": 24}, "T-0003-1b"), "the page asks for a picture anew when its print is another one")
 
 

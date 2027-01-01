@@ -246,10 +246,19 @@ class PageTests(PageCase):
         code = "studio.games.push({ ...studio.games[0], slug: 'other', title: 'Other', pulse: { sign: '2', live: %s } }); studio.playing = %s; %s return pulseGame().slug;"
         playing = {"project": "other", "variant": "", "sketch": False, "state": "closed", "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
         said_it = "drafts[PLAYED] = studio.playing.since;"
-        for live, state, after, which in (("false", None, "", "demo"), ("true", None, "", "other"), ("false", playing, "", "other"), ("false", playing, said_it, "demo"),
+        for live, state, after, which in (("false", None, "", "demo"), ("true", None, "", "other"), ("false", playing, "", "other"), ("false", playing, said_it, "demo"), ("false", dict(playing, state="open"), "", "other"),
                                           ("false", dict(playing, sketch=True), "", "demo")):
             with self.subTest(live=live, state=state, after=after):
                 self.assertEqual(self.shown(card(), code % (live, json.dumps(state), after)), which)
+        self.assertEqual(self.shown(card(), code % ("false", json.dumps(playing), ""), live=True), "demo", "what somebody plays now goes before what they have closed")
+
+    def test_with_less_movement_the_curves_are_there_from_the_first_second_and_then_stand_for_ten(self):
+        self.script = self.script.replace("svg.append(...paths);", "")
+        code = """globalThis.matchMedia = () => ({ matches: true }); const drawnAt = [], tile = () => ({ big: { replaceChildren() {} }, word: { replaceChildren() {} }, where: {}, top: { style: {} },
+            curve: { setAttribute() {} }, paths: [{ setAttribute() {} }, { setAttribute() {} }, { setAttribute: (_, d) => drawnAt.push(d) }] });
+          const box = { air: { classList: { toggle() {} }, replaceChildren() {} }, says: {}, tiles: { fps: tile() } }; Object.assign(onAir, { box, slug, seconds: [], ran: {}, now: {}, n: 0 });
+          showLive(); onAir.seconds = [{ at: 1, fps: 60 }, { at: 2, fps: 60 }]; for (let i = 0; i < 11; i++) showLive(); return drawnAt.map((d) => d.length > 0);"""
+        self.assertEqual(self.shown(card(), code), [False, True, True])
 
     def test_the_switch_is_sent_for_the_whole_studio_and_goes_with_the_next_game(self):
         code = "drawn('pulse'); numbersSwitch('x').on.click({ detail: 0 }); const now = toPlayIt(slug, ''); studio.numbers = true; numbersSwitch('x').on.click({ detail: 0 }); " \

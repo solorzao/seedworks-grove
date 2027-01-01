@@ -1086,11 +1086,13 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 }
 @container (max-width: 560px) {
   .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gauges > :is(li, .half) { grid-column: auto; } .gauges > .first { grid-column: 1 / -1; }
+  .runs-on { flex-direction: column; width: 100%; border-radius: var(--r-md); } .runs-on button { text-align: left; min-height: 40px; } .runs-on button + button { border-left: 0; border-top: 1.5px solid var(--ink); }
+  .gauge:has(.none) { grid-template-rows: auto auto auto; }
   .now-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .now-runs .gauge:first-child { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .now-runs .gauge:first-child .curve { grid-area: auto; height: 104px; margin-top: 6px; }
   .pieces { grid-template-columns: minmax(0, 1fr) auto; } .pieces .f { grid-column: 1 / -1; margin-bottom: -5px; } .slowest.seen { grid-template-columns: minmax(0, 1fr); }
 }
-@media (forced-colors: active) { .bar-of, .bar-of i, .gauge .word i, .comes-to > i, .on-air i, .pieces .how-much i { forced-color-adjust: none; } .gauge, .slowest { border-color: CanvasText; } }
+@media (forced-colors: active) { .bar-of, .bar-of i, .gauge .word i, .comes-to > i, .on-air i, .pieces .how-much i { forced-color-adjust: none; } .gauge, .slowest { border-color: CanvasText; } .runs-on button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 /* the switch beside "Play the game" */
 .to-play { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
 .on-off { display: inline-flex; align-items: center; gap: 9px; padding: 6px 2px; border: 0; background: none; font-size: var(--t-sm); font-weight: 600; text-align: left; }
@@ -2629,7 +2631,7 @@ const runsOf = {};  // for each game what GET /api/pulse says of it, and for whi
 let runsOpen = { slug: "", id: "" };
 function pulseGame() { // the one that somebody plays goes before the one that the page is open at, until they have said how it was
   const p = studio.playing, played = p && !p.sketch && drafts[PLAYED] !== p.since ? gameOf(p.project) : null;
-  return [played, studio.games.find((g) => g.pulse && g.pulse.live), game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
+  return [played && p.state !== "closed" && p.state !== "failed" ? played : null, studio.games.find((g) => g.pulse && g.pulse.live), played, game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
 }
 function cardOfRuns(g) {
   const had = runsOf[g.slug] = runsOf[g.slug] || { sign: "", card: null };
@@ -2761,7 +2763,7 @@ function liveBox() {
 }
 const isNumber = (v) => typeof v === "number" && isFinite(v);
 function showLive() {
-  const { box, seconds, ran, now } = onAir, last = seconds.at(-1) || {}, card = (runsOf[onAir.slug] || {}).card, still = matchMedia("(prefers-reduced-motion: reduce)").matches && onAir.n++ % 10;
+  const { box, seconds, ran, now } = onAir, last = seconds.at(-1) || {}, card = (runsOf[onAir.slug] || {}).card, still = matchMedia("(prefers-reduced-motion: reduce)").matches && seconds.length && onAir.n++ % 10;
   box.air.classList.toggle("still", !!last.idle);
   box.air.replaceChildren(el("i", ""), last.idle ? "It rests: paused, or its window is covered" : isNumber(last.at) ? "You play, " + Math.floor(last.at / 60) + ":" + String(Math.floor(last.at % 60)).padStart(2, "0") : "You play");
   for (const [id, tile] of Object.entries(box.tiles)) {
@@ -3886,15 +3888,27 @@ function doIt(what) {  // open one of the small forms below a moment, or shut it
   if (!first || !focusOn(first, true)) focusOn(byKey("story/change"), true);
   if (what) intoView(tale.moment.querySelector(".doing"));
 }
-/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere: what stands in this moment is the same, or they have been told once. */
+/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere. That is no matter as long as this moment is the same.
+   null: it was changed, and they have not been told yet what it says now. */
 function signFor(g, m) {
-  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id), old = g.story.sign || "";
-  if (its && (tale.told === old || CAN_CHANGE.every((key) => its[key] === m[key]))) return now.sign || "";
-  tale.told = old;
-  return old;
+  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id);
+  if (!its) return g.story.sign || "";
+  const says = JSON.stringify([m.id, ...CAN_CHANGE.map((key) => its[key])]);
+  if (tale.told === says || CAN_CHANGE.every((key) => its[key] === m[key])) return now.sign || "";
+  tale.told = says;
+  return null;
 }
 function changeStory(g, m, what, then, says) {
-  return send("/api/story", { project: g.slug, sign: signFor(g, m), moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
+  const sign = signFor(g, m);
+  if (sign === null) {
+    const its = momentOf(gameOf(g.slug).story, m.id);
+    const note = el("p", "said f bad", "This moment was changed elsewhere while you had it open. It says now: \u201c" + [its.name, its.text].filter(Boolean).join(": ") + "\u201d. Press once more to go on all the same.");
+    note.setAttribute("role", "alert");
+    inMoment().querySelector(".answer").replaceChildren(note);
+    intoView(note);
+    return;
+  }
+  return send("/api/story", { project: g.slug, sign, moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
     for (const key of Object.keys(drafts)) if (key.startsWith("story/" + g.slug + "/" + m.id + "/") && !key.endsWith("/ask")) keepNote(key, "");
     shutMore();
     Object.assign(tale, { open: then ? m.id : "", then: then ? answer.moment || m.id : "", doing: "", said: says });  // a new one opens as soon as the line has it
