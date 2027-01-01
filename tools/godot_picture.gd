@@ -4,13 +4,14 @@
 # Run by `tools/godot_run.py picture`, only ever in a copy of a game. With --fixed-fps 60 each frame is one tick of the game,
 # however long it takes. It says once a second how far it has come.
 #
-#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--each=<folder>] [--ended=<number>,<number>...]
+#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--each=<folder>] [--stills=<folder>] [--ended=<number>,<number>...]
 #         [--film=<file.webp> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>] [--kept=<folder>] [--settles=<number>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
 # --each names a folder for every one of them alone, as large as the window, called by its tick.
+# --stills names a folder for every one of them alone as the story on the person's page shows it: small, and light enough for thirty of them. Then there is no --picture.
 # --film names a file for many moments, so many beside each other, which the dashboard shows one after the other.
 # Beside a picture of one moment lies the same once more, small, as .webp.
 # After --seconds it saves the moments that it has, and says which are missing. --kept names a folder where they then lie for the next go, which
@@ -27,11 +28,13 @@ const SMALL := 320  # and one of which only the size of its file counts
 const GOOD := 0.7  # of a WebP, 1 is the best. With less a dark wood lost its trees
 const PATIENCE := 600  # frames without a step of a recorded game
 const STRIDE := 300  # ticks at most in one frame where nobody looks. Between two such frames Godot takes away what the game has let go
+const STILL := 60000  # bytes at most of a picture in the story, and 640 points wide
 const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
 
 var _file := ""
 var _fullest := ""
 var _each := ""
+var _stills := ""
 var _ended: Array[int] = []
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
@@ -64,6 +67,8 @@ func _initialize() -> void:
 			_fullest = word.trim_prefix("--fullest=")
 		elif word.begins_with("--each="):
 			_each = word.trim_prefix("--each=")
+		elif word.begins_with("--stills="):
+			_stills = word.trim_prefix("--stills=")
 		elif word.begins_with("--ended="):
 			for tick in word.trim_prefix("--ended=").split(",", false):
 				_ended.append(tick.to_int())
@@ -284,7 +289,23 @@ func _save() -> Error:
 	return error if error != OK else last
 
 
+func _save_stills() -> Error:
+	for tick in _ticks:
+		var picture := _small(_taken[tick], FILMED)
+		var raw := PackedByteArray()
+		for good: float in [0.85, 0.75, 0.6, 0.45, 0.3]:
+			raw = picture.save_webp_to_buffer(true, good)
+			if raw.size() < STILL:
+				break
+		var file := FileAccess.open(_stills.path_join("%d.webp" % tick), FileAccess.WRITE)
+		if file == null or not file.store_buffer(raw):
+			return ERR_FILE_CANT_WRITE
+	return OK
+
+
 func _save_pictures() -> Error:
+	if _stills != "":
+		return _save_stills()
 	if _fullest != "":
 		var error := _save_fullest()
 		if error != OK:
