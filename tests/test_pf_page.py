@@ -242,6 +242,15 @@ class PageTests(PageCase):
             self.assertIn(says, self.shown(card(), playing=playing))
             self.assertNotIn(says, self.shown(card(), playing=dict(playing, project="other")))
 
+    def test_the_card_is_of_the_game_that_is_played_also_when_the_page_is_open_at_another(self):
+        code = "studio.games.push({ ...studio.games[0], slug: 'other', title: 'Other', pulse: { sign: '2', live: %s } }); studio.playing = %s; %s return pulseGame().slug;"
+        playing = {"project": "other", "variant": "", "sketch": False, "state": "closed", "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
+        said_it = "drafts[PLAYED] = studio.playing.since;"
+        for live, state, after, which in (("false", None, "", "demo"), ("true", None, "", "other"), ("false", playing, "", "other"), ("false", playing, said_it, "demo"),
+                                          ("false", dict(playing, sketch=True), "", "demo")):
+            with self.subTest(live=live, state=state, after=after):
+                self.assertEqual(self.shown(card(), code % (live, json.dumps(state), after)), which)
+
     def test_the_switch_is_sent_for_the_whole_studio_and_goes_with_the_next_game(self):
         code = "drawn('pulse'); numbersSwitch('x').on.click({ detail: 0 }); const now = toPlayIt(slug, ''); studio.numbers = true; numbersSwitch('x').on.click({ detail: 0 }); " \
                "return [sent.map(([route, body]) => [route, body.do]), now, toPlayIt(slug, ''), toPlayIt(slug, 'sketch')];"
