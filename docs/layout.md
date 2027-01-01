@@ -379,7 +379,7 @@ One JSON object per line:
 | `map.done` | `tools/game_map.py` | the person called a part done for a stage | `part`, `stage`, in a run `answer` |
 | `map.reopened` | `tools/game_map.py` | the person took that back | `part`, in a run `answer` |
 | `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
-| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up`, in a run `answer`, and `older_picture` of a sketch that was changed after its picture |
+| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; to `ready` also how much it holds, `promises` and `words`, and `whole`, why it was not cut; sometimes `reason`, `given_up`, in a run `answer`, and `older_picture` of a sketch that was changed after its picture |
 | `ticket.tried` | `tools/sketch.py` | `try`: the rules of a sketch stand, and the stand-ins have played them. The plan can be begun now | |
 | `ticket.more_steps` | `tools/ticket.py` | the person lets builders make as many tool calls again for this ticket (C14). Each one counts | in a run `answer` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it), `after` (the ticket that it was begun on, only with `--after`) |
@@ -501,7 +501,7 @@ and a `POST` that names no page (no `Origin`), as `curl` or a script sends it, g
 ## The life of a ticket
 
 A ticket is a file, `<game>/tickets/T-0001.md`. Its first lines say `id`, `title`, `stage`, `spec_ref`,
-`request_ref`, `kind`, and when they apply `experiment_ref`, `part` and `given_up`. Below them stand Acceptance criteria,
+`request_ref`, `kind`, and when they apply `experiment_ref`, `part`, `whole` and `given_up`. Below them stand Acceptance criteria,
 Out of scope and Evidence. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
 for the pick of an experiment. The ticket of a request holds up to three outcomes that a machine can test. Each has a line
 of its own that names its test, and the kind is `godot-test` as soon as one of them needs Godot. The kind `sketch` is the first sketch of a
@@ -511,7 +511,7 @@ leave the model as it is.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|
-| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty (C1) |
+| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |
