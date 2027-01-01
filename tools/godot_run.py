@@ -218,7 +218,7 @@ NO_PLACES = ("namespace Game.Sim { public interface IPlaces { StudioNoPlaces Pla
              "public abstract class StudioNoPlaces { public bool Left; public abstract bool Done(int place); } }")
 PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models", "pulse")  # what lies there, each once: checks.py keeps the last two
 MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
 LAND_LIMIT = 180  # seconds, which takes about two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
@@ -854,7 +854,7 @@ def _once(shelf, slot, goes_by, to, make):
     return problem
 
 
-def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None):
+def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None, pulse=None):
     """Make a copy of the game in the folder `to`, imported and built, ready to start. Returns what is wrong, or None.
 
     A copy, so that nothing an earlier import or build left in the game counts, and nothing in the game is changed.
@@ -862,7 +862,8 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None):
     it goes by has changed, and the build likewise. What has changed is made from nothing: neither goes on from half of an older one
     (docs/engine-seams.md). That is for an agent at work. What lets a ticket into the game does without `keep`.
     With `tape` the copy can play a recorded game, where that is possible. With `sounds` it can list its sounds.
-    `models` lays into the copy what shows the things of a game (tools/models.py).
+    `models` lays into the copy what shows the things of a game (tools/models.py), and `pulse` what measures it (tools/pulse.py). In the second one
+    nobody listens to what is drawn: that takes time of its own.
     """
     if not (Path(game) / PROJECT).is_file():
         return f"{PROJECT} is missing"
@@ -881,7 +882,7 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None):
                 for file, text in _with_tape(to).items():
                     (Path(to) / file).write_bytes(text.encode("utf-8", "surrogateescape"))
                 shutil.copyfile(TAPE, Path(to) / "Assets/Sim/StudioTape.cs")
-            marked = _with_marks(to)
+            marked = {} if pulse else _with_marks(to)
             for file, text in marked.items():
                 (Path(to) / file).write_bytes(text.encode("utf-8", "surrogateescape"))
             if marked:
@@ -896,7 +897,9 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None):
             shutil.copyfile(SOUNDS, Path(to) / SOUNDS_SCRIPT)
         if models and not problem:
             models(Path(to))
-        return problem or _once(shelf, "models" if models else "taped" if tape else "heard" if sounds else "game", lambda: _built_from(to), to, lambda: build(to))
+        if pulse and not problem:
+            pulse(Path(to))
+        return problem or _once(shelf, "pulse" if pulse else "models" if models else "taped" if tape else "heard" if sounds else "game", lambda: _built_from(to), to, lambda: build(to))
     if keep:
         try:
             return go(Path(game) / SHELF)
@@ -2139,8 +2142,9 @@ def play(game_dir, tuning=None, variant=None, report=_say):
         _must(prepare(godot, game, work / "game"))
         report("Opening the window. Close it when you are done. When something in the game is wrong, press F9 in it: that keeps the moment and your "
                "words about it.")
+        import running
         before, opened = bundles(), time.monotonic()
-        with _in_front():
+        with running.plays(), _in_front():
             ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
     seconds = ran.seconds - ((values.since or opened) - opened)
     report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")

@@ -133,6 +133,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
+import game_schema  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 
@@ -190,7 +191,7 @@ DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TR", "this does
          ("give-up", "E", "this is not tried out: %s"), ("approve", "R", "the studio builds %s"), ("more-steps", "T", "the studio goes on with %s, for as long again as a piece may take"),
          ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
-         ("done", "P", "this is good enough for now: %s"), ("take-model", "V", "%s comes into your game"))
+         ("done", "P", "this is good enough for now: %s"), ("take-model", "V", "%s comes into your game"), ("runs-on", "C", "your game is made to run well on %s"))
 HARD = ("give-up", "approve", "more-steps", "not-needed", "done")
 KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
 
@@ -392,10 +393,10 @@ def problems_of(spec, game_dir=None):
 
 
 def _kind(thing):
-    """"T", "R", "E" for an id, "S" for another way for the story, "V" for a version of a model, "P" for a part of the map."""
+    """"T", "R", "E" for an id, "S" for another way for the story, "V" for a version of a model, "C" for a kind of computer, "P" for a part of the map."""
     if WAY.fullmatch("%s/%s.txt" % (drafts.FOLDER, thing)):
         return "S"
-    return "V" if A_MODEL.fullmatch(thing) else thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
+    return "C" if thing in game_schema.COMPUTERS else "V" if A_MODEL.fullmatch(thing) else thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
 
 
 def _deed(text):
@@ -407,7 +408,7 @@ def _deed(text):
 
 def _topic(verb, thing):
     """Of what goes by the same name here only one can be true: a part is needed or not, and done or not."""
-    return "mark" if verb in ("needed", "not-needed", "later") else {"more-steps": "steps", "take-model": "take"}.get(verb, "done"), thing
+    return "mark" if verb in ("needed", "not-needed", "later") else {"more-steps": "steps", "take-model": "take"}.get(verb, "done"), "it" if verb == "runs-on" else thing
 
 
 def _begins(value):
@@ -827,6 +828,9 @@ def _name_for(verb, thing, home):
     kind, wrong, name, too = _kind(thing), None, "", []
     if kind == "S":  # the draft itself was looked at with the choice that names it (_wrong_ways)
         return "the way that you have chosen"
+    if kind == "C":
+        import weight
+        return weight.limits()["for"][thing]["name"]
     if kind == "P":
         import map_schema  # here, as those below: they import this file
         part = map_schema.part_by_id(map_schema.load_map(), thing)
@@ -1043,6 +1047,8 @@ def passed_over(question, thing):
     their word: a "Not yet" is no yes. A way for their story is taken by the click on it alone, whatever they write."""
     if _kind(thing) == "S":
         return ("take-story", thing) not in _clicked(question)
+    if _kind(thing) == "C" and any(one[0] == "runs-on" for f in question["fields"] for c in f["choices"] for one in _deeds_of(c)):
+        return ("runs-on", thing) not in _clicked(question)
     return any(thing == one for f in question["fields"] for _, one in _by_thing(f)) and not any(thing == one for _, one in _clicked(question)) \
         and not any(one["words"].strip() for one in question["answers"].values())
 
@@ -1074,6 +1080,8 @@ def _not_yet(question):
         if since and e.get("project") == question["project"] and e.get("actor") == "human":
             if e["type"] in ("story.changed", "story.taken"):  # also their own change since then: the draft knows nothing of it
                 own.update(one for one in left if one[0] == "take-story")
+            if e["type"] == "pulse.for":  # by this click, or by one on the card since
+                own.update(one for one in left if one[0] == "runs-on")
             part = {"map.marked": "mark", "map.done": "done", "map.reopened": "done"}.get(e.get("type"))
             if part and data.get("answer") != question["id"]:
                 own.add((part, data.get("part")))
@@ -1088,6 +1096,9 @@ def _not_yet(question):
         kind = _kind(thing)
         if verb == "approve":  # the click is the yes itself: tools/request.py begin goes by it once the request is written out
             return True
+        if kind == "C":
+            import weight
+            return weight.kind_of(home) == thing
         if kind == "V":
             import versions
             return thing in versions.taken_by(question["project"], question["id"])
@@ -1122,6 +1133,7 @@ def _act(question):
     import request
     import ticket
     import versions
+    import weight
     qid, home, began = question["id"], _home(question["project"]), time.monotonic()
     for f in question["fields"]:
         for thing in sorted({thing for c in f["choices"] for verb, thing in _deeds_of(c) if verb == "done" and _kind(thing) == "T"}):
@@ -1132,6 +1144,8 @@ def _act(question):
         kind = _kind(thing)
         if kind == "S":
             _safely(lambda: _take_story(question, home, thing))
+        elif kind == "C":
+            _safely(lambda: weight.runs_on(home, thing, answer=qid))
         elif verb == "more-steps":
             _safely(lambda: ticket.more_steps(home, thing, answer=qid))
         elif verb == "take-model":

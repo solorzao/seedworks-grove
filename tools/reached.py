@@ -144,6 +144,7 @@ def play(game_dir, report=print):
     """Play the game and look when one comes to each moment of its story, and what it looks like there. Returns what is wrong, as sentences. Raises Problem when nobody
     can play it at all: then all stays as it was."""
     import godot_run
+    import running
     import story
     game = Path(game_dir).resolve()
     found = story.of(factory_common.own_game(game) or game)  # in the copy of a ticket: the story is the game's own (story.add)
@@ -152,7 +153,9 @@ def play(game_dir, report=print):
     godot_run._its_own_copy(game)
     (game / FOLDER).mkdir(parents=True, exist_ok=True)
     try:
-        with records.locked(game / FOLDER / "play", TURN):  # another piece may land while this one is being looked at
+        with records.locked(game / FOLDER / "play", TURN), contextlib.ExitStack() as stack:  # another piece may land while this one is being looked at
+            with contextlib.suppress(records.Busy):  # then beside what is at work
+                stack.enter_context(running.in_line(TURN))
             return _play(game, found, report)
     except records.Busy:
         raise godot_run.Problem("the studio is playing this game already, and that takes longer than %d minutes" % (TURN // 60))

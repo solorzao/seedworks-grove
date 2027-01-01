@@ -3206,6 +3206,9 @@ def finish(place, copy, commit, yes, checks, godot):
     import reached
     with contextlib.suppress(OSError):
         reached.begin(place.game)  # when one comes to each moment of its story, and what it looks like there
+    import pulse
+    with contextlib.suppress(OSError):
+        pulse.after(place.game, tid)  # how it runs now. These two wait for each other, and nobody waits for them
     try:
         _take_away(place, copy)
     except Stop as e:

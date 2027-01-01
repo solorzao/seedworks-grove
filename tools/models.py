@@ -23,6 +23,7 @@ quiet computer one takes two or three seconds, on a very busy one it took 38. Wh
 Python stdlib only.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -172,7 +173,9 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
     godot_run._its_own_copy(game)
     folder = Path(into) if into else game / MODELS
     folder.mkdir(parents=True, exist_ok=True)
-    with records.locked(folder / "models.json", 1), godot_run._Work() as work:
+    with records.locked(folder / "models.json", 1), godot_run._Work() as work, contextlib.ExitStack() as stack:
+        with contextlib.suppress(records.Busy):  # somebody waits for these, so they wait for nothing. But what comes later waits for them
+            stack.enter_context(running.in_line())
         since = time.monotonic()
         of, kit = print_of(game), _kit(game)
         said = {"made": "", "of": of, "why": "", "models": []}
