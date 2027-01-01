@@ -536,7 +536,7 @@ namespace Game.Runtime
         private void Shows(int own)
         {
             if (_given < Hands && ++_given == Hands / 2 && _thing != null) Over();
-            string now = _given < Hands ? "gives" : _take > 0f ? "" : _feels;
+            string now = _given < Hands ? "gives" : _take > 0f || _reach > 0f ? "" : _feels;
             bool other = now != _shows;
             _does = Ease.To(_does, other || now == "" ? 0f : 1f, other && _shows != "gives" ? 0.25f : now == "startled" ? 0.35f : 0.12f);
             if (other && _does < 0.05f)
