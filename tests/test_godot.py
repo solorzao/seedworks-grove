@@ -2575,17 +2575,16 @@ class GodotRunTests(TempFolder):
             self.assertIn("forbidden in the game More.cs:1: the boot test, which only Assets/Tests may name", detail)
 
     def test_another_ball_speed(self):
-        self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000)', '"ball_start_speed", 1001)')
+        self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000,', '"ball_start_speed", 1001,')
         status, detail = checks.check_c9(checks.Runner(self.game))
         self.assertEqual(status, "fail")
         self.assertRegex(detail, r"sample\.json: hash [0-9a-f]{12} != expected 68d570a0a000")
 
     def test_rules_that_ignore_one_of_their_numbers(self):
         rules = (self.game / "Assets/Sim/Pong/PongGame.cs").read_text(encoding="utf-8")
-        last = '"tuning: ai_dead_zone must be from 0 to " + FieldH);'
-        for field, said in (("_ballStartSpeed = 1000;", "ball_start_speed"), ("_ballMaxSpeed = 2200;", "ball_max_speed")):
+        for said, value in (("ball_start_speed", 1000), ("ball_max_speed", 2200)):
             with self.subTest(said):
-                self.change("Assets/Sim/Pong/PongGame.cs", last, last + " " + field)
+                self.change("Assets/Sim/Pong/PongGame.cs", "N = Numbers.With(tuning);", 'N = new Dictionary<string, int>(Numbers.With(tuning)) { ["%s"] = %d };' % (said, value))
                 status, detail = checks.check_c8(checks.Runner(self.game), False)
                 self.assertEqual(status, "fail")
                 self.assertIn(said + " matters to nothing", detail)
@@ -2594,7 +2593,7 @@ class GodotRunTests(TempFolder):
     def test_numbers_of_which_half_is_no_use_matter_all_the_same(self):
         """Half of the highest speed is less than the first speed here, and half of 0 is 0."""
         for name, was, now in (("ball_start_speed", 1000, 1200), ("ai_dead_zone", 1500, 0)):
-            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d)' % (name, was), '"%s", %d)' % (name, now))
+            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d,' % (name, was), '"%s", %d,' % (name, now))
         detail = checks.check_c8(checks.Runner(self.game), False)[1]
         self.assertIn("values the rules cannot run with", detail)  # which names the numbers of the template
         self.assertNotIn("every number changes the game", detail)
