@@ -23,6 +23,8 @@ namespace Game.Runtime
         public static bool Off { get { return _off; } set { _off = value; Mix(); } }
         /// <summary>The game stands still, and each of its sounds stays where it is. What is played meanwhile, by a menu, is heard.</summary>
         public static bool Held;
+        /// <summary>What was played before is being played again, unheard (SimRunner.Take): only a tune is remembered.</summary>
+        public static bool Silent;
 
         /// <summary>For tests: how often this sound or tune was played since the game began. A loop counts each tick in which it is to be heard.</summary>
         public static int Heard(object sound) { return _heard.GetValueOrDefault(sound); }
@@ -41,6 +43,7 @@ namespace Game.Runtime
         /// <summary>Plays a sound once. pitch 1.1 is a little higher: for the third coin in a row. loud: 0 to 1. Each time it is a hair higher or lower.</summary>
         public void Play(float[] wave, float pitch = 1f, float loud = 0.5f)
         {
+            if (Silent) return;
             AudioStreamPlayer voice = _voices[_next] ??= Voice(EffectsBus);
             _next = (_next + 1) % _voices.Length;
             voice.Stream = Made(wave, false);
@@ -54,6 +57,7 @@ namespace Game.Runtime
         /// <summary>In each tick in which it is to be heard: how loud a loop is now (0 to 1), and how high. It begins and ends gently by itself.</summary>
         public void Loop(float[] wave, float loud, float pitch = 1f)
         {
+            if (Silent) return;
             if (!_loops.TryGetValue(wave, out AudioStreamPlayer voice))
             {
                 _loops[wave] = voice = Voice(EffectsBus);
@@ -83,6 +87,7 @@ namespace Game.Runtime
         /// <summary>After each Live: every loop comes closer to what was wanted, never at once. One that Live has not named goes silent.</summary>
         public void Step()
         {
+            if (Silent) return;
             foreach ((float[] wave, AudioStreamPlayer voice) in _loops)
                 voice.VolumeDb = Mathf.Lerp(voice.VolumeDb, Db(_wanted.GetValueOrDefault(wave) * Whole), 0.2f);
             _wanted.Clear();

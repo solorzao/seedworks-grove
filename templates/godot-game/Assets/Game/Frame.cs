@@ -8,6 +8,7 @@
 // What a game can say, each in one line in the Begin of its view:
 //   Frame.Escape = false;           the game has a menu of its own, or needs that key. It can still open this one: Frame.Now.Pause()
 //   Frame.M = false;                the same for M
+//   Kept.On();                      it takes longer than a few minutes: who closes it goes on there the next time (see Kept.cs)
 //   Frame.Wear(paper, ink, glow);   in a view that does not stand on Stage: the colours of the board, the words on it, and what shines
 //
 // The words come from the game's title and from Assets/ABOUT.txt (see About.cs). The rules know nothing of all this, no tape holds it, and
@@ -88,18 +89,27 @@ namespace Game.Runtime
             AddChild(_sheet);
             Input.JoyConnectionChanged += Connected;
             if (Settings.Whole) Fill();
+            Return();
         }
 
         public override void _ExitTree()
         {
             Input.JoyConnectionChanged -= Connected;
             if (Now == this) Now = null;
+            Kept.Keep(Runner, wait: true); // however it is closed
+        }
+
+        /// <summary>The game stands where it was closed, when there is something like that, and in the pause, so that nobody is run over.</summary>
+        public void Return()
+        {
+            if (Kept.Return(Runner) || Kept.Says(0) != "") Pause();
         }
 
         public void Pause()
         {
             if (Open || Runner.Blocked) return;
             Runner.Resting = true;
+            Kept.Keep(Runner);
             _at = GoesOn;
             _shown = 0f;
             _mouse = Input.MouseMode;
@@ -116,6 +126,7 @@ namespace Game.Runtime
 
         public override void _Notification(int what)
         {
+            if (what == NotificationWMCloseRequest) Kept.Keep(Runner, wait: true); // at once: a computer that shuts down may not wait for more
             if (what == NotificationWMWindowFocusOut && Time.GetTicksMsec() > _quiet) PauseByItself();
         }
 
@@ -133,6 +144,7 @@ namespace Game.Runtime
         public override void _Process(double delta)
         {
             Sounds.Held = Runner.Paused;
+            Kept.Look(Runner);
             _signed -= (float)delta;
             _shown = Mathf.Min(1f, _shown + (float)delta * 7f);
             // Not in the frame of F9 either: the picture of a bug report shows the game.
@@ -193,7 +205,8 @@ namespace Game.Runtime
             switch (_at)
             {
                 case GoesOn: GoOn(); break;
-                case Again: GoOn(); InputSource.Forget(); Runner.Restart(Runner.Seed); break;
+                case Again when Kept.Before > 0: Kept.Return(Runner); _at = GoesOn; break; // and it stands still there
+                case Again: Kept.Leave(Runner); GoOn(); InputSource.Forget(); Runner.Restart(Runner.Seed); break;
                 case Sound: case Music: Set(_at, (Step(_at) + 1) % (Settings.Steps + 1)); break;
                 case Screen: Switch(); break;
                 case Close: Leave(); break;
@@ -241,6 +254,7 @@ namespace Game.Runtime
 
             Color ink = new Color(_ink, show), soft = new Color(_ink, 0.66f * show), line = new Color(_ink, 0.14f * show);
             Say(Title, Wide * 0.5f, 54f, 30, Wide - 2f * Side, ink, HorizontalAlignment.Center, Art.Heavy);
+            Say(Kept.Says(Runner.World.Tick), Wide * 0.5f, 77f, 14, Wide - 2f * Side, soft, HorizontalAlignment.Center, Plain);
             for (int i = 0; i < Lines.Length; i++) PaintLine(i, show);
 
             _sheet.DrawLine(new Vector2(Side + 6f, Under), new Vector2(Wide - Side, Under), line, 1.5f);
@@ -257,9 +271,11 @@ namespace Game.Runtime
             float y = box.GetCenter().Y;
             if (here) Rounded(box.Grow(-1f), 14f, new Color(_ink, 0.11f * show));
             if (here) _sheet.DrawCircle(new Vector2(Side - 7f, y), 3.5f, new Color(_glow, show), antialiased: true);
-            Say(Lines[i], Side + 6f, y + 6.5f, 19, 250f, new Color(_ink, (here ? 1f : 0.8f) * show), HorizontalAlignment.Left, Art.Heavy);
+            bool back = i == Again && Kept.Before > 0; // it was chosen a moment ago, perhaps by mistake
+            Say(back ? "Back to where you were" : Lines[i], Side + 6f, y + 6.5f, 19, 250f, new Color(_ink, (here ? 1f : 0.8f) * show), HorizontalAlignment.Left, Art.Heavy);
 
             float right = Wide - Side;
+            if (back) _art.Write(Kept.Long(Kept.Before), new Vector2(right - 3f, y + 5f), 14, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Plain);
             if (i == Sound || i == Music)
             {
                 if (Sounds.Off) Say("off", right - Settings.Steps * Dot - 10f, y + 5f, 14, 60f, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Plain);

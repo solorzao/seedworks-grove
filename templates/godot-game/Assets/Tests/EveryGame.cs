@@ -1008,6 +1008,9 @@ namespace Game.Tests
             Test("the sound key and the whole screen work at any time", t => t.SoundAndScreen()),
             Test("what was set is there the next time, and a broken file does no harm", t => t.KeepsSettings()),
             Test("the best score is kept, and never that of a test", t => t.KeepsTheBest()),
+            Test("a game that was closed goes on where it was", t => t.GoesOnWhereItWas()),
+            Test("begin again can be taken back, until the new game is worth keeping", t => t.BeginAgainCanBeTakenBack()),
+            Test("a game that has changed since, or a broken file, begins anew", t => t.BeginsAnew()),
             Test("a gamepad is as good as the keys", t => t.GamepadPlays()),
             Test("a bug report in the middle of the pause leaves it open", t => t.ReportsFromThePause()),
             Test("the pause knows the keys and the maker of the game", t => t.KnowsTheGame()),
@@ -1190,6 +1193,131 @@ namespace Game.Tests
             Check(Best.Score == 0, "a broken file gives a best score");
             Settings.Load(null);
             await Frames(1);
+        }
+
+        /// <summary>As a game that asks for it in the Begin of its view, when a person plays it.</summary>
+        private static string Keeps(string folder)
+        {
+            Settings.Load(folder);
+            Kept.On();
+            return Path.Combine(folder, Kept.Name);
+        }
+
+        /// <summary>A moment is played with a key down. Returns the state.</summary>
+        private async Task<string> PlaysOn(int ticks = 10)
+        {
+            await Heard();
+            await Ticks(ticks, "the game does not tick");
+            Play(false);
+            await Ticks(5, "the game does not tick");
+            Frame.Now.Pause();
+            return _runner.World.StateHash();
+        }
+
+        private static int Sounded() { return Ear.All().Where(one => one.Sound is float[]).Sum(one => Sounds.Heard(one.Sound)); }
+
+        private async Task GoesOnWhereItWas()
+        {
+            string folder = NewFolder("goes on");
+            Kept.On();
+            Frame.Now.Pause();
+            Check(Kept.Says(99999) == "" && Directory.GetFiles(folder).Length == 0, "something is kept although no person plays");
+            Frame.Now.GoOn();
+            string file = Keeps(folder);
+            string hash = await PlaysOn();
+            int tick = _runner.World.Tick, told = _runner.Tape.Entries.Count;
+            Frame.Now.Notification((int)Node.NotificationWMCloseRequest);
+            Check(File.Exists(file) && Directory.GetFiles(folder).Length == 1, "nothing lies there when the game is closed in its pause");
+            File.Delete(file);
+            Frame.Now.Notification((int)Node.NotificationWMCloseRequest);
+            Check(!File.Exists(file), "a window in which nobody has played since writes over that of another one");
+            Frame.Now.GoOn();
+            await Ticks(5, "the game does not go on");
+            (hash, tick, told) = (_runner.World.StateHash(), _runner.World.Tick, _runner.Tape.Entries.Count);
+            CurrentScene.Free(); // without a word, as when the program is ended
+            Check(File.Exists(file), "nothing lies there when the game has ended");
+
+            await Start();
+            Keeps(folder);
+            int sounded = Sounded();
+            Frame.Now.Return();
+            await Frames(3);
+            Check(Frame.Now.Open && _runner.World.Tick == tick && _runner.World.StateHash() == hash, "after " + tick + " ticks the game was closed, and it goes on at " + _runner.World.Tick + ", in the pause: " + Frame.Now.Open);
+            Check(Sounded() == sounded, "what was heard long ago is heard again");
+            Check(Kept.Says(tick) == "" && Kept.Says(60 * 3600 + 3600) == "You have played for 1 hour 1 minute" && Kept.Says(23 * 3600) == "You have played for 23 minutes", "it says: " + Kept.Says(60 * 3600 + 3600));
+            Frame.Now.GoOn();
+            await Heard();
+            Play(false);
+            await Ticks(5, "the game does not go on");
+            Check(_runner.Tape.Entries.Count > told && _runner.Tape.Ticks == _runner.World.Tick && _runner.Tape.Entries.Count(entry => entry.Tick < tick) == told, "the recording does not hold the whole game");
+            Check(Tape.FromJson(_runner.Tape.ToJson()).Replay().StateHash() == _runner.World.StateHash(), "the recording of a game that went on ends in another state");
+            hash = await PlaysOn();
+            Kept.Keep(_runner, wait: true);
+            Check(Kept.Return(_runner) && _runner.World.StateHash() == hash, "it cannot be closed and opened a second time");
+            Settings.Load(null);
+        }
+
+        private async Task BeginAgainCanBeTakenBack()
+        {
+            int worth = Kept.Worth;
+            try
+            {
+                string file = Keeps(NewFolder("again"));
+                string hash = await PlaysOn(90);
+                int tick = Kept.Worth = _runner.World.Tick;
+                async Task Again()
+                {
+                    if (!Frame.Now.Open) Frame.Now.Pause();
+                    await Frames(2);
+                    await Tap(Key.Down);
+                    await Tap(Key.Enter);
+                }
+                await Again();
+                await Ticks(3, "the game does not begin again");
+                Check(_runner.World.Tick < tick && Kept.Before == tick, "it has not begun again, or the one before is forgotten");
+                await Heard();
+                Play(false);
+                Kept.Keep(_runner, wait: true);
+                string kept = File.ReadAllText(file);
+                await Again();
+                Check(Frame.Now.Open && _runner.World.Tick == tick && _runner.World.StateHash() == hash, "the same line does not lead back");
+                await Again();
+                await Ticks(3, "after the way back the game does not begin again");
+                Check(File.ReadAllText(file) == kept, "a game of a few ticks has taken the place of a longer one");
+                Kept.Worth = 30;
+                await Heard();
+                Play(false);
+                await Until(() => _runner.World.Tick > 40, "the game does not tick");
+                Kept.Keep(_runner, wait: true);
+                Check(Kept.Before == 0 && File.ReadAllText(file) != kept, "the new game is never kept");
+            }
+            finally { Kept.Worth = worth; }
+            Settings.Load(null);
+        }
+
+        private async Task BeginsAnew()
+        {
+            string folder = NewFolder("anew"), file = Keeps(folder);
+            await PlaysOn();
+            Kept.Keep(_runner, wait: true);
+            string[] good = File.ReadAllText(file).Split('\n', 4);
+            string With(string head, string numbers, string commands) { string rest = head + "\n" + numbers + "\n" + commands; return StateWriter.Sha256Hex(rest) + "\n" + rest; }
+            string whole = string.Join("\n", good), other = new string('0', 64) + good[1].Substring(64);
+            foreach ((string text, bool says) in new[] { ("", false), (whole.Substring(0, whole.Length - 5), false), ("\0\n\n\n\uffff", false), (whole.Replace(good[1], other), false),
+                (With(good[1], good[2], "nobody wrote this\n"), false), (With(other, good[2], good[3]), true), (With(good[1], "{\"other\": 1}", good[3]), true) })
+            {
+                File.WriteAllText(file, text);
+                await Restart();
+                Keeps(folder);
+                Frame.Now.Return();
+                await Frames(2);
+                Check(_runner.World.Tick < 60 && Frame.Now.Open == says && Kept.Says(0) == (says ? "The game has changed since you last played, so it begins anew" : ""), "the pause is open: " + Frame.Now.Open + ", and it says: " + Kept.Says(0));
+                if (!says) continue;
+                Check(!Kept.Return(_runner) && Kept.Says(0) == "", "it says that again and again");
+                Frame.Now.GoOn();
+                await Ticks(3, "the game does not begin");
+            }
+            Settings.Load(null);
         }
 
         private async Task GamepadPlays()

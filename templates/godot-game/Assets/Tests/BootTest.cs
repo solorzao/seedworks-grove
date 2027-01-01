@@ -6,7 +6,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
+using Game.Runtime;
+using Game.Sim;
 using Game.Sim.Pong;
 using Godot;
 
@@ -18,6 +22,7 @@ namespace Game.Tests
         {
             Test("held keys move the paddle", t => t.KeysMoveThePaddle()),
             Test("the ball is heard where it touches something", t => t.BallIsHeard()),
+            Test("a game that goes on is as one that was never closed", t => t.LooksTheSame()),
         };
 
         protected override void Play(bool on)
@@ -71,6 +76,29 @@ namespace Game.Tests
             Check(Played("Paddle") == 1, "a paddle has hit the ball, and the sound of it was played " + Played("Paddle") + " times");
             await Until(() => Played("Wall") > 0, "the ball comes to the edge and nobody hears it");
             await Until(() => Played("Point") > 0, "a point and no sound");
+        }
+
+        /// <summary>What the view knows, and what is heard next, is the same as without closing.</summary>
+        private async Task LooksTheSame()
+        {
+            await Replay(Recorded("sample.json"));
+            await Until(() => Pong().Score1 + Pong().Score2 > 0, "no point in the recorded game");
+            await Step(20);
+            Tape tape = Tape.FromJson(_runner.Tape.ToJson());
+            string Knows()
+            {
+                PongView view = Only<PongView>(CurrentScene);
+                return string.Join(" ", new[] { typeof(PongView), typeof(Stage) }.SelectMany(type => type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    .Where(field => field.FieldType.IsValueType && field.Name != "Tick").Select(field => field.Name + "=" + field.GetValue(view)));
+            }
+            string before = Knows();
+            await Restart();
+            _runner.Resting = true;
+            _runner.Take(tape);
+            await Frames(2);
+            Check(Knows() == before, "the view knew " + before + ", and afterwards " + Knows());
+            Check(Played("Paddle") + Played("Wall") + Played("Point") == 0, "the game comes back with the noise of all that was");
+            Settings.Load(null);
         }
 
         private async Task Moves(PongGame pong, Key key, int direction)

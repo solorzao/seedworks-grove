@@ -7,6 +7,7 @@
 //   Begin, Live, Paint, Write  once; after each tick of the rules; the world in each frame; the words above it. Tick and Time count on for ever
 //   Glide(place) Look Zoom     the camera, only if the world is larger than the picture          Shake(8f)   the picture shakes
 //   Fill(above, below)         the whole window in a colour; Art.Fill("sky") does it with a picture     Edges(color)   beside a picture that ends at 960 x 540
+//   Kept.On();                 in Begin, in a game that takes longer than a few minutes: who closes it goes on there the next time (Kept.cs)
 // Art (the pictures of Assets/Art/*.svg, cut out of the chosen draft; their 0,0 is where they are put and turned; more at the head of Art.cs)
 //   Art.Draw("bee", at, turn, stretch, tint)   Art.DrawLong(...)       Art.Place(at); then Godot's own DrawLine, DrawPolyline ... around that place
 //   Art.Place(at, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 30f, color); Art.Place(Vector2.Zero);   a flat shadow: Place stretches, too
@@ -108,12 +109,19 @@ namespace Game.Runtime
             AddChild(Sounds);
             Begin();
             Frame.Wear(Words.Board, Words.Ink, Words.Gold); // the pause is a board of this game, too
+            Runner.Seen = See;
         }
 
         public override void _Process(double delta)
         {
             if (Runner == null || Runner.World == null) return;
             Sounds.Held = Runner.Paused;
+            See();
+            QueueRedraw();
+        }
+
+        private void See()
+        {
             if (Runner.World.Tick < _seen) _seen = 0; // it was started anew
             for (; _seen < Runner.World.Tick; _seen++)
             {
@@ -123,7 +131,6 @@ namespace Game.Runtime
                 Live();
                 Sounds.Step();
             }
-            QueueRedraw();
         }
 
         public override void _Draw()
