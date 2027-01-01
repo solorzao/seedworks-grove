@@ -18,7 +18,8 @@
 //
 // An action is one of the game's commands, a name one that its Write gives to the state, and # begins a remark. = != < <= > >= compare a
 // name with a number or with another name; `grows`, `falls` and `changes` compare it with what it was when the line began.
-// After 3600 ticks, a minute, an `until` has failed; `within 9000` behind it gives it longer.
+// After 3600 ticks, a minute, an `until` has failed; `within 9000` behind it gives it longer. What has gone from the state, such as a ship
+// that has sunk, is not true of anything until it is back. A walk is at most 36000 ticks long and has at most 40 marks.
 
 using System;
 using System.Collections.Generic;
@@ -33,6 +34,7 @@ namespace SimTests
     public sealed class Walk
     {
         private const int Longest = 3600, Tries = 20, Still = 5, Coasts = 300, Stuck = 120, Waits = 600; // ticks
+        private const int Most = 36000, MostMarks = 40;      // ten minutes, and what somebody still looks at
         private const int Few = 12;                          // so many changes of a value are seldom, and so many names stand in a list
 
         public readonly Tape Tape = new Tape();
@@ -72,7 +74,7 @@ namespace SimTests
             catch (Stopped ex)
             {
                 Problem = "line " + (at + 1) + " `" + lines[at] + "`, tick " + _world.Tick + ": " + ex.Message;
-                if (_world.Tick > 0) Mark("it stopped here");
+                if (_world.Tick > 0) Mark("it stopped here", true);
                 Problem += ". The state then: " + string.Join(" ", _watch.State.Take(60).Select(Shown));
             }
             foreach (string action in Tape.Entries.Select(entry => entry.Command.Action).Distinct())
@@ -120,7 +122,11 @@ namespace SimTests
             else if (words[0] == "wait" && words.Length == 2) Hold(new List<Command>(), new End(this, new[] { "for", words[1] }));
             else if (words[0] == "wait" && ends == 1) Hold(new List<Command>(), new End(this, words.Skip(1).ToArray()));
             else if (words[0] == "mark" || words[0] == "wait" || words[0] == "seed") throw NotAWalk();
-            else if (words.Length == 3 && words[1] == "to") To(words[0], words[0], words[2]);
+            else if (words.Length == 3 && words[1] == "to")
+            {
+                if (_watch.State.All(one => one.Key != words[0])) throw new Stopped("the state has no `" + words[0] + "`. So say what it moves: `" + words[0] + " to <name> " + words[2] + "`, with one of " + Names(_watch.State));
+                To(words[0], words[0], words[2]);
+            }
             else if (words.Length == 4 && words[1] == "to") To(words[0], words[2], words[3]);
             else if (words.Length > 5 && Array.IndexOf(words, "so") > 0 && words[Array.IndexOf(words, "so") + 1] == "that" && words[words.Length - 2] == "after")
             {
@@ -147,6 +153,7 @@ namespace SimTests
         private static int Whole(string word)
         {
             if (!int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int ticks) || ticks < 1) throw new Stopped("`" + word + "` is no number of ticks");
+            if (ticks > Most) throw new Stopped(word + " ticks are too many: a walk is at most " + Most + " ticks long, ten minutes");
             return ticks;
         }
 
@@ -167,6 +174,7 @@ namespace SimTests
         // ------------------------------------------------------------ doing it
         private void Step(List<Command> doing)
         {
+            if (_world.Tick >= Most) throw new Stopped("a walk is at most " + Most + " ticks long, ten minutes. Begin another one for what comes later");
             foreach (Command command in doing) Tape.Add(_world.Tick, command);
             _world.Step(doing);
             Tape.Ticks = _world.Tick;
@@ -205,8 +213,9 @@ namespace SimTests
             throw new Stopped("at none of the next " + Waits + " ticks does that come of it");
         }
 
-        private void Mark(string name)
+        private void Mark(string name, bool last = false)
         {
+            if (Marks.Count >= MostMarks && !last) throw new Stopped("a walk has at most " + MostMarks + " marks, and this would be one more");
             int twin = 1;
             string called = name;
             while (Marks.Any(mark => mark.Value == called)) called = name + " " + ++twin;
@@ -311,8 +320,13 @@ namespace SimTests
         private static string Text(List<KeyValuePair<string, string>> state, string name)
         {
             foreach (KeyValuePair<string, string> one in state) if (one.Key == name) return one.Value;
-            throw new Stopped("the state has no `" + name + "`. It has: " + string.Join(", ", state.Take(80).Select(one => one.Key)));
+            throw new Stopped("the state has no `" + name + "`. It has: " + Names(state));
         }
+
+        private static string Names(List<KeyValuePair<string, string>> state) { return string.Join(", ", state.Take(80).Select(one => one.Key)); }
+
+        /// <summary>It was there once and is not now, such as what stood in a list that has become shorter.</summary>
+        private bool IsGone(string name, List<KeyValuePair<string, string>> state) { return _watch.Knows(name) && state.All(one => one.Key != name); }
 
         /// <summary>A number, or what a name is at this moment.</summary>
         private static long Value(List<KeyValuePair<string, string>> state, string word)
@@ -361,7 +375,7 @@ namespace SimTests
                         bool compares = its.Length == 3 && Array.IndexOf(new[] { "=", "!=", "<", "<=", ">", ">=" }, its[1]) >= 0;
                         if (!compares && !(its.Length == 2 && Array.IndexOf(new[] { "grows", "falls", "changes" }, its[1]) >= 0))
                             throw new Stopped("`" + test + "` is no comparison. Such are: `found = 2`, `x >= 560000`, `x < door_x`, `found grows`, `lives falls`, `talk changes`");
-                        _tests.Add(new[] { its[0], its[1], compares ? its[2] : "", Text(walk._watch.State, its[0]) });
+                        _tests.Add(new[] { its[0], its[1], compares ? its[2] : "", compares && walk.IsGone(its[0], walk._watch.State) ? "" : Text(walk._watch.State, its[0]) });
                     }
                 }
             }
@@ -373,10 +387,10 @@ namespace SimTests
                 if (True(_walk._watch.State)) return true;
                 if (since < _most) return false;
                 throw new Stopped("not so within " + _most + " ticks. " + string.Join(", ", _tests.Select(test => test[0]).Distinct().Select(name =>
-                    name + " is " + Text(_walk._watch.State, name) + (_walk._watch.Count(name) == 0 ? " and was never anything else" : " since tick " + _walk._watch.Since(name)))));
+                    _walk.IsGone(name, _walk._watch.State) ? name + " is not there now" : name + " is " + Text(_walk._watch.State, name) + (_walk._watch.Count(name) == 0 ? " and was never anything else" : " since tick " + _walk._watch.Since(name)))));
             }
 
-            public bool True(List<KeyValuePair<string, string>> state) { return _tests.All(test => True(test, state)); }
+            public bool True(List<KeyValuePair<string, string>> state) { return _tests.All(test => !_walk.IsGone(test[0], state) && !_walk.IsGone(test[2], state) && True(test, state)); }
 
             private static bool True(string[] test, List<KeyValuePair<string, string>> state)
             {
@@ -441,6 +455,7 @@ namespace SimTests
             }
 
             public Dictionary<string, string> Kept() { return new Dictionary<string, string>(_last); }
+            public bool Knows(string name) { return _last.ContainsKey(name); }
             public int Count(string name) { return _count[name]; }
             public int Since(string name) { return _since[name]; }
 
