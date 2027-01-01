@@ -131,7 +131,7 @@ namespace Game.Sim
 
         // ---- the way to a place ----
 
-        private const int Grain = M / 2, Beside = 70, Goals = 32, Lengths = 22; // how fine the net is, the room left beside it, what is kept, and the longest thread
+        private const int Grain = M / 2, Room = 70, Goals = 32, Lengths = 22; // how fine the net is, the room left beside it, what is kept, and the longest thread
         private static readonly int[] Right = { 1, 0, -1, 0, 1, -1, -1, 1 }, Down = { 0, 1, 0, -1, 1, 1, -1, -1 };
         private readonly List<Net> _nets = new List<Net>();
 
@@ -194,8 +194,8 @@ namespace Game.Sim
                 if (i < 0 || j < 0 || i >= Side || j >= Side) return false;
                 int n = j * Side + i, x = At(i), z = At(j);
                 if (_free[n] == 0)
-                    _free[n] = (byte)(Land.Amiss(x - Beside, z - Beside, false, Standing) == 0 && Land.Amiss(x + Beside, z + Beside, false, Standing) == 0
-                        && Land.Amiss(x + Beside, z - Beside, false, Standing) == 0 && Land.Amiss(x - Beside, z + Beside, false, Standing) == 0 ? 1 : 2);
+                    _free[n] = (byte)(Land.Amiss(x - Room, z - Room, false, Standing) == 0 && Land.Amiss(x + Room, z + Room, false, Standing) == 0
+                        && Land.Amiss(x + Room, z - Room, false, Standing) == 0 && Land.Amiss(x - Room, z + Room, false, Standing) == 0 ? 1 : 2);
                 return _free[n] == 1;
             }
 
