@@ -427,7 +427,7 @@ def ready(game, into, report=print):
             raise godot_run.Problem("nobody saw how much the game draws: it drew nothing")
         most = [max(1, max(one[n] for one in found)) for n in (1, 2)]
         tick, draws, triangles = max(found, key=lambda one: one[1] / most[0] + one[2] / most[1])
-        report("Looked through %s, %d of %d ticks, at %d moments. Most is drawn at tick %d: %d draws, %d triangles" % (by, found[-1][0], values.ticks, len(found), tick, draws, triangles))
+        report("Looked through %s, %d of %d ticks, at %d moments. Most is drawn at tick %d: %d draws, %d triangles" % (by, min(found[-1][0], values.ticks), values.ticks, len(found), tick, draws, triangles))
         most = {"draws": most[0], "triangles": most[1]} if found[-1][0] >= values.ticks else {"draws": None, "triangles": None}
         return {"tick": tick, "most": most, "by": by, "ticks": values.ticks}
 
@@ -525,7 +525,10 @@ def told(game_dir):
     name = line.get("piece") and " after %s \"%s\"" % (line["piece"], _names(game_dir).get(line["piece"], "")) or ""
     lines = ["Measured at %s%s, on %s with %s, by %s" % (str(line.get("at"))[:16].replace("T", " "), name, line.get("computer") or "a computer", line.get("card") or "no card",
                                                                   line.get("played") or "somebody who played"),
-             "Drawn in one frame where it is most, and the same on every computer: %s draws, %s triangles. The game has %s nodes" % tuple(many(line.get(one)) for one in ("draws", "triangles", "nodes"))]
+             "How much it draws, nobody can say: this computer did not come to the end of the recording" if line.get("draws") is None else
+             "Drawn in one frame, %s: %s draws, %s triangles. The game has %s nodes" % (
+                 "the most at any of %d moments of the recording, and the same on every computer" % LOOKS if line["by"] == "studio" else "the most there was",
+                 *(many(line.get(one)) for one in ("draws", "triangles", "nodes")))]
     if _tells(line):
         lines.append("Pictures a second: %s, and %s in the slowest hundredth. One takes the processor %s and the graphics card %s" % (
             many(line.get("fps")), many(line.get("low")), many(line.get("cpu_ms"), " ms"), many(line.get("gpu_ms"), " ms")))
