@@ -96,13 +96,32 @@ class WishTests(OwnWords):
             self.assertEqual((self.waits(), self.status(rid)["needs_yes"]), ([rid], "It takes the small island out of the game."))
         self.fill(rid, goal="Everybody sends their island to others over the internet", needs_yes="nothing")
         with a_run():
-            self.assertIn('speaks of "internet"', self.begin(rid)[2])
+            self.assertIn('its text says "internet"', self.begin(rid)[2])
         self.fill(rid, needs_yes="Nothing.")
         with a_run():
             self.assertEqual(self.begin(rid)[0], 0)
         req = self.read(rid)
         self.assertIsNone(request.request_schema.approval_fault(req))
         self.assertIsNotNone(request.request_schema.approval_fault(dict(req, needs_yes="It costs money")), "it is part of what they have said yes to")
+
+    def test_a_nothing_does_not_hide_that_their_words_ask_for_money_or_take_something_away(self):
+        """Whoever writes the request out may be wrong about it, and then only its text is left to say so."""
+        self.switch()
+        for ask, named in (("Please buy a real recording for the evening.", "Please buy"), ("Use a paid voice for the keeper.", "paid"),
+                           ("Save my best number on a website.", "website"), ("Take the small island out of the game.", "Take the small island out of the game"),
+                           ("Please take the fog out.", "take the fog out"), ("Remove the boat.", "Remove"), ("Make it a racing game instead.", "instead")):
+            self.wish(ask)
+            rid = self.draft(ask)
+            self.fill(rid, needs_yes="nothing")
+            with a_run():
+                self.assertIn('its text says "%s", so it may ' % named, self.status(rid)["needs_yes"])
+                self.assertEqual((rid in self.waits(), self.status(rid)["goes"], self.begin(rid)[0]), (True, False, 1), ask)
+        for ask in ("The evening should last longer.", "The boat should go out to sea.", "The fox takes the lamp out of its bag and buys bread."):
+            self.wish(ask)
+            rid = self.draft(ask)
+            self.fill(rid, needs_yes="None.", choice=dict(self.read(rid)["choice"], reason="The online pages could not be opened"))
+            with a_run():
+                self.assertEqual((self.status(rid)["needs_yes"], self.begin(rid)[0]), ("", 0), ask)
 
     def test_a_new_draft_is_not_ready_before_somebody_has_answered_what_it_costs(self):
         rid = self.draft()
@@ -123,6 +142,7 @@ class WishTests(OwnWords):
         with a_run():
             self.assertEqual(self.begin(rid)[0], 0)
         self.assertEqual([e["data"]["added"] for e in studio_view.sound_events() if e["type"] == "request.approved"], [["dragon", "mountain"]])
+        self.assertEqual(self.status(rid)["added"], ["dragon", "mountain"], "no card has asked them, so the page says it where it is built")
 
     def test_what_they_chose_with_a_click_and_what_they_wrote_beside_it_are_their_words(self):
         self.switch()

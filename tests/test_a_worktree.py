@@ -27,6 +27,7 @@ import carry
 import factory_common as fc
 import experiment_schema
 import godot_run
+import mixture
 import records
 import ticket
 import worktree
@@ -1640,10 +1641,18 @@ class LandTests(Repos):
         self.assertNotIn("red = 10;\n+", shown, "only what has come")
         tip = self.git("rev-parse", "HEAD", at=copy)
         self.assertIn("commit=" + tip[:7], said)
-        fc.emit("note", "review verdict: changes requested", project="pong", actor="reviewer", ticket="T-0001", control="C6", data={"commit": tip[:7]})
+        for verdict in ("approve", "changes requested"):  # the last one counts
+            fc.emit("note", "review verdict: " + verdict, project="pong", actor="reviewer", ticket="T-0001", control="C6", data={"commit": tip[:7]})
         self.no("land", "T-0001", says="nobody has read both together")
         fc.emit("note", "review verdict: approve", project="pong", actor="reviewer", ticket="T-0001", control="C6", data={"commit": tip[:7]})
         self.assertIn("T-0001 has landed", self.yes("land", "T-0001"))
+
+    def test_a_line_that_goes_on_with_a_new_thing_belongs_to_the_helper_that_it_stands_in(self):
+        """Such a line ended the helper for the tool, and what changed below it was missed."""
+        helper = "class Glow\n{\n    internal static void Arrow(Art art)\n    {\n        art.Line(\n            new Vector2(1, 2),\n            %d);\n    }\n}\n"
+        was, now, calls = helper % 3, helper % 9, "class New\n{\n    void At() { Glow.Arrow(art); }\n}\n"
+        self.assertEqual(mixture.unread({"Assets/Game/New.cs": ("", calls)}, {"Assets/Game/Glow.cs": (was, now)}),
+                         ([], {("Assets/Game/Glow.cs", "Arrow"): ["Assets/Game/New.cs"]}))
 
     def test_a_helper_that_changed_after_the_yes_is_read_with_the_code_that_calls_it(self):
         helper = "static class Glow\n{\n    internal static int Wide(int at)\n    {\n        return at * %d;\n    }\n}\n"

@@ -41,7 +41,8 @@ and words to which they have said no once. The log says `system` began it, and o
 stop it with a no (`reject`): its open tickets are put aside then, and what is in the game stays.
 
 `needs_yes` is theirs to fill in who write the request out: what of it costs money, takes something away that is there, changes what the game is,
-or stores or sends something outside of the game, in one plain sentence, or "nothing". Only what says "nothing" is begun without their click.
+or stores or sends something outside of the game, in one plain sentence, or "nothing". Only what says "nothing" is begun without their click,
+and only when its text does not speak of money or of taking something out all the same (request_schema.needs_yes).
 
 What the goal and the outcomes name and neither their words nor the game's pages do (request_schema.added) is refused by nobody. `check`, the card and
 the event of the yes say it.
@@ -490,9 +491,9 @@ def added(project_dir, req):
 
 
 def begun_by(rid, events):
-    """The words out of which the studio began this request by itself (words_of), "" when the person has said yes to it."""
+    """What the log says of the yes to this request when the studio began it by itself: `words` (words_of) and `added`. {} when the person has said yes."""
     last = next((e for e in reversed(events) if e.get("type") == "request.approved" and (e.get("data") or {}).get("request") == rid), {})
-    return (last.get("data") or {}).get("words") or ""
+    return last["data"] if (last.get("data") or {}).get("words") else {}
 
 
 def begin(project_dir, rid):
@@ -931,7 +932,7 @@ def reject(project_dir, rid, expect=None, answer=None, reason=None):
         return 1
     path, req, _ = found
     events = _of_this_game(project_dir)
-    words = begun_by(rid, events) if req.get("status") == "approved" else ""
+    words = begun_by(rid, events).get("words") if req.get("status") == "approved" else ""
     begun = bool(words)
     if begun and not request_schema.tickets_of(rid, request_schema.read_tickets(project_dir), unfinished=True):
         return _refuse(project_dir, rid, "%s is built already, and stays. Say what shall be different, and the studio changes it" % rid)

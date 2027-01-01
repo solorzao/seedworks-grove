@@ -118,11 +118,11 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 
-UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|checking\ with|waiting\ for)\b
+UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|checking\ (?:back\ )?with|waiting\ for)\b
     |(?:my|your|an?|any|another|the)\ (?:\w+\ ){0,2}(?:yes|ok|okay|approval|permission|consent|agreement|go-ahead)\b)
     |\b(?:do\ not|don['\u2019]t|never|no\ longer|need\ not|needn['\u2019]t|will\ not|won['\u2019]t|not)\ (?:have\ to\ |need\ to\ )?(?:ask|be\ asked|asked)
         (?:\ (?:me|you|us|again|first|before|in\ between)\b|(?:\ \w+){1,4}\ again\b|[ ]*(?:[.,;:!?)]|$))
-    |\bno\ (?:more\ )?need\ to\ ask\b|\bno\ (?:more|further)\ questions\b|\bno\ questions\ asked\b""", re.I | re.X | re.M)
+    |\bno\ (?:more\ )?need\ to\ ask\b|\bno\ (?:more|further)\ questions\b|\bno\ questions\ asked\b|\bno\ confirmation\b""", re.I | re.X | re.M)
 PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:and|or|then|but)\b)\w+ ){1,5})?(?:here )?below\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line

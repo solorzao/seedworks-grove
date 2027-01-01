@@ -703,6 +703,7 @@ def _requests(dir_, requests, problems, stage_of, events):
         not_ready = request_tool.approval_problems(dir_, rid, req)[0] if status == "draft" else []
         own = [t for t in _list(req.get("tickets")) if records.is_ticket_id(t)]
         choice, names = _dict(req.get("choice")), _plain_names(req)
+        begun = request_tool.begun_by(rid, events) if status == "approved" else {}
         out.append({
             "id": rid, "status": _text(status, 60), "ask": _text(req.get("ask")), "goal": _text(req.get("goal")),
             "topic": _text(req.get("topic"), 60), "part": _text(req.get("part"), 60),
@@ -718,8 +719,9 @@ def _requests(dir_, requests, problems, stage_of, events):
             "goes": bool(at_once and status == "draft" and not not_ready and request_tool.words_of(req, events)
                          and not request_schema.needs_yes(req)),
             "needs_yes": _text(request_schema.needs_yes(req)) if status == "draft" and "needs_yes" in req else "",
-            "added": request_tool.added(dir_, req) if status == "draft" and not older.is_offer(req) else [],
-            "begun": bool(request_tool.begun_by(rid, events)) if status == "approved" else False,
+            "added": request_tool.added(dir_, req) if status == "draft" and not older.is_offer(req) else
+            [_text(one, 60) for one in _list(begun.get("added"))] if begun else [],  # as the log has it: by now it may stand on the game's pages too
+            "begun": bool(begun),
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60),
             "reason": _text(req.get("reject_reason"), MAX_NOTE) if status == "rejected" else ""})
     # with the folder gone, each ticket that names a request of it would be called damaged, and the folder never
