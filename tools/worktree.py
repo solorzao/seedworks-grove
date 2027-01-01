@@ -1827,14 +1827,15 @@ def lay_sketch(copy):
 def lay_what_all_have(place, copy):
     """Put into a new copy what every new game has (tools/older.py), say in its ticket what is left to do, and save that. Returns the commit."""
     import older
+    import photos
     asked = not older.is_pong(copy.game)
     try:
-        told = older.lay(copy.game)
-        if not letters_of(place, copy) and not any(told.values()):
+        told, worn = older.lay(copy.game), photos.for_ticket(copy.game, as_typed(copy.game))
+        if not letters_of(place, copy) and not any(told.values()) and not worn:
             return None
         whose = lambda name: "qa" if _by_name(place, place.prefix + name, "builder") else "builder"  # noqa: E731
         file = copy.game / "tickets" / (copy.ticket + ".md")
-        text = ticket_tool.fill_section(records.read_text(file), "Evidence", older.for_ticket(told, asked, whose, commit_of(copy.folder, "HEAD")))
+        text = ticket_tool.fill_section(records.read_text(file), "Evidence", [*older.for_ticket(told, asked, whose, commit_of(copy.folder, "HEAD")), *worn])
         records.write_atomic(file, text.encode("utf-8"))
     except OSError as e:
         raise Stop("%s got no copy: what every new game has could not be laid into it. %s" % (copy.ticket, e))
@@ -1902,12 +1903,15 @@ def lay_style(place, copy):
     alone, for its builder may be at work on all others. Returns the commit, when there is one."""
     import drafts
     import letters
+    import photos
     import styles
     try:
         drafts.dress(place.game, copy.game)
     except OSError as e:
         raise Stop("%s could not be drawn in the style of the game: %s" % (copy.ticket, e))
     paths = [place.prefix + path for path in (styles.STYLE, letters.FONT, letters.LICENCE, letters.ORIGINS) if (copy.game / path).is_file()]
+    if (copy.game / photos.IN_A_GAME).is_dir():
+        paths += [place.prefix + path.relative_to(copy.game).as_posix() for path in photos.files_in(copy.game) if path.is_file()]
     if not paths or not git(copy.folder, "status", "--porcelain", "--", *paths).out.strip():
         return None
     git(copy.folder, "add", "--sparse", "--", *paths)

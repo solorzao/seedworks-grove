@@ -309,7 +309,8 @@ def font_of(picture, style=""):
 
 
 def dress(game_dir, copy):
-    """Put the style of a game and its letters into the copy of its sketch. Returns what is new there, as sentences."""
+    """Put the style of a game, its letters and the photographs of its picture into the copy of its sketch. Returns what is new there, as sentences."""
+    import photos
     import styles
     (style, theirs), copy, told = style_of(game_dir), Path(copy), []
     picture, suggested, _ = clicked(game_dir)
@@ -325,6 +326,9 @@ def dress(game_dir, copy):
     name = font_of(picture, style)
     if name and letters.lay(copy, name):
         told.append("Its letters, %s, are in the copy now (%s), and every word of the game is written with them." % (name, letters.FONT))
+    new = photos.give(copy, photos.noted(game_dir, picture.stem, style)) if picture and photos.wears(copy, style) else []
+    if new:
+        told.append("The photographs that the picture wears are in the copy now (%s): %s. The kit puts them on by itself." % (photos.IN_A_GAME, ", ".join(new)))
     return told
 
 
