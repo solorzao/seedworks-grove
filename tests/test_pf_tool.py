@@ -1,14 +1,22 @@
 """How a game runs, as the studio measures it: tools/pulse.py. What starts Godot stands in a class of its own."""
 import json
+import re
+import shutil
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from studio_case import REPO, Base  # noqa: F401
-
-sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from studio_case import GODOT, REPO, Base  # noqa: E402
+from test_a_worktree import Repos  # noqa: E402
+import factory_common  # noqa: E402
+import godot_run  # noqa: E402
 import pulse  # noqa: E402
+import records  # noqa: E402
+import running  # noqa: E402
 
 FIRST = {"pulse": 1, "computer": "A computer", "cores": 8, "card": "A card", "real_card": True, "window": [1920, 1080], "sync": True, "opened": 3.2}
 
@@ -50,6 +58,13 @@ class TestPutTogether(unittest.TestCase):
         self.assertEqual(self.read(second(1), second(2), more='{"at": 3, "fp')["seconds"], 2)
         self.assertIsNone(self.read())
         self.assertIsNone(pulse.read("/nowhere/at/all"))
+
+    def test_what_came_before_the_moment_does_not_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "pulse.jsonl"
+            file.write_text("".join(json.dumps(row) + "\n" for row in (FIRST, *(second(n, draws=999 if n < 10 else 200) for n in range(1, 21)))), encoding="utf-8")
+            made = pulse.read(file, 9 * 60)
+        self.assertEqual((made["draws"], made["seconds"]), (200, 10))
 
     def test_what_was_not_measured_is_no_zero(self):
         made = self.read(*(second(n, gpu=None, gpu_ms=None) for n in range(1, 11)))
@@ -109,6 +124,137 @@ class TestTheDisk(Base):
             (game / name).write_bytes(b"x" * size)
         its = pulse.weigh(game)
         self.assertEqual(its, {"game": 0.7, "pictures": 0.3, "sounds": 0.2, "words": 0.1, "code": 0.1, "rest": 0.0, "work": 8.0})
+
+
+class TestTheRecord(Base):
+    def setUp(self):
+        super().setUp()
+        self.game = self.tmp / "games" / "fox"
+        self.game.mkdir(parents=True)
+
+    def test_the_newest_two_hundred_stay_and_the_log_hears_of_each(self):
+        made = {name: value for name, value in line(None).items() if name not in ("at", "by", "piece", "disk")}
+        (self.game / ".studio").mkdir()
+        (self.game / pulse.RECORD).write_text((json.dumps(line("T-0001")) + "\n") * pulse.KEPT, encoding="utf-8")
+        pulse.keep(self.game, made, "play", "T-0009")
+        kept = pulse.all_of(self.game)
+        self.assertEqual((len(kept), kept[-1]["piece"], kept[-1]["by"]), (pulse.KEPT, "T-0009", "play"))
+        event = factory_common.read_log()[0][-1]
+        self.assertEqual((event["type"], event["ticket"], event["data"]["draws"]), ("pulse.measured", "T-0009", 200))
+
+    def test_an_agent_reads_what_grew_with_which_piece(self):
+        (self.game / ".studio").mkdir()
+        (self.game / pulse.RECORD).write_text("".join(json.dumps(one) + "\n" for one in (line("T-0001"), line("T-0002", draws=900, real_card=False))), encoding="utf-8")
+        said = "\n".join(pulse.told(self.game))
+        self.assertIn("Heavier since T-0002", said)
+        self.assertIn("900 draws in one frame, and 200 before", said)
+        self.assertIn("nobody can say", said)
+        self.assertNotIn("Pictures a second", said)
+
+    def test_what_others_took_is_what_the_game_did_not(self):
+        self.assertEqual(pulse._others((100.0, 1000.0), (160.0, 1100.0), 20), 40)
+        self.assertEqual(pulse._others((100.0, 1000.0), (110.0, 1100.0), 20), 0)
+        self.assertIsNone(pulse._others(None, (1.0, 2.0), 20))
+        one, other = pulse._clock(), pulse._clock()
+        self.assertTrue(one is None or 0 <= one[0] <= one[1] <= other[1])
+
+
+class TestOneAfterTheOther(Base):
+    def setUp(self):
+        super().setUp()
+        self.game = self.tmp / "games" / "fox"
+        self.game.mkdir(parents=True)
+        for name in ("Game.csproj", "project.godot"):
+            (self.game / name).write_text("", encoding="utf-8")
+        self.timed = []
+        ran = mock.patch.object(godot_run, "run", side_effect=self.ready)
+        ran.start()
+        self.addCleanup(ran.stop)
+
+    def ready(self, cmd, *_, **__):
+        into = Path(cmd[cmd.index("--into") + 1])
+        (into / "ready.json").write_text('{"tick": 100, "ticks": 2000, "by": "the stand-in"}', encoding="utf-8")
+        (into / "tape.json").write_text("{}", encoding="utf-8")
+        return godot_run.Ran(0, "Looked", "")
+
+    def take(self, *comes):
+        comes = list(comes)
+
+        def timed(*_):
+            self.timed.append(running.somebody_plays())
+            return comes.pop(0)
+        made = {name: value for name, value in line(None).items() if name not in ("at", "by", "piece", "disk")}
+        comes = [one and made for one in comes]
+        with mock.patch.object(pulse, "_timed", side_effect=timed), mock.patch.object(pulse.time, "sleep", lambda _: self.closed.set()):
+            return pulse.take(self.game, piece="T-0001", report=lambda _: None)
+
+    def test_it_waits_while_somebody_plays_and_begins_anew_when_they_came_in_between(self):
+        self.closed, open_ = threading.Event(), threading.Event()
+
+        def window():
+            with running.plays():
+                open_.set()
+                self.closed.wait(20)
+        playing = threading.Thread(target=window)
+        playing.start()
+        self.assertTrue(open_.wait(20))
+        self.assertTrue(running.somebody_plays())
+        self.assertEqual(self.take(None, True)["by"], "studio")
+        playing.join(20)
+        self.assertEqual(self.timed, [False, False])
+        self.assertFalse(running.somebody_plays())
+        self.assertTrue((self.game / pulse.TAPE).is_file())
+
+    def test_two_things_behind_a_landing_do_not_go_at_once(self):
+        with running.in_line(), mock.patch.object(pulse, "WAITS", 0):
+            with self.assertRaisesRegex(godot_run.Problem, "took too long"):
+                self.take(True)
+        self.assertEqual((self.timed, pulse.all_of(self.game)), ([], []))
+
+    def test_a_game_in_its_window_says_that_somebody_plays(self):
+        seen = []
+        with mock.patch.object(godot_run, "run", side_effect=lambda *_, **__: seen.append(running.somebody_plays()) or godot_run.Ran(0, "", "", 60.0)), \
+                mock.patch.object(godot_run, "_godot", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "_commit", return_value="unknown"):
+            godot_run.play(self.game, report=lambda _: None)
+        self.assertEqual(seen, [True])
+
+
+class TestTheLanding(Repos):
+    def test_the_landing_begins_it_and_does_not_fail_with_it(self):
+        self.built("T-0001")
+        with mock.patch.object(pulse, "after", side_effect=OSError) as after:
+            self.yes("land", "T-0001")
+        self.assertEqual([(call[0][0].resolve(), call[0][1]) for call in after.call_args_list], [(self.game.resolve(), "T-0001")])
+
+    def test_it_begins_only_where_something_can_play_and_waits_for_nothing(self):
+        for name, begins in (("project.godot", False), ("SimTests/Measure.cs", True)):
+            (self.game / name).parent.mkdir(exist_ok=True)
+            (self.game / name).write_text("", encoding="utf-8")
+            with self.subTest(name), mock.patch.object(pulse.subprocess, "Popen") as popen, mock.patch.object(factory_common, "godot_bin", return_value="godot"):
+                self.assertEqual((pulse.after(self.game, "T-0001"), popen.called), (begins, begins))
+        self.assertEqual(popen.call_args[0][0][1:], [str(Path(pulse.__file__).resolve()), "take", str(self.game.resolve()), "--piece", "T-0001"])
+
+
+@unittest.skipUnless(GODOT and shutil.which("dotnet"), "no Godot or no dotnet")
+class GodotTests(Base):
+    def test_a_game_with_more_to_draw_says_so_and_the_same_one_says_the_same(self):
+        game = self.tmp / "games" / "pong"
+        shutil.copytree(REPO / "templates" / "godot-game", game, ignore=godot_run.LEFT_OUT)
+        godot_run.setup(game)
+        one, same = (pulse.take(game, 5, piece, lambda _: None) for piece in ("T-0001", "T-0002"))
+        self.assertGreater(one["draws"], 0)
+        self.assertEqual((same["draws"], same["triangles"]), (one["draws"], one["triangles"]))
+        self.assertEqual(one["seconds"] > 2, True)
+        boot = game / "Assets/Game/Boot.cs"
+        text = boot.read_text(encoding="utf-8")
+        more = "for (int i = 0; i < 200; i++) { Polygon2D tree = new Polygon2D(); tree.Polygon = new[] { new Vector2(i, 0f), new Vector2(i + 9f, 0f), new Vector2(i, 9f) }; AddChild(tree); }"
+        text, times = re.subn(r"(?m)^( *)(GC\.Collect\(\);)", r"\1%s \2" % more, text, count=1)
+        self.assertEqual(times, 1)
+        boot.write_text(text, encoding="utf-8")
+        heavy = pulse.take(game, 5, "T-0003", lambda _: None)
+        self.assertGreaterEqual(heavy["draws"], one["draws"] + 190)
+        self.assertEqual([(grown["number"], grown["piece"]) for grown in pulse.card(game)["heavier"]], [("draws", "T-0003")])
 
 
 if __name__ == "__main__":
