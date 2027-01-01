@@ -692,8 +692,10 @@ def _plain_names(req):
 
 def _requests(dir_, requests, problems, stage_of, events):
     """Every request, newest first. `ready` is what `request.py check <id>` would say of a draft. `goes`: a ready one that the studio begins
-    by itself, for it stands in the person's own words and they want no second question (request.py `begin`). `begun`: one that began so."""
-    at_once = running.wishes_at_once(sound_events()) and running.status()["state"] in running.ON and not running.paused()
+    by itself, for it stands in the person's own words and they want no second question (request.py `begin`). `begun`: one that began so.
+    `agreed`: the question in which they have said yes to it."""
+    held = running.paused()
+    at_once = running.wishes_at_once(sound_events()) and running.status()["state"] in running.ON and not held
     asked = _times(events, "request.created", "request")
     said = dict(_times(events, "request.approved", "request"), **_times(events, "request.rejected", "request"))
     who = _times(events, "request.rejected", "request", "actor")
@@ -703,6 +705,8 @@ def _requests(dir_, requests, problems, stage_of, events):
     for rid, req in sorted(requests.items(), reverse=True):
         status = req.get("status")
         not_ready = request_tool.approval_problems(dir_, rid, req)[0] if status == "draft" else []
+        yes, lacks = request_tool.agreed(req, events) if status == "draft" else ("", "")
+        not_ready += [request_tool.not_held(lacks)] if lacks else []
         own = [t for t in _list(req.get("tickets")) if records.is_ticket_id(t)]
         choice, names = _dict(req.get("choice")), _plain_names(req)
         begun = request_tool.begun_by(rid, events) if status == "approved" else {}
@@ -718,9 +722,9 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
-            "goes": bool(at_once and status == "draft" and not not_ready and request_tool.words_of(req, events)
-                         and not request_schema.needs_yes(req)),
-            "needs_yes": _text(request_schema.needs_yes(req)) if status == "draft" and "needs_yes" in req else "",
+            "goes": bool((yes and not held or at_once and request_tool.words_of(req, events)) and status == "draft" and not not_ready
+                         and not request_schema.needs_yes(req, bool(yes))),
+            "agreed": yes, "needs_yes": _text(request_schema.needs_yes(req, bool(yes))) if status == "draft" and "needs_yes" in req else "",
             "added": request_tool.added(dir_, req) if status == "draft" and not older.is_offer(req) else
             [_text(one, 60) for one in _list(begun.get("added"))] if begun else [],  # as the log has it: by now it may stand on the game's pages too
             "begun": bool(begun),

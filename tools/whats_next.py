@@ -263,10 +263,11 @@ def _wishes(view, titles, dirs):
     lines = {g["slug"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0]) if g["dir"] and story.of(g["dir"])}  # _story names these
 
     def of_plan(w):
-        """Words that are older than the yes to the plan, in whose place nothing is built yet: they were to change that very plan."""
+        """Words that came before the yes to the plan, or before the first builder began: nothing is built yet, so they change that very plan."""
         last = max((q for q in asked if q["answered"] and _shows_plan(q, w["project"])), key=lambda q: q["answered"], default=None)
         tickets = view.get("game", {}).get(w["project"], {}).get("tickets", {}).get("list", [])
-        return bool(last) and is_yes(last, w["project"]) and w["made"] < last["answered"] and w["kind"] != "new-game" \
+        began = first_begun(w["project"], tickets)
+        return bool(last) and is_yes(last, w["project"]) and (not began or w["made"] < max(last["answered"], began)) and w["kind"] != "new-game" \
             and not any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets)
 
     def of_model(w):
@@ -279,7 +280,7 @@ def _wishes(view, titles, dirs):
         return "python tools/models.py begin %s %s --wish %s" % (fc.typed(home, fc.TOOLS_DIR.parent), model, w["id"]), busy
     return [_item("wish", w["project"], titles.get(w["project"], ""), [w["id"]],
                   said.get(w["kind"], lambda w: 'Take up what you said: "%s"' % _short(w["text"]))(w), of_model(w)[0] + BY_BUILDER if of_model(w)[0] else "python tools/wish.py show %s" % w["id"] + (
-                      ". They said it before their yes to the plan, so it belongs into the plan, and that yes holds for it: no request and no question. Before anything more of "
+                      ". They said it before anything of the plan was begun, so it belongs into the plan, and their yes holds for it: no request and no question. Before anything more of "
                       "it is begun the tech-lead agent puts it into docs/spec.md and into the tickets that are not begun, and you commit. Only what a ticket in work would "
                       "have to do differently becomes a draft" if of_plan(w) else ""))
             for w in sorted(view.get("wishes", []), key=lambda w: w["made"])
@@ -300,6 +301,21 @@ def has_yes(asked, slug, tickets):
 def is_yes(q, slug):
     """Is this answered question the yes to the plan of the game?"""
     return _of_plan(q, slug) and q["answers"].get("plan", {}).get("choice") == "yes"
+
+
+def first_begun(slug, tickets):
+    """When somebody began to build the plan of this game, "" while nobody has. Tests are no beginning."""
+    its = {t["id"] for t in tickets if t["kind"] not in NO_WORK}
+    return min((e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("type") == "ticket.moved" and e.get("ticket") in its
+                and (e.get("data") or {}).get("to") in (*BEGUN, "done")), default="")
+
+
+def unheard(asked, wishes, slug):
+    """What the person has said about a plan of which nothing is built yet and nobody has taken up: the ids of their words. tools/ticket.py asks, for
+    the plan is changed by them first. Words about which they were asked back have been read."""
+    back = {records.one_line(a) for q in asked if q["state"] == question.OPEN for a in q["about"]}
+    return [q["id"] for q in asked if q["state"] == question.ANSWERED and _shows_plan(q, slug) and any(one["words"].strip() for one in q["answers"].values())] + \
+        [w["id"] for w in wishes if (w["project"], w["state"]) == (slug, wish.WAITS) and w["kind"] in ("wish", "played") and "%s %s" % (slug, w["id"]) not in back]
 
 
 def may_begin(asked, slug, tickets):
@@ -584,15 +600,20 @@ def _of_game(view, asked, slug, title, state, folder):
                 "The skill build with %s %s: the qa agent applies %s" % (place, x["ticket"], x["id"]))
     for r in requests["list"]:
         if r["goes"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
-            add("request", [r["id"]], 'Begin at once with what you asked for: "%s"' % _short(r["ask"]), (
-                "python tools/request.py begin --project-dir %s %s, and commit what it names. They want no second question about their own words, and the page says what is "
+            add("request", [r["id"]], ('Begin with what you said yes to: "%s"' if r["agreed"] else 'Begin at once with what you asked for: "%s"') % _short(r["ask"]), (
+                "python tools/request.py begin --project-dir %s %s, and commit what it names. " + (
+                    "Their click was the yes to it" if r["agreed"] else "They want no second question about their own words") + ", and the page says what is "
                 "built of them. When its `needs_yes` says \"nothing\" and that is not so, write there what is: then the page asks them") % (place, r["id"]))
         elif r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
             picks = ["%s in %s" % (x["decision"]["choice"], x["id"]) for x in experiments["list"]
                      if x["request_ref"] == r["id"] and x["status"] == "decided" and x["decision"]["choice"]]
             add("request", [r["id"]], ('See what is left of your wish "%s" after what you have picked' if picks else
+                                       'Write down how this is built: "%s"' if r["agreed"] else
                                        'Write out your wish "%s", so that you can say yes or no to it') % _short(r["ask"]),
                 "The skill refine-request with %s %s" % (place, r["id"]) + (
+                    ". They have said yes to it in %s already, so ask nothing of that again. What they wrote beside it goes into `answers`, word by word, its part of the map into "
+                    "`part`, and into `needs_yes` only what that card did not say: money, something that is taken away, another game than they have, or \"nothing\"" % r["agreed"]
+                    if r["agreed"] else "") + (
                     ". It waited for %s, which was given up or replaced: when it means nothing without that, ask them instead: %s" % (
                         _listed(r["waited_for"]), _ask(slug, [r["id"]])) if r.get("waited_for") else "") + (
                     ". They have picked %s for it: when nothing is left to build then, ask whether it is answered: %s" % (
@@ -806,7 +827,9 @@ def _of_game(view, asked, slug, title, state, folder):
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
                 for part, ids in noes.items() if ids) + there(start) + (wishes if not undecided else ""))
     # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
-    loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
+    offered = {thing for q in asked if q["state"] == question.OPEN and q["project"] == slug for f in q["fields"] for c in f["choices"]
+               for verb, thing in question._deeds_of(c) if verb == "approve"}  # an idea of the studio's that they have not answered holds no card back
+    loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], [r for r in requests["list"] if r["id"] not in offered], experiments["list"], aside)
     ready = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
     by_gate = [r["id"] for r in map_schema.carried(ready, stage)]  # their yes at the gate says it of these too: one card, and not two
     settled = all(r["id"] in by_gate for r in parts(*UNSETTLED)) and not any(r["open"] for r in mine)

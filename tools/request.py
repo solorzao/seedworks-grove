@@ -44,6 +44,10 @@ stop it with a no (`reject`): its open tickets are put aside then, and what is i
 or stores or sends something outside of the game, in one plain sentence, or "nothing". Only what says "nothing" is begun without their click,
 and only when its text does not speak of money or of taking something out all the same (request_schema.needs_yes).
 
+A click on a choice that approves a draft by its id (tools/question.py, `decides`: "approve R-0001") is the person's yes to it, whatever they have
+decided about `wishes`: they read there what it asks for. It can come before the draft is written out. `begin` goes by it then, once what they wrote
+beside the click stands in `answers`. Only when the draft wants something in `needs_yes` that the card did not say, its own card asks for that.
+
 What the goal and the outcomes name and neither their words nor the game's pages do (request_schema.added) is refused by nobody. `check`, the card and
 the event of the yes say it.
 
@@ -481,6 +485,20 @@ def words_of(req, events):
     return next((i for ts, i in found if ts >= no), "")  # what they have said again after their no counts again
 
 
+def agreed(req, events):
+    """(the question in which the person has said yes to this very draft, what they wrote beside it and it does not hold yet), ("", "") without one.
+    One that takes the place of another, or is an offer of the studio's own making, has more in it than they have read. events: those of its game."""
+    if req.get("supersedes") is not None or "gives" in req or not isinstance(req.get("ask"), str):
+        return "", ""
+    qid, words = question.yes_to(req.get("id"), question.read(events).values(), req["ask"])
+    held = " ".join([req["ask"], *(str(one.get("answer")) for one in req.get("answers") or [] if isinstance(one, dict))])
+    return qid, "" if " ".join(words.split()) in " ".join(held.split()) else words
+
+
+def not_held(words):
+    return "they wrote this beside their yes, and it does not stand in `answers`: %s" % question.short(words)
+
+
 def added(project_dir, req):
     """request_schema.added, by the pages of this game."""
     pages = []
@@ -512,14 +530,17 @@ def begin(project_dir, rid):
     path, req, raw = found
     if req.get("status") != "draft":
         return _refuse(project_dir, rid, "%s cannot be begun: %s" % (rid, _not_a_draft(req.get("status"))), {"status": req.get("status")})
-    why = "the person has not decided that their own words need no second yes" if not running.wishes_at_once() else \
+    events = _of_this_game(project_dir)
+    yes, lacks = agreed(req, events)
+    why = not_held(lacks) if lacks else "the person holds the studio, and nothing new begins" if yes and running.paused() else "" if yes else \
+        "the person has not decided that their own words need no second yes" if not running.wishes_at_once() else \
         "the studio does not work by itself just now" if running.status()["state"] not in running.ON else \
         "the person holds the studio, and nothing new begins" if running.paused() else ""
-    words = "" if why else words_of(req, _of_this_game(project_dir))
+    words = "" if why else yes or words_of(req, events)
     if not words:
         return _refuse(project_dir, rid, "%s waits for the person's yes on the dashboard: %s" % (
             rid, why or "what it asks for does not stand like that in what they have said, or they have said no to it once"))
-    first = request_schema.needs_yes(req)
+    first = request_schema.needs_yes(req, bool(yes))
     if first:
         return _refuse(project_dir, rid, "%s waits for the person's yes on the dashboard, also where their own words need no second one: %s" % (rid, first))
     return _approve(project_dir, rid, path, req, raw, words)
@@ -999,7 +1020,8 @@ def check(project_dir, rid=None, fingerprint=False):
         if req.get("status") != "draft":
             print("PROBLEM %s: cannot be approved: %s" % (rid, _not_a_draft(req.get("status"))))
             return 1
-        problems = approval_problems(project_dir, rid, req)[0]
+        lacks = agreed(req, _of_this_game(project_dir))[1]
+        problems = approval_problems(project_dir, rid, req)[0] + ([not_held(lacks)] if lacks else [])
         for p in problems:
             print("PROBLEM %s: %s" % (rid, _shown(p)))
         if not problems:
