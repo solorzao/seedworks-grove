@@ -93,6 +93,8 @@ templates/
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
                              with a stand-in that plays it (Assets/Sim). It stands on the kit of the game
+  town/                      a small town, whole and to be played: streets, people who live by the hour, a house with a room that is a file of its own, a clock to set, a book with a map.
+                             `tools/sketch.py town` lays it over the copy of a sketch, and `tools/kit.py example` prints it for whoever builds a town in a game
   scene/                     one moment of a game in three dimensions, in the kit's own calls: what the `designer` begins with, and in `sample/` what the
                              studio's own examples of the styles are made from
   grown/                     what a game that grows out of its sketch has in place of Pong's tests, and speaks of no game yet
@@ -107,7 +109,7 @@ tools/
   older.py                   what every new game has, for a game that began earlier: asks the person once, and lays it into the copy of its ticket (C25, C12)
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
-  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)
+  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, a small town to begin one with, and what there is to go by while nobody has answered the first form (C1, C12)
   grow.py                    lays what the sketch has into the copy of the first ticket that builds something, under the game's own names (C12, C5)
   breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. (C5)
   breaks.cs                  the switch at each of these places, and the program that plays the tests with it
@@ -116,7 +118,7 @@ tools/
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   mixture.py                 which files two tickets have both changed, and which helpers of the one the other calls: what `worktree.py land` lets a reviewer read (C6)
   goes_on.py                 lets a check that an agent has started go on in the background before its shell ends the command, and shows the same one to whoever asks again
-  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files. `show` makes docs/kit
+  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files. `example` prints a small town whole, and `show` makes docs/kit
   models.py                  what a game is made of, found while it runs: people, animals, buildings, things, drawings, sounds, each with the line that makes it, and its pictures
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
@@ -556,7 +558,8 @@ at. Then T-0002 is built, reviewed and looked at. It gets no yes and does not la
 into it, which then names the files that a reviewer has to read again. Three tickets at most stand in such a line.
 
 A `sketch` is something to play before there is a plan. `create` lays `templates/sketch/` over the game in its copy, and takes out what
-`AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
+`AWAY.txt` there names. Before anything is written there `python tools/sketch.py town <the game in the copy>` puts a small town in the place of its dot and stars (`templates/town/`).
+`python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
 builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
 saved, or no picture of it lies there; its film may come later. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
 copy of one that is done, and its branch stays. The real game grows out of it: into the copy of the first ticket that builds something `create`

@@ -315,11 +315,11 @@ namespace Game.Runtime
                         one.Cpu = Percent((worked - _worked).TotalSeconds, seconds, System.Environment.ProcessorCount);
                         one.Garbage = Math.Max(0L, (long)((thrown - _thrown - _mine) / 1024.0 / seconds));
                         one.Memory = (long)(Memory() / Mega);
-                        one.Fresh = Math.Max(0L, GC.GetTotalMemory(false) - GC.GetGCMemoryInfo(GCKind.Any).HeapSizeBytes) / Mega;
                         (_clock, _worked, _thrown) = (now, worked, thrown);
+                        long before = GC.GetAllocatedBytesForCurrentThread();
+                        one.Fresh = Math.Max(0L, GC.GetTotalMemory(false) - GC.GetGCMemoryInfo(GCKind.Any).HeapSizeBytes) / Mega;
                         lock (this) of._lately[number % Pulse.Kept] = one;
                         Done = number + 1;
-                        long before = GC.GetAllocatedBytesForCurrentThread();
                         if (_to != null) Write(one.Json());
                         _mine = GC.GetAllocatedBytesForCurrentThread() - before; // what this thread throws away is not the game's
                     }

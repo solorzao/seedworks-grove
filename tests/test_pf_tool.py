@@ -1,7 +1,9 @@
 """How a game runs, as the studio measures it: tools/pulse.py. What starts Godot stands in a class of its own."""
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -161,13 +163,26 @@ class TestTheRecord(Base):
         self.assertIsNone(pulse._others(None, (1.0, 2.0), 20))
 
     def test_the_clock_of_this_computer_sees_that_somebody_works(self):
-        one, until = pulse._clock(), time.monotonic() + 1
-        while time.monotonic() < until:
+        began = time.monotonic()
+        one, worked = pulse._clock(os.getpid()), time.process_time()
+        while time.process_time() < worked + 0.4:  # a busy computer takes longer for it
             pass
-        other = pulse._clock()
-        self.assertIn(pulse._others(one, other, 0), [None, *range(1, 121)])
-        if one and isinstance(one[0], dict):
+        took, worked = time.monotonic() - began, time.process_time() - worked
+        other = pulse._clock(os.getpid())
+        share = (other[2] - one[2]) / (other[1] - one[1])
+        self.assertAlmostEqual(worked, share * os.cpu_count() * took, delta=0.15, msg="%s of %s processors in %s seconds" % (share, os.cpu_count(), took))
+        self.assertAlmostEqual(pulse._others(one, other, 0) - 100 * share, pulse._others(one, other), delta=3)
+        if isinstance(one[0], dict):
             self.assertRegex(pulse.busiest(one, other), "(?i)python", "a Mac says who it was")
+
+    def test_a_program_that_is_gone_or_that_nobody_named_took_nobody_knows_what(self):
+        def gone():  # Windows knows it for as long as somebody here still does
+            with subprocess.Popen([sys.executable, "-c", ""]) as ran:
+                return ran.pid
+        for of in (None, gone()):
+            self.assertIsNone(pulse._clock(of)[2])
+        for one, other in (((1.0, 2.0, None), (2.0, 4.0, 3.0)), ((1.0, 2.0), (2.0, 4.0)), ((1.0, 2.0, 1.0), (2.0, 4.0, None))):
+            self.assertEqual({"others": None}, pulse.beside(one, other))
 
     def test_what_others_do_for_the_game_on_a_mac_is_no_work_of_others(self):
         """There a program of the system makes ready what the card draws with, and the system itself works for the card."""
