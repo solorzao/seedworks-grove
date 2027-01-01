@@ -1335,6 +1335,15 @@ class RunTests(Words):
         for one in self.first["about"][6:]:
             self.assertIn("- " + next(p["title"] for p in parts if "frog " + p["id"] == one), self.first["text"], "marked, and not named to the person")
 
+    def test_the_first_form_ends_with_the_first_decision(self):
+        """A card about the same words came two minutes later, and whoever had gone away found it after hours."""
+        last = self.first["fields"][-1]
+        self.assertEqual((last["gate"], last["label"], last["suggest"]), ("concept", "Shall the studio begin with this game?", "yes"))
+        self.assertEqual([(c["label"], c.get("decides", "")) for c in last["choices"]], [("Yes, begin", "approve"), ("Not yet", "")])
+        self.assertEqual([f["id"] for f in self.first["fields"] if "gate" in f], [last["id"]])
+        self.assertIn("last the decision about the stage (`gate`)", self.item("concept"))
+        self.assertIn("without `gate`", self.first["then"])
+
     def test_the_idea_of_a_new_game_is_the_wish_and_no_copy_of_it(self):
         self.assertIn("a choice whose `wish` names", self.RUN.split("\n**concept**: ")[1].split("\n")[0])
         hook, = [f for f in self.first["fields"] if f.get("into") == "docs/concept.md#Hook"]

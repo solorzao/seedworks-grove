@@ -278,6 +278,94 @@ class PagesBase(NextBase):
         self.ticket(tid, stage, title="A first sketch to play", kind="sketch", **more)
 
 
+class FirstFormTests(PagesBase):
+    """The first form holds the decision about the first stage, so after the yes no card comes, but the plan."""
+    FIRST = ["demo concept", "demo idea", "demo core-loop"]
+
+    def setUp(self):
+        super().setUp()
+        shutil.copytree(REPO / "templates" / "docs", self.game / "docs", dirs_exist_ok=True)  # no page says anything yet
+        self.ticket("T-0001", "blocked", title="A sketch", kind="sketch", given_up=True)  # the plan waits for one that is being made
+        self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})  # and these tests are not about the pictures
+
+    def form(self, say="yes", loop="Hop.", title="What is it?"):
+        """It is asked and answered."""
+        qid = question.ask("demo", {"title": title, "about": self.FIRST, "then": "write it down", "fields": [
+            {"id": "hook", "label": "What is it?", "into": "docs/concept.md#Hook"}, {"id": "loop", "label": "And then?", "into": "docs/concept.md#Core loop"},
+            {"id": "begin", "label": "Shall it begin?", "gate": "concept", "words": "may", "choices": [
+                {"id": "yes", "label": "Yes", "decides": "approve"}, {"id": "no", "label": "Not yet"}]}]}, self.game)
+        question.answer(qid, {"hook": {"words": "A frog."}, "loop": {"words": loop}, "begin": {"choice": say}})
+        return qid
+
+    def small(self, *parts, into="docs/design.md#Mechanics", words="Three lives."):
+        qid = question.ask("demo", {"title": "One thing more", "about": ["demo concept", *("demo " + p for p in parts)], "then": "write it down", "fields": [
+            {"id": "x", "label": "How does it end?", "into": into}]}, self.game)
+        while_open = self.now()
+        question.answer(qid, {"x": {"words": words}})
+        question.write(qid)
+        question.close(qid, "done")
+        return while_open
+
+    def finish(self, qid, *leave, **marks):
+        question.write(qid, leave)
+        self.mark("concept", **marks)
+        question.close(qid, "done")
+
+    def test_after_the_yes_comes_the_plan_and_no_gate(self):
+        self.assertIn('"gate": "concept"', self.one("concept")["how"])
+        qid = self.form()
+        self.assertEqual(self.now(), ["answered demo " + qid], "their pages do not say yet what the game is")
+        question.write(qid)
+        self.assertEqual(self.now(), ["answered demo " + qid, "plan demo plan"])
+        self.mark("concept")
+        question.close(qid, "done")
+        self.assertEqual(self.now(), ["plan demo plan"])
+
+    def test_what_is_missing_is_one_small_question_and_the_plan_does_not_wait(self):
+        self.finish(self.form(), only=["idea", "core-loop"])
+        self.assertEqual(self.now(), ["concept demo concept", "plan demo plan"])
+        how = self.one("concept")["how"]
+        for said in ('no field with "gate"', "The plan does not wait for it", "Open: win-lose-score, size-and-platform, kill-criteria",
+                     '"about": ["demo concept", "demo win-lose-score"'):
+            self.assertIn(said, how)
+        self.assertEqual(self.small("win-lose-score"), ["plan demo plan"])
+        self.assertEqual(self.now(), ["plan demo plan"], "it is asked once")
+
+    def test_the_plan_waits_while_nobody_has_said_what_the_game_is(self):
+        self.finish(self.form(loop="I don't know"), "loop", only=["idea"])
+        for _ in range(2):  # also after another answer that says nothing
+            self.assertEqual(self.now(), ["concept demo concept"])
+            self.assertIn("The plan waits for it", self.one("concept")["how"])
+            qid = self.ask("demo concept")
+            self.assertEqual(self.now(), [])
+            self.answer(qid)
+            question.close(qid, "done")
+        self.small("core-loop", into="docs/concept.md#Core loop", words="Hop.")
+        self.assertEqual(self.now(), ["plan demo plan"])
+
+    def test_after_not_yet_the_form_comes_again_with_the_decision(self):
+        self.finish(self.form("no"), only=["idea"])
+        self.assertEqual(self.now(), ["concept demo concept"])
+        self.assertIn('"gate": "concept"', self.one("concept")["how"])
+        self.finish(self.form(title="And now?"), only=["idea"])
+        self.assertEqual(self.now(), ["concept demo concept", "plan demo plan"], "what was asked before the yes counts for nothing here")
+
+    def test_a_stage_that_is_decided_on_its_card_goes_on_as_before(self):
+        """An older form, /gate by hand, and a stage that was sent back."""
+        self.mark("concept")
+        self.assertEqual(self.now(), ["gate demo concept"])
+        self.gate("concept")
+        self.assertEqual(self.now(), [])
+        self.gate("concept", "reject")
+        self.assertEqual(self.now(), ["sent-back demo concept"])
+        self.mark("concept", done=False, only=["idea"])
+        self.settle("demo concept")
+        self.assertEqual(self.now(), ["concept demo concept"])
+        self.assertNotIn('"gate": "concept"', self.one("concept")["how"], "such a field would be refused: the stage has its decision")
+        self.gate("concept", "approve")
+        self.assertEqual(self.now(), ["plan demo plan"])
+
+
 class DraftsTests(PagesBase):
     """The person sees three pictures of their game a few minutes after the idea, and clicks the one that it is to look like."""
 

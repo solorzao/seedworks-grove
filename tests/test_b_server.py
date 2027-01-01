@@ -343,6 +343,22 @@ class TestAnswerAndWish(TellBase):
         self.assertEqual((status, got["ok"], "is answered already" in got["reason"]), (409, False, True))
         self.assertEqual(len(self.events_of("question.answered")), 1)
 
+    def test_one_click_is_the_answer_to_the_first_form_and_the_first_decision(self):
+        (self.game / "docs").mkdir(exist_ok=True)
+        (self.game / "docs" / "concept.md").write_text("# It\n\n## Hook\nA frog.\n\n## Core loop\nHop.\n", encoding="utf-8")
+        qid = question.ask("demo", {"title": "What is it?", "then": "Go on.", "fields": [{"id": "begin", "label": "Shall it begin?", "gate": "concept", "choices": [
+            {"id": "yes", "label": "Yes", "decides": "approve"}, {"id": "no", "label": "Not yet"}]}]}, self.game)
+        asked = next(q for q in self.studio()["questions"] if q["id"] == qid)
+        self.assertEqual(([c["decides"] for c in asked["fields"][0]["choices"]], asked["fields"][0]["help"]), (["approve", ""], question.DECIDES % "Yes"))
+        body = {"question": qid, "answers": {"begin": {"choice": "yes", "words": ""}}, "seen": asked["seen"]}
+        self.assertEqual(self.tell("answer", body, Origin=None)[0], 403)
+        self.assertEqual(self.tell("answer", dict(body, seen=self.NOTHING))[0], 409)
+        self.assertEqual(self.events_of("gate.decided"), [])
+        self.assertEqual(self.tell("answer", body), (200, {"ok": True}))
+        self.assertEqual(self.tell("answer", body)[0], 409)
+        self.assertEqual([(e["type"], e["actor"]) for e in self.log()[-2:]], [("gate.decided", "human"), ("question.answered", "human")])
+        self.assertEqual(self.studio()["game"]["demo"]["stage_now"], "slice")
+
     def test_an_answer_counts_only_for_the_question_as_it_was_read(self):
         qid, seen = self.asked()
         for body, why in (({"seen": self.NOTHING, "answers": {"ok": {"choice": "yes"}}}, "says something else by now"),

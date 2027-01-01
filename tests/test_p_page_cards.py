@@ -132,6 +132,16 @@ class TestCards(unittest.TestCase):
     def test_the_button_for_all_suggestions_is_there_only_where_there_are_two(self):
         self.assertEqual(self.run_page("""for (const some of [FIELDS, [FIELDS[0], { ...FIELDS[0], id: "two" }]]) { ask({ fields: some }); say(!!find(draw(questionStop(studio.waiting[0])), "answer/take")); }"""), [False, True])
 
+    def test_the_click_that_takes_everything_says_that_the_studio_then_begins(self):
+        begin = """ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "begin", gate: "concept", suggest: "yes", choices: [{ id: "yes", label: "Yes, begin", decides: "approve" }, { id: "no", label: "Not yet", decides: "" }] }] });
+            const c = draw(questionStop(studio.waiting[0])), beside = () => say(find(c, "answer/take").up.textContent); """
+        before, taken_, other, sent, told = self.run_page(begin + """beside(); press(c, "answer/take"); beside(); press(c, "answer/begin/no"); beside(); press(c, "answer/begin/yes");
+            performance.now = () => 1e9; press(c, "answer/send"); say(sent.length); say(told);""")
+        yes = "Take what is suggestedYour yes is among them: when you send it, the studio begins with this game. You can still change each one."
+        self.assertEqual((before, taken_, other, sent), (yes, yes, "Take what is suggestedYou can still change each one.", 1))
+        self.assertTrue(told.startswith("You answered. It is written down, and your game begins. "), told)
+        self.assertNotIn("begins", self.run_page(begin + """press(c, "answer/idea/pond"); press(c, "answer/begin/no"); press(c, "answer/send"); say(told);""")[0])
+
     def test_a_title_that_begins_with_the_name_of_the_game_does_not_say_it_a_second_time(self):
         self.assertEqual(self.run_page("""for (const title of ["Frog Pond: what is it about?", "Frog Pond", "Your pond: how deep?"]) { ask({ title }); say(questionStop(studio.waiting[0]).title); }
             ask({ title: "Frog Pond: what is it about?", state: "answered", answered: "11:00" }); remember(); say(settledLine(past[0]).head);"""),
@@ -368,6 +378,16 @@ class TestCards(unittest.TestCase):
 class TestTheRest(unittest.TestCase):
     def test_the_line_of_a_decision_names_what_it_was_about(self):
         self.assertIn('about: stop.w.kind === "gate" ? "" : stop.w.kind === "question" ? stop.title : stop.text });', taken("putAway"))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_an_answer_and_the_decision_in_it_are_one_line_of_what_happened(self):
+        steps = taken("once") + """
+            const e = (type, ts, summary = "", project = "frog") => ({ type, ts, summary, project }), yes = e("gate.decided", "2", "Human approved: concept gate, in the answer to Q-1a2b3c (Small)"), said = e("question.answered", "3");
+            for (const list of [[said, yes], [yes], [e("question.answered", "3", "", "other"), yes], [e("question.answered", "1"), yes], [said, e("gate.decided", "2", "Human approved: concept gate")]]) console.log(once(list).length);"""
+        done = subprocess.run(["node", "--input-type=module", "-"], input=steps, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual((done.stdout.split(), done.stderr), (["1", "1", "2", "2", "2"], ""))
+        self.assertIn('"Human approved: %s gate, in the answer to %s%s"', (REPO / "tools" / "question.py").read_text(encoding="utf-8"), "the page knows it by these words")
+        self.assertIn("events: once(all ? studio.recent : s.recent)", SCRIPT)
 
     def test_no_step_is_offered_while_the_studio_works_by_itself(self):
         for name in ("nextStep", "goOn"):

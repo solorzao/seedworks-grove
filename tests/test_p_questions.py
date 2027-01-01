@@ -15,12 +15,13 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from studio_case import Base  # noqa: E402
+from studio_case import Base, a_run  # noqa: E402
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
+import studio_events  # noqa: E402
 import wish  # noqa: E402
 
 YES = {"plan": {"choice": "yes", "words": ""}}
@@ -741,6 +742,115 @@ class WhoTests(TalkBase):
         fc.emit("question.answered", "", project="demo", actor="producer", data={"question": self.qid, "answers": YES})
         fc.emit("wish.made", "", project="demo", actor="system", data={"wish": "W-000001", "text": "a frog"})
         self.assertEqual((question.everything()[self.qid]["state"], wish.everything()), ("open", {}))
+
+
+class DecisionTests(TalkBase):
+    """The first form is the first of the four decisions: the yes to the same words is not asked for a second time."""
+    HOOK, LOOP = field("hook", "docs/concept.md#Hook"), field("loop", "docs/concept.md#Core loop")
+    TOLD = {"hook": {"words": "A frog."}, "loop": {"words": "Hop."}}
+
+    def begin(self, yes="Yes, begin", **more):
+        return dict({"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "words": "may", "suggest": "yes", "choices": [
+            {"id": "yes", "label": yes, "decides": "approve"}, {"id": "no", "label": "Not yet"}]}, **more)
+
+    def form(self, **more):
+        return self.ask(self.HOOK, self.LOOP, self.begin(**more), about=["demo concept"])
+
+    def say(self, qid, choice, words=""):
+        return question.answer(qid, dict(self.TOLD, begin={"choice": choice, "words": words}))
+
+    def decided(self):
+        return [e for e in self.log() if e["type"] == "gate.decided"]
+
+    def test_a_yes_is_the_decision_and_stands_before_the_answer(self):
+        qid = self.form()
+        self.say(qid, "yes", "Small cars,\nplease.")
+        gate, said = self.log()[-2:]
+        self.assertEqual((gate["type"], gate["actor"], gate["control"], gate["project"]), ("gate.decided", "human", "C19", "demo"))
+        self.assertEqual(gate["data"], {"gate": "concept", "decision": "approve", "note": "Small cars,\nplease.", "question": qid})
+        self.assertEqual(studio_events.state(self.log())["projects"]["demo"]["gates"]["concept"], "approved")
+        self.assertEqual(said["type"], "question.answered")
+        self.assertIn("like this? Shall the studio begin with this game?: Yes, begin", said["summary"], "the one line that the page shows of it")
+        self.assertIn("they have said yes to the first stage", question.tell(question.everything()[qid]))
+
+    def test_every_other_choice_decides_nothing_and_neither_do_words_alone(self):
+        for n, one in enumerate(({"choice": "no", "words": "The end."}, {"words": "Yes, begin"})):
+            qid = self.ask(self.HOOK, self.LOOP, self.begin(), title="Form %d" % n)
+            question.answer(qid, dict(self.TOLD, begin=one))
+            self.assertNotIn("said yes to the first stage", question.tell(question.everything()[qid]))
+            question.write(qid)
+            question.close(qid, "Asked anew.")
+        self.assertEqual(self.decided(), [])
+        self.assertTrue(self.ask(self.begin(), title="Once more"), "after a no it is asked again, and the page says now what the game is")
+
+    def test_when_the_program_dies_in_between_the_same_answer_once_more_does_no_harm(self):
+        qid, real = self.form(), fc.emit
+
+        def dies(kind, *args, **kw):
+            if kind == "question.answered":
+                raise KeyboardInterrupt
+            return real(kind, *args, **kw)
+        with mock.patch.object(fc, "emit", dies), self.assertRaises(KeyboardInterrupt):
+            self.say(qid, "yes")
+        self.assertEqual((question.everything()[qid]["state"], len(self.decided())), ("open", 1))
+        self.assertIn("your yes to this game was written down already", self.refused(self.say, qid, "no"))
+        self.say(qid, "yes")
+        self.assertEqual((question.everything()[qid]["state"], len(self.decided())), ("answered", 1))
+
+    def test_no_agent_and_no_run_can_write_the_decision(self):
+        """Whatever an agent has made up, such as a label that hides what it decides: only the click of the person writes it."""
+        qid = self.form(label="Which colour do you like?", yes="Red")
+        for role in ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "system"):
+            with self.subTest(role), mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                self.assertIn("is for the person alone", self.refused(self.say, qid, "yes"))
+        with a_run():
+            self.assertIn("here the studio works by itself", self.refused(self.say, qid, "yes"))
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s2"):
+            self.assertIn("nobody can tell here", self.refused(self.say, qid, "yes"))
+        fc.emit("question.answered", "", project="demo", actor="producer", data={"question": qid, "answers": dict(self.TOLD, begin={"choice": "yes"})})
+        self.assertEqual((question.everything()[qid]["state"], self.decided()), ("open", []))
+
+    def test_the_form_says_itself_that_it_is_a_decision_whatever_the_agent_has_written(self):
+        qid = self.form(label="Which colour do you like?", help="It decides nothing.", yes="Red")
+        shown = question.everything()[qid]["fields"][-1]
+        self.assertEqual(shown["help"], question.DECIDES % "Red")
+        for said in ("first of your four decisions", 'With "Red" the studio begins', "you see the plan before the real game is built"):
+            self.assertIn(said, shown["help"])
+
+    def test_it_is_asked_only_while_there_is_something_to_decide(self):
+        self.assertIn("nothing stands under 'Core loop'", self.refused(self.ask, self.HOOK, self.begin()))
+        self.assertIn("needs the game", self.refused(question.ask, "studio", spec(fields=[self.begin()])))
+        self.assertIn("lists no game 'other'", self.refused(question.ask, "other", spec(fields=[self.HOOK, self.LOOP, self.begin()]), self.game))
+        fc.emit("gate.requested", "please", project="demo", actor="producer", data={"gate": "concept"})
+        self.assertIn("waits for its decision on a card", self.refused(self.form))
+        for decision, stands in (("reject", "rejected"), ("approve", "approved"), ("kill", "killed")):
+            fc.emit("gate.decided", "so", project="demo", actor="human", data={"gate": "concept", "decision": decision})
+            self.assertIn("has its decision already: " + stands, self.refused(self.form))
+        fc.emit("project.created", "anew", project="demo")
+        self.assertTrue(self.form(), "a game that was made again under this name begins without the old decisions")
+
+    def test_a_form_that_decides_something_else_is_refused(self):
+        two = self.begin()["choices"]
+        for wrong, why in (({"gate": "slice"}, "'gate' can only be 'concept'"), ({"gate": True}, "'gate' can only be"), ({"must": False}, "has to be answered"),
+                           ({"gate": ""}, "in a field with 'gate'"), ({"choices": [dict(c, decides="") for c in two]}, "exactly one"),
+                           ({"choices": [dict(c, decides="approve") for c in two]}, "exactly one"), ({"choices": [two[0], dict(two[1], decides="kill")]}, "can only be 'approve'")):
+            with self.subTest(wrong):
+                self.assertIn(why, self.refused(self.form, **wrong))
+        self.assertIn("only one field", self.refused(self.ask, self.HOOK, self.LOOP, self.begin(), self.begin(id="more")))
+
+    def test_a_form_that_is_still_open_when_the_stage_was_decided_otherwise(self):
+        qid = self.form()
+        fc.emit("gate.decided", "no", project="demo", actor="human", data={"gate": "concept", "decision": "kill"})
+        self.assertIn("you have stopped this game since", self.refused(self.say, qid, "yes"))
+        fc.emit("gate.decided", "no", project="demo", actor="human", data={"gate": "concept", "decision": "reject"})
+        self.say(qid, "yes")
+        self.assertEqual(self.decided()[-1]["data"]["question"], qid, "their newest word holds")
+
+    def test_a_form_without_the_field_decides_nothing_as_before(self):
+        qid = self.ask(self.HOOK, self.LOOP, {"id": "enough", "label": "Are your answers above good enough to begin with?", "choices": [
+            {"id": "yes", "label": "Yes, go on with them"}, {"id": "no", "label": "No"}]})
+        question.answer(qid, dict(self.TOLD, enough={"choice": "yes"}))
+        self.assertEqual((question.everything()[qid]["state"], self.decided()), ("answered", []))
 
 
 class ReadersTests(TalkBase):
