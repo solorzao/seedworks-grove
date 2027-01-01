@@ -46,10 +46,8 @@ class LaidTests(unittest.TestCase):
         """The rest of it is laid over as it is. When somebody changes the template's, this says that the sketch's has to follow."""
         self.assertEqual((SKETCH / "Assets/Game/Boot.cs").read_text(encoding="utf-8"),
                          (GAME / "Assets/Game/Boot.cs").read_text(encoding="utf-8").replace("PongView", "SketchView"))
-        theirs, ours = ((folder / "Assets/Game/InputSource.cs").read_text(encoding="utf-8") for folder in (GAME, SKETCH))
-        for part, end in (("public enum GameKey", "/// <summary>Keys that were down"), ("public static bool Pressed(GameKey key)", "private static bool Held"),
-                          ("private static StringName Action(", "return name;")):
-            self.assertEqual(*(text[text.index(part):text.index(end)] for text in (ours, theirs)), part)
+        for name in ("InputSource.cs", "SimRunner.cs", "Frame.cs"):
+            self.assertFalse((SKETCH / "Assets/Game" / name).exists(), name + " is one file for the sketch and the real game")
 
     def test_the_rules_keep_to_whole_numbers(self):
         for name in ("Sketch.cs", "StandIn.cs"):

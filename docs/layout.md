@@ -158,9 +158,11 @@ README.md                    how the game is built up, for whoever works on it
 .gitignore
 Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9)
-  Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/
+  Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
+                             Frame.cs is the pause with its settings, Best.cs keeps the best score
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
   ORIGINS.txt                where each picture, sound and font comes from
+  ABOUT.txt                  what the game is, its keys and who made it, for whoever plays: the pause shows it
   Scenes/                    Boot.tscn, the only scene. Only Godot writes it (C24)
   Editor/                    scripts that let Godot change its own files (godot_run.py edit)
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs

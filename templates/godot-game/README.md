@@ -137,6 +137,21 @@ python tools/godot_run.py play <this game dir>
 variant when one is being played, and the keys) and hides it again; the yellow variant tag in the corner is always there. `F4` slow motion.
 `F9` **report a bug** (see next section).
 
+## What every game has around it
+
+Nothing of this needs a ticket. `Assets/Game/Frame.cs` says at its head what a game can change about it, each in one line.
+
+* **Escape**, or Start on a gamepad, pauses: a panel in the game's own colours with Go on, Begin again, the loudness of the sounds and of the music,
+  the whole screen and Close the game. Below are the keys of this game, the maker and the version. The game goes on from the same
+  tick. It also pauses by itself when its window loses the keyboard or the gamepad is pulled out, but only while a person plays.
+* **M** turns the sound off and on, **F11** is the whole screen and back.
+* What was set is there the next time (`Settings.cs`), and so is the best score: `Best.Take(points)` at the end of a round (`Best.cs`). No test,
+  picture, recorded game or variant reads or writes either.
+* A gamepad is as good as the arrow keys, Space and Enter. `InputSource.cs` tells the rules of it as of keys, so it is on the tape.
+* `Assets/ABOUT.txt` tells somebody who plays what the game is, its keys and who made it. The pause reads it (`About.cs`).
+
+`Frame.Wear(paper, ink, glow)` in the `_Ready` of the view gives the panel the colours of the game.
+
 ## Replaying a bug bundle (C21)
 
 1. Play, hit **F9**, type a one-line note of at most 200 characters, press Enter (Escape leaves nothing behind). The game

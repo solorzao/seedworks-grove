@@ -1,0 +1,5 @@
+An orange dot hops through the evening and collects three stars before the time is up.
+
+Keys
+Arrow keys: run
+Space: begin, and once more

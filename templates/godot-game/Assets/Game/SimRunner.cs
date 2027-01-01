@@ -24,8 +24,11 @@ namespace Game.Runtime
         /// <summary>1 = real time, less = slow motion (F4). Only changes how often we step, never what a step does.</summary>
         public float TimeScale = 1f;
 
-        /// <summary>Set by BugReporter while its dialog is open.</summary>
-        public bool Paused;
+        /// <summary>True while the bug report (BugReporter) or the pause (Frame) stands over the game: no tick is made. The report sets it here,
+        /// the pause sets Resting, so that a report in the middle of the pause leaves that as it was.</summary>
+        public bool Paused { get { return Reporting || Resting; } set { Reporting = value; } }
+        public bool Reporting { get; private set; }
+        public bool Resting;
 
         /// <summary>
         /// True when the values asked for could not be used (TuningSource.Error says why). The world

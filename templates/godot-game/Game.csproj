@@ -5,6 +5,7 @@
     The game as Godot builds it. The Sdk and both properties are what Godot 4.8.0's own
     project generator writes. SimTests is a program of its own and must not be compiled into the game.
     The pictures of Assets/Art go into the program itself, where Assets/Game/Art.cs finds them: Godot imports none of them.
+    So do ABOUT.txt, and VERSION.txt when a finished program is made (Assets/Game/About.cs).
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -14,6 +15,8 @@
   <ItemGroup>
     <Compile Remove="SimTests/**" />
     <EmbeddedResource Include="Assets/Art/*.svg" LogicalName="Art/%(Filename)" />
+    <EmbeddedResource Include="Assets/ABOUT.txt" LogicalName="Text/ABOUT" Condition="Exists('Assets/ABOUT.txt')" />
+    <EmbeddedResource Include="Assets/VERSION.txt" LogicalName="Text/VERSION" Condition="Exists('Assets/VERSION.txt')" />
   </ItemGroup>
 
 </Project>

@@ -16,6 +16,7 @@ namespace Game.Runtime
         private static readonly StringName RunnerName = "SimRunner";
         private static readonly StringName ViewName = "PongView";
         private static readonly StringName OverlayName = "DebugOverlay";
+        private static readonly StringName FrameName = "Frame";
         private static readonly StringName ReporterName = "BugReporter";
 
         /// <summary>What the game is told on its command line: the values to play (TuningSource), where bug reports go (BugReporter).</summary>
@@ -35,6 +36,7 @@ namespace Game.Runtime
             runner.Name = RunnerName;
             runner.Arguments = Arguments;
             AddChild(runner);
+            Settings.Begin(); // before the view: it may ask for the best score
 
             PongView view = new PongView();
             view.Name = ViewName;
@@ -45,6 +47,11 @@ namespace Game.Runtime
             overlay.Name = OverlayName;
             overlay.Runner = runner;
             AddChild(overlay);
+
+            Frame frame = new Frame();
+            frame.Name = FrameName;
+            frame.Runner = runner;
+            AddChild(frame); // after the view, so the keys of the pause come here first
 
             BugReporter reporter = new BugReporter();
             reporter.Name = ReporterName;

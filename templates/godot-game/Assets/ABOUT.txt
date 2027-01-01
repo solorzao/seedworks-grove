@@ -1,0 +1,4 @@
+Two paddles, one ball: who lets it pass gives the other one a point.
+
+Keys
+Arrow up and down, or W and S: move your paddle

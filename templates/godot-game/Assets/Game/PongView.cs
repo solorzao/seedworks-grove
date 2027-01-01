@@ -14,6 +14,7 @@ namespace Game.Runtime
         private static readonly Color FieldColor = new Color("17263f");
         private static readonly Color LineColor = new Color("3d5578");
         private static readonly Color WordColor = new Color("f4ead6");
+        private static readonly Color BallColor = new Color("ffb84d");
         private static readonly float[] Paddle = Waves.Knock(330f), Wall = Waves.Knock(210f, 0.12f), Point = Waves.Chime(659f);
         private static readonly Tune Song = new Tune(Mood.Calm, 1);
         private const float Six = 6f, Unit = PongGame.FieldW / W;
@@ -21,7 +22,11 @@ namespace Game.Runtime
         private PongGame _pong;
         private int _hits, _points, _way;
 
-        protected override void Begin() { Sounds.Sing(Song, 0.35f); }
+        protected override void Begin()
+        {
+            Sounds.Sing(Song, 0.35f);
+            Frame.Wear(FieldColor, WordColor, BallColor); // the pause, in the game's own colours
+        }
 
         protected override void Live()
         {

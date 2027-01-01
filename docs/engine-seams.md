@@ -293,7 +293,7 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
   first layer whose number is at least `BackgroundCanvasMaxLayer`. So that has to be the number of the layer with the pictures itself. With
   the layer at -10 and the limit at -5 the words of layer 0 were still drawn before the scene, and lay behind it (seen in a picture).
 - A key or a click that is down and up again between two ticks is not seen by `Input.IsPhysicalKeyPressed`. `_Input` gets each of them
-  (templates/sketch: `InputSource.Hear`). `Viewport.GetMousePosition` follows `Input.ParseInputEvent` without a window, too.
+  (`InputSource.Hear`). `Viewport.GetMousePosition` follows `Input.ParseInputEvent` without a window, too.
 - Sounds need no file: `AudioStreamWav` takes 16-bit numbers that a formula makes. A tone that ends anywhere but at 0 clicks, and a loop
   clicks unless whole waves fit into it. A loop of two seconds out of 48 tones took 50 ms to make on a busy computer.
 - Eight of these at once added up to 1.5 times what can be played, and crackled. An `AudioEffectHardLimiter` on the master bus held them
