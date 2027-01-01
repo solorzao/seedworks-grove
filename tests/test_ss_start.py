@@ -238,8 +238,8 @@ class WhatTheyLiked(test_p_whats_next.PagesBase):
         self.assertEqual(styles.chosen(self.game), "")
 
     def test_a_style_for_one_kind_of_game_says_so_and_what_to_do_where_it_does_not_fit(self):
-        said = sketch.liked_in_words("real")
-        self.assertIn("three dimensions", said)
+        said = sketch.liked_in_words("paper")
+        self.assertIn("two dimensions", said)
         self.assertIn("one sentence", said)
         self.assertNotIn("made for", sketch.liked_in_words("water"))
 

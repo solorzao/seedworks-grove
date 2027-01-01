@@ -34,7 +34,7 @@ When you are to draw from the idea alone, nobody has answered the first question
 ### In which styles
 `python tools/styles.py list --flat` names them (`--deep` for three dimensions), with what one sees and the rules to draw by in each. Name four to six for each picture, the one in which it is strongest first.
 - Three pictures, three first styles: each is drawn by the rules of its own, and looks well in the others too. A picture with fine lines is lost in `pixel`, and one without light and dark is lost in `wood`.
-- When you are told that the person likes a style, it is the first of all three, and they differ in light, colours and mood. When it cannot be, as `real` in a flat game, take the nearest, and say in one sentence what they get in its place: "A flat game cannot look like a photograph, so this is the one with the truest light."
+- When you are told that the person likes a style, it is the first of all three, and they differ in light, colours and mood. When it is made for three dimensions only (`real`, `toy`, `facets`, `model`), you draw nothing and build a scene from the start, with that style first.
 - When they have named a style in their own words ("like an old console"), that counts just as much.
 
 Draw plainly: shapes and colours, no paper, no square points and no rough edges of your own, for those come with the style.
@@ -70,11 +70,11 @@ Look at what you have drawn before you hand it over: `python tools/drafts.py sho
 Last, all that the person sees: `python tools/styles.py show <game> a --in water,paper,book,pixel` (`timeout: 600000`) for each picture with its own styles. It lays the pictures beside each other in `.studio/styles.png` of the game. Open it: is a face a face in each, does one see at once whom one steers, is the evening more than dark? Mend the drawing once, and where a style only hurts it, take another one.
 
 ### A scene in three dimensions
-When the person says 3D, or their idea lives by it (one drives, flies or walks through a landscape), you build one scene in place of three drawings: `docs/drafts/scene.cs`. One place is enough, for it is the styles that differ.
+When the person says 3D, likes a style that is made for it, or their idea lives by it (one drives, flies or walks through a landscape), you build one scene in place of three drawings: `docs/drafts/scene.cs`. One place is enough, for it is the styles that differ. Also when they clicked "As real as it gets" beside your drawings: then the scene shows the moment that those showed, and `real` comes first.
 1. Copy `templates/scene/Scene.cs` there. It is a whole one and stands for itself: a valley, somebody in it, light, three views. Put the person's own place and people into it, line by line. `python tools/kit.py <game> space folk village land` names all that is at hand, a line each.
 2. See it early: `python tools/styles.py show <game> scene --in toy --views whole` (`timeout: 600000`). It says what does not build. A camera that looks into a hill, somebody who floats or has the back to one, a large empty foreground: those come first, before any small thing.
 3. What holds for a drawing holds here: the running game in its most typical second, one colour that nobody else has, something near, something in the middle and something far. Near shows a face.
-4. Then four to six styles and all views in one go. Its name is that of the place.
+4. Then four to six styles and all views in one go. `real` is one of them each time, whether you would choose it or not: `show` draws it along, so look at it as at the others. Its name is that of the place.
 The builder of the sketch takes your `Begin` over as it stands: so name what one steers, and keep out what the game does not have.
 
 ### Your answer
