@@ -294,6 +294,10 @@ class Comparing(unittest.TestCase):
     def test_what_the_studio_fills_in_is_no_change_of_the_story(self):
         self.assertEqual(story.differs(story.read(TALE), story.read(TALE.replace("All fall silent.\n", "All fall silent.\nPiece: T-0003\nReached: stage = 3\n"))), {})
 
+    def test_who_asks_about_a_way_and_who_takes_it_know_it_by_the_same_name(self):
+        for name in ("story-1a", "story-12b", "story-120c", "story-1234a", "story-0a", "story-1", "story-1ab", "story-a", "place-1a"):
+            self.assertEqual(bool(story.DRAFT.fullmatch(name)), bool(question.WAY.fullmatch("docs/drafts/%s.txt" % name)), name)
+
 
 class InAStudio(Base):
     def setUp(self):
@@ -422,6 +426,14 @@ class InAStudio(Base):
         self.file.write_text("A tale\n<<<<<<< HEAD\n", encoding="utf-8")
         self.assertTrue(may("tech-lead"))  # what cannot be read has to be mended by somebody
         self.assertTrue(may(""))  # the conversation, with the person there
+
+    def test_a_command_in_a_shell_writes_it_no_more_than_an_edit_does(self):
+        def may(role):
+            return [self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command % {"story": self.file.as_posix(), "draft": self.draft.as_posix()}}, "cwd": str(self.root)},
+                              STUDIO_ROLE=role).returncode == 0 for command in ("echo x > '%(story)s'", "cp '%(draft)s' '%(story)s'", "rm '%(story)s'", "cat '%(story)s'")]
+        self.assertEqual((may("tech-lead"), may("designer")), ([True] * 4, [False] * 3 + [True]))
+        story.change(self.game, {"do": "out", "moment": "the-old-poster"})
+        self.assertEqual(may("tech-lead"), [False] * 3 + [True])
 
     def test_after_the_yes_to_the_plan_only_the_tool_writes_it(self):
         self.assertIsNone(story.may_write(self.game))

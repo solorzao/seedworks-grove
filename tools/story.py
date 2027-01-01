@@ -81,7 +81,7 @@ import reached  # noqa: E402
 import records  # noqa: E402
 
 FILE, TALK, DRAFTS = "docs/story.txt", "Assets/Talk.txt", "docs/drafts"
-DRAFT = re.compile(r"story-[1-9][0-9]?[a-z]")  # the number of the round, and a letter
+DRAFT = re.compile(r"story-[1-9][0-9]{0,2}[a-z]")  # the number of the round, and a letter. Keep in step with tools/question.py WAY
 FEELS = ("quiet", "glad", "funny", "tender", "curious", "tense", "sad", "angry", "afraid", "solemn")
 ONE, ALL, BESIDE, NEXT, JUMP = "one", "all", "beside", "next", "jump"
 SIGNS = {">": ONE, "+": ALL, "?": BESIDE}
