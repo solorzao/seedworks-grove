@@ -586,8 +586,8 @@ class PartsTests(TempFolder):
         for code, err, name in ((-6, TRACE, "SIGSEGV"), (139, "", "SIGSEGV"), (0xC0000005, "", "access violation")):
             ok, text = self.boot(watch=said.append, c=dict(code=code, err=err, first=True))
             self.assertTrue(ok, text)
-            count, trace = re.fullmatch(r'(7/7); Godot itself crashed once, while it played "c" \(%s, exit code %d\), and was started again\. Its trace: (.*)'
-                                        % (name, code), text).groups()
+            count, trace = re.fullmatch(r'(7/7); Godot itself crashed once, while it played "c" \(%s, exit code %d\), and was started again\. %s: (.*)'
+                                        % (name, code, "Its trace" if err else "What it printed"), text).groups()
             file = next((self.game / godot_run.CRASHES).iterdir())
             self.assertEqual(trace, godot_run.factory_common.typed(file.resolve()))
             self.assertIn(err, file.read_text(encoding="utf-8"))
@@ -2355,6 +2355,31 @@ class GodotRunTests(TempFolder):
         self.assertNotIn("every number changes the game", detail)
 
     # ---- with Godot
+    def test_a_test_that_crashes_godot(self):
+        """Once, as Godot does by itself now and then, and each time: what the game does is no accident."""
+        self.change("Assets/Tests/BootTest.cs", '            Test("held keys move the paddle"', '            Test("crash at first", t => t.Crash(true)),\n'
+                    '            Test("crash each time", t => t.Crash(false)),\n            Test("held keys move the paddle"')
+        self.change("Assets/Tests/BootTest.cs", "        private PongGame Pong()", """        private async Task Crash(bool once)
+        {
+            string file = ProjectSettings.GlobalizePath("res://crashed");
+            if (once && System.IO.File.Exists(file)) return;
+            System.IO.File.WriteAllText(file, "");
+            await Frames(1);
+            Root.Free(); // the window that it is in
+            await Frames(3);
+        }
+
+        private PongGame Pong()""")
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, self.tmp / "made"))
+        for words, ok, said in (("at first", True, r'1/1; Godot itself crashed once, while it played "crash at first" \(SIG\w+, exit code -\d+\), and was started again'),
+                                ("each time", False, r'Godot itself crashed twice: while it played "crash each time" \(SIG\w+, .*')):
+            with tempfile.TemporaryDirectory() as work:
+                found = godot_run.boot_test(GODOT, self.tmp / "made", work, only="crash " + words, game=self.game)
+            self.assertEqual(found[0], ok, found[1])
+            if os.name != "nt":  # there it is an access violation
+                self.assertRegex(found[1], "^" + said)
+        self.assertEqual(len(list((self.game / godot_run.CRASHES).iterdir())), 2)
+
     def test_a_compile_error_in_the_game_layer(self):
         self.change("Assets/Game/Boot.cs", "AddChild(runner);", "AddChild(runner)")
         self.caught("the game does not build", "Assets", "Boot.cs(", "error CS1002")

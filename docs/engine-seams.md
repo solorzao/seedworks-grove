@@ -185,6 +185,28 @@ Pong makes no such names once it has started. Every game keeps its names in `sta
 name for each parameter of a class's methods when Godot loads the class, at the start and at every `new Enemy()` while
 no other Enemy is there. That is a handful now and then, not 60 in every frame.
 
+**3. Now and then Godot itself ends in the middle of a boot test**
+
+Rarely, seen on a computer that was very busy, and the same game passed each time after that. So a part of
+the boot test in which Godot crashed by itself is played once more (`_Part.play` in `tools/godot_run.py`), and C8 says so, also when it
+passes. Not when a test was red or an error was printed before: then it is the game's. A crash that comes each time stays red.
+What Godot printed lies in the game's `.studio/crashes/`, the newest eight.
+
+All conversations of the trials up to 2027-01-01 hold two such ends, both of the same frog game, one minute apart, in the
+middle of two tests that have nothing in common, and not at the end of Godot. Nine runs after them passed. Their traces were not kept, so
+where Godot crashed is not known, and nothing was mended for it:
+
+- Exit code -11, with no more than the first lines of Godot's crash handler, so by all signs that crashed too. This one is played once more now.
+- Exit code -6 after `ERROR: Unhandled exception`. Made on purpose, an exception on a thread of C#'s own that nobody catches ends just so. One
+  in the main thread does not. It is no crash of Godot's, and stays red at once.
+
+What was seen of crashes that were made on purpose, on Linux:
+
+- `Root.Free()` in a test ends with -11, and Godot says nothing at all. So the line names what was printed, not a trace.
+- C# that writes past its memory, with `unsafe` or `Marshal.Copy`, ends with -6 and .NET's own `Fatal error.` with the C# lines. That is an error
+  before the crash, so it is not played again.
+- Godot's crash handler ends with -6, whatever signal it was called for. The signal stands in its first line.
+
 ## A finished program
 
 `python tools/program.py make <game>` makes it. On 2026-12-31 it was tried on Linux with the template and with a finished

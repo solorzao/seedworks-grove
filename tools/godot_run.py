@@ -869,7 +869,8 @@ def _keep_trace(game, part, ends):
     except OSError:  # a check says the same without it
         if not file.is_file():
             return ""
-    return f". Its trace: {factory_common.typed(file)}"
+    trace = any(_TRACE.search(ran.err) for ran, _ in ends)  # Godot can crash without a word, too
+    return f". {'Its trace' if trace else 'What it printed'}: {factory_common.typed(file)}"
 
 
 def boot_test(godot, project_dir, work, watch=None, only="", game=None):
