@@ -293,10 +293,10 @@ class BeforeThePlansYes(SwitchBase):
         self.assertIn(self.BELONGS, self.one("wish")["how"])
         on_the_page(lambda: wish.make("demo", "and a boat"))
         self.assertEqual([self.BELONGS in i["how"] for i in self.items()["now"] if i["kind"] == "wish"], [True, True], "nobody has begun to build it")
-        self.emit("ticket.moved", ticket="T-0001", data={"to": "building"}, ts="2099-01-01T00:00:00.000Z")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "building"})
         on_the_page(lambda: wish.make("demo", "and a whale"))
-        later = next(e for e in self.log() if e["type"] == "wish.made" and e["data"]["text"] == "and a whale")
-        self.assertLess(later["ts"], "2099")
+        whale, = (i for i in self.items()["now"] if i["kind"] == "wish" and "a whale" in i["text"])
+        self.assertNotIn(self.BELONGS, whale["how"], "from here on it is a wish as every other")
         self.ticket("T-0001", "done")
         self.assertNotIn(self.BELONGS, self.one("wish")["how"], "what was planned is there")
 

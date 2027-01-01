@@ -4445,7 +4445,7 @@ function form(key, fields, waiting, slug) {
   node.id = "note";
   node.key = key;
   show();
-  return { taking, node, said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
+  return { taking, node, rows, said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
     const lack = rows.filter((row) => row.lack());
     if (!lack.length) return sent();
@@ -4518,7 +4518,7 @@ function questionCard({ w, shows }) {
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
   const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null;  // a plan is read before the yes to it
-  const ofSketch = tick && q.fields[0].id === "sketch" ? el("div", "wide", q.play === "sketch" ? sketchFirst(w.game) : null, el("div", "asks", asked.node.firstChild)) : null;  // above the plan, which is changed by it
+  const ofSketch = tick && q.fields[0].id === "sketch" ? el("div", "wide", q.play === "sketch" ? sketchFirst(w.game) : null, el("div", "asks", asked.rows[0])) : null;  // above the plan, which is changed by it
   const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
   if (more) more.tabIndex = -1;
   return [

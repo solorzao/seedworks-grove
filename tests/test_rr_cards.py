@@ -6,6 +6,7 @@ import unittest
 from studio_case import a_run, on_the_page
 from test_dd_switch import SwitchBase
 from test_nn_flow import OwnWords
+from test_p_page_run import PageCase
 from test_p_questions import TalkBase
 import question
 import running
@@ -163,6 +164,34 @@ class WhatIsAsked(TalkBase):
         self.assertEqual(question.everything()[qid]["fields"][0]["help"], "")
         said = " ".join(text for _, _, text in question.DEEDS)
         self.assertNotRegex(said, re.compile(r"\b(?:delete|remove|lost|gives? up|given up|abandon|cancel|reject|fail|not built|stop|limit|steps?)\w*\b", re.I))
+
+
+class OnThePage(PageCase):
+    SKETCH = "You have played the sketch. What should be different?"
+
+    def card(self, **more):
+        fields = [{"id": "sketch", "label": self.SKETCH, "must": False, "choices": [], "suggest": ""},
+                  {"id": "plan", "label": "The plan", "must": True, "suggest": "yes", "choices": [{"id": i, "label": i, "means": "", "text": "", "picture": ""} for i in ("yes", "change")]}]
+        q = {"id": "Q-1", "project": "demo", "title": "Like this?", "state": "open", "text": "THE WHOLE PLAN", "fields": [dict(f, help="", words="may") for f in fields], "play": "sketch",
+             "about": ["demo plan"], "asked": "", "answers": {}, "said": [], "answered": "", "outcome": "", "closed": "", "seen": "x", "changed": False, "shown": []}
+        view = self.studio({"state": "working"}, questions=[q], plans={"at_once": False, "begun": []}, screen=True,
+                           waiting=[{"kind": "question", "game": "demo", "title": "Demo", "id": "Q-1", "text": "", "ts": "", "seen": "x"}], **more)
+        view["games"][0]["sketch"] = {"state": "there", "ticket": "T-0001", "why": ""}
+        return self.ask([view], """const bare = el; el = (...all) => Object.assign(bare(...all), { getBoundingClientRect: () => ({ top: 0 }) });
+            unchanged = () => true; drawAnew = () => null;
+            const card = questionCard({ w: studio.waiting[0], shows: [] }).flat(Infinity).filter(Boolean), words = card.map((n) => said(n)).join(" ");
+            find(card, "answer/plan/yes").on.click({ detail: 0 }); find(card, "answer/send").on.click({ detail: 0 }); return [words, sent.pop()];""")[0]
+
+    def test_what_should_be_different_in_the_sketch_is_asked_before_the_plan_is_read(self):
+        words, (_, body) = self.card()
+        self.assertLess(words.index(self.SKETCH), words.index("THE WHOLE PLAN"))
+        self.assertEqual(body["answers"]["sketch"], {"choice": "", "words": ""}, "it can stay empty")
+        self.assertEqual(body["answers"]["plan"]["choice"], "yes")
+
+    def test_who_has_not_played_the_sketch_is_told_that_they_can_do_that_first(self):
+        says = "If you have not played the sketch yet, you can do that first."
+        self.assertIn(says, self.card()[0])
+        self.assertNotIn(says, self.card(playing={"project": "demo", "sketch": True, "state": "closed", "since": "", "variant": "", "said": []})[0])
 
 
 del OwnWords, SwitchBase, TalkBase  # their own files run them
