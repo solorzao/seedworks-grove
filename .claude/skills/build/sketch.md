@@ -10,9 +10,9 @@ You make a small game of a person's idea, quick but whole, in the look they chos
 1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>` (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` the head of `Assets/Game/Kit/Stage.cs`, which names every helper, `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, and no more. The copy is a small game: a dot collects three things. Pause, settings and gamepad are there, rules and look are yours. The person's words count most, above all what they have said about an earlier sketch.
 2. **Rules and stand-in, both at one go**: `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`. Only the rules it needs: a beginning, an end, a new round.
    - `click` is 1, and 0 when the button is let go. `point_x` and `point_y` are places in the picture, or beyond its edges in a window of another shape. When a camera moves, the rules keep its place and add it.
-   - The first key of the game begins the round, and there is no title page. A round takes half a minute to two.
+   - The first key begins the round, and there is no title page. A round takes half a minute to two.
    - What the idea names is the clock and the danger, and one sees it coming: a storm that draws nearer, no bare number.
-   - A story one cannot lose has no clock and no danger: a walk with much to see, few sentences that leave one curious (`Assets/Talk.txt`, see `Assets/Sim/Talk.cs`) and one moment that one feels, with a `Melody` and `Sounds.Moment`. The good stand-in is only quicker.
+   - A story one cannot lose has no clock and no danger: a walk with much to see, few sentences that leave one curious (`Assets/Talk.txt`, see `Assets/Sim/Talk.cs`) and one moment that one feels, with a `Melody` and `Sounds.Moment`. `Words.Title` says its name, and it ends without a number. The good stand-in is only quicker.
    - `<copy>/Assets/ASSUMED.txt`: what you chose because nobody has said it (who, why, the end), one to five sentences, a line each. The plan goes by it meanwhile.
    - Be generous: what looks like touching counts. In three dimensions they stay flat, or walk on a `Land` (Kit/Space.cs).
 3. **Try it**: `python tools/sketch.py try <copy>`. Three stand-ins play twenty rounds each: clumsy, fair, good. The good one has to be clearly better than the clumsy one, in points or rounds won, and that one sometimes misses the goal. Three changes of numbers at most.
@@ -22,7 +22,7 @@ You make a small game of a person's idea, quick but whole, in the look they chos
    - All that moves is alive: it leans, squashes, sways, glints. What one does is answered at once, with something to see and a small sound.
    - Dark: `Night` and a `Lamp` for each light. Pictures keep the colours of the day, and what glows is one of its own (`Art.Bright`).
    - One short line says the keys until they were used, and stands where nothing happens. An arrow points at the first thing to do.
-   - The numbers that matter are on the screen as in the picture. The end says how it went, the best so far (`Best.Take(points)` once, in the tick in which a round ends, then `Best.Score`), and which key begins again.
+   - The numbers that matter are on the screen as in the picture. The end says how it went, the best so far (`Best.Take(points)` once, in the tick of the end, then `Best.Score`), and which key begins again.
    - In `Begin`: a `Tune` in the mood of the idea, with a number of its own, and `Frame.Wear` with the picture's colours.
    - `Assets/ABOUT.txt`: what the game is, then `Keys`, and below it a line for each: "Space: hop".
 7. **Build it**: `dotnet build <copy>/Game.csproj -v q` names what does not build. After every change, before every picture. No `sync`.
@@ -39,4 +39,4 @@ No tests, no `tools/checks.py`, no second level, no Evidence. `SimTests/` does n
 The same thing fails twice: do it more simply, or leave it out. Cannot be played at all: save, move the ticket to `blocked`, and say why.
 
 ## Your answer
-At most ten lines, for the plan is written from them too: what one does and with which keys, how long a round takes and how the three did, what is there only for speed, what of the idea is missing, what you have not seen working, and the minutes it took.
+At most ten lines; the plan is written from them: what one does and with which keys, how long a round takes and how the three did, what is there only for speed, what of the idea is missing, what you have not seen working, the minutes it took.
