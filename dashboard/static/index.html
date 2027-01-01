@@ -1086,11 +1086,13 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 }
 @container (max-width: 560px) {
   .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gauges > :is(li, .half) { grid-column: auto; } .gauges > .first { grid-column: 1 / -1; }
+  .runs-on { flex-direction: column; width: 100%; border-radius: var(--r-md); } .runs-on button { text-align: left; min-height: 40px; } .runs-on button + button { border-left: 0; border-top: 1.5px solid var(--ink); }
+  .gauge:has(.none) { grid-template-rows: auto auto auto; }
   .now-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .now-runs .gauge:first-child { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .now-runs .gauge:first-child .curve { grid-area: auto; height: 104px; margin-top: 6px; }
   .pieces { grid-template-columns: minmax(0, 1fr) auto; } .pieces .f { grid-column: 1 / -1; margin-bottom: -5px; } .slowest.seen { grid-template-columns: minmax(0, 1fr); }
 }
-@media (forced-colors: active) { .bar-of, .bar-of i, .gauge .word i, .comes-to > i, .on-air i, .pieces .how-much i { forced-color-adjust: none; } .gauge, .slowest { border-color: CanvasText; } }
+@media (forced-colors: active) { .bar-of, .bar-of i, .gauge .word i, .comes-to > i, .on-air i, .pieces .how-much i { forced-color-adjust: none; } .gauge, .slowest { border-color: CanvasText; } .runs-on button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 /* the switch beside "Play the game" */
 .to-play { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
 .on-off { display: inline-flex; align-items: center; gap: 9px; padding: 6px 2px; border: 0; background: none; font-size: var(--t-sm); font-weight: 600; text-align: left; }
@@ -2517,7 +2519,7 @@ const runsOf = {};  // for each game what GET /api/pulse says of it, and for whi
 let runsOpen = { slug: "", id: "" };
 function pulseGame() { // the one that somebody plays goes before the one that the page is open at, until they have said how it was
   const p = studio.playing, played = p && !p.sketch && drafts[PLAYED] !== p.since ? gameOf(p.project) : null;
-  return [played, studio.games.find((g) => g.pulse && g.pulse.live), game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
+  return [played && p.state !== "closed" && p.state !== "failed" ? played : null, studio.games.find((g) => g.pulse && g.pulse.live), played, game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
 }
 function cardOfRuns(g) {
   const had = runsOf[g.slug] = runsOf[g.slug] || { sign: "", card: null };
@@ -2649,7 +2651,7 @@ function liveBox() {
 }
 const isNumber = (v) => typeof v === "number" && isFinite(v);
 function showLive() {
-  const { box, seconds, ran, now } = onAir, last = seconds.at(-1) || {}, card = (runsOf[onAir.slug] || {}).card, still = matchMedia("(prefers-reduced-motion: reduce)").matches && onAir.n++ % 10;
+  const { box, seconds, ran, now } = onAir, last = seconds.at(-1) || {}, card = (runsOf[onAir.slug] || {}).card, still = matchMedia("(prefers-reduced-motion: reduce)").matches && seconds.length && onAir.n++ % 10;
   box.air.classList.toggle("still", !!last.idle);
   box.air.replaceChildren(el("i", ""), last.idle ? "It rests: paused, or its window is covered" : isNumber(last.at) ? "You play, " + Math.floor(last.at / 60) + ":" + String(Math.floor(last.at % 60)).padStart(2, "0") : "You play");
   for (const [id, tile] of Object.entries(box.tiles)) {
