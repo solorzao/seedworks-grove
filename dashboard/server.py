@@ -1110,7 +1110,12 @@ class Handler(BaseHTTPRequestHandler):
             return make_styles(project, game_dir)
         if style not in [one["id"] for one in its["shown"]]:
             return 409, {"ok": False, "reason": "You have not seen your game in this style yet. Look at it first."}
-        styles.take(game_dir, style)
+        try:
+            styles.take(game_dir, style)
+        except ValueError as e:
+            return 409, {"ok": False, "reason": _sentence(e)}
+        factory_common.emit("style.taken", "The whole game looks like this now: %s" % styles.styles()[style]["name"], project=project, actor="human",
+                            control="C19", data={"style": style})
         return 200, {"ok": True}
 
     def _change_story(self, body):

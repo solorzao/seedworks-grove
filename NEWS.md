@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- You choose the look of your whole game by looking: your own idea, drawn by the game itself as pixel art, watercolour, comic and more, by day and in the evening. What you take is its north star.
 - Your page shows what your game is made of: every person, animal, building, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - The story of your game stands on its page as a line with branches: where it parts, how strong each moment feels, what is in the game already. A click opens a moment, and there you change it or ask for other ways it could go.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.

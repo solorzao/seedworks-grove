@@ -393,7 +393,7 @@ def _rests(run):
 
 # What the person decides or says, as the tools write it down.
 DECISIONS = ("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
-             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "story.changed", "story.taken")
+             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "story.changed", "story.taken", "style.taken")
 _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
 
@@ -1424,7 +1424,7 @@ def in_styles(dir_, slug):
         about = NOW.fullmatch(file.stem)
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
-    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if name in found]}
+    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if len(found.get(name, ())) == 3]}
 
 
 KNOWS_STYLES = "Assets/Game/Kit/Style.cs"
