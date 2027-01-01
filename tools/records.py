@@ -164,6 +164,10 @@ class Busy(OSError):
     lock file could not be opened at all."""
 
 
+class NoLock(Busy):
+    """The lock file could not be opened at all, so to wait for another command would not help."""
+
+
 LOCK_WAIT = 10.0  # seconds a command waits for another one to finish its change
 _LOCK_PAUSE = 0.02
 # Seconds a lock file may go on refusing to open before that is taken as lasting. On Windows
@@ -230,7 +234,7 @@ def locked(path, wait=None):
             refused_since = time.monotonic() if refused_since is None else refused_since
             lasting = isinstance(e, (FileNotFoundError, NotADirectoryError))  # no folder to lock in
             if lasting or time.monotonic() - refused_since >= min(_OPEN_GRACE, deadline - started):
-                raise Busy("cannot lock %s: %s" % (path.name, e)) from None
+                raise NoLock("cannot lock %s: %s" % (path.name, e)) from None
             time.sleep(_LOCK_PAUSE)
             continue
         refused_since = None

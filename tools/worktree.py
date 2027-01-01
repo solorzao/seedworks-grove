@@ -648,11 +648,15 @@ def one_at_a_time(place, name, wait, otherwise, waits=None):
         try:
             try:
                 stack.enter_context(records.locked(place.common / name, min(wait, SAYS_AFTER) if waits else wait))
-            except records.Busy:
-                if not waits or wait <= SAYS_AFTER:
+            except records.Busy as e:
+                if not waits or wait <= SAYS_AFTER or isinstance(e, records.NoLock):
                     raise
                 print("%s This waits for it, %d seconds at most." % (waits(), wait), flush=True)
                 stack.enter_context(records.locked(place.common / name, wait - SAYS_AFTER))
+        except records.NoLock as e:
+            what, others, _ = otherwise.partition(": ")
+            raise Stop("%sits lock cannot be opened, and waiting does not help: something else lies in its place, or nobody may write there. (%s)" % (
+                what + others if others else "", e))
         except records.Busy as e:
             raise Stop("%s (%s)" % (otherwise, e))
         yield
@@ -2691,7 +2695,9 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
 
     The copy may hold more than was saved, such as a file that .gitignore names. So the commit's files are written once more,
     into a folder of the copy that git passes over and where no agent may write (C16).
+    The checks end with this program, also when it is killed (godot_run.run).
     """
+    import godot_run
     home = copy.folder / ".studio"
     folder, index = home / "landing", home / "landing.index"
     if not _deleted(folder):
@@ -2705,19 +2711,18 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
             given="".join(path + "\0" for path in files_of(copy.folder, commit, place.prefix)))
         _stages_then(place, copy, folder / place.prefix, not holds(place.top, commit, main_tip(place)))
         rest = ["--controls", "C25,C27,C28"] if before else []
-        ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix), "--from-nothing"] + rest + (["--godot"] if godot else []),
-                             cwd=str(fc.studio_root()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        ran = godot_run.run([sys.executable, CHECKS, folder / place.prefix, "--from-nothing"] + rest + (["--godot"] if godot else []),
+                            fc.studio_root(), None, also={"PYTHONIOENCODING": "utf-8"})
     finally:
         _deleted(folder)
         with contextlib.suppress(OSError):
             index.unlink()
-    text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
+    text = (ran.err + ran.out).strip()
     print(text, flush=True)
     if text.split("\n")[-1].startswith("RESULT: INCOMPLETE"):  # nothing is red, so to send the ticket back would lead in a circle
         raise Stop("%s: not all checks pass, for some did not run. The lines above say what this computer lacks. No builder can mend "
                    "that. Leave the ticket in its stage, and put these lines into your answer." % otherwise)
-    if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
+    if ran.code != 0 or text.split("\n")[-1] != "RESULT: PASS":
         raise Stop(otherwise + red)
     return dict(before or {}, **{m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)})
 
