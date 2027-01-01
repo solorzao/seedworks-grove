@@ -54,7 +54,7 @@ catalog/
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
   styles.json                the styles that a game can be drawn in: what one sees, and the rules for whoever draws in one (tools/styles.py)
   fonts.json                 the fonts that a game can have, and the mood of each (tools/letters.py)
-  pulse.json                 what a game may take of a small laptop, an ordinary computer and a computer for games, and why it is that much (C11)
+  pulse.json                 what a game may take of a small laptop, an ordinary computer and a computer for games, from where on a look runs smoothly, and why it is that much (C11)
   fonts/                     these fonts, each as its makers gave it out, with its licence
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
@@ -153,7 +153,8 @@ tools/
   godot_drafts.gd            draws them for it, as Godot does
   godot_words.gd             writes the words of a drawing into it as shapes, for both tools that draw them
   styles.py                  the styles a game can be drawn in: its pictures in each of them and three views, the one that the person has taken (its star), and the star beside the game (C3, C7)
-  godot_styles.cs            draws them for it, with the kit that every game has
+  godot_styles.cs            draws them for it, with the kit that every game has, and times each style where a graphics card draws
+  speed.py                   how quickly each look runs on this very computer: whether a time counts, where it is kept, and the words for the person who chooses. `styles.py` calls it
   story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan, and to a wish (C19)
@@ -298,6 +299,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/pointed/<W-id>.webp` | the dashboard (`POST /api/wish`, `kind`: `picture`) | the picture of the game at which the person pointed, with their numbers on it, for the agents who take up that wish (`tools/wish.py show` names it). Also `.jpg`, where the browser writes no WebP. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/styles/<picture>-<style>-<view>.webp` | `tools/styles.py` (`show`, `again`) | what the person chooses the look of their game from: a drawing of `<game>/docs/drafts`, or `scene`, in each style, as `whole`, `evening` and `near`; `now-<style>-1.webp` to `3` are moments of the game itself. Not in git |
+| `<game>/.studio/styles/speed.json` | `tools/styles.py` (`show`), through `tools/speed.py` | how quickly each look runs on this computer, by picture and style: pictures a second, the window, the card, when, and how much other programs took meanwhile. Only where a graphics card draws. Not in git |
 | `<game>/.studio/styles.png`, `<game>/.studio/beside.png` | `tools/styles.py` (`show`; `beside`) | the last of these beside each other, for the agent who drew them; and the star above the newest pictures of the game, for whoever builds or checks a piece. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
@@ -578,6 +580,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_PULSE` | `tools/godot_run.py` (`play`), `tools/pulse.py` | the file into which the game writes each second how it runs (`Assets/Game/Pulse.cs`), and beside it, when its window is closed, `<the same name>.tape.json`, the recording with the slowest moment |
 | `STUDIO_BOARD` | the dashboard, for a game that it starts | `1`: the board that F1 shows is there from the beginning |
 | `STUDIO_STYLE` | `tools/styles.py` (`again`), for the pictures in which the person compares | the style in which the game draws itself this once (`Assets/Game/Kit/Style.cs`), in place of the one in its `Assets/STYLE.txt` |
+| `STUDIO_CARD` | tests | the name of a graphics card that is pretended, so that `tools/godot_styles.cs` times the looks also where the processor draws. What it says then means nothing |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_PID` | Claude Code | its process: what waits in the background for a conversation ends when that is gone |

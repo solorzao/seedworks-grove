@@ -297,7 +297,7 @@ def variables():
         if path.suffix in (".md", ".json") and path.is_file():
             for name in re.findall(r"\b(?:STUDIO|CLAUDE|GODOT)_[A-Z_]+\b|\bCLAUDECODE\b", path.read_text(encoding="utf-8")):
                 got.setdefault(name, set()).add(rel(path))
-    for path in sorted((ROOT / "templates").rglob("*.cs")):  # what a game reads itself
+    for path in sorted((ROOT / "templates").rglob("*.cs")) + [ROOT / "tools/godot_styles.cs"]:  # what a game reads itself, and whoever draws its looks
         for name in re.findall(r'"(STUDIO_[A-Z_]+)"', path.read_text(encoding="utf-8-sig")):
             got.setdefault(name, set()).add(rel(path))
     return got

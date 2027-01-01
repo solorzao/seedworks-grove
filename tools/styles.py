@@ -47,6 +47,7 @@ import drafts  # noqa: E402
 import letters  # noqa: E402
 import palette  # noqa: E402
 import records  # noqa: E402
+import speed  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parent.parent
 CATALOG = STUDIO / "catalog/styles.json"
@@ -239,27 +240,30 @@ def _project(godot, scene=None):
         yield place
 
 
-def draw(wanted, scene=None):
+def draw(wanted, scene=None, runs=None):
     """Let Godot make these pictures. Drawings all with one start; a scene is built once, and each style of it has a start of its own, for what paints three
-    dimensions is made only once in a game. Returns what is wrong, in sentences."""
+    dimensions is made only once in a game. Where a graphics card draws, each style is timed behind its pictures (tools/speed.py): that is kept beside them, or
+    goes into the list `runs`. Returns what is wrong, in sentences."""
     import godot_run
     godot = godot_run.binary()
     if godot is None:
         raise godot_run.Problem(godot_run.NO_GODOT)
     for one in wanted:
         Path(one["to"]).parent.mkdir(parents=True, exist_ok=True)
-    starts, wrong, made, late = {}, [], set(), False
+    starts, wrong, made, late, ear = {}, [], set(), False, speed.Ear(runs)
+    pictures = [one for one in wanted if not one.get("timed")]
     for one in wanted:
         starts.setdefault(one.get("style", "") if scene is not None else "", []).append(one)
     with _project(godot, scene) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
         file, left = Path(work) / "jobs.json", set()
 
         def watch(line):
+            ear.hear(line)
             left.difference_update([line.partition("@ made ")[2] or line.partition("@ cannot ")[2]])
-            return None if left else CLOSES
+            return None if left else CLOSES + ear.lasts
         for some in starts.values():
-            file.write_text(json.dumps(some), encoding="utf-8")
-            left.update(one["to"] for one in some)
+            file.write_text(json.dumps(some + speed.jobs(some)), encoding="utf-8")
+            left.update([one["to"] for one in some if one in pictures] or [None])  # None: it is only timed, and that has to come to its end
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
                                 place / "game", LIMIT, watch=watch, quiet=STILL, also=godot_run._apart(place / "home"))
@@ -271,9 +275,9 @@ def draw(wanted, scene=None):
             ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
             problem = godot_run.verdict(ran, "Godot")
             wrong += [problem] if problem else []
-    missing = [Path(one["to"]).name for one in wanted if one["to"] not in made]
+    missing = [Path(one["to"]).name for one in pictures if one["to"] not in made]
     if late and missing:
-        return wrong + ["there was no time for %d of %d pictures: %s. Ask for these alone, with --in and --views" % (len(missing), len(wanted), ", ".join(missing))]
+        return wrong + ["there was no time for %d of %d pictures: %s. Ask for these alone, with --in and --views" % (len(missing), len(pictures), ", ".join(missing))]
     return wrong + ["%s: Godot cannot draw it" % name for name in missing]
 
 
@@ -332,16 +336,22 @@ def show(game_dir, names=(), only=(), views=VIEWS):
 
 
 def samples(only=()):
-    """The studio's own examples, for the gallery in which a new game begins. Returns what is wrong, in sentences."""
-    data, flat, deep = (SAMPLE / "kite.svg").read_bytes(), [], []
+    """The studio's own examples, for the gallery in which a new game begins. Returns (what is wrong, in sentences, and how quickly each look runs here, in lines).
+    One that fits both kinds of games is timed in both, for in three dimensions it has far more to do."""
+    data, flat, deep, runs = (SAMPLE / "kite.svg").read_bytes(), [], [], ([], [])
     for style in only or [name for name in styles() if name in fits(True) + fits(False)]:
         def to(view, style=style):
             return SAMPLES / ("%s-%s.webp" % (style, view))
         if style in fits(False):
             flat += jobs(data, style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
+            deep += [speed.job(one) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
         else:
             deep += scene_jobs(style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
-    return (draw(flat) if flat else []) + (draw(deep, (SAMPLE / "Scene.cs").read_bytes()) if deep else [])
+    wrong = draw(flat, None, runs[0]) if flat else []
+    deep = [one for one in deep if runs[0] or not one.get("timed")]  # no card has drawn the others, so there is nothing to be timed in three dimensions either
+    wrong += draw(deep, (SAMPLE / "Scene.cs").read_bytes(), runs[1]) if deep else []
+    rows = [("%s, %s dimensions" % (styles()[speed.of(file)[1]]["name"], many), one) for many, some in zip(("two", "three"), runs) for file, one in some]
+    return wrong, speed.table(rows) or [speed.NO_CARD]
 
 
 # ---------------------------------------------------------------- the star
@@ -458,9 +468,10 @@ def main(argv=None):
     if game is None:
         print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
         return 1
+    told = []  # how quickly the looks run here
     try:
         if args.command == "samples":
-            made, wrong = [], samples(only)
+            made, (wrong, told) = [], samples(only)
         elif args.command == "beside":
             file, wrong = beside(game)
             made = [file] if file else []
@@ -472,10 +483,11 @@ def main(argv=None):
                 print("Look at all of them in one: %s" % factory_common.typed(Path(game).resolve() / SHEET))
             if _along(only, views or VIEWS) and any(file.name.startswith(SCENE + "-") for file in made):
                 print("Drawn along: %s. A scene is shown in it each time, so name it among the \"styles\" of the question too." % REAL)
+            told = speed.of_looks(game, [speed.of(file) for file in made])
     except (godot_run.Problem, OSError) as e:
         made, wrong = [], [str(e)]
-    for file in made:
-        print("Made: %s" % factory_common.typed(file))
+    for line in ["Made: %s" % factory_common.typed(file) for file in made] + told:
+        print(line)
     for one in wrong:
         print("PROBLEM: %s" % one, file=sys.stderr)
     return 1 if wrong else 0
