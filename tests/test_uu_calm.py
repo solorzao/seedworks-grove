@@ -7,7 +7,7 @@ import shutil
 import unittest
 
 import test_p_page_run
-from test_p_page_run import AGENT, GATE, RUN, PageCase
+from test_p_page_run import AGENT, GATE, NEXT, PAGE, RUN, PageCase
 
 PLANS = {"at_once": False, "wishes": False, "begun": []}
 CALL = {"id": "", "text": "", "game": "", "card": "", "phone": "", "on": None, "quiet": False}
@@ -190,6 +190,48 @@ class TestWhereThePartsStand(PageCase):
         """What lies below both sides came before the whole right one."""
         main = self.page.split("<main>")[1].split("</main>")[0]
         self.assertEqual(re.findall(r'<div class="([^"]+)">', main), ["path", "grove", "path wide"])
+
+
+
+class TestLongLists(PageCase):
+    """A game grows in many small pieces. The page says which are at work, what comes next and how many more, and never all of them."""
+    def pieces(self, run, stages, **more):
+        view = self.studio(run, **more)
+        view["game"]["demo"]["tickets"] = {"problems": [], "by_stage": {stage: stages.count(stage) for stage in stages}, "list": [
+            {"id": "T-%04d" % i, "title": "Piece %d" % i, "stage": stage, "kind": "code", "request_ref": "", "experiment_ref": "", "given_up": False} for i, stage in enumerate(stages, 1)]}
+        return view
+
+    def test_three_that_are_being_made_and_how_many_more(self):
+        view = self.studio({})
+        view["games"][0]["making"] = [{"id": "T-%04d" % i, "what": "Piece %d" % i, "stage": "building", "since": "", "moved": "", "back": "", "stopped": "", "minutes": None} for i in range(1, 7)]
+        words, = self.ask([view], "return said(drawn('ahead'));")
+        self.assertIn("Piece 3", words)
+        self.assertNotIn("Piece 4", words)
+        self.assertIn("And 3 more.", words)
+
+    def test_what_comes_next_goes_by_the_studios_own_list_and_then_by_what_is_ready(self):
+        view = self.pieces({}, ["done", "backlog", "ready", "ready", "building", "blocked", "ready", "backlog"], next=[dict(NEXT[0], ids=["T-0007"], text='Begin with "Piece 7"')])
+        ids, words = self.ask([view], "return [comesNext('demo'), said(pieces('demo', comesNext('demo')))];")[0]
+        self.assertEqual(ids, ["T-0007", "T-0003", "T-0004", "T-0002", "T-0008"])
+        self.assertEqual(words, "\u201cPiece 7\u201d, \u201cPiece 3\u201d, \u201cPiece 4\u201d and 2 more")
+        self.assertIn('d.next.length ? el("p", "small num to-come", "Next: ", pieces(d.slug, d.next), ".") : null,', PAGE.read_text(encoding="utf-8"))  # in the drawer with the work
+        view["game"]["demo"]["stopped"] = True
+        self.assertEqual(self.ask([view], "return comesNext('demo');"), [[]], "nothing comes in a game that was stopped")
+
+    def test_a_card_names_five_pieces_at_most_and_shows_a_plan_to_its_end(self):
+        code = "const rows = (n) => Array.from({ length: n }, (_, i) => ['T-' + i, 'Piece ' + i, '']), lines = (...what) => inLines(...what).kids.map((li) => li.textContent); return [lines(rows(5)).length, lines(rows(7)), lines(rows(9), true).length];"
+        five, seven, plan = self.ask([self.studio({})], code)[0]
+        self.assertEqual((five, seven, plan), (5, ["Piece 0", "Piece 1", "Piece 2", "Piece 3", "And 3 more."], 9))
+
+    def test_where_a_step_is_suggested_it_is_the_one_yellow_button(self):
+        """"See what it suggests" and "Look at the game" were both yellow under "The studio has nothing left to do"."""
+        code = """nextStep = () => (%s); const yellow = [], go = (n) => { if (!n || typeof n !== 'object') return; if (/ first$/.test(n.cls || '')) yellow.push(n.textContent); (n.kids || []).forEach(go); };
+            skyDo().flat(Infinity).forEach(go); return [yellow, wayOn()];"""
+        idle = self.studio({"state": "resting"}, next=[], idle=["demo"])
+        self.assertEqual([self.ask([idle], code % step)[0] for step in ("{}", "null")], [[["See what it suggests"], True], [[], False]])
+        page = PAGE.read_text(encoding="utf-8")
+        for key in ("sky/game", "sky/sketch"):
+            self.assertIn('button(wayOn() ? "btn small" : "btn small first", "%s",' % key, page)
 
 
 if __name__ == "__main__":

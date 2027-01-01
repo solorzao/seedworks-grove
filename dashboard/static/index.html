@@ -1755,7 +1755,7 @@ const and = (list) => list.flatMap((x, i) => [i ? (i === list.length - 1 ? " and
 const idBox = (text) => el("span", "id num", text);  // never broken in two at the end of a line
 /* A piece of work, a wish and an experiment go by their names. Their numbers are for the studio. One stands on the page only where somebody has to
    copy it or to look for it, and then small and behind the name. "A", "B" and 4 more: one without a name is only counted. */
-const inShort = (title) => "\u201c" + cut(brief(title.replace(/^Playtest: /, "")), 70) + "\u201d";
+const inShort = (title) => "\u201c" + cut(brief(title.replace(/^Playtest: /, "")).replace(/[.\s]+$/, ""), 70) + "\u201d";
 const pieceIn = (slug, id) => { const t = ((stateOf(slug) || { tickets: { list: [] } }).tickets.list.find((x) => x.id === id) || {}).title; return t ? inShort(t) : ""; };
 function pieces(slug, list, most = 4) {
   const names = list.map((id) => pieceIn(slug, id)).filter(Boolean).slice(0, list.length > most ? most - 1 : most), more = list.length - names.length;
