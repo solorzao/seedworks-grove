@@ -23,6 +23,7 @@ SMALL = b"RIFF\x0a\0\0\0WEBPsmall."
 def reel(held):
     """A film as Godot and godot_run.py make it, as far as anything here reads it."""
     held += b"." * (len(held) % 2)
+    held = held.ljust(12)  # its first ten bytes say how large it is
     return godot_run.as_film(b"RIFF\0\0\0\0WEBPVP8 " + len(held).to_bytes(4, "little") + held, 34)
 
 
