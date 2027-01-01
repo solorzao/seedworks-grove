@@ -287,7 +287,8 @@ def problems_of(spec, game_dir=None):
                 out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'. In another one it is a list "
                             "such as [\"done first-minute\"]: one of "
                             "%s, and a part of the map or an id, each of them once" % (name, c["id"], YES, KNOWN))
-            if c.get("model", "") != "" and not (isinstance(c["model"], str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
+            takes = any(one and one[0] == "take-model" for one in _deeds_of(c))  # and nobody takes what they do not see
+            if (takes or c.get("model", "") != "") and not (isinstance(c.get("model"), str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
                 out.append("%s: 'model' of the choice %r is a version such as \"hanne/1a\", and the same choice has \"decides\": [\"take-model hanne/1a\"]" % (name, c["id"]))
             if not _is_text(c.get("outcome", ""), MOST["outcome"], empty=True):
                 out.append("%s: 'outcome' of the choice %r must be a sentence for the person" % (name, c["id"]))

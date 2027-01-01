@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -74,6 +75,16 @@ class WhatTheyClicked(test_qr_ways.WaysBase):
         with a_run(), self.assertRaisesRegex(story.Refused, "not what the person has seen"):
             story.take(self.game, "story-1a", answer=qid)
         self.assertIn("It snows.", self.line.read_text(encoding="utf-8"))
+
+
+class WhatAChoiceSays(unittest.TestCase):
+    def test_a_choice_that_takes_a_version_shows_it(self):
+        def problems(**more):
+            return question.problems_of({"title": "Which one?", "then": "x", "fields": [{"id": "v", "label": "Which one?", "choices": [
+                dict({"id": "a", "label": "Leave her as she is"}, **more), {"id": "b", "label": "Another one"}]}]})
+        self.assertIn("'model' of the choice 'a'", " ".join(problems(decides=["take-model hanne/1a"])))
+        self.assertIn("'model' of the choice 'a'", " ".join(problems(decides=["take-model hanne/1a", "give-up T-0003"], model="hanne/1a")))
+        self.assertEqual(problems(decides=["take-model hanne/1a"], model="hanne/1a"), [])
 
 
 class WhatAnAgentMayLookAt(test_n_shell_guard.ShellCase):
