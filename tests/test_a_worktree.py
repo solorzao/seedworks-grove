@@ -2895,13 +2895,14 @@ class WhoseWorkTests(Repos):
         its, copy = self.game / ".studio" / "look.png", self.built("T-0001")
         look = copy / ".studio" / "look.png"
         look.parent.mkdir(exist_ok=True)
-        look.write_bytes(b"one")
+        one = b"\x89PNG\r\n\x1a\none" + b"IEND\xaeB`\x82"
+        look.write_bytes(one)
         os.utime(look, (1000, 1000))
         self.yes("land", "T-0001")
-        self.assertEqual((its.read_bytes(), its.stat().st_mtime), (b"one", 1000), "it says when it was made")
+        self.assertEqual((its.read_bytes(), its.stat().st_mtime), (one, 1000), "it says when it was made")
         self.assertEqual([p.name for p in (its.parent / "album").iterdir()], ["T-0001.png"])  # and it stays there when the next one comes (tools/album.py)
         place = [SimpleNamespace(game=folder) for folder in (self.game, self.tmp / "copy")]
-        for picture, at, there in ((None, 0, b"one"), (b"old", 500, b"one"), (b"new", 2000, b"new")):
+        for picture, at, there in ((None, 0, one), (b"old", 500, one), (b"new", 2000, b"new")):
             look = place[1].game / ".studio" / "look.png"
             if picture:
                 write(place[1].game, {".studio/look.png": picture.decode()})

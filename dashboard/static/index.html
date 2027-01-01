@@ -2028,8 +2028,14 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
    below it when something does. Under it stands its album (_album in tools/studio_view.py), the newest first, and a click makes one of them large. The one that
    is large is not among the small ones, and not in the grove either, so no picture is there twice. */
 const MOST_SHOTS = 4, tiles = {};
-let older = { slug: "", id: "" };  // the one of them that somebody has made large
-const lastOf = (g) => (g.album || []).map((one) => one.ts).sort().pop() || "";
+let older = { slug: "", id: "", last: "" };  // the one of them that somebody has made large, until the next one comes
+const broken = new Set(), albumOf = (g) => (g.album || []).filter((one) => !broken.has(g.slug + "/" + one.id + "/" + one.at));
+function without(g, one) {  // its picture cannot be seen: the next one stands in its place, and no gap
+  broken.add(g.slug + "/" + one.id + "/" + one.at);
+  redraw("show");
+  redraw("games");
+}
+const lastOf = (g) => albumOf(g).map((one) => one.ts).sort().pop() || "";
 const largeGame = () => studio.games.filter((g) => !g.problem && lastOf(g)).sort((a, b) => lastOf(a) < lastOf(b) ? 1 : -1)[0] || null;
 const isLarge = (slug) => (largeGame() || {}).slug === slug;
 const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what || ({ now: "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
@@ -2045,7 +2051,7 @@ function largeOf(g, one) {
     for (const old of Object.keys(shots)) if (old.startsWith("large/")) delete shots[old];
     const img = shotOf(g, one);
     img.alt = nameOfShot(one) + ", " + g.title;
-    img.addEventListener("error", () => { img.hidden = true; });
+    img.addEventListener("error", () => without(g, one));
     shots[key] = [img, one.film ? filmOf({ ...g, picture: one.at, film: one.film, ofSketch: one.sketch }, img, "large/") : null];
   }
   const [img, film] = shots[key];
@@ -2057,9 +2063,9 @@ function tileOf(g, one) {
   if (!has(tiles, key)) {
     const img = shotOf(g, one);
     img.alt = "";
-    img.addEventListener("error", () => { tiles[key].hidden = true; });  // one that is gone leaves no gap
+    img.addEventListener("error", () => without(g, one));
     tiles[key] = el("li", "", button("shot", "show/" + one.id, () => {
-      older = { slug: g.slug, id: one.id };
+      older = { slug: g.slug, id: one.id, last: lastOf(g) };
       redraw("show");
       focusOn(byId("show-h"), true);
     }, img, el("b", "f clamp", nameOfShot(one)), el("small", "num", at)));
@@ -2067,8 +2073,8 @@ function tileOf(g, one) {
   return tiles[key];
 }
 section("show", () => {
-  const g = largeGame(), its = g && older.slug === g.slug && g.album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album: g.album, big: (its || g.album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+  const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : null);

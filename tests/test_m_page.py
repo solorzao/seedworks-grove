@@ -67,7 +67,23 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("d.album.filter((one) => one !== big)", show)  # and no picture is there twice: not among the small ones, and not in the grove
         self.assertIn("large: isLarge(selected),", self.page)
         self.assertIn("at ? [d.large ? null : lookOf(g), sketchBox(g, d.above),", self.page)
-        self.assertIn('img.addEventListener("error", () => { tiles[key].hidden = true; });', self.page)  # nor a broken one
+
+    def test_a_picture_that_cannot_be_seen_gives_its_place_to_the_next_one(self):
+        """The name of the game stood there large above nothing, and "How it has grown" above an empty row."""
+        part = self.page.split("\nconst MOST_SHOTS")[1].split("\nconst nameOfShot")[0]
+        self.assertEqual(self.page.split("\nfunction largeOf(")[1].split('\nsection("show"')[0].count('img.addEventListener("error", () => without(g, one));'), 2)
+        if shutil.which("node"):
+            said = subprocess.run(["node", "-e", "let drawn = []; const redraw = (id) => drawn.push(id);\n" + "const MOST_SHOTS" + part + """
+const now = { id: "now", at: "3", ts: "3" }, wings = { id: "T-0002", at: "2", ts: "2" };
+const owl = { slug: "owl", album: [now, wings] }, fox = { slug: "fox", album: [{ id: "draft", at: "1", ts: "1" }] }, studio = { games: [fox, owl] };
+const say = () => console.log(largeGame().slug, albumOf(largeGame()).map((one) => one.id).join());
+say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.join());"""], capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual((said.stdout.splitlines(), said.stderr), (["owl now,T-0002", "owl T-0002", "fox draft", "show,games,show,games"], ""))
+
+    def test_an_older_picture_stands_large_only_until_the_next_piece_is_there(self):
+        """Somebody looks at an old one in the evening, leaves the page open, and looks in the next morning."""
+        self.assertIn("older = { slug: g.slug, id: one.id, last: lastOf(g) };", self.page)
+        self.assertIn("older.slug === g.slug && older.last === lastOf(g) && album.find(", self.page)
 
     def test_how_long_a_piece_takes_is_what_was_measured_here(self):
         """The page said 10 to 30 minutes, whatever this computer had taken for the last five of them."""

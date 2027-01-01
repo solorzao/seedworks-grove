@@ -16,16 +16,16 @@ import godot_run  # noqa: E402
 import studio_view  # noqa: E402
 import ticket  # noqa: E402
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 25
-SMALL = b"RIFF\0\0\0\0WEBPsmall"
+PNG, END = b"\x89PNG\r\n\x1a\n" + b"\0" * 25, b"IEND\xaeB`\x82"
+SMALL = b"RIFF\x0a\0\0\0WEBPsmall."
 
 
-def shoot(game, at, look=PNG + b"large", film=None, small=True):
+def shoot(game, at, look=PNG + b"large" + END, film=None, small=True):
     """What `godot_run.py picture` leaves in a game at this second."""
     studio = Path(game) / ".studio"
     studio.mkdir(parents=True, exist_ok=True)
-    for name, raw in (("look", look), ("film", film and godot_run.as_film(PNG + film, 34, 10, 10))):
-        for file, held in ((studio / (name + ".png"), raw), (studio / (name + ".webp"), raw and small and SMALL)):
+    for name, raw in (("look", look), ("film", film and godot_run.as_film(PNG + film + END, 34, 10, 10))):
+        for file, held in ((studio / (name + ".png"), raw), (studio / (name + ".webp"), raw and (SMALL if small is True else small))):
             file.unlink(missing_ok=True)
             if held:
                 file.write_bytes(held)
@@ -62,7 +62,7 @@ class TestAlbum(unittest.TestCase):
         shoot(self.copy, 1000, film=b"x" * album.MOST, small=False)
         self.assertTrue(album.keep(self.game, "T-0002", self.copy))
         self.assertEqual(self.names(), ["T-0002.png"])  # without its film
-        shoot(self.copy, 1000, look=PNG + b"x" * album.MOST, small=False)
+        shoot(self.copy, 1000, look=PNG + b"x" * album.MOST + END, small=False)
         self.assertFalse(album.keep(self.game, "T-0003", self.copy))
         self.assertEqual(self.names(), ["T-0002.png"])
 
@@ -73,6 +73,36 @@ class TestAlbum(unittest.TestCase):
         with mock.patch.object(album.shutil, "copy2", side_effect=OSError(28, "the disk is full")):  # on Windows it copies without copyfile
             self.assertFalse(album.keep(self.game, "T-0002", self.copy))
         self.assertEqual(album.of(self.game), {})
+
+    def test_what_is_half_written_or_no_picture_does_not_come_in_and_pushes_out_nothing(self):
+        """The page showed the half of a picture for good, and a better one of the same piece was gone."""
+        shoot(self.copy, 1000, film=b"reel")
+        album.keep(self.game, "T-0002", self.copy)
+        for raw in (b"", b"<html>", PNG + b"lar"):
+            shoot(self.copy, 2000, look=raw, small=False)
+            self.assertFalse(album.keep(self.game, "T-0002", self.copy), raw)
+            self.assertEqual(self.names(), ["T-0002.film-34-10-10.webp", "T-0002.webp"])
+        shoot(self.copy, 2000, film=b"reel")
+        for name in ("look.webp", "film.webp", "film.png"):
+            file = self.copy / ".studio" / name
+            file.write_bytes(file.read_bytes()[:-3])
+            os.utime(file, (2000, 2000))
+        self.assertTrue(album.keep(self.game, "T-0002", self.copy))
+        self.assertEqual(self.names(), ["T-0002.png"])  # the picture itself is whole
+
+    def test_an_album_that_leads_elsewhere_is_left_alone(self):
+        """What lay there under the name of the piece was deleted."""
+        shoot(self.copy, 1000)
+        (self.game / ".studio").mkdir()
+        mine = self.game.parent / "mine"
+        mine.mkdir()
+        (mine / "T-0002.txt").write_bytes(b"mine")
+        try:
+            (self.game / album.ALBUM).symlink_to(mine, target_is_directory=True)
+        except OSError:
+            self.skipTest("this computer lets nobody make a link")
+        self.assertFalse(album.keep(self.game, "T-0002", self.copy))
+        self.assertEqual([p.name for p in mine.iterdir()], ["T-0002.txt"])
 
     def test_an_older_game_begins_with_the_picture_that_it_has(self):
         shoot(self.game, 500, small=False)
@@ -114,7 +144,7 @@ class TestWhatThePageHears(ViewBase):
     def test_the_newest_comes_first_and_the_game_as_it_is_now_has_the_name_of_its_piece(self):
         self.assertEqual(self.album(), [])
         first, wings, silent = self.piece("A first sketch to play", "sketch"), self.piece("The wings"), self.piece("The chime")
-        shoot(self.copy("T-0001"), 1000)
+        shoot(self.copy("T-0001"), 1000, small=SMALL.replace(b"small", b"first"))
         album.keep(self.game, first, self.copy("T-0001"))
         self.emit("ticket.landed", ticket=silent)
         shoot(self.game, 2000, film=b"reel")
@@ -122,6 +152,11 @@ class TestWhatThePageHears(ViewBase):
         album.keep(self.game, wings, self.game)
         self.emit("ticket.landed", ticket=wings)
         self.assertEqual(self.album(), [("now", "The wings", False, "00:33:20", True), (first, "A first sketch to play", True, "00:16:40", False)])  # of the one without a picture there is no word
+        shoot(self.game, 3000)  # made once more for a gate: the page showed it twice, and the large one without the name of its piece
+        self.assertEqual(self.album(), [("now", "The wings", False, "00:50:00", False), (first, "A first sketch to play", True, "00:16:40", False)])
+        (self.game / ".studio/look.webp").write_bytes(SMALL.replace(b"small", b"other"))
+        os.utime(self.game / ".studio/look.webp", (3000, 3000))
+        self.assertEqual([one[:2] for one in self.album()], [("now", ""), (wings, "The wings"), (first, "A first sketch to play")])
 
     def test_it_says_how_long_the_last_pieces_took_here(self):
         """Only while the studio was at work: a night with the computer off is nobody's work."""

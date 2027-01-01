@@ -1213,7 +1213,10 @@ def _album(dir_, slug, events, state, its_sketch, now):
         out.append({"id": its_sketch["ticket"], "what": "", "sketch": True, "ts": its_sketch["at"], "at": its_sketch["at"], "film": its_sketch["film"]})
     out.sort(key=lambda one: one["ts"], reverse=True)
     if now["at"]:
-        same = next((one for one in out if one["at"] == now["at"]), {"id": "", "what": "", "sketch": False, "ts": now["at"]})
+        same = next((one for one in out if one["at"] == now["at"]), None)
+        if not same and out and album.same(dir_, out[0]["id"]):  # somebody has made it once more, and nothing looks different
+            same = out[0]
+        same = same or {"id": "", "what": "", "sketch": False, "ts": now["at"]}
         out = [{**same, "id": "now", **now}] + [one for one in out if one is not same]
     chosen = _chosen(dir_)
     return out + ([{"id": "draft", "what": "", "sketch": False, "ts": chosen["at"], "at": chosen["at"], "film": None}] if chosen else [])
