@@ -242,13 +242,14 @@ class TestThePage(Room, PageCase):
 
     def test_its_words_are_kept_for_each_version_and_a_pin_without_words_is_not_sent(self):
         self.assertIn('key = (version) => "model/" + slug + "/" + m.id + "/" + version;', self.page)
-        self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
+        self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify({ ...now, of: its.of }) : "");', self.page)
         send = self.page.split("  const sendAll = async () => {")[1].split("\n  };\n")[0]
         self.assertLess(send.index("if (!pins.ready()) return;"), send.index("return say("))
 
     def test_to_take_an_older_one_is_a_wish_and_decides_nothing(self):
         bench = self.page.split("\nfunction benchOf(")[1].split("\n}\n")[0]
-        self.assertEqual(bench.count('send("/api/'), 1)
+        self.assertEqual(re.findall(r'send\("(/api/\w+)", \{ ([^}]*)', bench)[0], ("/api/models", "project: slug, id: m.id, name "))  # what they call it: no decision either
+        self.assertEqual(bench.count('send("/api/'), 2)
         self.assertIn('send("/api/wish", { project: slug, kind: "model"', bench)
 
     def test_the_sides_have_names_for_somebody_who_cannot_see_them(self):
