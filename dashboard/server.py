@@ -861,7 +861,7 @@ class Handler(BaseHTTPRequestHandler):
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
                  "/api/wish": self._wish, "/api/story": self._change_story, "/api/run": self._run, "/api/play": self._play,
                  "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/newer": self._bring}.get(self._address().path)
-        if route is None:
+        if route is None or "?" in self.path:  # hooks/shell_words.py lets such an address through: with a question behind it one only reads
             self._drain_body()
             return self._json(404, {"error": "not found"})
         if self.headers.get("Origin") is None:  # a browser names the page with every click; curl and a script name none

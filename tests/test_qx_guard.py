@@ -76,5 +76,25 @@ class WhatTheyClicked(test_qr_ways.WaysBase):
         self.assertIn("It snows.", self.line.read_text(encoding="utf-8"))
 
 
+class WhatAnAgentMayLookAt(test_n_shell_guard.ShellCase):
+    def test_who_only_reads_the_story_or_the_models_from_the_page_is_not_stopped(self):
+        for command in ("curl -s 'http://127.0.0.1:8788/api/%s?project=pong&draft=story-1a'", "irm 'http://127.0.0.1:8788/api/%s?project=pong'"):
+            for name in ("story", "models"):
+                with self.subTest(command=command, name=name):
+                    self.assertEqual(self.run_it("qa", "powershell" if command[:3] == "irm" else "studio", command % name), ("through", ""))
+        for name in ("story", "models"):
+            self.assertIn(self.run_it("qa", "studio", "curl -d x http://127.0.0.1:8788/api/" + name)[0], ("C3", "C19"))
+        self.assertEqual(self.run_it("qa", "studio", "curl -d x 'http://127.0.0.1:8788/api/wish?project=pong'")[0], "C19")
+
+
+class WhatThePageTakes(test_qr_shelf.Room, test_qr_shelf.RouteBase):
+    def test_a_click_has_no_question_behind_its_address(self):
+        """The guard of the shell lets an address with one through: there one only reads."""
+        for more in ("?", "?project=demo"):
+            self.assertEqual(self.ask("POST", "/api/story" + more, {})[0], 404)
+            self.assertEqual(self.ask("POST", "/api/models" + more, {})[0], 404)
+        self.assertEqual(self.ask("POST", "/api/story", {"x": 1})[0], 400)
+
+
 if __name__ == "__main__":
     unittest.main()
