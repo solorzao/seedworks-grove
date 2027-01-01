@@ -1574,7 +1574,7 @@ class PlayTests(TempFolder):
         self.assertEqual(self.play(ended=ran(seconds=0.93)), "the window closed after 0.9 seconds, so nobody can have played it. Does the game end by itself?")
         for seconds, said in ((10, "the window closed after 2.5 seconds, so nobody can have played it. Does the game end by itself?"), (11, None)):
             clock = iter((100, 107.5))  # Godot starts, and 7.5 seconds later the game shows something: only then somebody can play
-            with mock.patch.object(godot_run.time, "monotonic", lambda: next(clock)):
+            with mock.patch.object(godot_run.time, "monotonic", lambda: next(clock)), mock.patch.object(godot_run, "_hold"):  # a lock asks for the time too
                 self.assertEqual(self.play(lambda say: say("tuning: E-0001/a {}"), ran(seconds=seconds), tuning=self.values, variant="E-0001/a"), said)
         self.assertEqual(self.play(ended=ran(3, seconds=0.2)), "the game exited 3")
 
