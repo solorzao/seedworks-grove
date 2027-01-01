@@ -130,6 +130,58 @@ namespace SimTests
             return watch.Changes();
         }
 
+        private Walk(World world)
+        {
+            _world = world;
+            _watch = new Watch(world);
+        }
+
+        /// <summary>When one comes to each moment of a story: after which tick of each recording its condition is true for the first time, such as `stage = 3 and lamp = 1`.
+        /// given: a word, a file with a condition in each line, and the recordings. It says "COMES recording condition tick", and "WRONG condition why" of one that cannot be understood.</summary>
+        public static int Comes(string[] given)
+        {
+            string[] wanted = File.ReadAllLines(given[1], Encoding.UTF8);
+            string[] why = new string[wanted.Length];
+            bool[] understood = new bool[wanted.Length];
+            for (int n = 2; n < given.Length; n++)
+            {
+                Tape tape = Tape.Load(given[n]);
+                World world = GameFactory.CreateWorld(tape.Seed, tape.Tuning);
+                Walk its = new Walk(world);
+                ILookup<int, Command> doing = tape.Entries.ToLookup(entry => entry.Tick, entry => entry.Command);
+                End[] ends = new End[wanted.Length];
+                int[] knew = new int[wanted.Length];                   // so many names the state had when it was not understood: with a new one it is tried again
+                List<int> open = Enumerable.Range(0, wanted.Length).ToList();
+                while (true)
+                {
+                    foreach (int one in open.ToArray())
+                    {
+                        if (knew[one] == its._watch.Names.Count) continue;
+                        try
+                        {
+                            ends[one] = ends[one] ?? new End(its, Words("until " + wanted[one]));
+                            bool now = ends[one].True(its._watch.State);
+                            understood[one] = true;
+                            if (!now) continue;
+                            Console.WriteLine("COMES " + (n - 2) + " " + one + " " + world.Tick);
+                            open.Remove(one);
+                        }
+                        catch (Stopped ex)
+                        {
+                            why[one] = ex.Message;
+                            knew[one] = its._watch.Names.Count;
+                            if (ex is Wrong) open.Remove(one);
+                        }
+                    }
+                    if (world.Tick >= tape.Ticks || open.Count == 0) break;
+                    world.Step(doing[world.Tick].ToList());
+                    its._watch.Look();
+                }
+            }
+            for (int one = 0; one < wanted.Length; one++) if (!understood[one] && why[one] != null) Console.WriteLine("WRONG " + one + " " + why[one]);
+            return 0;
+        }
+
         // ------------------------------------------------------------ a line
         private void Do(string line)
         {

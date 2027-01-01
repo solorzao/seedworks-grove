@@ -1847,7 +1847,7 @@ def _walker(game, home):
     """Build the program that walks through the game, as _player does. It needs nothing but the rules, so it does for a sketch and for an older game, too."""
     main = ("namespace SimTests { static class Program { static int Main(string[] given) { "
             "System.Console.SetOut(Utf8(System.Console.OpenStandardOutput())); System.Console.SetError(Utf8(System.Console.OpenStandardError())); "
-            "try { return Walk.Play(given[0], given[1], 1, given.Length > 2 ? Game.Sim.Tuning.Load(given[2]) : Game.Sim.Tuning.Default); } "
+            "try { if (given[0] == \"--comes\") return Walk.Comes(given); return Walk.Play(given[0], given[1], 1, given.Length > 2 ? Game.Sim.Tuning.Load(given[2]) : Game.Sim.Tuning.Default); } "
             "catch (System.Exception ex) { System.Console.Error.WriteLine(ex.GetType().Name + \": \" + ex.Message); return 2; } } "
             "static System.IO.TextWriter Utf8(System.IO.Stream to) { return new System.IO.StreamWriter(to, new System.Text.UTF8Encoding(false)) { AutoFlush = true }; } } }")
     return _rules_with(game, home, (TEMPLATE / WALK,), {"Program.cs": main}, "walked", "what walks through the game")
@@ -1965,6 +1965,57 @@ def _walked(game, work, walk, to, report):
     to.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(tape, to)
     return marks, problem
+
+
+def comes(game, work, tapes, conditions):
+    """When each condition, such as `stage = 3 and lamp = 1`, is true for the first time in each of these recordings: ([{number of the condition: tick}], {number: why it
+    cannot be understood}). It takes no Godot."""
+    program, wanted = _walker(game, work / "comes"), work / "conditions.txt"
+    wanted.write_text("".join(one + "\n" for one in conditions), encoding="utf-8")
+    ran = run([shutil.which("dotnet"), program, "--comes", str(wanted), *map(str, tapes)], work, PLAY_LIMIT)
+    if ran.code != 0:
+        raise Problem("the recordings could not be looked through: " + (f"it was not done within {PLAY_LIMIT} seconds" if ran.code is None else (ran.err or ran.out).strip()[-300:]))
+    found = [{} for _ in tapes]
+    for tape, one, tick in re.findall(r"^COMES (\d+) (\d+) (\d+)$", ran.out, re.M):
+        found[int(tape)][int(one)] = int(tick)
+    return found, {int(one): why for one, why in re.findall(r"^WRONG (\d+) (.*)$", ran.out, re.M)}
+
+
+def drawn_from(game):
+    """A fingerprint of all in a game that one can see in a picture of it: not its plans, its tests and its tickets."""
+    names = [name for name in _names(game) if not name.startswith(("docs/", "tests/", "tickets/", "requests/", "bugs/", "experiments/", "SimTests/", "Assets/Tests/"))]
+    return sum_of(_prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES)[:16]
+
+
+def stills(game_dir, wanted, report=_say):
+    """Small pictures of moments of some recordings, for the story on the person's page. wanted: [(the file of a recording, {tick: the .webp file})]. Godot starts
+    once for each recording. What was made is laid there at once. Returns what was wrong, in sentences."""
+    game, godot, wrong = _game(game_dir), _godot(), []
+    _its_own_copy(game)
+    _with_tape(game)
+    screen = _screen()
+    with _Work() as work:
+        began = time.time()
+        _must(prepare(godot, game, work / "game", keep=True, tape=True))
+        settles = _settles(game)
+        for n, (tape, files) in enumerate(wanted):
+            values, out, ticks = _Recorded(tape, lambda _: None), work / f"stills-{n}", sorted(files)
+            out.mkdir()
+            limit = _time_for(max(ticks))
+            ran = run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync", "--fixed-fps", "60",
+                       "--script", str(PICTURE), "--", f"--stills={out}", f"--ticks={','.join(map(str, ticks))}", f"--seconds={limit - PICTURE_SAVING}", f"--settles={settles}"],
+                      work / "game", limit, values.listen, also=values.put_into(work / "game", work / "home"))
+            for tick in ticks:
+                if whole(out / f"{tick}.webp"):
+                    files[tick].parent.mkdir(parents=True, exist_ok=True)
+                    _lay((out / f"{tick}.webp").read_bytes(), files[tick], began)
+            left = [tick for tick in ticks if not (out / f"{tick}.webp").is_file()]
+            for line in (_CAME_TO, _MISSING, _AMISS):
+                ran.out = line.sub("", ran.out)
+            problem = values.verdict(ran) or (f"{len(left)} of {len(ticks)} pictures did not come within {limit} seconds" if left else None)
+            if problem:
+                wrong.append(problem)
+    return wrong
 
 
 def _with_tape(game):
