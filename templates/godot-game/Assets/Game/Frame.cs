@@ -31,7 +31,6 @@ namespace Game.Runtime
         private const string Maker = "Made with Seedworks Grove";
 
         private static readonly string Title = ProjectSettings.GetSetting("application/config/name").AsString();
-        private static readonly Font Plain = ThemeDB.FallbackFont;
 
         private static Color _paper = new Color("13233f"), _ink = new Color("f6efdf"), _glow = new Color("ffd166");
 
@@ -254,14 +253,14 @@ namespace Game.Runtime
 
             Color ink = new Color(_ink, show), soft = new Color(_ink, 0.66f * show), line = new Color(_ink, 0.14f * show);
             Say(Title, Wide * 0.5f, 54f, 30, Wide - 2f * Side, ink, HorizontalAlignment.Center, Art.Heavy);
-            Say(Kept.Says(Runner.World.Tick), Wide * 0.5f, 77f, 14, Wide - 2f * Side, soft, HorizontalAlignment.Center, Plain);
+            Say(Kept.Says(Runner.World.Tick), Wide * 0.5f, 77f, 14, Wide - 2f * Side, soft, HorizontalAlignment.Center, Art.Plain);
             for (int i = 0; i < Lines.Length; i++) PaintLine(i, show);
 
             _sheet.DrawLine(new Vector2(Side + 6f, Under), new Vector2(Wide - Side, Under), line, 1.5f);
             for (int i = 0; i < Its.Count; i++) PaintKey(Its[i], Side + 6f, i, ink, soft);
             for (int i = 0; i < Own.Length; i++) PaintKey(Own[i], Its.Count > 0 ? Wide * 0.5f + 12f : Side + 6f, i, ink, soft);
             string foot = (About.Game.Maker == "" ? "" : "By " + About.Game.Maker + "   \u00b7   ") + Maker + (About.Version == "" ? "" : "   \u00b7   " + About.Version);
-            Say(foot, Wide * 0.5f, High - 18f, 12, Wide - 2f * Side, new Color(_ink, 0.5f * show), HorizontalAlignment.Center, Plain);
+            Say(foot, Wide * 0.5f, High - 18f, 12, Wide - 2f * Side, new Color(_ink, 0.5f * show), HorizontalAlignment.Center, Art.Plain);
         }
 
         private void PaintLine(int i, float show)
@@ -275,10 +274,10 @@ namespace Game.Runtime
             Say(back ? "Back to where you were" : Lines[i], Side + 6f, y + 6.5f, 19, 250f, new Color(_ink, (here ? 1f : 0.8f) * show), HorizontalAlignment.Left, Art.Heavy);
 
             float right = Wide - Side;
-            if (back) _art.Write(Kept.Long(Kept.Before), new Vector2(right - 3f, y + 5f), 14, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Plain);
+            if (back) _art.Write(Kept.Long(Kept.Before), new Vector2(right - 3f, y + 5f), 14, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Art.Plain);
             if (i == Sound || i == Music)
             {
-                if (Sounds.Off) Say("off", right - Settings.Steps * Dot - 10f, y + 5f, 14, 60f, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Plain);
+                if (Sounds.Off) Say("off", right - Settings.Steps * Dot - 10f, y + 5f, 14, 60f, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Art.Plain);
                 for (int dot = 1; dot <= Settings.Steps; dot++)
                     _sheet.DrawCircle(new Vector2(right - (Settings.Steps - dot + 0.5f) * Dot, y), dot <= Step(i) ? 7f : 5f,
                         dot <= Step(i) ? new Color(_glow, (Sounds.Off ? 0.35f : 1f) * show) : new Color(_ink, 0.22f * show), antialiased: true);
@@ -295,7 +294,7 @@ namespace Game.Runtime
             float y = Under + 28f + row * Line;
             int size = Fits(key.Key + "  " + key.Does, KeySize, Half, Art.Heavy); // smaller only where a key or a single word is too long
             if (key.Key != "") x = _art.Write(key.Key, new Vector2(x, y), size, ink, font: Art.Heavy).End.X + 8f;
-            _art.Write(key.Does, new Vector2(x, y), size, soft, font: Plain);
+            _art.Write(key.Does, new Vector2(x, y), size, soft, font: Art.Plain);
         }
 
         /// <summary>What is too long for one row goes on in the next.</summary>

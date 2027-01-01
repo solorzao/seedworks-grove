@@ -135,6 +135,7 @@ SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
+LETTERS = "The letters of the chosen picture"  # tools/letters.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -1721,7 +1722,7 @@ def lay_what_all_have(place, copy):
     asked = not older.is_pong(copy.game)
     try:
         told = older.lay(copy.game)
-        if not any(told.values()):
+        if not letters_of(place, copy) and not any(told.values()):
             return None
         whose = lambda name: "qa" if _by_name(place, place.prefix + name, "builder") else "builder"  # noqa: E731
         file = copy.game / "tickets" / (copy.ticket + ".md")
@@ -1755,6 +1756,26 @@ def lay_grown(place, sketch, copy):
         raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
     _all_taken(copy)
     git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GROWN], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
+def letters_of(place, copy):
+    """Put the letters of the picture that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+    import drafts
+    import letters
+    name = drafts.font_of(drafts.chosen(place.game))
+    return bool(name) and letters.lay(copy.game, name)
+
+
+def lay_letters(place, copy):
+    """The same for the copy of any piece of the game, and save that. Returns the commit, when there is one."""
+    try:
+        if not letters_of(place, copy):
+            return None
+    except OSError as e:
+        raise Stop("%s got no copy: the letters of the chosen picture could not be laid into it. %s" % (copy.ticket, e))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([LETTERS], copy.ticket, "system"))
     return commit_of(copy.folder, "HEAD")
 
 
@@ -1834,14 +1855,16 @@ def create(place, tid, from_main=False, after=None):
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
         import grow  # here, as the next one: they need the requests, and those need this module
         import older
-        given, grown = older.comes_with(place.game, read_ticket(place, tid)[0]), grow.comes_from(place.game, read_ticket(place, tid)[0])
+        fields = read_ticket(place, tid)[0]
+        given, grown = older.comes_with(place.game, fields), grow.comes_from(place.game, fields)
         if given and after:
             raise Stop("%s gets no copy from %s: what every new game has is laid into the whole game. Wait until %s has landed, and then:  %s" % (
                 tid, after, after, command(place, "create", tid)))
         start = _handed_over(place, tid, after, head) if after and not own else head
         on = {"after": after} if after and not own else {}
         lay = [(lay_sketch, LAID)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
-            (functools.partial(lay_grown, place, grown), GROWN)] * bool(grown)
+            (functools.partial(lay_grown, place, grown), GROWN)] * bool(grown) + [
+            (functools.partial(lay_letters, place), LETTERS)] * (fields.get("kind") not in older.NO_PIECE)
         laid = _make(place, copy, start, old, bool(own), lay)
     if saved:
         _given_up(place, copy, saved)
@@ -1894,7 +1917,8 @@ def _never_whole(place, copy):
 
 def _make(place, copy, head, old, go_on, lay=()):
     """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. lay: [(what puts into
-    a new one what it begins with (lay_sketch, lay_what_all_have, lay_grown) and saves that, its name)]. Returns [(this commit, its name)].
+    a new one what it begins with (lay_sketch, lay_what_all_have, lay_grown, lay_letters) and saves that, if there is anything, its name)].
+    Returns [(this commit, its name)].
 
     A part of a repository has .gitattributes of the whole beside it, for it says how the event log is merged. As long as the
     making has not ended a file says so (`being_made`): a computer that goes off leaves a half behind that looks like a copy.

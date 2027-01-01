@@ -16,6 +16,7 @@ from unittest import mock
 
 from studio_case import REPO, Base
 import godot_run
+import letters
 import program
 import setup_computer
 
@@ -211,6 +212,17 @@ class Program(Base):
         self.assertIn("\nNobody has written down where these come from: Assets/Art/log.PNG, Assets/theme.ttf. ", self.make()[1])
         with zipfile.ZipFile(next((self.root / "programs").glob("*.zip"))) as z:
             self.assertIn("Assets/Sounds/: Ann Example, https://example.com, CC0", z.read("Frog the Hop/LICENSES.txt").decode("utf-8"))
+
+    def test_the_letters_of_the_game_go_along_with_their_whole_licence(self):
+        (self.game / "Assets/Game/Art.cs").write_text(letters.KNOWN, encoding="utf-8")
+        self.assertTrue(letters.lay(self.game, "adventure"))
+        code, out, err = self.make()
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("Nobody has written down", out)
+        with zipfile.ZipFile(next((self.root / "programs").glob("*.zip"))) as z:
+            texts = z.read("Frog the Hop/LICENSES.txt").decode("utf-8")
+        self.assertIn("Assets/Art/words.ttf: the font Almendra Bold, ", texts)
+        self.assertIn((letters.SHELF / "adventure.txt").read_text(encoding="utf-8").strip(), texts)
 
     def test_one_without_dotnet_or_its_licence_is_not_given_away(self):
         for deps, words in (("{}", "holds no .NET"), (DEPS.replace("10.0.16", "10.0.17"), "the licence of .NET was not found")):

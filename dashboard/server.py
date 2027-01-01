@@ -108,7 +108,7 @@ def _in_order():
 if __name__ == "__main__":
     _in_order()
 STATIC = HERE / "static"
-DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
+DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src data:; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
 import album  # noqa: E402
@@ -117,6 +117,7 @@ import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
+import letters  # noqa: E402
 import newer  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -670,7 +671,7 @@ class Handler(BaseHTTPRequestHandler):
         game_dir = studio_view.game_dir(project)
         file = drafts.file_of(game_dir, name) if game_dir else None
         raw, wrong = drafts.sound(file) if file else (b"", True)
-        return (404, _as_json({"error": "no picture"})) if wrong else (200, raw, "image/svg+xml; charset=utf-8", True, DRAWN)
+        return (404, _as_json({"error": "no picture"})) if wrong else (200, letters.dressed(raw), "image/svg+xml; charset=utf-8", True, DRAWN)
 
     def _picture(self, game_dir, name):
         """The one picture of a listed game, or of its sketch, or its film, and no other file: a link that lies in its place is not followed, and what
