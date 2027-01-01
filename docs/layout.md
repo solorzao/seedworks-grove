@@ -52,6 +52,7 @@ catalog/
   game-map.json              the parts a small game needs, by stage, the same for every game (C28)
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
   fonts.json                 the fonts that a game can have, and the mood of each (tools/letters.py)
+  pulse.json                 what a game may take of a small laptop, an ordinary computer and a computer for games, and why it is that much (C11)
   fonts/                     these fonts, each as its makers gave it out, with its licence
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
@@ -145,6 +146,7 @@ tools/
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan, and to a wish (C19)
   awake.py                   keeps the computer from falling asleep while the studio works by itself, and notes when it slept all the same (C19)
   newer.py                   whether there is a newer studio, what is new in it, and how the person's click brings it in (C19, C12)
+  weight.py                  what a game may take, whether it has become heavier or too heavy, the ticket that makes it lighter, and what the person says it shall run on (C11, C19)
   whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, with a look at what is built, what waits for the person, and the bell that wakes the run (C16)
   album.py                   one picture of each piece that went into a game, kept when it lands, for the dashboard
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
@@ -179,7 +181,7 @@ These are made while the studio runs and are not in git:
 ## A game
 
 ```
-game.json                    slug, title, versions, renderer (C7)
+game.json                    slug, title, versions, renderer (C7), and `for`: what it shall run well on, which only the person says (C19, `tools/weight.py`)
 Game.csproj                  how Godot builds the C# code
 project.godot                Godot's settings. Only Godot writes it (C24)
 README.md                    how the game is built up, for whoever works on it
@@ -362,6 +364,9 @@ One JSON object per line:
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome` |
 | `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences) |
 | `story.taken` | `tools/story.py` | the person took another way for the story (C3) | `draft`, `differs` (each moment that is `new`, `changed`, `moved` or `gone`) |
+| `pulse.heavier` | `tools/weight.py` | a measuring of the studio's has found a number grown by half or more (C11) | `piece`, `numbers` (each with `what`, `before`, `now`, `piece`, `at`, `where`, `tick`) |
+| `pulse.mending` | `tools/weight.py` | `mend` wrote the ticket for what is too heavy (C11). The same number gets another one only when it has grown anew | `numbers` (each with what it was) |
+| `pulse.for` | `tools/weight.py` | the person said what a game shall run well on (C19) | `for`, `was`, `answer` (the question, when they said it there) |
 | `story.drawn` | `tools/story.py` | `add`: the studio filled in what it knows of a moment | `moment`, `added` |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`), `text`, `title`, `about` |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
@@ -417,6 +422,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB |
 | `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`) |
+| `POST /api/pulse` | what the game shall run well on (C19, `tools/weight.py` `runs_on`): `project`, `for` (`laptop`, `computer` or `gaming`). It goes into the game's `game.json` |
 | `POST /api/story` | one change of theirs in the story of a game (C3, `tools/story.py` `change`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan, and to a wish in their own words, and whether it keeps the computer awake: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`, `wishes-at-once`, `wishes-ask-first`, `awake-on`, `awake-off`, `awake-on-battery`) |
