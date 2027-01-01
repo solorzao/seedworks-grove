@@ -385,8 +385,9 @@ class TestAnswerAndWish(TellBase):
         self.assertEqual(self.tell("answer", {"question": "Q-000000", "answers": {}, "seen": seen})[0], 409)
 
     def test_the_longest_answer_there_can_be_is_taken(self):
-        qid = question.ask("demo", {"title": "Tell me everything", "then": "Read it.", "fields": [
-            {"id": "f%d" % i, "label": "Part %d" % i} for i in range(question.MOST_FIELDS)]})
+        with mock.patch.object(question, "MOST_QUESTIONS", question.MOST_FIELDS):  # one from before there was a limit
+            qid = question.ask("demo", {"title": "Tell me everything", "then": "Read it.", "fields": [
+                {"id": "f%d" % i, "label": "Part %d" % i} for i in range(question.MOST_FIELDS)]})
         answers = {"f%d" % i: {"choice": "", "words": "\U0001f438" * question.MOST["words"]} for i in range(question.MOST_FIELDS)}
         self.assertEqual(self.tell("answer", {"question": qid, "answers": answers, "seen": question.everything()[qid]["seen"]}), (200, {"ok": True}))
         self.assertEqual(question.everything()[qid]["answers"], answers)

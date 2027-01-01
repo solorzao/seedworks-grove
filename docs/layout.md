@@ -129,7 +129,7 @@ tools/
   project_facts.py           what a game's project is: version of Godot, renderer, scenes
   game_schema.py             the shape of game.json (C7)
   catalog_schema.py          the shape of a catalog topic (C25)
-  request.py                 makes, checks, approves and rejects requests, and begins what stands in the person's own words (C25)
+  request.py                 makes, checks, approves and rejects requests, and begins what stands in the person's own words or has their click (C25)
   request_schema.py          the shape of a request record (C25)
   experiment.py              proposes, runs, decides and applies experiments (C27)
   experiment_schema.py       the shape of an experiment record, and what check C27 reports
@@ -336,7 +336,7 @@ One JSON object per line:
 | `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
-| `request.approved` | `tools/request.py` | the person's yes, or `begin` by the actor `system`: then `words` names the wish, the answer or the gate in which they have asked for it | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part`, `words` |
+| `request.approved` | `tools/request.py` | the person's yes, or `begin` by the actor `system`: then `words` names the wish, the answer or the gate in which they have asked for it, and `agreed` stands there when that answer was a click on this very request | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part`, `words`, `agreed` |
 | `request.rejected` | `tools/request.py` | the person's no | `request`, sometimes `reason`, `words` (where they had asked for it), `stopped` (the tickets of one that was begun without a second yes), in a run `answer` |
 | `request.superseded` | `tools/request.py` | another request took its place | `request`, `superseded_by`, `tickets`, `blocked`, `not_blocked`, `reason` |
 | `request.facts_refreshed` | `tools/request.py` | the project changed after the draft | `request`, `changed`, sometimes `engine`, `misfit` |

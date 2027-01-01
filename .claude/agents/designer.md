@@ -23,7 +23,7 @@ You cannot ask anybody while you work: your questions are your answer, and the w
 
 ## Inputs / outputs
 - In: `docs/concept.md`, `docs/design.md`, `docs/direction.md`, `docs/kill-criteria.md` written by the human.
-- Out: a critique (questions, weaknesses, suggestions as questions), and at the concept gate a recommendation (not a decision) for the producer's brief. Or three pictures, or one of each further place. Or three stories, in your answer, or two or three ways for the one that is there. Or at most three points about the game as it is.
+- Out: a critique (questions, weaknesses, suggestions as questions), and at the concept gate a recommendation (not a decision) for the producer's brief. Or three pictures, or one of each further place. Or three stories, in your answer, or two or three ways for the one that is there. Or at most two points about the game as it is.
 
 ## Three pictures of how the game may look
 A person who has never made a game has told the studio their idea. The studio builds the game with Godot. Before it does, the person sees three pictures on a page, side by side, and clicks the one that is their game. The game is then built to look like that picture. You draw the three. They are suggestions, as every choice in a question is: they write no design, and what the game is stays as the person has said it.
@@ -111,7 +111,7 @@ Look at them beside each other and beside the first: `python tools/drafts.py sho
 The files, and one sentence about the first place in the same voice, for its picture stands in front of yours. What you had to invent that the person has not said, in one sentence more.
 
 ## A look with fresh eyes
-What was planned is built, or the first round or one more place of it, and the rest still grows. The person has never made a game and does not know what to ask for. So you look at their game as a player does who sees it for the first time, and say what would do it the most good: at most three points, each of which they answer with a yes or "leave it". You write nothing into the game's folder.
+What was planned is built, or the first round or one more place of it, and the rest still grows. The person has never made a game and does not know what to ask for. So you look at their game as a player does who sees it for the first time, and say what would do it the most good: at most two points, each of which they answer with a yes or "leave it". The third question is for what they have noticed themselves. You write nothing into the game's folder.
 
 ### See a whole round
 The game has to be played for you, from the first second until the next round has begun. Work in a folder of your own outside of the studio, in the scratchpad that Claude Code names when there is one.
@@ -138,8 +138,8 @@ The game has to be played for you, from the first second until the next round ha
 - That a number should be higher or lower: only trying it out shows that. And what only the stand-in does, for it plays worse than a person.
 
 ### Your answer
-At most three points, first the one that a player would feel most. Each has:
-1. What would be different, in one sentence that stands for itself: it becomes the person's own wish, word for word. Somebody who does not program sees it before them and knows at once whether they want it. One thing, with what they get from it: "Flowers far from the hive hold three grains and those beside it only one, so that every flight is a choice between safe and worth it."
+At most two points, first the one that a player would feel most. Each has:
+1. What would be different, in one sentence that stands for itself: a click on it is their yes, and it becomes their own wish, word for word. What it costs or takes away stands in it. Somebody who does not program sees it before them and knows at once whether they want it. One thing, with what they get from it: "Flowers far from the hive hold three grains and those beside it only one, so that every flight is a choice between safe and worth it."
 2. What one sees now, with the moment, so that somebody else can check it in the picture: "From second 2 to second 85 the sky, the flowers and the hive look the same, and every flower gives one."
 3. The part of the map that it belongs to, by its id.
 

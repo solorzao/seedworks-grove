@@ -4039,7 +4039,7 @@ const notYours = (added, tag = "small", look = "f") => (added || []).length ? el
 function wishWords(slug, r) {
   const s = stateOf(slug), old = r.supersedes && requestOf(slug, r.supersedes), tries = s.experiments.list.filter((x) => x.request_ref === r.id && x.status !== "abandoned");
   return [el("p", "ask-of f", r.offer ? cut(r.ask, 240) : quoted(r.ask, 240)), el("p", "f", cut(opening(r.goal, 240), 280)),
-    r.needs_yes ? el("p", "small f tied", el("b", "", "Before you say yes: "), capital(r.needs_yes).replace(/[.!?]?$/, ".")) : null,
+    r.needs_yes ? el("p", "small f tied", el("b", "", r.agreed ? "You have said yes to this already, and only one thing is new: " : "Before you say yes: "), capital(r.needs_yes).replace(/[.!?]?$/, ".")) : null,
     notYours(r.added, "p", "small f tied"),
     r.supersedes ? el("p", "small f tied", "It takes the place of " + r.supersedes + (old ? ", " + quoted(old.ask, 90) : "") + ". What is not finished of that one is put aside.") : null,
     tries.map((x) => el("p", "small f tied", "It belongs to the experiment " + quoted(x.question, 120) + "."))];
@@ -4162,8 +4162,8 @@ function requestPanel(from, slug, id) {
 }
 /* [chip class, icon, words] for a request's status. A stopped game asks for no yes to one. */
 function requestWords(r, stopped) {
-  if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.goes ? ["doing", "i-half", "In your own words, so the studio begins with it at once"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", r.waits_for.length ? "Draft, waits for " + r.waits_for.join(", ") : "Draft, not finished"];
-  if (r.status === "approved") return ["done", "i-check", (r.begun ? "Begun out of your own words, became " : "Approved, became ") + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
+  if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.goes ? ["doing", "i-half", r.agreed ? "You have said yes, so the studio begins with it" : "In your own words, so the studio begins with it at once"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", r.waits_for.length ? "Draft, waits for " + r.waits_for.join(", ") : "Draft, not finished"];
+  if (r.status === "approved") return ["done", "i-check", (r.begun && !r.agreed ? "Begun out of your own words, became " : "Approved, became ") + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
   if (r.status === "rejected") return ["skip", "i-cross", "Rejected"];
   if (r.status === "superseded") return ["skip", "i-chev", r.superseded_by ? "Replaced by " + r.superseded_by : "Replaced"];
   return ["bad", "i-cross", "Status: " + r.status];
@@ -4430,7 +4430,7 @@ function form(key, fields, waiting, slug) {
   /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
   const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
   const tellAdded = () => { const here = at && at.both() ? at : rows.find((row) => row.both()); for (const row of rows) row.adds(row === here); };
-  const yes = hinted.find((f) => f.choices.some((c) => c.decides === "approve" && c.id === f.suggest)), also = el("small"), yesToo = () => yes && (untouched(yes) || said[yes.id].choice === yes.suggest);
+  const yes = hinted.find((f) => f.choices.some((c) => beginsIt(c) && c.id === f.suggest)), also = el("small"), yesToo = () => yes && (untouched(yes) || said[yes.id].choice === yes.suggest);
   let counted = null;  // where it stands how many are open: true only until something changes
   const show = (words = "") => {
     if (counted) counted.replaceChildren();
@@ -4462,7 +4462,7 @@ function form(key, fields, waiting, slug) {
   node.id = "note";
   node.key = key;
   show();
-  return { taking, node, said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
+  return { taking, node, rows, said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
     const lack = rows.filter((row) => row.lack());
     if (!lack.length) return sent();
@@ -4480,6 +4480,11 @@ function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
   return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: titleOf(q), text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
 }
+/* The plan goes by the sketch, and whoever has not played it cannot say what should be different. Only the last window is known here, so it says "if". */
+const sketchFirst = (slug) => timed("small", () => {
+  const was = studio.playing;
+  return !studio.screen || !playable(gameOf(slug)) || (was && was.sketch && was.project === slug && was.state !== "failed") ? "" : "If you have not played the sketch yet, you can do that first.";
+});
 let onPlanCard = () => {};  // when the switch changes, the open card of a plan says so: a card is not drawn anew under the hand
 const asksPlan = (q) => (q.about || []).includes(q.project + " plan") && q.fields.some((f) => f.id === "plan" && f.choices.some((c) => c.id === "yes"));
 /* The studio does not wait for the yes to this plan. The question reads the same either way, so the page says it. */
@@ -4515,6 +4520,7 @@ function apart(text) {
 }
 /* What a click in this form does with the map. What is hard to take back stands below its field (_with_deeds in tools/question.py). */
 const ONTO_MAP = " What you click here goes onto the list of what your game needs, and you can change it.";
+const beginsIt = (c) => [].concat(c.decides).includes("approve");  // the yes to the first stage, alone or with what the first version needs
 const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ [TRE]-\d+$|^take-/.test(one))));
 function questionCard({ w, shows }) {
   const q = questionOf(w.id);
@@ -4529,6 +4535,7 @@ function questionCard({ w, shows }) {
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
   const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map((one) => one.name === "docs/story.txt" && planStory(w.game) || textFold(one)))) : null;  // a plan is read before the yes to it
+  const ofSketch = tick && q.fields[0].id === "sketch" ? el("div", "wide", q.play === "sketch" ? sketchFirst(w.game) : null, el("div", "asks", asked.rows[0])) : null;  // above the plan, which is changed by it
   const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
   if (more) more.tabIndex = -1;
   return [
@@ -4536,6 +4543,7 @@ function questionCard({ w, shows }) {
     el("div", "now-body",
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
+      ofSketch || (tick && q.play === "sketch" ? el("div", "wide", sketchFirst(w.game)) : null),
       tick && begun,
       asked.taking,  // above all that there is to read: the foot would hide it when the card opens
       first.trim() ? el("div", "wide prose", prose(first), more && el("p", "", button("link small", "answer/more", () => { focusOn(more); more.scrollIntoView({ block: "start", behavior: "instant" }); }, "Read more about it"))) : null,
@@ -4544,7 +4552,7 @@ function questionCard({ w, shows }) {
       rest ? el("div", "wide prose", more, prose(rest)) : null,
       tick ? null : texts),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
-      { title: "You answered", text: (a) => a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides === "approve" && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
+      { title: "You answered", text: (a) => a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => beginsIt(c) && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
 }
 /* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
@@ -5572,7 +5580,7 @@ const TELL = {
   "map.marked": (e, f) => partOf(e) && has(MARKED, f.needed) && partOf(e) + ": " + MARKED[f.needed] + (f.reason ? ", " + f.reason : ""),
   "map.done": (e, f) => partOf(e) && stageNumber(f.stage) && partOf(e) + ": done for stage " + stageNumber(f.stage),
   "map.reopened": (e) => partOf(e) && partOf(e) + ": open again",
-  "request.approved": (e) => e.summary.replace(/^(R-\d+ (?:approved|begun at once, out of their own words)): .+$/, "$1").replace("their own", "your own"),  // the tool adds the choice by its id; the request itself says it in words
+  "request.approved": (e) => e.summary.replace(/^(R-\d+ (?:approved|begun at once, out of their own words))(?:, with their yes in Q-\w+)?: .+$/, "$1").replace("their own", "your own"),  // the tool adds the choice by its id; the request itself says it in words
   "experiment.approved": (e, f) => f.experiment && "Approved the plan of " + f.experiment,
   "experiment.ran": (e, f) => f.experiment && f.experiment + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),
