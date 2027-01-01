@@ -240,7 +240,8 @@ MARK_PLACES = {
         "_on.DrawStyleBox(_board, box);": "StudioMarks.Board(Screen.Stage, box, _board.BgColor); ",
         "if (!_clear.Contains(box)) _clear.Add(box);": "StudioMarks.Free(Screen.Stage, box, false); "},
     "Assets/Game/Kit/Marks.cs": {
-        "_on.DrawStyleBox(_plain, box);": "StudioMarks.Board(Screen.Stage, box, color); ",
+        "_on.DrawStyleBox(_plain, box);": "StudioMarks.Board(Screen.Stage, box, color); StudioMarks.Bar(Screen.Stage, box, color); ",
+        "Say(word, x, y + size + 9f, 15f, new Color(Ink, show), 0.5f, false);": "StudioMarks.Bar(Screen.Stage, new Rect2(x - size, y - size, 2f * size, 2f * size), new Color(face, show), word); ",
         "_faces.Add(box);": "StudioMarks.Free(Screen.Stage, box, true); "}}
 TAPE_LOOKS = '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'
 SETTLES, AT_REST = 300, 60  # ticks that each have a frame before a moment of a recorded game: those before them go by in a few (godot_tape.cs)
@@ -1980,8 +1981,9 @@ def unread(said, names=None):
         found.setdefault(key, (one, other, []))[2].append((float(number), tick))
     lines = []
     for (kind, _, where), (one, other, times) in found.items():
-        number = min(times)[0] if kind != "edge" else max(times)[0]
+        number = min(times)[0] if "edge" not in kind else max(times)[0]
         one, other = (f'"{words if len(words) <= 40 else words[:37] + "..."}"' if words else "" for words in (one, other))
+        bar = f"the bar or dial {'of ' + one + ' ' if one else ''}({where})"
         ticks = sorted({int(tick) for _, tick in times})
         when = ", ".join(f"{names[tick]} ({tick})" if names and tick in names else str(tick) for tick in ticks[:4]) + (f" and {len(ticks) - 4} more" if len(ticks) > 4 else "")
         lines.append({
@@ -1992,6 +1994,9 @@ def unread(said, names=None):
             "under": f"{one} ({where}) lies behind {'the board of ' + other if other else 'a board'}: move one of them, or leave it out while the other is there",
             "over": f"{one} and {other} ({where}) lie on top of each other: move one of them. Words.Name and Words.Line make room by themselves",
             "bar": f"the bar {'beside ' + one + ' ' if one else ''}({where}) does not show how full it is: {number} to 1 against its trough, and it needs 3. Words.Bar stands out by itself",
+            "edge bar": f"{bar} is cut off at the edge of the window, by {number}: move it in",
+            "small bar": f"{bar} is only {number} wide, too small in a window of 960 x 540: make it larger",
+            "under bar": f"{bar} lies behind {'the board of ' + other if other else 'a board'}: move one of them, or leave it out while the other is there",
             "face": f"{one or 'a board'} lies over a face ({where}): move it, or let Words.Name, Words.Line or Dots.Key find the place",
             "free": f"{one or 'a board'} lies over what Words.Clear keeps free ({where}): move it"}[kind] + f" (after tick {when})")
     return lines
