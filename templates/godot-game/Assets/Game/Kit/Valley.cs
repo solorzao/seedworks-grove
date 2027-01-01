@@ -102,8 +102,8 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                 m.Block(new Color("9a7c5c"), new Vector3(0f, -0.2f, 0.45f), new Vector3(0.07f, 1.75f, 0.07f), 0.01f);
                 m.Tube(new Color("6b4c38"), 0.05f, 0.03f, new Vector3(0f, -0.1f, 0f), new Vector3(0.04f, 0.75f, 0.03f));
                 m.Sway = 0.02f;
-                m.Pebble(leaves, new Vector3(0f, 0.92f, -0.02f), new Vector3(0.26f, 0.42f, 0.62f), 0.2f, number + 3, 2);
-                m.Pebble(leaves.Lightened(0.12f), new Vector3(Any(1, -0.1f, 0.1f), 1.34f, Any(2, -0.3f, 0.3f)), new Vector3(0.16f, 0.2f, 0.28f), 0.2f, number + 5, 1);
+                m.Bush(leaves, new Vector3(0f, 0.92f, -0.02f), new Vector3(0.26f, 0.42f, 0.62f), 0.2f, number + 3, 2);
+                m.Bush(leaves.Lightened(0.12f), new Vector3(Any(1, -0.1f, 0.1f), 1.34f, Any(2, -0.3f, 0.3f)), new Vector3(0.16f, 0.2f, 0.28f), 0.2f, number + 5, 1);
                 m.Sway = 0f;
                 for (int i = 0; i < 6; i++) // on each side a bunch of grapes
                     m.Pebble((color ?? new Color("5b3a74")).Lightened(0.06f * (i / 2)), new Vector3((i % 2 * 2 - 1) * (0.2f + 0.02f * (i / 2)), 0.62f + 0.07f * (i / 2), Any(4 + i % 2, -0.3f, 0.3f) + 0.05f * (i / 2 % 2)), Vector3.One * (0.045f + 0.008f * (i / 2)), 0f, 0, 0);

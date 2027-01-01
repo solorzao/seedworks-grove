@@ -318,12 +318,12 @@ void fragment() {
                 m.Block(tone, new Vector3(0f, foot - top, 0f), new Vector3(along + 0.04f, high + top - foot, thick), 0.03f);
                 m.Block(garden ? Tiles[Mathf.PosMod(number, 4)] : Slab, new Vector3(0f, high - 0.03f, 0f), new Vector3(along + 0.06f, 0.13f, thick + 0.16f), 0.04f);
                 if (garden && Model.Part(number, i + 40) < 0.6f) // ivy, and a bush that looks over it
-                    for (int k = 0; k < 4; k++) small.Pebble(Leaf.Darkened(0.12f * Model.Part(number + k, i)), new Vector3((Model.Part(number, i + k) - 0.5f) * along, high + 0.2f - 0.45f * k, 0.12f), new Vector3(0.5f, 0.34f, 0.24f), 0.16f, number + i + k, 1);
+                    for (int k = 0; k < 4; k++) small.Bush(Leaf.Darkened(0.12f * Model.Part(number + k, i)), new Vector3((Model.Part(number, i + k) - 0.5f) * along, high + 0.2f - 0.45f * k, 0.12f), new Vector3(0.5f, 0.34f, 0.24f), 0.16f, number + i + k, 1);
                 if (quay && (i / 5) % 4 == 2) m.Turned(Forged, new Vector3(0f, high + 0.08f, 0f), 0.03f, new Vector2(0.17f, 0f), new Vector2(0.12f, 0.1f), new Vector2(0.11f, 0.38f), new Vector2(0.2f, 0.45f), new Vector2(0.18f, 0.55f));
                 if (!garden && !quay && Model.Part(number, i + 7) < 0.3f) // flowers on the wall
                 {
                     small.Turned(new Color("b5654a"), new Vector3(0f, high + 0.1f, 0f), 0.02f, new Vector2(0.12f, 0f), new Vector2(0.17f, 0.24f));
-                    for (int k = 0; k < 5; k++) small.Pebble(k % 2 == 0 ? Leaf : Cloths[Mathf.PosMod(number + i, 3) * 2 % 5].Lightened(0.15f), new Vector3(0.13f * (k - 2), high + 0.42f + 0.06f * (k % 2), 0.04f * (k % 3)), Vector3.One * 0.13f, 0.1f, k, 1);
+                    for (int k = 0; k < 5; k++) small.Bush(k % 2 == 0 ? Leaf : Cloths[Mathf.PosMod(number + i, 3) * 2 % 5].Lightened(0.15f), new Vector3(0.13f * (k - 2), high + 0.42f + 0.06f * (k % 2), 0.04f * (k % 3)), Vector3.One * 0.13f, 0.1f, k, 1);
                 }
                 i = j;
             }
@@ -454,7 +454,7 @@ void fragment() {
             if (Model.Part(number, 2) > 0.36f) return;
             small.Block(Wood, at + new Vector3(0f, -0.2f, 0.17f), new Vector3(wide + 0.14f, 0.17f, 0.2f), 0.03f);
             Color flowers = new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0"), new Color("f6f0e2") }[number & 3];
-            for (int i = 0; i < 5; i++) small.Pebble(i % 2 == 0 ? flowers : Leaf, at + new Vector3(0.145f * (i - 2), 0f, 0.19f), new Vector3(0.12f, 0.11f, 0.1f), 0.1f, i, 1);
+            for (int i = 0; i < 5; i++) small.Bush(i % 2 == 0 ? flowers : Leaf, at + new Vector3(0.145f * (i - 2), 0f, 0.19f), new Vector3(0.12f, 0.11f, 0.1f), 0.1f, i, 1);
         }
 
         /// <summary>A wide window with what is sold there, an awning in stripes and a sign that says it without a word.</summary>
@@ -477,9 +477,11 @@ void fragment() {
             Transform3D stands = m.Place;
             int stripes = Mathf.Max(4, Mathf.RoundToInt((glass + 0.3f) / 0.3f));
             m.Place = stands * new Transform3D(new Basis(Vector3.Right, 0.52f), new Vector3(middle, 2.45f, face + 0.5f));
+            m.Is = Made.Cloth;
             for (int i = 0; i < stripes; i++) m.Slat(i % 2 == 0 ? stripe : Cream, new Vector3((i + 0.5f - stripes * 0.5f) * (glass + 0.3f) / stripes, 0f, 0f), new Vector3((glass + 0.3f) / stripes, 0.05f, 1.1f));
             m.Place = stands;
             for (int i = 0; i < stripes; i++) m.Pebble(i % 2 == 0 ? stripe : Cream, new Vector3(middle + (i + 0.5f - stripes * 0.5f) * (glass + 0.3f) / stripes, 2.17f, face + 0.97f), new Vector3(0.5f * (glass + 0.3f) / stripes, 0.13f, 0.025f), 0f, 0, 1);
+            m.Is = Made.Guessed;
 
             float x = -side * (0.5f * wide - 0.15f); // the sign hangs out into the street on the side of the door
             m.Tube(Forged, 0.03f, 0.03f, new Vector3(x, 4.1f, face - 0.1f), new Vector3(x, 4.1f, face + 1.05f)); m.Tube(Forged, 0.022f, 0.022f, new Vector3(x, 4.55f, face), new Vector3(x, 4.1f, face + 0.7f));
@@ -612,9 +614,11 @@ void fragment() {
             m.Block(wood.Lightened(0.12f), new Vector3(0f, 0.78f, 0.18f), new Vector3(2.62f, 0.07f, 1.12f), 0.02f);
             foreach (float x in new[] { -1.22f, 1.22f }) { m.Tube(wood.Darkened(0.2f), 0.045f, 0.045f, new Vector3(x, -0.1f, 0.62f), new Vector3(x, 2.05f, 0.62f)); m.Tube(wood.Darkened(0.2f), 0.045f, 0.045f, new Vector3(x, -0.1f, -0.6f), new Vector3(x, 2.5f, -0.6f)); }
             m.Place = stands * new Transform3D(new Basis(Vector3.Right, 0.33f), new Vector3(0f, 2.28f, 0.1f));
+            m.Is = Made.Cloth;
             for (int i = 0; i < 9; i++) m.Slat(i % 2 == 0 ? stripe : Cream, new Vector3((i - 4f) * 0.31f, 0f, 0f), new Vector3(0.31f, 0.05f, 1.75f));
             m.Place = stands;
             for (int i = 0; i < 9; i++) m.Pebble(i % 2 == 0 ? stripe : Cream, new Vector3((i - 4f) * 0.31f, 1.95f, 0.93f), new Vector3(0.155f, 0.15f, 0.03f), 0f, 0, 1);
+            m.Is = Made.Guessed;
             Color[] goods = Mathf.PosMod(number, 3) switch { 0 => new[] { new Color("e08a35"), new Color("c9453a"), new Color("8fae45") }, 1 => new[] { new Color("d9a35f"), new Color("c4854a"), new Color("e8c48a") }, _ => new[] { new Color("e58fb0"), new Color("f2c14e"), new Color("f6f0e2") } };
             for (int k = 0; k < 3; k++)
             {
@@ -663,8 +667,8 @@ void fragment() {
                     break;
                 default: // flowers in a pot, and a small tree in another
                     m.Turned(new Color("b5654a"), Vector3.Zero, 0.03f, new Vector2(0.19f, 0f), new Vector2(0.28f, 0.38f), new Vector2(0.3f, 0.44f));
-                    if (number % 4 == 2) { m.Tube(Wood, 0.04f, 0.03f, new Vector3(0f, 0.4f, 0f), new Vector3(0f, 1f, 0f)); m.Pebble(Leaf, new Vector3(0f, 1.3f, 0f), new Vector3(0.38f, 0.42f, 0.38f), 0.1f, number); break; }
-                    for (int i = 0; i < 9; i++) m.Pebble(i % 2 == 0 ? Leaf : new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number / 4 % 3], new Vector3(0.19f * Mathf.Sin(i * 2.4f), 0.55f + 0.1f * (i % 3), 0.19f * Mathf.Cos(i * 2.4f)), Vector3.One * 0.15f, 0.12f, i, 1);
+                    if (number % 4 == 2) { m.Tube(Wood, 0.04f, 0.03f, new Vector3(0f, 0.4f, 0f), new Vector3(0f, 1f, 0f)); m.Bush(Leaf, new Vector3(0f, 1.3f, 0f), new Vector3(0.38f, 0.42f, 0.38f), 0.1f, number); break; }
+                    for (int i = 0; i < 9; i++) m.Bush(i % 2 == 0 ? Leaf : new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number / 4 % 3], new Vector3(0.19f * Mathf.Sin(i * 2.4f), 0.55f + 0.1f * (i % 3), 0.19f * Mathf.Cos(i * 2.4f)), Vector3.One * 0.15f, 0.12f, i, 1);
                     break;
             }
         }

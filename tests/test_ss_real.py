@@ -2,6 +2,7 @@
 
 The first class only reads the kit. The second builds the small game of a sketch with a scene in which there is one of each kind of thing, and looks at its pictures.
 """
+import json
 import re
 import shutil
 import tempfile
@@ -53,6 +54,13 @@ def text(name):
 
 
 class ReadTests(unittest.TestCase):
+    def test_whoever_chooses_sees_them_for_three_dimensions_and_is_told_that_a_drawing_cannot_become_real(self):
+        listed = json.loads((REPO / "catalog/styles.json").read_text(encoding="utf-8"))
+        for name, made in (("real", "RealStyle"), ("model", "ModelStyle")):
+            self.assertIn('["%s"] = () => new %s()' % (name, made), text("Style"))
+            self.assertEqual(listed[name]["for"], "deep")
+        self.assertIn("A flat drawing cannot become real.", " ".join(listed["real"]["draw"]))
+
     def test_without_these_styles_no_surface_is_changed(self):
         self.assertIn("internal virtual bool Real { get { return false; } }", text("Style"))
         for path in KIT.glob("*.cs"):
@@ -62,11 +70,13 @@ class ReadTests(unittest.TestCase):
             if path.stem != "RealStyle":
                 self.assertNotIn(".Truly()", code, path.stem)
         self.assertIn("if (Style.Now.Real) Remember(at, color);", text("Shapes"))
+        self.assertIn("if (!Style.Now.Real) { Pebble(color, at, size, rough, number, fine); return; }", text("Foliage"))  # a bush is the round lump it was
         self.assertIn("if (Style.Now.Real) GrassShader.Code = TrueGrass;", text("Ground"))
 
     def test_no_surface_is_a_photograph_and_the_same_tick_is_the_same_picture(self):
         code = text("Surfaces") + text("Foliage")
-        self.assertEqual(set(re.findall(r"uniform sampler2D (\w+)", code)), {"map"})  # the heights of the land
+        self.assertEqual(set(re.findall(r"uniform sampler2D (\w+)", code)), {"map", "uneven"})  # the heights of the land, and one that is reckoned
+        self.assertIn("using Image image = Image.CreateFromData(Side, Side, false, Image.Format.Rgh, made);", code)
         self.assertNotRegex(code, r"\bTIME\b|GD\.Rand|new Random|DateTime")
 
     def test_what_is_there_in_the_shader_of_the_kit_is_there_in_the_true_one(self):
