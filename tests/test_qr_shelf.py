@@ -227,12 +227,12 @@ class TestThePage(Room, PageCase):
         self.assertIn("in your own words", words)
 
     def test_the_words_in_the_field_of_a_pin_fit_into_it_on_a_phone(self):
-        short, = re.findall(r'input\.placeholder = "([^"]+)";', self.page.split("\nfunction benchOf(")[1].split("\n}\n")[0])
+        short, = re.findall(r'input\.placeholder = "([^"]+)";', self.page.split("\nfunction pinning(")[1].split("\n}\n")[0])
         self.assertLessEqual(len(short), 20, "200 pixels are all there is")
 
     def test_its_words_are_kept_for_each_version_and_a_pin_without_words_is_not_sent(self):
         self.assertIn('key = (version) => "model/" + slug + "/" + m.id + "/" + version;', self.page)
-        self.assertIn('const keepIt = () => keepNote(key(about), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
+        self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
         send = self.page.split("  const sendAll = async () => {")[1].split("\n  };\n")[0]
         self.assertLess(send.index("return focusOn("), send.index("return say("))
 

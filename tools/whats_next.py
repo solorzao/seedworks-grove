@@ -258,7 +258,8 @@ def _wishes(view, titles, dirs):
     in_hand = _in_hand(view)
     said = {"new-game": lambda w: "Begin your new game%s" % (" " + _short(w["title"]) if w["title"] else ': "%s"' % _short(w["text"])),
             "played": lambda w: 'Take up what you said after playing: "%s"' % _short(w["text"]),
-            "model": lambda w: 'Make new versions of what you wrote about: "%s"' % _short(w["text"])}
+            "model": lambda w: 'Make new versions of what you wrote about: "%s"' % _short(w["text"]),
+            "picture": lambda w: 'Look at what you pointed at: "%s"' % _short(w["text"])}
     asked = _guarded(lambda: _asked(view))
     lines = {g["slug"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0]) if g["dir"] and story.of(g["dir"])}  # _story names these
 
