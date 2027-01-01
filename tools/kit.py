@@ -337,6 +337,9 @@ def main(argv=None):
             alone(rel, path.read_text(encoding="utf-8-sig", errors="replace"), rest) if rest and rest.lower() != "cs" else
             listed(rel, path.read_text(encoding="utf-8")) if (rel, path) in there else page(rel, path.read_text(encoding="utf-8-sig", errors="replace"), game)
             for rel, path in there + own if path.stem.lower() == file]
+        if rest and not any(said):  # the class of this file goes on in others: VillageView.Bruno.cs, ForestTest.cs
+            parts_of_it = [(rel, path.read_text(encoding="utf-8-sig", errors="replace")) for rel, path in own if path.stem.lower() != file]
+            said = [alone(rel, text, rest) for rel, text in parts_of_it if re.search(r"(?i)\bpartial class %s\b" % re.escape(file), bare(text))]
         text = "\n\n".join(filter(None, said))
         if not text:
             missing.append(name if not file else "%s (%s alone says what there is)" % (name, file))

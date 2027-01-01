@@ -80,7 +80,7 @@ namespace SimTests
             T("Walk: its recording ends where it ended, and a line that cannot be done says what the state was", WalkIsATape),
         };
 
-        /// <summary>The game's own tests: the list All of Tests, and that of each other class here, such as ForestTests. Nobody lists these classes.</summary>
+        /// <summary>The game's own tests: the list All of Tests, and that of each other class here, such as ForestTests in Tests. Nobody lists these classes.</summary>
         public static KeyValuePair<string, Action>[] Own()
         {
             return typeof(Tests).Assembly.GetTypes().OrderBy(one => one == typeof(Tests) ? "" : one.FullName, StringComparer.Ordinal)

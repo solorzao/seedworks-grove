@@ -948,8 +948,8 @@ def _by_part(made):
 
 def not_run(files, form, ran):
     """What to say of tests that stand in these files, each in a line such as `T("its name", ...)`, and that nobody has run, or ""."""
-    missing = [(path.name, name) for path in files for name in re.findall(r'(?m)^[ \t]*' + form + r'\("([^"\\\n]+)"', path.read_text(encoding="utf-8", errors="replace"))
-               if name not in ran]
+    missing = [(path.name, name) for path in files for name in re.findall(r'(?m)^[ \t]*' + form + r'\("([^"\\\n]+)"\s*,', path.read_text(encoding="utf-8", errors="replace"))
+               if name not in ran]  # one whose name is put together cannot be told by it
     return missing and (f"{len(missing)} tests were never run, such as {missing[0][1]!r} in {missing[0][0]}: its list has to be a static field, "
                         f"and EveryGame.cs has to look for it (Own in that of the template), else they belong into the file with all tests") or ""
 
