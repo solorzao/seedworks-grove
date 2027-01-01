@@ -18,6 +18,7 @@ The version is the day, in Assets/VERSION.txt of the program and in its name. Wh
 on that day, it gets a letter: 2027-01-01b.
 The icon is Assets/Art/icon.svg: a whole picture, square, that can still be told at 16 pixels. Without it Godot draws one from the figure in
 Assets/Art that is called like the game or has the most in it, or from the first letter of the game's name (tools/godot_program.gd).
+The window shows it too until the game draws, in place of Godot's sign.
 
 A pass is only what was seen. The .zip is unpacked into an empty folder and started there without a window, with nothing of Godot, .NET
 or the studio in its environment. It has to run for some seconds, print no error, and say with which values it plays, which only the game's

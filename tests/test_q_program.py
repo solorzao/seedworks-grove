@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from studio_case import Base
+from studio_case import REPO, Base
 import godot_run
 import program
 import setup_computer
@@ -353,24 +353,34 @@ class Program(Base):
 class Icon(Base):
     """What tools/godot_program.gd draws. Whether it looks good was seen with eyes, for a frog, an owl, pancakes, ships and a race at breakfast."""
 
-    def drawn(self, title, **pictures):
-        """({size: the picture}, from what it was made)"""
+    def drawn(self, title, settings=None, also="", **pictures):
+        """({size: the picture}, from what it was made). What the copy's settings are then stands in self.project."""
         made = self.tmp / ("game-%d" % len(list(self.tmp.iterdir())))
         (made / "icon").mkdir(parents=True)
-        (made / "project.godot").write_text('config_version=5\n[application]\nconfig/name="A: b"\n', encoding="utf-8")
+        (made / "project.godot").write_text('config_version=5\n[application]\nconfig/name="A: b"\n' + also, encoding="utf-8")
         for name, inside in pictures.items():
             (made / "Assets/Art").mkdir(parents=True, exist_ok=True)
             (made / "Assets/Art" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">%s</svg>' % inside, encoding="utf-8")
         given = made / "given.json"
-        given.write_text(json.dumps({"platform": "Linux", "options": {}, "settings": {}, "licences": str(made / "l.txt"), "title": title, "draft": "",
+        given.write_text(json.dumps({"platform": "Linux", "options": {}, "settings": settings or {}, "licences": str(made / "l.txt"), "title": title, "draft": "",
                                      "icon": str(made / "icon"), "told": str(made / "told.json")}), encoding="utf-8")
         ran = godot_run.windowless(godot_run.binary(), made, "--script", str(program.SCRIPT), "--", str(given), timeout=60, log=made / "log")
         self.assertIsNone(godot_run.verdict(ran, "drawing the icon"))
+        self.project = (made / "project.godot").read_text(encoding="utf-8")
         told = json.loads((made / "told.json").read_text(encoding="utf-8"))
         self.assertRegex(told["home"], r"^[Gg]odot/app_userdata/A- b$")  # Godot itself says under which name a game keeps its things
         found = {int(path.stem): path.read_bytes() for path in (made / "icon").iterdir()}
         self.assertEqual({size: struct.unpack(">2I", data[16:24]) for size, data in found.items()}, {size: (size, size) for size in {*program.ICO, *program.ICNS.values()}})
         return found, told["icon"]
+
+    def test_the_window_begins_with_the_games_icon_and_not_with_godots_sign(self):
+        icon, own = {"application/config/icon": "res://" + program.ICON}, (REPO / "docs/pictures/frog-crossing.png").as_posix()
+        self.drawn("Frog", icon)
+        for line in ('boot_splash/image="res://program-icon.png"', "boot_splash/stretch_mode=0", "boot_splash/bg_color=Color("):
+            self.assertIn(line, self.project)
+        self.drawn("Frog", icon, also='boot_splash/image="%s"\n' % own)
+        self.assertIn('boot_splash/image="%s"' % own, self.project)
+        self.assertNotIn("bg_color", self.project)
 
     def test_it_is_the_games_own_or_the_figure_called_like_the_game_or_its_letter(self):
         owl, mouse = '<circle r="30" fill="#e08020"/>', '<circle r="45" fill="#808890"/><circle r="9" fill="#fff"/><circle r="5" fill="#f00"/>'

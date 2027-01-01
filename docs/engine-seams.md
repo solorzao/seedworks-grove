@@ -267,6 +267,8 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - With `dotnet/include_debug_symbols` on, as Godot has it by itself, `Game.dll` names the whole path of the folder that it was
   built in. On Windows the person's name stands in that.
 - A program is a `.zip` of 68 MB for Linux, 75 MB for Windows and 130 MB for a Mac. Most of it is Godot and .NET.
+- Until the game draws, its window shows its own icon: for one to four seconds on a slow Linux, seen there on 2027-01-01. Else it is Godot's sign.
+  `application/boot_splash/image` takes nothing but a `.png`, and any other file is an error at every start, also of the editor.
 - Godot's and .NET's licences ask that their text goes with every copy, and so does the studio's own (`LICENSE`), for every
   game has parts of the template in it. All three stand in `LICENSES.txt` beside the program. .NET's come out of the package.
   Godot's own list (`Engine.get_copyright_info`) leaves out two that lie in its parts: MoltenVK on a Mac and a piece of Mesa on Windows.
