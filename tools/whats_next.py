@@ -167,9 +167,17 @@ def _listed(names):
     return names[0] if len(names) == 1 else "%s and %s" % (", ".join(names[:-1]), names[-1])
 
 
+_NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+_BRIEF = re.compile(r'(?:"[^"]*"|(?![:,](?:\s|$)).)+')  # up to the first colon or comma that does not stand between quotation marks
+
+
 def _named(tickets):
-    names = ['"%s"' % _short(t["title"].rstrip("."), 60) if t["title"].strip(" .") else "without a name" for t in tickets]
-    return "%d pieces" % len(names) if len(names) > 3 else "the piece%s %s" % ("" if len(names) == 1 else "s", _listed(names))
+    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. Its name is short, as on the page
+    (nameOfShot in dashboard/static/index.html)."""
+    title = re.sub(r"^Playtest: |\s*\(\d+ of \d+\)$", "", records.one_line(tickets[0]["title"])).strip(" .")
+    first, more = _BRIEF.match(title), len(tickets) - 1
+    name = '"%s"' % _short(first[0].rstrip(" .") if first else title, 60) if title else "one without a name"
+    return "%s and %s more" % (name, _NUMBERS[more] if more < len(_NUMBERS) else more) if more else "the piece " + name
 
 
 def _steps(slug, tid):
@@ -503,7 +511,7 @@ def _of_game(view, asked, slug, title, state, folder):
         if alone:  # what is begun already ends first, but for what waits itself: that may be for this one
             busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
-        add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
+        add_tickets("build", ready, "Build %s",
                     "The skill build with %(place)s %(ids)s" + "".join(
                         ". The tests of %s are written already: %sthen step 4" % (t["id"], "the plan has changed since, so first python tools/worktree.py update "
                         "--project-dir %s %s, and the qa agent with what is different; " % (place, t["id"]) if _other_by_now(folder, t["id"]) else "to building, and ")

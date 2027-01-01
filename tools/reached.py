@@ -16,9 +16,7 @@ Python stdlib only.
 """
 import hashlib
 import json
-import os
 import re
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,15 +68,7 @@ def begin(game_dir):
     if not found or not any(one["reached"] for one in found["moments"]):
         return False
     (Path(game_dir) / FOLDER).mkdir(parents=True, exist_ok=True)
-    env = {name: value for name, value in os.environ.items() if name not in ("CLAUDECODE", "STUDIO_GOES_ON", *factory_common.OTHER_AGENTS)}  # nobody waits for it
-    with open(Path(game_dir) / SAID, "wb") as said:
-        how = {"cwd": str(factory_common.studio_root()), "env": {**env, "PYTHONIOENCODING": "utf-8"}, "stdin": subprocess.DEVNULL, "stdout": said, "stderr": said,
-               "start_new_session": os.name != "nt"}
-        cmd, quiet = [sys.executable, str(Path(__file__).with_name("story.py")), "play", str(Path(game_dir).resolve())], getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:  # as in tools/goes_on.py: what the shell started may end with the shell
-            subprocess.Popen(cmd, creationflags=quiet | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
-        except PermissionError:
-            subprocess.Popen(cmd, creationflags=quiet, **how)
+    factory_common.on_its_own([Path(__file__).with_name("story.py"), "play", Path(game_dir).resolve()], Path(game_dir) / SAID)
     return True
 
 

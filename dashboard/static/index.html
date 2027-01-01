@@ -1979,7 +1979,7 @@ function atWhat() {
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = (studio.next || []).filter((x) => x.kind !== "save"), what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
+  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind)), what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "Claude Code asks you something", line: [until ? ["It asks in its own window. You can answer there until ", when(until), ". After that the studio does without it, and goes on."]
     : "It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio. When it asks there again and again, choose the mode \u201cAuto\u201d in that window, and type there that it goes on.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
@@ -2110,15 +2110,35 @@ function awakeWords() {
     : { holds: "This computer does not fall asleep by itself meanwhile.", battery: "This computer runs on battery, so " + falls, cannot: "The studio cannot keep this computer awake: " + falls }[state] || "";
 }
 const MOST_AHEAD = 3;
-/* What the last pieces took here. The first one of a game can take long, and nobody knows better before it is there. */
-const howLong = (took) => { const [a, b] = [Math.min(...took), Math.max(...took)];
-  return !took.length ? "The first piece of a game can take an hour or two." : took.length === 1 ? "The last piece took " + plural(b, "minute") + " here." : "On this computer the last " + took.length + " pieces took " + (a < b ? a + " to " : "") + plural(b, "minute") + " each."; };
+/* A stretch of minutes, as one says it. */
+const about = (m) => m < 10 ? "a few minutes" : m < 23 ? "about a quarter of an hour" : m < 45 ? "about half an hour" : m < 90 ? "about an hour" : m < 150 ? "about two hours" : "about " + Math.round(m / 60) + " hours";
+/* What is above it took longer than most of them. */
+const middleOf = (took) => [...took].sort((a, b) => a - b)[took.length >> 1];
+/* When there is something new to play in a game, as far as its own last pieces tell it. Nobody knows better before the first one is there. next: does the studio come to a piece of it? */
+function somethingNew(g, next) {
+  const took = g.took || [], middle = middleOf(took), known = (one) => typeof one.minutes === "number";
+  const made = (g.making || []).filter((one) => !one.stopped), stopped = (g.making || []).filter((one) => one.stopped);
+  if (!made.length && !next) return stopped.length ? "There is nothing new to play until \u201c" + brief(stopped[0].what) + "\u201d can go on." : "";
+  if (!took.length) return "The first piece of a game can take an hour or two.";
+  const left = made.filter((one) => known(one) && one.minutes <= middle).map((one) => middle - one.minutes);
+  return left.length ? "There should be something new to play in " + about(Math.min(...left)) + ", if it goes like the last pieces of this game."
+    : made.some(known) ? "What is being made takes longer than most pieces of this game, so nobody can say when there is something new to play."
+    : "A piece of this game takes " + about(middle) + (made.length ? "." : ", so there should be something new to play about that long after the next one is begun.");
+}
+/* Why a piece has stopped that is not in the game yet. */
+const whyStopped = (one) => ({ asked: "it waits for your answer", steps: "it needs more work than a piece may take" }[one.stopped] || "something is in its way");
 /* How far a piece is that is being made now: since when, and who has sent it back. */
-const howFar = (one) => [when(one.since) ? "since " + when(one.since) : "", one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
-  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : ""].filter(Boolean).join("; ");
+const howFar = (one, took) => [when(one.since) ? "since " + when(one.since) : "", one.stopped ? whyStopped(one) : one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
+  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : "", !one.stopped && took.length && one.minutes > middleOf(took) ? "this one takes longer than most" : ""].filter(Boolean).join("; ");
 /* To go on with a piece that stands under "Being made now" comes not after it. */
-const isToldAbove = (x) => x.kind === "carry-on" && isAtIt(x.project) && x.ids.every((id) => ((gameOf(x.project) || {}).making || []).some((one) => one.id === id));
-section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: isEmpty() ? "" : awakeWords(), atIt: studio.games.some((g) => (g.making || []).length > 0 && isAtIt(g.slug)), making: studio.games.flatMap((g) => (g.making || []).map((one) => [one.what, [studio.games.length > 1 ? short(g.title) : "", howFar(one)].filter(Boolean).join(", ")])), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).filter((x) => !isToldAbove(x)).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, atIt, making, took, paused, stands, what, waits, builds, list }) => [
+const isToldAbove = (x) => x.kind === "carry-on" && isAtIt(x.project) && x.ids.every((id) => ((gameOf(x.project) || {}).making || []).some((one) => one.id === id && !one.stopped));
+const NO_PIECE = ["save", "newer"];  // what the studio does for itself
+const piecesOf = (stopped) => studio.games.flatMap((g) => (g.making || []).filter((one) => !!one.stopped === stopped).map((one) => [brief(one.what), [studio.games.length > 1 ? short(g.title) : "", howFar(one, g.took || [])].filter(Boolean).join(", ")]));
+const times = () => studio.games.filter((g) => !g.stopped && !g.problem).map((g) => {
+  const said = somethingNew(g, (studio.next || []).some((x) => x.project === g.slug && ["build", "carry-on", "sort"].includes(x.kind)));
+  return said && studio.games.length > 1 ? short(g.title) + ": " + said : said;
+}).filter(Boolean);
+section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: isEmpty() ? "" : awakeWords(), atIt: studio.games.some((g) => (g.making || []).some((one) => !one.stopped) && isAtIt(g.slug)), making: piecesOf(false), stuck: piecesOf(true), paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, times: goesOnNow() ? times() : [], list: (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind) && !isToldAbove(x)).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, atIt, making, stuck, paused, stands, what, waits, times, list }) => [
   heading("ahead", "What the studio does next"),
   making.length ? [el("p", "", atIt ? "Being made now:" : "Begun, and not done yet:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
@@ -2128,7 +2148,8 @@ section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["workin
     })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
-  builds ? el("p", "soft small", howLong(took) + " You can close this page meanwhile. Leave Claude Code open.") : null,
+  stuck.length ? [el("p", "", "Stopped, and not in your game yet:"), el("ul", "", stuck.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far))))] : null,
+  times.length ? [times.map((said) => el("p", "soft small", said)), el("p", "soft small", "You can close this page meanwhile. Leave Claude Code open.")] : null,
   awake ? el("p", "soft small", awake, " ", button("link", "ahead/awake", () => focusOn(byKey("awake/set"), true), "Change this")) : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
@@ -2346,7 +2367,9 @@ function without(g, one) {  // its picture cannot be seen: the next one stands i
 const lastOf = (g) => albumOf(g).map((one) => one.ts).sort().pop() || "";
 const largeGame = () => studio.games.filter((g) => !g.problem && lastOf(g)).sort((a, b) => lastOf(a) < lastOf(b) ? 1 : -1)[0] || null;
 const isLarge = (slug) => (largeGame() || {}).slug === slug;
-const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what || ({ now: "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
+/* The words of a long title up to its first colon or comma, but not within quotation marks, and without "(1 of 2)", as _named in tools/whats_next.py does it. */
+const brief = (title) => (/^(?:"[^"]*"|(?![:,](?:\s|$)).)+/.exec(title.replace(/\s*\(\d+ of \d+\)$/, "")) || [title])[0];
+const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what ? brief(one.what) : ({ now: one.behind ? "The game" : "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
 function shotOf(g, one) {
   if (one.id === "draft") return sketch(g.slug, g.chosen.name, "", one.at);
   const img = el("img");
@@ -2364,8 +2387,10 @@ function largeOf(g, one) {
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", when(one.ts)), film && film.again, film && film.save));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "as it looked " + atTime(one.at) + ". " + plural(one.behind, "piece") + " went into the game after it." : when(one.ts)), film && film.again, film && film.save));
 }
+/* When a picture was made that is not old: "half an hour ago". */
+const agoOf = (ts) => { const m = (Date.now() - Date.parse(ts)) / 6e4; return !(m >= 0) ? "" : m < 2 ? "just now" : m < 720 ? about(m) + " ago" : atTime(ts); };
 /* What a piece looks like that is being made now: nobody has checked it, and nobody can play it. So it stands apart from the game as it is, with words of its own. */
 function inMaking(g, one) {
   const its = "making/" + g.slug + "/" + one.id + "/", key = its + one.at + (one.film ? "/film" : "");
@@ -2379,7 +2404,8 @@ function inMaking(g, one) {
   }
   const [img, film] = shots[key];
   if (film) { film.say(); film.save.hidden = true; }
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", one.what), when(one.since) ? " since " + when(one.since) : ""), film && film.again));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", brief(one.what)), one.stopped ? " Built as far as you see here, and not in your game yet: " + whyStopped(one) + "." : when(one.since) ? " since " + when(one.since) : "",
+    one.ago ? el("small", "", " Picture: " + one.ago) : ""), film && film.again));
 }
 /* Is somebody at it? Of a studio that has stopped nobody is, and where none works by itself only an agent that is seen at work tells it. */
 const isAtIt = (slug) => ["working", "resting", "asking"].includes(theRun().state) || (!["failed", "silent"].includes(theRun().state) && underWay(slug));
@@ -2400,12 +2426,12 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map((one) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);
   const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
-  return [d.made.length ? el("div", "being", el("h3", "f", d.title, d.atIt ? ": being made now, not checked yet" : ": begun, and not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
+  return [d.made.length ? el("div", "being", el("h3", "f", d.title, d.made.every((one) => one.stopped) ? ": not in your game yet" : d.atIt ? ": being made now, not checked yet" : ": begun, and not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
       !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? commandButton("btn small first", "show/play", "Play the game", "play", g.slug) : null),
     largeOf(g, big)), small.length ? [el("h3", "", "How it has grown"), el("ul", "album", small), more] : null];
 });

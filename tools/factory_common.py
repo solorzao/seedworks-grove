@@ -217,6 +217,20 @@ def godot_note():
     return main / ".studio" / "godot.txt"
 
 
+def on_its_own(words, said):
+    """Start one of the studio's programs, and wait for nothing: what it prints lies in the file `said`. Nobody who asks for it is asked to stay."""
+    import subprocess  # here: the hooks need none of it
+    env = {name: value for name, value in os.environ.items() if name not in ("CLAUDECODE", "STUDIO_GOES_ON", *OTHER_AGENTS)}
+    with open(said, "wb") as out:
+        how = {"cwd": str(studio_root()), "env": {**env, "PYTHONIOENCODING": "utf-8"}, "stdin": subprocess.DEVNULL, "stdout": out, "stderr": out,
+               "start_new_session": os.name != "nt"}
+        cmd, quiet = [sys.executable, *map(str, words)], getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:  # as in tools/goes_on.py: what the shell started may end with the shell
+            subprocess.Popen(cmd, creationflags=quiet | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
+        except PermissionError:
+            subprocess.Popen(cmd, creationflags=quiet, **how)
+
+
 def godot_bin():
     """The path of Godot's .NET build on this computer, or None: what GODOT_BIN names, else what tools/setup_computer.py has
     written down, or tools/cloud_setup.sh in the cloud. GODOT_BIN=none is a computer without Godot, whatever is written down."""
