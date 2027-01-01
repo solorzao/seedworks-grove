@@ -51,7 +51,7 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  no number of theirs has to be known. It says what each mark finds in the state, and shows
                                                  every mark: together in .studio/walk.png and each alone and large in .studio/walk/. When
                                                  a line cannot be done it says why, what the state was then, and shows that moment as well.
-                                                 The recording lies in .studio/walk.json, or beside <file.png> outside of the game.
+                                                 The recording lies in .studio/walk.json, or beside <file.png> outside of the studio.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
                                                  how long, how loud and how high it is, and what would be heard as a fault, such
@@ -2066,8 +2066,11 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         _its_own_copy(game)
         _with_tape(game)
         file = Path(file or game / WALKED).resolve()
-        tape, before = game / WALKED if file.is_relative_to(game) else file, time.monotonic()
-        tape = tape.with_suffix(".json")
+        if file.suffix != ".png":
+            raise Problem(f"{file.name} does not end in .png, and nothing else is written")
+        # Beside the picture only where no studio and no game is: there a .json may be a recording that the tests hold
+        away = not any((above / name).exists() for above in file.parents for name in ("studio.json", "game.json", ".git"))
+        tape, before = (file if away else game / WALKED).with_suffix(".json"), time.monotonic()
         _its_own_copy(tape.parent)
         with _Work() as work:
             marks, stopped = _walked(game, work, walk, tape, report)
@@ -2142,7 +2145,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
             report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
             if marks:
-                report("Each mark alone and large: " + ", ".join(_each_mark(work / "each", marks, file.with_suffix(""))))
+                report("Each mark alone and large: " + ", ".join(_each_mark(work / "each", marks, file.with_suffix(""))) + f". The recording: {tape}")
             if alone:
                 _lay_both(work / "fullest.png", alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")

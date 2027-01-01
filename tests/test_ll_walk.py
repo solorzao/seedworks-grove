@@ -126,6 +126,7 @@ class WhatIsShown(WalkCase):
         self.assertEqual((self.given["ticks"], "film" in self.given, "fullest" in self.given), ("20,90", False, False), "the person's page keeps its pictures")
         self.assertEqual(sorted(path.name for path in file.with_suffix("").iterdir()), ["01-begun.png", "02-the-same.png", "03-it-stopped-here.png"])
         self.assertIn("after tick 20, 90", self.said[0])
+        self.assertTrue(self.said[1].endswith(f". The recording: {file.resolve().with_suffix('.json')}"), self.said[1])
         self.assertTrue(str(problem).startswith("the walk stopped in line 3"), problem)
 
     def test_it_goes_without_what_makes_another_recording(self):
@@ -149,6 +150,22 @@ class WhatIsShown(WalkCase):
                     godot_run.picture(game, file, walk="a.txt")
         its = mine.resolve() / ".studio/walk.json"
         self.assertEqual([call.args[3] for call in stop.call_args_list], [its, (self.tmp / "b/a.json").resolve(), its])
+
+    def test_the_recording_of_a_walk_never_takes_the_place_of_one_that_the_tests_hold(self):
+        """The builder may write in the copy of its ticket, and not into its tests: also when it walks in a copy that lies elsewhere."""
+        studio = self.tmp / "studio 2"
+        mine, away = studio / "games/.worktrees/pong-T-0001/games/pong", self.tmp / "away"
+        for folder in (mine, away):
+            shutil.copytree(self.game, folder, ignore=godot_run.LEFT_OUT)
+        (studio / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
+        stop = mock.Mock(side_effect=godot_run.Problem("walked"))
+        with mock.patch.dict(os.environ, {"STUDIO_ROOT": str(studio), "STUDIO_ROLE": "builder", "STUDIO_TICKET": "T-0001"}), \
+                mock.patch.object(godot_run, "binary", return_value=self.tmp), mock.patch.object(godot_run, "_walked", stop):
+            for file, said in ((mine / "tests/tapes/sample.png", "^walked"), (mine / "game.png", "^walked"), (studio / "a.png", "^walked"),
+                               (self.tmp / "c/a.json", "does not end in .png")):
+                with self.assertRaisesRegex(godot_run.Problem, said):
+                    godot_run.picture(away, file, walk="a.txt")
+        self.assertEqual({call.args[3] for call in stop.call_args_list}, {away.resolve() / ".studio/walk.json"})
 
     def test_the_command_takes_the_word(self):
         with mock.patch.object(godot_run, "picture", return_value=None) as picture:
