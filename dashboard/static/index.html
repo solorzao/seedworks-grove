@@ -4146,7 +4146,7 @@ function requestPanel(from, slug, id) {
 /* [chip class, icon, words] for a request's status. A stopped game asks for no yes to one. */
 function requestWords(r, stopped) {
   if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.goes ? ["doing", "i-half", r.agreed ? "You have said yes, so the studio begins with it" : "In your own words, so the studio begins with it at once"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", r.waits_for.length ? "Draft, waits for " + r.waits_for.join(", ") : "Draft, not finished"];
-  if (r.status === "approved") return ["done", "i-check", (r.begun ? "Begun out of your own words, became " : "Approved, became ") + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
+  if (r.status === "approved") return ["done", "i-check", (r.begun && !r.agreed ? "Begun out of your own words, became " : "Approved, became ") + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
   if (r.status === "rejected") return ["skip", "i-cross", "Rejected"];
   if (r.status === "superseded") return ["skip", "i-chev", r.superseded_by ? "Replaced by " + r.superseded_by : "Replaced"];
   return ["bad", "i-cross", "Status: " + r.status];
@@ -4463,10 +4463,10 @@ function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
   return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: titleOf(q), text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
 }
-/* The plan goes by the sketch, and whoever has not seen it cannot say what should be different. */
+/* The plan goes by the sketch, and whoever has not played it cannot say what should be different. Only the last window is known here, so it says "if". */
 const sketchFirst = (slug) => timed("small", () => {
   const was = studio.playing;
-  return !studio.screen || !playable(gameOf(slug)) || (was && was.sketch && was.project === slug && was.state !== "failed") ? "" : "You have not played the sketch yet. You can do that first, and then answer.";
+  return !studio.screen || !playable(gameOf(slug)) || (was && was.sketch && was.project === slug && was.state !== "failed") ? "" : "If you have not played the sketch yet, you can do that first.";
 });
 let onPlanCard = () => {};  // when the switch changes, the open card of a plan says so: a card is not drawn anew under the hand
 const asksPlan = (q) => (q.about || []).includes(q.project + " plan") && q.fields.some((f) => f.id === "plan" && f.choices.some((c) => c.id === "yes"));
@@ -5562,7 +5562,7 @@ const TELL = {
   "map.marked": (e, f) => partOf(e) && has(MARKED, f.needed) && partOf(e) + ": " + MARKED[f.needed] + (f.reason ? ", " + f.reason : ""),
   "map.done": (e, f) => partOf(e) && stageNumber(f.stage) && partOf(e) + ": done for stage " + stageNumber(f.stage),
   "map.reopened": (e) => partOf(e) && partOf(e) + ": open again",
-  "request.approved": (e) => e.summary.replace(/^(R-\d+ (?:approved|begun at once, out of their own words)): .+$/, "$1").replace("their own", "your own"),  // the tool adds the choice by its id; the request itself says it in words
+  "request.approved": (e) => e.summary.replace(/^(R-\d+ (?:approved|begun at once, out of their own words))(?:, with their yes in Q-\w+)?: .+$/, "$1").replace("their own", "your own"),  // the tool adds the choice by its id; the request itself says it in words
   "experiment.approved": (e, f) => f.experiment && "Approved the plan of " + f.experiment,
   "experiment.ran": (e, f) => f.experiment && f.experiment + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),

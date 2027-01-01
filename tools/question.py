@@ -102,8 +102,9 @@ A choice may say itself what the click does, so that no agent writes down for th
   take-model                                and a version of a model, such as hanne/1a: it is laid into the copy of its ticket, which goes on to review
                                             (tools/versions.py). Words beside it want something else still, so then nothing is taken
 That is all there is, and only for the game that is asked about. `ask` puts the things into `about`, and a sentence below the field about what is hard to
-take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. For the rest the page says once, beside
-Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
+take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. It says nothing of what is only tidied up
+(_is_said), and of the draft of a request that the yes to a plan gives up (the choice "yes" of the field "plan") that it is in the plan now: so write that only when
+the plan has taken it in. For the rest the page says once, beside Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
 of them.
 `answer` writes the answer down and then does it, in the person's name and with the tools' own checks. Words alone do nothing. The reason of a
 "not-needed" and of an experiment is what they write, or else the label. What they say about a ticket to play goes into its Evidence. What cannot be
@@ -131,6 +132,7 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 
+MEASURED = re.compile(r"\bfps\b|\bframe ?(?:rate|time)\b|\b(?:frames|pictures|images) (?:a|an|per|each|every|in a) second\b|\bmilliseconds?\b", re.I)
 UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|checking\ (?:back\ )?with|waiting\ for)\b
     |(?:my|your|an?|any|another|the)\ (?:\w+\ ){0,2}(?:yes|ok|okay|approval|permission|consent|agreement|go-ahead)\b)
     |\b(?:do\ not|don['\u2019]t|never|no\ longer|need\ not|needn['\u2019]t|will\ not|won['\u2019]t|not)\ (?:have\ to\ |need\ to\ )?(?:ask|be\ asked|asked)
@@ -151,8 +153,8 @@ NOT_OURS = "what was sent does not fit this question. Load the page again, then 
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
 MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
-# What somebody answers in two minutes. In three test games the look, the story and what would do the game good were asked with one to three questions,
-# 100 to 160 words above them and 50 to 200 in them, and got words of the person's own. Five plans with 360 to 600 words above them got not one
+# What somebody answers in two minutes. In three test games the three pictures and "What would do your game good?" got words of the person's own each time: one
+# to four questions, about 150 words above them and 90 to 350 in them. Five plans with 360 to 600 words above them got none, and neither did a form of ten questions
 MOST_QUESTIONS, MOST_ABOVE, MOST_IN_THEM = 3, 150, 250
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
@@ -168,11 +170,11 @@ IN_PLAN = "%s is in the plan now"  # a draft that goes away with the yes to a pl
 DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
 
 # What a choice can do: the verb, what it is about, and how the person reads it. In this order it is done: a part is done when its work is over
-DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TRE", "this is not built: %s"), ("approve", "R", "the studio builds %s"),
-         ("more-steps", "T", "the studio works on, for as long again as a piece gets, at %s"),
+DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TR", "this does not come into your game, and you can wish for it again: %s"),
+         ("give-up", "E", "this is not tried out: %s"), ("approve", "R", "the studio builds %s"), ("more-steps", "T", "the studio goes on with %s, for as long again as a piece may take"),
          ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
-         ("done", "P", "this is good enough for now, and you can open it again: %s"), ("take-model", "V", "%s comes into your game"))
+         ("done", "P", "this is good enough for now: %s"), ("take-model", "V", "%s comes into your game"))
 HARD = ("give-up", "approve", "more-steps", "not-needed", "done")
 KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
 
@@ -223,7 +225,7 @@ def _misleads(spec):
 
 
 def _too_much(spec):
-    """Why nobody would read this to its end, in sentences. Only `ask` goes by it: a question that was asked before stays one."""
+    """Why nobody would read this to its end, or could answer it, in sentences. Only `ask` goes by it: a question that was asked before stays one."""
     def words(*texts):
         return sum(len(str(text or "").split()) for text in texts)
     fields = [f for f in spec["fields"] if not f.get("picture")]
@@ -232,6 +234,10 @@ def _too_much(spec):
            "rest when this is answered" % (len(fields), MOST_QUESTIONS)] if len(fields) > MOST_QUESTIONS else []
     for what, n, most in (("the text above the questions", above, MOST_ABOVE), ("the questions with their choices", within, MOST_IN_THEM)):
         out += ["%s: %d words, and there is room for %d. Say what hangs on the answer, and leave the rest out" % (what, n, most)] if n > most else []
+    for f in fields:
+        found = MEASURED.search("\n".join(str(t or "") for t in (f["label"], f.get("help"), *(c.get(k) for c in f.get("choices", []) for k in ("label", "means")))))
+        out += ['field %r asks for "%s", and nobody knows that from playing. Measure it, or ask what one notices, and let it stay empty: '
+                '{"label": "Did it stutter anywhere?", "must": false, "words": "may"}' % (f["id"], found[0])] if found else []
     return out
 
 
@@ -857,7 +863,7 @@ def _with_deeds(spec, home, project):
     for f in spec["fields"]:
         alike, kept = {}, {}  # (what is done, whether other fields have to say so too): the labels with which it is
         for c in f["choices"]:
-            does = [one for one in _in_order(_deeds_of(c)) if _is_said(f, one, asks)]
+            does = [one for one in _in_order(_deeds_of(c)) if _is_said(f, one, asks, home)]
             if f["id"] == "plan" and c["id"] == "yes":
                 kept = {one: names[one] for one in does if one[0] == "give-up" and _kind(one[1]) == "R"}
             for both in (False, True):
@@ -874,14 +880,16 @@ def _with_deeds(spec, home, project):
     return spec
 
 
-def _is_said(field, deed, asks):
+def _is_said(field, deed, asks, home):
     """Does a sentence below the field name this? Not what only tidies up: a ticket to play that was played, a wish that stands in the label and
-    that they leave, and a part that every choice calls done."""
+    that they leave, the ticket of new versions when a model stays as it is, and a part that every choice calls done."""
     verb, thing = deed
     if verb not in HARD or verb == "done" and _kind(thing) == "T":
         return False
     if verb == "give-up" and _kind(thing) == "R":
-        return _stands_in(asks[thing], field["label"]) is False
+        return not _stands_in(asks[thing], field["label"])
+    if verb == "give-up" and _kind(thing) == "T":
+        return records.split_front_matter(records.read_text(home / "tickets" / (thing + ".md")))[0].get("kind") != "look"
     return not (verb == "done" and len(field["choices"]) > 1 and all(deed in _deeds_of(other) for other in field["choices"]))
 
 

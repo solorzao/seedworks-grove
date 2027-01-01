@@ -166,22 +166,22 @@ Here the sketch was T-0001, and the first field is about it. What the person has
 ```
 
 ## What would do your game good?
-The designer's points, at most two, those that do the most, after its look at the whole game. Each is a draft of a request before you ask: `python tools/request.py new --project-dir games/frog --ask ' <its first sentence>'`, which gives the number for `decides`. The label is that sentence as it stands, for the click is the yes to that request and nobody asks again, and `help` is the second one, what one sees now. What would cost money or take something away the sentence says itself. Each field is one point, and the last one is for what they have noticed themselves: it can stay empty, so one click takes all that is suggested.
+The designer's points, at most two, those that do the most, after its look at the whole game. Each is a draft of a request before you ask: `python tools/request.py new --project-dir games/frog --part more-to-play --ask ' <its first sentence>'`, which gives the number for `decides`. The label is that sentence as it stands, for the click is the yes to that request and nobody asks again, and `help` is the second one, what one sees now. What would cost money or take something away the sentence says itself. Each field is one point, and the last one is for what they have noticed themselves: it can stay empty, so one click takes all that is suggested.
 ```json
 {
  "title": "The Frog: what would do your game good?",
  "text": "Everything that was planned for your frog game so far is built. So the studio has looked at it as somebody does who sees it for the first time, a whole round from the first hop to the last life. These two things would do it the most good, it thinks. Whether they make it more fun, only you can say: play a round first if you like.\n\nWhat you say yes to is built, and you hear when you can play it. Should it cost something or take something away, you are asked about that first. What you leave is not suggested again.",
  "fields": [
   {"id": "trucks", "label": "In the last lane long trucks come with a horn and a wide gap behind them, so that the end of each road is a moment of its own.", "help": "Now: the four lanes look alike. From the first hop to the far side the same four cars come by, and nothing new does for the whole round.", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "It comes into your game", "decides": ["approve R-0001"]},
-               {"id": "leave", "label": "Leave it", "means": "The road stays as it is", "decides": ["give-up R-0001"]}]},
+   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "It comes into your game", "decides": ["approve R-0001"], "outcome": "It comes into your game."},
+               {"id": "leave", "label": "Leave it", "means": "The road stays as it is", "decides": ["give-up R-0001"], "outcome": "The road stays as it is."}]},
   {"id": "far-side", "label": "The frog that has crossed stays sitting on the far side, so that you see your roads as a row of frogs.", "help": "Now: at the end of each road the frog is gone in the same moment, and only the small number in the corner goes up by one.", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "It comes into your game", "decides": ["approve R-0002"]},
-               {"id": "leave", "label": "Leave it", "means": "The number in the corner is enough", "decides": ["give-up R-0002"]}]},
+   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "It comes into your game", "decides": ["approve R-0002"], "outcome": "It comes into your game."},
+               {"id": "leave", "label": "Leave it", "means": "The number in the corner is enough", "decides": ["give-up R-0002"], "outcome": "It stays as it is."}]},
   {"id": "own", "label": "What have you noticed yourself?", "help": "Something that bothered you, or that you missed. A few words are enough, and it can stay empty.", "must": false, "words": "may"}
  ],
  "play": "game",
  "about": ["frog suggestions"],
- "then": "The game is games/frog. Their clicks have said yes to R-0001 and R-0002, or given them up. 1. What they wrote beside a yes goes into `answers` of that request, word by word. R-0001 gets \"part\": \"more-to-play\", R-0002 \"action-feedback\". Words alone, without a click, are their wish in another way: a new draft with the label and their words, `python tools/request.py new`, and the old one is given up. 2. What they say in own, and a yes with a question in it, goes the way of a wish: the item `wish` in run-studio. 3. Close this one, and commit games/frog/requests and log/events.jsonl. whats_next.py names each request then: it is written out and begun, without a second yes. The page asks only when its `needs_yes` has something that this card did not say."
+ "then": "The game is games/frog. Their clicks have said yes to R-0001 and R-0002, or given them up. 1. What they wrote beside a yes goes into `answers` of that request, word by word. Words alone, without a click, are their wish in another way: `python tools/request.py new --project-dir games/frog --part more-to-play --ask ' <the label, and then their words>'`, and the old draft goes: `python tools/request.py reject --project-dir games/frog R-0001 --answer <Q-id>`. 2. What they say in own, and a yes with a question in it, goes the way of a wish: the item `wish` in run-studio. 3. Close this one, and commit games/frog/requests and log/events.jsonl. whats_next.py names each request then: it is written out and begun, without a second yes. The page asks only when its `needs_yes` has something that this card did not say."
 }
 ```

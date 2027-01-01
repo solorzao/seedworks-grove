@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Fewer questions, and shorter ones: at most three on a card. One click on what would do your game good is your whole yes to it, and what you say about the sketch changes the plan before anything of it is built.
 - Your page shows what your game is made of: every person, animal, building, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - The story of your game stands on its page as a line with branches: where it parts, how strong each moment feels, what is in the game already. A click opens a moment, and there you change it or ask for other ways it could go.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.

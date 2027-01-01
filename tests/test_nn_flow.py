@@ -284,7 +284,7 @@ class WishTests(OwnWords):
 class BeforeThePlansYes(SwitchBase):
     BELONGS = "so it belongs into the plan"
 
-    def test_words_that_are_older_than_the_yes_go_into_the_plan_without_a_question(self):
+    def test_words_from_before_the_first_builder_go_into_the_plan_without_a_question(self):
         self.ticket("T-0001", "ready")
         qid = self.shown()
         on_the_page(lambda: wish.make("demo", "the island should feel bigger", "played", "", "T-0001"))
@@ -292,7 +292,11 @@ class BeforeThePlansYes(SwitchBase):
         self.said(qid)
         self.assertIn(self.BELONGS, self.one("wish")["how"])
         on_the_page(lambda: wish.make("demo", "and a boat"))
-        self.assertEqual([self.BELONGS in i["how"] for i in self.items()["now"] if i["kind"] == "wish"], [True, False], "after the yes it is a wish as every other")
+        self.assertEqual([self.BELONGS in i["how"] for i in self.items()["now"] if i["kind"] == "wish"], [True, True], "nobody has begun to build it")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "building"}, ts="2099-01-01T00:00:00.000Z")
+        on_the_page(lambda: wish.make("demo", "and a whale"))
+        later = next(e for e in self.log() if e["type"] == "wish.made" and e["data"]["text"] == "and a whale")
+        self.assertLess(later["ts"], "2099")
         self.ticket("T-0001", "done")
         self.assertNotIn(self.BELONGS, self.one("wish")["how"], "what was planned is there")
 

@@ -40,7 +40,8 @@ looks at the game who sees it for the first time (`look`), and the person is ask
 waits for it, only the card of a big decision, until its points are there: they stand on that card.
 While such a card waits, the `parts` of the stage behind it are asked about beside it, so that one visit is enough.
 What the person wishes in their own words goes into work without a second yes, once they have decided that (running.py, `wishes`): `request` names
-`request.py begin` then, and the page shows no card for it. What they said before their yes to the plan goes into the plan, and needs none either.
+`request.py begin` then, and the page shows no card for it. What they said before the first builder began goes into the plan, and needs none either.
+A click on what the studio suggests is the yes to a draft (`decides`, `approve`): `request` writes it out and begins it, with that switch or without.
 A game that tells a story has it as a line of moments too, docs/story.txt (tools/story.py). One that was planned before there was such a line gets it once
 (`story`). A wish of the kind `story` becomes two or three drafts of the designer's and then a question with them as choices, the oldest wish first. What the
 person has changed or taken in the story is one item for the tech lead, however much it was, a minute after the last of it: they may be in the middle of it.
@@ -95,9 +96,12 @@ STRAY = "file name must look like"  # such a file is no record, so nothing hangs
 DECIDED = dict(zip(map_schema.STAGES, ("the idea of your game", "the first short piece of your game, which you can play from start to finish",
                                        "your whole game while it is still rough", "your finished game before other people get it")))
 
-# What their words have answered is no question any more: one field reads it back, and is right as it stands for whoever only wants to go on
+# What their words have answered is no question any more: one field reads it back, and is right as it stands for whoever only wants to go on. The rest is one
+# more, for nobody answers eight of them with care
 AS_SAID = 'The first field is "These belong to your game, as you have said", for those that their pages and their words name: its help gives each by its title ' \
-    'with what they said of it, "Yes, as I have said" is suggested and has "needed <part>" for all of them, and "Not quite" is the other choice. Only the others get a field of their own. When they name none, there is no such field'
+    'with what they said of it, "Yes, as I have said" is suggested and has "needed <part>" for all of them, and "Not quite" is the other choice. ' \
+    'A second one, "These the studio would add", does the same for those that you suggest, with what the game gets by each. All the others stay undecided without a field, and the ' \
+    'text names them in one sentence. A field for which there is nothing is left out'
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
@@ -688,8 +692,8 @@ def _of_game(view, asked, slug, title, state, folder):
         if "designer" not in roles:
             told = [q["id"] for q in seen if q["answered"]]
             add("look", [IDEAS], "Look at your game with fresh eyes, for what would do it the most good", (
-                "The designer agent, in the background, with %s and its task \"A look with fresh eyes\"%s%s. Go on with the next item meanwhile. Its points become one question, "
-                "as in the last example: %s. When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note --actor designer --project %s "
+                "The designer agent, in the background, with %s and its task \"A look with fresh eyes\"%s%s. Go on with the next item meanwhile. Its points, at most two, become drafts "
+                "(request.py new) and then one question, as in the last example, where the click is the yes to the draft: %s. When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note --actor designer --project %s "
                 "--summary \"%s: nothing that is worth their time\"") % (
                     place, ", and what they have said to earlier points: %s" % ", ".join("python tools/question.py show " + i for i in told) if told else "",
                     "" if nothing_open else ". The game still grows, and no building waits for this: what docs/spec.md and the open tickets bring anyway is no point",
@@ -718,7 +722,7 @@ def _of_game(view, asked, slug, title, state, folder):
         whole = [r["id"] for r in rows if r["whole"] and not r["open"]]
         return (". In the game already is a part of %s: say so in the form, as show <part> does, and ask only for what it still asks" % _listed(
             [r["id"] for r in rows if r["has"]]) if any(r["has"] for r in rows) else "") + (
-            ". Nothing has to be built for %s: each begins with the choice \"What is there is enough\", suggested, with \"decides\": [\"needed <part>\", \"done <part>\"]; "
+            ". Nothing has to be built for %s: one field with the choice \"What is there is enough\", suggested, with \"decides\": [\"needed <part>\", \"done <part>\"] for each; "
             "\"play\": \"game\" lets them try it" % _listed(whole) if whole else "")
 
     later_on = map_schema.STAGES[len(before) + 1:len(before) + 2]  # the stage behind this one
@@ -828,7 +832,7 @@ def _of_game(view, asked, slug, title, state, folder):
                 for part, ids in noes.items() if ids) + there(start) + (wishes if not undecided else ""))
     # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
     offered = {thing for q in asked if q["state"] == question.OPEN and q["project"] == slug for f in q["fields"] for c in f["choices"]
-               for verb, thing in question._deeds_of(c) if verb == "approve"}  # an idea of the studio's that they have not answered holds no card back
+               for verb, thing in question._deeds_of(c) if verb == "approve"}  # an idea of the studio's that they have not answered yet holds no card back
     loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], [r for r in requests["list"] if r["id"] not in offered], experiments["list"], aside)
     ready = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
     by_gate = [r["id"] for r in map_schema.carried(ready, stage)]  # their yes at the gate says it of these too: one card, and not two

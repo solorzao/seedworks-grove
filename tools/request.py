@@ -575,12 +575,16 @@ def _approve(project_dir, rid, path, req, raw, words=None):
             "tickets": created, "supersedes": old[0].stem if old is not None else None}
     if candidate.get("part") is not None:  # an unlabelled request says nothing about a part
         data["part"] = candidate["part"]
+    clicked = bool(words) and agreed(req, _of_this_game(project_dir))[0] == words
     if words:
         data["words"] = words
+    if clicked:
+        data["agreed"] = True
     more = added(project_dir, req)
     if more:
         data["added"] = more
-    unlogged = _log("request.approved", "%s %s: %s" % (rid, "begun at once, out of their own words" if words else "approved", choice["technique"]),
+    unlogged = _log("request.approved", "%s %s: %s" % (
+        rid, "approved, with their yes in %s" % words if clicked else "begun at once, out of their own words" if words else "approved", choice["technique"]),
                     project_dir, data, actor="system" if words else None)
     sys.stdout.write("%s: %s\n%s: created %s\n%s" % (rid, "begun" if words else "approved", rid, ", ".join(created), unlogged))
     if old is not None:
