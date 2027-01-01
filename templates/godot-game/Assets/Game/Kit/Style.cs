@@ -6,6 +6,8 @@
 //   Pass      a shader over the finished picture, before the words come: Screen is its head
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Dress     once, in three dimensions: the sun, the air, outlines
+//   Cut       a drawing of Assets/Art, before Godot draws it
+//   Shadow    what each drawing throws on what lies behind it, in two dimensions: a colour, or nothing
 //   Each      in every frame: numbers that the pass needs, out of the view
 
 using System;
@@ -20,6 +22,7 @@ namespace Game.Runtime
         private static readonly Dictionary<string, Func<Style>> All = new Dictionary<string, Func<Style>>
         {
             ["pixel"] = () => new PixelStyle(), ["comic"] = () => new ComicStyle(), ["water"] = () => new WaterStyle(), ["wood"] = () => new WoodStyle(),
+            ["paper"] = () => new PaperStyle(),
         };
 
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
@@ -33,6 +36,25 @@ namespace Game.Runtime
 
         /// <summary>How painted things take the light, in the language of Godot's shaders.</summary>
         internal virtual string Light { get { return Plain; } }
+
+        internal virtual string Cut(string svg) { return svg; }
+        internal virtual Color Shadow { get { return Colors.Transparent; } }
+
+        private Vector2 _turned, _was;
+
+        /// <summary>How far the world has moved on the picture, in its units. What a pass paints goes along with it, else it swims as soon as the camera moves.</summary>
+        protected Vector2 Drift(Stage stage)
+        {
+            Vector2 window = stage.GetViewportRect().Size;
+            if (stage.GetViewport().GetCamera3D() is Camera3D camera)
+            {
+                Vector3 turn = camera.GlobalRotation;
+                Vector2 now = new Vector2(turn.Y, turn.X);
+                _turned += new Vector2(Mathf.Wrap(now.X - _was.X, -Mathf.Pi, Mathf.Pi), now.Y - _was.Y) * (Stage.H / Mathf.DegToRad(camera.Fov));
+                _was = now;
+            }
+            return stage.Art.Stage.Origin / Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)) + _turned;
+        }
 
         internal virtual void Dress(Space space) { }
         internal virtual void Each(ShaderMaterial pass, Stage stage) { }
