@@ -7,6 +7,8 @@ Principles: P5 (evidence: it reads the files of the game itself, so what it says
   python tools/kit.py <game_dir>                    the files of the kit, with a line each
   python tools/kit.py <game_dir> land talk folk     of these: the head of the file, which shows how it is used, and then every call
   python tools/kit.py land talk folk                the same out of the template, when there is no game yet
+  python tools/kit.py show                          makes the pictures of docs/kit anew: every call that is seen, once, with its line below. In some minutes
+  python tools/kit.py show houses people            these sheets alone. What is on them stands in tools/godot_show.cs
 
 <game_dir> is a game, or a ticket's copy of it. The kit is what every new game has and no game writes anew: the template's own files in
 Assets/Game/Kit, Assets/Game and Assets/Sim, and the helpers of the tests in Assets/Tests and SimTests. In a game that began earlier it is
@@ -16,10 +18,11 @@ does. Claude Code cuts an answer off behind 30,000 characters: what has no room 
 A line is what stands in the file: what one gets, the name, what goes in, and behind // the summary. {get} can be read and not set.
 What is `protected` is there for a class that is made of this one, such as the view of the game.
 
-Exit 1 when there is no such game or no such file. Python stdlib only.
+Exit 1 when there is no such game or no such file, or when a picture could not be made. Python stdlib only.
 """
 import argparse
 import re
+import shutil
 import sys
 import textwrap
 from pathlib import Path
@@ -37,6 +40,23 @@ OPENS, CLOSES = "([{", ")]}"
 REMARK = r"//[^\n]*|/\*.*?\*/"
 QUOTED = r'\$?@\$?"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
 ROOM = 29000
+SHOW = Path(__file__).resolve().parent / "godot_show.cs"
+SHEETS = Path(__file__).resolve().parent.parent / "docs" / "kit"
+LONGEST = 900  # seconds, without a graphics card and with others at work on the same computer
+BEGINS = """extends SceneTree
+func _initialize() -> void:
+	root.add_child((load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene).instantiate())
+"""
+FIR = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -130 100 134"><path d="M-5 0 V-22 H5 V0 Z" fill="#7a5236"/>
+<path d="M0 -126 L24 -84 H14 L34 -50 H22 L44 -14 Q0 -4 -44 -14 L-22 -50 H-34 L-14 -84 H-24 Z" fill="#3f7a5c" stroke="#3f7a5c" stroke-width="6" stroke-linejoin="round"/>
+<path d="M0 -122 L20 -86 L10 -84 L28 -52 L18 -50 L38 -16 Q20 -10 4 -10 Z" fill="#6fa872"/></svg>"""
+ABOUT = """# The kit in pictures
+
+What every new game has to build with, each call once, in the real game engine, with the line that makes it below. Look here before you draw something of
+your own. What else goes into a call says `python tools/kit.py <game> folk`, or the file that the line comes from.
+
+`at`, `place`, `here` and `there` are places, and a colour is called as it looks. A sheet is made anew with `python tools/kit.py show <its name>`.
+"""
 
 
 def bare(text):
@@ -177,11 +197,55 @@ def listed(rel, text):
     return "\n".join(lines)
 
 
+def show(names):
+    """Lets Godot draw the sheets, and lays them into docs/kit, each with its lines in the README.md beside it."""
+    import godot_run  # only here: whoever reads a call does not wait for it
+    known = re.findall(r'\bSheet\("(\w+)"', SHOW.read_text(encoding="utf-8"))
+    if set(names) - set(known):
+        print("There is no sheet %s. There are: %s" % (" and no sheet ".join(sorted(set(names) - set(known))), " ".join(known)), file=sys.stderr)
+        return 1
+    godot, screen = godot_run._godot(), godot_run._screen()
+    with godot_run._Work() as work:
+        game, out = work / "template", work / "out"
+        godot_run.copy(TEMPLATE, game)
+        out.mkdir()
+        shutil.copyfile(SHOW, game / "Assets/Game/StudioShow.cs")
+        boot = game / "Assets/Game/Boot.cs"
+        boot.write_text(boot.read_text(encoding="utf-8").replace("PongView view = new PongView();", "StudioShow view = new StudioShow();"), encoding="utf-8")
+        for picture in (TEMPLATE.parent / "sketch/Assets/Art").glob("*.svg"):
+            shutil.copyfile(picture, game / "Assets/Art" / picture.name)
+        shutil.copyfile(game / "Assets/Art/star.svg", game / "Assets/Art/talk-star.svg")  # a face beside what "Star" says
+        (game / "Assets/Art/fir.svg").write_text(FIR, encoding="utf-8")
+        (work / "begins.gd").write_text(BEGINS, encoding="utf-8")
+        godot_run._must(godot_run.prepare(godot, game, work / "game"))
+        ran = godot_run.run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
+                             "--resolution", "800x450", "--fixed-fps", "60", "--script", str(work / "begins.gd"), "--", "--show=" + str(out),
+                             *(["--only=" + ",".join(names)] if names else [])], work / "game", LONGEST, also=godot_run._apart(work / "home"))
+        made = {path.stem: path.read_text(encoding="utf-8") for path in out.glob("*.txt")}
+        SHEETS.mkdir(exist_ok=True)
+        for name in made:
+            shutil.copyfile(out / (name + ".webp"), SHEETS / (name + ".webp"))
+            print("%s: %d pictures, %d KB" % (name, made[name].count("\n") - 1, (out / (name + ".webp")).stat().st_size // 1024))
+        readme = SHEETS / "README.md"
+        there = dict(re.findall(r"(?ms)^## (\w+)\n(.*?)(?=^## |\Z)", readme.read_text(encoding="utf-8"))) if readme.is_file() else {}
+        for name, text in made.items():
+            title, _, lines = text.partition("\n")
+            there[name] = "\n%s\n\n![%s](%s.webp)\n\n```csharp\n%s```\n\n" % (title, title, name, lines)
+        readme.write_text((ABOUT + "\n" + "".join("## %s\n%s" % (name, there[name]) for name in known if name in there)).rstrip() + "\n", encoding="utf-8", newline="\n")
+        left = [name for name in names or known if name not in made]
+        if left:
+            print("\n".join(godot_run.errors(ran)[:12]), file=sys.stderr)
+            print("Not made: %s. Once more: python tools/kit.py show %s" % (", ".join(left), " ".join(left)), file=sys.stderr)
+        return 1 if left else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="*", help="the folder of a game or of a ticket's copy, and then the files: land talk folk")
+    ap.add_argument("names", nargs="*", help="the folder of a game or of a ticket's copy, and then the files: land talk folk. Or: show")
     args = ap.parse_args(argv).names
     game = TEMPLATE
+    if args and args[0] == "show":
+        return show(args[1:])
     if args and (Path(args[0]) / "Assets").is_dir():
         game, args = Path(args[0]), args[1:]
     elif args and args[0].lower().removesuffix(".cs") not in {path.stem.lower() for _, path in files(TEMPLATE)}:
