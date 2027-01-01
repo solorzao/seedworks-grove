@@ -64,7 +64,7 @@ BUSY = 25  # percent of the processor that others took meanwhile. From there on 
 MIDDLE = ("cpu_ms", "gpu_ms", "rules_ms", "cpu", "gpu", "garbage")  # of these the middle second counts
 MOST = ("memory", "graphics", "draws", "triangles", "nodes")  # and of these the most there was for two seconds on end
 SCREEN = 60  # pictures a second. A measuring that does not wait for the screen draws more of them, and its share of the computer is told for so many
-STEADY = {name: weight.limits()["matters"][name] for name in ("draws", "triangles", "graphics", "disk")}  # the same on every computer. Grown by half, and by so much at least, is heavier
+STEADY = ("draws", "triangles", "graphics", "disk")  # the same on every computer. Grown by half, and by what `matters` in catalog/pulse.json says, is heavier
 TREND = ("fps", "cpu", "gpu", "memory", "draws", "triangles", "disk")
 MB = 1_000_000
 KINDS = {"pictures": ".png .jpg .jpeg .webp .svg .bmp .tga .exr .hdr .glb .gltf .obj .fbx .blend .gdshader .gdshaderinc".split(),
@@ -222,11 +222,11 @@ def _by_piece(lines):
 
 def grown(lines, names=None):
     """With which piece a steady number became heavier: by half or more, and by enough to matter. The newest first."""
-    its, found = _by_piece(lines), []
+    its, found, matters = _by_piece(lines), [], weight.limits()["matters"]
     for was, now in zip(its, its[1:]):
-        for number, least in STEADY.items():
+        for number in STEADY:
             one, other = _value(was, number), _value(now, number)
-            if one is not None and other is not None and other >= 1.5 * one and other - one >= least:
+            if one is not None and other is not None and other >= 1.5 * one and other - one >= matters[number]:
                 found.insert(0, {"number": number, "was": one, "now": other, "piece": now.get("piece"), "name": (names or {}).get(now.get("piece"), ""), "at": now.get("at", "")})
     return found
 

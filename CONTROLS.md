@@ -115,6 +115,10 @@ somebody who sets out to deceive.
   come in as QA's work: `save` lists such files, and QA has to look at them.
   What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
   a copy of the game that it made to try something.
+- **C11**: nothing is refused: a heavy piece lands, and the ticket that mends it comes after. How fast a game is, nobody
+  knows before it has run on a computer with a graphics card. How many draws and triangles a laptop can take is reckoned
+  and not measured: `catalog/pulse.json` says so for each number. What the recording that is measured never comes to, such
+  as a place without a walk, is not seen.
 - **C12**: a ticket that its builder has left in `blocked` goes to `review` without another builder only when nothing
   but tests has changed since that builder's last save and every check has passed on the copy as it stands, in Godot too
   (`tools/ticket.py`). It goes by the log for that, and QA's yes runs every check once more.
