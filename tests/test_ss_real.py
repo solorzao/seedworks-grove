@@ -184,7 +184,7 @@ class ReadTests(unittest.TestCase):
 
     def test_no_surface_is_a_photograph_and_the_same_tick_is_the_same_picture(self):
         code = text("Surfaces") + text("Foliage")
-        self.assertEqual(set(re.findall(r"uniform sampler2D (\w+)", code)), {"map", "uneven", "twigs"})  # the heights of the land, and two that are reckoned
+        self.assertEqual(set(re.findall(r"uniform sampler2D (\w+)\b(?! : hint_depth)", code)), {"map", "uneven", "twigs"})  # the heights of the land, and two that are reckoned. How far away what is drawn already stands is no photograph
         self.assertIn("using Image image = Image.CreateFromData(Side, Side, false, Image.Format.Rgh, made);", code)
         self.assertIn("using Image image = Image.CreateFromData(Side * 4, Side, true, Image.Format.Rgba8, made.ToArray());", code)
         self.assertNotRegex(code, r"\bTIME\b|GD\.Rand|new Random|DateTime")

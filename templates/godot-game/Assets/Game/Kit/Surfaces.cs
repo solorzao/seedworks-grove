@@ -334,7 +334,7 @@ void fragment() { ALBEDO = heaven(normalize(way), true); }"; } }
 
         private static string TrueAbove { get { return @"shader_type sky; uniform float strong = 1.0;
 " + Noise + Rough_ + Air_ + @"
-void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * vec3(0.3, 0.27, 0.22)) / strong; }"; } }
+void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * mix(vec3(0.75), vec3(0.3, 0.27, 0.22), smoothstep(0.0, 0.5, -d.y))) / strong; }"; } }
 
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
@@ -401,6 +401,7 @@ void fragment() {
             PaintedShader.Code = TruePainted; SoftShader.Code = TrueSoft; GroundShader.Code = TrueGround; CobbleShader.Code = TrueCobble; SkyShader.Code = TrueHeaven; SeaShader.Code = TrueSea;
             Smokes.Shader.Code = Smokes.Shader.Code.Replace("vec3(0.86, 0.85, 0.84) * seen.rgb * lit; ALPHA = seen.a * there;", "vec3(0.5, 0.5, 0.51) * seen.rgb * mix(vec3(dot(lit, vec3(0.34))), lit, 0.3); ALPHA = seen.a * there * 0.6;"); // grey, whatever the hour
             FallShader.Code = FallShader.Code.Replace("alpha = 0.42 * 0.006 / thin + 0.1;", "alpha = 0.16 * 0.006 / thin + 0.05;"); // one hardly sees rain, one sees what it wets
+            FallShader.Code = Billows(FallShader.Code);
             _above = new ShaderMaterial { Shader = new Shader { Code = TrueAbove } };
             Crown.Shader.Code = TrueCrown; Crown.SetShaderParameter(TwigsName, _twigs ??= Twigs()); Goes(Crown); HaloShader.Code = TrueHalo;
             _uneven ??= Uneven();
@@ -415,6 +416,19 @@ void fragment() {
             if (Modest) GetViewport().Scaling3DScale = 0.7f; // half of the points, and the words that lie over them stay sharp
             else RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh); // the edge of a shadow has no dots
             Light(new Vector3(0.49f, 0.74f, 0.33f), 0f);
+        }
+
+        /// <summary>Mist in a valley reaches as far as one sees, in long billows that are soft where they touch a slope: its top is no line on the hills.</summary>
+        private static string Billows(string code)
+        {
+            if (!code.Contains("sampler2D behind")) foreach ((string was, string now) in new[] { // once: a scene that begins anew comes here again
+                ("uniform int kind; uniform vec3 eye;", "uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable; uniform int kind; uniform vec3 eye;"),
+                ("box = vec3(150.0, 1.0, 150.0);", "box = vec3(420.0, 1.0, 420.0);"),
+                ("p.y = max(level + (r.y - 0.5) * 2.0 +", "p.y = max(level + (r.y - 0.4) * 5.0 +"),
+                ("size = 11.0 + 9.0 * r.x; b *= 0.22; alpha = 0.6; show *= smoothstep(6.0, 22.0, far) * smoothstep(level + 3.0, level - 1.0, ground(p.xz));", "size = 20.0 + 26.0 * r.x; b *= 0.2; alpha = 0.66; show *= smoothstep(16.0, 50.0, far) * smoothstep(level + 4.0, level, ground(p.xz));"),
+                ("ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2", "if (kind == 4) { vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(behind, SCREEN_UV, 0.0).r, 1.0); there *= smoothstep(0.0, 12.0, VERTEX.z - back.z / back.w); }\n  ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2") })
+                code = code.Replace(was, now);
+            return code;
         }
 
         /// <summary>After each Hour: the sun as the air lets it through, the sky, and an eye that is used to the dark.</summary>

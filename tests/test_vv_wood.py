@@ -76,6 +76,13 @@ class ReadTests(unittest.TestCase):
         self.assertNotIn("FRAGCOORD", points)
         self.assertNotIn("her", re.findall(r"\w+", points))
 
+    def test_every_line_that_the_mist_of_this_look_changes_is_there_to_be_changed(self):
+        """Billows() swaps lines in the shader for what falls and floats. One that somebody has rewritten since would stay as it is, without a word."""
+        lines = re.findall(r'\(("(?:[^"\\]|\\.)*"), "(?:[^"\\]|\\.)*"\)', text("Surfaces").partition("static string Billows(")[2].partition("return code;")[0])
+        self.assertGreater(len(lines), 3)
+        for was in lines:
+            self.assertEqual(text("Air").count(was[1:-1]), 1, was)
+
     def test_a_lamp_far_away_is_a_point_and_its_shine_ends_nowhere(self):
         """A disc with a rim is what one saw: the glass itself is small, and the air around it shines as much as it is hazy."""
         halo = text("Hour").partition("string TrueHalo")[2].partition('}";')[0]
