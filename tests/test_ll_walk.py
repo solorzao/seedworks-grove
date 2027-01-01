@@ -7,6 +7,7 @@ The walks are walked for real by the rules of the template, without Godot. Pytho
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -70,7 +71,7 @@ class RealWalks(WalkCase):
     def test_a_line_that_cannot_be_done_says_why_and_its_moment_is_kept(self):
         for line, why in (("wait until pong.s9 = 1", "the state has no `pong.s9`. It has: pong.p1y, pong.p2y"),
                           ("wait until pong.s1 >= 40 within 50", "not so within 50 ticks. pong.s1 is 0 and was never anything else"),
-                          ("move to pong.p1y 99000", ": it has not moved for 120 ticks"), ("hop to pong.p1y 9000", "neither `hop 1` nor `hop -1` moves pong.p1y"),
+                          ("move to pong.p1y 99000", ": it has not moved for 120 ticks"), ("hop to pong.p1y 9000", "`hop` does not move pong.p1y, and `move` does: `move to pong.p1y 9000`"),
                           ("go to the bridge now please", "this is no line of a walk"), ("wait until pong.s1 > high", "the state has no `high`")):
             marks, problem = self.walked("wait 20", "", line, "mark never")
             self.assertRegex(problem, rf"^the walk stopped in line 3 `{line}`, tick \d+: ")
@@ -119,6 +120,125 @@ class RealWalks(WalkCase):
             self.walked("# nothing")
         with self.assertRaisesRegex(godot_run.Problem, "is not there. A walk is a text with lines such as"):
             godot_run._walked(self.game, self.tmp, self.tmp / "none.txt", self.tmp / "a.json", self.said.append)
+
+
+RULES = """
+using System.Collections.Generic;
+
+namespace Game.Sim
+{
+    /// <summary>A field with a wall across it, somebody to talk to, and three stars behind the wall, one after the other.</summary>
+    public sealed class Yard : ISimulation
+    {
+        public static readonly Spots Wall = new Spots(900, new Spot(0, 0), new Spot(1000, 0), new Spot(2000, 0), new Spot(3000, 0), new Spot(-1000, 0), new Spot(-2000, 0), new Spot(-3000, 0), new Spot(8000, 8000));
+        private static readonly int[] StarX = { 0, 4000, -4000 };
+        public int X, Z, Caught, Px, Py, Hits, Floor;
+        public readonly Talk Talk = new Talk();
+        public void Start(Rng rng) { X = 0; Z = 5000; Caught = Px = Py = Hits = Floor = 0; Talk.End(); }
+        public void Step(IReadOnlyList<Command> commands, Rng rng)
+        {
+            int x = 0, z = 0; bool again = false;
+            foreach (Command command in commands)
+            {
+                if (command.Action == "x") x = command.Value;
+                if (command.Action == "y") z = command.Value;
+                if (command.Action == "again") again = true;
+                if (command.Action == "lift") Floor += command.Value;
+                if (command.Action == "point_x") Px = command.Value;
+                if (command.Action == "point_y") Py = command.Value;
+                if (command.Action == "click" && Px == 480 && Py == 270) Hits++;
+            }
+            if (Talk.Step(again)) return;
+            X += x * 75;
+            if (Wall.Gap(X, Z) < 0) X -= x * 75;
+            Z += z * 75;
+            if (Wall.Gap(X, Z) < 0) Z -= z * 75;
+            if (again && Z > 4000) Talk.Begin("Hello");
+            if (Caught < 3 && System.Math.Abs(X - StarX[Caught]) < 1000 && System.Math.Abs(Z + 5000) < 1000) Caught++;
+        }
+        public string Validate() { return null; }
+        public void Write(StateWriter w)
+        {
+            w.Int("x", X); w.Int("z", Z); w.Int("caught", Caught); w.Int("hits", Hits); w.Int("floor", Floor); w.Int("bell_x", 480000); w.Int("bell_y", 270000);
+            if (Caught < 3) { w.Int("star.x", StarX[Caught]); w.Int("star.z", -5000); }
+            Talk.Write(w);
+        }
+    }
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "no dotnet")
+class WalksInAYard(WalkCase):
+    """A small game on the kit's own Talk, in which something stands in the way."""
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        sim = cls.game / "Assets/Sim"
+        (sim / "Yard.cs").write_text(RULES, encoding="utf-8")
+        (cls.game / "Assets/Talk.txt").write_text("## Hello\nBruno: Good evening.\nFox: Good evening.\n", encoding="utf-8")
+        factory = (sim / "GameFactory.cs").read_text(encoding="utf-8")
+        (sim / "GameFactory.cs").write_text(re.sub(r"new (?:Pong\.)?PongGame\([^)]*\)", "new Yard()", factory), encoding="utf-8")
+
+    def number(self, name, mark):
+        return int(re.search(rf" {name}=(-?\d+)", next(line for line in self.said if f" {mark}: tick " in line)).group(1))
+
+    def test_the_example_that_the_pages_give_works_with_the_talk_of_the_kit(self):
+        marks, problem = self.walked("wait 5", "again", "wait until talk != 0", "mark they talk", "again each 50 until talk = 0", "mark silence")
+        self.assertIsNone(problem)
+        self.assertIn("talk=1", self.said[0])
+        self.assertIn("talk=0", self.said[1])
+        self.assertGreater(marks[1][0], marks[0][0] + 50)
+
+    def test_every_line_that_the_file_begins_with_is_understood(self):
+        head = godot_run.TEMPLATE.joinpath(godot_run.WALK).read_text(encoding="utf-8").split("\nusing ")[0]
+        lines = [re.split(r"  +", line[5:].rstrip())[0] for line in head.splitlines() if re.match(r"//   \S", line)]
+        lines = [line for line in lines if not line.startswith(("python", "dotnet", "seed"))]
+        self.assertGreater(len(lines), 14)
+        self.assertIn("again each 50 until talk = 0", lines)
+        for line in lines:
+            _, problem = self.walked("wait 1", line, "  wait 1")
+            self.assertNotRegex(problem or "", "is no line of a walk|is no comparison|is no number|is no whole number|with `:` at its end", line)
+
+    def test_the_key_for_a_place_is_found_and_who_cannot_move_is_told_why(self):
+        _, problem = self.walked("z to 2000", "mark down", "x to 3000 within 90", "mark right")
+        self.assertIsNone(problem)
+        self.assertLess(abs(self.number("z", "down") - 2000), 76)
+        self.assertLess(abs(self.number("x", "right") - 3000), 76)
+        self.assertIn("`y` is the key that moves z", self.said)
+        for lines, why in ((("wait 1", "x to z 2000"), "`x` does not move z, and `y` does: `y to z 2000`"), (("wait 1", "x to 90000 within 50"), "and not to 90000 within 50 ticks"),
+                           (("again", "x to 3000"), "Somebody talks now, so this comes first: `again each 50 until talk = 0`"),
+                           (("wait 1", "x to floor 9"), "neither `x 1` nor `x -1` moves floor, which is 0")):
+            self.assertIn(why, self.walked(*lines)[1])
+
+    def test_somebody_goes_round_what_stands_in_the_way_to_a_place_and_to_a_thing(self):
+        marks, problem = self.walked("go to star", "mark the first star", "go to -6 4", "mark back")
+        self.assertIsNone(problem)
+        self.assertEqual(self.number("caught", "the first star"), 1)
+        self.assertLess(marks[0][0], 260, "10 m, and round a wall of 8: not along it and back again")
+        self.assertLess(max(abs(self.number("x", "back") + 6000), abs(self.number("z", "back") - 4000)), 700)
+        self.assertLess(self.walked("go to 8 8", "mark as near as one comes")[0][0][0], 200)
+        for line, why in (("go to moon", "the state has no moon.x with a moon.z. So say it in numbers, or with one of these: x, z, "),
+                          ("go to -6 90 within 30", "is not reached: x is "), ("go to 1.5 2", "`1.5` is no whole number")):
+            self.assertIn(why, self.walked("wait 1", line)[1])
+
+    def test_a_few_lines_are_done_again_and_again(self):
+        marks, problem = self.walked("until caught = 3:", "  go to star", "", "  mark a star  # each", "3 times:", "\tlift 2", "\twait 4", "mark done")
+        self.assertIsNone(problem)
+        self.assertEqual([name for _, name in marks], ["a star", "a star 2", "a star 3", "done"])
+        self.assertEqual((self.number("floor", "done"), marks[3][0] - marks[2][0]), (6, 15))
+        for lines, why in ((("3 times:", "  wait 1", "  2 times:", "    wait 1"), "^the walk stopped in line 3 `2 times:`, tick 1: it cannot stand in another one"),
+                           (("wait 1", "3 times:", "wait 1"), "line 2 `3 times:`, tick 1: what is done again stands below it"),
+                           (("wait 1", "until caught = 3:", "  mark here"), "line 2 `until caught = 3:`, tick 1: no time goes by"),
+                           (("wait 1", "lift 2:", "  wait 1"), "with `:` at its end a line is `3 times:` or `until caught = 20:`"),
+                           (("3 times:", "  lift 1", "  lift 1 until floor = 2 within 1"), "line 3 .*, time 2, tick 4: not so within 1 ticks")):
+            self.assertRegex(self.walked(*lines)[1], why)
+
+    def test_the_mouse_goes_to_a_thing_of_the_picture(self):
+        _, problem = self.walked("point at 20 20", "click", "point at bell", "click", "mark rung")
+        self.assertIsNone(problem)
+        self.assertEqual(self.number("hits", "rung"), 1)
+        self.assertIn("and no place in the picture, which is 960 by 540", self.walked("wait 1", "point at 2000 5")[1])
 
 
 class WhatIsShown(WalkCase):
@@ -202,6 +322,13 @@ class WhatIsShown(WalkCase):
                 if first:
                     ticks = self.given["film-ticks"].split(",")
                     self.assertEqual((ticks[0], ticks[-1], len(ticks), self.given.get("ended")), (str(first), str(first + 594), 100, ended))
+
+    def test_a_walk_that_came_to_no_mark_says_why_at_once_and_draws_nothing(self):
+        why = "the walk stopped in line 2 `z to 5`, tick 1: nobody knows z. The state then: x=1"
+        with mock.patch.object(godot_run, "binary", return_value=self.tmp), mock.patch.object(godot_run, "prepare", side_effect=AssertionError("it draws")), \
+                mock.patch.object(godot_run, "_walked", return_value=([(1, "it stopped here")], why)):
+            with self.assertRaisesRegex(godot_run.Problem, "nobody knows z. No picture was made, for it came to no mark. The state then: x=1$"):
+                godot_run.picture(self.game, None, walk="a.txt")
 
     def test_it_goes_without_what_makes_another_recording(self):
         with mock.patch.object(godot_run, "binary", return_value=self.tmp):

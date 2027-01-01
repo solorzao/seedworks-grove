@@ -49,11 +49,12 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  one goes on below, as writing does.
   python tools/godot_run.py picture <game_dir> [<file.png>] --walk <file.txt>
                                                  The same of somebody who does what stands in that file, in a few lines such as
-                                                 `x to 560000`, `again each 50 until talk = 0` and `mark the lamp burns`
+                                                 `x to 560000`, `go to lamp`, `again each 50 until talk = 0` and `mark the lamp burns`
                                                  (templates/godot-game/SimTests/Walk.cs says all of them). The game's own rules walk it, so
                                                  no number of theirs has to be known. It says what each mark finds in the state, and shows
                                                  every mark: together in .studio/walk.png and each alone and large in .studio/walk/. When
-                                                 a line cannot be done it says why, what the state was then, and shows that moment as well.
+                                                 a line cannot be done it says why, what the state was then, and shows that moment as well,
+                                                 or no picture at all when it came to no mark.
                                                  From `mark film` on, ten seconds of it become the film on the person's page, with the
                                                  fullest of the marks in them as the picture. Without that mark the page stays as it is.
                                                  The recording lies in .studio/walk.json, or beside <file.png> outside of the studio.
@@ -1862,7 +1863,7 @@ def _walked(game, work, walk, to, report):
     """Let the game's rules do what stands in `walk`, and say what each mark found. Writes the recording to `to`. Returns the marks as (tick, name), and
     what kept it from its end, or None: then the last mark is the moment at which it stopped."""
     if not Path(walk).is_file():
-        raise Problem(f"{walk} is not there. A walk is a text with lines such as `x to 560000`, `again`, `wait 20`, `mark the lamp burns`. {WALK} of a new game says all of them")
+        raise Problem(f"{walk} is not there. A walk is a text with lines such as `x to 560000`, `go to -17 -23`, `again`, `wait 20`, `mark the lamp burns`. {WALK} of a new game says all of them")
     tape, shipped = work / "walk.json", game / "Assets/tuning.json"
     program = _walker(game, work / "walk")
     ran = run([shutil.which("dotnet"), program, str(Path(walk).resolve()), str(tape), *([str(shipped)] if shipped.is_file() else [])], work, PLAY_LIMIT)
@@ -2143,6 +2144,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         _its_own_copy(tape.parent)
         with _Work() as work:
             marks, stopped = _walked(game, work, walk, tape, report)
+        if stopped and len(marks) < 2:  # the last one is where it stopped. Drawing that takes half a minute, and mostly it was a wrong word
+            raise Problem(stopped.replace(". The state then: ", ". No picture was made, for it came to no mark. The state then: ", 1))
         ticks, spent = sorted({tick for tick, _ in marks}), round(time.monotonic() - before)
         begins = next((tick for tick, name in marks if name.lower() == "film"), None) if page and not stopped else None
     if played:
