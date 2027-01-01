@@ -587,7 +587,7 @@ def _too_much_here(spec, game_dir, project, known, events):
     import weight
     import wish
     told = sorted((q for q in known.values() if q["project"] == project and q["answered"]), key=lambda q: q["answered"])
-    theirs, out = {sketch.liked(known.values(), project), REAL if wants_real(told) or wish.for_real(project, wish.read(events).values(), ()) else ""}, []
+    theirs, out = {sketch.liked(known.values(), project), REAL if wants_real(told) or wish.for_real(project, events) else ""}, []
     for c in [c for f in spec["fields"] for c in f["choices"] if c.get("styles")] if weight.kind_of(game_dir) != weight.KINDS[-1] else []:
         stem, names = Path(c["picture"]).stem, c["styles"]
         runs = {style: one for (_, style), one in speed.looks(game_dir, [(stem, one) for one in names]).items()}

@@ -1033,6 +1033,10 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel-big figcaption > p { flex: 1 1 15rem; line-height: 1.4; }
 .easel-big figcaption b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.2; letter-spacing: -0.02em; }
 .easel-big figcaption .hint { font-size: var(--t-xs); vertical-align: middle; letter-spacing: 0; }
+/* How it runs on this computer: one line under the name. The words say it, and the point in front of them lets one find the better one. */
+.runs-here { display: flex; gap: 7px; align-items: baseline; margin-top: 4px; font-size: var(--t-sm); font-weight: 600; }
+.runs-here:is(.good, .fair, .poor)::before { content: ""; flex: none; width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--grow); }
+.runs-here.fair::before { background: var(--yours); } .runs-here.poor::before { background: var(--stop); }
 .easel-more { display: flex; flex-wrap: wrap; gap: 8px; }
 .easel-big .here { flex: 1 1 100%; }
 .here:empty { display: none; }
@@ -3049,7 +3053,8 @@ function moreOf(c, id) {
   const line = c[c.from] || c.studio || c.play || {}, points = (c.trend[id] || []).slice(-MOST_PIECES).reverse(), top = Math.max(...points.map((p) => p.value), 1e-9), known = c.numbers[id].value !== null, disk = c.disk || {};
   const ms = (n) => typeof n === "number" ? number(n, 1) + " ms" : null, mb = (n) => typeof n === "number" ? withUnit("disk", n) : null;
   const facts = !known ? [] : { fps: [["On average", withUnit("fps", line.fps)], ["The slowest hundredth", typeof line.low === "number" ? withUnit("fps", line.low) : null], ["Until one can play", typeof line.opened === "number" ? number(line.opened, 1) + " seconds" : null]],
-    cpu: [["For one picture", ms(line.cpu_ms)], ["Of that for the rules", ms(line.rules_ms)]], gpu: [["For one picture", ms(line.gpu_ms)], ["Its own memory", mb(line.graphics)]], memory: [],
+    cpu: [["For one picture", ms(line.cpu_ms)], ["Of that for the rules", ms(line.rules_ms)]], gpu: [["For one picture", ms(line.gpu_ms)], ["Its own memory", mb(line.graphics)]],
+    memory: c.grows ? [["With every minute one plays", c.grows.memory > 0 ? inAMinute(c.grows.memory) + " more" : "no more"], ["After two hours", c.grows.memory > 0 ? mb(c.grows.memory * EVENING) + " more" : null]] : [],
     disk: [["To give away", mb(disk.program)], ["The game\u2019s own files", mb(disk.game)], ["Pictures", mb(disk.pictures)], ["Sounds", mb(disk.sounds)]] }[id].filter(([, much]) => much);
   const means = id === "disk" ? (disk.program ? "So much room the finished game takes for whoever you give it to." : "So much room the game\u2019s own files take. How much the finished game takes is known once you have made a program to give away.")
     + (disk.work >= 1 ? " Beside it the studio keeps " + mb(disk.work) + " to work with, which nobody gets." : "") : FIVE[id][3];
@@ -3085,6 +3090,16 @@ const TOO_MUCH = { draws: (n) => many(n) + " things in one picture", triangles: 
 function beyondLine(c) {
   const its = c.beyond.filter((b) => b.number !== "fps" && has(TOO_MUCH, b.number));
   return its.length ? el("p", "", "More than is good for " + (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name + ": " + its.slice(0, 2).map((b) => wordsFor(TOO_MUCH, b.number, String)(b.now) + " (at most " + amountFor(b) + ")").join(", and ") + ".") : null;
+}
+/* What it needs more of with every minute one plays (tools/growth.py): such a game is light at the beginning and heavy after an evening. */
+const EVENING = 120;  // minutes
+const inAMinute = (n) => n < 10 && n % 1 ? number(n, 1) + " MB" : withUnit("memory", n);
+function growsLine(c) {
+  const g = c.grows;
+  if (!g || !g.much) return null;
+  const said = g.memory > c.may.grows ? "It needs " + inAMinute(g.memory) + " more with every minute one plays. After two hours that is " + withUnit("memory", g.memory * EVENING) + "."
+    : "With every minute one plays, " + many(Math.round(g.piles)) + " more things stay in it that nobody needs any more. After two hours those are " + many(Math.round(g.piles * EVENING)) + ".";
+  return el("p", "", said + (g.sure ? "" : " Play it once more. If it is so again, the studio finds out why and mends it by itself."));
 }
 /* Who does something about it, in the box at the top: whoever reads that it is slow asks that first. */
 const whatNow = (c) => c.beyond.length ? "The studio finds out why and mends it by itself, unless you have said that it may stay so."
@@ -3212,7 +3227,7 @@ section("pulse", () => {
     : d.its && !["starting", "open"].includes(d.its) ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
     el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), whatNow(c) ? el("span", "f", whatNow(c)) : null, c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
-    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c),
+    growsLine(c), drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c),
     d.older ? el("p", "soft small", "This game was begun before games could show their numbers while you play. Tell the studio that you want them, and it adds them.") : null, foot)];
 });
 
@@ -5601,11 +5616,13 @@ const styled = (f) => f.choices.some((c) => (c.styles || []).length);
 const asExample = (c) => c.id === "real" && !c.picture && (styleOf(c.id).views || []).length === VIEWS.length;
 const inStyles = (slug, f, key) => f.choices.filter((c) => c.picture || asExample(c)).map((c) => asExample(c)
   ? { id: c.id, name: c.label, says: "", example: EXAMPLE, styles: [{ id: c.id, name: c.label, says: c.means.replace(/[^.!?]$/, "$&."), hint: c.id === f.suggest ? "suggested" : "", views: Object.fromEntries(VIEWS.map(([view], i) => [view, styleOf(c.id).views[i]])) }] }
-  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "", look: sketchName(c) + "-" + id, lacks: (view) => lackOf(key, sketchName(c) + "-" + id + "-" + view),
+  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "", look: sketchName(c) + "-" + id, lacks: (view) => lackOf(key, sketchName(c) + "-" + id + "-" + view), runs: () => wordsFor(wordsFor(studio.speeds || {}, questionIn(key), {}), sketchName(c) + "-" + id, null),
     views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })).filter((one) => !one.lacks("whole")) });
 /* A card is there before all its pictures are. What of one it still lacks: undefined when it is there, "" while it is being drawn, else why it does not come. */
 const questionIn = (key) => key.split("/").slice(3).join("/"), lackOf = (key, name) => wordsFor(wordsFor(studio.coming || {}, questionIn(key), {}), name, undefined);
 const lackOfOne = (one, view) => one.lacks ? one.lacks(view) : undefined;
+/* How quickly a look runs on this computer, {tone, says}, or null while nobody has measured it. */
+const speedOf = (one) => one.runs ? one.runs() : null;
 /* What stands in the place of such a picture is just as large, so nothing moves when it comes. */
 const inItsPlace = (size, ...lines) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#F3F8EE"/><g fill="#42584B" font-family="Segoe UI, system-ui, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle" font-size="' + size + '">'
   + lines.map((line, i) => '<text x="80" y="' + (45 + size * (0.35 + 1.3 * (i - (lines.length - 1) / 2))) + '">' + line + "</text>").join("") + "</g></svg>");
@@ -5887,9 +5904,9 @@ const firstOf = (set, s) => Math.max(0, set.styles.findIndex((one) => one.id ===
 function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const styles = () => sets[s.set].styles, big = el("div", "easel-big"), sides = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "pics"), about = el("p", "easel-says"), said = el("p", "sr");
   const shown = [0, 1].map((n) => {
-    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take && take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
+    const img = el("img"), b = el("b", "f"), says = el("span", "f"), runs = el("small", "runs-here"), act = take && take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says, runs), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
     if (!isLargeNow) img.addEventListener("click", () => openLarge());
-    return { node, mark, img, b, says, act };
+    return { node, mark, img, b, says, runs, act };
   });
   const openLarge = () => showEasel(key, sets, s, take, draw, views);
   const thumb = (what, label, press, also) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label.replace(/-/g, "-\u2060"), also ? el("small", "", also) : null)); img.alt = ""; b.img = img; return b; };  // no line ends within cut-outs
@@ -5913,13 +5930,16 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
       others.replaceChildren(...small);
     }
     (two ? [s.other, s.at] : [s.at]).forEach((i, n) => {
-      const one = list[i], { mark, img, b, says, act } = shown[n];
+      const one = list[i], { mark, img, b, says, runs, act } = shown[n], its = speedOf(one);
       onShow(img, sight(one, s.view, true));
       mark.textContent = set.example || "";
       mark.hidden = !set.example;
       img.alt = told(set.name, one.name, inWords(one, s.view));
       b.replaceChildren(one.name, ...(one.hint ? [" ", el("span", "hint", one.hint)] : []));
       says.textContent = one.says;
+      runs.className = "runs-here" + (its ? " " + its.tone : "");
+      runs.textContent = its ? its.says : "\u00a0";  // its room stays as soon as one of them has it, so nothing moves from one look to the next
+      runs.hidden = !list.some((other) => speedOf(other));
       if (act) act.say();
     });
     node.classList.toggle("two", two);
@@ -5935,7 +5955,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
     both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
-    said.textContent = told(pics.length ? set.name : "", list[s.at].name);
+    said.textContent = told(pics.length ? set.name : "", list[s.at].name, (speedOf(list[s.at]) || {}).says);
     if (isLargeNow) for (const b of [small[s.other], small[s.at], pics[s.set]]) if (b) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
   }
@@ -5949,7 +5969,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   node.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); turn(by); } });
   node.draw = draw;
   /* A picture that has come takes its place here, under the eyes and not under the hand: nothing but the picture changes, and the card stays the one that it is. */
-  const lacksNow = () => JSON.stringify(sets.map((set) => set.styles.map((one) => views.map(([view]) => lackOfOne(one, view) ?? 0))));
+  const lacksNow = () => JSON.stringify(sets.map((set) => set.styles.map((one) => [speedOf(one), views.map(([view]) => lackOfOne(one, view) ?? 0)])));
   let lacked = lacksNow();
   node.comes = () => { const now = lacksNow(); if (now !== lacked) { lacked = now; draw(); } };
   draw();
@@ -6003,7 +6023,7 @@ const starSaid = el("div", "answer"), MOMENTS = [["1", "Early on"], ["2", "Later
 function starBox(g) {
   const { star, styles } = g;
   if (!star && !styles && !g.to_styles) return null;
-  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), onShow(el("img"), star.views[0])), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."),
+  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), onShow(el("img"), star.views[0])), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), star.later ? ". Your game is drawn flat until the studio has built it in three dimensions. Then it looks like this." : ". All that is built is drawn like this."),
     star.said === "" ? el("p", "soft small", "The studio has held the newest piece beside it: close to your north star.") : star.said ? el("p", "soft small", "The studio has held the newest piece beside it. What is different: ", el("span", "f", star.said)) : null)] : null;
   if (seen) seen[0].setAttribute("aria-label", "Your north star, " + star.name + ". See it beside the game");
   const ask = (label, cls) => writer(cls, "styles/look", label, () => send("/api/styles", { project: g.slug, do: "show" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} }));
@@ -6041,7 +6061,7 @@ const wardrobe = {};
 function otherStyles(g) {
   const sign = JSON.stringify([g.slug, g.styles.shown, g.star && g.star.style]);
   if (wardrobe.sign === sign) return wardrobe.node;
-  const sets = [{ id: "now", name: "", styles: g.styles.shown.map((one) => ({ ...styleOf(one.id), hint: g.star && g.star.style === one.id ? "as it is now" : "", views: one.views })) }], s = { set: 0, at: 0, view: "1", other: -1 };
+  const sets = [{ id: "now", name: "", styles: g.styles.shown.map((one) => ({ ...styleOf(one.id), hint: g.star && g.star.style === one.id ? "as it is now" : "", views: one.views, runs: () => one.speed })) }], s = { set: 0, at: 0, view: "1", other: -1 };
   let many = 0;
   const node = easelOf("now", sets, s, (now) => {
     const row = el("div", "decide"), key = "styles/take" + (many ? "/" + many : ""), isNow = () => !!g.star && g.star.style === now()[0].id;

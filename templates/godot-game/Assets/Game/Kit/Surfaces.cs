@@ -95,9 +95,10 @@ float hills(vec2 p) { return texture(uneven, eased(p)).g; }
 ";
         private const string Stuffs = @"
 vec3 bent(vec3 face, vec3 seen, float h) { // a surface that is h metres higher here than its neighbour leans away from it
-  vec3 a = dFdx(seen), b = dFdy(seen), c = cross(b, face), d = cross(face, a); float e = dot(a, c);
-  float x = 0.55 * length(a), y = 0.55 * length(b); // no steeper than that, or an edge would be a black dot
-  return normalize(abs(e) * face - sign(e) * (clamp(dFdx(h), -x, x) * c + clamp(dFdy(h), -y, y) * d)); }
+  vec3 a = dFdx(seen), b = dFdy(seen), c = cross(b, face), d = cross(face, a), lean = dFdx(h) * c + dFdy(h) * d; float e = dot(a, c), flat_ = abs(e) + 1e-12;
+  // no steeper than that, and flatter where the pixel beside and the pixel above lie nearly the same way, or where one looks along it: they tell no slope there, and a ridge or the edge of a plank was a row of dots
+  float most = 0.7 * flat_ * min(1.0, 2.0 * flat_ / (length(a) * length(b) + 1e-12)), sees = smoothstep(0.0, 0.2, -dot(face, normalize(seen)));
+  return normalize(flat_ * face - sign(e) * sees * lean * min(1.0, most / (length(lean) + 1e-15))); }
 vec3 linear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }
 vec3 dyed(vec3 c) { float g = dot(c, vec3(0.3, 0.59, 0.11)); return mix(vec3(g), c, 0.84) * 0.8; } // no wall gives back all of the light, and none is as bright as paint
 float seen(float size, float step_) { return smoothstep(size * 0.7, size * 0.2, step_); } // can one see a thing of this size from here?
@@ -128,7 +129,8 @@ void fragment() {
   vec3 given = clamp(COLOR.rgb, 0.0, 1.0), c = given, f = abs(normalize(cross(dFdx(onto), dFdy(onto)) + 1e-9));
   if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);
   c = dyed(linear(c));
-  vec2 q = f.y > max(f.x, f.z) ? onto.xz : f.x > f.z ? onto.zy : onto.xy, far = vec2(there.x + there.z * 0.8, there.y + (there.z - there.x) * 0.1);
+  // on a bevel two of them are the same, and every other pixel would choose the other side: that was a row of dots on each edge. So one of them goes before
+  vec2 q = f.y > max(f.x, f.z) + 0.03 ? onto.xz : f.x > f.z + 0.03 ? onto.zy : onto.xy, far = vec2(there.x + there.z * 0.8, there.y + (there.z - there.x) * 0.1);
   float px = max(length(dFdx(q)), length(dFdy(q))), rough = 0.85, h = 0.0, glass = 0.0, iron = 0.0, sheen = 0.4, up = normalize(n).y; vec3 through = vec3(0.0), face = NORMAL;
   vec3 flat_ = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + 1e-12); flat_ *= sign(dot(flat_, VIEW)); // on an edge thinner than a pixel the normal is guessed, and may look into the thing: that was a black dot
   if (what != 7.0 && what != 10.0 && what != 11.0 && (dot(face, flat_) < 0.55 || dot(face, VIEW) < 0.0)) face = flat_;
@@ -197,7 +199,7 @@ void fragment() {
     vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
     c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
   float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
-  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h); if (what != 7.0 && what != 10.0 && what != 11.0 && (dot(NORMAL, flat_) < 0.4 || dot(NORMAL, VIEW) < 0.02)) NORMAL = flat_;
+  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h);
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
 }"; } }
 

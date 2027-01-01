@@ -64,6 +64,7 @@ import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import speed  # noqa: E402
 import star  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
@@ -1029,6 +1030,14 @@ def _coming(asked, dirs):
     return {qid: {Path(name).stem: why for name, why in some.items()} for qid, some in lacks.items() if some}
 
 
+def _speeds(asked, dirs):
+    """How quickly each look on the open cards runs on this computer, as far as it was measured: {question: {"scene-real": {"fps", "tone", "says"}}} (tools/speed.py). It
+    stands beside the questions for the same reason: a look is timed behind its picture, when its card can be open."""
+    known = {q["id"]: speed.looks(dirs[q["project"]], [(Path(c["picture"]).stem, style) for f in q["fields"] for c in f["choices"] for style in c["styles"]])
+             for q in asked if q["state"] == question.OPEN and dirs.get(q["project"])}
+    return {qid: {"-".join(pair): one for pair, one in some.items()} for qid, some in known.items() if some}
+
+
 # --------------------------------------------------------------------------- waiting for the person
 def _waiting(games, states, board, asked):
     """Every item whose next move is the person's: gates, questions, requests, plans of experiments (`trial`), then experiments
@@ -1538,22 +1547,24 @@ def _newest(slug, at, its_sketch):
 
 
 def _star(dir_, slug, now, events=()):
-    """The north star of a game: the style that the person has taken, its three views, "" for one that is still being drawn, `now`, the address of the newest picture of the game itself, and `said`,
-    what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has. None while they have taken none."""
+    """The north star of a game: the style that the person has taken, its three views, "" for one that is still being drawn, `now`, the address of the newest picture of the
+    game itself, `said`, what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has, and `later`: is the game still drawn
+    flat, and the style is one that is built in three dimensions. None while they have taken none."""
     files, known = styles.star(dir_), _known_styles()
     if not files:
         return None
     name = styles.chosen(dir_)
     there = {file.stem: "/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files}
-    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=[there.get(view, "") for view in styles.VIEWS])
+    later = styles.styles()[name]["for"] == "deep" and not styles.is_deep(dir_)
+    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), later=later, views=[there.get(view, "") for view in styles.VIEWS])
 
 
 NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
 
 
 def in_styles(dir_, slug):
-    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}}]}, in the order of all styles. None for a game
-    whose files know no styles."""
+    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}, "speed": how quickly the game runs in it on
+    this computer, None when nobody has measured that}]}, in the order of all styles. None for a game whose files know no styles."""
     if not (dir_ / KNOWS_STYLES).is_file():
         return None
     found = {}
@@ -1561,7 +1572,8 @@ def in_styles(dir_, slug):
         about = NOW.fullmatch(file.stem)
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
-    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
+    runs = speed.looks(dir_, [(speed.GAME, name) for name in found])
+    return {"shown": [{"id": name, "views": found[name], "speed": runs.get((speed.GAME, name))} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
 
 
 KNOWS_STYLES = older.LOOKS
@@ -1574,14 +1586,14 @@ def look_taken(events, slug):
     return found[-1] if found else ("", "")
 
 
-def _with_real(its, dir_, slug, told, asked, events):
+def _with_real(its, dir_, slug, asked, events):
     """`in_styles` with "real": can they wish to see a game that is drawn flat as real as it gets? One scene of it has to be built for that. "ask": they can. "asked": they
     have, and it is not there yet. "": the game is in three dimensions or has that look, or the scene waits for their word."""
     if its is None:
         return None
     no = styles.is_deep(dir_) or styles.chosen(dir_) == question.REAL or any(
         q["project"] == slug and q["state"] == question.OPEN and question.SCENE in q["texts"] for q in asked)
-    return dict(its, real="" if no else "asked" if wish.for_real(slug, told, asked, look_taken(events, slug)[0]) else "ask")
+    return dict(its, real="" if no else "asked" if wish.still_for_real(slug, events, asked, look_taken(events, slug)[0]) else "ask")
 
 
 def styles_to_come(dir_, state):
@@ -1676,7 +1688,7 @@ def build():
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"], events=events)) if g["slug"] in sketches else None,
                    "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
-                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], told, asked, events)) if shows[g["slug"]] else None,
+                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], asked, events)) if shows[g["slug"]] else None,
                    "to_styles": _piece(None, lambda g=g: styles_to_come(g["dir"], states[g["slug"]])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],
@@ -1686,6 +1698,6 @@ def build():
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         # what waits because of the studio itself. Nobody is asked about it, and it goes away with a newer studio
         "faults": [dict(one, text=_text(one["text"], 300)) for one in studio_events.faults(events)[0]],
-        "questions": _questions(asked, dirs), "coming": _piece({}, lambda: _coming(asked, dirs)),
+        "questions": _questions(asked, dirs), "coming": _piece({}, lambda: _coming(asked, dirs)), "speeds": _piece({}, lambda: _speeds(asked, dirs)),
         "wishes": sorted((dict(w, seen=bool(dirs.get(w["project"]) and wish.seen_by_them(dirs[w["project"]], w))) for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
         "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

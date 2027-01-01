@@ -39,7 +39,8 @@ Console.WriteLine(Pulse.Many(12) + "|" + Pulse.Many(1204) + "|" + Pulse.Many(487
 Console.WriteLine(Pulse.IsCard("NVIDIA GeForce RTX 3060", false) + " " + Pulse.IsCard("llvmpipe (LLVM 20.1.2, 256 bits)", false) + " "
     + Pulse.IsCard("Microsoft Basic Render Driver", false) + " " + Pulse.IsCard("something", true) + " " + Pulse.IsCard("", false));
 """
-NUMBERS = ["at", "tick", "fps", "slow", "cpu_ms", "gpu_ms", "rules_ms", "cpu", "gpu", "memory", "graphics", "draws", "triangles", "nodes", "garbage"]
+NUMBERS = ["at", "tick", "fps", "slow", "cpu_ms", "gpu_ms", "rules_ms", "cpu", "gpu", "memory", "graphics", "draws", "triangles", "nodes", "lost", "resources", "objects",
+           "garbage", "fresh"]
 
 
 def a_part(text, begins):
