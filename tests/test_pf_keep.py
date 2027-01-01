@@ -249,7 +249,7 @@ class TestThePersonsWord(NextBase):
         self.assertIsNone(protect_tests.by_hand(str(self.file), "human", None, None, {"content": '{"for": "gaming"}'}))
 
     def test_no_command_does_either(self):
-        for who in ("tech-lead", "qa", "builder"):
+        for who in ("tech-lead", "qa", "builder", "general-purpose"):
             for command in ("python tools/weight.py runs-on %s gaming" % self.game, "sed -i s/demo/x/ %s" % self.file,
                             "curl -s -X POST http://127.0.0.1:8765/api/pulse -d '{}'"):
                 got = self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO), "agent_id": "a1", "agent_type": who})
