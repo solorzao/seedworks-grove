@@ -461,6 +461,15 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(["Assets/ABOUT.txt", "Assets/Game/View.cs", "Assets/Sim/Hop.cs", "SimTests/Break.cs", "SimTests/Tests.cs", "docs/spec.md", "game.json"], sorted(seen))
 
 
+class SameRulesTests(unittest.TestCase):
+    def test_what_builds_as_a_sketch_builds_as_the_real_game(self):
+        """A name that nobody uses, or a word of a newer C#, went through in the sketch and stopped the game that grew out of it."""
+        for word in ("LangVersion", "TreatWarningsAsErrors", "TargetFramework"):
+            sketch, game = (re.findall("<%s>.*?</" % word, (REPO / name).read_text(encoding="utf-8")) for name in (
+                "tools/sketch_runner/Runner.csproj", "templates/godot-game/SimTests/SimTests.csproj"))
+            self.assertEqual((game, 1), (sketch, len(sketch)))
+
+
 @unittest.skipUnless(shutil.which("dotnet"), "needs .NET")
 class BuiltTests(Grown):
     def test_the_small_game_of_the_template_builds_as_a_real_one_and_only_its_counters_are_missing(self):
