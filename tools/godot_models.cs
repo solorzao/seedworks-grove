@@ -4,7 +4,7 @@
 // It is in no game, and in no finished program. It asks nothing of the game's own files, and of an older kit only what that has: whatever it
 // uses of the kit it looks up by its name.
 //
-//   godot --path <copy> --script res://Assets/Game/StudioModels.cs -- --out=<folder> --had=<file> --kit=<print> [--only=hanne,house] [--list]
+//   godot --path <copy> --script res://Assets/Game/StudioModels.cs -- --out=<folder> --had=<file> --kit=<print> [--seconds=480] [--only=hanne,house] [--list]
 //
 // The game plays its recording (godot_tape.cs) at once, without drawing. Meanwhile each thing that comes into a Space is asked who has made it:
 // the stack names the line of the game's own file. Then each stands alone in a small room with the light of the morning, and is turned.
@@ -43,6 +43,9 @@ namespace Game.Runtime
             public string File = "", Field = "", Local = "", Call = "", Method = "", Arg = "", Name = "", Kind = "things";
             public int Line, Count = 1;
             public bool Loose, Nested, Own;
+            public int Looks; // so often it was what the camera looked at
+            public Vector3? Was;
+            public float Gone; // and so far it has been from where it was first
             public readonly List<Node3D> With = new List<Node3D>();
             public readonly Dictionary<string, int> Said = new Dictionary<string, int>();
         }
@@ -64,10 +67,12 @@ namespace Game.Runtime
         private readonly List<Found> _found = new List<Found>();
         private readonly HashSet<ulong> _seen = new HashSet<ulong>();
         private readonly Dictionary<string, string[]> _texts = new Dictionary<string, string[]>();
+        private readonly Dictionary<MethodBase, string> _files = new Dictionary<MethodBase, string>();
         private readonly List<Node> _spaces = new List<Node>();
         private string _out, _kit;
         private string[] _only;
         private bool _list;
+        private ulong _until = ulong.MaxValue; // then it ends by itself, and the next go makes the rest
         private Dictionary<string, string> _had = new Dictionary<string, string>();
 
         public override void _Initialize()
@@ -75,6 +80,7 @@ namespace Game.Runtime
             string Told(string name) { return OS.GetCmdlineUserArgs().Where(one => one.StartsWith(name)).Select(one => one.Substring(name.Length)).FirstOrDefault(); }
             _out = Told("--out="); _kit = Told("--kit=") ?? ""; _list = OS.GetCmdlineUserArgs().Contains("--list");
             _only = Told("--only=")?.Split(',');
+            if (ulong.TryParse(Told("--seconds="), out ulong seconds)) _until = seconds * 1000;
             string had = Told("--had=");
             if (had != null && File.Exists(had)) _had = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(had));
             NodeAdded += Came;
@@ -100,12 +106,13 @@ namespace Game.Runtime
         /// <summary>The game from its beginning to the end of its recording, in few frames that nobody draws.</summary>
         private async Task Play()
         {
-            RenderingServer.ViewportSetActive(Root.GetViewportRid(), false);
+            Root.Disable3D = true; // nobody looks at the window, and drawing takes the most time of all
             PackedScene first = ResourceLoader.Load<PackedScene>(ProjectSettings.GetSetting("application/run/main_scene").AsString());
             Node scene = first.Instantiate();
             Root.AddChild(scene);
             CurrentScene = scene;
             await Frame();
+            RenderingServer.ViewportSetActive(Root.GetViewportRid(), false);
             int ticks = int.Parse(OS.GetEnvironment("STUDIO_TICKS") is { Length: > 0 } told ? told : "600"), at = 0, still = 0, far = 0;
             while (at < ticks && still < 200)
             {
@@ -115,10 +122,11 @@ namespace Game.Runtime
                 await Frame();
                 int now = Engine.Singleton.GetMeta("studio_tick", 0).AsInt32();
                 still = now == at ? still + 1 : 0;
-                if (now / 600 != at / 600) GD.Print("@ tick " + now);
                 at = now;
             }
             scene.ProcessMode = Node.ProcessModeEnum.Disabled; // from here on nothing moves by itself
+            if (scene is CanvasItem flat) flat.Visible = false;
+            RenderingServer.ViewportSetActive(Root.GetViewportRid(), true); // else no room in it is drawn either. Of itself it shows nothing
         }
 
         // ------------------------------------------------------------ who has made it
@@ -145,13 +153,18 @@ namespace Game.Runtime
         {
             List<(string Method, string File, int Line)> own = new List<(string, string, int)>();
             bool inside = false; // of somebody's own making: the leg of a figure
-            foreach (StackFrame frame in new StackTrace(true).GetFrames())
+            StackTrace stack = new StackTrace(false); // where the lines are is asked only of the few that count, for that takes time
+            for (int i = 0; i < stack.FrameCount; i++)
             {
-                MethodBase method = frame.GetMethod();
+                MethodBase method = stack.GetFrame(i).GetMethod();
                 if (method?.DeclaringType == null || method.DeclaringType.Assembly != typeof(StudioModels).Assembly || method.DeclaringType == typeof(StudioModels)) continue;
-                string name = Regex.Replace(method.Name, @"^<(\w+)>.*$", "$1"), file = (frame.GetFileName() ?? "").Replace('\\', '/');
-                int at = file.LastIndexOf("/Assets/", StringComparison.Ordinal);
-                file = at < 0 ? "" : file.Substring(at + 1);
+                if (!_files.TryGetValue(method, out string file))
+                {
+                    file = (new StackFrame(i, true).GetFileName() ?? "").Replace('\\', '/');
+                    int at = file.LastIndexOf("/Assets/", StringComparison.Ordinal);
+                    _files[method] = file = at < 0 ? "" : file.Substring(at + 1);
+                }
+                string name = Regex.Replace(method.Name, @"^<(\w+)>.*$", "$1");
                 if (file.StartsWith("Assets/Game/Kit/", StringComparison.Ordinal) || file == "")
                 {
                     if (own.Count > 0) break; // from here on it is the kit that calls the game
@@ -164,7 +177,8 @@ namespace Game.Runtime
                     continue;
                 }
                 if (file.StartsWith("Assets/Sim/", StringComparison.Ordinal) || IsTheStudios(file)) { if (own.Count > 0) break; continue; }
-                own.Add((name, file, frame.GetFileLineNumber()));
+                own.Add((name, file, new StackFrame(i, true).GetFileLineNumber()));
+                if (own.Count == 3) break;
             }
             if (own.Count == 0 || one.Nested && (inside || one.Call != "")) return false;
             for (int i = 0; i < own.Count; i++) // out of a method that only makes it and gives it back
@@ -181,7 +195,7 @@ namespace Game.Runtime
                 if (!Regex.IsMatch(text, @"^\s*(?:\{\s*)?return\b") || i > 0 && !text.Contains(own[i - 1].Method)) break;
             }
             if (one.Nested && one.Field == "") return false;
-            one.Loose = !one.Nested && one.Field == "" && one.Call == "" && one.Arg == "";
+            one.Loose = !one.Nested && one.Field == "" && one.Local == "" && one.Call == "" && one.Arg == "";
             return true;
         }
 
@@ -262,13 +276,30 @@ namespace Game.Runtime
             Node stage = space.GetParent();
             EventInfo ticked = null;
             for (Type type = stage?.GetType(); type != null && ticked == null; type = type.BaseType) ticked = type.GetEvent("Ticked", Any | BindingFlags.DeclaredOnly);
-            ticked?.GetAddMethod(true)?.Invoke(stage, new object[] { (Action<int>)(_ =>
+            ticked?.GetAddMethod(true)?.Invoke(stage, new object[] { (Action<int>)(tick =>
             {
+                if (tick % 30 == 0 && Get(space, "_look") is Vector3 look) Looks(look);
                 object sim = Get(Get(Get(stage, "Runner"), "World"), "Sim"), talk = Get(sim, "Talk");
                 if (Get(talk, "Who") is not string who || who == "") return;
                 List<Found> speak = _found.FindAll(one => GodotObject.IsInstanceValid(one.Node) && Is(one.Node, "Figure") && Get(one.Node, "Talks") is true);
                 if (speak.Count == 1) speak[0].Said[who] = speak[0].Said.GetValueOrDefault(who) + 1;
             }) });
+        }
+
+        /// <summary>What one steers is what the camera stays with, and it does not stand where it was.</summary>
+        private void Looks(Vector3 look)
+        {
+            Found near = null;
+            float far = 8f;
+            foreach (Found one in _found)
+            {
+                if (one.Nested || one.Field == "" || !GodotObject.IsInstanceValid(one.Node) || !one.Node.IsInsideTree()) continue;
+                Vector3 at = one.Node.GlobalPosition;
+                one.Was ??= at;
+                one.Gone = Mathf.Max(one.Gone, at.DistanceTo(one.Was.Value));
+                if (at.DistanceTo(look) is float its && its < far) { near = one; far = its; }
+            }
+            if (near != null) near.Looks++;
         }
 
         // ------------------------------------------------------------ what it is called
@@ -287,7 +318,7 @@ namespace Game.Runtime
             List<Found> all = new List<Found>();
             string[] begins = { "Begin", "_Ready", "Live", "Ready", "Build" };
             foreach (IGrouping<string, Found> line in _found.Where(one => !one.Loose).GroupBy(one =>
-                Is(one.Node, "Figure") && Who(one) is { Length: > 0 } who ? "who " + who : one.File + ":" + one.Line + " " + one.Call + one.Arg + (one.Arg == "" ? one.Node.GetType().Name : "")))
+                Is(one.Node, "Figure") && Who(one) is { Length: > 0 } who ? "who " + who : one.Node.GetType().Name == "Gull" ? "gulls" : Each(one) ? "" + one.Node.GetInstanceId() : one.File + ":" + one.Line + " " + one.Call + one.Arg + (one.Arg == "" ? one.Node.GetType().Name : "")))
             {
                 Found one = line.First();
                 one.Count = line.Sum(each => each.Node is MultiMeshInstance3D many && many.Multimesh != null ? many.Multimesh.InstanceCount : 1);
@@ -318,17 +349,25 @@ namespace Game.Runtime
             {
                 bool alone = all.Count(other => other.File == one.File && other.Method == one.Method) == 1 && !begins.Contains(one.Method);
                 one.Own = one.Field != "";
-                one.Name = one.Kind == "people" && Who(one) is { Length: > 0 } who ? who
+                one.Name = one.Kind == "animals" && _found.Count(other => other.File == one.File && other.Line == one.Line) > 1 && one.Node.GetType().Name == "Animal" ? Words(Get(one.Node, "_kind")?.ToString() ?? one.Field)
+                    : one.Kind == "people" && Who(one) is { Length: > 0 } who ? who
                     : one.Field != "" ? Words(one.Field) : one.Arg != "" ? Words(one.Arg)
                     : one.Local != "" ? alone ? Words(one.Method) : Words(one.Local)
                     : one.Call != "" ? Words(one.Call) : begins.Contains(one.Method) ? "Thing" : Words(one.Method);
                 string[] said = (one.Name + " " + one.Call + " " + Words(one.Method)).Split(' ');
-                if (one.Kind == "things" && Array.Exists(said.Take(one.Name.Split(' ').Length + 1).ToArray(), word => Array.Exists(Houses, house => house.Equals(word, StringComparison.OrdinalIgnoreCase)))) one.Kind = "buildings";
+                if (one.Kind == "things" && Array.Exists(said.Take(one.Name.Split(' ').Length + 1).ToArray(), word => Array.Exists(Houses, house => house.Equals(word, StringComparison.OrdinalIgnoreCase) || (house + "s").Equals(word, StringComparison.OrdinalIgnoreCase)))) one.Kind = "buildings";
             }
             all.RemoveAll(one => Ground.Contains(one.Name) || one.Kind != "people" && one.Kind != "animals" && Box(one.Node) is var box && (box.Size.X > 200f || box.Size.Z > 200f) && one.Node is not MultiMeshInstance3D);
-            int Rank(Found one) { return one.Kind == "people" ? 0 : one.Kind == "animals" ? 1 : one.Own && !one.Nested ? 2 : one.Kind == "buildings" ? 3 : one.Nested ? 5 : one.Arg != "" ? 6 : 4; }
+            Found steered = all.Where(one => one.Gone > 1f && one.Looks > 0).OrderByDescending(one => one.Looks).FirstOrDefault();
+            int Rank(Found one) // what matters most is made first, for somebody may be waiting for it
+            {
+                return one == steered ? 0 : one.Kind == "people" ? one.Own || Who(one) != "" ? 1 : 2 : one.Kind == "animals" ? 3 : one.Own && !one.Nested ? 4 : one.Kind == "buildings" ? 5 : one.Nested ? 7 : one.Arg != "" ? 8 : 6;
+            }
             return all.OrderBy(Rank).Take(Most).ToList();
         }
+
+        /// <summary>Whoever lives and has a place in a small list of the game's is somebody of his own, also when one line makes them all.</summary>
+        private bool Each(Found one) { return Lives(one.Node) && one.Field != "" && _found.Count(other => other.File == one.File && other.Line == one.Line) <= 8; }
 
         private static string Who(Found one)
         {
@@ -389,8 +428,8 @@ namespace Game.Runtime
             _pivot.AddChild(_stand = new Node3D());
             StandardMaterial3D earth = new StandardMaterial3D { AlbedoColor = new Color("d8c7a5"), Roughness = 1f, MetallicSpecular = 0f };
             _pivot.AddChild(_floor = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.03f, Height = 0.05f, RadialSegments = 72, Rings = 1 }, MaterialOverride = earth, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            _pivot.AddChild(_stool = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.19f, BottomRadius = 0.22f, Height = 0.43f, RadialSegments = 40, Rings = 1 }, Visible = false,
-                Position = new Vector3(0f, 0.215f, 0f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("b08a5e"), Roughness = 1f, MetallicSpecular = 0f } });
+            _pivot.AddChild(_stool = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.18f, Height = 1f, RadialSegments = 40, Rings = 1 }, Visible = false,
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("b08a5e"), Roughness = 1f, MetallicSpecular = 0f } });
         }
         private TextureRect _wall;
 
@@ -453,14 +492,15 @@ namespace Game.Runtime
             Heard(ids, all);
             GD.Print("@ list " + JsonSerializer.Serialize(all.Select(one => one.Shown).ToList()));
             if (_list) return;
+            bool some = false; // one at least in each go, however long the game took to begin
             foreach ((Shown shown, Func<Task> draw) in all)
             {
                 if (_only != null && !_only.Contains(shown.id)) continue;
-                ulong since = Time.GetTicksMsec();
+                if (some && Time.GetTicksMsec() > _until) return;
                 try { await draw(); }
                 catch (Exception e) { GD.Print("@ amiss " + shown.id + " " + (e.InnerException ?? e).Message.Split('\n')[0]); continue; }
                 GD.Print("@ model " + JsonSerializer.Serialize(shown));
-                GD.Print("@ took " + shown.id + " " + (Time.GetTicksMsec() - since));
+                some |= shown.turn != null || shown.poses != null;
             }
         }
 
@@ -480,18 +520,19 @@ namespace Game.Runtime
             try
             {
                 if (walks) Rest(node);
-                (float round, float top, float foot, Vector2 middle, string print) = Measure(walks);
+                bool person = Is(node, "Figure");
+                (float round, float top, float foot, Vector2 middle, string print) = Measure(person, walks);
                 if (round <= 0f || top - foot < 0.001f) throw new InvalidOperationException("nothing of it can be seen");
                 float high = top - foot;
                 shown.print = print;
                 shown.size = Size(round, high, walks);
                 if (_had.GetValueOrDefault(shown.id) == print && _only == null) return;
-                if (!walks) _stand.Position = new Vector3(-middle.X, -foot, -middle.Y);
+                _stand.Position = new Vector3(-middle.X, -foot, -middle.Y);
                 float wide = Mathf.Max(round * 1.12f, walks ? 0.3f * high : 0.05f);
                 _floor.Scale = new Vector3(wide, Mathf.Max(0.3f, wide), wide); _floor.Position = new Vector3(0f, -0.027f * Mathf.Max(0.3f, wide), 0f);
                 _room.Size = new Vector2I(Side, Side); _wall.Size = _room.Size;
                 Look(wide, high, walks ? 9f : 16f, _room.Size);
-                float first = Is(node, "Figure") ? 0f : walks ? 0f : 0.5f; // a house is seen from its corner, and whoever lives looks at us
+                float first = walks ? 0f : 0.5f; // a house is seen from its corner, and whoever lives looks at us
                 for (int i = 0; i < Steps; i++)
                 {
                     _pivot.Rotation = new Vector3(0f, _yaw + first - Mathf.Tau * i / Steps, 0f);
@@ -522,7 +563,7 @@ namespace Game.Runtime
         }
 
         /// <summary>How far it reaches around its middle and how high it is, by its own points, and what tells it from every other one.</summary>
-        private (float Round, float Top, float Foot, Vector2 Middle, string Print) Measure(bool walks)
+        private (float Round, float Top, float Foot, Vector2 Middle, string Print) Measure(bool person, bool walks)
         {
             using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             hash.AppendData(System.Text.Encoding.UTF8.GetBytes(_kit));
@@ -558,7 +599,7 @@ namespace Game.Runtime
             }
             string print = Convert.ToHexString(hash.GetHashAndReset()).Substring(0, 16).ToLowerInvariant();
             if (points.Count == 0) return (0f, 0f, 0f, Vector2.Zero, print);
-            Vector2 middle = walks ? Vector2.Zero : new Vector2(points.Min(one => one.X) + points.Max(one => one.X), points.Min(one => one.Z) + points.Max(one => one.Z)) * 0.5f;
+            Vector2 middle = person ? Vector2.Zero : new Vector2(points.Min(one => one.X) + points.Max(one => one.X), points.Min(one => one.Z) + points.Max(one => one.Z)) * 0.5f;
             return (points.Max(one => new Vector2(one.X - middle.X, one.Z - middle.Y).Length()), points.Max(one => one.Y), walks ? 0f : points.Min(one => one.Y), middle, print);
         }
 
@@ -571,8 +612,9 @@ namespace Game.Runtime
         /// <summary>It stands quietly in the middle of the room and looks straight on, as if it had never been anywhere else.</summary>
         private void Rest(Node3D who)
         {
-            foreach ((string name, object value) in new (string, object)[] { ("Others", null), ("Ground", null), ("Near", null), ("Eyes", null), ("Wants", false), ("Talks", false), ("Feels", ""), ("Does", ""), ("PointsAt", null) }) Set(who, name, value);
+            foreach ((string name, object value) in new (string, object)[] { ("Others", null), ("Ground", null), ("Near", null), ("Wants", false), ("Talks", false), ("Feels", ""), ("Does", ""), ("PointsAt", null) }) Set(who, name, value);
             if (Get(who, "Sits") is float) Set(who, "Sits", 0f); else Set(who, "Sits", false);
+            Set(who, "Eyes", new Vector3(0f, 1.1f, 400f)); // far before it
             _stool.Visible = false;
             _stand.Position = Vector3.Zero;
             Call(who, "Go", new Vector3(50f, 0f, 0f), new Vector3(50f, 0f, 9f)); Step(who, 1); // so far that it is put there, and has walked nowhere
@@ -595,7 +637,6 @@ namespace Game.Runtime
             for (int i = 0; i < 150; i++) // it goes on through the room, and the room comes along
             {
                 at += fast;
-                if (Get(who, "_last") is Vector3 && at > 40f) at = 0f;
                 Call(who, "Go", new Vector3(0f, 0f, at), new Vector3(0f, 0f, at + 9f)); Step(who, 1);
                 float apart = Apart(who);
                 if (i > 60) { if (i > 110 && apart >= widest * 0.97f) break; widest = Mathf.Max(widest, apart); }
@@ -603,7 +644,13 @@ namespace Game.Runtime
             _stand.Position = new Vector3(0f, 0f, -at);
             await Seen("walks", person ? 0.85f : 1.1f);
             Rest(who);
-            if (Get(who, "Sits") is float) { Set(who, "Sits", 0.45f); _stool.Visible = true; } else Set(who, "Sits", true);
+            if (Get(who, "Sits") is float) 
+            {
+                float seat = 0.66f * (Get(who, "Legs") is float legs ? legs : 0.68f);
+                Set(who, "Sits", seat); _stool.Visible = true;
+                _stool.Scale = new Vector3(1f, seat, 1f); _stool.Position = new Vector3(0f, seat * 0.5f, -0.07f);
+            }
+             else Set(who, "Sits", true);
             Step(who, 110);
             await Seen("sits", person ? 0.55f : 0.7f);
             if (person)

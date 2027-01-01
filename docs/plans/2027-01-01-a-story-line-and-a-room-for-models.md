@@ -114,17 +114,23 @@ game as a piece of work with its checks. Every version stays and can be taken la
 - In three dimensions a model is what the game's own files put into its `Space`, found while the game runs: its name is that of the field, of who is
   `Called` so, or of the call, and the place in the code is kept, for that is what has to be changed. What the same line makes many times counts once.
 - In two dimensions it is a family of drawings in `Assets/Art`, whose names begin alike (`fox-body`, `fox-tail`), as the game puts them together.
-- Sounds and tunes are those of `godot_run.py sounds`.
+- Sounds and tunes are those of `godot_run.py sounds`. Their ids begin with `sound-` and `tune-`, and their `from` is the name that they have in the code.
 - It works in a game that began before there was this tool, and it asks nothing of the game's own files.
+- What one steers comes first, then whoever has a name, then the animals, then the rest. Each is there as soon as it is made. After eight minutes the
+  game ends by itself, and `show` begins it anew for what is missing, until all is there. Whoever ends `show` on its way loses nothing.
+- A game in which nothing of this is found, for it paints everything with plain shapes, has no models, and `why` says so in one sentence for the person.
 
 It writes `.studio/models/models.json` and the pictures beside it:
 
-    {"made": time, "of": a fingerprint of what they were made from,
+    {"made": time, "of": a fingerprint of the game that this list is of, "why": "" or why there is nothing at all, for the person,
      "models": [{"id": "hanne", "name": "Hanne", "kind": "people" | "animals" | "buildings" | "things" | "drawings" | "sounds" | "music",
                  "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "1.5 m tall" or "",
                  "turn":  {"steps": 24, "across": 6, "wide": 480, "high": 480} or null,      hanne/turn.webp, a sheet of all sides, the front first
                  "poses": {"names": ["stands", "walks", "glad"], "across": 4, "wide": 360, "high": 480} or null,      hanne/poses.webp
-                 "sound": {"seconds": 1.2} or null}]}                                        hop/sound.wav
+                 "sound": {"seconds": 1.2} or null,                                          sound-hop/sound.wav
+                 "print": a fingerprint of how it looks or sounds, "of": that of the game whose pictures these are}]}
+
+While all three are null there is no picture yet. Where `of` is not that of the list, the pictures are those of the game as it was, until the new ones come.
 
 A version lies in `.studio/models/<id>/<round><letter>/` with the same files and `version.json` {"says": what is different, "from": "" or "1a", "ticket": "T-0012"}.
 
