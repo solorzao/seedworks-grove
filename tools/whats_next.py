@@ -649,11 +649,7 @@ def _of_game(view, asked, slug, title, state, folder):
         seen = [q for q in asked if "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
         when = max([q["asked"] for q in seen if q["answered"] or q["state"] != question.CLOSED] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
                                              and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)], default="")
-        whole, by_place = [min(done.values())], {}
-        for t in real:
-            for n in _named_places(folder, [] if t["request_ref"] else [t]):  # what they wish there later on makes no new place of it
-                by_place.setdefault(n, []).append(t["id"])
-        whole += [max(done[i] for i in its) for its in by_place.values() if done.keys() >= set(its)]
+        whole = [min(done.values())] + [max(done[i] for i in its) for its in of_places(folder, real).values() if done.keys() >= its]
         nothing_open = at_rest and when <= fresh and not (
             any(i["kind"] not in ("drafts", "finished", "play") for i in out)
             or any(t["stage"] in BEGUN and t["kind"] != "playtest" or t["stage"] in ("backlog", "ready") and t["kind"] not in NO_WORK
@@ -1290,6 +1286,15 @@ def _named_places(folder, tickets):
     return {int(n) for t in tickets for n in re.findall(r"docs/drafts/place-([1-9][0-9]?)[a-z]?\.svg", text(t))}
 
 
+def of_places(folder, tickets):
+    """{the number of a place: the tickets that build it}. What they wish there later on makes no new place of it."""
+    found = {}
+    for t in tickets:
+        for n in _named_places(folder, [] if t["request_ref"] else [t]):
+            found.setdefault(n, set()).add(t["id"])
+    return found
+
+
 def _uncut(folder, tickets, old):
     """{the name of a place: its picture} of those that they have said yes to and that no ticket names yet. Those of an older story are drawn anew first."""
     names, yes = drafts.places(folder) if folder else [], drafts.placed(folder) if folder else {}
@@ -1565,8 +1570,21 @@ def main(argv=None):
     found = items(view)
     if _me() and running.mine():
         _guarded(lambda: _shown(_me(), found))
-    print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else tell(found, view))
+    print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else "\n".join(filter(None, [_call(view, found), tell(found, view)])))
     return 0
+
+
+def _call(view, found):
+    """What is worth a message to somebody who is not at the page, for the conversation that runs the studio, once (tools/calls.py)."""
+    if not _me() or not running.mine():
+        return ""
+    import calls  # here: it asks this file what there is to play
+
+    def words():
+        calls.look(view, found["now"], True)
+        return calls.to_send(view, found["now"])
+    said = _guarded(words)
+    return "Worth a call. First a PushNotification with these words: %s" % said if said else ""
 
 
 if __name__ == "__main__":

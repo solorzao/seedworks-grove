@@ -1892,7 +1892,7 @@ async function poll() {
     if (live) asOf = new Date();
     if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
-    if (live) readOut();
+    if (live) { readOut(); callThem(); }
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
     if (live && !trouble) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
@@ -2204,7 +2204,54 @@ function awakeSwitch({ how, state }) {
     off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour, and when it waits for a limit of your plan, after six hours.")),
     el("div", "acts", letSleep.acts)];
 }
-section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, wishes, awake }) => {
+/* And whether this browser calls the person when something can be played, or everything waits for them. What is worth a call the server says (tools/calls.py):
+   once for each thing, and at most one in an hour. A page that was just opened only notes the last one: whoever opens it sees what is there. */
+const CALLS = "seedworks-grove/calls", CALLED = "seedworks-grove/called", PHONE = "phone/away";
+/* Why none reached the phone, as Claude Code says it, and what that asks for. */
+const PHONE_NEEDS = { "Remote Control inactive": "For your phone, Remote Control has to be active in Claude Code.", "mobile push is disabled in /config": "For your phone, mobile push has to be switched on in Claude Code, under /config." };
+let wantsCalls = false, lastCall = null;
+try { wantsCalls = localStorage.getItem(CALLS) === "yes"; } catch (e) { /* it may not be kept: then it holds as long as the page */ }
+const mayCall = () => typeof Notification === "undefined" ? "never" : Notification.permission;
+function wantCalls(yes) {
+  wantsCalls = yes;
+  try { localStorage.setItem(CALLS, yes ? "yes" : "no"); } catch (e) { /* see above */ }
+  redraw("plans");
+}
+async function askForCalls() {
+  if (mayCall() === "default") await Notification.requestPermission();
+  wantCalls(mayCall() !== "default");  // closed without an answer: the button asks again
+  focusOn(byKey("calls/set"));
+}
+function callThem() {
+  const { id, text, game: slug, card } = studio.call || { id: "" }, known = lastCall === null || lastCall === id;
+  lastCall = id;
+  if (known || !id || !wantsCalls || mayCall() !== "granted") return;
+  try {  // another tab of this page may have said it already
+    if (localStorage.getItem(CALLED) === id) return;
+    localStorage.setItem(CALLED, id);
+  } catch (e) { /* then the browser itself takes two with one tag for the same */ }
+  const note = new Notification(studio.studio.name || "Seedworks Grove", { body: text, tag: id });
+  note.onclick = () => {
+    window.focus();
+    note.close();
+    if (!card) return gameOf(slug) && lookAt(slug);
+    if (gameOf(slug)) goTo(slug); else if (tab) goTo(selected);
+    const w = studio.waiting.find((x) => keyOf(x) === "wait/" + card);
+    if (w) openCard(keyOf(w)); else toOpen("instant");
+  };
+}
+function callSwitch({ wants, may, phone }) {
+  const on = wants && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, and only while this page is open in a tab.";
+  return [el("h3", "", "Tell me when there is something to play or to answer"),
+    el("p", "", may === "never" ? "This browser cannot show messages of this page."
+      : on ? "This browser shows you a message when there is something new to play, or when everything waits for your answer. " + always
+      : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page, allow messages (\u201cnotifications\u201d) there, and load the page again."
+      : "You need not look in again and again: this browser can show you a message when there is something new to play, or when everything waits for your answer. " + always),
+    may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me")),
+    phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
+      el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null];
+}
+section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone } } : null, ({ at_once, wishes, awake, calls }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
@@ -2217,7 +2264,7 @@ section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: st
         : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
       unfolds("wishes/means", wishes ? "What is still asked first" : "What it means to build them at once", el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS)),
       el("div", "acts", letWish)],
-    awake ? awakeSwitch(awake) : null, plansSaid];
+    awake ? awakeSwitch(awake) : null, calls ? callSwitch(calls) : null, plansSaid];
 });
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
