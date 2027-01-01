@@ -8,7 +8,9 @@ namespace Game.Runtime
     internal sealed class Ink
     {
         public readonly Art Art;
-        public readonly CanvasItem On;
+        private readonly CanvasItem _its;
+        /// <summary>The stage, or the page in front of it in a look that has one (Front.cs).</summary>
+        public CanvasItem On { get { return _its is Stage stage ? stage.To : _its; } }
         public readonly Words Words;
         public Color Dark, Paper, Gold;
         /// <summary>How much of all that is there, and how far all of it is moved.</summary>
@@ -17,7 +19,7 @@ namespace Game.Runtime
 
         public static readonly Color Green = new Color("7f9a5b"), Fir = new Color("5f8268"), Red = new Color("b5523b"), Blue = new Color("7fa9b5"), Ochre = new Color("cfa35a"), Stone = new Color("a99f8d");
 
-        public Ink(Words words, CanvasItem on) { Words = words; Art = words.Screen; On = on; }
+        public Ink(Words words, CanvasItem on) { Words = words; Art = words.Screen; _its = on; }
 
         internal void At(float x, float y, float size = 1f, float turn = 0f, bool round = false) { Art.Place(Off + new Vector2(x, y), turn, new Vector2(round ? -size : size, size)); }
 

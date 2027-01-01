@@ -107,6 +107,13 @@ class TheTemplateTests(unittest.TestCase):
         self.assertNotIn('"journal"', keys)
         self.assertNotIn('"choose"', keys)
 
+    def test_it_lies_on_the_page_in_front_in_a_look_that_has_one(self):
+        """A painted picture has its words on a page of their own, and Godot draws nothing that is asked of the stage while that page is being drawn."""
+        for path in sorted((GAME / "Assets/Game/Kit").glob("*.cs")):
+            text = path.read_text(encoding="utf-8")
+            if "CanvasItem on)" in text:
+                self.assertIn(" is Stage stage ? stage.To : ", text, path.name)
+
     def test_who_plays_with_the_mouse_alone_can_close_the_book(self):
         """A click beside it closes it. One on a page is offered before that and turns nothing."""
         book = (GAME / "Assets/Game/Kit/Book.cs").read_text(encoding="utf-8")
