@@ -32,7 +32,7 @@ namespace Game.Sim
         public sealed class Part
         {
             internal string Kind; internal int X, Z, Wide, High; internal int[] Along;
-            internal Action<Land> Digs; // a part of another file, such as Land.Rail
+            internal Action<Land> Digs = null; // a part of another file, such as Land.Rail
         }
 
         public static Part Isle(int x, int z, int wide, int high = 4) { return Made("isle", x, z, wide, high); } // in metres, from shore to shore
