@@ -380,7 +380,7 @@ void fragment() {
             CastShadow = ShadowCastingSetting.Off;
         }
 
-        public void Past(int tick) { }
+        public void Past(int tick) { _at ??= Position; }
 
         public void Step(int tick)
         {

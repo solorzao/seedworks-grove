@@ -67,7 +67,7 @@ void fragment() {
         private readonly Dictionary<(Color, float), Material> _soft = new Dictionary<(Color, float), Material>();
         private Vector3 _look, _from = new Vector3(0f, 6f, 10f);
         private Vector2 _lean;
-        private bool _placed;
+        private bool _placed, _low, _late; // _late: it has glided long ago, and the camera is not there yet
 
         public override void _Ready()
         {
@@ -98,19 +98,31 @@ void fragment() {
         public void Sky(params string[] pictures) { _backdrop.Pictures = pictures; }
 
         /// <summary>In Live: the camera glides, so that it sees this place from there. lean (-1 to 1) tilts it a little with the keys.</summary>
-        public void Glide(Vector3 look, Vector3 from, float by = 0.08f, Vector2 lean = default)
+        public void Glide(Vector3 look, Vector3 from, float by = 0.08f, Vector2 lean = default) { Glides(look, from, by, lean, false); }
+
+        /// <summary>low: it stays above the ground. What was long ago is only counted, for the camera may have stood still there ever since.</summary>
+        private void Glides(Vector3 look, Vector3 from, float by, Vector2 lean, bool low)
         {
             if (!_placed) by = 1f; // it begins there
-            _placed = !Ease.Ago;
-            if (Ease.Ago) return;
+            _placed = true;
             _look = _look.Lerp(look, by);
             _from = _from.Lerp(from, by);
             _lean = _lean.Lerp(lean, 0.1f);
+            (_low, _late) = (low, Ease.Ago);
+            if (!_late) Placed();
+        }
+
+        private void Placed()
+        {
+            _late = false;
             Camera.LookAtFromPosition(_look + _from, _look, Vector3.Up);
             Camera.RotateObjectLocal(Vector3.Back, _lean.X * 0.06f);
             Camera.RotateObjectLocal(Vector3.Right, -_lean.Y * 0.03f);
             _backdrop.Shift = new Vector2(-_look.X * 3f, _lean.Y * 14f);
             _backdrop.Turn = _lean.X * 0.06f;
+            if (!_low) return;
+            float lowest = Mathf.Max(0f, High(Camera.Position.X, Camera.Position.Z)) + 0.5f;
+            if (Camera.Position.Y < lowest) Camera.LookAtFromPosition(new Vector3(Camera.Position.X, lowest, Camera.Position.Z), _look, Vector3.Up);
         }
 
         /// <summary>Where on the picture (960 x 540) a place of the scene is seen: for Dots.Arrow, Dots.Rise and Words.Say.</summary>

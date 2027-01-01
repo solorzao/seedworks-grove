@@ -465,6 +465,7 @@ public sealed partial class KeysTest : SceneTree
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
             Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
             Look("a closed game that goes on leaves out the steps of long ago, and whoever walked there stands as ever", Ago());
+            for (int kind = 0; kind < 4; kind++) Look("so it is with what has gone on for long: " + Long.Kinds[kind], Lasts(kind));
             float off = 0f, drag = 0f, even = 0f;
             foreach (float pace in new[] { 1f, 1.0125f, 0.8134f }) // with the last two she turns around just when one leg is far behind
             {
@@ -649,6 +650,66 @@ public sealed partial class KeysTest : SceneTree
             Seen.Add(("an end without a number can be drawn", true));
             Makes();
         }
+    }
+
+    /// <summary>A whole view, twice: as a closed game comes back, and as it was for whoever saw each tick of it.</summary>
+    private bool Lasts(int kind)
+    {
+        (string Name, Vector3 At)[][] ends = new (string, Vector3)[2][];
+        for (int past = 0; past < 2; past++)
+        {
+            SimRunner runner = new SimRunner { Arguments = System.Array.Empty<string>(), Resting = true }; Root.AddChild(runner);
+            Long view = new Long { Runner = runner, Kind = kind }; Root.AddChild(view);
+            Action see = runner.Seen;
+            if (past == 0) runner.Seen = () => { Ease.Ago = false; see(); };
+            runner.Take(new Tape { Seed = 3, Tuning = runner.Tape.Tuning, Ticks = 4000 });
+            Camera3D camera = view.Space.Camera;
+            ends[past] = view.Space.FindChildren("*", "Node3D", true, false).OfType<Node3D>().Where(one => !camera.IsAncestorOf(one) && one.IsVisibleInTree())
+                .Select(one => (one.GetPath().ToString(), one.GlobalPosition)).Append(("the camera looks", -camera.GlobalBasis.Z)).Append(("dark, light", new Vector3(view.Space.Dark, view.Space.Sun.LightEnergy, view.Space.Air.AmbientLightEnergy))).ToArray();
+            runner.Free(); view.Free();
+        }
+        float most = 0f; int worst = 0;
+        for (int i = 0; i < ends[0].Length; i++) if (ends[0][i].At.DistanceTo(ends[1][i].At) is float off && off > most) (most, worst) = (off, i);
+        if (most > 0.01f) GD.Print(Long.Kinds[kind], ": ", most, " m, ", ends[0][worst], " and now ", ends[1][worst]);
+        return ends[0].Length == ends[1].Length && most <= 0.01f;
+    }
+
+    /// <summary>For 42 seconds something has gone on that nobody has touched, and then the game was closed.</summary>
+    private sealed partial class Long : Stage
+    {
+        public static readonly string[] Kinds = { "a talk", "an end at which the camera stands still", "a great moment", "a thing that went from hand to hand" };
+        public readonly Space Space = new Space();
+        public int Kind;
+        private Figure _girl, _man, _child;
+        private Node3D _loaf;
+
+        protected override void Begin()
+        {
+            AddChild(Space);
+            Space.Land(new Land(200, 3, Land.Isle(0, 0, 150, 4), Land.Hill(0, 20, 60, 26)), Colors.Green, Colors.Wheat, Colors.Gray);
+            _girl = Space.Figure(Build.Child, 3); _man = Space.Figure(Build.Old, 4); _child = Space.Figure(Build.Child, 6);
+            _child.Position = Space.At(4000, -33000); // nobody gives it a Go
+            _loaf = Space.Ball(0.1f, Colors.Brown, Vector3.Zero, _girl.Hand);
+        }
+
+        protected override void Live()
+        {
+            bool over = Tick > 1500;
+            int way = Math.Min(Tick, 1500) * 45;
+            Vector3 her = Space.At(way / 7 - 2000, 36000 - way), him = Space.At(9000, -32000);
+            _girl.Go(her, over ? him : null); _man.Go(him, her);
+            if (Kind == 0 && over) { Space.Between(_girl.Head, _man.Head); _girl.Feels = "looks away"; _man.Talks = true; }
+            else if (Kind == 2 && over) Space.Show(Space.At(0, 0), 14f);
+            else if (Kind != 1) Space.Follow(her, 30f);
+            else if (!over) Space.Glide(her, new Vector3(6f, 5f, 2f), 0.01f);
+            if (!over) Space.Hour(12f + Tick / 200f);
+            _child.Feels = Tick > 1700 ? "waves" : "";
+            if (Kind == 3 && Tick == 300) _girl.Gives(_loaf, _man);
+            if (Kind == 3 && Tick == 700) _man.Gives(_loaf, _child);
+        }
+
+        protected override void Paint() { }
+        protected override void Write() { }
     }
 
     /// <summary>Two go the same way, one of them as in a closed game that goes on: what was long ago is only heard of.</summary>
@@ -884,7 +945,7 @@ class InGodotTests(unittest.TestCase):
         ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=60,
                                    log=folder / "godot.log", also=godot_run._apart(folder / "home"))
         self.assertIsNone(godot_run.verdict(ran, "the game"), ran.out + ran.err)
-        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3 + KEYS.count("Seen.Add(("), ran.out)  # one of them looks at four keys
+        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3 + 3 + KEYS.count("Seen.Add(("), ran.out)  # one of them looks at four keys, and one at four kinds
 
 
 if __name__ == "__main__":

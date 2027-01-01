@@ -89,7 +89,10 @@ namespace Game.Runtime
         /// <summary>Long ago: it goes there as it once did, for how its feet stand now comes from that. But nobody sees its body, which costs the most.</summary>
         public void Past(int tick)
         {
-            if (!_there) return;
+            bool looks = Others != null && (tick + Number * 7) % 15 == 0;
+            if (!_there && looks) (_to, Yaw) = (Position, Rotation.Y);
+            if (looks) LookUp();
+            if (!_there) { Counts(); return; }
             Vector3 moved = new Vector3(_to.X - _last.X, 0f, _to.Z - _last.Z);
             float far = moved.Length();
             if (far > 1.5f) { Settle(); far = 0f; }
@@ -279,6 +282,7 @@ namespace Game.Runtime
             _thing = thing; _other = to; to._other = this; to._thing = null;
             _given = to._given = 0;
             thing.Reparent(Palm, true);
+            if (Ease.Ago) thing.Transform = _lies; // long ago no hand was moved to where it was
         }
 
         private protected override void Counts()
@@ -299,7 +303,7 @@ namespace Game.Runtime
             _since++;
         }
 
-        private void Over() { _thing.Reparent(_other.Palm, true); _other._carries = _thing; _other._lies = _lies; _thing = null; }
+        private void Over() { _thing.Reparent(_other.Palm, true); if (Ease.Ago) _thing.Transform = _lies; _other._carries = _thing; _other._lies = _lies; _thing = null; }
 
         /// <summary>The hand that holds nothing of its own.</summary>
         private Node3D Palm { get { return _holds == Holds.Nothing ? Hand : _left; } }

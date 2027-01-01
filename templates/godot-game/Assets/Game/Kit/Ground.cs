@@ -257,7 +257,6 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         /// turn: where somebody goes, in degrees, as Land.Ahead takes it: 0 is away from the one who looks.</summary>
         public void Follow(Vector3 who, float turn = 0f, float far = 9f, float up = 4.5f)
         {
-            if (Ease.Ago) { _up = -1f; _placed = false; return; } // it begins anew when somebody looks again
             if (_up < 0f) { _behind = turn; _up = up; }
             float away = Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
             _behind += away * (Mathf.Abs(away) > 150f ? 0.004f : 0.03f); // who comes towards it is seen from the front for a while
@@ -272,9 +271,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
             _up = Mathf.Lerp(_up, needs, needs > _up ? 0.12f : 0.03f);
             float near = Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)); // under a steep wall it comes nearer, too
             Vector3 look = head - back * 3f + Vector3.Up * 0.5f; // a little ahead, where the world is
-            Glide(look, back * (far * near + 3f) + Vector3.Up * (_up - 0.5f), 0.14f);
-            float lowest = Mathf.Max(0f, High(Camera.Position.X, Camera.Position.Z)) + 0.5f;
-            if (Camera.Position.Y < lowest) Camera.LookAtFromPosition(new Vector3(Camera.Position.X, lowest, Camera.Position.Z), _look, Vector3.Up);
+            Glides(look, back * (far * near + 3f) + Vector3.Up * (_up - 0.5f), 0.14f, default, true);
         }
     }
 }
