@@ -532,7 +532,7 @@ public sealed partial class KeysTest : SceneTree
             Mouse(Vector2.Zero); await Frames(2);
             await Offers(() => Tap(Key.Key2), "choose", 2);
             await Offers(() => Tap(Key.Kp1), "choose", 1);
-            await Offers(() => Mouse(new Vector2(480, 370) / 960f * window.X), "over", 2);
+            await Offers(() => Mouse(window * 0.5f + new Vector2(0, 100) * Mathf.Min(window.X / 960f, window.Y / 540f)), "over", 2); // the picture stands in the middle of a window of any shape
             await Offers(() => { Button(true); Button(false); }, "choose", 2);
             await Offers(() => Tap(Key.J), "journal", 1);
             await Offers(() => { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.LeftShoulder, Pressed = down }); }, "journal", 1);
@@ -1124,8 +1124,9 @@ public sealed partial class KeysTest : SceneTree
     private bool Sent(string action, int? value = null) { return _runner.Tape.Entries.Any(e => e.Command.Action == action && (value == null || e.Command.Value == value)); }
     private static void Look(string what, bool so) { if (!so) throw new Exception("not so: " + what); GD.Print("so: " + what); }
     private static void Press(Key key, bool down) { Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
-    private static void Mouse(Vector2 at) { Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at }); }
-    private static void Button(bool down) { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down }); }
+    private static Vector2 _mouse;
+    private static void Mouse(Vector2 at) { _mouse = at; Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at }); }
+    private static void Button(bool down) { Input.ParseInputEvent(new InputEventMouseButton { Position = _mouse, GlobalPosition = _mouse, ButtonIndex = MouseButton.Left, Pressed = down }); }
 }
 """
 
