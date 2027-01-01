@@ -266,7 +266,7 @@ namespace Game.Runtime
         private readonly MeshInstance3D _eyes, _mouth;
         private readonly float _torso, _wide, _stoop, _size, _hip, _high, _flat;
         private readonly Holds _holds;
-        private Node3D _skirt;
+        private Node3D _skirt, _tails; // _tails: of a coat
         private float _take, _reach, _talk, _sit, _lean, _spread, _deep;
         private Vector2 _turned;
 
@@ -322,7 +322,7 @@ namespace Game.Runtime
             T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
             T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
             Color skinned = skin ?? Next(Skins, 2), cloth = coat ?? Next(Coats, 3), leg = trousers ?? Any(Trousers, 3);
-            Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? cloth.Darkened(0.35f);
+            Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? (hat == Hat.Straw ? new Color("e2c27a") : cloth.Darkened(0.35f));
             Hair style = hair ?? (skirt != null ? (build == Build.Child ? Hair.Braids : Hair.Bun) : Hair.Short);
 
             Feet = new Foot[2];
@@ -370,8 +370,15 @@ namespace Game.Runtime
         {
             Model m = new Model { Place = new Transform3D(Basis.FromScale(new Vector3(1f, 1f, _flat)), Vector3.Zero) };
             float t = _torso, w = _wide, hem = skirt != null ? 0.02f : Legs * (build == Build.Child ? 0.42f : 0.3f), belly = build == Build.Stout ? 1.1f : 0.93f;
-            m.Turned(coat, Vector3.Zero, 0.06f, new Vector2(w * 0.9f, -hem), new Vector2(w * (skirt != null ? 0.95f : build == Build.Child ? 1.34f : 1.16f), -hem), new Vector2(w * belly, t * 0.3f),
+            float Flare(float y) { return w * Mathf.Lerp(1.34f, belly, (hem + y) / (hem + t * 0.3f)); } // how wide a coat is there
+            m.Turned(coat, Vector3.Zero, 0.06f, skirt != null ? new Vector2(w * 0.95f, -hem) : new Vector2(Flare(-0.06f), -0.06f), new Vector2(w * belly, t * 0.3f),
                 new Vector2(w * 0.97f, t * 0.72f), new Vector2(w * 0.72f, t * 0.95f), new Vector2(w * 0.3f, t * 1.04f));
+            if (skirt == null) // what is below hangs straight down when somebody leans forward, or the legs would come through it
+            {
+                Model hangs = new Model { Place = m.Place };
+                hangs.Turned(coat, Vector3.Zero, 0.03f, new Vector2(w * 0.9f, -hem), new Vector2(w * 1.34f, -hem), new Vector2(Flare(0f), 0f));
+                _tails = Part(hangs, Vector3.Zero, _body);
+            }
             if (skirt is Color cloth)
             {
                 Model hangs = new Model { Place = m.Place };
@@ -412,7 +419,7 @@ namespace Game.Runtime
             }
             if (style == Hair.Bald) m.Pebble(hair, At(0f, -0.02f, -0.2f), At(1.03f, 0.42f, 0.9f), 0f, 0, 2);
             else m.Pebble(hair, At(0f, 0.2f, -0.17f), At(1.05f, 0.98f, 1f), 0.02f, Number, 3);
-            if (style == Hair.Long) m.Pebble(hair, At(0f, -0.35f, -0.42f), At(0.98f, 1.1f, 0.62f), 0f, 0, 2);
+            if (style == Hair.Long) m.Pebble(hair, At(0f, -0.55f, -0.36f), At(1.08f, 1.45f, 0.62f), 0f, 0, 2);
             if (style == Hair.Bun) m.Pebble(hair, At(0f, 0.95f, -0.72f), At(0.42f, 0.4f, 0.4f), 0.05f, Number, 2);
             if (beard) m.Pebble(hair, At(0f, -0.62f, 0.47f), At(0.68f, 0.62f, 0.5f), 0.04f, Number, 2);
             else m.Tube(new Color("a8504a"), 0.022f * r, 0.022f * r, At(-0.17f, -0.4f, 0.845f), At(0f, -0.46f, 0.845f), At(0.17f, -0.4f, 0.845f));
@@ -480,6 +487,11 @@ namespace Game.Runtime
             _body.Position = new Vector3(0.45f * _hip * rests, Mathf.Lerp(hips, Sits + 0.1f, _sit), -down * 0.1f - _stoop * 0.1f);
             _body.Rotation = new Vector3(_lean * (1f - 0.4f * _sit) + down * 0.95f + _stance.X, _stance.Y + 0.25f * _turned.X * _idle - 0.16f * step, 0.07f * rests);
             _body.Scale = new Vector3(1f, 1f + 0.008f * Mathf.Sin(own * 0.05f), 1f);
+            if (_tails != null)
+            {
+                _tails.Rotation = new Vector3(-0.85f * _body.Rotation.X, 0f, 0f);
+                _tails.Scale = new Vector3(1f, 1f - 0.5f * _sit, 1f + 0.5f * _spread / Legs * (1f - _sit));
+            }
             if (_skirt != null) // it hangs straight down, opens with a step, and lies on her knees when she sits
             {
                 _skirt.Rotation = new Vector3(-0.85f * _body.Rotation.X, 0f, 0f);
@@ -662,10 +674,12 @@ namespace Game.Runtime
             Color light = color.Lerp(new Color("fff6e8"), 0.75f), dark = new Color("2c2430"), feet = kind == Beast.Fox ? new Color("4a3230") : color;
             AddChild(_body);
             Model m = new Model();
-            m.Pebble(color, new Vector3(0f, 0.01f, l * 0.34f), new Vector3(w * 0.95f, w * 1.18f, w * 1.3f));
-            m.Pebble(color, new Vector3(0f, 0f, -l * 0.34f), new Vector3(w, w * 1.1f, w * 1.3f));
-            m.Tube(color, w * 1.02f, w * 1.0f, new Vector3(0f, 0.01f, -l * 0.3f), new Vector3(0f, 0.01f, l * 0.3f));
-            m.Pebble(light, new Vector3(0f, -w * 0.25f, l * 0.42f), new Vector3(w * 0.72f, w * 0.95f, w * 1.15f));
+            float all = l * 0.68f + 2.5f * w; // from the rump to the chest in one piece, turned on a lathe that lies
+            m.Place = new Transform3D(new Basis(Vector3.Right, Mathf.Pi * 0.5f), new Vector3(0f, 0.01f, -all * 0.5f));
+            m.Turned(color, Vector3.Zero, 9f, new Vector2(0.01f, 0f), new Vector2(w * 0.95f, w * 0.25f), new Vector2(w * 1.1f, w * 1.4f), new Vector2(w * 0.94f, all * 0.5f), new Vector2(w * 1.14f, all - w * 1.3f),
+                new Vector2(w * 0.95f, all - w * 0.25f), new Vector2(0.01f, all));
+            m.Place = Transform3D.Identity;
+            m.Pebble(light, new Vector3(0f, -w * 0.25f, l * 0.42f), new Vector3(w * 0.72f, w * 0.95f, w * 1.15f), 0f, 0, 3);
             m.Tube(color, w * 0.85f, w * 0.6f, new Vector3(0f, w * 0.3f, l * 0.42f), new Vector3(0f, w * 1.5f, l * 0.6f));
             Part(m, Vector3.Zero, _body);
 
@@ -809,6 +823,7 @@ namespace Game.Runtime
             Figure made = new Figure(build, number, coat, trousers, skin, hairs, hair, hat, hats, scarf, beard, skirt, holds) { Ground = High, Others = _folk };
             _folk.Add(made);
             AddChild(made);
+            if (holds == Holds.Lantern) Shines(new Vector3(0f, -0.15f, 0.1f), 5f, made.Hand);
             return Alive(made);
         }
 
