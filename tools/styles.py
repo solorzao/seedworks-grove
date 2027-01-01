@@ -238,7 +238,7 @@ def draw(wanted, scene=None):
         raise godot_run.Problem(godot_run.NO_GODOT)
     for one in wanted:
         Path(one["to"]).parent.mkdir(parents=True, exist_ok=True)
-    starts, wrong, made = {}, [], set()
+    starts, wrong, made, late = {}, [], set(), False
     for one in wanted:
         starts.setdefault(one.get("style", "") if scene is not None else "", []).append(one)
     with _project(godot, scene) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
@@ -248,11 +248,15 @@ def draw(wanted, scene=None):
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
                                 place / "game", LIMIT, also=godot_run._apart(place / "home"))
+            late = late or ran.code is None
             made |= {line[7:] for line in ran.out.splitlines() if line.startswith("@ made ")}
             ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
             problem = godot_run.verdict(ran, "Godot")
             wrong += [problem] if problem else []
-    return wrong + ["%s: Godot cannot draw it" % Path(one["to"]).name for one in wanted if one["to"] not in made]
+    left = [Path(one["to"]).name for one in wanted if one["to"] not in made]
+    if late and left:
+        return wrong + ["there was no time for %d of %d pictures: %s. Ask for these alone, with --in and --views" % (len(left), len(wanted), ", ".join(left))]
+    return wrong + ["%s: Godot cannot draw it" % name for name in left]
 
 
 def _leaves_it_out(game):
