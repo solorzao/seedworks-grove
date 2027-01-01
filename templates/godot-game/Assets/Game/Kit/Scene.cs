@@ -16,6 +16,8 @@ namespace Game.Runtime
         private bool _asked, _began; // _began: in the last tick it was there already
 
         internal float Part { get; private set; }
+        /// <summary>The line stood there in this tick: it is not on its way back.</summary>
+        internal bool Lasts { get; private set; }
 
         /// <summary>In each tick of the moment. back: how many ticks the way back takes. True: it begins only now.</summary>
         internal bool Ask(float back = Goes, bool there = false)
@@ -30,6 +32,7 @@ namespace Game.Runtime
         internal void Step()
         {
             _way = Ease.Now ? (_asked ? 1f : 0f) : Mathf.Clamp(_way + (_asked ? 1f / Goes : -1f / _back), 0f, 1f);
+            Lasts = _asked;
             _asked = false;
             _began = _way > 0f;
             Part = Mathf.SmoothStep(0f, 1f, _way);
@@ -160,7 +163,7 @@ namespace Game.Runtime
                 now.Origin.Y = Mathf.Max(now.Origin.Y, Mathf.Max(0f, High(now.Origin.X, now.Origin.Z)) + 0.5f);
                 Quaternion there = new Transform3D(Basis.Identity, _eye).LookingAt(_aim, Vector3.Up).Basis.GetRotationQuaternion();
                 now.Basis = new Basis(_own.Basis.GetRotationQuaternion().Slerp(there, part));
-                if (part > 0.25f) foreach (ILive one in _alive) if (one is Walker who && IsInstanceValid(who)) Turns(who);
+                if (View.Staged.Lasts) foreach (ILive one in _alive) if (one is Walker who && IsInstanceValid(who)) Turns(who);
             }
             if (now != Camera.Transform) Camera.Transform = now;
             _put = Camera.Transform;

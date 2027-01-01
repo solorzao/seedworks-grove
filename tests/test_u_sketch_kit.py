@@ -521,7 +521,7 @@ public sealed partial class KeysTest : SceneTree
         m.Walks = false; m.Does = 1; await Until(170);
         Look("all that matters is seen, down to the foot of the picture, and numbers and hints are gone", Mathf.IsEqualApprox(m.Near, 0.4f) && Mathf.IsEqualApprox(m.Seen.Y + 270f / m.Near, 540f) && m.Loud == 0f && m.Arrows == 0f);
         Look("what is said stays meanwhile", m.Said == 1f);
-        Look("who stands near turns the head to it, and has her own eyes again after it", m.Head().DistanceTo(m.Before) > 0.3f && m.Girl.Eyes == null);
+        Look("who stands near turns the head to it, and has her own eyes again after it", m.Head().DistanceTo(m.Before) > 0.3f && m.Girl.Eyes == m.Man.Head);
         m.Does = 0; await Until(240);
         Look("and afterwards the camera is back, and so are the words", m.Seen == Moment.Fox && m.Near == 1f && m.Loud == 1f && m.Arrows == 1f && m.Eye == m.Behind && m.Head().DistanceTo(m.Before) < 0.05f);
         m.Does = 2; await Until(330);
@@ -563,7 +563,7 @@ public sealed partial class KeysTest : SceneTree
         {
             Glide(Fox, 1f);
             Vector3 her = Isle.At(0, 60000), him = Isle.At(1500, 58500);
-            Girl.Go(her, face: him); Man.Go(him, face: her);
+            Girl.Go(her, face: him); Man.Go(him, face: her); Girl.Eyes = Man.Head;
             Isle.Glide(her, new Vector3(0f, 4f, 9f), 1f);
             if (Tick < 3) Behind = Isle.Camera.Position;
             Vector2 a = new Vector2(600f, 380f), b = new Vector2(800f, 400f);
@@ -576,7 +576,7 @@ public sealed partial class KeysTest : SceneTree
 
         protected override void Paint()
         {
-            if (Tick > 100 && Tick < 110) Before = Head();
+            if (Tick > 80 && Tick < 100) Before = Head();
             (Seen, Near, Arrows) = (Look, Zoom, Dots.Loud);
             if (Does == 3) Farthest = Mathf.Max(Farthest, Eye.DistanceTo(Isle.Camera.Position));
             Eye = Isle.Camera.Position;
