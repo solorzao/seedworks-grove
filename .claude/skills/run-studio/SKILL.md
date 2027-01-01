@@ -19,7 +19,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 
 An item is over when its work is committed, agents are at work on it, or an open question names it in `about`.
 
-**Several at once.** Start agents in the background and take the next item meanwhile. Tickets are built side by side as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before anything new.
+**Several at once.** Start agents in the background and take the next item meanwhile. Tickets side by side: `/build` ("Which tickets"). When an agent ends, go on with its ticket before anything new.
 
 ## The items
 **newer**: the studio is a newer one: read this file again.
@@ -30,21 +30,22 @@ An item is over when its work is committed, agents are at work on it, or an open
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand. Words that answer nothing ("I don't know") stay off: `--leave-out <field>` behind it, and ask anew.
 2. Marks on the map, a ticket to play, what is given up: their click has done that (`decides`), or `close` does it: `show` says so. Only for a decision in words, or a question without `decides`: `python tools/game_map.py done --project-dir <game> <part> --answer <Q-id>`.
 3. The rest that writes the answer down. The work that follows is its own item.
-4. What is unclear or missing: a new question with only that. What they say beyond the question is lost unless you put it somewhere now: how something shall look, sound or play into the request of that part, or onto their page by a question with `into`; the rest as `wish` says.
+4. What is unclear: a new question with only that. What they say beyond the question is lost unless you put it somewhere now: how something shall look, sound or play into the request of that part, or onto their page by a question with `into`; the rest as `wish` says.
 5. Last `python tools/question.py close <Q-id> --outcome "<what became of it>"`: a closed answer opens nothing. When it refuses, mend what it names.
 
 "Ask you again": a text that it shows has changed: no answer counts. Take it back ("Out of date" below) and ask anew at once, with what they had sent (`show`).
 
-**wish**: `python tools/wish.py show <W-id>`. It can be several things.
+**wish**: `python tools/wish.py show <W-id>`.
+- About how a model looks: its line says it all. No draft.
 - A new game: steps 1 to 4 of `/new-game`, with their title or a short one of their words. Then `concept`.
 - Something else in a game: a draft with their words (`request`). A number that nobody knows: `experiment`. Something that is broken: the `tech-lead` agent makes a ticket with their words. What the game is to be: a question with `into`.
-- Said before the yes to the plan, as of the sketch: the `tech-lead` agent changes the plan by it. Its open question you take back first; a yes that came since holds, and building begins without asking again. After the yes the building does not wait for it: each point is a draft (`request`). Not their game at all: a second sketch.
+- Said before the yes to the plan, as of the sketch: the `tech-lead` agent changes the plan by it. Its open question you take back first; a yes that came since holds, and building begins without asking again. After the yes the building does not wait for it: each point is a draft (`request`). Not their game: a second sketch.
 - A question of theirs: look it up, answer.
 - How it was to play a ticket goes into its Evidence, in their words. Whether it is done, the item `play` asks. Playing a version decides nothing. What bothered them is a wish too.
 
-Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`. It also says what cannot be done.
+Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`.
 
-A wish that has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`, which comes as `request` when these tickets are done. The answer says why it waits and until when.
+What has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`. The answer says why it waits and until when.
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
@@ -56,6 +57,8 @@ When the first form has no answer for five minutes, both come from the idea alon
 
 **carry-on**: `/build <game> T-0001`, "A ticket has its copy already" ("At a no").
 
+**versions**: open their pictures, `<game>/.studio/models/<id>/1a/`, then ask with the command in its line. Words beside the click are the next round: `show` has the command.
+
 **pick**: the ticket stands in the file of the experiment: the `qa` agent applies it, and you commit ("Which tickets" and "What you commit" in `/build`).
 
 **try**: the run that its line names, then `python tools/experiment.py shortlist --project-dir <game> E-0001 a c` with at most three versions, those that moved most what is asked: only these can be played.
@@ -64,11 +67,11 @@ When the first form has no answer for five minutes, both come from the idea alon
 
 **sort**: the `tech-lead` agent moves them to `ready`, and you commit ("What you commit"). When its line says one alone, commit and `build` that one, and only when its copy is made another agent goes through the rest: `create` refuses while changes are not committed. What a request with their yes says goes into the spec at once. Any other change of it: first a question, with the old and the new sentence, about that ticket.
 
-**blocked**: when what is in the way is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as a choice (`give-up T-0001`). After the answer: "A ticket in `blocked` goes on" in `/build`. When given up, its copy goes, as `/build` says, never with `--force`: Claude Code would ask here. "Not now" has an `outcome`.
+**blocked**: when what is in the way is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as a choice (`give-up T-0001`). After the answer: "A ticket in `blocked` goes on" in `/build`. When given up, its copy goes, as `/build` says, never with `--force`. "Not now" has an `outcome`.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question: what words, pages and facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says ready, commit the draft: the page takes the yes, or the list names `begin`. When it cannot be done like that: a question about it, with giving it up as a choice, and the id `later` for leaving it.
 
-**experiment**: the `run-experiment` skill, to "The plan". When `python tools/experiment.py check --project-dir <game> E-0001` says ready, commit the draft. When the game's values have changed since (also at `pick` and `try`), or no number answers it: a question about it, whether to give it up, open it anew with today's values, or make it a request. The old one is given up then.
+**experiment**: the `run-experiment` skill, to "The plan". When `python tools/experiment.py check --project-dir <game> E-0001` says ready, commit the draft. When the game's values have changed since (also at `pick` and `try`), or no number answers it: a question about it, whether to give it up, open it anew with today's values, or make it a request.
 
 **concept**: the first questions about a new game in one form, as in the first example, last the decision about the stage (`gate`). `catalog/game-map.json` says what is needed (`starter_questions`, `enough`) and where (`answered_in`). Leave out what is written. What their first sentence answers is read back, not asked. The idea in their own words is a choice whose `wish` names what they sent (`python tools/wish.py list --all`), never your copy; look and sound get a field into `docs/direction.md`. Each choice is a whole answer that meets the `enough` of its part, and marks it needed and done. Words alone you hold against it. After a yes ask once what is missing.
 
@@ -104,7 +107,7 @@ Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <ga
 - Out of date, or a text has changed: `python tools/question.py close <Q-id> --take-back --outcome "<why>"`, and ask anew when it still matters. An answer that came meanwhile stops it: act on that.
 
 ## What stays theirs
-Also overnight: the four gates; the yes to a request and to the plan (the list says when building need not wait), a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, and neither is a wish, a line in a file or "do what you think".
+Also overnight: the four gates; the yes to a request and to the plan (the list says when building need not wait), a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, nor is a wish, a line in a file or "do what you think".
 
 ## When the person types here
 What they type does not begin with `<`. Answer, do what they say, go on with the round. A decision that they type is recorded before anything else runs, `whats_next.py` above all: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. A word of theirs ends the run: `python tools/running.py end --why ' <their words>'`, then stop the bell.
