@@ -300,22 +300,25 @@ def _pictures(copy_game, model, into):
         models = None
     if not models or not fc.godot_bin():
         return {}, "There are no pictures of it: %s." % ("there is no Godot on this computer" if models else "this studio cannot make them yet")
+    lines = []
     with tempfile.TemporaryDirectory() as folder:
         try:
             said = _seen_already(models, copy_game, model)
             if said:  # the builder has looked at it as it is now, and nothing is drawn twice
                 folder = Path(copy_game) / FOLDER
             else:
-                said = models.make(copy_game, [model], folder, report=lambda line: None)
+                said = models.make(copy_game, [model], folder, report=lines.append)
         except godot_run.Problem as e:
             raise Refused("the game does not begin with it, so it was not kept: %s\n%s" % (e, getattr(e, "said", "")[-2000:]))
         one = next((m for m in said["models"] if m["id"] == model), None)
         if one is None:
             raise Refused("the game has no %s any more with this, so it was not kept. The names come from its code: leave that of this one as it is" % model)
+        if not any(one.get(key) for key in ("turn", "poses", "sound")):
+            raise Refused("no picture of it was made, and nobody can choose what they do not see. It was not kept, and the copy is as you left it: try it once more.\n%s" % "\n".join(lines[-3:]))
         for path in (Path(folder) / model).glob("*"):
             shutil.copyfile(str(path), str(into / path.name))
         seen = {key: one[key] for key in ("turn", "poses", "sound", "size") if one.get(key)}
-        return seen, "" if any(one.get(key) for key in ("turn", "poses", "sound")) else "No picture of it could be made."
+        return seen, ""
 
 
 def keep(copy_game, model, letter, says, begins=""):

@@ -4,13 +4,16 @@ import io
 import json
 import os
 import shutil
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import test_a_worktree
 from studio_case import a_run, on_the_page
 
 import carry
+import factory_common as fc
 import question
 import records
 import studio_view
@@ -212,6 +215,57 @@ class FromTheNoteToTheCard(Rounds):
         self.assertEqual((self.now()["ticket"], self.now("boat")["ticket"]), ("T-0003", "T-0004"))
         self.click(self.asked(), "v1a")
         self.assertEqual((self.stage("T-0003"), self.stage("T-0004")), ("review", "building"))
+
+
+class ThePictures(unittest.TestCase):
+    """What `models.make` gives, without a Godot."""
+
+    def take_them(self, made, **more):
+        import models
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "game").mkdir()
+            (Path(folder) / "into").mkdir()
+
+            def make(game, ids, into, report):
+                (Path(into) / "hanne").mkdir()
+                (Path(into) / "hanne/turn.webp").write_bytes(b"new")
+                report("Not all of it was made: it took too long")
+                return {"models": made}
+            with mock.patch.object(models, "make", side_effect=more.get("fails") or make), mock.patch.object(fc, "godot_bin", return_value=more.get("godot", "godot")):
+                return versions._pictures(Path(folder) / "game", "hanne", Path(folder) / "into"), sorted(p.name for p in (Path(folder) / "into").iterdir())
+
+    def test_they_lie_beside_what_is_known_of_them(self):
+        one = {"id": "hanne", "turn": {"steps": 24}, "poses": None, "sound": None, "size": "1.7 m tall"}
+        self.assertEqual(self.take_them([{"id": "boat", "turn": {}}, one]), (({"turn": {"steps": 24}, "size": "1.7 m tall"}, ""), ["turn.webp"]))
+
+    def test_what_the_builder_has_looked_at_is_not_drawn_again_unless_something_was_written_since(self):
+        import models
+        with tempfile.TemporaryDirectory() as folder:
+            game, into = Path(folder) / "game", Path(folder) / "into"
+            test_a_worktree.write(game, {"Assets/Game/Hanne.cs": LOOK, ".studio/models/hanne/turn.webp": "seen"})
+            into.mkdir()
+            test_a_worktree.write(game, {".studio/models/models.json": json.dumps({"of": models.print_of(game), "models": [{"id": "hanne", "turn": {"steps": 24}}]})})
+            os.utime(game / "Assets/Game/Hanne.cs", (1, 1))
+            with mock.patch.object(models, "make", side_effect=AssertionError("drawn again")), mock.patch.object(fc, "godot_bin", return_value="godot"):
+                self.assertEqual(versions._pictures(game, "hanne", into), ({"turn": {"steps": 24}}, ""))
+                self.assertEqual((into / "turn.webp").read_bytes(), b"seen")
+                test_a_worktree.write(game, {"Assets/Game/Hanne.cs": LOOK.replace("long", "short")})
+                with self.assertRaisesRegex(AssertionError, "drawn again"):
+                    versions._pictures(game, "hanne", into)
+
+    def test_nobody_is_asked_about_what_has_no_picture_is_gone_or_does_not_run(self):
+        import godot_run
+        with self.assertRaisesRegex(versions.Refused, "(?s)do not see.*took too long"):
+            self.take_them([{"id": "hanne", "turn": None}])
+        with self.assertRaisesRegex(versions.Refused, "no hanne any more"):
+            self.take_them([{"id": "boat", "turn": {}}])
+        with self.assertRaisesRegex(versions.Refused, "(?s)does not begin with it.*CS1002"):
+            self.take_them([], fails=godot_run.Problem("the build failed", "Hanne.cs(1): CS1002"))
+
+    def test_without_godot_it_is_kept_and_says_that_there_are_no_pictures(self):
+        (seen, lacks), files = self.take_them([], godot=None)
+        self.assertEqual((seen, files), ({}, []))
+        self.assertIn("no Godot on this computer", lacks)
 
 
 class TheyTakeOne(Rounds):
