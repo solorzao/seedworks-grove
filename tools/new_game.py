@@ -550,7 +550,8 @@ def main(argv=None):
         print("  " + line)
     print("Next:")
     print("  python tools/checks.py %s" % shown)
-    print("  Then write the game's docs/concept.md yourself and run /gate concept.")
+    print("  Then the person says what the game is. In a run `python tools/whats_next.py` names how they are asked. Otherwise it goes into docs/concept.md in "
+          "their own words, and /gate concept comes next.")
     if (target / map_schema.MAP_FILE).is_file():
         print("  /map shows the parts a small game needs and suggests the next one.")
     if undone:

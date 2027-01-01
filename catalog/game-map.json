@@ -114,11 +114,11 @@
       "id": "size-and-platform",
       "stage": "concept",
       "title": "How big it is and what it is played on",
-      "what": "Three limits, set before anything is built. One: how big the game is and how long you will spend on it, such as \"one screen, one kind of round, two weekends\". Two: the kind of computer it runs on, which is Windows, Mac or Linux. The studio makes no games for phones, tablets or web pages. Three: what the player holds, which is keyboard, mouse or controller. A short list of what the game will not have belongs here too. This part stops at setting the limits. What you do if you go past them belongs to the part \"Signs to stop if it is not working\".",
+      "what": "Three limits, set before anything is built. One: how big the game is and how long you will spend on it, such as \"one screen, one kind of round, two evenings of playing and answering\". Two: the kind of computer it runs on, which is Windows, Mac or Linux. The studio makes no games for phones, tablets or web pages. Three: what the player holds, which is keyboard, mouse or controller. A short list of what the game will not have belongs here too. This part stops at setting the limits. What you do if you go past them belongs to the part \"Signs to stop if it is not working\".",
       "why": "A game with no size limit grows until it is never finished. What the player holds changes how the game is controlled and what its screens say, so changing that later means redoing work. The kind of computer changes less: each further kind needs a build of its own at the end, and someone who tries the game on it.",
       "enough": "Your concept note names a size limit, a time limit, one computer and one way to play. Look at each and ask: could I tell, by looking at the finished game, whether it stayed inside this? \"Small\" fails that test. \"One screen and no levels\" passes. It is enough when all four pass and at least one thing is listed as left out.",
       "starter_questions": [
-        "How much time do you want to give this game before you can play all of it: a weekend, two weekends, a month?",
+        "How much of your own time do you want to give this game, playing it and answering questions, until it has to be fun: two evenings, ten, a whole winter?",
         "Does the whole game fit on one screen, or does the view move or change to other places?",
         "What kind of computer will it be played on: Windows, Mac or Linux? If it is the kind you are using now, say so. This studio cannot make a game for a phone, a tablet or a web page.",
         "What does the player hold: keyboard, mouse, or a controller? Pick one to start with.",
@@ -134,12 +134,12 @@
       "title": "Signs to stop if it is not working",
       "what": "A short list, written before building starts, of the signs that the idea is not working and should be changed or dropped. Game makers call these kill criteria. Each sign is something you can see or count. Bad: \"it does not feel fun\". Good: \"I play three rounds and do not want a fourth\". This part uses the time limit you set in the part \"How big it is and what it is played on\" and says what you will do when you reach it. It does not set new limits.",
       "why": "Without it, people keep building a game that is not fun because they have already put so much work in. Deciding the signs now, while you care less, makes it easier to be honest later.",
-      "enough": "The list has at least two signs. Each one names something you can see or count while playing or watching a playtest, and says when you will check it, such as \"when the first playable version exists\" or \"when the two weekends are up\". Read each sign and ask: would I know for certain, yes or no, whether this has happened? It is enough when the answer is yes for every sign.",
+      "enough": "The list has at least two signs. Each one names something you can see or count while playing or watching a playtest, and says when you will check it, such as \"when the first playable version exists\" or \"when the two evenings are up\". Read each sign and ask: would I know for certain, yes or no, whether this has happened? It is enough when the answer is yes for every sign.",
       "starter_questions": [
         "When you try the first playable version, what would tell you it is not fun? Examples: you are bored within a minute, or you do not want a second round.",
         "Look at the repeated steps you wrote earlier. Which single step must feel good, or the game fails?",
         "Will anyone besides you try the game? If yes, what would they have to do or say for you to keep going? If no, pick a sign you can check on yourself, such as \"I played it three days in a row\".",
-        "When you reach the time limit you set and the game is not done, what will you do: cut something, give it one more weekend, or stop?",
+        "When you reach the time limit you set and the game is not done, what will you do: cut something, give it one more evening, or stop?",
         "If a sign shows up, what happens next? A common rule is to change one thing and test once more, then drop the idea if the sign shows up again."
       ],
       "guides": [],

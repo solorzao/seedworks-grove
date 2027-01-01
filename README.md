@@ -8,7 +8,8 @@ Studio, which does the same with Unity.
 You do not have to know how to program. When a word is new to you, ask Claude.
 
 You need a computer of your own, and [Claude Code](https://claude.com/claude-code), in the Claude app or in a terminal, with a plan
-that is paid for.
+that is paid for. Three more programs belong to it, all free: git, Python and .NET. Claude looks which of them you have, and asks you
+before it installs one.
 
 ## A sentence goes in, a small game comes out
 
@@ -23,8 +24,9 @@ taller and taller and wobbles more and more. When it tips over, the round is don
 
 ![Three pictures of the same game, each with its name: a bright kitchen in the morning, a pink cartoon kitchen where the pancakes have faces, and a dark blue kitchen at night. Below them: None of these](docs/pictures/three-looks.png)
 
-**Eleven and a half minutes after the sentence**, and after three answers, there was a quick sketch of the game to play: one whole round, in the
-kitchen that had been chosen.
+**Eleven and a half minutes after the sentence** there was a quick sketch of the game to play: one whole round, in the kitchen that had been
+chosen. The page had asked three times until then. The first time it was a form of ten questions, where one click takes everything that the
+studio suggests.
 
 ![Three moments of the game in the bright kitchen: 7 pancakes on the plate, 20 with the next one in the air, and 36 that lean far to one side, with red lines of warning](docs/pictures/pancake-sketch.png)
 
@@ -51,7 +53,8 @@ moves by now.
 - In a terminal, which on Windows is PowerShell: `cd` and the path of the folder, then `claude`.
 
 Then choose the mode "Auto". In the app it stands under the box you type in. In a terminal it stands in the line at the
-bottom, `auto mode on`, and Shift and Tab together go on to the next one. In another mode Claude Code stops again and again to
+bottom, `auto mode on`, and Shift and Tab together go on to the next one. In this mode Claude works without asking you before every step, and Claude Code stops by itself what looks dangerous. What is yours to
+decide still waits for you, on the page. In another mode Claude Code stops again and again to
 ask you in its own window, and `/build` cannot run through by itself. "Accept edits", `accept edits on`, will do when you sit beside it.
 
 Say:
@@ -60,7 +63,8 @@ Say:
 
 Claude goes by "Line by line", further down. It looks at what your computer has, and asks you before it installs a program. It
 fetches Godot, which runs the games, into the studio's folder. In the end a small Pong opens, as which every game begins. Close it
-when you have seen it. When only Godot is missing, all this takes a few minutes.
+when you have seen it. When only Godot is missing, all this takes a few minutes. Each of the other programs that is missing takes some
+more, and its installer may want you to click.
 
 **2. Go on in the new folder**, `seedworks-grove`. The guards that keep the agents to the rules run only there.
 
@@ -102,7 +106,9 @@ there.
 **To hold it**, press the button on the page. It finishes what it has begun, and begins nothing new until you let it go on.
 **To end it**, say so in the window of Claude Code, or close that window. What was done is kept.
 
-**What it costs:** it uses up the allowance of your plan, for as many hours as it finds something to do. At the limit it waits
+**What it costs:** it uses up the allowance of your plan, for as many hours as it finds something to do. How much of a plan that is,
+nobody has measured. To give you an idea: Claude Code counts what the same work would cost without a plan, and that was about 2 dollars up to
+the three pictures, and 15 and 18 dollars for all the way through the second gate, in two trials. At the limit it waits
 until there is a new one, and goes on by itself within an hour. With usage credits switched on it does not wait, and that costs extra: at
 [claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
 
