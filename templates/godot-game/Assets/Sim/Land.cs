@@ -174,6 +174,9 @@ namespace Game.Sim
             return true;
         }
 
+        /// <summary>How high somebody stands there: on the stone before this house's door, or on the ground where that is higher, before a house that looks uphill.</summary>
+        public int Stands(Spot home, int x, int z) { return home.OnStep(x, z) ? Math.Max(Height(x, z), Height(home.X, home.Z) + 250) : Height(x, z); }
+
         /// <summary>The Turn of a house whose front looks there.</summary>
         private static int Towards(long dx, long dz)
         {

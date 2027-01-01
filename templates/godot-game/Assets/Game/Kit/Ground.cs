@@ -174,7 +174,7 @@ void fragment() {
         {
             if (_land == null) return 0f;
             int ax = Mathf.RoundToInt(x * 1000f), az = Mathf.RoundToInt(z * 1000f);
-            foreach (Spot home in _homes) if (home.OnStep(ax, az)) return _land.Height(home.X, home.Z) / 1000f + 0.25f;
+            foreach (Spot home in _homes) if (home.OnStep(ax, az)) return _land.Stands(home, ax, az) / 1000f;
             return _land.Height(ax, az) / 1000f;
         }
         private readonly List<Spot> _homes = new List<Spot>();
