@@ -395,6 +395,9 @@ p + .made { margin-top: 18px; }
 .texts summary svg { transition: transform .15s; }
 .texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
 .texts details[open] summary svg { transform: rotate(90deg); }
+.spoken { border-top: var(--line-calm); }
+.spoken details { border: 0; }
+.spoken .acts { padding: 12px 14px; }
 .texts .paper { border: 0; border-radius: 0 0 12px 12px; max-height: min(60vh, 420px); }
 .take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 46px; }
 .asks { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -2954,6 +2957,17 @@ function textFold({ name, text }) {
   summary.dataset.key = "text/" + name;
   return el("details", "", summary, fromItsTop(paper));
 }
+/* What the figures of a game say, out of its one text. To have a line changed is a wish, as everything is. */
+const talkFolds = new Map();  // the same text stays the same node, so that it does not close while somebody reads
+function talkFold(g) {
+  if (!g.talk) return null;
+  if (talkFolds.has(g.slug) && talkFolds.get(g.slug).text === g.talk) return talkFolds.get(g.slug).node;
+  const from = g.talk.search(/^## /m), fold = textFold({ name: "talk/" + g.slug, text: "# What is said in your game\n" + (from < 0 ? "" : g.talk.slice(from)) });
+  fold.append(el("div", "acts", button("btn small", "talk/" + g.slug, (e) => wishPanel(e.currentTarget, "talk", "Change what is said in the game", g.slug), "Change a line")));
+  const node = el("div", "texts spoken", fold);
+  talkFolds.set(g.slug, { text: g.talk, node });
+  return node;
+}
 /* How a game stands whose window was opened from this page. */
 function howPlayed(slug, variant) {
   const p = studio.playing;
@@ -3026,7 +3040,7 @@ function form(key, fields, waiting, slug) {
         more.setAttribute("aria-label", "Larger: " + c.label);
         return [c.id, b, el("div", "shot", b, el("div", "corner", more))];
       }
-      return [c.id, b, c.text ? el("div", "own-text", b, longText("p", "", c.text, name + "/" + key + "/" + c.id)) : b];  // beside the button and not in it, for "Show all" is a button too
+      return [c.id, b, c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
       press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : null, note, full) : null, lack);
@@ -3718,7 +3732,7 @@ section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(se
       const line = plots.get(g.slug) || el("li"), early = !g.built;  // the game itself is nothing yet that one could play
       plots.set(g.slug, line);
       line.className = "plot" + (at ? " at" : "");
-      fill(line, [b, at ? [lookOf(g), sketchBox(g, d.above), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
+      fill(line, [b, at ? [lookOf(g), sketchBox(g, d.above), talkFold(g), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
         const f = button("front", "front/" + id, (e) => openDrawer(e.currentTarget, g.slug, id), el("b", "", TABS[id]), el("span", cls, cls === "on" ? el("i", "dot") : cls === "bad" ? icon("i-warn", 14) : null, text), icon("i-chev", 14));
         f.setAttribute("aria-haspopup", "dialog");
         return el("li", "", f);

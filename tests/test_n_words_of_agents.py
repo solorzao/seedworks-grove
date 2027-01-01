@@ -145,6 +145,7 @@ MADE = {
     "game-map.json": ("tools/map_schema.py", '"game-map.json"'),
     **{name: ("tools/experiment.py", '"tuning.json"') for name in ("tuning.json", "Assets/tuning.json")},
     "Assets/ORIGINS.txt": ("tools/program.py", 'ORIGINS = "Assets/ORIGINS.txt"'),
+    "Assets/Talk.txt": ("templates/godot-game/Game.csproj", "Assets/Talk.txt"),  # only a game that tells a story has one
     "Assets/ASSUMED.txt": ("tools/sketch.py", '"Assets/ASSUMED.txt"'),  # its builder writes it, and that reads it
     ".studio": ("tools/factory_common.py", '".studio"'),
     "Assets/Sim/Sketch.cs": ("templates/sketch/Assets/Sim/Sketch.cs", "class Sketch"),

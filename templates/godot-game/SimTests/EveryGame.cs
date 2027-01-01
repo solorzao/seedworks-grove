@@ -61,6 +61,9 @@ namespace SimTests
             T("Runner: every documented invocation is accepted", RunnerAcceptsDocumentedArguments),
             T("Runner: unknown arguments and conflicting modes are refused", RunnerRefusesBadArguments),
             T("Runner: --seeds refuses duplicates and non-numbers", RunnerRefusesBadSeeds),
+            T("Talk: what is said stands in the file as it has to, and no speaker has two names", TalkIsWritten),
+            T("Talk: every moment of the file is reached by the rules, or the file says that it is not in the game yet", TalkIsReached),
+            T("Talk: a line comes letter by letter, and the key shows all of it, then the next", TalkIsTurned),
             T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
             T("Play: a round of the stand-in never becomes one of the game's own tapes", PlayedRoundStaysOutOfTheGame),
         };
@@ -839,6 +842,110 @@ namespace SimTests
             List<string> parts = new List<string>();
             foreach (KeyValuePair<string, long> kv in counters) parts.Add(kv.Key + "=" + kv.Value);
             return string.Join(" ", parts);
+        }
+
+        // ---------------------------------------------------------------- what is said (Assets/Talk.txt). A game without that file passes all of this
+        private static void TalkIsWritten()
+        {
+            Check(Talk.Faults.Count == 0, "Assets/Talk.txt: " + string.Join("; ", Talk.Faults));
+            string two = TwoNames(Talk.Moments);
+            Check(two == null, "Assets/Talk.txt writes one speaker in two ways: " + two);
+
+            // The reader itself
+            List<Talk.Moment> read = Talk.Read("# The fox\r\nFor you: read it.\r\n\r\n## At the gate\r\nOld badger: Look: snow.\r\nFox: Why?\r\n## Later\r\n" + Talk.NotYet + "\r\nold Badger: Hm.", out List<string> faults);
+            Check(faults.Count == 0 && read.Count == 2 && read[0].Name == "At the gate" && read[0].Yet && !read[1].Yet, "the moments are not read as they stand there: " + string.Join("; ", faults));
+            Equal("Old badger|Look: snow.", read[0].Lines[0].Who + "|" + read[0].Lines[0].Says, "the first line");
+            Check(TwoNames(read) != null, "\"Old badger\" and \"old Badger\" are taken for two");
+            foreach (string wrong in new[] { "## A\nno colon", "## A\nFox:", "## A\n: nobody", "## A\n## B\nFox: Yes.", "## A\nFox: Yes.\n## A\nFox: No." })
+            {
+                Talk.Read(wrong, out faults);
+                Check(faults.Count > 0, "no fault is found in " + wrong.Replace("\n", " / "));
+            }
+        }
+
+        private static string TwoNames(IEnumerable<Talk.Moment> moments)
+        {
+            Dictionary<string, string> known = new Dictionary<string, string>();
+            foreach (Talk.Moment moment in moments)
+            {
+                foreach ((string who, string _) in moment.Lines)
+                {
+                    string plain = who.ToLowerInvariant().Replace("the ", "").Replace(" ", "").Replace("-", "").Replace(".", "");
+                    if (!known.TryGetValue(plain, out string first)) known[plain] = first = who;
+                    if (first != who) return "\"" + first + "\" and \"" + who + "\"";
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The recorded games in tests/tapes and a few whole rounds of the stand-in, until nothing is missing. A moment that the stand-in never comes to
+        /// needs a stand-in that talks to everybody, or a tape.</summary>
+        private static void TalkIsReached()
+        {
+            HashSet<string> heard = new HashSet<string>(), open = new HashSet<string>();
+            foreach (Talk.Moment one in Talk.Moments) if (one.Yet) open.Add(one.Name);
+            if (Talk.Moments.Count == 0) return;
+            foreach (string file in Directory.GetFiles(Path.Combine(FindProjectRoot(), "tests", "tapes"), "*.json")) Hear(Tape.Load(file), heard);
+            string round = Path.Combine(Path.GetTempPath(), "talk-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                for (int seed = 1; seed <= 4 && !open.IsSubsetOf(heard); seed++)
+                {
+                    Played("--play=" + round, "--seed=" + seed);
+                    Hear(Tape.Load(round), heard);
+                }
+            }
+            finally
+            {
+                File.Delete(round);
+            }
+            foreach (Talk.Moment one in Talk.Moments)
+                Check(one.Yet == heard.Contains(one.Name), one.Yet ? "nobody ever hears \"" + one.Name + "\": neither a tape nor a round of the stand-in comes to it. What the rules do not know yet has the line "
+                    + Talk.NotYet + " below its heading in Assets/Talk.txt. (Does the game's Write call Talk.Write?)" : "\"" + one.Name + "\" is in the game by now: take the line " + Talk.NotYet + " out of Assets/Talk.txt");
+        }
+
+        private static void Hear(Tape tape, HashSet<string> heard)
+        {
+            const string mark = "\ntalk.moment=";
+            World world = GameFactory.CreateWorld(tape.Seed, tape.Tuning);
+            StepThrough(world, tape, () =>
+            {
+                string state = world.CanonicalState();
+                int at = state.IndexOf(mark, StringComparison.Ordinal);
+                if (at < 0) return;
+                at += mark.Length;
+                int moment = int.Parse(state.Substring(at, state.IndexOf('\n', at) - at));
+                if (moment > 0) heard.Add(Talk.Moments[moment - 1].Name);
+            });
+        }
+
+        private static void TalkIsTurned()
+        {
+            Talk talk = new Talk();
+            Check(!talk.On && talk.Who == "" && talk.Says == "" && talk.Letters == 0 && !talk.Step(true), "somebody talks before anything was begun");
+            foreach (Talk.Moment one in Talk.Moments)
+            {
+                if (one.Lines.Count == 0) continue;
+                talk.Begin(one.Name);
+                foreach ((string who, string says) in one.Lines)
+                {
+                    Equal(who + ": " + says, talk.Who + ": " + talk.Says, "the line that is on");
+                    Equal(one.Name, talk.Now, "the moment that is on");
+                    for (int t = 0; t < 4; t++) Check(talk.Step(true) && talk.Says == says && talk.Letters < 4, "a key that is held down turns the page");
+                    talk.Step(false);
+                    if (talk.Letters < says.Length) // a short one is whole by now
+                    {
+                        talk.Step(true);
+                        Equal(says.Length, talk.Letters, "letters after the key");
+                        Check(talk.On && talk.Step(false), "the key that shows the whole line turns the page, too");
+                    }
+                    Check(talk.Step(true), "the key after the last letter belongs to the talk");
+                }
+                Check(!talk.On && !talk.Step(false), "it does not end after its last line");
+            }
+            string none = null;
+            try { talk.Begin("no such moment"); } catch (ArgumentException e) { none = e.Message; }
+            Check(none != null && none.Contains("no such moment"), "a moment that the file does not have is begun");
         }
 
         // ---------------------------------------------------------------- a round of the stand-in

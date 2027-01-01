@@ -1633,6 +1633,20 @@ def no_sketch(place, *tids):
                            " When somebody has looked at it:  python tools/ticket.py move --project-dir %s %s done" % (place.shown, tid)))
 
 
+def _give_talk(game, given):
+    """What a game that began before there was talk lacks for it: the reader of Assets/Talk.txt, and the line that puts that into the program."""
+    reader, project = "Assets/Sim/Talk.cs", game / "Game.csproj"
+    if not (game / reader).exists():
+        for name in (reader, reader + ".uid"):
+            shutil.copy2(given / name, game / name)
+    text = project.read_bytes().decode("utf-8", "surrogateescape")
+    if "Text/Talk" not in text:
+        line = re.search(r"[^\n]*Text/Talk[^\n]*\n", (given / "Game.csproj").read_text(encoding="utf-8"))[0]
+        before, last, behind = text.rpartition("</Project>")
+        new = ("  <ItemGroup>\n%s  </ItemGroup>\n\n" % line).replace("\n", "\r\n" if "\r\n" in text else "\n")
+        project.write_bytes((before + new + last + behind).encode("utf-8", "surrogateescape"))
+
+
 def lay_sketch(copy):
     """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
     goes first, with what Godot has written beside it. All that the template has in Assets/Game comes as it is now, also over what the game
@@ -1662,6 +1676,7 @@ def lay_sketch(copy):
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True, copy_function=lambda a, b: _patiently(lambda: shutil.copy2(a, b)))
         if (copy.game / new_game.godot_run.PROJECT).is_file():
             new_game.give_art(copy.game, given)
+            _give_talk(copy.game, given)
     except (OSError, shutil.Error, SystemExit) as e:
         raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
     _all_taken(copy)

@@ -96,6 +96,17 @@ namespace Game.Runtime
             Place(Vector2.Zero);
         }
 
+        /// <summary>Is there an Assets/Art/name.svg?</summary>
+        public bool Has(string name) { return _pictures.ContainsKey(name) || typeof(Art).Assembly.GetManifestResourceInfo("Art/" + name) != null; }
+
+        /// <summary>A picture as large as it fits into this box, whatever its own 0,0 is, and standing on its lower edge.</summary>
+        public void DrawInto(string name, Rect2 box, Color? tint = null)
+        {
+            Rect2 its = Find(name).Box;
+            float by = Mathf.Min(box.Size.X / its.Size.X, box.Size.Y / its.Size.Y);
+            Draw(name, new Vector2(box.GetCenter().X, box.End.Y) - new Vector2(its.GetCenter().X, its.End.Y) * by, 0f, new Vector2(by, by), tint);
+        }
+
         /// <summary>One of any length, such as a log: only what lies between x = left and x = right of the SVG gets longer, by so many units.</summary>
         public void DrawLong(string name, Vector2 at, float left, float right, float longer, Color? tint = null)
         {

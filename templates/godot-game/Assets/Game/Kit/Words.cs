@@ -1,5 +1,6 @@
 // Words and numbers on the screen, in units of the picture (960 x 540), with a soft shadow, so that they can be read over anything.
 
+using System.Collections.Generic;
 using Godot;
 
 namespace Game.Runtime
@@ -16,6 +17,9 @@ namespace Game.Runtime
         /// <summary>Draws on the screen, where no camera moves it: Words.Screen.Draw("heart", new Vector2(40, 90)).</summary>
         public readonly Art Screen;
         public int Tick;
+        private int _quiet;
+        private string _says = "";
+        private List<string> _rows;
 
         private readonly CanvasItem _on;
         private readonly StyleBoxFlat _board = new StyleBoxFlat { AntiAliasing = true, ShadowSize = 7, ShadowOffset = new Vector2(0f, 3f),
@@ -49,6 +53,46 @@ namespace Game.Runtime
             y += 14f * (1f - show);
             Rounded(new Rect2(x - wide * 0.5f, y - high * 0.5f, wide, high), high * 0.5f, show);
             Say(words, x, y + size * 0.35f, size, new Color(Ink, show), 0.5f, false);
+        }
+
+        /// <summary>What somebody says: a board with their name, the line letter by letter, a sign when it goes on, and their picture, which Assets/Art
+        /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". y: where its top is.</summary>
+        public void Talk(string who, string says, int letters, float y = 24f)
+        {
+            if (says == "") { _quiet = Tick; return; }
+            float show = Mathf.Min(1f, (Tick - _quiet) / 10f);
+            if (says != _says) { _says = says; _rows = Rows(says); }
+            y -= 30f * (1f - Ease.Out(show));
+            bool seen = Screen.Has(Face(who));
+            float x = seen ? 262f : 124f;
+            Color board = Board;
+            Board.A = 1f; // what lies behind would make the words hard to read
+            Rounded(new Rect2(84f, y, 792f, 156f), 26f, show);
+            Board = board;
+            if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
+            Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
+            for (int i = 0, left = letters; i < _rows.Count && left > 0; left -= _rows[i].Length + 1, i++)
+                Say(_rows[i].Substring(0, Mathf.Min(left, _rows[i].Length)), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);
+            if (letters < says.Length) return;
+            float low = y + 134f + 3f * Mathf.Sin(Tick * 0.12f);
+            Screen.Place(Vector2.Zero);
+            _on.DrawPolyline(new[] { new Vector2(832f, low - 5f), new Vector2(840f, low + 3f), new Vector2(848f, low - 5f) }, new Color(Gold, show), 4f, true);
+        }
+
+        /// <summary>The name of the picture of who speaks: talk-old-badger.</summary>
+        private static string Face(string who) { return "talk-" + who.Trim().ToLowerInvariant().Replace(' ', '-'); }
+
+        /// <summary>A line as the board of Talk breaks it. It has room for three rows of 590 units, and this holds for a line with a picture beside it.</summary>
+        public static List<string> Rows(string says)
+        {
+            List<string> rows = new List<string> { "" };
+            foreach (string word in says.Split(' '))
+            {
+                string more = rows[^1] == "" ? word : rows[^1] + " " + word;
+                if (rows[^1] == "" || Wide(more, 25f) <= 590f) rows[^1] = more;
+                else rows.Add(word);
+            }
+            return rows;
         }
 
         /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up.
