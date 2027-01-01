@@ -48,7 +48,7 @@ vec4 ball(vec2 p, float kin, vec3 to, mat4 back) { // a soft cloud with a side t
   return vec4(mix(vec3(0.7, 0.75, 0.9), vec3(1.14, 1.09, 1.0), 0.5 + 0.5 * dot(face, to)), smoothstep(1.0, 0.5, length(p) + (rough - 0.5) * 0.7 + (fine - 0.5) * 0.25));
 }
 ";
-        private static readonly Shader FallShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, cull_disabled, skip_vertex_transform;
+        private static readonly Shader FallShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, depth_draw_never, shadows_disabled, cull_disabled, skip_vertex_transform;
 uniform int kind; uniform vec3 eye; uniform float now = 0.0; uniform float fallen = 0.0; uniform float much = 0.0; uniform float many; uniform float level = 0.0;
 " + Noise + Breeze + Floats + @"
 varying vec4 tint; varying float own;
@@ -76,7 +76,7 @@ void vertex() {
   if (ground(p.xz) > p.y || under(p)) show = 0.0;
   vec3 a = INV_VIEW_MATRIX[0].xyz, b = INV_VIEW_MATRIX[1].xyz; // the way from the middle of the card to its corner, in the world
   vec3 its = color; float alpha = 0.95;
-  if (kind == 0) { size = (0.022 + 0.02 * r.x) * (1.0 + 0.45 * deep); alpha = 0.92; }
+  if (kind == 0) { size = (0.03 + 0.028 * r.x) * (1.0 + 0.5 * deep); alpha = 0.95; }
   if (kind == 1) { // as it is driven
     b = normalize(vec3(wind.x * 3.0, -13.0, wind.z * 3.0)); a = normalize(cross(b, p - CAMERA_POSITION_WORLD));
     size = 0.34 + 0.2 * r.x; float thin = max(0.006, far * 0.0011); a *= thin / size; alpha = 0.42 * 0.006 / thin + 0.1;
@@ -84,12 +84,12 @@ void vertex() {
   if (kind == 2) {
     float turn = now * (0.9 + 1.6 * r.x) * (r.y > 0.5 ? 1.0 : -1.0) + r.z * 30.0, tip = now * (1.3 + r.y) + r.x * 30.0;
     a = vec3(cos(turn), 0.0, sin(turn)); b = vec3(-sin(turn) * cos(tip), sin(tip), cos(turn) * cos(tip));
-    size = 0.055 + 0.04 * r.y;
+    size = (0.075 + 0.05 * r.y) * (1.0 + 0.3 * deep);
     its = mix(its, r.x < 0.33 ? its * vec3(1.15, 1.7, 1.0) : r.x < 0.66 ? its * vec3(0.95, 0.45, 0.5) : its, 0.85) * (0.8 + 0.35 * abs(cross(a, b).y));
   }
   if (kind == 3) { float blink = max(0.0, 0.25 + 0.75 * sin(now * 1.8 + r.x * 50.0)); size = 0.26; show *= blink * smoothstep(40.0, 20.0, far); }
-  if (kind == 4) { size = 7.0 + 6.0 * r.x; b *= 0.3; alpha = 0.2; show *= smoothstep(6.0, 22.0, far) * smoothstep(level + 3.0, level - 1.0, ground(p.xz)); }
-  tint = vec4(kind == 3 ? its : its * (kind == 1 ? 0.35 + 0.65 * lit : kind == 4 ? lit : shone(p)), alpha * show);
+  if (kind == 4) { size = 11.0 + 9.0 * r.x; b *= 0.22; alpha = 0.6; show *= smoothstep(6.0, 22.0, far) * smoothstep(level + 3.0, level - 1.0, ground(p.xz)); }
+  tint = vec4(kind == 3 ? its : its * (kind == 1 ? 0.35 + 0.65 * lit : kind == 4 ? lit : kind == 0 ? 0.25 + 0.75 * shone(p) : shone(p)), alpha * show);
   p += (a * VERTEX.x + b * VERTEX.y) * size * (show > 0.0 ? 1.0 : 0.0);
   VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz; NORMAL = vec3(0.0, 0.0, 1.0);
 }
@@ -100,11 +100,10 @@ void fragment() {
   else if (kind == 2) { if (abs(p.y) > 0.62 * (1.0 - p.x * p.x) * (1.15 - 0.4 * p.x)) discard; there = 1.0; }
   else if (kind == 3) there = pow(max(0.0, 1.0 - off), 3.0) * 0.55 + smoothstep(0.2, 0.1, off);
   else there = smoothstep(1.0, 0.0, off) * (0.5 + 0.8 * bumps(p * vec2(2.2, 1.4) + own * 90.0));
-  ALPHA = tint.a * there; ALBEDO = tint.rgb * ALPHA * (kind == 2 ? 1.0 - 0.25 * smoothstep(0.1, 0.0, abs(p.y)) : 1.0);
-  if (kind == 3) ALPHA = 0.0; // it only adds light
+  ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2 ? 1.0 - 0.25 * smoothstep(0.1, 0.0, abs(p.y)) : kind == 3 ? 1.3 : 1.0);
 }" };
 
-        private static readonly Shader TrailShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, cull_disabled, skip_vertex_transform;
+        private static readonly Shader TrailShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, depth_draw_never, shadows_disabled, cull_disabled, skip_vertex_transform;
 uniform int kind; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float life; uniform float glow = 0.0;
 " + Noise + Breeze + Floats + Puffs + @"
 varying vec3 tint; varying float there; varying float own; varying float old;
@@ -136,12 +135,11 @@ void fragment() {
   } else if (kind == 2) a = smoothstep(0.45, 0.62, (1.0 - off) * 0.75 + fine * 0.5 + rough * 0.25 - old * 0.35) * 0.85;
   else if (kind == 3) a = smoothstep(1.0, 0.3, off) * 0.9;
   else a = pow(max(0.0, 1.0 - off), 2.0) * 0.8 + smoothstep(0.35, 0.2, off);
-  ALPHA = a * there; ALBEDO = c * ALPHA;
-  if (kind == 4) ALPHA = 0.0;
+  ALPHA = min(1.0, a * there); ALBEDO = kind == 4 ? c * 1.6 : c;
 }" };
 
         private const int Flakes = 0, Drops = 1, Leafs = 2, Flies = 3, Mists = 4, Covers = 8;
-        private static readonly int[] Most = { 5200, 4200, 420, 130, 70 }; // of each, for 1
+        private static readonly int[] Most = { 7000, 5200, 900, 160, 170 }; // of each, for 1
         private static readonly float[] Falls = { 1.15f, 13f, 1.3f, 0f, 0f }; // metres in a second
         private static readonly Mesh Flat = new QuadMesh { Size = new Vector2(2f, 2f) };
         private static readonly StringName WindName = "wind", BlownName = "blown", KindName = "kind", FallenName = "fallen", MuchName = "much", ManyName = "many", LevelName = "level",
@@ -152,7 +150,7 @@ void fragment() {
             public ShaderMaterial Material; public MultiMeshInstance3D Seen;
             public float Much, Wants, Level;
             public double Fallen;
-            public int Asked = -1;
+            public int Asked = -9;
             public bool Lasts; // it is asked for anew in each tick
         }
         private readonly Falling[] _falls = new Falling[5];
