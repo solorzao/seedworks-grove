@@ -249,19 +249,22 @@ namespace Game.Runtime
             Model m = new Model();
             Color wood = new Color("a98a68");
             Vector3 way = to - from;
-            m.Place = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z)), from);
-            float far = way.Length();
+            float far = way.Length(), flat = new Vector2(way.X, way.Z).Length();
+            Transform3D level = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z)), from), along = level.RotatedLocal(Vector3.Right, -Mathf.Atan2(way.Y, flat)); // down to the water, and its posts stand upright
+            m.Place = along;
             int planks = Mathf.RoundToInt(far / 0.34f), posts = Mathf.Max(1, Mathf.RoundToInt(far / 2.4f));
             for (int i = 0; i < planks; i++)
                 m.Block(wood.Darkened(0.16f * Model.Part(number, i)), new Vector3(0.06f * (Model.Part(number, i + 200) - 0.5f), -0.09f, far * (i + 0.5f) / planks), new Vector3(wide, 0.09f, far / planks - 0.035f), 0.02f);
             for (int side = -1; side <= 1; side += 2)
             {
+                m.Place = along;
                 m.Block(wood.Darkened(0.3f), new Vector3(side * wide * 0.36f, -0.25f, far * 0.5f), new Vector3(0.14f, 0.16f, far), 0.02f);
+                m.Place = level;
                 for (int i = 0; i <= posts; i++)
                 {
-                    float tall = 0.35f + 0.25f * Model.Part(number, i * 2 + side + 60), z = far * i / posts;
-                    m.Turned(wood.Darkened(0.35f), new Vector3(side * (wide * 0.5f + 0.06f), 0f, z), 0.03f, new Vector2(0.11f, -1.8f), new Vector2(0.1f, tall));
-                    m.Turned(new Color("d9cdb0"), new Vector3(side * (wide * 0.5f + 0.06f), tall - 0.16f, z), 0.01f, new Vector2(0.125f, 0f), new Vector2(0.125f, 0.06f));
+                    float tall = 0.35f + 0.25f * Model.Part(number, i * 2 + side + 60), y = way.Y * i / posts, z = flat * i / posts;
+                    m.Turned(wood.Darkened(0.35f), new Vector3(side * (wide * 0.5f + 0.06f), y, z), 0.03f, new Vector2(0.11f, -1.8f), new Vector2(0.1f, tall));
+                    m.Turned(new Color("d9cdb0"), new Vector3(side * (wide * 0.5f + 0.06f), y + tall - 0.16f, z), 0.01f, new Vector2(0.125f, 0f), new Vector2(0.125f, 0.06f));
                 }
             }
             return Put(m, Vector3.Zero);

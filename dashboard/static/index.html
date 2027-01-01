@@ -3053,7 +3053,8 @@ function moreOf(c, id) {
   const line = c[c.from] || c.studio || c.play || {}, points = (c.trend[id] || []).slice(-MOST_PIECES).reverse(), top = Math.max(...points.map((p) => p.value), 1e-9), known = c.numbers[id].value !== null, disk = c.disk || {};
   const ms = (n) => typeof n === "number" ? number(n, 1) + " ms" : null, mb = (n) => typeof n === "number" ? withUnit("disk", n) : null;
   const facts = !known ? [] : { fps: [["On average", withUnit("fps", line.fps)], ["The slowest hundredth", typeof line.low === "number" ? withUnit("fps", line.low) : null], ["Until one can play", typeof line.opened === "number" ? number(line.opened, 1) + " seconds" : null]],
-    cpu: [["For one picture", ms(line.cpu_ms)], ["Of that for the rules", ms(line.rules_ms)]], gpu: [["For one picture", ms(line.gpu_ms)], ["Its own memory", mb(line.graphics)]], memory: [],
+    cpu: [["For one picture", ms(line.cpu_ms)], ["Of that for the rules", ms(line.rules_ms)]], gpu: [["For one picture", ms(line.gpu_ms)], ["Its own memory", mb(line.graphics)]],
+    memory: c.grows ? [["With every minute one plays", c.grows.memory > 0 ? inAMinute(c.grows.memory) + " more" : "no more"], ["After two hours", c.grows.memory > 0 ? mb(c.grows.memory * EVENING) + " more" : null]] : [],
     disk: [["To give away", mb(disk.program)], ["The game\u2019s own files", mb(disk.game)], ["Pictures", mb(disk.pictures)], ["Sounds", mb(disk.sounds)]] }[id].filter(([, much]) => much);
   const means = id === "disk" ? (disk.program ? "So much room the finished game takes for whoever you give it to." : "So much room the game\u2019s own files take. How much the finished game takes is known once you have made a program to give away.")
     + (disk.work >= 1 ? " Beside it the studio keeps " + mb(disk.work) + " to work with, which nobody gets." : "") : FIVE[id][3];
@@ -3089,6 +3090,16 @@ const TOO_MUCH = { draws: (n) => many(n) + " things in one picture", triangles: 
 function beyondLine(c) {
   const its = c.beyond.filter((b) => b.number !== "fps" && has(TOO_MUCH, b.number));
   return its.length ? el("p", "", "More than is good for " + (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name + ": " + its.slice(0, 2).map((b) => wordsFor(TOO_MUCH, b.number, String)(b.now) + " (at most " + amountFor(b) + ")").join(", and ") + ".") : null;
+}
+/* What it needs more of with every minute one plays (tools/growth.py): such a game is light at the beginning and heavy after an evening. */
+const EVENING = 120;  // minutes
+const inAMinute = (n) => n < 10 && n % 1 ? number(n, 1) + " MB" : withUnit("memory", n);
+function growsLine(c) {
+  const g = c.grows;
+  if (!g || !g.much) return null;
+  const said = g.memory > c.may.grows ? "It needs " + inAMinute(g.memory) + " more with every minute one plays. After two hours that is " + withUnit("memory", g.memory * EVENING) + "."
+    : "With every minute one plays, " + many(Math.round(g.piles)) + " more things stay in it that nobody needs any more. After two hours those are " + many(Math.round(g.piles * EVENING)) + ".";
+  return el("p", "", said + (g.sure ? "" : " Play it once more. If it is so again, the studio finds out why and mends it by itself."));
 }
 /* Who does something about it, in the box at the top: whoever reads that it is slow asks that first. */
 const whatNow = (c) => c.beyond.length ? "The studio finds out why and mends it by itself, unless you have said that it may stay so."
@@ -3216,7 +3227,7 @@ section("pulse", () => {
     : d.its && !["starting", "open"].includes(d.its) ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
     el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), whatNow(c) ? el("span", "f", whatNow(c)) : null, c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
-    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c),
+    growsLine(c), drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c),
     d.older ? el("p", "soft small", "This game was begun before games could show their numbers while you play. Tell the studio that you want them, and it adds them.") : null, foot)];
 });
 
@@ -4074,16 +4085,19 @@ function thingRows(key, { groups, things }, press, mark = "In your game", marks 
         const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tiles.length - 1 }[e.key];
         if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
-        if (tiles[to]) tiles[to].focus();
+        if (!tiles[to]) return;
+        tiles[to].focus({ preventScroll: true });
+        const left = tiles[to].offsetLeft - row.offsetLeft;  // by itself the browser would bring only a part of it
+        if (left < row.scrollLeft || left + tiles[to].offsetWidth > row.scrollLeft + row.clientWidth) row.scrollTo({ left: left - 5, behavior: smoothly() });
       });
       return b;
     });
     const row = el("ul", "row", tiles.map((b) => el("li", "", b)));
-    const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); return b; };
+    const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); b.tabIndex = -1; return b; };  // for the keyboard a row is one stop
     const pushes = el("div", "", push(-1, "Back", "\u2190"), push(1, "More", "\u2192"));
     row.dataset.hold = key + "/" + group.id;
     new ResizeObserver(() => { pushes.hidden = row.scrollWidth <= row.clientWidth + 1; }).observe(row);
-    const all = el("section", "gallery", el("header", "", el("h3", "", group.name), el("small", "keys", "The arrow keys go along the row."), pushes), row);
+    const all = el("section", "gallery", el("header", "", el("h3", "", group.name), el("small", "keys", "Along the row: \u2190 \u2192"), pushes), row);
     all.style.setProperty("--many", tiles.length);
     return all;
   }));
@@ -6001,7 +6015,7 @@ const starSaid = el("div", "answer"), MOMENTS = [["1", "Early on"], ["2", "Later
 function starBox(g) {
   const { star, styles } = g;
   if (!star && !styles && !g.to_styles) return null;
-  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), onShow(el("img"), star.views[0])), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."),
+  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), onShow(el("img"), star.views[0])), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), star.later ? ". Your game is drawn flat until the studio has built it in three dimensions. Then it looks like this." : ". All that is built is drawn like this."),
     star.said === "" ? el("p", "soft small", "The studio has held the newest piece beside it: close to your north star.") : star.said ? el("p", "soft small", "The studio has held the newest piece beside it. What is different: ", el("span", "f", star.said)) : null)] : null;
   if (seen) seen[0].setAttribute("aria-label", "Your north star, " + star.name + ". See it beside the game");
   const ask = (label, cls) => writer(cls, "styles/look", label, () => send("/api/styles", { project: g.slug, do: "show" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} }));

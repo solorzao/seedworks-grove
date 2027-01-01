@@ -1547,22 +1547,24 @@ def _newest(slug, at, its_sketch):
 
 
 def _star(dir_, slug, now, events=()):
-    """The north star of a game: the style that the person has taken, its three views, "" for one that is still being drawn, `now`, the address of the newest picture of the game itself, and `said`,
-    what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has. None while they have taken none."""
+    """The north star of a game: the style that the person has taken, its three views, "" for one that is still being drawn, `now`, the address of the newest picture of the
+    game itself, `said`, what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has, and `later`: is the game still drawn
+    flat, and the style is one that is built in three dimensions. None while they have taken none."""
     files, known = styles.star(dir_), _known_styles()
     if not files:
         return None
     name = styles.chosen(dir_)
     there = {file.stem: "/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files}
-    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=[there.get(view, "") for view in styles.VIEWS])
+    later = styles.styles()[name]["for"] == "deep" and not styles.is_deep(dir_)
+    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), later=later, views=[there.get(view, "") for view in styles.VIEWS])
 
 
 NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
 
 
 def in_styles(dir_, slug):
-    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}, "speed": how quickly the game runs in it on this
-    computer, None when nobody has measured that}]}, in the order of all styles. None for a game whose files know no styles."""
+    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}, "speed": how quickly the game runs in it on
+    this computer, None when nobody has measured that}]}, in the order of all styles. None for a game whose files know no styles."""
     if not (dir_ / KNOWS_STYLES).is_file():
         return None
     found = {}
@@ -1584,14 +1586,14 @@ def look_taken(events, slug):
     return found[-1] if found else ("", "")
 
 
-def _with_real(its, dir_, slug, told, asked, events):
+def _with_real(its, dir_, slug, asked, events):
     """`in_styles` with "real": can they wish to see a game that is drawn flat as real as it gets? One scene of it has to be built for that. "ask": they can. "asked": they
     have, and it is not there yet. "": the game is in three dimensions or has that look, or the scene waits for their word."""
     if its is None:
         return None
     no = styles.is_deep(dir_) or styles.chosen(dir_) == question.REAL or any(
         q["project"] == slug and q["state"] == question.OPEN and question.SCENE in q["texts"] for q in asked)
-    return dict(its, real="" if no else "asked" if wish.for_real(slug, told, asked, look_taken(events, slug)[0]) else "ask")
+    return dict(its, real="" if no else "asked" if wish.still_for_real(slug, events, asked, look_taken(events, slug)[0]) else "ask")
 
 
 def styles_to_come(dir_, state):
@@ -1686,7 +1688,7 @@ def build():
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"], events=events)) if g["slug"] in sketches else None,
                    "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
-                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], told, asked, events)) if shows[g["slug"]] else None,
+                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], asked, events)) if shows[g["slug"]] else None,
                    "to_styles": _piece(None, lambda g=g: styles_to_come(g["dir"], states[g["slug"]])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],

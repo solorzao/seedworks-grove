@@ -402,13 +402,14 @@ namespace Game.Runtime
             else Limb(shin, leg, b, 0.052f * girth, 0.034f * girth, 1.08f, 0f, 0f, 2f);
             Limb(upper, coat, arm * 0.46f, 0.06f * girth * soft, 0.049f * girth * soft, 1.1f, 0.02f, 0.045f, 3f);
             Mesh[][] all = new Mesh[2][];
+            _sole = big * Sqrt(girth / Max(0.5f, big)) * soft;
             Mesh up = upper.Mesh(), high = thigh.Mesh(), low = shin.Mesh();
             for (int i = 0; i < 2; i++)
             {
                 int side = i == 0 ? 1 : -1;
                 Model lower = new Model { Is = Made.Worn };
                 Limb(lower, coat, arm * 0.395f, 0.05f * girth * soft, 0.039f * Sqrt(girth) * soft, 1.05f, 0.04f, 0.035f, 4f + side, 0.15f);
-                all[i] = new[] { high, low, Shoe(side, big * Sqrt(girth / Max(0.5f, big)) * soft), up, lower.Mesh() };
+                all[i] = new[] { high, low, Shoe(side, _sole), up, lower.Mesh() };
             }
             for (int i = 0; i < 2; i++)
             {
@@ -521,6 +522,28 @@ namespace Game.Runtime
                 r *= 1f + much * (Sin(y * 110f + 3f * Sin(a + seed) + seed) + 0.6f * Sin(a * 3f + y * 40f + seed * 2f));
                 return new Vector3(Sin(a) * r, y, Cos(a) * r * deep);
             }, (u, v) => color);
+        }
+
+        private float _sole = 1f; // how large its shoes are
+        private readonly float[] _push = new float[2], _slope = new float[2];
+        private readonly Vector3[] _stood = new Vector3[2];
+
+        /// <summary>A shoe rolls over its tip when it leaves and over its heel when it lands, and lies on a slope as the slope does: so it never sinks in. Gives back where its ankle goes for that.</summary>
+        private Vector3 Rolls(int i, float fast, ref float heel)
+        {
+            Foot foot = Feet[i];
+            Vector3 ahead = new Basis(Vector3.Up, Yaw) * Vector3.Back;
+            if (foot.Part >= 1f) heel = 0.9f * (0.35f + 0.65f * fast) * (_push[i] = Min(1f, Speed / 0.01f) * Max(0f, _way.Dot(ahead)) * (1f - _sit) * SmoothStep(0.1f, 0.55f, -foot.Ahead / Legs)); // the body has gone on
+            else if (heel > 0f) heel *= _push[i];
+            if (_stood[i] != foot.At)
+            {
+                float before = Under(foot.At + ahead * 0.1f), behind = Under(foot.At - ahead * 0.1f);
+                _slope[i] = Abs(before + behind - 2f * Under(foot.At)) > 0.02f ? 0f : Atan2(before - behind, 0.2f); // the edge of a step is no slope
+                _stood[i] = foot.At;
+            }
+            float over = heel > 0f ? 0.172f * _sole + 0.0035f : -0.068f * _sole - 0.0035f, s = Sin(heel), c = 1f - Cos(heel);
+            heel -= _slope[i];
+            return new Vector3(0f, over * s - 0.043f * c, 0.043f * s + over * c);
         }
 
         private static Mesh Shoe(int side, float big)

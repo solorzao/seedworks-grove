@@ -252,7 +252,8 @@ class GodotTests(Base):
         shutil.copytree(REPO / "templates" / "godot-game", game, ignore=godot_run.LEFT_OUT)
         godot_run.setup(game)
         into = self.tmp / "tape.json"
-        one = pulse.take(game, 5, "T-0001", lambda _: None)
+        with mock.patch.object(pulse, "time_to_look", return_value=False):  # tests/test_uu_leak.py plays over and over
+            one = pulse.take(game, 5, "T-0001", lambda _: None)
         self.assertGreater(one["draws"], 0)
         self.assertGreater(one["seconds"], 0)
         self.assertEqual(pulse.ready(game, into, lambda _: None)["most"], {"draws": one["draws"], "triangles": one["triangles"]})

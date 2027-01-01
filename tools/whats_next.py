@@ -448,7 +448,7 @@ def _of_game(view, asked, slug, title, state, folder):
     events = studio_view.sound_events()
     of_look, (took, in_which) = answers_about("look"), studio_view.look_taken(events, slug)
     newer = took if took and not (of_look and (in_which == of_look[-1]["id"] or took <= of_look[-1]["answered"])) else ""  # a click on the page of their game since they were asked
-    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.for_real(slug, wish.read(events).values(), asked, took)
+    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.still_for_real(slug, events, asked, took)
     look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
     if look:
         first = "The plan was written before there were pictures, and no ticket asks for a look. So first take back a question about the plan that is open, and the " \
@@ -581,7 +581,9 @@ def _of_game(view, asked, slug, title, state, folder):
                 "None stays in the backlog: ready, or blocked with what is in the way")
     heavy = _guarded(lambda: weight.due(folder)) if folder and planned else []
     if heavy:  # no click is needed for it, as for a red check
-        add("heavy", sorted(one["what"] for one in heavy), "Find out why your game takes so much of the computer, and make it lighter",
+        more = all(one["what"] in weight.GROWTH for one in heavy)
+        add("heavy", sorted(one["what"] for one in heavy), "Find out why your game needs more and more the longer one plays, and mend it" if more else
+            "Find out why your game takes so much of the computer, and make it lighter",
             "python tools/weight.py mend %s writes the ticket, with what was measured, where, and since which piece. Commit it with log/events.jsonl, and `build` names it. "
             "What is being built goes on beside it" % place)
     uncut = _uncut(folder, tickets["list"], old) if planned and state["gates"]["stages"][map_schema.STAGES[1]]["state"] == "approved" and free(PLACES) else {}

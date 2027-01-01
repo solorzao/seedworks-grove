@@ -17,6 +17,8 @@ Nobody is called because of noise. So a number counts as its nature allows:
             the same each time, and a person goes where they like.
   ITS_OWN   the same on one computer: twice in a row there.
   TIMES     twice in a row on one computer, with a real graphics card, while that computer did nothing else.
+  GROWTH    what it needs more of with every minute one plays (tools/growth.py). Once is enough when the studio has played the same recording over and over.
+            A person may build a town meanwhile: so there it has to be seen twice in a row, and things count for nothing.
 
 Python stdlib only.
 """
@@ -28,19 +30,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
 import game_schema  # noqa: E402
+import growth  # noqa: E402
 import records  # noqa: E402
 
 LIMITS = Path(__file__).resolve().parent.parent / "catalog" / "pulse.json"
 RECORD = ".studio/pulse.jsonl"
 KINDS, USUAL = game_schema.COMPUTERS, "computer"
 STEADY, ITS_OWN, TIMES = ("draws", "triangles", "disk"), ("memory", "graphics", "garbage"), ("cpu_ms", "gpu_ms", "rules_ms", "fps")
+GROWTH = ("grows", "piles")  # MB of memory, and nodes
 HEAVIER = 1.5  # by half, and by as much as "matters" in catalog/pulse.json says
 AGAIN = 1.25  # so much more than after the last mending, before the same number becomes a ticket once more
 TWICE = 2
 ENOUGH = 0.9  # a screen with 60 pictures a second shows 59.9, and a game that goes along with it is not too slow
 SAYS = {"draws": "%s things drawn one by one in a picture", "triangles": "%s triangles in a picture", "disk": "%s MB on the disk", "memory": "%s MB of memory",
         "graphics": "%s MB of the graphics card's memory", "garbage": "%s KB thrown away each second", "cpu_ms": "%s ms of the processor for a picture",
-        "gpu_ms": "%s ms of the graphics card for a picture", "rules_ms": "%s ms for the rules", "fps": "%s pictures a second"}
+        "gpu_ms": "%s ms of the graphics card for a picture", "rules_ms": "%s ms for the rules", "fps": "%s pictures a second",
+        "grows": "%s MB more memory with every minute one plays", "piles": "%s nodes more with every minute one plays"}
 
 
 class Refused(Exception):
@@ -85,6 +90,9 @@ def _value(line, what):
     if what in TIMES and (line.get("busy") or not line.get("real_card")):
         return None
     value = line.get(what)
+    if what in GROWTH:
+        its = line.get("grows") if isinstance(line.get("grows"), dict) else {}
+        value = its.get("memory") if what == "grows" else growth.piled(its) if line.get("by") == "studio" else None
     if what == "disk" and isinstance(value, dict):  # the finished program is what the person gives away; without one the game's folder
         value = value.get("program", value.get("game"))
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
@@ -104,6 +112,31 @@ def _in_a_row(lines, what):
     """The measurings that can be held against the newest one: all for what is the same everywhere, else those of its computer."""
     some = [line for line in lines if _value(line, what) is not None]
     return some if what in STEADY else [line for line in some if all(line.get(k) == some[-1].get(k) for k in ("computer", "card"))]
+
+
+def grows(line, kind):
+    """Does this measuring show that the game needs more with every minute than it may? None when it says nothing of that."""
+    may, its = limits()["for"][kind]["takes"], [(what, _value(line, what)) for what in GROWTH]
+    return any(now is not None and now > may[what] for what, now in its) if its[0][1] is not None else None
+
+
+def _growing(lines, what, may):
+    """[the measuring that shows that it needs more with every minute than it may], or []. The studio plays the very same round over and over: so its newest look is enough. A
+    person may have built a town meanwhile: so it has to be their last two plays on one computer, and of a game that the studio has looked at no newer piece of."""
+    known = [line for line in lines if _value(line, what) is not None]
+    looked, plays, looks = next((line for line in reversed(known) if line.get("by") == "studio"), None), [], set()
+    for line in reversed(known):
+        if line.get("by") == "studio":
+            looks.add(line.get("piece"))
+        elif looks - {line.get("piece")}:
+            break
+        elif not plays or all(line.get(k) == plays[0].get(k) for k in ("computer", "card")):
+            plays.append(line)
+    its = looked if looked and _value(looked, what) > may else plays[0] if len(plays) >= TWICE and all(_value(line, what) > may for line in plays[:TWICE]) else None
+    if not its:
+        return []
+    before = next((line for line in reversed(known[:known.index(its)]) if line.get("by") == its["by"] and _value(line, what) <= may), {})
+    return [dict(_found(what, {"at": its.get("at")}, _value(before, what) if before else None, _value(its, what)), may=may, by=its["by"], grows=its["grows"], since=before.get("piece") or "")]
 
 
 def _found(what, line, before, now):
@@ -143,7 +176,7 @@ def too_heavy(lines, kind=USUAL):
         while at and row[at - 1] in beyond:  # the piece that brought it, and not the one that was measured last
             at -= 1
         out.append(dict(_found(what, most, _value(row[at - 1], what) if at else None, _value(most, what)), piece=row[at].get("piece") or "", may=may[what]))
-    return out
+    return out + [one for what in GROWTH for one in _growing(lines, what, may[what])]
 
 
 def number(value):
@@ -196,7 +229,8 @@ def due(game_dir):
             meta = records.split_front_matter(records.read_text(file))[0] if file.is_file() else {"given_up": "yes"}
             if meta.get("stage") != "done" and not ticket.given_up(meta):
                 continue
-            since = [_value(line, one["what"]) for line in _in_a_row(record(game_dir), one["what"]) if (line.get("at") or "") > _ended(game_dir, tid, when)]
+            row = [line for line in record(game_dir) if one["what"] not in GROWTH or line.get("by") == one["by"]]  # what a person's play shows the studio's look may never have shown
+            since = [_value(line, one["what"]) for line in _in_a_row(row, one["what"]) if (line.get("at") or "") > _ended(game_dir, tid, when)]
             if not since or (one["now"] * AGAIN > max(since) if one["what"] == "fps" else one["now"] < AGAIN * min(since)):
                 continue
         out.append(one)
@@ -206,6 +240,14 @@ def due(game_dir):
 def _ended(game_dir, tid, when):
     return max((e.get("ts") or "" for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("type") == "ticket.moved" and e.get("ticket") == tid
                 and e.get("project") == fc.game_slug(game_dir)), default=when)
+
+
+def _where_it_grows(one):
+    """What is known of a growth, for who mends it."""
+    its = one["grows"]
+    how = ("the same recording %s times over, %s minutes of play" % (its.get("rounds"), number(its["minutes"])) if one["by"] == "studio" else
+           "a person played for %s minutes, and it was so twice. Where `take --grows` does not show it, it comes from something that they do and the stand-in does not" % number(its["minutes"]))
+    return " ".join(["Seen in %s." % how, "It did not grow yet with %s." % one["since"] if one["since"] else "", growth.where_to_look(its)]).replace("  ", " ")
 
 
 def mend(game_dir):
@@ -218,9 +260,12 @@ def mend(game_dir):
     short = ["at least" if one["what"] == "fps" else "at most" for one in found]
     wanted = ["%s, %s %s (it was %s%s%s)" % (SAYS[one["what"]] % "N", much, number(one["may"]), number(one["now"]), _where(one),
                                             "" if one["before"] is None else ", and %s before that" % number(one["before"])) for one, much in zip(found, short)]
-    tid = ticket.new_ticket(game_dir, "Make the game lighter%s" % (" at %s" % records.one_line(str(place)) if place else ""), acceptance=[
-        "- [ ] The cause stands in the Evidence, as a number: what was counted or left out to find it, and what came of it. Look first, change then.",
-        *("- [ ] `python tools/pulse.py take` in the copy, twice: %s" % one for one in wanted),
+    grows = next((one for one in found if one["what"] in GROWTH), None)
+    title = "Make the game lighter%s" % (": it needs more with every minute" if grows and not place else " at %s" % records.one_line(str(place)) if place else "")
+    tid = ticket.new_ticket(game_dir, title, acceptance=[
+        "- [ ] The cause stands in the Evidence, as a number: what was counted or left out to find it, and what came of it. Look first, change then.%s" % (
+            " " + _where_it_grows(grows) if grows else ""),
+        *("- [ ] `python tools/pulse.py take%s: %s" % (" --grows` in the copy" if one["what"] in GROWTH else "` in the copy, twice", line) for one, line in zip(found, wanted)),
         "- [ ] Pictures of the same moments from before and after, side by side: nothing that the person has asked for or chosen is missing or poorer."], out_of_scope=[
             "- New things to see or to do, and a change of the rules.",
             "- Making the game poorer. Where that is the only way left, this ticket goes to `blocked`, and the person is asked with both pictures which they want."])
