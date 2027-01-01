@@ -95,6 +95,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 - see what it is doing, what it does next and how your games stand
 - choose how your game is to look, from three pictures
 - play a quick sketch of it before anything is planned, and say what should be different
+- say what you want of the few things that it suggests itself when it has looked at your game
 - answer its questions, and say yes or no, and with a no what you want instead. Wishes that are ready together take one yes
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
@@ -174,6 +175,7 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change while QA looks again and runs every check, and only when both say yes the game changes. You are not asked in between |
 | `/playtest games/<name>` | opens the game. **You play** and say what felt good, bad or confusing |
+| A fresh look | when all that was planned so far is built, the designer looks at a whole round of your game as somebody who sees it for the first time, and suggests at most three things that would do it the most good, each with what one sees now. **You say yes to each or leave it.** What you leave does not come again. After `/run-studio` only |
 | `/gate slice` | the first piece that can be played from start to end. **You decide** as before |
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
 | `/experiment rallies end too fast` | suggests a few sets of numbers to try. **You say yes to that.** A program plays the game with each of them, and you play the few that are left. **You pick one, or none** |

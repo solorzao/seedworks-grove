@@ -24,6 +24,9 @@ When nobody has answered the first form about a new game for five minutes, the p
 alone (sketch.waits): the bell works the list out anew every minute, so it wakes the studio then.
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
 is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it.
+When everything that is planned for a stage is built, somebody looks at the game who sees it for the first time (`look`), and the person is asked
+what of it they want: once, and again when something else has come into the game. The question about "<game> suggestions" says that there was a
+look, or a note in the log when nothing was found. No gate and no question waits for it.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
 
@@ -59,7 +62,7 @@ import wish  # noqa: E402
 import worktree  # noqa: E402
 
 KINDS = ("save", "answered", "wish", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
-         "concept", "plan", "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
+         "concept", "plan", "sent-back", "parts", "start", "finished", "play", "look", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 SKETCH = "sketch"  # the kind of a ticket that is thrown away: it counts nowhere as work on the game
 NO_WORK = ("tuning", "playtest", SKETCH)  # tickets that build nothing of the plan
@@ -73,6 +76,8 @@ LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two 
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 FROM_IDEA = ", from your idea alone"  # what the person reads of a picture or a sketch that does not wait for their answers
+IDEAS = "suggestions"  # what a question is about that says what would do a game good: "<game> suggestions". "look" are the three pictures
+LOOKED = "looked at the game"  # so begins the note of a look that found nothing to ask about
 LATER_ID = "later"  # the choice in a question about a draft that leaves it as it is for now
 BELL = "python tools/whats_next.py --bell"
 SET_IT = "%s   (in the background: run_in_background, timeout 7200000)" % BELL
@@ -427,9 +432,35 @@ def _of_game(view, asked, slug, title, state, folder):
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
         ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 
+    def look():
+        """Somebody sees the game for the first time, when nothing else is to be done about it but to play it and to decide."""
+        seen = [q for q in asked if "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
+        when = [q["asked"] for q in seen] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
+                                             and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)]
+        all_, drafts_ = tickets["list"], [x for x in requests["list"] + experiments["list"] if x["status"] in ("draft", "approved", "ran")]
+        if not planned or "designer" in roles or not free(IDEAS) or max(when, default="") > fresh or not (folder and studio_view._picture(folder)) \
+                or not any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in all_) \
+                or any(i["kind"] not in ("drafts", "finished", "play") for i in out) \
+                or any(t["stage"] in BEGUN and t["kind"] != "playtest" or t["stage"] in ("backlog", "ready") and t["kind"] not in NO_WORK
+                       or t["stage"] == "blocked" and not free(t["id"]) for t in all_) \
+                or any(not x.get("waits_for") and not x.get("changed") and not left(x["id"]) for x in drafts_ if x["id"][0] == "E" or x["status"] == "draft") \
+                or any(w["project"] == slug and w["state"] == wish.WAITS for w in view.get("wishes", [])) \
+                or any(q["project"] == slug and q["state"] == question.ANSWERED for q in view.get("questions", [])):
+            return
+        told = [q["id"] for q in seen if q["answered"]]
+        add("look", [IDEAS], "Look at your game with fresh eyes, for what would do it the most good", (
+            "The designer agent, in the background, with %s and its task \"A look with fresh eyes\"%s. Go on with the next item meanwhile. Its points become one question, "
+            "as in the last example: %s. When it has found nothing: python tools/studio_events.py emit --type note --actor designer --project %s "
+            "--summary \"%s: nothing that is worth their time\"") % (
+                place, ", and what they have said to earlier points: %s" % ", ".join("python tools/question.py show " + i for i in told) if told else "",
+                _ask(slug, [IDEAS]), slug, LOOKED))
+
     # ---- the stage and its map. Where a ticket, a request or the history cannot be read, a part may be further than it seems
     stage, map_ = state["stage_now"], state["map"]
-    if not stage or state["problems"] or map_["problems"] or any(STRAY not in p for p in tickets["problems"] + requests["problems"]):
+    if state["problems"] or map_["problems"] or any(STRAY not in p for p in tickets["problems"] + requests["problems"]):
+        return out
+    if not stage:
+        look()
         return out
     gate, mine = state["gates"]["stages"][stage], [r for r in map_["rows"] if r["stage"] == stage]
     before = map_schema.STAGES[:map_schema.STAGES.index(stage)]
@@ -439,6 +470,7 @@ def _of_game(view, asked, slug, title, state, folder):
     wishes = '. With their yes to the stage before they said: "%s". What nobody has taken up of it belongs into the same form, or into a draft for each thing, with ' \
         "only the words about that one" % _short(yes["note"], 1000) if yes.get("state") == "approved" and yes.get("note") else ""
     if gate["state"] == "waiting":
+        look()
         return out
     if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(view, asked, slug, stage, gate["ts"])):
         if free(stage):
@@ -509,6 +541,8 @@ def _of_game(view, asked, slug, title, state, folder):
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),
             "%s. Then %s" % (show, _ask(slug, [r["id"] for r in done])))
+    if not undecided and not parts(map_schema.NOT_STARTED):
+        look()
     # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
     loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
     if free(stage) and "producer" not in roles and not undecided and not parts(*UNSETTLED) and len(parts(map_schema.DECIDE_LATER)) < len(mine) \

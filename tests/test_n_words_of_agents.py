@@ -1156,7 +1156,7 @@ class RunTests(Words):
     def setUp(self):
         super().setUp()
         text = read(".claude/skills/run-studio/examples.md")
-        self.first, self.look, self.plan, self.stuck = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.first, self.look, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
@@ -1279,6 +1279,25 @@ class RunTests(Words):
             self.assertIn(piece, TEXTS["tech-lead"])
         self.assertIn('"Three pictures of the look" in the `walk-the-map` skill', TEXTS["/new-game"])
 
+    def test_the_studio_says_itself_what_would_do_a_game_good_and_the_person_clicks(self):
+        """They have never made a game, and sat before an empty field when all that was planned was built."""
+        task = TEXTS["designer"].split("\n## A look with fresh eyes\n")[1].split("\n## ")[0]
+        for rule in ("at most three points", "What could be said of any game", "Always name the file", "so that somebody else can check it in the picture",
+                     '"nothing that is worth their time" is a good answer too', "Never say that the game is fun", "You write nothing into the game's folder"):
+            self.assertIn(rule, task)
+        named = {command for command in code(task) if command.startswith("python tools/") and " list" in command}
+        self.assertEqual({command.split()[1] for command in named}, {"tools/wish.py", "tools/request.py", "tools/ticket.py", "tools/question.py"}, "what they have said already")
+        self.assertIn("as its line says", self.item("look"))
+        *points, own = self.good["fields"]
+        self.assertLessEqual(len(points), 3)
+        for field in points:
+            self.assertEqual(([c["id"] for c in field["choices"]], field["suggest"], field["words"]), (["yes", "leave"], "yes", "may"))
+            self.assertTrue(field["help"].startswith("Now: "), "what one sees in the picture")
+            self.assertIn("part of %s" % field["id"], self.good["then"])
+        self.assertEqual((own.get("choices"), own["must"], own["words"]), (None, False, "may"), "one click takes all, also when they have noticed nothing")
+        self.assertEqual((self.good["play"], self.good["about"]), ("game", ["frog suggestions"]))
+        self.assertIn("This answer is no yes to any of them", self.good["then"])
+
     def test_a_sketch_is_made_quickly_played_and_thrown_away(self):
         """Its builder has a quarter of an hour, so its order is short and says first what tells whether the game can be played."""
         order = TEXTS["a sketch"]
@@ -1322,6 +1341,9 @@ class RunTests(Words):
             self.assertTrue(example["about"] and all(one.startswith("frog ") for one in example["about"]))
             self.assertNotRegex(example["title"] + example["text"], r"\b[TREC]-?\d|\.py|\.md", "an id or a file, in what the person reads")
             for field in example["fields"]:
+                if "choices" not in field:  # only room for their words, and nothing that could be suggested
+                    self.assertEqual((field["must"], field["words"]), (False, "may"), field["id"])
+                    continue
                 self.assertIn(field["suggest"], [c["id"] for c in field["choices"]], field["id"])
                 self.assertEqual((field["words"], [c for c in field["choices"] if not c["means"]]), ("may", []), field["id"])
 

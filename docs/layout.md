@@ -118,7 +118,7 @@ tools/
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended (C19)
-  whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, what waits for the person, and the bell that wakes the run (C16)
+  whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, with a look at what is built, what waits for the person, and the bell that wakes the run (C16)
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
   demo_studio.py             makes a pretend studio, to look at the dashboard
   setup_computer.py          says what the studio lacks on this computer and how to get it, and fetches Godot
@@ -286,7 +286,7 @@ One JSON object per line:
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/skills/build/SKILL.md` | the fix is in the game | |
-| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
+| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest (`tools/whats_next.py` names the line), anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
