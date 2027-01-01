@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
@@ -177,6 +178,73 @@ class KitTests(unittest.TestCase):
 
     def test_two_files_of_one_name_come_together(self):
         self.assertEqual(re.findall("^== (.*)", said("everygame")[1], flags=re.M), ["Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs"])
+
+
+PARTS = {"Art", "Words", "Dots", "Weather", "Book"}  # what a view has by these names
+NOT_SEEN = {"Ease.cs", "PlaceView.cs", "Band.cs", "Light.cs", "Sounds.cs", "Tune.cs", "Waves.cs"}  # files of which nothing is seen by itself
+NO_PICTURE = {"Step", "Past", "None", "Nothing", "Says", "Takes", "Out", "World", "Roll", "Group", "On", "OnPicture", "Shake", "Edges", "Under", "Way", "Front",
+              "Part", "Turn", "Picture", "High", "Rolls", "Rows", "Wide", "Draw", "Clear", "Live", "Mesh", "Begin"}  # calls
+
+
+class ShownTests(unittest.TestCase):
+    """docs/kit shows each call of the kit once. Nothing here asks for new pictures because something looks otherwise now: only names count."""
+
+    def seen(self):
+        """(file, name, how a game calls it) of every call of the kit that makes something to look at, and of every kind of it, such as Hat.Wool."""
+        for rel, path in kit.files(kit.TEMPLATE):
+            if not rel.startswith("Assets/Game/Kit/") or path.name in NOT_SEEN:
+                continue
+            owner = ""
+            for _, line, _ in kit.calls(path.read_text(encoding="utf-8")):
+                owner = (re.match(r"class (\w+)", line) or [None, owner])[1]
+                before = {"Space": r"\b_?[sS]pace\.", "Model": r"\b(?:m|Model)\.", "Stage": r"(?<![.\w])"}.get(owner, r"\b%s\." % owner if owner in PARTS else r"\.")
+                kinds = re.match(r"enum (\w+) \{ (.*) \}", line)
+                for name in ["%s.%s" % (kinds[1], one.strip()) for one in kinds[2].split(",")] if kinds else re.findall(r"^[^=(]*?(\w+)(?:<\w+>)?\(", line):
+                    if name.rpartition(".")[2] not in NO_PICTURE and name != owner:
+                        yield path.name, name, r"\b" if kinds else before
+
+    def lacks(self, text):
+        return sorted({(file, name) for file, name, called in self.seen() if not re.search(called + re.escape(name) + r"\b", text)})
+
+    def test_every_call_that_is_seen_has_its_picture(self):
+        self.assertGreater(len(set(self.seen())), 100)
+        for file, name in self.lacks(kit.SHOW.read_text(encoding="utf-8")):
+            self.fail("%s in Kit/%s has no picture. Give it one line in tools/godot_show.cs (its head says how), in the sheet where one would look for "
+                      "it, and then: python tools/kit.py show <name of the sheet>" % (name, file))
+
+    def test_each_way_to_say_something_is_shown(self):
+        show = kit.SHOW.read_text(encoding="utf-8")
+        ways = re.search(r"Ways = new\[\] \{([^}]*)\}", (kit.TEMPLATE / "Assets/Sim/Talk.cs").read_text(encoding="utf-8"))[1]
+        self.assertEqual([way for way in re.findall('"([^"]+)"', ways) if '_man.Feels = "%s"' % way not in show], [])
+
+    def test_the_sheets_lie_in_the_studio_with_their_lines_and_are_small(self):
+        page = (kit.SHEETS / "README.md").read_text(encoding="utf-8")
+        sheets = re.findall(r'\bSheet\("(\w+)"', kit.SHOW.read_text(encoding="utf-8"))
+        self.assertEqual(re.findall(r"^## (\w+)$", page, re.M), sheets, "python tools/kit.py show makes them")
+        self.assertEqual(sorted(path.stem for path in kit.SHEETS.glob("*.webp")), sorted(sheets))
+        large = {name: (kit.SHEETS / (name + ".webp")).stat().st_size // 1024 for name in sheets}
+        self.assertEqual({name: size for name, size in large.items() if size >= 250}, {}, "KB, and every studio carries them")
+        self.assertLess(sum(large.values()), 3 * 1024)
+        for file, name in self.lacks(page):
+            self.fail("%s in Kit/%s has a line in tools/godot_show.cs, and its sheet was made before that: python tools/kit.py show <name of the sheet>" % (name, file))
+
+    def test_one_sheet_alone_leaves_the_others_as_they_are(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(kit, "SHEETS", Path(folder) / "kit"), contextlib.redirect_stdout(io.StringIO()):
+            out = Path(folder)
+            for made in ({"people": "People\na();\n", "dots": "Dots\nb();   // 2 wide\n"}, {"dots": "Dots\nc();\n"}):
+                for name, text in made.items():
+                    (out / (name + ".txt")).write_text(text, encoding="utf-8")
+                    (out / (name + ".webp")).write_bytes(text.encode())
+                kit.laid(out, ["people", "houses", "dots"])
+                (out / "people.txt").unlink(missing_ok=True)
+            page = (out / "kit/README.md").read_text(encoding="utf-8")
+            self.assertEqual(re.findall("^## .*|^[a-c]\\(\\);.*|^!.*", page, re.M), ["## people", "![People](people.webp)", "a();", "## dots", "![Dots](dots.webp)", "c();"])
+
+    def test_a_sheet_that_is_not_there_is_named_before_godot_is_asked_for(self):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.assertEqual(kit.main(["show", "hoses"]), 1)
+        self.assertIn("There is no sheet hoses. There are: people houses", said.getvalue())
 
 
 if __name__ == "__main__":

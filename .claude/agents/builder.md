@@ -53,6 +53,7 @@ Write none of this a second time. Before a view, a sound or a key: `python tools
 A game without `Assets/Game/Kit` is older: go on with what it has.
 
 ## How it looks
+Before you draw or shape something of your own, open the sheet of `docs/kit` in the studio where it would be, such as `docs/kit/people.webp`, `docs/kit/houses.webp` or `docs/kit/dots.webp`: each thing that the kit makes, in a picture, with the line that makes it. `docs/kit/README.md` names them all.
 When the ticket names a picture, such as `docs/drafts/a.svg`, or `docs/drafts/place-2.svg` for one place, the game is to look like it there:
 1. See it: `python tools/drafts.py show <copy> a` makes one that you can open with Read. Read the head of `Assets/Game/Art.cs` too: it draws such pictures, and says what each needs.
 2. Cut out of the draft's own text, with the colours they use, the things that move, come again or get longer, each into a file in `Assets/Art/`. A script does it. What stands still stays one picture. A figure needs a second pose, at rest, in the same style. What often stands there and means nothing to the rules, such as a house or a tree, comes in three kinds with different outlines, and no two neighbours are the same. What they tell apart, such as the pieces of a puzzle, looks the same each time. Godot itself sees nothing in there, so no `sync`.

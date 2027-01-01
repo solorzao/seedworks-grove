@@ -42,7 +42,7 @@ QUOTED = r'\$?@\$?"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
 ROOM = 29000
 SHOW = Path(__file__).resolve().parent / "godot_show.cs"
 SHEETS = Path(__file__).resolve().parent.parent / "docs" / "kit"
-LONGEST = 900  # seconds, without a graphics card and with others at work on the same computer
+LONGEST = 1800  # seconds, without a graphics card and with others at work on the same computer
 BEGINS = """extends SceneTree
 func _initialize() -> void:
 	root.add_child((load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene).instantiate())
@@ -50,6 +50,8 @@ func _initialize() -> void:
 FIR = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -130 100 134"><path d="M-5 0 V-22 H5 V0 Z" fill="#7a5236"/>
 <path d="M0 -126 L24 -84 H14 L34 -50 H22 L44 -14 Q0 -4 -44 -14 L-22 -50 H-34 L-14 -84 H-24 Z" fill="#3f7a5c" stroke="#3f7a5c" stroke-width="6" stroke-linejoin="round"/>
 <path d="M0 -122 L20 -86 L10 -84 L28 -52 L18 -50 L38 -16 Q20 -10 4 -10 Z" fill="#6fa872"/></svg>"""
+LOG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -24 100 48"><path d="M-26 -20 H34 a14 20 0 0 1 0 40 H-26 Z" fill="#8a5f3f"/><path d="M-26 -8 H40 M-26 6 H40" stroke="#6f4a31"
+ stroke-width="4"/><ellipse cx="-28" cy="0" rx="15" ry="20" fill="#d9b382"/><ellipse cx="-28" cy="0" rx="8" ry="11" fill="none" stroke="#a87c52" stroke-width="3"/></svg>"""
 ABOUT = """# The kit in pictures
 
 What every new game has to build with, each call once, in the real game engine, with the line that makes it below. Look here before you draw something of
@@ -197,6 +199,22 @@ def listed(rel, text):
     return "\n".join(lines)
 
 
+def laid(out, known):
+    """Takes the sheets that Godot has made in this folder into docs/kit, and their lines into the README.md there. The others stay as they are."""
+    made = {path.stem: path.read_text(encoding="utf-8") for path in out.glob("*.txt")}
+    SHEETS.mkdir(exist_ok=True)
+    for name in made:
+        shutil.copyfile(out / (name + ".webp"), SHEETS / (name + ".webp"))
+        print("%s: %d pictures, %d KB" % (name, made[name].count("\n") - 1, (out / (name + ".webp")).stat().st_size // 1024))
+    readme = SHEETS / "README.md"
+    there = dict(re.findall(r"(?ms)^## (\w+)\n(.*?)(?=^## |\Z)", readme.read_text(encoding="utf-8"))) if readme.is_file() else {}
+    for name, text in made.items():
+        title, _, lines = text.partition("\n")
+        there[name] = "\n%s\n\n![%s](%s.webp)\n\n```csharp\n%s```\n\n" % (title, title, name, lines)
+    readme.write_text((ABOUT + "\n" + "".join("## %s\n%s" % (name, there[name]) for name in known if name in there)).rstrip() + "\n", encoding="utf-8", newline="\n")
+    return made
+
+
 def show(names):
     """Lets Godot draw the sheets, and lays them into docs/kit, each with its lines in the README.md beside it."""
     import godot_run  # only here: whoever reads a call does not wait for it
@@ -204,7 +222,11 @@ def show(names):
     if set(names) - set(known):
         print("There is no sheet %s. There are: %s" % (" and no sheet ".join(sorted(set(names) - set(known))), " ".join(known)), file=sys.stderr)
         return 1
-    godot, screen = godot_run._godot(), godot_run._screen()
+    try:
+        godot, screen = godot_run._godot(), godot_run._screen()
+    except godot_run.Problem as e:
+        print(e, file=sys.stderr)
+        return 1
     with godot_run._Work() as work:
         game, out = work / "template", work / "out"
         godot_run.copy(TEMPLATE, game)
@@ -216,27 +238,21 @@ def show(names):
             shutil.copyfile(picture, game / "Assets/Art" / picture.name)
         shutil.copyfile(game / "Assets/Art/star.svg", game / "Assets/Art/talk-star.svg")  # a face beside what "Star" says
         (game / "Assets/Art/fir.svg").write_text(FIR, encoding="utf-8")
+        (game / "Assets/Art/log.svg").write_text(LOG, encoding="utf-8")
         (work / "begins.gd").write_text(BEGINS, encoding="utf-8")
         godot_run._must(godot_run.prepare(godot, game, work / "game"))
         ran = godot_run.run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                              "--resolution", "800x450", "--fixed-fps", "60", "--script", str(work / "begins.gd"), "--", "--show=" + str(out),
                              *(["--only=" + ",".join(names)] if names else [])], work / "game", LONGEST, also=godot_run._apart(work / "home"))
-        made = {path.stem: path.read_text(encoding="utf-8") for path in out.glob("*.txt")}
-        SHEETS.mkdir(exist_ok=True)
-        for name in made:
-            shutil.copyfile(out / (name + ".webp"), SHEETS / (name + ".webp"))
-            print("%s: %d pictures, %d KB" % (name, made[name].count("\n") - 1, (out / (name + ".webp")).stat().st_size // 1024))
-        readme = SHEETS / "README.md"
-        there = dict(re.findall(r"(?ms)^## (\w+)\n(.*?)(?=^## |\Z)", readme.read_text(encoding="utf-8"))) if readme.is_file() else {}
-        for name, text in made.items():
-            title, _, lines = text.partition("\n")
-            there[name] = "\n%s\n\n![%s](%s.webp)\n\n```csharp\n%s```\n\n" % (title, title, name, lines)
-        readme.write_text((ABOUT + "\n" + "".join("## %s\n%s" % (name, there[name]) for name in known if name in there)).rstrip() + "\n", encoding="utf-8", newline="\n")
+        made = laid(out, known)
         left = [name for name in names or known if name not in made]
+        wrong = [line for line in godot_run.errors(ran) if "Exception" in line]
+        if wrong:
+            print("These stopped a picture, which is black or lacks something:\n" + "\n".join(wrong[:12]), file=sys.stderr)
         if left:
-            print("\n".join(godot_run.errors(ran)[:12]), file=sys.stderr)
+            print("\n".join([] if wrong else godot_run.errors(ran)[:12]), file=sys.stderr)
             print("Not made: %s. Once more: python tools/kit.py show %s" % (", ".join(left), " ".join(left)), file=sys.stderr)
-        return 1 if left else 0
+        return 1 if left or wrong else 0
 
 
 def main(argv=None):
