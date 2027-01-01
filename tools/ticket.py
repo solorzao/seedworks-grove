@@ -740,9 +740,11 @@ def _sketch_to_play(project_dir, tid):
 
 
 def _only_its_test(project_dir, slug, tid):
-    """Why a ticket whose builder has left it in `blocked` cannot go to review without another builder, or None."""
+    """Why a ticket whose builder has left it in `blocked` cannot go to review without another builder, or None. A builder itself hands over what it
+    has checked with all that has come since (tools/worktree.py `not_heard`)."""
     if fc.current_role() == "builder":
-        return None
+        import worktree
+        return worktree.not_heard(project_dir, tid)
     its, saved, runs = {}, None, {}
     for e in fc.read_log(tool_calls=False, quietly=True)[0]:
         kind, data = e.get("type"), e.get("data")

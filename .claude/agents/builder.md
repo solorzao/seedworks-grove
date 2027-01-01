@@ -112,6 +112,10 @@ To escalate, here and wherever this file says so: first save what you have, and 
 `python tools/ticket.py move --project-dir <game> T-#### blocked`
 One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a tape that QA has just added). A new place has no recorded game yet, and the test of that is red, too (`no recorded game stays in ...`): QA makes it after you. Only QA may say that the new end is the right one. When nothing else is red, the boot test at the end of the line of C8 included, hand off all the same, with that output, and say which change of yours makes the games end differently.
 
+## After a no
+Somebody has looked at what was handed over and found something. `python tools/worktree.py points --project-dir <game> T-####` prints each point, word for word. Move the ticket to `building`, and mend these points in as few lines as they need, and nothing else. A picture only where a point is about what one sees.
+Others may still look at the rest, or write a test for a point in the same copy. `save` takes only what is yours then, and says what has come since your last one: a test of QA's, or one more point. Mend that too. Then the checks, once, the Evidence, save and hand over, as below: `move` refuses it when something has come after your last save.
+
 ## Commands
 Ticket and copy commands take the game's own folder, never the copy. The stage is kept there too, and the `stage:` line in the copy stays as it was.
 Start: `python tools/ticket.py move --project-dir <game> T-#### building`

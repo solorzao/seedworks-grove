@@ -26,6 +26,7 @@ studio.json                  the versions of the studio and of Godot, the budget
 .github/
   workflows/tests.yml        every test once more on GitHub's machines: Windows, a Mac and Linux, after a push to main
   workflows/looks.yml        every look of the games, drawn on a Mac of GitHub's with a real graphics processor, after a push to main that changes how games are drawn
+  looks/                     a trial for that Mac alone: why two looks ran at one picture a second there. It goes when that is known
 .claude/
   settings.json              starts the hooks; what may run without a question, and what nobody may edit
   agents/                    one file for each role
@@ -107,7 +108,7 @@ tools/
   new_game.py                makes a game from the template; `art` lets one that began before draw pictures
   older.py                   what every new game has, for a game that began earlier: asks the person once, and lays it into the copy of its ticket (C25, C12)
   ticket.py                  makes, moves and lists tickets (C1)
-  worktree.py                a copy for a ticket, and the one way back into the game (C12)
+  worktree.py                a copy for a ticket, what was said against it and has changed since (`points`), and the one way back into the game (C12)
   sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, a small town to begin one with, and what there is to go by while nobody has answered the first form (C1, C12)
   grow.py                    lays what the sketch has into the copy of the first ticket that builds something, under the game's own names (C12, C5)
   breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. (C5)
@@ -433,7 +434,7 @@ One JSON object per line:
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/skills/build/SKILL.md` | the fix is in the game | |
-| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest, a change in the story that was followed up, a game with no story to be told (`tools/whats_next.py` names these lines), anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits`; of a change in the story: `until`, the time of the last one that was followed |
+| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest, a change in the story that was followed up, a game with no story to be told (`tools/whats_next.py` names these lines), anything else worth keeping | of a no: `findings`, its words for the builder, and from QA `open`, what it had not looked at yet (`tools/worktree.py points` prints both); from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits`; of a change in the story: `until`, the time of the last one that was followed |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
@@ -514,7 +515,7 @@ leave the model as it is.
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |
-| `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` when one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes |
+| `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` as soon as one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
 | `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
 
