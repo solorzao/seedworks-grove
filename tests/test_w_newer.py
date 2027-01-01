@@ -237,8 +237,11 @@ class BringTests(NewerCase):
         put(self.studio, {"games/frog/game.json": "{}\n"}, "My game")
         self.assertIsNone(self.found())
         self.assertTrue((self.studio / ".git" / "shallow").exists(), "nothing is new, so nothing is fetched")
+        git(self.public, "switch", "-q", "-c", "side", "HEAD~1")  # from before what is here
         put(self.public, {"tools/b.py": "x\n"}, "Theirs")
-        self.assertEqual(self.found()["new"], ["Theirs"])
+        git(self.public, "switch", "-q", "main")
+        git(self.public, "merge", "-q", "--no-ff", "-m", "Join: side", "side")
+        self.assertEqual(self.found()["new"], ["Theirs"], "and nothing that is here already")
         newer.bring()
         self.assertTrue((self.studio / "tools" / "b.py").exists())
 

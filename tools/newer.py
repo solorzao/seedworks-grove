@@ -94,7 +94,7 @@ def ask():
         if wt.commit_of(top, there) and wt.holds(top, "HEAD", there):
             wt.git(top, "update-ref", REF, there)
         elif wt.commit_of(top, REF) != there:
-            whole = ["--unshallow"] if _cut_off(top) else []  # without the beginning that both have git can bring nothing together
+            whole = ["--unshallow"] if _cut_off(top) else []  # otherwise git takes old commits for new ones
             _from_there(top, FETCH, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", *whole, ADDRESS,
                         "+%s:%s" % (BRANCH, REF))
     except (OSError, wt.Stop):
