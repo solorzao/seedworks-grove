@@ -76,7 +76,7 @@ What is said in a moment stands in `Assets/Talk.txt`: the ticket names the headi
 `python tools/pulse.py show <game>` says what kind of computer the game shall run on and how heavy it is now, and `catalog/pulse.json` what a game may take there. The person says the kind, and nobody else. Plan so that it stays light from the beginning, for a game that was planned heavy is mended slowly:
 - A large world comes in pieces: a place of its own (`Assets/Sim/Places.cs`) for what one never sees from the others. The ticket says how far one sees.
 - What stands there often is one thing that is drawn often. The ticket says "three kinds of tree, two hundred of them", and never that each is another one.
-- One light with shadows in a scene, the sun or the moon. Lamps and windows glow without. A ticket that wants a second one says why one sees it.
+- One light with shadows in a scene, the sun or the moon. Under a sun with shadows a scene has four times the triangles, and each lamp with shadows brings up to six times as many on top. Lamps and windows glow without. A ticket that wants a second one says why one sees it.
 - A ticket that brings much at once, such as a town, a wood or a crowd, gets a criterion: "`python tools/pulse.py take` in the copy finds nothing that is TOO HEAVY".
 A ticket "Make the game lighter" was written by `tools/weight.py` out of what was measured. Its numbers stay as they are. Where a builder found that only a poorer game would be lighter, say in your answer what the person would lose and what they would win, for that is theirs to choose.
 
