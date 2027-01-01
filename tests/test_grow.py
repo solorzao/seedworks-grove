@@ -18,6 +18,7 @@ import godot_run  # noqa: E402
 import grow  # noqa: E402
 import records  # noqa: E402
 import whats_next  # noqa: E402
+import worktree  # noqa: E402
 
 TICKET = "---\nid: %s\ntitle: A hop\nstage: %s\nkind: %s\n---\n# A hop\n\n## Acceptance criteria\n- [ ] it hops (sim-test)\n\n## Out of scope\n- the rest\n\n" \
     "## Evidence\n<!-- Filled at handoff. -->\n"
@@ -70,6 +71,12 @@ class Grown(Repos):
         return (self.copy_of(tid) / name).read_text(encoding="utf-8")
 
 
+    def tried(self, **numbers):
+        """The person keeps these numbers in the window of the sketch: speed=(5200, 7000)."""
+        write(self.sketch, {".studio/tried.json": json.dumps({"utc": "2027-01-01T08:00:00Z", "numbers": [
+            {"name": name, "was": was, "now": now, "words": "How it feels"} for name, (was, now) in numbers.items()]})})
+
+
 class LaidTests(Grown):
     def test_the_first_ticket_begins_with_the_game_as_its_sketch_was_under_its_own_names(self):
         said = self.yes("create", "T-0001")
@@ -103,9 +110,7 @@ class LaidTests(Grown):
         self.assertIn("1 file:", self.yes("save", "T-0001", "-m", "faster", role="builder"))
 
     def test_it_begins_with_the_numbers_that_the_person_has_found_while_they_played_the_sketch(self):
-        def one(name, was, now):
-            return {"name": name, "was": was, "now": now, "words": "How it feels"}
-        write(self.sketch, {".studio/tried.json": json.dumps({"utc": "2027-01-01T08:00:00Z", "numbers": [one("speed", 5200, 7000), one("lives", 3, 5)]})})
+        self.tried(speed=(5200, 7000), lives=(3, 5))
         self.yes("create", "T-0001")
         rules = self.read("Assets/Sim/PongGame.cs")
         self.assertIn('new Number("speed", 7000, 1500, 12000,', rules)
@@ -113,6 +118,24 @@ class LaidTests(Grown):
         evidence = records.section_text(self.read("tickets/T-0001.md"), "Evidence")
         self.assertIn("found while they played the sketch: speed 7000 (it was 5200)", evidence)
         self.assertIn("the rules do not have them yet: lives 5 (it was 3)", evidence, "a number that stands otherwise in the rules is not lost")
+
+    def test_a_number_that_a_comment_names_too_is_the_one_in_the_rules(self):
+        rules = b'// new Number("speed", 5200, 1, 2, "x")\nnew Number("speed", 5200, 1500, 12000, "How fast"), new Number("half", 60 * 5, 1, 900, "How long")'
+        one = [{"name": "speed", "was": 5200, "now": 7000}, {"name": "half", "was": 60, "now": 70}]
+        self.assertEqual((rules.replace(b"5200, 1500", b"7000, 1500"), ["half"]), grow.begun_with(rules, one))
+
+    def test_a_copy_that_was_cut_off_between_two_steps_still_gets_the_sketch(self):
+        """The other step is what a game that began earlier gets. Its save alone looked like work to go on from, and the game stayed Pong."""
+        place = worktree.find_place(self.game)
+        copy = worktree.copy_for(place, "T-0001")
+        with mock.patch.object(worktree, "_drop"), self.assertRaises(KeyboardInterrupt):
+            worktree._make(place, copy, worktree.commit_of(place.top, "HEAD"), "its branch stays", False, [(mock.Mock(side_effect=KeyboardInterrupt), "the next step")])
+        write(self.copy_of("T-0001"), {"Assets/Given.txt": "every new game has it\n"})
+        self.git("add", "-A", at=copy.folder)
+        self.git("commit", "-q", "-m", "What every new game has\n\nStudio-Ticket: T-0001\nStudio-Role: system", at=copy.folder)
+        self.assertTrue(worktree.being_made(place, copy).exists())
+        self.assertIn("is laid into it", self.yes("create", "T-0001"))
+        self.assertTrue((self.copy_of("T-0001") / "Assets/Sim/PongGame.cs").is_file())
 
     def test_the_sketch_of_an_older_studio_has_no_numbers_and_the_game_says_so(self):
         factory = (self.sketch / grow.FACTORY).read_text(encoding="utf-8")
@@ -199,6 +222,50 @@ class AheadTests(Grown):
         self.assertTrue(whats_next._other_by_now(self.game, "T-0001"))
         self.yes("update", "T-0001")
         self.assertFalse(whats_next._other_by_now(self.game, "T-0001"))
+
+
+    def with_tests(self):
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"SimTests/Tests.cs": self.read("SimTests/Tests.cs") + "// one more\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: tests", role="qa")
+
+    def test_numbers_that_the_person_finds_while_the_tests_are_written_come_too(self):
+        self.tried(speed=(5200, 7000))
+        self.with_tests()
+        for now in (8000, 6000):  # they try once more, and the second time it is another one than the copy began with
+            self.tried(speed=(5200, now))
+            self.assertTrue(whats_next._other_by_now(self.game, "T-0001"))
+            self.assertIn("they stand in the rules now: speed %d" % now, self.yes("update", "T-0001"))
+            self.assertIn('new Number("speed", %d, 1500, 12000,' % now, self.read("Assets/Sim/PongGame.cs"))
+            self.assertIn("speed %d (it was" % now, records.section_text(self.read("tickets/T-0001.md"), "Evidence"))
+            self.assertFalse(whats_next._other_by_now(self.game, "T-0001"))
+        self.assertEqual("", self.git("status", "--porcelain", at=self.copy_of("T-0001")))
+        self.assertIn("// one more", self.read("SimTests/Tests.cs"))
+        self.stage("T-0001", "building")
+        self.tried(speed=(5200, 9000))
+        self.yes("update", "T-0001")
+        self.assertIn('"speed", 6000,', self.read("Assets/Sim/PongGame.cs"), "the rules are the builder's from here on")
+
+    def test_a_second_sketch_is_another_game_so_the_copy_is_made_anew(self):
+        self.with_tests()
+        self.assertFalse(whats_next._of_an_older_sketch(self.game, "T-0001"))
+        write(self.game, {"tickets/T-0004.md": TICKET % ("T-0004", "ready", "sketch")})
+        self.keep()
+        self.yes("create", "T-0004")
+        second = self.copy_of("T-0004")
+        write(second, {grow.RULES: (second / grow.RULES).read_text(encoding="utf-8").replace('"reach", 46,', '"reach", 55,')})
+        self.stage("T-0004", "building")
+        self.yes("save", "T-0004", "-m", "a second sketch", role="builder")
+        self.assertFalse(whats_next._of_an_older_sketch(self.game, "T-0001"), "it cannot be played yet")
+        self.stage("T-0004", "done")
+        self.assertTrue(whats_next._of_an_older_sketch(self.game, "T-0001"))
+        said = self.yes("create", "T-0001")
+        self.assertIn("T-0004 is newer, so it is made anew", said)
+        self.assertIn("is kept for some weeks", said)
+        self.assertIn('"reach", 55,', self.read("Assets/Sim/PongGame.cs"))
+        self.assertNotIn("// one more", self.read("SimTests/Tests.cs"))
+        self.assertFalse(whats_next._of_an_older_sketch(self.game, "T-0001"))
+        self.no("create", "T-0001", says=["has its copy already"])
 
 
 class BreakTests(unittest.TestCase):
