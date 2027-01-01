@@ -456,7 +456,8 @@ def _timed(game, work, its, seconds, report):
 
 
 def take(game_dir, seconds=20, piece=None, report=print):
-    """Measure a game, and add it to its record. Returns the line. Raises Problem when it cannot be measured."""
+    """Measure a game, and add it to its record. Returns the line, or None when another piece has come into the game since `piece` did: then the numbers
+    would stand at the wrong one, and the newer one has a measuring of its own. Raises Problem when it cannot be measured."""
     import godot_run
     import running
     game = godot_run._game(game_dir, True)
@@ -465,6 +466,9 @@ def take(game_dir, seconds=20, piece=None, report=print):
     try:
         with running.in_line(WAITS), godot_run._Work() as work:
             _wait_for_them(report)
+            if piece and _last_piece(game) not in (None, piece):
+                report("Another piece has come into the game since %s, and it has a measuring of its own" % piece)
+                return None
             ran = godot_run.run([sys.executable, str(Path(__file__).resolve()), "ready", str(game), "--into", str(work)], str(fc.studio_root()), 3600, also={"PYTHONIOENCODING": "utf-8"})
             if ran.code != 0 or not (work / "ready.json").is_file():
                 raise godot_run.Problem((ran.err or ran.out).strip().removeprefix("PROBLEM: ")[-1500:] or "it ended without a word")
@@ -513,10 +517,10 @@ def told(game_dir):
 
     def many(value, unit=""):
         return "not known" if value is None else f"{value:,}{unit}"
-    name = (its["piece"] or {}).get("name") or line.get("piece") or "no piece"
-    lines = ["Measured at %s after \"%s\", on %s with %s, by %s" % (str(line.get("at"))[:16].replace("T", " "), name, line.get("computer") or "a computer", line.get("card") or "no card",
+    name = line.get("piece") and " after %s \"%s\"" % (line["piece"], _names(game_dir).get(line["piece"], "")) or ""
+    lines = ["Measured at %s%s, on %s with %s, by %s" % (str(line.get("at"))[:16].replace("T", " "), name, line.get("computer") or "a computer", line.get("card") or "no card",
                                                                   line.get("played") or "somebody who played"),
-             "Drawn in one frame, and the same on every computer: %s draws, %s triangles. The game has %s nodes" % tuple(many(line.get(one)) for one in ("draws", "triangles", "nodes"))]
+             "Drawn in one frame where it is most, and the same on every computer: %s draws, %s triangles. The game has %s nodes" % tuple(many(line.get(one)) for one in ("draws", "triangles", "nodes"))]
     if _tells(line):
         lines.append("Pictures a second: %s, and %s in the slowest hundredth. One takes the processor %s and the graphics card %s" % (
             many(line.get("fps")), many(line.get("low")), many(line.get("cpu_ms"), " ms"), many(line.get("gpu_ms"), " ms")))
