@@ -4,7 +4,7 @@ Controls: C5 (who writes the tests learns what they miss). Principles: P2 (whoev
 
   python tools/breaks.py <the game in the ticket's copy>
 
-A test of something that the game does already passes at once, and nobody has seen it fail. This is how one sees it: each number in the rules is
+A test of something that the game does already passes at once, and nobody has seen it fail. This is how one sees it: each number in the rules, but 0, is
 made a quarter larger, and each `if` is turned round, one after the other. A place that is broken and that no test in SimTests/Tests.cs sees is
 named with its line. The tests of every game (EveryGame.cs) are left out: they see that something has changed, and not that it is wrong.
 What only the picture shows, a number for the eye or a guard against what never happens, needs no test.
@@ -26,7 +26,7 @@ import godot_run  # noqa: E402
 
 LIMIT = 400  # seconds for all of it
 LEFT_OUT = re.compile(r"\b(?:const|static|case|enum|readonly|default|is|out)\b|=>|^\s*(?://|\[)|\bw\.\w+\(|\bWrite\b")  # a call cannot stand there, or it is no rule
-NUMBER = re.compile(r'(?<![\w."])(\d+)(?![\w."]|\.\d)')
+NUMBER = re.compile(r'(?<![\w."])([1-9]\d*)(?![\w."]|\.\d)')
 
 
 def broken(text, first):
@@ -39,7 +39,7 @@ def broken(text, first):
     for number, line in enumerate(text.split("\n"), 1):
         code, mark, comment = line.partition("//")
         if code.strip() and not LEFT_OUT.search(line) and '"' not in code:
-            code = NUMBER.sub(lambda m: m[0] if m[1] == "0" and re.match(r"\s*;", code[m.end():]) else "Break.Number(%d, %s)" % (
+            code = NUMBER.sub(lambda m: "Break.Number(%d, %s)" % (
                 place(number, "%s larger" % m[1]), m[1]), code)
             at = re.search(r"\bif \(", code)
             if at:

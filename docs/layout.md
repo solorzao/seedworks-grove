@@ -96,7 +96,8 @@ tools/
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
   sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)
   grow.py                    lays what the sketch has into the copy of the first ticket that builds something, under the game's own names (C12, C5)
-  breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. breaks.cs is the switch (C5)
+  breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. (C5)
+  breaks.cs                  the switch at each of these places, and the program that plays the tests with it
   sketch_runner/             the small C# program with which these play, without Godot
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
