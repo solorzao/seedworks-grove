@@ -40,12 +40,13 @@ namespace Game.Runtime
         private static int _entries, _ticks;       // how much of it has been handed on to be written
         private static StringBuilder _text;        // its commands as they stand in the file. Only the writing touches it
         private static Task _writing = Task.CompletedTask;
+        private static volatile bool _missed;      // the last time it could not be written, such as on a full disk
 
         /// <summary>In Begin of the view.</summary>
         public static void On() { _on = Settings.Folder != null; }
 
         /// <summary>At the start of a game, when it is known for whom something is kept (Settings.Load).</summary>
-        public static void Load() { _on = false; _news = ""; _tape = null; Before = 0; }
+        public static void Load() { _on = false; _news = ""; _tape = null; Before = 0; _missed = false; }
 
         /// <summary>What the pause says about it, or "".</summary>
         public static string Says(int ticks)
@@ -81,7 +82,7 @@ namespace Game.Runtime
                     (_tape, _entries, _ticks, _text) = (tape, tape.Entries.Count, tape.Ticks, new StringBuilder(parts[3]));
                     return true;
                 }
-                _news = "The game has changed since you last played, so it begins anew";
+                _news = "The game has changed since last time, so it starts over";
                 File.Delete(path); // it is said once
                 runner.Take(new Tape { Seed = runner.Seed, Tuning = runner.Tape.Tuning, Ticks = 1 }); // a view draws nothing before the first tick
             }
@@ -130,7 +131,7 @@ namespace Game.Runtime
         private static bool Changed(SimRunner runner)
         {
             Tape tape = runner.Tape;
-            return tape.Entries.Count > 0 && tape.Ticks == runner.World.Tick && (Before == 0 || tape.Ticks >= Worth) && (tape != _tape || tape.Ticks != _ticks);
+            return tape.Entries.Count > 0 && tape.Ticks == runner.World.Tick && (Before == 0 || tape.Ticks >= Worth) && (tape != _tape || tape.Ticks != _ticks || _missed);
         }
 
         private static void Hand(SimRunner runner)
@@ -159,8 +160,9 @@ namespace Game.Runtime
                     file.Flush(true);
                 }
                 File.Move(path + ".new", path, true);
+                _missed = false;
             }
-            catch (Exception) { /* nobody is told; the next one may be written */ }
+            catch (Exception) { _missed = true; } // nobody is told. The next one may be written, also when nothing was played since
         }
 
         /// <summary>A key that is held is a command in every tick: one line for as long as it lasts.</summary>

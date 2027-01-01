@@ -1188,6 +1188,10 @@ namespace Game.Tests
             Settings.Load(folder);
             Check(Best.Score == 9, "the best score is not there the next time");
             Check(!Best.Take(12, less: true) && Best.Take(8, less: true) && Best.Score == 8, "where less is better the best is " + Best.Score);
+            Sounds.Silent = true; // as when a closed game comes again to the end at which it was closed
+            bool again = Best.Take(8, less: true), other = Best.Take(9, less: true);
+            Sounds.Silent = false;
+            Check(again && !other, "a game that was closed at its new best says afterwards that it is none");
             File.WriteAllText(Path.Combine(folder, Best.Name), "nine");
             Settings.Load(folder);
             Check(Best.Score == 0, "a broken file gives a best score");
@@ -1232,6 +1236,13 @@ namespace Game.Tests
             Frame.Now.Notification((int)Node.NotificationWMCloseRequest);
             Check(!File.Exists(file), "a window in which nobody has played since writes over that of another one");
             Frame.Now.GoOn();
+            await Ticks(5, "the game does not go on");
+            Directory.CreateDirectory(file + ".new"); // as on a full disk: it cannot be written
+            Kept.Keep(_runner, wait: true);
+            Directory.Delete(file + ".new");
+            Kept.Keep(_runner, wait: true);
+            Check(File.Exists(file), "what could not be written once is not written when the game is closed");
+            File.Delete(file);
             await Ticks(5, "the game does not go on");
             _runner.Tape.Ticks++; // as when a step has failed: played again it would fail again
             Kept.Keep(_runner, wait: true);
@@ -1315,7 +1326,7 @@ namespace Game.Tests
                 Keeps(folder);
                 Frame.Now.Return();
                 await Frames(2);
-                Check((says ? _runner.World.Tick == 1 : _runner.World.Tick < 60) && Frame.Now.Open == says && Kept.Says(0) == (says ? "The game has changed since you last played, so it begins anew" : ""), "the pause is open: " + Frame.Now.Open + ", and it says: " + Kept.Says(0));
+                Check((says ? _runner.World.Tick == 1 : _runner.World.Tick < 60) && Frame.Now.Open == says && Kept.Says(0) == (says ? "The game has changed since last time, so it starts over" : ""), "the pause is open: " + Frame.Now.Open + ", and it says: " + Kept.Says(0));
                 if (!says) continue;
                 Check(!Kept.Return(_runner) && Kept.Says(0) == "", "it says that again and again");
                 Frame.Now.GoOn();
