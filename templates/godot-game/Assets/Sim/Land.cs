@@ -9,8 +9,13 @@
 //       Land.Bay(-30, 150, 90),                                    // the sea comes in, with a beach, also into the village. Land.Cliff(...): the same, and the land falls into it
 //       Land.Path(3, -30, 88, 0, 40, 60, -70));                    // 3 wide, from place to place in soft bends; it evens out what it crosses. Last
 //   public static readonly Spots Wood = Island.Strew(5, 300, -80, -40, 120);     // about 300 trees around -80,-40. The same list stops the walker and is drawn
+//   public static readonly Spots Village = new Spots(0,            // what is built: here as large as it is solid, and _space.Build(Isle.Village) draws the same
+//       Spot.House("Hanne", -8500, 22000, 25, 3),                  // whose, where, its front to the one who looks (0) or to the right (90), and which house it is
+//       Spot.Bench("the bench", 4000, 18000), Spot.Post("the lamp", 1500, 20000));
+//   public static readonly Spots Lights = Island.Beside(3, 3, 0, 0, 120, 20, Wood, Village);     // 3 places off the path to find something at, 20 apart
 //
-// The rules ask in thousandths of a metre: Island.Height(X, Z), and Island.Walk(ref X, ref Z, dx, dz, Wood, Houses) goes that step, or slides along.
+// The rules ask in thousandths of a metre: Island.Height(X, Z), and Island.Walk(ref X, ref Z, dx, dz, Wood, Village) goes that step, or slides along.
+// Village.Before("Hanne", out x, out z) is in front of her door, and Village.By(X, Z) says at whose door somebody stands.
 
 using System;
 using System.Collections.Generic;
@@ -128,6 +133,56 @@ namespace Game.Sim
             return new Spots(thick, all.ToArray());
         }
 
+        /// <summary>So many places to find something at, such as a light or a chest: off the path (5 to 16 metres), seen from it and reached on foot straight from there, on even
+        /// ground, so many metres apart. standing: the wood, the houses. Their Turn looks back to the path, as Put and Build take it. Each is 600 thick, for the walker.</summary>
+        public Spots Beside(int number, int many, int x, int z, int wide, int apart, params Spots[] standing)
+        {
+            const int From = 5 * M, To = 16 * M;
+            Rng rng = new Rng(number * 7919 + _number);
+            List<Spot> all = new List<Spot>(), path = new List<Spot>();
+            for (int j = 0; j < _side; j++)
+                for (int i = 0; i < _side; i++)
+                    if (PathAt(i, j) <= 0) path.Add(new Spot(At(i), At(j)));
+            for (int i = 0; i < 4000 && all.Count < many; i++)
+            {
+                int px = x * M + rng.NextRange(-wide * M / 2, wide * M / 2), pz = z * M + rng.NextRange(-wide * M / 2, wide * M / 2);
+                if (Height(px, pz) < M || Steep(px, pz) > 25 || all.Exists(one => one.Far(px, pz) < apart * M)) continue;
+                if (Array.Exists(standing, other => other.Gap(px, pz, 3 * M) < 2 * M)) continue; // room to stand beside it
+                Spot? best = null;
+                foreach (Spot from in path)
+                {
+                    int far = from.Far(px, pz);
+                    if (far < From) { best = null; break; }
+                    if (far <= To && (best == null || far < best.Value.Far(px, pz)) && Sees(from.X, from.Z, px, pz, far, standing)) best = from;
+                }
+                if (best is Spot seen) all.Add(new Spot(px, pz, Towards(seen.X - px, seen.Z - pz)));
+            }
+            if (all.Count < many) throw new InvalidOperationException("only " + all.Count + " of " + many + " places are to be found beside the paths around "
+                + x + ", " + z + ": a wider circle, less far apart, or a thinner wood");
+            return new Spots(600, all.ToArray());
+        }
+
+        /// <summary>Can one walk straight from here to there, and see at once what lies there?</summary>
+        private bool Sees(int x, int z, int px, int pz, int far, Spots[] standing)
+        {
+            long eye = Height(x, z) + 1300, there = Height(px, pz) + 1000;
+            for (int at = M; at < far; at += M)
+            {
+                int ax = x + (int)((long)(px - x) * at / far), az = z + (int)((long)(pz - z) * at / far);
+                if (Height(ax, az) > eye + (there - eye) * at / far || Amiss(ax, az, false, standing) > 0) return false;
+            }
+            return true;
+        }
+
+        /// <summary>The Turn of a house whose front looks there.</summary>
+        private static int Towards(long dx, long dz)
+        {
+            int best = 0;
+            for (int turn = 5; turn < 360; turn += 5)
+                if (dx * Sin(turn) + dz * Sin(turn + 90) > dx * Sin(best) + dz * Sin(best + 90)) best = turn;
+            return best;
+        }
+
         // ---- how it is made ----
 
         private int At(int i) { return i * Cell - Wide / 2; }
@@ -232,6 +287,13 @@ namespace Game.Sim
         {
             if (dx == 0 && dz == 0) return false;
             int now = Amiss(x, z, sails, standing);
+            if (Wall(x + dx, z + dz, standing) is Spot wall)
+            {
+                wall.Along(x, z, ref dx, ref dz);
+                int then = Amiss(x + dx, z + dz, sails, standing);
+                if (then == 0 || then < now) { x += dx; z += dz; return true; }
+                if (Wall(x + dx, z + dz, standing) != null) return false; // a corner between two walls
+            }
             for (int turn = 0; turn <= 90; turn += 15)
                 for (int side = 1; side >= (turn == 0 ? 1 : -1); side -= 2)
                 {
@@ -245,12 +307,20 @@ namespace Game.Sim
             return false;
         }
 
+        /// <summary>What is built and in whose wall somebody there would be.</summary>
+        private static Spot? Wall(int x, int z, Spots[] standing)
+        {
+            foreach (Spots all in standing)
+                if (all.Built) foreach (Spot one in all.All) if (one.Is != Game.Sim.Built.Any && one.Off(x, z, 0) < 300) return one;
+            return null;
+        }
+
         /// <summary>0 where one can be, else how far from it.</summary>
         private int Amiss(int x, int z, bool sails, Spots[] standing)
         {
             int high = Height(x, z), much = sails ? Math.Max(0, high + 700) : Math.Max(0, -Wade - high);
             if (!sails && high > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
-            foreach (Spots all in standing) if (all.Thick > 0) much = Math.Max(much, -all.Gap(x, z, 0));
+            foreach (Spots all in standing) if (all.Solid) much = Math.Max(much, -all.Gap(x, z, 0));
             return much;
         }
 
@@ -288,24 +358,98 @@ namespace Game.Sim
         }
     }
 
-    /// <summary>One of many: where it stands in thousandths of a metre, which way it looks in degrees, how large it is in hundredths.</summary>
+    /// <summary>What the view builds by itself: _space.Build(Isle.Village). Any is everything else.</summary>
+    public enum Built { Any, House, Post, Bench, Boat }
+
+    /// <summary>One of many: where it stands in thousandths of a metre, which way it looks in degrees, how large it is in hundredths. Or one thing that is
+    /// built, with a name, as wide and deep as it is, in thousandths too: then Turn 0 looks to the one who looks (south) and 90 to the right.</summary>
     public readonly struct Spot
     {
-        public readonly int X, Z, Turn, Size;
-        public Spot(int x, int z, int turn = 0, int size = 100) { X = x; Z = z; Turn = turn; Size = size; }
+        public readonly int X, Z, Turn, Size, Wide, Deep, Number, Floors, Door; // Door: so far beside the middle of the front
+        public readonly string Name;
+        public readonly Built Is;
+        public Spot(int x, int z, int turn = 0, int size = 100) : this(Built.Any, null, x, z, turn, 0, 0, 0, 0, 0, size) { }
+
+        private Spot(Built one, string name, int x, int z, int turn, int wide, int deep, int number = 0, int floors = 0, int door = 0, int size = 100)
+        {
+            Is = one; Name = name; X = x; Z = z; Turn = turn; Wide = wide; Deep = deep; Number = number; Floors = floors; Door = door; Size = size;
+        }
+
+        /// <summary>The number is which house it is: say more only when it has to be so.</summary>
+        public static Spot House(string name, int x, int z, int turn = 0, int number = 1, int wide = 0, int floors = 0)
+        {
+            int n = Math.Abs(number);
+            if (wide <= 0) wide = 3600 + n * 7 % 19 * 100;
+            return new Spot(Built.House, name, x, z, turn, wide, 3400 + n * 5 % 11 * 100, number, floors > 0 ? floors : 1 + n / 2 % 2, (n * 37 % 51 - 25) * (wide - 1600) / 100);
+        }
+        public static Spot Post(string name, int x, int z) { return new Spot(Built.Post, name, x, z, 0, 340, 340); }
+        public static Spot Bench(string name, int x, int z, int turn = 0) { return new Spot(Built.Bench, name, x, z, turn, 1700, 600); }
+        /// <summary>One that lies there. Its bow looks to the right at 0.</summary>
+        public static Spot Boat(string name, int x, int z, int turn = 0) { return new Spot(Built.Boat, name, x, z, turn, 4200, 1600); }
+
+        internal int Far(int x, int z) { long dx = X - x, dz = Z - z; return (int)Land.Root(dx * dx + dz * dz); }
+
+        /// <summary>A place seen from it: so far to its right, as one looks at its front, and so far before its middle.</summary>
+        public void Beside(int right, int before, out int x, out int z)
+        {
+            long cos = Land.Sin(Turn + 90), sin = Land.Sin(Turn);
+            x = X + (int)((right * cos + before * sin) / Land.M); z = Z + (int)((before * cos - right * sin) / Land.M);
+        }
+
+        /// <summary>How far it is from there to its wall; less than 0 is inside.</summary>
+        internal int Off(int x, int z, int thick)
+        {
+            if (Is == Built.Any) return Far(x, z) - thick * Math.Min(100, Size) / 100;
+            Seen(x - X, z - Z, out long right, out long before);
+            return Box(Math.Abs(right) - Wide / 2, Math.Abs(before) - Deep / 2);
+        }
+
+        /// <summary>Is there the stone before its door? One steps on it, and the view lifts who stands there.</summary>
+        public bool OnStep(int x, int z)
+        {
+            if (Is != Built.House) return false;
+            Seen(x - X, z - Z, out long right, out long before);
+            return Math.Abs(right - Door) < 650 && Math.Abs(before - Deep / 2) < 650;
+        }
+
+        private void Seen(long dx, long dz, out long right, out long before)
+        {
+            long cos = Land.Sin(Turn + 90), sin = Land.Sin(Turn);
+            right = (dx * cos - dz * sin) / Land.M; before = (dx * sin + dz * cos) / Land.M;
+        }
+
+        /// <summary>What is left of a step into its wall: the part along it, and never less than a quarter, so that one comes round it in the end.</summary>
+        internal void Along(int x, int z, ref int dx, ref int dz)
+        {
+            Seen(x - X, z - Z, out long right, out long before); Seen(dx, dz, out long toRight, out long toFront);
+            long least = Land.Root(toRight * toRight + toFront * toFront) / 4, off = Math.Abs(right) - Wide / 2, ahead = Math.Abs(before) - Deep / 2; // the way out of the wall
+            if (off <= 0 || ahead <= 0) { if (off > ahead) { off = 1; ahead = 0; } else { off = 0; ahead = 1; } }
+            off *= right < 0 ? -1000 : 1000; ahead *= before < 0 ? -1000 : 1000;
+            long all = Math.Max(1, Land.Root(off * off + ahead * ahead)), along = (ahead * toRight - off * toFront) / all;
+            if (along == 0) along = ahead * right - off * before < 0 ? -1 : 1;
+            along = along < 0 ? Math.Min(along, -least) : Math.Max(along, least);
+            toRight = (ahead * along + off * 2) / all; toFront = (ahead * 2 - off * along) / all; // and by 2 away from it
+            long cos = Land.Sin(Turn + 90), sin = Land.Sin(Turn);
+            dx = (int)((toRight * cos + toFront * sin) / Land.M); dz = (int)((toFront * cos - toRight * sin) / Land.M);
+        }
+
+        private static int Box(long a, long b) { return (int)(a <= 0 || b <= 0 ? Math.Max(a, b) : Land.Root(a * a + b * b)); }
     }
 
-    /// <summary>Many of one thing, made once and never changed: new Spots(4000, new Spot(12000, 5000, 90), ...) for houses, each 4 metres around its middle.</summary>
+    /// <summary>Many things, made once and never changed: new Spots(700, new Spot(12000, 5000), ...) for rocks, each 0.7 metres around its middle. What is built
+    /// (Spot.House and its kin) has its own size, and a name that the rules can ask for.</summary>
     public sealed class Spots
     {
         private const int Square = 8 * Land.M;
         public readonly Spot[] All;
         public readonly int Thick;
+        internal bool Solid { get { return Thick > 0 || Built; } }
         private readonly Dictionary<(int, int), List<int>> _near = new Dictionary<(int, int), List<int>>();
+        internal readonly bool Built;
 
         public Spots(int thick, params Spot[] all)
         {
-            All = all; Thick = thick;
+            All = all; Thick = thick; Built = Array.Exists(all, one => one.Is != Game.Sim.Built.Any);
             for (int i = 0; i < all.Length; i++)
             {
                 (int, int) square = (Of(all[i].X), Of(all[i].Z));
@@ -317,8 +461,39 @@ namespace Game.Sim
         /// <summary>How much room is left between somebody there and the nearest of them, as far as it is near; less than 0 when they are one in the other.</summary>
         public int Gap(int x, int z, int within = 2 * Land.M)
         {
+            if (Built) // never many
+            {
+                int least = within + 1;
+                foreach (Spot one in All)
+                    if (Math.Max(Math.Abs(one.X - x), Math.Abs(one.Z - z)) < within + Thick + one.Wide + one.Deep + 1000) least = Math.Min(least, one.Off(x, z, Thick) - 300);
+                return least;
+            }
             int i = Nearest(x, z, within + Thick + 300, out int from);
             return i < 0 ? within + 1 : from - Thick * Math.Min(100, All[i].Size) / 100 - 300; // 300: half of somebody
+        }
+
+        public Spot Named(string name)
+        {
+            foreach (Spot one in All) if (one.Name == name) return one;
+            throw new ArgumentException("nothing here is called " + name + ", only " + string.Join(", ", Array.ConvertAll(All, one => one.Name)));
+        }
+
+        /// <summary>In front of somebody's door, of a bench, a lamp: where one stands to knock or to talk.</summary>
+        public void Before(string name, out int x, out int z) { Before(Named(name), out x, out z); }
+        private static void Before(Spot one, out int x, out int z) { one.Beside(one.Door, one.Deep / 2 + 1100, out x, out z); }
+
+        /// <summary>Before which of them somebody stands, or null.</summary>
+        public string By(int x, int z, int within = 1500)
+        {
+            string found = null;
+            foreach (Spot one in All)
+            {
+                if (one.Name == null) continue;
+                Before(one, out int ax, out int az);
+                int far = new Spot(ax, az).Far(x, z);
+                if (far < within) { within = far; found = one.Name; }
+            }
+            return found;
         }
 
         /// <summary>Which of them is the nearest within so far, or -1: for what can be taken, or opened.</summary>
