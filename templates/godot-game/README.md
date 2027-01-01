@@ -116,6 +116,13 @@ python tools/godot_run.py play <this game dir>
 variant when one is being played, and the keys) and hides it again; the yellow variant tag in the corner is always there. `F4` slow motion.
 `F9` **report a bug** (see next section).
 
+## Giving the game away
+
+`python tools/program.py make <this game dir>` makes a program for somebody who has nothing of all this. In its `.zip` lies `READ ME.txt`. What
+stands in it about the game comes from `Assets/ABOUT.txt`: one or two sentences, then the headings `Keys`, `Made by` and `Known problems`, each on a
+line of its own, and what is missing is left out. Nobody is named who does not stand under `Made by`, so write a name there only when the person
+has said it. The icon is made from the figure in `Assets/Art` that is called like the game. Draw `Assets/Art/icon.svg` if it should be another one.
+
 ## Replaying a bug bundle (C21)
 
 1. Play, hit **F9**, type a one-line note of at most 200 characters, press Enter (Escape leaves nothing behind). The game

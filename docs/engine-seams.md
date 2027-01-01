@@ -264,6 +264,10 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - `OS.HasFeature("template")` is true in a finished program and nowhere else. There F9 writes into the player's data of the game,
   because `res://` is no folder any more. A game that was made before 2026-12-31 still writes into `bugs` in whatever folder
   it was started from.
+- **The icon.** Godot 4.8.0 writes it into a program for Windows by itself, on Linux too, with no other program: an `.ico` of
+  the sizes 16, 32, 48, 64, 128 and 256, and the version and the maker beside it. It takes over the pictures of those sizes byte for byte and leaves
+  out any other. So `tools/program.py` makes the `.ico` itself, each size drawn anew, and finds the same bytes in the `.exe` again. For a Mac it hands
+  over an `.icns`. That was not seen here yet, for Godot's part for a Mac was not there. The window of a program shows `application/config/icon`.
 - The export starts Godot's editor mode with the C# project in place, and on Windows that can crash (fault 1). The tool says so then,
   and a second try may do.
 

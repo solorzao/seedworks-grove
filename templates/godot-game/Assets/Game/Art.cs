@@ -9,6 +9,8 @@
 // - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words. A shadow that was a feDropShadow is a shape of
 //   its own, dark, half seen and a little lower, and a glow a radialGradient that ends in stop-opacity="0".
 // - What moves by itself is a file of its own: the wing beside the bee, the light beside the lamp.
+// - icon.svg is for the window, the taskbar and the file of the finished program: square, the whole icon with its ground, and so plain that it
+//   can still be told at 16 pixels. Nobody has to make it: without it `tools/program.py` draws one from the figure that is called like the game.
 
 using System;
 using System.Collections.Generic;
@@ -50,6 +52,19 @@ namespace Game.Runtime
             _on = on;
             on.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps; // else what is shown much smaller than it was made flickers
             on.TreeExiting += () => { Forget(); Free(); };
+        }
+
+        /// <summary>The window shows Assets/Art/icon.svg, when there is one.</summary>
+        public static void ShowIcon()
+        {
+            using Stream file = typeof(Art).Assembly.GetManifestResourceStream("Art/icon");
+            if (file == null) return;
+            using StreamReader reader = new StreamReader(file);
+            using Image image = new Image();
+            string svg = reader.ReadToEnd();
+            if (image.LoadSvgFromString(svg) != Error.Ok) return; // the checks say what is wrong with it
+            image.LoadSvgFromString(svg, 128f / image.GetWidth());
+            DisplayServer.SetIcon(image);
         }
 
         /// <summary>First in every _Draw: a draft of this size stands in the middle of the window, as large as it fits.</summary>

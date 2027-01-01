@@ -30,6 +30,7 @@ namespace Game.Runtime
         public override void _Ready()
         {
             RenderingServer.SetDefaultClearColor(Colors.Black);
+            Art.ShowIcon();
 
             SimRunner runner = new SimRunner();
             runner.Name = RunnerName;
