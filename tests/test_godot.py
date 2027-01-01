@@ -614,6 +614,40 @@ class PartsTests(TempFolder):
         self.assertEqual(text.count("crashed twice"), 1)
         self.assertRegex(text, r"5 more of the 6 Godots did the same$")
 
+    def test_two_godots_that_crash_in_one_boot_test_are_no_pass_unless_both_were_seen_to_the_end_the_second_time(self):
+        once, twice = dict(code=-11, err=TRACE, first=True), dict(code=-11, err=TRACE)
+        ok, text = self.boot(a=once, b=once)
+        self.assertTrue(ok, text)
+        self.assertEqual((text[:4], text.count("crashed once")), ("7/7;", 2))
+        for dies, said in ((dict(a=twice, b=once), ["crashed twice", "crashed once"]), (dict(a=twice, b=twice), ["crashed twice", "1 more of the 6 Godots"]),
+                           (dict(a=once, b=dict(code=-9)), ["crashed once", "it stood at: b"]),
+                           (dict(a=once, b=dict(code=-11, err="ERROR: x\n" + TRACE)), ["crashed once", "ERROR: x"]),
+                           (dict(a=dict(code=-11, err="ERROR: x\n"), b=dict(code=-11, err="ERROR: x\n")), ["it stood at: a", "it stood at: b"]),
+                           (dict(a=dict(at_the_end=-11), b=dict(at_the_end=-11)), ["crashed twice", "1 more of the 6 Godots"])):
+            with self.subTest(said):
+                ok, text = self.boot(**dies)
+                self.assertFalse(ok, text)
+                for words in said:
+                    self.assertIn(words, text)
+
+    def test_windows_says_a_crash_with_an_exit_code_of_its_own(self):
+        """Once Godot's crash handler has spoken there, the program ends with 1, or with 3 as abort() does, and not with a number from 0xC0000000."""
+        handler = TRACE.replace("handle_crash", "CrashHandlerException")
+        for code in (1, 3):
+            for err in (handler, handler.replace(" with signal 11", "")):
+                with self.subTest(code=code, err=err[:200]):
+                    ok, text = self.boot(c=dict(code=code, err=err, first=True))
+                    self.assertTrue(ok, text)
+                    self.assertRegex(text, r'^7/7; Godot itself crashed once, while it played "c" \(.+, exit code %d\), and was started again' % code)
+                    ok, text = self.boot(c=dict(code=code, err=err))
+                    self.assertFalse(ok)
+                    self.assertIn("Godot itself crashed twice", text)
+                    ok, text = self.boot(a=dict(why="no"), g=dict(code=code, err=err))
+                    self.assertNotIn("Godot itself", text, "a red test before it")
+            self.assertEqual(godot_run.verdict(ran(code, err=handler), "the import"), "the import crashed (exit code %d)" % code)
+            self.assertEqual(godot_run.verdict(ran(code), "the import"), "the import exited %d" % code)
+            self.assertNotIn("Godot itself", self.boot(c=dict(code=code))[1])
+
     def test_nothing_else_is_tried_twice(self):
         for why, dies in {"a red test": dict(c=dict(why="no")), "a red test before the crash": dict(a=dict(why="no"), g=dict(code=-11, err=TRACE)),
                           "an error": dict(c=dict(err="ERROR: x\n")), "an error before the crash": dict(c=dict(code=-11, err="ERROR: x\n" + TRACE)),

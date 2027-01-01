@@ -194,6 +194,8 @@ SIGNALS = {4: "SIGILL", 5: "SIGTRAP", 6: "SIGABRT", getattr(signal, "SIGBUS", 7)
 CRASHED = {**{code: name for number, name in SIGNALS.items() for code in (-number, 128 + number)},
            0xC0000005: "access violation", 0xC000001D: "illegal instruction", 0xC0000094: "division by zero", 0xC00000FD: "stack overflow",
            0xC0000374: "heap corruption", 0xC0000409: "abort"}
+# On Windows a program ends with one of these, once Godot's crash handler has spoken. Without its words they are ordinary codes
+_HANDLED, _HANDLER = (1, 3), re.compile(r"^CrashHandlerException: Program crashed", re.M)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
@@ -424,7 +426,7 @@ def errors(ran):
     stream, except warnings. Lines that belong to the one above them are indented and are left out. What this computer
     lacks is no fault of the game when Godot goes on without it. Of a Godot that crashed, what its crash handler prints is no complaint."""
     found = []
-    for text, all_of_it in (ran.out, False), (_TRACE.sub("", ran.err) if _crashed(ran.code) else ran.err, True):
+    for text, all_of_it in (ran.out, False), (_TRACE.sub("", ran.err) if _crashed(ran.code, ran.err) else ran.err, True):
         lines, lacks = text.split("\n"), []
         for line, below in zip(lines, [*lines[1:], ""]):
             if _ANOTHER_WAY.match(line):
@@ -450,20 +452,20 @@ def _shortened(text, most=60, longest=400):
     return "\n".join([*lines[:most // 2], f"... {len(lines) - most} more lines ...", *lines[-(most // 2):]])
 
 
-def _crashed(code):
-    """A crash is a signal on Linux and Mac, and a code from 0xC0000000 on Windows."""
-    return code is not None and (code < 0 or code in CRASHED or code >= 0xC0000000)
+def _crashed(code, err=""):
+    """A crash is a signal on Linux and Mac, and on Windows a code from 0xC0000000, or what Godot's crash handler has said there."""
+    return code is not None and (code < 0 or code in CRASHED or code >= 0xC0000000 or code in _HANDLED and bool(_HANDLER.search(err)))
 
 
-def _ended(code):
+def _ended(ran):
     """How it ended, in words."""
-    return f"crashed (exit code {code})" if _crashed(code) else f"exited {code}"
+    return f"crashed (exit code {ran.code})" if _crashed(ran.code, ran.err) else f"exited {ran.code}"
 
 
 def _signal(ran):
     """Why a Godot crashed, in a word, and its exit code. Its crash handler ends with SIGABRT, whatever signal it was called for."""
     said = _TRACE.search(ran.err)
-    return f"{SIGNALS.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED[ran.code]}, exit code {ran.code}"
+    return f"{SIGNALS.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED.get(ran.code, 'a crash')}, exit code {ran.code}"
 
 
 def verdict(ran, what):
@@ -477,10 +479,10 @@ def verdict(ran, what):
     complaints = errors(ran)
     if complaints:
         more = f" (+{len(complaints) - 1} more)" if len(complaints) > 1 else ""
-        crashed = "" if _ended(ran.code).startswith("exited") else f" {_ended(ran.code)} and"
+        crashed = "" if _ended(ran).startswith("exited") else f" {_ended(ran)} and"
         return f"{what}{crashed} printed errors: {complaints[0][:300]}{more}"
     if ran.code != 0:
-        return f"{what} {_ended(ran.code)}"
+        return f"{what} {_ended(ran)}"
     if not HEADER.search(ran.out):  # nothing came through, so no error could have either
         return f"{what}: nothing of what Godot prints could be read, so nothing is proven (on Windows it has to be the Godot that ends in _console.exe)"
     return None
@@ -901,7 +903,7 @@ class _Part:
 
     def crashed(self):
         """Did Godot crash by itself? Then it is noted how and where."""
-        itself = self.ran.code in CRASHED and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
+        itself = (self.ran.code in CRASHED or self.ran.code in _HANDLED and _crashed(self.ran.code, self.ran.err)) and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
         if itself:
             self.crashes.append((self.ran, self.where()))
         return itself
@@ -983,7 +985,7 @@ def _keep_trace(game, part, ends):
     file = folder / part.trace
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        file.write_text("\n".join(f"Godot {_ended(ran.code)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
+        file.write_text("\n".join(f"Godot {_ended(ran)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
                                   f"{_shortened(ran.out, 2000, 2000)}\n" for ran, where in ends), encoding="utf-8")
         kept = sorted(folder.glob("*.txt"))
     except OSError:  # a check says the same without it
@@ -1039,10 +1041,10 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         if part.ran.code is None:
             said.append(part.problem + part.stood())
             continue
-        trace = _keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code) and not again else ""
+        trace = _keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code, part.ran.err) and not again else ""
         if part.lost:
             said.append(f"the boot test: {part.lost}{part.stood()}" + (
-                f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code)) and not again else ""))
+                f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code, part.ran.err)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
             said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}") + trace)
     if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
