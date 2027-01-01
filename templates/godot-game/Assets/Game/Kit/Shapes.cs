@@ -27,6 +27,7 @@ namespace Game.Runtime
 
         public int Triangles { get { return _corners.Count / 3; } }
 
+        /// <summary>What m.Place takes: there, turned by so many degrees, and leaning to the front by so many.</summary>
         public static Transform3D Turn(Vector3 at, float degrees, float lean = 0f)
         {
             return new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(degrees)) * new Basis(Vector3.Right, Mathf.DegToRad(lean)), at);

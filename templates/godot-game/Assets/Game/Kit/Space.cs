@@ -132,7 +132,7 @@ void fragment() {
             return _soft[(color, glow)] = made;
         }
 
-        /// <summary>Puts a thing there. under: what it moves with, such as a Node3D that Group has made; without it the scene.</summary>
+        /// <summary>Puts a thing there. under: what it moves with, such as a Node3D that Group has made, and at is a place on that; without it the scene.</summary>
         public MeshInstance3D Put(Mesh mesh, Material material, Vector3 at, Node3D under = null, bool shadow = true)
         {
             MeshInstance3D made = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at };
@@ -158,11 +158,13 @@ void fragment() {
             return made;
         }
 
+        /// <summary>A ball: its middle is at this place.</summary>
         public MeshInstance3D Ball(float radius, Color color, Vector3 at, Node3D under = null)
         {
             return Put(new SphereMesh { Radius = radius, Height = 2f * radius, RadialSegments = 40, Rings = 20 }, Soft(color), at, under);
         }
 
+        /// <summary>A block, so wide, high and deep: its middle is at this place.</summary>
         public MeshInstance3D Box(Vector3 size, Color color, Vector3 at, Node3D under = null)
         {
             return Put(new BoxMesh { Size = size }, Soft(color), at, under);

@@ -114,6 +114,7 @@ namespace Game.Sim
         /// <summary>How many letters of the line are there by now.</summary>
         public int Letters { get { return Math.Min(Says.Length, _since / Pace); } }
 
+        /// <summary>In the rules, once: this moment of Assets/Talk.txt begins, named by its heading.</summary>
         public void Begin(string moment)
         {
             int at = 0;
