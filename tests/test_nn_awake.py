@@ -362,13 +362,17 @@ class PageTests(PageCase):
 
     def test_the_switch_stands_beside_that_for_plans_and_says_what_is_so(self):
         code = "sent.length = 0; const d = drawn('plans'), b = find(d, 'awake/battery'); find(d, 'awake/set').on.click({ detail: 0 }); if (b) b.on.click({ detail: 0 }); return [said(d), sent.map(([route, body]) => body.do)];"
-        on, off, battery, always, cannot = self.ask([self.awake(), self.awake("off"), self.awake(state="battery"), self.awake("on-battery", "holds"), self.awake(state="cannot")], code)
+        on, off, battery, always, cannot, before = self.ask([self.awake(state="holds"), self.awake("off"), self.awake(state="battery"), self.awake("on-battery", "holds"),
+                                                             self.awake(state="cannot"), self.awake()], code)
         self.assertIn("Keep this computer awake", on[0])
         self.assertIn("this computer does not fall asleep, unless it runs on battery", on[0])
         self.assertIn("may fall asleep while the studio works", off[0])
         self.assertIn("Now it runs on battery, so it may", battery[0])
         self.assertIn("does not fall asleep, also on battery", always[0])
-        self.assertNotIn("does not fall asleep", cannot[0])
+        for said in (cannot, before):  # before a run nobody has asked the system yet
+            self.assertNotIn("does not fall asleep", said[0])
+        self.assertIn("asks this computer not to fall asleep, unless it runs on battery", before[0])
+        self.assertIn("six hours", before[0])
         self.assertEqual([said[1] for said in (on, off, battery, always, cannot)], [["awake-off"], ["awake-on"], ["awake-off", "awake-on-battery"], ["awake-off", "awake-on"], ["awake-off"]])
         old = self.studio({}, plans={"at_once": False, "begun": []})
         self.assertNotIn("computer", self.ask([old], "return said(drawn('plans')) + said(drawn('ahead'));")[0], "an older server knows nothing of it")
