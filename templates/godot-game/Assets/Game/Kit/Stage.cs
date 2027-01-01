@@ -39,7 +39,7 @@
 //   Sounds.Moment(Fox)               something great: the game's own melody once, whole and bright.   static readonly Melody Fox = new Melody(4), above the tunes, and in each
 //                                    place the same melody in another mood: new Tune(Mood.Sad, 2, theme: Fox). The next tune is sung by one line, too: Sing lets the last one go
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
-// Space (three dimensions, behind all of that: a scene, or a whole island to walk on, with its sea, its sky and the hour of its day)
+// Space (three dimensions, behind all of that: a scene, or a whole island to walk on, with its sea, its sky, its hour, people, houses)
 //   in Begin: _space = new Space(); AddChild(_space);   All its helpers stand on a page of their own, at the head of Space.cs: for a game in three dimensions
 //
 // The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
@@ -75,6 +75,9 @@ namespace Game.Runtime
         /// <summary>Ticks and seconds since the game was opened, also between two rounds.</summary>
         protected internal int Tick;
         protected internal float Time { get { return Tick / 60f; } }
+
+        /// <summary>After each Live: for what goes on by itself, as the figures of Space do.</summary>
+        internal event System.Action<int> Ticked;
 
         private int _seen;
         private float _shake;
@@ -200,6 +203,7 @@ namespace Game.Runtime
                 Dots.Step();
                 Weather.Step();
                 Live();
+                Ticked?.Invoke(Tick);
                 Sounds.Step();
             }
         }

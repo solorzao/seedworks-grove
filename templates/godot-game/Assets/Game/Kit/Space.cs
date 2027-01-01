@@ -12,6 +12,14 @@
 //   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them, and Tuft(grass) is one to strew
 //   in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
 //   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill
+// Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
+//   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Talks, Sits, Eyes, Wants, Take()
+//   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
+//   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
+//   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
+//   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
+//   m.Pebble(...)  Tube(...)  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
+//   _space.Put(m, at, turn) puts it there; m.Mesh() for more of it     Model.Part(number, what)  0 to 1, always the same: what makes one differ from the next
 
 using System.Collections.Generic;
 using System.IO;
@@ -68,6 +76,8 @@ void fragment() {
             AddChild(Sun);
             Sun.LookAtFromPosition(new Vector3(6f, 12f, 5f), Vector3.Zero, Vector3.Up);
             AddChild(Camera);
+            Goes(Painted); // what is made of Models takes the light of the hour, too
+            if (GetParent() is Stage stage) stage.Ticked += Lives; // what walks, rocks and flies by itself
             _Process(0.0);
         }
 
@@ -105,14 +115,6 @@ void fragment() {
             Vector2 window = GetViewport().GetVisibleRect().Size, picture = new Vector2(Stage.W, Stage.H);
             float scale = Mathf.Max(0.001f, Mathf.Min(window.X / picture.X, window.Y / picture.Y));
             return (Camera.UnprojectPosition(place) - (window - picture * scale) * 0.5f) / scale;
-        }
-
-        /// <summary>A lamp in the scene, that shines so far. Set its Position and its LightEnergy in Live; Sun.LightEnergy and Air.AmbientLightEnergy make it dark around it.</summary>
-        public OmniLight3D Lamp(Vector3 at, float far, Color color, float strong = 2f, Node3D under = null)
-        {
-            OmniLight3D made = new OmniLight3D { Position = at, OmniRange = far, LightColor = color, LightEnergy = strong };
-            (under ?? this).AddChild(made);
-            return made;
         }
 
         /// <summary>A soft material in this colour, lighter towards the sun and darker below. glow (0 to 1) makes it shine by itself.</summary>
