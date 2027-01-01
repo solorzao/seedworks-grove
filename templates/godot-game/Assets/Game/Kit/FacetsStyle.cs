@@ -13,6 +13,12 @@ vec3 facing(vec3 way, vec3 seen, mat4 back) { return normalize(mat3(back) * lies
 float reach(float much) { return much; }
 "; } }
 
-        internal override void Dress(Space space) { space.Sun.ShadowBlur = 2.4f; }
+        internal override void Dress(Space space)
+        {
+            space.Sun.ShadowBlur = 2.4f;
+            // clear colours in clear light: with one colour for each triangle there is nothing else that would enliven a wall. The hour leaves these alone
+            space.Air.AdjustmentEnabled = true;
+            (space.Air.AdjustmentBrightness, space.Air.AdjustmentContrast, space.Air.AdjustmentSaturation) = (1.04f, 1.06f, 1.14f);
+        }
     }
 }

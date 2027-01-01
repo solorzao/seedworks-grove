@@ -44,6 +44,9 @@ void fragment() {
   COLOR = vec4(col + m * smoothstep(0.75, 1.0, luma(m)) * 0.12, 1.0);
 }"; } }
 
+        // A lamp shines and lights little, else a white wall beside it would be the brightest thing of all
+        internal override string Falls { get { return "(LIGHT_IS_DIRECTIONAL ? d * ATTENUATION : 0.3 * d * ATTENUATION / (0.5 + ATTENUATION))"; } }
+
         private ShaderMaterial _tubes;
 
         // Without what Over needs, on an old graphics card, the lines come from the picture as in two dimensions
@@ -62,65 +65,70 @@ void fragment() {
         private static readonly StringName EndName = "end", DarkName = "dark", SunName = "sun";
         internal const string Code = @"shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
-uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest; uniform float dark = 0.0; uniform vec3 sun;
-  uniform float end = 1000.0;
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest;
+uniform float dark = 0.0; uniform vec3 sun; uniform float end = 1000.0;
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float shines(vec3 c) { return smoothstep(1.35, 1.7, max(c.r, max(c.g, c.b))); } // a lamp, and no white cloth in the light
 " + Space.Seen + NeonStyle.Six + @"
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 void fragment() {
   float unit = min(VIEWPORT_SIZE.x / 960.0, VIEWPORT_SIZE.y / 540.0);
-  vec2 uv = SCREEN_UV, whose = uv, by = max(1.0, round(unit * 0.7)) / VIEWPORT_SIZE, opens = vec2(INV_PROJECTION_MATRIX[0].x,
-    INV_PROJECTION_MATRIX[1].y);
+  vec2 uv = SCREEN_UV, whose = uv, by = max(1.0, round(unit * 0.7)) / VIEWPORT_SIZE;
+  vec2 opens = vec2(INV_PROJECTION_MATRIX[0].x, INV_PROJECTION_MATRIX[1].y);
   vec4 mine = textureLod(looks_, uv, 0.0); vec3 face = normalize(mine.xyz * 2.0 - 1.0), ray = vec3((uv * 2.0 - 1.0) * opens, -1.0);
   float here = near_(uv, INV_PROJECTION_MATRIX), most = here, leap = 0.0, turn = 0.0, flat_on = min(-0.03, dot(face, ray));
   for (int i = 0; i < 2; i++) { // both neighbours to the side, then above and below
-    vec2 to = i == 0 ? vec2(by.x, 0.0) : vec2(0.0, by.y); float a = near_(uv + to, INV_PROJECTION_MATRIX), b = near_(uv - to,
-      INV_PROJECTION_MATRIX);
+    vec2 to = i == 0 ? vec2(by.x, 0.0) : vec2(0.0, by.y);
+    float a = near_(uv + to, INV_PROJECTION_MATRIX), b = near_(uv - to, INV_PROJECTION_MATRIX);
     if (a > most * 1.01) { most = a; whose = uv + to; } if (b > most * 1.01) { most = b; whose = uv - to; }
     float slope = here * dot(face.xy, 4.0 * to * opens) / flat_on; // what a flat thing that looks this way would have between the two
     leap = max(leap, max(abs(a + b - 2.0 * here) / here, here < 0.004 ? 0.0 : abs(a - b - slope) / min(a, b) * 0.6) / max(here, max(a, b)));
-    turn = max(turn, 1.0 - min(dot(face, normalize(textureLod(looks_, uv + to, 0.0).xyz * 2.0 - 1.0)), dot(face, normalize(textureLod(looks_,
-      uv - to, 0.0).xyz * 2.0 - 1.0))));
+    vec3 next = normalize(textureLod(looks_, uv + to, 0.0).xyz * 2.0 - 1.0), last = normalize(textureLod(looks_, uv - to, 0.0).xyz * 2.0 - 1.0);
+    turn = max(turn, 1.0 - min(dot(face, next), dot(face, last)));
   }
-  float far = 1.0 / most, rough = whose == uv ? mine.a : textureLod(looks_, whose, 0.0).a, lives = walks_(rough), green = grows_(rough),
-    solid = step(far, end);
-  vec3 up = mat3(INV_VIEW_MATRIX) * face, look = normalize(mat3(INV_VIEW_MATRIX) * ray),
-    at = CAMERA_POSITION_WORLD + mat3(INV_VIEW_MATRIX) * ray / here;
+  float far = 1.0 / most, rough = whose == uv ? mine.a : textureLod(looks_, whose, 0.0).a;
+  float lives = walks_(rough), green = grows_(rough), solid = step(far, end);
+  vec3 up = mat3(INV_VIEW_MATRIX) * face, look = normalize(mat3(INV_VIEW_MATRIX) * ray);
+  vec3 at = CAMERA_POSITION_WORLD + mat3(INV_VIEW_MATRIX) * ray / here;
   vec3 c = textureLod(screen, whose, 0.0).rgb, tube = strong(c);
   // the sky: deep above, a band of light where it ends, by day a low sun in slices
-  float high = max(0.0, look.y), lower = sun.y * 0.45, disc = length(look - normalize(vec3(sun.x, lower, sun.z))), cut = fract(look.y * 34.0);
+  float high = max(0.0, look.y), lower = sun.y * 0.45, cut = fract(look.y * 34.0);
+  float disc = length(look - normalize(vec3(sun.x, lower, sun.z)));
   vec3 sky = mix(mix(vec3(0.62, 0.07, 0.42), vec3(0.16, 0.05, 0.4), dark), vec3(0.01, 0.008, 0.05), pow(smoothstep(0.0, 0.5, high), 0.5));
   float slices = smoothstep(0.0, 0.12, cut - 0.8 * smoothstep(0.08, -0.14, look.y - lower));
-  sky = mix(sky, mix(vec3(1.5, 0.15, 0.55), vec3(1.6, 1.0, 0.25), smoothstep(-0.13, 0.13, look.y - lower)), smoothstep(0.15, 0.147,
-    disc) * slices * (1.0 - dark));
+  vec3 glows = mix(vec3(1.5, 0.15, 0.55), vec3(1.6, 1.0, 0.25), smoothstep(-0.13, 0.13, look.y - lower));
+  sky = mix(sky, glows, smoothstep(0.15, 0.147, disc) * slices * (1.0 - dark));
   sky += c * dark * smoothstep(0.25, 0.6, luma(c)) * 1.2;
   // the thing itself is dark, and what light it would have tells its sides apart. Who lives shines a little
-  vec3 col = vec3(0.008, 0.007, 0.03) + mix(c, tube * luma(c), 0.6) * (0.11 + 0.28 * lives);
+  vec3 col = vec3(0.008, 0.007, 0.03) + mix(c, tube * luma(c), 0.6) * (0.11 + 0.45 * lives);
   float level = smoothstep(0.9, 0.98, up.y) * (1.0 - green);
   vec2 net = at.xz / 4.0, wide = max(fwidth(net), vec2(1e-4)), line2 = abs(fract(net - 0.5) - 0.5) / wide;
-  col += tube * (1.0 - min(1.0, min(line2.x, line2.y) / max(0.8, unit * 0.55))) * smoothstep(0.35, 0.06, max(wide.x, wide.y)) * level * 0.3;
-  float line = max(smoothstep(0.6, 1.2, leap / (0.07 + 0.015 / most)), smoothstep(0.1, 0.4, turn) * smoothstep(75.0, 30.0,
-    far)) * (1.0 - 0.9 * green);
+  float mesh = 1.0 - min(1.0, min(line2.x, line2.y) / max(0.8, unit * 0.55));
+  col += tube * mesh * smoothstep(0.35, 0.06, max(wide.x, wide.y)) * level * 0.3;
+  float line = smoothstep(0.6, 1.2, leap / (0.07 + 0.015 / most));
+  line = max(line, smoothstep(0.03, 0.22, turn) * smoothstep(75.0, 30.0, far)) * (1.0 - 0.9 * green);
   // what lies flat mirrors what stands on it: the ray goes straight over the picture, and one part of a metre is even along it
   vec3 back_ = reflect(normalize(ray), mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
   if (level > 0.3 && solid > 0.5 && line < 0.5 && back_.z < -0.05) {
     vec2 ends = back_.xy / (-back_.z * opens) * 0.5 + 0.5; float before = 0.0, was = 0.0, hit = 0.0;
     for (int i = 1; i < 6; i++) {
-      float s = pow(float(i) / 5.5, 1.3); vec2 p = mix(uv, ends, s); if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break;
+      float s = pow(float(i) / 5.5, 1.3); vec2 p = mix(uv, ends, s);
+      if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break;
       float there = near_(p, INV_PROJECTION_MATRIX), over = there - here * (1.0 - s);
       if (there > here * 1.03) continue; // it stands before the place that mirrors
       if (over > here * 0.02) { hit = mix(was, s, clamp(-before / max(1e-6, over - before), 0.0, 1.0)); break; }
       before = over; was = s;
     }
     if (hit > 0.0) {
-      vec2 p = mix(uv, ends, hit); vec3 m = textureLod(screen, p, 0.0).rgb; float h = near_(p, INV_PROJECTION_MATRIX);
-      float l = smoothstep(0.03, 0.1, abs(near_(p + vec2(by.x * 1.5, 0.0), INV_PROJECTION_MATRIX) + near_(p - vec2(by.x * 1.5, 0.0),
-        INV_PROJECTION_MATRIX) - 2.0 * h) / h);
-      col += strong(m) * (luma(m) * 0.1 + l * 0.8) * level * mix(0.12, 0.6, pow(max(0.0, 1.0 - abs(look.y)), 3.0)) * step(1.0 / h, end);
+      vec2 p = mix(uv, ends, hit); vec3 m = textureLod(screen, p, 0.0).rgb;
+      float a = near_(p + by * 1.2, INV_PROJECTION_MATRIX), b = near_(p - by * 1.2, INV_PROJECTION_MATRIX);
+      float l = smoothstep(0.03, 0.1, abs(a - b) / max(a, b));
+      float much = level * mix(0.2, 0.75, pow(max(0.0, 1.0 - abs(look.y)), 3.0)) * step(1.0 / max(a, b), end);
+      col += (strong(m) * (min(1.0, luma(m)) * 0.1 + l * 0.8) + m * shines(m) * 0.6) * much;
     }
   }
   col = mix(col, tube * 1.25, line);
-  col += c * smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b))); // what shines by itself
+  col += c * shines(c);
   vec3 mist = mix(vec3(0.3, 0.04, 0.26), vec3(0.06, 0.03, 0.17), dark);
   ALBEDO = mix(sky, mix(mist, col, mix(exp(-far * 0.006), 1.0, line * 0.35)), solid);
 }";
