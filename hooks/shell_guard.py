@@ -59,8 +59,9 @@ In this order:
    hand. That is said before the files are judged, for what git would do to them does not matter then. The builder may also
    not push, change branches, or make and remove copies. No agent at all, and no studio that works by itself, may push with force,
    write a setting of git (also with `git remote`, for one command with `git -c url...` or in GIT_CONFIG_*: it can send the next fetch
-   to another place, and with it the question for a newer studio), or run `git revert`, which can take back a decision of the person's, or write a line `Studio-Role:` into a message: that line says
-   whose work a commit is, and only tools/worktree.py writes it.
+   to another place, and with it the question for a newer studio), or run `git revert`, which can take back a decision of the
+   person's, or write a line `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py
+   writes it.
 
 Block = exit code 2 and a reason on stderr. Let through = exit code 0; when a command is changed, the new one is on stdout as
 the program wants it, without a word about permission.
