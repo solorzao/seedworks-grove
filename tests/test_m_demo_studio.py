@@ -105,6 +105,7 @@ class TestDemoStudio(unittest.TestCase):
         self.assertEqual((idea["into"], loop["into"]), ("docs/concept.md#Hook", "docs/concept.md#Core loop"))
         self.assertEqual([c["text"] for c in idea["choices"]], [demo_studio.RALLY, ""])
         self.assertGreater(len(demo_studio.RALLY), question.MOST["label"])
+        self.assertEqual([(f["gate"], f["suggest"]) for f in first["fields"] if f["gate"]], [("concept", "yes")], "and carry the first decision")
 
     def test_the_page_gets_all_that_the_contract_brings(self):
         """docs/plans/2026-12-31-the-studio-works-by-itself.md, what tools/studio_view.py gives in addition."""

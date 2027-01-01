@@ -235,7 +235,7 @@ def _first_questions(game):
                                         ("short", "Two people, one ball, and the wall is on nobody's side.", "The same in one sentence"))
     choices[0]["wish"] = told
     question.ask(slug, {
-        "title": "Your game in your own words", "text": "One line for each is enough. Nothing is built before you have said yes to it.",
+        "title": "Your game in your own words", "text": "One line for each is enough. The last one is your first decision: whether the studio begins.",
         "fields": [{"id": "idea", "label": "What is it, for somebody who has never heard of it?", "suggest": "yours", "words": "may",
                     "into": "docs/concept.md#Hook", "choices": choices},
                    {"id": "loop", "label": "What do you do again and again?", "help": "Three to five steps, each something that you do or see.",
@@ -248,8 +248,10 @@ def _first_questions(game):
                    {"id": "size", "label": "How much time may it take until you can play it all?", "words": "must", "into": "docs/concept.md#Scope"},
                    {"id": "not", "label": "What will it not have?", "must": False, "words": "may"},
                    {"id": "stop", "label": "By what do you notice that it is no fun?", "help": "Then we stop, and nobody is angry.",
-                    "into": "docs/kill-criteria.md#Fun test"}],
-        "about": [slug + " concept"], "then": "python tools/question.py write puts them on the pages of the game. Then ask for the gate."}, game)
+                    "into": "docs/kill-criteria.md#Fun test"},
+                   {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "suggest": "yes",
+                    "choices": [{"id": "yes", "label": "Yes, begin", "decides": "approve"}, {"id": "no", "label": "Not yet"}]}],
+        "about": [slug + " concept"], "then": "python tools/question.py write puts them on the pages of the game. Then comes the plan."}, game)
 
 
 def _look(game):
