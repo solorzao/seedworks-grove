@@ -922,12 +922,13 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .large-foot h2:focus-visible { outline: none; }  /* nothing to press: the ring would lie on the words below it */
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.look-now:empty { display: none; }
 .look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
 .look .link { margin-left: 12px; color: inherit; }
 .now-body .look :is(img, canvas) { max-height: 280px; }
 .look canvas { cursor: pointer; background: var(--ink); }
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
-.look canvas[hidden], .look:has(> img[hidden]) { display: none; }
+.look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):has(.link[hidden]) { display: none; }  /* neither a picture nor a film */
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 </style>
 </head>
@@ -1524,6 +1525,7 @@ function render() {
     for (const [key, left, top] of rolled) for (const n of box.querySelectorAll("[data-hold]")) if (n.dataset.hold === key) n.scrollTo(left, top);
     if (had && (document.activeElement !== used || !used.getClientRects().length) && !focusOn(byKey(key)) && !(s.id === "waiting" && focusOn(byKey("now/on")))) focusNear(s.id, at);
   }
+  for (const box of document.querySelectorAll(".look-now")) box.draw();
   views.forEach((view, i) => keep(view, read[i]));
   if (large.open && !byKey(large.from())) large.close();  // its question is gone, or shows other pictures by now
   showDrawer();
@@ -1832,7 +1834,7 @@ section("playing", () => {
   if (its && now.since > its.since && drafts[SEEN + now.project] !== its.ticket) keepNote(SEEN + now.project, its.ticket);  // wherever it was opened, and only when it did open
   if (now && asked && (now.since !== asked.before || ["starting", "open"].includes(now.state))) asked = null;
   const p = asked ? { project: asked.slug, sketch: asked.sketch, state: "asked", since: "", said: [] } : now;
-  if (p && p.sketch && p.state === "closed" && talk.since !== p.since) talk = { since: p.since, slug: p.project, here: !(sketchTalk && document.activeElement === sketchTalk.box.area) };  // who is writing beside the sketch goes on there
+  if (p && p.sketch && p.state === "closed" && talk.since !== p.since) talk = { since: p.since, slug: p.project, here: !(sketchTalk && sketchTalk.of === p.project && document.activeElement === sketchTalk.box.area) };  // who is writing beside the sketch goes on there
   return !p || (p.sketch && p.state === "closed" && !talk.here) || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: byItself() };
 }, (p) => {
   const name = p.sketch ? ["The sketch of ", own(short(p.title))] : own(short(p.title)), it = p.sketch ? "sketch" : "game", version = p.variant ? [", version ", p.variant.split("/")[1], " of ", idBox(p.variant.split("/")[0])] : "", key = p.sketch ? talkKey(p.project) : ["how", p.project, p.variant].filter(Boolean).join("/");
@@ -1893,6 +1895,18 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   return el("figure", "look", img, film && film.canvas, el("figcaption", "num", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture), film && film.again));
 }
 
+/* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */
+function lookOnCard(slug, place, first) {
+  const box = el("div", "look-now");
+  box.draw = () => {
+    const g = gameOf(slug), sign = JSON.stringify(g && [g.picture, g.film, g.sketch, g.chosen]);
+    if (sign !== box.sign) fill(box, [lookOf(g, place, first)].filter(Boolean));
+    box.sign = sign;
+  };
+  box.draw();
+  return box;
+}
+
 /* The first sketch of a game, below its picture: that it is being made, or the button that opens it, and room for what should be different.
    The room stays the node that it is, for somebody may be writing in it, and it stays while there are words in it that were not sent,
    also when the sketch goes or the game has a picture of its own. After the window was closed it stands in the place of
@@ -1906,6 +1920,7 @@ function talkOf(slug, tid = "") {
   const send = writer("btn small first", "sketch/" + slug + "/send", "Send", () => tellIt(box, { project: slug, kind: "played", about: node.about }, { where, done: () => {
     box.sent();
     keepNote(SEEN + slug, node.about);
+    if (sketchTrouble(slug).length) keepNote(PLAYED, studio.playing.since);
     sayIn(where, " good", "It is sent. " + comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.");
     render();
   } }));
@@ -1913,6 +1928,8 @@ function talkOf(slug, tid = "") {
   return sketchTalk = node;
 }
 const unsentTalk = (slug) => !!drafts[talkKey(slug)] || !!sketchTalk && sketchTalk.of === slug && document.activeElement === sketchTalk.box.area;
+/* Its window was closed while somebody was writing here, so nothing stands on the desk about it: what went wrong in it stands here. */
+const sketchTrouble = (slug) => { const p = studio.playing; return p && p.sketch && p.state === "closed" && p.project === slug && !talksAbove(slug) && drafts[PLAYED] !== p.since ? p.said || [] : []; };
 const LONG = 18e5;  // a sketch is made in a quarter of an hour
 function sketchBox(g, above) {
   const s = g.sketch, soon = goesOnNow() || underWay(g.slug);
@@ -1921,9 +1938,10 @@ function sketchBox(g, above) {
   if (s.state === "making") return el("div", "first calm", el("p", "", "A first sketch of your game is being made. ", !soon ? "It goes on when the studio is at work again." : Date.now() - Date.parse(s.since) > LONG ? "It takes longer than usual." : "You can play it in a few minutes."),
     when(s.since) ? el("small", "soft num", "since " + when(s.since)) : null, kept);
   const play = (cls) => button(cls, "sketch/" + g.slug, (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch");  // it decides nothing
-  if (g.picture) return el("div", "first calm", el("p", "soft small", "Its first sketch is still here."), play("btn small"), kept);
+  if (g.picture) return el("div", "first calm", el("p", "soft small", "Its first sketch is still here."), play("btn small"), problemWords(sketchTrouble(g.slug)), kept);
   if (above) sketchTalk = null;  // what is written there stands in it when it comes back
   return el("div", "first", studio.screen ? play("btn go") : null,
+    above ? null : problemWords(sketchTrouble(g.slug)),
     el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
     above ? null : talkOf(g.slug, s.ticket));
@@ -1971,7 +1989,7 @@ function filmOf(g, img, its) {
     let n = 0, due = 0;
     const step = (now) => {
       if (running !== mine) return;
-      if (n === moments || !canvas.isConnected) { canvas.hidden = true; stop(); nextFilm(); return; }
+      if (n === moments || !canvas.isConnected) { canvas.hidden = !img.hidden; stop(); nextFilm(); return; }
       on.drawImage(reel, n % across * wide, Math.floor(n / across) * high, wide, high, 0, 0, wide, high);
       canvas.hidden = false;
       due = (n++ && now - due < 500 ? due : now) + 1000 / rate;  // after a pause it goes on where it was
@@ -1980,9 +1998,11 @@ function filmOf(g, img, its) {
     requestAnimationFrame(step);
   };
   canvas.addEventListener("click", stop);
-  new IntersectionObserver((seen) => {
+  const eye = new IntersectionObserver((seen) => {
     if (seen.at(-1).isIntersecting) { inView.add(film); nextFilm(); } else inView.delete(film);
-  }, { threshold: .5 }).observe(img);
+  }, { threshold: .5 });
+  eye.observe(img);
+  img.addEventListener("error", () => { canvas.hidden = false; eye.unobserve(img); eye.observe(canvas); });  // without a picture the film stands alone, and rests on its last moment
   return film;
 }
 
@@ -2396,7 +2416,7 @@ function gateCard({ w, shows }) {
         listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."),
         w.text && w.text !== gate + " gate requested" ? el("p", "f", w.text) : null,  // that is what /gate always writes
         play ? part("Play it before you decide", byRun(() => byItself() ? playRow(slug, "", "Play the game") : command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
-        lookOf(g, "gate"),  // below the button: on a low screen it would hide it
+        lookOnCard(slug, "gate"),  // below the button: on a low screen it would hide it
         listed(slug) ? part("The brief", brief ? paper : el("p", "soft", s ? "There is no brief at docs/gates/" + gate + "-brief.md in the game's folder." :
           "The files of this game cannot be read, so its brief and the parts of this stage cannot be shown.")) : null),
       s ? el("div", "col",
@@ -2830,7 +2850,7 @@ function questionCard({ w, shows }) {
       q.text.trim() ? el("div", "wide prose", prose(q.text)) : null,
       q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null,
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
-      q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOf(gameOf(w.game), "question", q.play === "sketch")) : null,
+      q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
       el("div", "wide", asked.node)),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen },
       { title: "You answered", text: () => "It is written down. " + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
@@ -3363,7 +3383,7 @@ function pips(g) {
 }
 let grove = null;  // the list and its lines stay the nodes that they are, for words may be written in them
 const plots = new Map();
-section("games", () => ({ above: talksAbove(selected), screen: studio.screen, soon: goesOnNow(), late: studio.games.some((g) => g.sketch && g.sketch.state === "making" && Date.now() - Date.parse(g.sketch.since) > LONG), program: studio.program || null, games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
+section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(selected), screen: studio.screen, soon: goesOnNow(), late: studio.games.some((g) => g.sketch && g.sketch.state === "making" && Date.now() - Date.parse(g.sketch.since) > LONG), program: studio.program || null, games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
   heading("games", d.games.length || d.broken ? "Your grove" : "No games yet"),
   warnings(d.problems, ""),
   fill(grove = grove || el("ul", "games"), [

@@ -695,15 +695,36 @@ class TestPlaying(PageCase):
         shown = self.ask([self.studio(dict(state="resting"), questions=[ask], gate=GATE, look="2026-12-31T08:00:00Z")], order)[0]
         self.assertEqual(shown, ["Play the game", "img"] * 2)  # a picture above it would hide the button on a low screen
 
+    def test_a_card_that_stays_open_shows_the_newest_picture(self):
+        """The card itself stays as it was read. An old picture on it would be judged for the game as it is now."""
+        code = """const box = (n) => n && (n.cls === "look-now" ? n : [n].flat(Infinity).concat(n.kids || []).filter((k) => k !== n).map(box).find(Boolean));
+          studio.games[0].picture = s.looks[0]; const on = box(gateCard({ w: s.gate, shows: [] })), img = () => on.kids.length && on.kids[0].kids[0], seen = [img()];
+          for (const look of s.looks) { studio.games[0].picture = look; on.draw(); seen.push(img()); }
+          return [seen[0] === seen[1], seen.map((i) => i && i.src.split("at=")[1])];"""
+        same, seen = self.ask([self.studio(dict(state="resting"), gate=GATE, looks=["2026-12-31T08:00:00Z", "2026-12-31T09:00:00Z", ""])], code)[0]
+        self.assertTrue(same)
+        self.assertEqual(seen, ["2026-12-31T08%3A00%3A00Z"] * 2 + ["2026-12-31T09%3A00%3A00Z", 0])
+        self.assertIn('for (const box of document.querySelectorAll(".look-now")) box.draw();', self.script.split("\nfunction render() {")[1].split("\n}")[0])
+
+    def test_what_went_wrong_in_the_window_of_the_sketch_is_said_also_to_who_writes_beside_it(self):
+        code = self.SKETCH + """g.sketch = there; const room = find(drawn("games"), "sketch/demo/words"); room.value = "A bigger"; document = { activeElement: sketchTalk.box.area };
+          const closed = (since, project = "demo") => { studio.playing = { project, variant: "", sketch: true, state: "closed", since, until: "", said: ["PROBLEM: the bee is gone"], bundles: 0 }; const desk = drawn("playing"); return [!!desk, see().words.includes("The game reported a problem:the bee is gone")]; };
+          const writing = closed("a"); g.picture = at; const quiet = closed("a"); g.picture = ""; const other = closed("b", "another");
+          closed("c"); find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 }); const sent = see().words.includes("the bee is gone");
+          document = { activeElement: null }; return [writing, quiet, other, sent, closed("d")];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [[False, True], [False, True], [True, False], False, [True, False]])
+
     def test_a_film_plays_once_by_itself_and_then_rests_on_the_picture(self):
         code = """
           let calm = s.calm, now = 0; const eyes = new Map(), next = [], fetched = [], plain = el, made = [], out = [];
           el = (...a) => { const n = plain(...a); Object.defineProperty(n, "textContent", { writable: true, value: "" });
-            n.isConnected = true; n.drawn = [];
+            n.isConnected = true; n.drawn = []; const on = n.addEventListener;
+            n.addEventListener = (kind, does) => { const was = n.on[kind]; on.call(n, kind, was ? () => { was(); does(); } : does); };
             n.getContext = () => ({ drawImage: (_, ...at) => n.drawn.push(at.slice(0, 4).join(" ")) }); return n; };
           globalThis.matchMedia = () => ({ matches: calm });
-          globalThis.IntersectionObserver = class { constructor(f) { this.f = f; } 
-            observe(img) { eyes.set(img, (yes) => this.f([{ isIntersecting: yes }])); } };
+          const watched = [];
+          globalThis.IntersectionObserver = class { constructor(f) { this.f = f; } unobserve() {}
+            observe(img) { watched.push(img); eyes.set(img, (yes) => this.f([{ isIntersecting: yes }])); } };
           globalThis.Image = class { set src(to) { fetched.push(to); } naturalWidth = 640; naturalHeight = 360;
             async decode() { if (s.broken) throw new Error("no picture"); } };
           globalThis.requestAnimationFrame = (f) => next.push(() => f(now));
@@ -719,6 +740,8 @@ class TestPlaying(PageCase):
           await run(); tell(a); tell(b); tell(other); out.push([[...a.canvas.drawn], now, look("a", "grove").canvas === a.canvas, next.length]);
           press(a); await run(3); press(a); await run(); tell(a);
           press(a); await run(3); a.canvas.on.click(); await run(); tell(a);
+          const c = look("c", "grove"); c.img.on.error(); await run(); const bare = [c.canvas.hidden, watched.at(-1) === c.canvas];
+          eyes.get(c.canvas)(true); await run(); out.push([...bare, c.canvas.drawn.length, c.canvas.hidden]);
           return out;"""
         kinds = [self.studio(dict(state="working"), calm=calm, broken=broken) for calm, broken in ((0, 0), (1, 0), (0, 1))]
         plain, calm, broken = self.ask(kinds, code)
@@ -727,6 +750,8 @@ class TestPlaying(PageCase):
         self.assertEqual(plain[3:6], [["Watch again", True, 3, 2], ["Watch again", True, 3, 2], ["Watch it moving", True, 0, 2]],
                          "once, although the game stands in two places")
         self.assertEqual(plain[6], [["0 0 320 180", "320 0 320 180", "0 180 320 180"], 600, True, 0], "at rest nothing runs")
+        self.assertEqual(plain.pop(), [False, True, 3, False], "without a picture the film stands alone, and rests on its last moment")
+        calm.pop(), broken.pop()
         self.assertEqual([one[:2] + one[3:] for one in plain[7:]], [["Watch again", False, 2]] * 2, "stopped, it stays where it is")
         self.assertEqual(calm[:6], [["Watch it moving", True, 0, 0]] * 6, "who asked for less movement")
         self.assertEqual(calm[7][0::3], ["Watch again", 1], "and it moves when they ask for it")

@@ -1110,12 +1110,19 @@ def _picture(dir_):
         return ""
 
 
+_SOUND = {}  # a chosen picture -> its time and size when nothing was wrong with it: the page asks every few seconds
+
+
 def _chosen(dir_):
     """The picture that the person has chosen for a game: {"name": "b", "at": when it was drawn}, or None. The page shows it until
     the game has a picture of its own."""
     file = drafts.chosen(dir_)
     try:
-        return {"name": file.stem, "at": _log_time(datetime.fromtimestamp(file.stat().st_mtime, timezone.utc))} if file and not drafts.problems(file) else None
+        its = file and file.stat()
+        if not file or _SOUND.get(file) != (its.st_mtime_ns, its.st_size) and drafts.problems(file):
+            return None
+        _SOUND[file] = its.st_mtime_ns, its.st_size
+        return {"name": file.stem, "at": _log_time(datetime.fromtimestamp(its.st_mtime, timezone.utc))}
     except (OSError, ValueError, OverflowError):
         return None
 

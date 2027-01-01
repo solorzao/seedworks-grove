@@ -1532,7 +1532,7 @@ class PictureTests(TempFolder):
                     ends[0].out += f"@ fullest {first}\n"
             return ends.pop(0)
         self.said = []
-        with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", return_value=None), \
+        with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", lambda godot, game, to: to.mkdir()), \
                 mock.patch.object(godot_run, "_screen", return_value=["a", "screen"]), mock.patch.object(godot_run, "run", run):
             self.problem = godot_run.picture(self.game, file or self.file, report=self.said.append, **more)
             return self.problem and str(self.problem)
@@ -1739,11 +1739,19 @@ class PictureTests(TempFolder):
         self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
         self.assertEqual(film.read_bytes(), kept, "somebody asked for another file")
         self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")])
-        for more in (dict(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=[5, 9]), dict(ticks=60), dict(file=look)):
-            film.write_bytes(kept)
+        for n, more in enumerate((dict(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=[5, 9]), dict(ticks=60), dict(file=look))):
             with mock.patch.object(self, "file", None):
                 self.assertIsNone(self.picture(**more))
-            self.assertFalse(film.exists(), "an old film does not belong to a new picture")
+                self.assertEqual(film.read_bytes(), kept, "a picture of the very same game costs it no film")
+                (self.game / "Assets/new.txt").write_text(str(n), encoding="utf-8")
+                self.assertIsNone(self.picture(**more))
+            self.assertFalse(film.exists(), "an old film does not belong to a new game")
+            film.write_bytes(kept)
+            (self.game / "Assets/new.txt").unlink()
+        film.write_bytes(godot_run.as_film(b"\x89PNG\r\n\x1a\n" + b"x" * 60, 9))
+        with mock.patch.object(self, "file", None):
+            self.assertIsNone(self.picture(ticks=60))
+        self.assertFalse(film.exists(), "nobody knows which game this one shows")
 
     def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
         """Windows takes no file away that somebody reads, and a browser shows also the half of a PNG."""

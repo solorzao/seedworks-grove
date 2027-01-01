@@ -229,6 +229,18 @@ class TestGames(ViewBase):
             os.utime(draft, (1767225600, 1767225600))
             self.assertEqual(self.build()["games"][0]["chosen"], there)
 
+    def test_the_picture_that_they_chose_is_read_again_only_when_it_has_changed(self):
+        """The page asks every few seconds. What could not be read for a moment is looked at again."""
+        draft = self.game / "docs" / "drafts" / "b.svg"
+        draft.parent.mkdir(parents=True)
+        (self.game / "docs" / "direction.md").write_text("## Look\nPaper\n\nThe picture: docs/drafts/b.svg\n", encoding="utf-8")
+        draft.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")
+        with mock.patch.object(studio_view.drafts, "problems", side_effect=[["it cannot be read"], [], ["it is broken"]]) as looked:
+            self.assertEqual([bool(studio_view._chosen(self.game)) for _ in range(4)], [False, True, True, True])
+            self.assertEqual(looked.call_count, 2)
+            os.utime(draft, (1767225600, 1767225600))
+            self.assertIsNone(studio_view._chosen(self.game))
+
     def test_the_first_sketch_of_a_game_is_being_made_and_then_it_is_there_with_its_own_picture_and_film(self):
         tid = ticket.new_ticket(self.game, "A first sketch to play", kind="sketch", acceptance=["- [ ] a"], out_of_scope=["- b"])
         self.assertIsNone(self.build()["games"][0]["sketch"])  # nobody has begun with it

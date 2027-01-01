@@ -1452,16 +1452,19 @@ def _screen():
     raise Problem("there is no screen here, and without one Godot draws nothing. xvfb-run makes one (on Debian and Ubuntu in the package xvfb)")
 
 
+def _print_of(godot, game):
+    """What tells this game from every other one that a picture could be made of, and from itself after a change."""
+    names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
+    of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES]
+    return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
+
+
 def _made_before(godot, game, to):
     """`prepare` for a picture, of a game that can play a recorded one where that is possible. What it made is kept in the game's
     .studio/, and the next picture of the very same game takes that. Only for looking: every check makes its own."""
-    def print_of():
-        names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
-        of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES]
-        return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
     shelf, name = game / ".studio" / "prepared", None
     try:
-        name = print_of()
+        name = _print_of(godot, game)
         shelf.mkdir(parents=True, exist_ok=True)
         with records.locked(shelf, TURN_LIMIT):
             if (shelf / name).is_dir():
@@ -1479,7 +1482,7 @@ def _made_before(godot, game, to):
                 shutil.copyfile(TAPE, work / "game/Assets/Sim/StudioTape.cs")
             problem = prepare(godot, work / "game", to)
     with contextlib.suppress(OSError):  # then nothing is kept, and the picture comes all the same
-        if not problem and print_of() == name:  # nobody has changed the game meanwhile
+        if not problem and _print_of(godot, game) == name:  # nobody has changed the game meanwhile
             with records.locked(shelf, TURN_LIMIT):
                 shutil.rmtree(shelf, ignore_errors=True)
                 shutil.copytree(to, shelf / "half")
@@ -1520,10 +1523,10 @@ def _joined(words):
     return whole
 
 
-def as_film(raw, moments, across=FILM_ACROSS, rate=FILM_RATE):
+def as_film(raw, moments, across=FILM_ACROSS, rate=FILM_RATE, of=""):
     """A PNG that also says how many moments lie in it, how many beside each other, and how many go by in a second. So this cannot be out of
-    step with the picture. `film_in` reads it."""
-    said = b"tEXtstudio-film\0%d %d %d" % (moments, across, rate)
+    step with the picture. `film_in` reads it. of: the game that it shows (_print_of)."""
+    said = b"tEXtstudio-film\0%d %d %d %s" % (moments, across, rate, of.encode())
     return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
 
 
@@ -1535,6 +1538,12 @@ def film_in(path):
     except OSError:
         return None
     return dict(zip(("moments", "across", "rate"), map(int, found.groups()))) if found else None
+
+
+def _is_film_of(path, of):
+    with contextlib.suppress(OSError), open(path, "rb") as f:
+        return bool(of) and b" " + of.encode() in f.read(100)
+    return False
 
 
 def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say):
@@ -1569,7 +1578,11 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         raise Problem(f"the recorded game ends with tick {values.ticks}, and --ticks asks for {max(ticks)}")
     screen, limit = _screen(), _time_for(max(ticks))
     with _Work() as work:
+        of = ""
+        with contextlib.suppress(OSError):
+            of = _print_of(godot, game)
         _must(_made_before(godot, game, work / "game"))
+        of = of if (game / ".studio" / "prepared" / of).is_dir() else ""  # somebody has changed the game meanwhile
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
@@ -1585,7 +1598,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         there = (work / "picture.png").is_file()
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
-            if alone or file == game / LOOK:
+            if (alone or file == game / LOOK) and (film or not _is_film_of(game / FILM, of)):  # one of the very same game stays
                 records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
             shutil.copyfile(work / "picture.png", file)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
@@ -1596,7 +1609,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
                 new = (game / FILM).with_suffix(".new")  # the page would show also the half of it, and never ask again
-                new.write_bytes(as_film((work / "film.png").read_bytes(), len(film)))
+                new.write_bytes(as_film((work / "film.png").read_bytes(), len(film), of=of))
                 records._past_a_meeting(lambda: new.replace(game / FILM))
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
