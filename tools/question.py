@@ -153,8 +153,8 @@ NOT_OURS = "what was sent does not fit this question. Load the page again, then 
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
 MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
-# What somebody answers in two minutes. In three test games the three pictures and "What would do your game good?" got words of the person's own each time: one
-# to four questions, about 150 words above them and 90 to 350 in them. Five plans with 360 to 600 words above them got none, and neither did a form of ten questions
+# What one reads and answers in two minutes. This is a choice and no law: of 44 answers in three test games 8 of 10 had words of the person's own where at most 150
+# words stood above the questions, 20 of 27 with up to 300, and 2 of 7 with more. Five of six cards with more than three questions got theirs as well, with 350 to 1540 words in them
 MOST_QUESTIONS, MOST_ABOVE, MOST_IN_THEM = 3, 150, 250
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
@@ -225,12 +225,12 @@ def _misleads(spec):
 
 
 def _too_much(spec):
-    """Why nobody would read this to its end, or could answer it, in sentences. Only `ask` goes by it: a question that was asked before stays one."""
+    """Why this is too long for a card, or cannot be answered from playing, in sentences. Only `ask` goes by it: a question that was asked before stays one."""
     def words(*texts):
         return sum(len(str(text or "").split()) for text in texts)
     fields = [f for f in spec["fields"] if not f.get("picture")]
     above, within = words(spec.get("text")), sum(words(f["label"], f.get("help"), *(c.get(k) for c in f.get("choices", []) for k in ("label", "means"))) for f in fields)
-    out = ["it asks %d questions, and nobody answers more than %d with care. Keep those without which nothing goes on, decide what is not theirs, and ask the "
+    out = ["it asks %d questions, and a card has room for %d. Keep those without which nothing goes on, decide what is not theirs, and ask the "
            "rest when this is answered" % (len(fields), MOST_QUESTIONS)] if len(fields) > MOST_QUESTIONS else []
     for what, n, most in (("the text above the questions", above, MOST_ABOVE), ("the questions with their choices", within, MOST_IN_THEM)):
         out += ["%s: %d words, and there is room for %d. Say what hangs on the answer, and leave the rest out" % (what, n, most)] if n > most else []

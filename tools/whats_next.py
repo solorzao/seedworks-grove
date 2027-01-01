@@ -97,7 +97,7 @@ DECIDED = dict(zip(map_schema.STAGES, ("the idea of your game", "the first short
                                        "your whole game while it is still rough", "your finished game before other people get it")))
 
 # What their words have answered is no question any more: one field reads it back, and is right as it stands for whoever only wants to go on. The rest is one
-# more, for nobody answers eight of them with care
+# more, for a card has no room for eight of them
 AS_SAID = 'The first field is "These belong to your game, as you have said", for those that their pages and their words name: its help gives each by its title ' \
     'with what they said of it, "Yes, as I have said" is suggested and has "needed <part>" for all of them, and "Not quite" is the other choice. ' \
     'A second one, "These the studio would add", does the same for those that you suggest, with what the game gets by each. All the others stay undecided without a field, and the ' \

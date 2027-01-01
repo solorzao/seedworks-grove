@@ -147,7 +147,7 @@ class WhatIsAsked(TalkBase):
         return [dict({"id": "f%d" % i, "label": "How was it?"}, **more) for i in range(n)]
 
     def test_more_than_somebody_reads_is_refused(self):
-        """A first form had twelve questions and 1500 words, and came back as it was suggested, without one word."""
+        """A first form had ten questions and 1200 words, and came back as it was suggested, without one word."""
         for n, text, more, why in ((4, "", {}, "3"), (1, "word " * 151, {}, "150"), (1, "", {"help": "word " * 251}, "250"), (1, "", {"label": "How many pictures a second were there?"}, "Measure it")):
             with self.subTest(why):
                 self.assertIn(why, self.refused(question.ask, "demo", {"title": "How was it?", "text": text, "then": "Do it.", "fields": self.fields(n, **more)}, self.game))
