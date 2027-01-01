@@ -1614,6 +1614,34 @@ class LandTests(Repos):
         self.assertEqual(self.kept()[-1]["type"], "ticket.landed")
         self.assertEqual(self.git("status", "--porcelain"), "M log/events.jsonl", "its events are in the studio's log")
 
+    def test_what_came_after_the_yes_and_touches_the_same_is_read_before_it_lands(self):
+        copy, view = self.copy_of("T-0001"), "Assets/Game/View.cs"
+        self.yes("create", "T-0001")
+        self.change(copy, view, "red = 1", "red = 10")
+        self.built("T-0001", {"Assets/Game/New.cs": "class New { }\n"})
+        self.change(self.game, view, "blue = 3", "blue = 30")
+        self.commit_in_game({"docs/more.md": "x\n", view: (self.game / view).read_text(encoding="utf-8")})
+        said = self.no("land", "T-0001", says=("nobody has read both together", "Changed by both:\n  %s\n" % view, "this lands it:  python tools/worktree.py land"))
+        self.assertEqual(self.seen(), [], "the checks take minutes, and the look comes first")
+        shown = self.typed(re.search(r"beside it\):  (git diff .*)", said)[1])
+        self.assertIn("blue = 30", shown)
+        self.assertNotIn("red = 10;\n+", shown, "only what has come")
+        tip = self.git("rev-parse", "HEAD", at=copy)
+        self.assertIn("commit=" + tip[:7], said)
+        fc.emit("note", "review verdict: changes requested", project="pong", actor="reviewer", ticket="T-0001", control="C6", data={"commit": tip[:7]})
+        self.no("land", "T-0001", says="nobody has read both together")
+        fc.emit("note", "review verdict: approve", project="pong", actor="reviewer", ticket="T-0001", control="C6", data={"commit": tip[:7]})
+        self.assertIn("T-0001 has landed", self.yes("land", "T-0001"))
+
+    def test_a_helper_that_changed_after_the_yes_is_read_with_the_code_that_calls_it(self):
+        helper = "static class Glow\n{\n    internal static int Wide(int at)\n    {\n        return at * %d;\n    }\n}\n"
+        self.commit_in_game({"Assets/Game/Glow.cs": helper % 2})
+        self.built("T-0001", {"Assets/Game/New.cs": "class New\n{\n    internal int At() => Glow.Wide(3);\n}\n"})
+        self.built("T-0002", {"Assets/Game/Other.cs": "class Other\n{\n    internal int At() => 3;\n}\n"})
+        self.commit_in_game({"Assets/Game/Glow.cs": helper % 9})
+        self.no("land", "T-0001", says="Changed by one, and called by the other:\n  Assets/Game/Glow.cs: Wide, which Assets/Game/New.cs calls\n")
+        self.yes("land", "T-0002")
+
     def test_the_checks_see_exactly_what_the_game_is_then(self):
         """Also each ticket's stage, which is changed in the game's own folder and mostly not committed. C25, C27 and C28 go by it: no
         part of the map is done while a ticket for it is open."""
