@@ -405,7 +405,7 @@ namespace Game.Runtime
 
         public override float[] Wave(bool drive = false)
         {
-            if (drive) return new float[0]; // it has no second voice
+            if (drive) return new float[2]; // it has no second voice
             float[] wave = Wave(false, (int)(Seconds * Waves.Rate));
             int ends = Waves.Rate / 2;
             for (int i = 0; i < ends; i++) wave[wave.Length - 1 - i] *= i / (float)ends;
