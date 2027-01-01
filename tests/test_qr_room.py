@@ -232,6 +232,7 @@ namespace Game.Runtime
         private Space _space;
         private Figure _hanne;
         private Node3D _barrel;
+        private static readonly float[] Point = Waves.Chime(659f);
         protected override void Begin()
         {
             _space = new Space(); AddChild(_space);
@@ -248,7 +249,10 @@ namespace Game.Runtime
         {
             if (_barrel == null && Tick > 300) { _barrel = _space.Drum(0.3f, 0.3f, 0.8f, new Color("7a5638"), new Vector3(-2f, 0.4f, 0f)); }
             _hanne.Go(Vector3.Zero);
+            if (Tick == 60) Sounds.Play(Point);
         }
+        protected override void Paint() { Art.Draw("ball", new Vector2(480f, 270f), Tick * 0.1f, new Vector2(6f, 6f)); }
+        protected override void Write() { }
     }
 }
 """
@@ -265,7 +269,7 @@ class GodotTests(Base):
         said = models.make(game, report=lambda line: None)
         there = {one["id"]: one for one in said["models"]}
         self.assertEqual((there["hanne"]["name"], there["hanne"]["kind"], there["hanne"]["count"]), ("Hanne", "people", 1))
-        self.assertEqual(there["hanne"]["from"], "Assets/Game/PongView.cs:14")
+        self.assertEqual(there["hanne"]["from"], "Assets/Game/PongView.cs:15")
         self.assertEqual(said["models"][0]["id"], "hanne")  # whoever has a name comes first
         self.assertEqual((there["tree"]["count"], there["tower"]["kind"], there["tower"]["count"]), (3, "buildings", 1))
         self.assertIn("barrel", there)  # it came only after five seconds
