@@ -578,6 +578,26 @@ def _not_drawn(picture, names, game_dir):
             picture, ", and in %s" % REAL if picture == SCENE else "", draws % (stem, ",".join(names)))]
 
 
+def _too_much_here(spec, game_dir, project, known, events):
+    """Why another style has to stand first, in sentences: the one that does is too much for this very computer, and they are shown one that is not
+    (tools/speed.py). They may take it all the same, and the card says how it runs. One that they have asked for themselves stays where it is, and so does every
+    one in a game that is to be for a better computer."""
+    import sketch  # these need this file themselves
+    import speed
+    import weight
+    import wish
+    told = sorted((q for q in known.values() if q["project"] == project and q["answered"]), key=lambda q: q["answered"])
+    theirs, out = {sketch.liked(known.values(), project), REAL if wants_real(told) or wish.for_real(project, events) else ""}, []
+    for c in [c for f in spec["fields"] for c in f["choices"] if c.get("styles")] if weight.kind_of(game_dir) != weight.KINDS[-1] else []:
+        stem, names = Path(c["picture"]).stem, c["styles"]
+        runs = {style: one for (_, style), one in speed.looks(game_dir, [(stem, one) for one in names]).items()}
+        here = sorted((one for one in names if runs.get(one, {}).get("tone") in ("good", "fair")), key=lambda one: runs[one]["tone"] != "good")
+        if runs.get(names[0], {}).get("tone") == "poor" and here and names[0] not in theirs:
+            out.append("%s would stand first in %s, and that is too much for this computer: about %d pictures a second. Let one stand first that runs here: %s. They can take "
+                       "the other one all the same, and the card says how it runs" % (c["picture"], names[0], max(1, round(runs[names[0]]["fps"])), ", ".join(here)))
+    return out
+
+
 def _seen_in(picture, style):
     """The names of the files that show a picture in a style, one for each view."""
     return ["%s/%s-%s-%s.webp" % (styles.MADE, Path(str(picture)).stem, style, view) for view in styles.VIEWS]
@@ -1557,6 +1577,9 @@ def ask(project, spec, game_dir=None):
             import sketch  # it needs this file itself
             if sketch.liked(known.values(), project) != REAL:
                 raise Refused("'suggest' names one of the pictures. %r is only suggested to somebody who has said that they like it" % REAL)
+        too_much = _too_much_here(spec, game_dir, project, known, events) if game_dir else []
+        if too_much:
+            raise Refused("; ".join(too_much))
         same = next((q["id"] for q in known.values() if q["state"] == OPEN
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:

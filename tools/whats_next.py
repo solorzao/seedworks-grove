@@ -79,6 +79,7 @@ import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import speed  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
@@ -1308,8 +1309,9 @@ def _in_styles(folder, place, real=False):
             place, " ".join(lacks), ",".join(there[lacks[0]] + comes[lacks[0]]) if comes[lacks[0]] else question.REAL if any(there.values()) and names == [drafts.SCENE] else
             "<those that the designer has named>, or four to six that fit: %s" % ", ".join(styles.fits(names == [drafts.SCENE])),
             "the designer draws three pictures and takes scene.cs away" if names == [drafts.SCENE] else "they are shown without styles")
+    runs = [said for said in (speed.in_words(folder, name, some) for name, some in there.items()) if said]
     return begins + "".join("%s is drawn in %s%s. " % (name, ", ".join(some), ", and right now in %s: that comes onto the card by itself, so name it too" % ", ".join(comes[name]) if comes[name] else "")
-                            for name, some in there.items() if some) + (
+                            for name, some in there.items() if some) + ("%s. One that runs smoothly comes first, unless they have asked for another. " % "; ".join(dict.fromkeys(runs)) if runs else "") + (
         "Each choice with a picture gets its \"styles\" in the question, four to six, first the one that the designer suggests for it. " if names != [drafts.SCENE] else
         "It gets its \"styles\" in the question, four to six, and %s is among them each time%s. " % (
             question.REAL, ", here as the first, for that is what they want" if real else ". First stands the one that the designer suggests"))

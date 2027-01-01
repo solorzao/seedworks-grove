@@ -13,14 +13,20 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from studio_case import GODOT  # noqa: E402
+from test_p_questions import TalkBase  # noqa: E402
+from test_p_whats_next import PagesBase  # noqa: E402
+from test_ss_choose import knows_styles, lay  # noqa: E402
 from test_ss_show import LAMPS, SCENE, WORDS, GameCase, here  # noqa: E402
 from test_t_drafts import svg  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import pulse  # noqa: E402
+import question  # noqa: E402
+import sketch  # noqa: E402
 import speed  # noqa: E402
 import styles  # noqa: E402
 import weight  # noqa: E402
+import wish  # noqa: E402
 
 MAY, GAME = (weight.limits()["looks"][of] for of in ("scene", "game"))
 
@@ -254,6 +260,75 @@ class AgainTests(GameCase):
         self.assertEqual({"now": {"pixel": 60.0, "water": 25.0}}, {picture: {style: one["fps"] for style, one in some.items()} for picture, some in speed.read(self.game).items()})
         self.assertRegex(out, r"  pixel, the game itself +60\.0 pictures a second  Runs smoothly on this computer")  # of a scene it would say that it may stutter
         self.assertRegex(out, r"  water, the game itself +25\.0 pictures a second  Too much for this computer")
+
+
+def a_scene(game, **fps):
+    """A scene that is drawn in toy, in wood and as real as it gets, and that ran so quickly here."""
+    (game / "docs/drafts").mkdir(parents=True, exist_ok=True)
+    (game / styles.SCENE_FILE).write_text("// a scene", encoding="utf-8")
+    knows_styles(game)
+    lay(game, "scene-toy", "scene-wood", "scene-real")
+    for style, many in fps.items():
+        speed.keep(game / styles.MADE / ("scene-%s-whole.webp" % style), measured(many))
+
+
+class AskedTests(TalkBase):
+    """Whoever asks how the game is to look lets one stand first that runs here."""
+    def asked(self, *names):
+        return self.ask({"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": "scene", "choices": [
+            {"id": "scene", "label": "The lake", "picture": styles.SCENE_FILE, "styles": list(names)}, {"id": "none", "label": "None of these"}]}, title="How shall it look?", about=["demo look"])
+
+    def test_one_that_is_too_much_for_this_computer_does_not_stand_first_while_another_runs(self):
+        a_scene(self.game, toy=60, wood=20, real=14.2)
+        why = self.refused(self.asked, "wood", "toy", "real")
+        self.assertIn("docs/drafts/scene.cs would stand first in wood, and that is too much for this computer: about 20 pictures a second", why)
+        self.assertIn("one stand first that runs here: toy.", why)
+        speed.keep(self.game / styles.MADE / "scene-real-whole.webp", measured(140))
+        self.assertIn("one stand first that runs here: real, toy.", self.refused(self.asked, "wood", "toy", "real"), "the one that runs smoothly is named first")
+        self.assertTrue(question.is_question_id(self.asked("toy", "wood", "real")))
+
+    def test_where_nothing_was_measured_or_nothing_runs_any_may_stand_first(self):
+        for fps in ({}, {"wood": 20}, {"toy": 20, "wood": 20, "real": 2}):
+            a_scene(self.game, **fps)
+            qid = self.asked("wood", "toy", "real")
+            question.close(qid, "Asked once more.", take_back=True)
+
+    def test_what_they_have_asked_for_themselves_stands_first_all_the_same(self):
+        a_scene(self.game, toy=143, wood=143, real=14.2)
+        self.assertIn("too much for this computer", self.refused(self.asked, "real", "toy", "wood"))
+        for what in (mock.patch.object(sketch, "liked", return_value="real"), mock.patch.object(question, "wants_real", return_value=True),
+                     mock.patch.object(wish, "for_real", return_value={"id": "W-1"}), mock.patch.object(weight, "kind_of", return_value="gaming")):
+            with what:
+                question.close(self.asked("real", "toy", "wood"), "Asked once more.", take_back=True)
+
+
+class NextTests(PagesBase):
+    def how(self):
+        return self.one("drafts")["how"]
+
+    def test_who_is_about_to_ask_reads_how_each_look_runs_here(self):
+        self.told()
+        a_scene(self.game)
+        self.assertNotIn("On this computer", self.how())
+        a_scene(self.game, toy=143, wood=62, real=14.2)
+        self.assertRegex(self.how(), r"On this computer (?=.*toy runs smoothly)(?=.*wood may stutter)(?=.*real is too much \(about 14 pictures a second\)).*\. One that runs smoothly comes first")
+
+
+class ListTests(GameCase):
+    def test_the_list_says_how_the_looks_of_a_game_run_here(self):
+        everything = said("list")[1]
+        a_scene(self.game)
+        self.assertEqual((0, everything + speed.NOT_YET + "\n", ""), said("list", self.game))
+        a_scene(self.game, toy=143, real=14.2)
+        code, out, wrong = said("list", self.game, "--deep")
+        self.assertEqual((0, ""), (code, wrong))
+        self.assertTrue(out.startswith(said("list", "--deep")[1]))
+        self.assertRegex(out, r"(?s)It is drawn by A card:\n.*  toy +143\.0 pictures a second  Runs smoothly.*  real +14\.2 pictures a second  Too much")
+
+    def test_a_folder_that_is_no_game_is_said_to_be_none(self):
+        code, _, wrong = said("list", self.game / "docs")
+        self.assertEqual(1, code)
+        self.assertIn("is not a game of this studio", wrong)
 
 
 class DrawTests(unittest.TestCase):
