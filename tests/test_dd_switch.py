@@ -41,7 +41,7 @@ class SwitchBase(NextBase):
                                      "show": ["docs/spec.md"] + ["tickets/%s.md" % t for t in tickets], "about": ["demo plan"] + ["demo " + t for t in tickets]}, self.game)
 
     def said(self, qid, say="yes", close=True):
-        on_the_page(lambda: self.answer(qid, say))
+        on_the_page(lambda: question.answer(qid, {question.everything()[qid]["fields"][0]["id"]: {"choice": say, "words": ""}}))
         if close:
             question.close(qid, "done")
 
@@ -125,6 +125,17 @@ class PlanTests(SwitchBase):
             again = self.shown("And like this?")
             self.assertEqual((self.now(), self.begins("T-0002"), self.begun()), (["carry-on demo T-0001", "build demo T-0002"], True, [again]))
 
+    def test_a_question_about_something_in_the_plan_does_not_hold_it(self):
+        self.ticket("T-0001", "ready")
+        with a_run():
+            qid = self.shown()
+            wish = self.shown("Your wish about the sketch: now or later?", field="when")
+            self.assertEqual(self.now(), [], "they are asked first")
+            self.switch()
+            self.assertEqual((self.now(), self.begins("T-0001"), self.begun()), (["build demo T-0001"], True, [qid]))
+            self.said(wish)
+            self.assertEqual((self.now(), self.begun()), (["build demo T-0001"], [qid]), "what they answered there is no word about the plan")
+
     def test_switched_off_again_what_is_begun_goes_on_and_nothing_new_begins(self):
         self.switch()
         self.ticket("T-0001", "building")
@@ -197,6 +208,20 @@ class SecondDecisionTests(SwitchBase):
             self.shown()
             self.ask("demo kill-criteria", "demo concept", title="When would you stop?")
             self.assertIn("gate demo slice", self.now())
+
+    def test_one_ticket_can_build_parts_that_it_does_not_name(self):
+        """So it was in a real run: one ticket built the whole round, and the map called the other parts "not started" until the person had played."""
+        self.switch()
+        self.mark("slice", done=False, only=["on-screen-info"])
+        with a_run():
+            self.shown()
+            self.ticket("T-0003", "building")
+            self.ask("demo T-0002", "demo controls", "demo one-round", title="How was it to play?")
+            self.assertEqual(self.now(), ["carry-on demo T-0003", "start demo on-screen-info"])
+            self.ask("demo on-screen-info", title="Is it good enough like this?")
+            self.assertEqual(self.now(), ["carry-on demo T-0003"], "a ticket that names no part is not built yet")
+            self.ticket("T-0003", "done")
+            self.assertEqual(self.now(), ["gate demo slice"])
 
     def test_who_is_asked_first_gets_it_after_that(self):
         with a_run():
