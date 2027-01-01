@@ -989,6 +989,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look:not(.shown > *) figcaption > span:has(~ .link:not([hidden]) ~ .link:not([hidden])) { flex-basis: 100%; }  /* else it is one line or two, as the words of the buttons change */
 .now-body .look :is(img, canvas) { max-height: 280px; }
 .look canvas { cursor: pointer; background: var(--ink); }
+.look canvas.over { opacity: 0; transition: opacity .6s; pointer-events: none; }  /* the film goes over into the picture, which is of another moment */
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
 .look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }  /* neither a picture nor a film */
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
@@ -2156,8 +2157,8 @@ function sketch(slug, name, alt, at = "") {
   return img;
 }
 
-/* The film of a game: many small moments in one PNG (FILM in tools/godot_run.py), drawn one after the other on top of the picture, which
-   shows the fullest moment. It plays once by itself as soon as it can be seen, one film at a time, and never for somebody who has asked
+/* The film of a game: many moments in one picture (FILM in tools/godot_run.py), drawn one after the other on top of the sharp picture, which
+   shows the fullest moment and stands there again when the film is over or was stopped. It plays once by itself as soon as it can be seen, one film at a time, and never for somebody who has asked
    their computer for less movement. While it rests nothing runs, and requestAnimationFrame waits while the page is hidden. */
 const inView = new Set(), shown = new Set();
 let running = null;
@@ -2169,7 +2170,8 @@ function filmOf(g, img, its) {
   const { moments, across, rate } = g.film, canvas = el("canvas"), film = { id: g.slug + "/" + g.picture, canvas };
   let reel = null, saving = false;
   canvas.hidden = true;
-  const stop = () => { if (running && running.film === film) { running = null; film.say(); } };
+  film.rest = () => { if (!img.hidden) canvas.classList.add("over"); film.say(); };
+  const stop = () => { if (running && running.film === film) { running = null; film.rest(); } };
   film.again = button("link small", "film/" + its, () => running && running.film === film ? stop() : film.play());
   film.say = () => { film.again.textContent = running && running.film === film ? "Stop" : shown.has(film.id) ? "Watch again" : "Watch it moving"; };
   const fetched = async () => {
@@ -2196,7 +2198,7 @@ function filmOf(g, img, its) {
   film.save.hidden = !filmKind();
   film.play = async () => {
     const before = running, mine = running = { film };
-    if (before) before.film.say();
+    if (before) before.film.rest();
     shown.add(film.id);
     film.say();
     const its = await fetched();
@@ -2210,9 +2212,10 @@ function filmOf(g, img, its) {
     let n = 0, due = 0;
     const step = (now) => {
       if (running !== mine) return;
-      if (n === moments || !canvas.isConnected) { canvas.hidden = !img.hidden; stop(); nextFilm(); return; }
+      if (n === moments || !canvas.isConnected) { stop(); nextFilm(); return; }
       show(on, n, its);
       canvas.hidden = false;
+      canvas.classList.remove("over");
       due = (n++ && now - due < 500 ? due : now) + 1000 / rate;  // after a pause it goes on where it was
       setTimeout(() => requestAnimationFrame(step), due - now);
     };

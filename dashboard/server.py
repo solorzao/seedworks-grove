@@ -29,7 +29,7 @@ Routes:
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
                       (plans), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
-  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
+  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided; before a yes `tools/game_map.py done` with the
@@ -668,7 +668,7 @@ class Handler(BaseHTTPRequestHandler):
             if game_dir and (piece or asked.get("sketch") == ["1"]):
                 there = sketch.of(game_dir)
                 game_dir = there and piece in ("", there["ticket"]) and there["copy"]  # whose picture comes into the album only when its copy goes
-            return self._picture(game_dir, godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
+            return self._picture(game_dir, godot_run.film_of(game_dir).relative_to(game_dir) if game_dir and asked.get("film") == ["1"] else godot_run.LOOK)
         if parts.path == "/api/draft":
             asked = parse_qs(parts.query)
             return self._draft(asked.get("project", [""])[0], asked.get("name", [""])[0])

@@ -1192,7 +1192,7 @@ def _sketch(dir_, asked):
         there = sketch.of(dir_)
         if there:
             return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
-                    "film": godot_run.film_in(there["copy"] / godot_run.FILM), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
+                    "film": godot_run.film_in(godot_run.film_of(there["copy"])), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
                     "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])], "numbers": _found(there["copy"])["numbers"]}
         making = sketch.making(dir_)
         return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None,
@@ -1278,7 +1278,7 @@ def build():
     sketches = {g["slug"]: _sketch(g["dir"], asked) for g in games if g["dir"] and not g["problem"]}
     shows = {g["slug"]: bool(g["dir"]) and not g["problem"] and _built(g["dir"], states[g["slug"]]) for g in games}
     pictures = {g["slug"]: _album(g["dir"], g["slug"], events, states[g["slug"]], sketches[g["slug"]], {
-        "at": _picture(g["dir"]) if shows[g["slug"]] else "", "film": godot_run.film_in(g["dir"] / godot_run.FILM)}) for g in games if g["slug"] in sketches}
+        "at": _picture(g["dir"]) if shows[g["slug"]] else "", "film": godot_run.film_in(godot_run.film_of(g["dir"]))}) for g in games if g["slug"] in sketches}
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
@@ -1293,7 +1293,7 @@ def build():
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
                    "built": shows[g["slug"]],  # without it there is a picture of Pong at most
                    "picture": _picture(g["dir"]) if shows[g["slug"]] else "",
-                   "film": godot_run.film_in(g["dir"] / godot_run.FILM) if shows[g["slug"]] else None,
+                   "film": godot_run.film_in(godot_run.film_of(g["dir"])) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
                    "tried": _found(g["dir"]) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person

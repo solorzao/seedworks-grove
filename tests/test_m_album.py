@@ -20,16 +20,22 @@ PNG, END = b"\x89PNG\r\n\x1a\n" + b"\0" * 25, b"IEND\xaeB`\x82"
 SMALL = b"RIFF\x0a\0\0\0WEBPsmall."
 
 
+def reel(held):
+    """A film as Godot and godot_run.py make it, as far as anything here reads it."""
+    held += b"." * (len(held) % 2)
+    return godot_run.as_film(b"RIFF\0\0\0\0WEBPVP8 " + len(held).to_bytes(4, "little") + held, 34)
+
+
 def shoot(game, at, look=PNG + b"large" + END, film=None, small=True):
     """What `godot_run.py picture` leaves in a game at this second."""
     studio = Path(game) / ".studio"
     studio.mkdir(parents=True, exist_ok=True)
-    for name, raw in (("look", look), ("film", film and godot_run.as_film(PNG + film + END, 34, 10, 10))):
-        for file, held in ((studio / (name + ".png"), raw), (studio / (name + ".webp"), raw and (SMALL if small is True else small))):
-            file.unlink(missing_ok=True)
-            if held:
-                file.write_bytes(held)
-                os.utime(file, (at, at))
+    for name, held in (("look.png", look), ("look.webp", look and (SMALL if small is True else small)), ("film.webp", film and reel(film)), ("film.png", None)):
+        file = studio / name
+        file.unlink(missing_ok=True)
+        if held:
+            file.write_bytes(held)
+            os.utime(file, (at, at))
 
 
 class TestAlbum(unittest.TestCase):
@@ -43,14 +49,24 @@ class TestAlbum(unittest.TestCase):
         return sorted(p.name for p in (self.game / album.ALBUM).iterdir()) if (self.game / album.ALBUM).exists() else []
 
     def test_a_piece_leaves_its_small_picture_and_its_film_behind(self):
-        shoot(self.copy, 1000, film=b"reel")
+        shoot(self.copy, 1000, film=b"a long reel")
         self.assertTrue(album.keep(self.game, "T-0002", self.copy))
         self.assertEqual(self.names(), ["T-0002.film-34-10-10.webp", "T-0002.webp"])
         one = album.of(self.game)["T-0002"]
+        self.assertEqual(one["film"].read_bytes(), reel(b"a long reel"), "as sharp as it was")
         self.assertEqual((one["file"].read_bytes(), one["file"].stat().st_mtime, one["moves"]), (SMALL, 1000, {"moments": 34, "across": 10, "rate": 10}))
         shoot(self.copy, 2000)  # it lands once more, and was not filmed
         self.assertTrue(album.keep(self.game, "T-0002", self.copy))
         self.assertEqual((self.names(), album.of(self.game)["T-0002"]["film"]), (["T-0002.webp"], None))
+
+    def test_the_film_of_an_older_studio_leaves_its_small_copy_behind(self):
+        shoot(self.copy, 1000)
+        for name, held in (("film.png", godot_run.as_film(PNG + b"large" + END, 34)), ("film.webp", SMALL)):
+            (self.copy / ".studio" / name).write_bytes(held)
+            os.utime(self.copy / ".studio" / name, (1000, 1000))
+        self.assertTrue(album.keep(self.game, "T-0002", self.copy))
+        one = album.of(self.game)["T-0002"]
+        self.assertEqual((one["film"].name, one["film"].read_bytes(), one["moves"]["moments"]), ("T-0002.film-34-10-10.webp", SMALL, 34))
 
     def test_a_small_copy_of_another_moment_is_not_taken_for_it(self):
         shoot(self.copy, 1000)
@@ -76,14 +92,14 @@ class TestAlbum(unittest.TestCase):
 
     def test_what_is_half_written_or_no_picture_does_not_come_in_and_pushes_out_nothing(self):
         """The page showed the half of a picture for good, and a better one of the same piece was gone."""
-        shoot(self.copy, 1000, film=b"reel")
+        shoot(self.copy, 1000, film=b"a long reel")
         album.keep(self.game, "T-0002", self.copy)
         for raw in (b"", b"<html>", PNG + b"lar"):
             shoot(self.copy, 2000, look=raw, small=False)
             self.assertFalse(album.keep(self.game, "T-0002", self.copy), raw)
             self.assertEqual(self.names(), ["T-0002.film-34-10-10.webp", "T-0002.webp"])
-        shoot(self.copy, 2000, film=b"reel")
-        for name in ("look.webp", "film.webp", "film.png"):
+        shoot(self.copy, 2000, film=b"a long reel")
+        for name in ("look.webp", "film.webp"):
             file = self.copy / ".studio" / name
             file.write_bytes(file.read_bytes()[:-3])
             os.utime(file, (2000, 2000))
@@ -147,7 +163,7 @@ class TestWhatThePageHears(ViewBase):
         shoot(self.copy("T-0001"), 1000, small=SMALL.replace(b"small", b"first"))
         album.keep(self.game, first, self.copy("T-0001"))
         self.emit("ticket.landed", ticket=silent)
-        shoot(self.game, 2000, film=b"reel")
+        shoot(self.game, 2000, film=b"a long reel")
         self.assertEqual(self.album(), [("now", "", False, "00:33:20", True), (first, "A first sketch to play", True, "00:16:40", False)])  # nobody knows which piece that is
         album.keep(self.game, wings, self.game)
         self.emit("ticket.landed", ticket=wings)
