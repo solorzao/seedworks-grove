@@ -67,7 +67,7 @@ class TestAPictureThatIsNotThere(PageCase):
         """A broken sheet was a black square that one could pin, and a missing one was asked for anew with each side that it turned to."""
         code = self.FIGURE + ("for (let n = 0; n < 24; n++) { turn.to(n); await null; } hold.on.keydown({ key: 'Enter', preventDefault() {} });"
                               "const none = hold.kids.find((k) => k.tag === 'p'); return [asked, said([none]), none.hidden, spots.length];")
-        self.assertEqual(self.ask([self.studio()], code)[0], [1, "Its picture cannot be shown.", False, 0])
+        self.assertEqual(self.ask([self.studio()], code)[0], [1, "Its picture cannot be shown. Try again", False, 0])
 
     def test_half_a_file_is_a_picture_that_is_not_there(self):
         draw = self.page.split("\nfunction figure(")[1].split("\n}\n")[0]

@@ -1128,6 +1128,12 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .in-hand h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .in-hand > header .btn { white-space: nowrap; }
 .in-hand > header small { flex: 1 1 4em; color: var(--ink-soft); }
+@media (max-width: 560px) {  /* its name has the whole line but for the way back */
+  .in-hand > header { flex-wrap: wrap; }
+  .in-hand > header h3 { flex: 1 1 calc(100% - 140px); min-width: 0; }
+  .in-hand > header .btn { order: 1; }
+  .in-hand > header :is(small, .link) { order: 2; }
+}
 .in-hand h4 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { border: 1.5px solid var(--edge); border-radius: 999px; background: #fff; padding: 6px 13px; font-size: var(--t-sm); font-weight: 600; }

@@ -10,7 +10,8 @@ Principles: P5 (evidence: a picture is the thing itself, out of the running game
 New versions of a model are made with `begin`, `keep`, `ask`, `take` and `versions`: tools/versions.py.
 
 Both let the real game play its recording once, in a copy, without a picture of it, and change nothing in it. A game needs no list of its things: who stands
-in its Space is asked where he was made, and that line of the game's own file gives the name. The same line many times is one thing with a count. The
+in its Space is asked where he was made, and that line of the game's own file gives the name. The same line many times is one thing with a count, or a
+few kinds when these look different: the first says how many kinds there are, the others are `like` it. "more" says how many things are not in the list. The
 drawings of Assets/Art are put together as the game draws them, and the sounds are those of `godot_run.py sounds`. tools/godot_models.cs does that.
 
 .studio/models/models.json says what there is, and the pictures lie beside it, a folder for each id: turn.webp, a sheet of 24 sides, the front first,

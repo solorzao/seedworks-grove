@@ -126,19 +126,26 @@ game as a piece of work with its checks. Every version stays and can be taken la
   game in a copy, as the other tools do, and change nothing in it.
 - In three dimensions a model is what the game's own files put into its `Space`, found while the game runs: its name is that of the field, of who is
   `Called` so, or of the call, and the place in the code is kept, for that is what has to be changed. What the same line makes many times counts once.
+  When these look different, as five houses do, each look is a model of its own, six at most: the first says how many there are (`kinds`), the others whose kind they are (`like`).
   It is called what one sees: `CatOnTheWell` is "Well", `Houses` that five houses come from is "House", and of two drawings of one name the later has what its file says beyond it.
+  A name that says nothing gets what the file says too (`far-mill` is "Far mill"), a piece of the kit its own word (a `Post` is a "Street lamp"), and two cats their colours. What the person
+  calls it goes before all of these.
 - In two dimensions it is a family of drawings in `Assets/Art`, whose names begin alike (`fox-body`, `fox-tail`), as the game puts them together.
 - Sounds and tunes are those of `godot_run.py sounds`. Their ids begin with `sound-` and `tune-`, and their `from` is the name that they have in the code.
 - It works in a game that began before there was this tool, and it asks nothing of the game's own files.
 - What one steers comes first, then whoever has a name, then the animals, then the rest. Each is there as soon as it is made. After eight minutes the
   game ends by itself, and `show` begins it anew for what is missing, until all is there. Whoever ends `show` on its way loses nothing.
+- 60 things in three dimensions at most: `more` says how many there are beyond them.
+- A copy of a ticket has no played round of its own, for git keeps none. It plays that of its game while the rules are the same, so that it finds what comes late too.
+- The list is out of date as well when `tools/models.py` itself has changed. Pictures are made anew only for what looks different.
 - A game in which nothing of this is found, for it paints everything with plain shapes, has no models, and `why` says so in one sentence for the person.
 
 It writes `.studio/models/models.json` and the pictures beside it:
 
-    {"made": time, "of": a fingerprint of the game that this list is of, "why": "" or why there is nothing at all, for the person,
+    {"made": time, "of": a fingerprint of the game that this list is of, "why": "" or why there is nothing at all, for the person, "more": how many things are not in it,
      "models": [{"id": "hanne", "name": "Hanne", "kind": "people" | "animals" | "buildings" | "things" | "drawings" | "sounds" | "music",
                  "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "1.5 m tall" or "",
+                 "kinds": 5, "like": "" or the id of the first of them, "tint": the colour of most of it, such as "f4efe6", or "",
                  "turn":  {"steps": 24, "across": 6, "wide": 480, "high": 480} or null,      hanne/turn.webp, a sheet of all sides, the front first
                  "poses": {"names": ["stands", "walks", "glad"], "across": 4, "wide": 360, "high": 480} or null,      hanne/poses.webp
                  "sound": {"seconds": 1.2} or null,                                          sound-hop/sound.wav
@@ -151,20 +158,24 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 ### 2.3 What the page is given
 
 `games[].models` of `GET /api/studio`: `{"made": time or "", "making": true while the pictures are being made, "trouble": what the tool said when they could not be made, or "",
-"why": in a sentence, why nothing can be shown one by one, only then,
-"models": [{"id", "name", "kind", "count", "print", "versions": ["1a", "1b"], "taken": "1a" or "", "state": "" | "asked" | "making" | "choose"}]}`, `null` for a game that is not built yet. `GET /api/models?project=<slug>` gives `models.json` whole, with the
+"why": in a sentence, why nothing can be shown one by one, only then, "more": how many things are not in it,
+"models": [{"id", "name", "kind", "count", "print", "versions": ["1a", "1b"], "taken": "1a" or "", "there": the version that is in the game or "",
+"anew": true while the one they took has to be made once more, "like", "kinds", "named": true when the name is the person's, "state": "" | "asked" | "making" | "choose"}]}`, `null` for a game that is not built yet. `GET /api/models?project=<slug>` gives `models.json` whole, with the
 `version.json` of each version. `GET /api/model?project=<slug>&id=hanne&version=1a&what=turn` (or `poses`, `sound`) gives one file, `version` empty for the one in the game.
 
 ### 2.4 What a click does
 
-- `POST /api/models {"project"}` makes the pictures, in the background.
+- `POST /api/models {"project"}` makes the pictures, in the background. With `"id"` and `"name"` the person calls that model something else, everywhere in the studio, and an empty name gives the old one back.
 - `POST /api/wish {"project", "kind": "model", "about": "model hanne/1a" or "model hanne", "text", "pins": [{"step": 5, "x": 0.43, "y": 0.2, "says"}], "picture"}`. `x` and `y` are
   parts of the picture, and a pin on a pose has `pose`, its name, instead of `step`. What they say of each pin goes into the text of the wish, a line for each:
   "Pin 1: a smaller hat". `picture` is the side with the numbered pins on it, or each side that has one beside the other, drawn by the page, as a data URL of a
   PNG, WebP or JPEG of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp`, `.png` or `.jpg`, so that the agent sees what they saw.
 - On each large picture of the game, and on a moment of the story, "Point at something" gives the same pins: `{"kind": "picture", "about": "picture now" (or "picture T-0003" of the
   album, "picture draft", "picture story/<moment>"), "text", "pins": [{"x", "y", "says"}], "picture", "at": when it was made, "second": how far its film had come}`. The server lays the
-  picture into `.studio/pointed/<W-id>.webp` and writes into the wish which moment of the game it `shows`. It is a wish about the game, and when all of it is about the look of one
+  picture into `.studio/pointed/<W-id>.webp` and writes into the wish which moment of the game it `shows`.
+  The page shows the picture again beside the words (`GET /api/pointed?project=<slug>&wish=W-...`, and `seen` says of a wish whether there is one). A ticket that names the wish, or is
+  of the request it became, shows the picture with what the numbers mean, for the builder and for QA.
+  It is a wish about the game, and when all of it is about the look of one
   model, `models.py begin <game> hanne --wish W-...` takes it as well.
 - "I want this one after all", at a version that was not taken, is the same wish with these words and no pins.
 - In a question a choice may be a version: `"model": "hanne/1a"` with `"decides": ["take-model hanne/1a"]`. The page shows it turning on the card, beside the one in the game.
