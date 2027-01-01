@@ -90,74 +90,61 @@ class OnlyTests(Folder):
                 self.boot(*line)
 
 
-PLAYS = r"""
-import json, os, sys, time
-from pathlib import Path
-at, of, listed, only = os.environ["STUDIO_BOOT_PART"].split("\n", 3)
-names = json.loads(os.environ["NAMES"])
-Path(listed).write_bytes("\0".join(names).encode())
-tests = []
-print("Godot Engine v4.8.stable.mono.official.x", flush=True)
-for name in names[int(at)::int(of)]:
-    began = time.monotonic()
-    while time.monotonic() - began < 30:
-        now = time.monotonic() - began
-        if name in NAMED and now > NAMED[name][0]:
-            break
-        if name not in NAMED:
-            break
-        if NAMED[name][1]:
-            Path(listed + ".tick").write_text(str(int(now * 60)))
-        time.sleep(0.1)
-    print("  PASS  " + name, flush=True)
-    tests.append({"name": name, "passed": True, "message": ""})
-Path(sys.argv[1]).write_text(json.dumps({"run": sys.argv[2], "total": len(tests), "passed": len(tests), "tests": tests}))
-"""
-
-
 class LongWayTests(Folder):
-    """Programs stand for the Godots here. Each test has so many seconds, and a game that ticks meanwhile or does not."""
+    """A Godot of paper on a clock of its own, which is a second further at each look: a busy computer changes nothing in what comes out."""
 
-    def play(self, limit, longest=900, **named):
-        named = {{"lamp": NAMES[0], "fox": NAMES[1], "way": NAMES[2]}[name]: how for name, how in named.items()}
+    def play(self, **named):
+        named, self.clock = {{"lamp": NAMES[0], "fox": NAMES[1], "way": NAMES[2]}[name]: how for name, how in named.items()}, 1000
 
         def windowless(godot, made, *args, timeout, log, watch, quiet, also, stop):
-            given = dict(a[2:].split("=", 1) for a in args if "=" in a)
-            program = [sys.executable, "-c", f"NAMED = {named!r}\n" + PLAYS, given["results"], given["run"]]
-            return godot_run.run(program, self.tmp, timeout, watch, quiet, {**also, "NAMES": json.dumps(NAMES)}, stop)
+            given, began, tests = dict(a[2:].split("=", 1) for a in args if "=" in a), self.clock, []
+            at, of, listed, _ = also["STUDIO_BOOT_PART"].split("\n", 3)
+            Path(listed).write_bytes("\0".join(NAMES).encode())
+            for name in NAMES[int(at)::int(of)]:
+                seconds, ticks = named.get(name, (0, False))
+                for second in range(seconds):
+                    self.clock += 1
+                    if ticks:
+                        Path(listed + ".tick").write_text(str(second * 60))
+                    if quiet():
+                        return godot_run.Ran(None, "", "", self.clock - began)
+                watch("  PASS  " + name)
+                tests.append({"name": name, "passed": True, "message": ""})
+            said = {"run": given["run"], "total": len(tests), "passed": len(tests), "tests": tests}
+            Path(given["results"]).write_text(json.dumps(said), encoding="utf-8")
+            return godot_run.Ran(0, "Godot Engine v4.8.stable.mono.official.x\n", "", self.clock - began)
         made, work = self.game(), self.tmp / "work"
         work.mkdir(exist_ok=True)
         godot_run._divisible(made)
-        with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "BOOT_LIMIT", limit), \
-                mock.patch.object(godot_run, "BOOT_SLOW", 0), mock.patch.object(godot_run, "BOOT_LONG", longest, create=True), \
-                mock.patch.object(godot_run, "_at_once", return_value=1):
+        with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "_at_once", return_value=1), \
+                mock.patch.object(godot_run, "time", mock.Mock(wraps=time, monotonic=lambda: self.clock)):
             return godot_run.boot_test("godot", made, work, only="t")
 
     def test_a_test_whose_game_goes_on_is_not_cut_off(self):
-        self.assertEqual(self.play(2, way=(6, True)), (True, "3/3"))
+        self.assertEqual(self.play(way=(600, True)), (True, "3/3"))
 
     def test_a_test_that_was_asked_for_and_stands_in_no_list_that_is_played_is_not_called_passed(self):
         file = self.game() / "Assets/Tests/ForestTest.cs"
         file.write_text('            Test("deer", x => x.X()),\n', encoding="utf-8")
-        self.assertEqual(self.play(20), (True, "3/3"))  # nobody has asked for that one
+        self.assertEqual(self.play(), (True, "3/3"))  # nobody has asked for that one
         file.write_text('            Test("the deer", x => x.X()),\n', encoding="utf-8")
-        ok, text = self.play(20)
+        ok, text = self.play()
         self.assertFalse(ok)
         self.assertRegex(text, "^the boot test: 1 tests were never run, such as 'the deer' in ForestTest.cs: its list has to be a static field")
 
     def test_a_game_that_stands_still_is_still_stopped_and_the_line_says_where(self):
-        ok, text = self.play(2, fox=(25, False))
+        ok, text = self.play(fox=(600, False))
         self.assertFalse(ok)
+        self.assertLess(self.clock - 1000, 200)  # two minutes, and one more when it is played again alone
         self.assertIn("did not end by itself", text)
         self.assertIn("(it stood at: the fox sings)", text)
 
     def test_one_test_has_an_end_also_when_its_game_goes_on_for_ever(self):
-        began = time.monotonic()
-        ok, text = self.play(2, longest=3, fox=(25, True))
+        ok, text = self.play(fox=(100000, True))
         self.assertFalse(ok)
-        self.assertLess(time.monotonic() - began, 20)
+        self.assertLess(self.clock - 1000, 1100)
         self.assertRegex(text, r"\(it stood at: the fox sings, and its game was at tick \d+ and went on: "
-                               r"one test has \d+ minutes\. Skip in EveryGame\.cs")
+                               r"one test has 15 minutes\. Skip in EveryGame\.cs")
 
 
 class AllAtOnceTests(Folder):
