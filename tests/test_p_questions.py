@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -116,7 +117,8 @@ class PagesTests(TalkBase):
                 self.assertEqual(question.write(qid), [(self.concept, True)])
                 said = raw.replace("<!-- One or two sentences. What is this game, to a stranger? -->".encode(),
                                    ("A frog%swants h\u00f6me." % eol).encode())
-                said = said.replace(b"<!-- Fill in kill-criteria.md before approving the concept gate (C20). -->", b"No fun.")
+                before, _, comment = said.partition(b"## Kill criteria" + eol.encode())
+                said = before + b"## Kill criteria" + eol.encode() + re.sub(rb"<!--.*?-->", b"No fun.", comment, count=1)
                 self.assertEqual(self.concept.read_bytes(), said)
                 self.assertEqual(question.write(qid), [(self.concept, False)])
                 self.assertEqual(self.concept.read_bytes(), said)
