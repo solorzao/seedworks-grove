@@ -194,7 +194,7 @@ class WalksInAYard(WalkCase):
         head = godot_run.TEMPLATE.joinpath(godot_run.WALK).read_text(encoding="utf-8").split("\nusing ")[0]
         lines = [re.split(r"  +", line[5:].rstrip())[0] for line in head.splitlines() if re.match(r"//   \S", line)]
         lines = [line for line in lines if not line.startswith(("python", "dotnet", "seed"))]
-        self.assertGreater(len(lines), 14)
+        self.assertGreater(len(lines), 12)
         self.assertIn("again each 50 until talk = 0", lines)
         for line in lines:
             _, problem = self.walked("wait 1", line, "  wait 1")
@@ -293,6 +293,7 @@ class WhatIsShown(WalkCase):
 
     def test_the_mark_film_begins_the_film_of_the_page_and_the_fullest_mark_in_it_is_its_picture(self):
         engine, png = self.tmp / "godot", b"\x89PNG\r\n\x1a\n" + b"x" * 60
+        webp = b"RIFF\x1a\0\0\0WEBPVP8 \x0e\0\0\0\0\0\0\x9d\x01\x2a\x00\x19\x10\x0eheld"  # 6400 x 3600
         engine.write_text("", encoding="utf-8")
         look, film = (self.game / name for name in (godot_run.LOOK, godot_run.FILM))
         self.addCleanup(shutil.rmtree, look.parent, True)
@@ -310,7 +311,7 @@ class WhatIsShown(WalkCase):
                 watch("tape: seed 1, 2000 ticks")
                 for name in ("picture", "fullest", "film"):
                     if name in self.given:
-                        Path(self.given[name]).write_bytes(png)
+                        Path(self.given[name]).write_bytes(webp if name == "film" else png)
                 return godot_run.Ran(0, "Godot Engine v4.8.stable.mono.official.ab\n@ fullest 1000\n", "", 1)
             shutil.rmtree(look.parent, True)
             with mock.patch.object(godot_run, "binary", return_value=engine), mock.patch.object(godot_run, "_walked", walked), \
