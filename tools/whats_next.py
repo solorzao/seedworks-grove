@@ -635,7 +635,7 @@ def _of_game(view, asked, slug, title, state, folder):
     if gate["state"] == "waiting":
         ahead = [r for r in map_["rows"] if r["stage"] in later_on and r["state"] == map_schema.DECIDE_LATER]
         if ahead and planned and before and free(later_on[0]) and not said(later_on[0]):  # both cards at one visit. The yes to this stage needs none of it
-            add("parts", list(later_on), "Ask you which parts your game needs after that", (
+            add("parts", list(later_on), "Ask you what else your game shall get", (
                 "The decision about %s stands on its card, and this beside it: the text says that it is about what comes after a yes there, and that nothing of it is "
                 "built before. %s. Undecided: %s. %s. Then %s") % (DECIDED[stage], show, ", ".join(r["id"] for r in ahead), AS_SAID, _ask(slug, list(later_on))) + there(ahead))
         look()

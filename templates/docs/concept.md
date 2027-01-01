@@ -21,4 +21,4 @@ One page. Written by the human (P6). The designer agent critiques it; it does no
 <!-- Biggest unknowns: technical, design, scope. -->
 
 ## Kill criteria
-<!-- Fill in kill-criteria.md before approving the concept gate (C20). -->
+<!-- When you would stop (C20). One line under Scope is enough; kill-criteria.md has room for more. -->
