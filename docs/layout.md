@@ -377,7 +377,7 @@ One JSON object per line:
 | `model.kept` | `tools/versions.py` | `keep`: a version is kept. The newest with the same name counts | `model`, `version` (`1a`), `says`, `from`, `commit` (all its difference from the game), `next` (the version that the next one begins at) |
 | `model.taken` | `tools/versions.py` | the person took a version | `model`, `version`, `answer`, `laid` (the commit with which it lies in the copy, empty when it does not fit onto the game any more), `on` |
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome`, `not_done` when their click could not be carried out |
-| `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences) |
+| `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences; for a moment that changed its place, where that was) |
 | `story.taken` | `tools/story.py` | the person took another way for the story (C3) | `draft`, `differs` (each moment that is `new`, `changed`, `moved` or `gone`) |
 | `pulse.heavier` | `tools/weight.py` | a measuring of the studio's has found a number grown by half or more (C11) | `piece`, `numbers` (each with `what`, `before`, `now`, `piece`, `at`, `where`, `tick`) |
 | `pulse.mending` | `tools/weight.py` | `mend` wrote the ticket for what is too heavy (C11). The same number gets another one only when it has grown anew | `numbers` (each with what it was) |

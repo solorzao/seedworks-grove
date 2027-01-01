@@ -1234,16 +1234,16 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .station b { max-width: 100%; font-size: var(--t-xs); font-weight: 700; line-height: 1.2; overflow-wrap: break-word; }
 .station small { margin-top: 2px; max-width: 100%; font-size: 0.75rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .station .says { max-width: 100%; margin-bottom: 1px; font-size: 0.75rem; font-style: italic; line-height: 1.2; color: var(--pine); }
-.station .tag { margin: 1px 0 3px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; font-size: 0.75rem; font-weight: 600; line-height: 16px; }
+.station .tag { margin: 1px 0 3px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; font-size: 0.75rem; font-weight: 600; line-height: 16px; } .station .tag:not(.back) { white-space: nowrap; }
 .station .tag.best, .station .tag.yours { background: var(--yours); } .station .tag.back { margin: 3px 0 0; border-style: dashed; }
 .station .more { display: none; }
 button.line-says { color: inherit; } button.line-says:hover { background: var(--quiet); }
 /* while one drags a moment: it goes along with the hand, and a bar shows where it would stand */
-.station.held { z-index: 7; pointer-events: none; cursor: grabbing; filter: drop-shadow(0 8px 10px var(--shade)); transition: none; }
+.station.held { border-radius: 14px; background: var(--card); box-shadow: 0 0 0 7px var(--card); z-index: 7; pointer-events: none; cursor: grabbing; filter: drop-shadow(0 8px 10px var(--shade)); transition: none; }
 .tale-map.moving { cursor: grabbing; user-select: none; -webkit-user-select: none; } .tale-map.moving .station:not(.held) { opacity: .62; }
 .goes-here { position: absolute; z-index: 8; width: 9px; border: 2px solid var(--ink); border-radius: 6px; background: var(--yours); pointer-events: none; }
 .station { -webkit-touch-callout: none; } .station img { -webkit-user-drag: none; }
-.has-moved { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 20px; border-top: 1.5px solid var(--hair); background: var(--yours-pale); font-size: var(--t-sm); }
+.has-moved { position: sticky; bottom: 0; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 20px; border-top: 1.5px solid var(--hair); background: var(--yours-pale); font-size: var(--t-sm); }
 .has-moved:not(:has(p)) { display: none; }
 .station.planned .pic { border: 2px dashed var(--edge); }
 .station.planned .pic > :is(img, svg.field) { opacity: .72; }
@@ -3662,7 +3662,7 @@ function waysOf(story, from) {
 function hangsOf(story) {
   const under = Object.create(null), hang = (id, top) => { if (id === top || under[id]) return; under[id] = top; for (const l of story.lines) if (l.from === id && l.kind !== "jump") hang(l.to, top); };
   for (const l of story.lines) if (l.kind === "beside") hang(l.to, l.from);
-  for (const m of story.moments) { const now = m.mark === "gone" && !m.deep && story.moments.find((o) => o.x === m.x && !o.deep && o.mark !== "gone"); if (now) under[m.id] = now.id; }
+  for (const m of story.moments) { const now = m.mark === "gone" && story.moments.find((o) => o.x === m.x && !o.deep && o.mark !== "gone"); if (now) under[m.id] = now.id; }
   for (const id of Object.keys(under)) while (under[under[id]]) under[id] = under[under[id]];
   return under;
 }
@@ -3761,7 +3761,7 @@ function layWide(map, W) {
   const need = cols.map((c) => c.alone ? base[0] * (c.its[0].great ? 1.25 : 1) : base[1]), rows = rowsOf(cols, need, W - 2 * SIDE), ink = [], spot = Object.create(null), past = new Map(), size = Object.create(null), hangs = Object.create(null), its = (id) => momentOf(story, id);
   const level = (l) => Math.abs(its(l.to).y) < Math.abs(its(l.from).y) ? its(l.from).y : its(l.to).y, put = (node, left, top) => Object.assign(node.style, { left: left + "px", top: top + "px" });
   const sized = (m, w, pic) => { at[m.id].style.width = w + "px"; at[m.id].style.setProperty("--pic", pic + "px"); return at[m.id].offsetHeight; };
-  const hung = (m, w) => story.moments.filter((o) => under[o.id] === m.id).map((o) => ({ m: o, high: sized(o, Math.max(Math.min(w - 20, 220), 132), close ? 54 : 68) + 10 })), sum = (list) => list.reduce((n, one) => n + one.high, 0);
+  const hung = (m, w) => story.moments.filter((o) => under[o.id] === m.id).map((o) => ({ m: o, high: sized(o, Math.min(w - 20, 220), w < 150 ? 24 : close ? 54 : 68) + 10 })), sum = (list) => list.reduce((n, one) => n + one.high, 0);
   let y = map.small ? 8 : 14;
   rows.forEach(([from, to], r) => {
     const all = need.slice(from, to + 1).reduce((a, b) => a + b), part = Math.min((W - 2 * SIDE) / all, r < rows.length - 1 ? 9 : 1.6), row = [];
@@ -4043,7 +4043,7 @@ function wayBack(story, m) {
 function putMoment(slug, story, m, where, back) {
   return send("/api/story", { project: slug, sign: story.sign, do: "put", moment: m.id, ...where }, { where: () => byId("story").querySelector(".has-moved"), lost: "When the page is connected again, look at the line: it shows where the moment is.", done: () => {
     tale.put = back ? { slug, id: m.id, back, says: "\u201c" + m.name + "\u201d comes " + (where.before ? "before" : "after") + " \u201c" + momentOf(story, where.before || where.behind).name + "\u201d now. " + (m.state === "planned" ? "" : comesToIt()) } : { slug, id: m.id, says: "\u201c" + m.name + "\u201d is back where it was." };
-    redraw("story");
+    if (!back) redraw("story");  // one that was dragged stands where it was let go, until the line has it there
   } });
 }
 function movedBox(g) {
@@ -4053,7 +4053,8 @@ function movedBox(g) {
 }
 function mayMove(g, map) {
   let hold = null;
-  const over_ = () => { if (hold) { clearTimeout(hold.wait); hold.ends.abort(); hold.node.classList.remove("held"); hold.node.style.translate = ""; map.classList.remove("moving"); hold.bar.remove(); hold = null; } };
+  const free = (held) => { held.node.classList.remove("held"); held.node.style.translate = ""; map.classList.remove("moving"); held.bar.remove(); };
+  const over_ = () => { if (hold) { clearTimeout(hold.wait); hold.ends.abort(); free(hold); hold = null; } };
   const here = (e) => { const r = map.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const take = () => { if (!hold) return; hold.taken = true; hold.slots = slotsOf(map, hold.node.moment); hold.node.classList.add("held"); map.classList.add("moving"); map.over = ""; map.show(); };
   const move = (e) => {
@@ -4069,16 +4070,16 @@ function mayMove(g, map) {
     if (e.clientY < 60) scrollBy(0, -14); else if (e.clientY > innerHeight - 60) scrollBy(0, 14);
   };
   const drop = () => {
-    const { taken, best, node: { moment: m } } = hold;
-    over_();
+    const held = hold, { taken, best, node: { moment: m } } = held, goes = best && map.isConnected && !sending, back = goes && wayBack(map.story, m);
+    if (goes) { held.ends.abort(); hold = null; map.sent = true; } else over_();
     if (!taken) return;
     map.dropped = true;  // the click that follows opens nothing
     setTimeout(() => { map.dropped = false; });
-    if (best && map.isConnected && !sending) putMoment(g.slug, map.story, m, best.where, wayBack(map.story, m));
+    if (goes) putMoment(g.slug, map.story, m, best.where, back).then(() => { if (!tale.put || tale.put.back !== back) { free(held); map.sent = false; } });
   };
   map.addEventListener("pointerdown", (e) => {
     const node = e.target.closest(".station");
-    if (!node || e.button || hold || sending || map.story.moments.filter((o) => o.way === node.moment.way).length < 2) return;
+    if (!node || e.button || hold || sending || map.sent || map.story.moments.filter((o) => o.way === node.moment.way).length < 2) return;
     const [x, y] = here(e), ends = new AbortController(), on = (kind, does) => addEventListener(kind, does, { signal: ends.signal });
     hold = { node, x, y, id: e.pointerId, touch: e.pointerType === "touch", ends, bar: el("div", "goes-here"), taken: false, best: null };
     if (hold.touch) hold.wait = setTimeout(take, 380);
@@ -4207,8 +4208,8 @@ section("story", () => { const g = taleGame(); if (g && tale.then && momentOf(g.
     if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(byKey("story/change"), true); }); }  // when all is drawn: see render
   };
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", story.title === d.title ? null : own(d.title)), heading("story", story.title || d.title), story.about ? el("p", "f", story.about) : null,
-    el("p", "click-it", "Click a moment to read what happens there, and to change it. " + (matchMedia("(pointer: coarse)").matches ? "Hold one, and then drag it," : "Drag one") + " to have it earlier or later."))), movedBox(g),
-    box, under, el("div", "tale-far", el("span", "marks", far.map((state) => el("span", "", el("i", state, state === "planned" ? null : icon(state === "there" ? "i-check" : "i-hammer", 10)), count(state) + " " + wordsFor(IS, state, ""))), signsOf(story))), noticed),
+    el("p", "click-it", "Click a moment to read what happens there, and to change it. " + (matchMedia("(pointer: coarse)").matches ? "Hold one, and then drag it," : "Drag one") + " to have it earlier or later."))),
+    box, under, movedBox(g), el("div", "tale-far", el("span", "marks", far.map((state) => el("span", "", el("i", state, state === "planned" ? null : icon(state === "there" ? "i-check" : "i-hammer", 10)), count(state) + " " + wordsFor(IS, state, ""))), signsOf(story))), noticed),
     (story.wrong || []).length ? mendBox("A part of this story cannot be read.", story.amiss.map((one) => (one.in ? "In \u201c" + one.in + "\u201d: " : "At the beginning: ") + one.says), d.slug) : null];
 });
 /* What unfolds in the moment makes it higher, and on a phone the line goes on below it. */
