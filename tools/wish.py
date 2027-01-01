@@ -15,10 +15,13 @@ What becomes of it goes on: `take` once more gives a newer answer, such as that 
 
 A wish lives in the event log and nowhere else. Its kind:
   wish       anything they want, notice or ask. `about` is a request such as R-0001 when they said it with their no to it (tools/request.py)
-  new-game   an idea for a new game; `title` is its name when they gave one
+  new-game   an idea for a new game; `title` is its name when they gave one. `about` is the style that they liked among the studio's examples, "style pixel"
+             (tools/styles.py), or "". It is a wish and no choice: they choose when they see their own idea in several
   played     how it was to play. `about` says what was played: "", a ticket such as T-0007, or a version such as E-0001/a
   story      what shall go otherwise in the story of their game. `about` is the moment: "story he-takes-off-his-cap" (tools/story.py), or "" for all of it
   model      what shall look or sound otherwise. `about` is the model, and the version they looked at: "model hanne" or "model hanne/2a" (tools/models.py)
+  picture    what they have pointed at on a picture of their game. `about` is the picture: "picture now", "picture T-0003" (of the album), "picture draft" (the one that
+             they chose) or "picture story/<moment>". `show` says what is to be seen on it, and where it lies with their numbers on it
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
 """
@@ -32,8 +35,9 @@ import factory_common as fc  # noqa: E402
 from question import HALF, NotThePerson, Refused, _project, _turn, _written, is_whole, new_id, short, text_of  # noqa: E402
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
-KINDS = ("wish", "new-game", "played", "story", "model")
-ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?")
+KINDS = ("wish", "new-game", "played", "story", "model", "picture")
+ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model|style) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?|picture (?:now|draft|T-[0-9]{4,}|story/[a-z0-9][a-z0-9-]{0,59})")
+POINTED = ".studio/pointed"  # where the pictures of a game lie with the numbers on them
 WAITS, TAKEN = "waits", "taken"
 MOST_TEXT, MOST_TITLE, MOST_ANSWER = 5000, 80, 1000
 
@@ -52,7 +56,7 @@ def problems_of(text, kind="wish", title="", about=""):
     if not isinstance(title, str) or len(title) > MOST_TITLE or len(title.splitlines()) > 1:
         out.append("the name of a game is one line of at most %d characters" % MOST_TITLE)
     if not isinstance(about, str) or about and not ABOUT.fullmatch(about):
-        out.append("what was played is a ticket or a version of an experiment, what was said no to is a request, and a moment or a model has its name")
+        out.append("what was played is a ticket or a version of an experiment, what was said no to is a request, and a moment, a model or a picture has its name")
     if not is_whole(str(text) + str(title)):
         out.append(HALF)
     return out
@@ -61,7 +65,7 @@ def problems_of(text, kind="wish", title="", about=""):
 def read(events):
     """{id: wish} out of the events of the log, the oldest first.
 
-    A wish: id, project ("studio" when it is about no game), kind, text, title, about, state, made (its time), answer (the newest), its time
+    A wish: id, project ("studio" when it is about no game), kind, text, title, about, shows (what is to be seen on the picture that they pointed at), state, made (its time), answer (the newest), its time
     answered, and taken, the time of the first ("" while it waits). before: the older answers and their times, the newest first. When a game is made again under a name that was in use, what was said about the old one does not count.
     """
     found = {}
@@ -77,7 +81,7 @@ def read(events):
         if e["type"] == "wish.made":
             said = [data.get("text"), data.get("kind", "wish"), data.get("title", ""), data.get("about", "")]
             if wid not in found and e.get("actor") == "human" and not problems_of(*said):
-                found[wid] = {"id": wid, "project": text_of(e.get("project")) or "studio", "kind": said[1], "text": said[0], "title": said[2], "about": said[3],
+                found[wid] = {"id": wid, "project": text_of(e.get("project")) or "studio", "kind": said[1], "text": said[0], "title": said[2], "about": said[3], "shows": text_of(data.get("shows")),
                               "state": WAITS, "made": text_of(e.get("ts")), "answer": "", "answered": "", "taken": "", "before": []}
         elif wid in found:
             one, ts = found[wid], text_of(e.get("ts"))
@@ -96,7 +100,7 @@ def _known():
     return read(fc.read_log(tool_calls=False)[0])
 
 
-def make(project, text, kind="wish", title="", about=""):
+def make(project, text, kind="wish", title="", about="", shows=""):
     """Write down what the person says. Returns the wish's id. Raises Refused."""
     refused = fc.not_the_person("A wish")
     if refused:
@@ -110,7 +114,7 @@ def make(project, text, kind="wish", title="", about=""):
         while wid in known:
             wid = new_id("W", project, text)
         _written(fc.emit("wish.made", short(text), project=project, actor="human", control="C19", status="waiting",
-                         data={"wish": wid, "kind": kind, "text": text, "title": title.strip(), "about": about}))
+                         data={"wish": wid, "kind": kind, "text": text, "title": title.strip(), "about": about, **({"shows": shows} if shows else {})}))
         return wid
 
 
@@ -133,13 +137,29 @@ def take(wid, answer):
 
 def tell(wish):
     """A wish as the conversation reads it."""
-    lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing", "story": "another way for the story", "model": "new versions of a model"}[wish["kind"]], wish["project"], wish["state"])]
+    lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing", "story": "another way for the story", "model": "new versions of a model", "picture": "they pointed at something"}[wish["kind"]], wish["project"], wish["state"])]
     lines += ["name of the game: " + wish["title"]] if wish["title"] else []
     lines += ["said with their no to %s, which is closed for good. If it says what they want instead, that is a new draft for the same part of the map. "
               "If it only says why, or not now, your answer is enough" % wish["about"] if wish["about"].startswith("R-")
+              else "they liked this style among the studio's own examples: %s. That is a wish, and they choose when they see their own idea" % wish["about"].partition(" ")[2] if wish["about"].startswith("style ")
               else ("about the %s %s" % tuple(wish["about"].split(" "))) if " " in wish["about"] else "played: " + wish["about"]] if wish["about"] else []
     lines += ["| " + line for line in wish["text"].splitlines()]
+    lines += _pointed(wish) if wish["kind"] == "picture" else []
     return "\n".join(lines + (["What became of it: " + wish["answer"]] if wish["answer"] else []))
+
+
+def _pointed(wish):
+    """Where the picture lies on which they have set their pins, and what one does with it."""
+    import studio_view  # here: it needs this file
+    game = studio_view.game_dir(wish["project"])
+    seen = next(iter(sorted((game / POINTED).glob(wish["id"] + ".*"))), None) if game else None
+    models = [m["id"] for m in studio_view.models_of(game)["models"]] if game else []
+    where = fc.typed(game, fc.studio_root()) if game else ""
+    return (["On the picture: " + wish["shows"]] if wish["shows"] else []) + (
+        ["The picture, with their numbers on it: %s. Look at it first, and name it in the request or the ticket: whoever builds has to see it too" % fc.typed(seen, fc.studio_root())]
+        if seen else ["There is no picture with their numbers, so go by their words"]) + (
+        ["When all of it is about how one of these looks, it becomes new versions of that one, and no request: python tools/models.py begin %s <one of %s> --wish %s"
+         % (where, ", ".join(models), wish["id"])] if models else [])
 
 
 def main(argv=None):

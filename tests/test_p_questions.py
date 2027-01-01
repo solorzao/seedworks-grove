@@ -251,7 +251,8 @@ class PagesTests(TalkBase):
 
     def test_an_answer_cannot_be_left_out(self):
         chosen = dict(spec()["fields"][0], into="docs/concept.md#Scope")
-        qid = self.ask(chosen, field("hook", "docs/concept.md#Hook"), field("fun", "docs/kill-criteria.md#Fun test", must=False), field("plain"))
+        with mock.patch.object(question, "MOST_QUESTIONS", 4):
+            qid = self.ask(chosen, field("hook", "docs/concept.md#Hook"), field("fun", "docs/kill-criteria.md#Fun test", must=False), field("plain"))
         question.answer(qid, {"plan": {"choice": "yes", "words": "Or not?"}, "hook": {"words": "A frog."}, "plain": {"words": "x"}})
         for fid, why in (("plan", "they chose something there"), ("fun", "left it empty"), ("plain", "no field 'plain' that goes onto a page"),
                          ("x", "There are: plan, hook, fun")):
@@ -727,7 +728,8 @@ class AskAndAnswerTests(TalkBase):
         for pages in (("concept", "kill-criteria"), ("design",), ("direction",)):
             into = ["docs/%s.md#%s" % (p, h[0]) for p in pages for h in question._headings((self.game / "docs" / (p + ".md")).read_text(encoding="utf-8"))
                     if h[3] == 2 and h[0] != "Kill criteria"]
-            self.assertTrue(self.ask(*(field("f%d" % i, where) for i, where in enumerate(into)), title=str(pages)))
+            for some in (into[at:at + question.MOST_QUESTIONS] for at in range(0, len(into), question.MOST_QUESTIONS)):
+                self.assertTrue(self.ask(*(field("f%d" % i, where) for i, where in enumerate(some)), title=str(some)))
 
 
 class WhoTests(TalkBase):

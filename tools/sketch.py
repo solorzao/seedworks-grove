@@ -156,6 +156,24 @@ def made_alone(questions, game_dir, tid):
     return alone(questions, ticket_tool.slug_of(game_dir), _when(game_dir, tid, "ticket.created"))
 
 
+def liked(questions, slug):
+    """The short name of the style that the person liked among the studio's own examples when they sent the idea of this game, or "". It is a wish, no choice."""
+    import styles
+    import wish
+    sent = {c["wish"] for q in questions if q["project"] == slug for f in q["fields"] for c in f["choices"] if c.get("wish")}
+    said = [w["about"].partition(" ")[2] for w in (wish.everything().values() if sent else ()) if w["id"] in sent and w["about"].startswith("style ")]
+    return next((name for name in reversed(said) if name in styles.styles()), "")
+
+
+def liked_in_words(name):
+    """The same as a sentence for whoever draws, or asks."""
+    import styles
+    its = styles.styles()[name]
+    alone = {"deep": " It is made for three dimensions.", "flat": " It is made for two dimensions."}.get(its["for"], "")
+    return "With their idea they have said that they like this style: %s (%s).%s It comes first wherever it fits. Where it does not, say so to them in one sentence, and " \
+        "suggest the nearest that does" % (its["name"], name, alone)
+
+
 def idea(game_dir):
     """Print the person's own words and what the first form suggests, for who draws or builds before there is an answer."""
     forms = _forms(question.everything().values(), ticket_tool.slug_of(game_dir))
@@ -173,6 +191,9 @@ def idea(game_dir):
     print("The questions below are still open. What is said above holds." if told else "Nobody has answered yet what this game is to be. Go by the idea alone.")
     print("\n".join(["Their own words, which go before everything else:", *("| " + line for text in words for line in text.splitlines())]) if words else
           "This form does not hold their own words: python tools/wish.py list --all")
+    style = liked([form], ticket_tool.slug_of(game_dir))
+    if style:
+        print(liked_in_words(style) + ".")
     print("What the studio suggests where it has asked. It is no answer of theirs:")
     for f in asked:
         label = question._chosen(f, {"choice": f["suggest"]})

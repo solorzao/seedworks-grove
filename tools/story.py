@@ -81,7 +81,7 @@ import reached  # noqa: E402
 import records  # noqa: E402
 
 FILE, TALK, DRAFTS = "docs/story.txt", "Assets/Talk.txt", "docs/drafts"
-DRAFT = re.compile(r"story-[1-9][0-9]?[a-z]")  # the number of the round, and a letter
+DRAFT = re.compile(r"story-[1-9][0-9]{0,2}[a-z]")  # the number of the round, and a letter. Keep in step with tools/question.py WAY
 FEELS = ("quiet", "glad", "funny", "tender", "curious", "tense", "sad", "angry", "afraid", "solemn")
 ONE, ALL, BESIDE, NEXT, JUMP = "one", "all", "beside", "next", "jump"
 SIGNS = {">": ONE, "+": ALL, "?": BESIDE}
@@ -222,10 +222,17 @@ def every(line):
             yield from every(way["line"])
 
 
+def _wide(line):
+    """How many columns a line takes, without what lies beside it."""
+    return sum(1 + max((_wide(way["line"]) for way in one["ways"] if way["kind"] != BESIDE), default=0) for one in line)
+
+
 def _lay(line, x):
     """Give each moment of a line its column and its row, seen from the line's own row. Returns (how many columns, how far up, how far down)."""
-    begun, up, down = x, 0.5, 0.5
+    begun, up, down, aside, place = x, 0.5, 0.5, 0, 0
     for one in line:
+        if one["level"] == 2 and one["place"] != place:  # what one can miss in a place lies in it, and not in the next one
+            x, place = max(x, aside), one["place"]
         one["x"], one["y"], x = x, 0.0, x + 1
         ways = [way for way in one["ways"] if way["kind"] != BESIDE]
         boxes = [_lay(way["line"], x) for way in ways]
@@ -235,12 +242,14 @@ def _lay(line, x):
             top += box[1] + box[2]
         x += max((box[0] for box in boxes), default=0)
         up, down = max(up, high / 2), max(down, high / 2)
+        aside = max([aside] + [it["x"] + 1 + _wide(way["line"]) for it in every([one]) for way in it["ways"] if way["kind"] == BESIDE and "x" in it])
     return x - begun, up, down
 
 
 def _down(line, by):
     for one in every(line):
-        one["y"] += by
+        if "y" in one:  # what lies beside the way is laid last, below all the others
+            one["y"] += by
 
 
 def _beside(line):
@@ -598,13 +607,18 @@ def notices(story):
             todo += new
         return there
 
-    def missed(begin, them, way=()):
+    def missed(begin, them):
         """Can one play from here to the end and come by none of them?"""
-        if begin in them or begin in way:  # round in a circle is no end
-            return False
-        goes = [one for one in leads.get(begin, []) if one["kind"] != BESIDE]
-        ends = [missed(one["to"], them, (*way, begin)) for one in goes]
-        return not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+        known = dict.fromkeys(them, False)
+
+        def can(one):
+            if one not in known:  # each moment is looked at once: with twenty choices in a row there are a million ways
+                known[one] = False  # round in a circle is no end
+                goes = [line for line in leads.get(one, []) if line["kind"] != BESIDE]
+                ends = [can(line["to"]) for line in goes]
+                known[one] = not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+            return known[one]
+        return can(begin)
 
     first = story["moments"][0]["id"]
     there = after(first) | {first}
@@ -835,7 +849,8 @@ def seen(game_dir, tickets=(), draft=""):
     ticks = reached.played(game_dir)
     for one in found["moments"]:
         stage = stages.get(one["piece"], "")
-        one["state"] = "there" if stage == "done" else "building" if stage in ("building", "review", "qa") else "planned"
+        come = ticks.get(one["id"]) is not None and not one["piece"]  # no ticket is named, and yet somebody who played came to it: so it is in the game
+        one["state"] = "there" if stage == "done" or come else "building" if stage in ("building", "review", "qa") else "planned"
         one["said"] = [{"name": name, "lines": said.get(name, [])} for name in one["talk"]]
         one["minute"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1)  # a draft has those of the moments that it keeps
         one["shot"] = reached.shot(game_dir, one["id"])
@@ -916,6 +931,8 @@ def change(game_dir, what, sign=None, answer=None):
             _told(one) if do == "say" else None, _told(now[fresh]) if do == "say" or fresh != one["id"] else what["says"])
         data = {"what": what, "moment": one["name"], "before": said[0] or "", "after": said[1] or ""}
         _lay_in(game_dir, old, new, "story.changed", "In the story %s" % WRITTEN[do] % _named(one), data)
+        if do == "say" and fresh != one["id"]:
+            reached.renamed(game_dir, {one["id"]: fresh})
         return data
 
 
@@ -923,6 +940,11 @@ def take(game_dir, draft, answer=None):
     """Lay one of the ways the story could go in its place, by the person's click. What the studio has filled in since it was drawn stays. Raises Refused.
     Returns the event's data, None when the story goes that way already."""
     _the_persons(game_dir, "The choice of a way for the story", answer, draft, draft)
+    if answer is not None:
+        import question
+        why = question.not_as_seen(question.everything()[answer], game_dir, draft)
+        if why:
+            raise Refused(why + ".")
     file = draft_of(game_dir, draft)
     way = _text(file) if file else None
     if way is None or read(way)["wrong"]:
@@ -941,6 +963,7 @@ def take(game_dir, draft, answer=None):
             return None
         data = {"draft": draft, "differs": marks}
         _lay_in(game_dir, old, way, "story.taken", "The story goes another way. " + _in_short(marks, read(old), read(way)), data)
+        reached.renamed(game_dir, {it: moment for moment, it in same.items() if it != moment})
         return data
 
 

@@ -1,0 +1,95 @@
+"""The room for models, seen by somebody who has just asked for it (C16, C19): what a second look at it found, each with the promise that holds now.
+No Godot: the pictures here are pretended ones.
+"""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from test_p_page_run import PageCase  # noqa: E402
+import models  # noqa: E402
+import question  # noqa: E402
+import test_qr_rounds  # noqa: E402
+
+TURN = {"steps": 24, "across": 6, "wide": 480, "high": 480}
+
+
+class TestTheShelf(PageCase):
+    """With 37 models the shelf pushed everything below it away, on a phone for five screens."""
+    def room(self, kinds, **states):
+        view = self.studio()
+        self.all = [{"id": "m%d" % i, "name": "M%d" % i, "kind": kind, "count": 1, "print": "p", "versions": [], "taken": "", "state": states.get("m%d" % i, "")} for i, kind in enumerate(kinds)]
+        view["games"][0]["models"] = {"made": "2027-01-01T10:00:00Z", "making": False, "models": self.all}
+        return view
+
+    def shelf(self, view, before="", wide=770):
+        code = ("globalThis.document = new Proxy({}, { get: (_, k) => k === 'getElementById' ? () => ({ parentElement: { clientWidth: %d } }) : any }); Object.assign(partsOf('demo'), { sign: 'x', asking: true, models: %s }); faceOf = () => el('span', 'face'); benchOf = () => Object.assign(el('li', 'in-hand'), { say() {} }); %s"
+                "const d = drawn('models'), all = %s; return [all.filter((m) => find(d, 'model/' + m.id)).map((m) => m.id), said(d), !!find(d, 'all/models/demo')];"
+                % (wide, json.dumps([dict(m, turn=TURN, poses=None, sound=None, versions=[]) for m in self.all]), before, json.dumps(self.all)))
+        return self.ask([view], code)[0]
+
+    KINDS = ["people"] * 3 + ["things"] * 30 + ["animals"] * 3 + ["sounds"]
+
+    def test_two_rows_are_shown_people_and_animals_first_and_a_button_for_the_rest(self):
+        ids, words, button = self.shelf(self.room(self.KINDS))
+        self.assertEqual((len(ids), set(ids) >= {"m0", "m1", "m2", "m33", "m34", "m35"}, button), (12, True, True))
+        self.assertIn("Show all 37", words)
+        self.assertIn("More things and sounds", words)
+        self.assertEqual(len(self.shelf(self.room(self.KINDS), wide=362)[0]), 6, "on a phone three stand beside each other")
+
+    def test_once_it_was_opened_it_stays_open_and_has_its_headings(self):
+        ids, words, _ = self.shelf(self.room(self.KINDS), "opened.add('models/demo');")
+        self.assertIn("m36", ids)
+        self.assertIn("Show fewer", words)
+        self.assertIn("Show all 30 things", words, "a game with two hundred things is still folded then")
+
+    def test_what_waits_for_a_choice_or_is_in_ones_hand_is_never_folded_away(self):
+        ids, _, _ = self.shelf(self.room(self.KINDS, m30="choose"), "inHand = { slug: 'demo', id: 'm36' };")
+        self.assertEqual(len(ids), 14)
+        self.assertLessEqual({"m30", "m36"}, set(ids))
+
+    def test_a_small_game_needs_no_button(self):
+        ids, words, button = self.shelf(self.room(["people", "animals", "sounds"]))
+        self.assertEqual((len(ids), button), (3, False))
+        self.assertIn("Animals", words)
+
+
+class TestWhatTheyAreCalled(unittest.TestCase):
+    def test_a_thing_is_called_what_one_sees_and_not_who_sits_there(self):
+        """The well stood on the shelf as "Cat on the well", and there was no cat."""
+        for code, name in (("Cat on the well", "Well"), ("Fox by the stump", "Stump"), ("Close lamp", "Lamp"), ("Nets", "Nets"), ("Lamp room", "Lamp room"), ("Snow in front", "Snow in front")):
+            self.assertEqual(models.called(code, "things"), name)
+        self.assertEqual([models.called("Cat on the well", kind) for kind in ("animals", "drawings")], ["Cat on the well"] * 2)
+
+    def test_one_of_many_is_named_as_one(self):
+        for many, one in (("Houses", "House"), ("Bushes", "Bush"), ("Berries", "Berry"), ("Boxes", "Box"), ("Grass", "Grass"), ("Cactus", "Cactus"), ("Vines", "Vine"), ("Tree", "Tree")):
+            self.assertEqual((models.called(many, "things", 5), models.called(many, "things")), (one, many))
+
+    def test_drawings_of_one_name_are_told_apart_by_what_their_files_say(self):
+        """A game had "Bell" twice, "Far" twice and "Forest" three times."""
+        def names(*files):
+            return models._told_apart([{"id": name.lower() + ("-%d" % n if n else ""), "name": name, "kind": "drawings", "count": 1, "from": "Assets/Art/%s.svg" % file} for n, (name, file) in enumerate(files)])
+        self.assertEqual(names(("Bell", "bell"), ("Bell", "bell-gold-r"), ("Bell", "bell-gold-l"), ("Far", "far-mill"), ("Far", "far-lake")), ["Bell", "Bell, gold", "Bell, gold 2", "Far", "Far, lake"])
+
+    def test_things_of_one_name_have_numbers_without_a_gap(self):
+        said = [{"id": "fox-by-the-stump", "name": "Fox by the stump", "kind": "things", "count": 1, "from": ""}, {"id": "stump-2", "name": "Stump 2", "kind": "things", "count": 1, "from": ""},
+                {"id": "sound-softly-1", "name": "Softly 1", "kind": "sounds", "count": 1, "from": ""}]
+        self.assertEqual(models._told_apart(said), ["Stump", "Stump 2", "Softly 1"])
+
+
+class TestWhatTheCardSays(test_qr_rounds.Rounds):
+    def test_to_leave_it_as_it_is_says_once_and_plainly_what_becomes_of_the_new_ones(self):
+        """Below it stood: With "Leave Hanne as it is now" the studio gives up "New versions of Hanne"."""
+        self.two()
+        qid = self.asked()
+        field = question.everything()[qid]["fields"][0]
+        self.assertNotIn("gives up", json.dumps(field))
+        self.assertIn("The new versions are kept, and you can take one later.", field["choices"][-1]["outcome"])
+
+
+if __name__ == "__main__":
+    unittest.main()

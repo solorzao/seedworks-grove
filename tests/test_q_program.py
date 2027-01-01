@@ -348,7 +348,7 @@ class Program(Base):
         self.assertIn("READ ME.txt does not lie in the .zip as it was written", err)
 
     def test_from_what_the_icon_was_made_is_said(self):
-        for self.icon, words in (("figure", "\nIts icon was made from a picture of the game. "), ("letter", "\nIts icon is a plain one, "), ("own", "")):
+        for self.icon, words in (("figure", "\nIts icon was made from a picture of the game. "), ("star", "\nIts icon was cut out of the picture of your north star. "), ("letter", "\nIts icon is a plain one, "), ("own", "")):
             out = self.make()[1]
             self.assertIn(words, out)
         self.assertNotIn("icon", out)
@@ -365,7 +365,7 @@ class Program(Base):
 class Icon(Base):
     """What tools/godot_program.gd draws. Whether it looks good was seen with eyes, for a frog, an owl, pancakes, ships and a race at breakfast."""
 
-    def drawn(self, title, settings=None, also="", **pictures):
+    def drawn(self, title, settings=None, also="", star="", **pictures):
         """({size: the picture}, from what it was made). What the copy's settings are then stands in self.project."""
         made = self.tmp / ("game-%d" % len(list(self.tmp.iterdir())))
         (made / "icon").mkdir(parents=True)
@@ -374,7 +374,7 @@ class Icon(Base):
             (made / "Assets/Art").mkdir(parents=True, exist_ok=True)
             (made / "Assets/Art" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">%s</svg>' % inside, encoding="utf-8")
         given = made / "given.json"
-        given.write_text(json.dumps({"platform": "Linux", "options": {}, "settings": settings or {}, "licences": str(made / "l.txt"), "title": title, "draft": "",
+        given.write_text(json.dumps({"platform": "Linux", "options": {}, "settings": settings or {}, "licences": str(made / "l.txt"), "title": title, "draft": "", "star": str(star),
                                      "icon": str(made / "icon"), "told": str(made / "told.json")}), encoding="utf-8")
         ran = godot_run.windowless(godot_run.binary(), made, "--script", str(program.SCRIPT), "--", str(given), timeout=60, log=made / "log")
         self.assertIsNone(godot_run.verdict(ran, "drawing the icon"))
@@ -404,3 +404,10 @@ class Icon(Base):
         letters = [self.drawn(title) for title in ("Frog", "\u732b")]
         self.assertEqual([of for _, of in letters], ["letter"] * 2)
         self.assertNotEqual(letters[0][0], letters[1][0])
+
+    def test_a_game_without_drawings_has_its_icon_out_of_its_north_star(self):
+        star = REPO / "docs/pictures/frog-crossing.png"
+        seen = self.drawn("Frog", star=star)
+        self.assertEqual(seen[1], "star")
+        self.assertNotEqual(seen[0], self.drawn("Frog")[0])
+        self.assertEqual(self.drawn("The Owls", star=star, owl='<circle r="30" fill="#e08020"/>')[1], "figure", "its own drawings are in its style already")

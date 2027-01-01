@@ -16,7 +16,9 @@ C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     (it is built into the game), no file name that Windows cannot hold (a pull
     there would fail from then on), and game.json validated against
     tools/game_schema.py and, for the title, the version of Godot and the
-    renderer, against the Godot project itself (tools/project_facts.py).
+    renderer, against the Godot project itself (tools/project_facts.py). The style of
+    the game, its star and the line in docs/direction.md agree, and are what the
+    person has taken (tools/star.py).
 C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     game has Assets/tuning.json, so the smoke run plays the
     game's own values; the detail then says "(game tuning)"). The exit code alone
@@ -128,6 +130,7 @@ import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import project_facts  # noqa: E402
 import request_schema  # noqa: E402
+import star  # noqa: E402
 import story  # noqa: E402
 
 # Every control this tool can run, in order.
@@ -511,6 +514,9 @@ def check_c7(r: Runner) -> tuple[str, str]:
     problems += game_schema.validate_file(r.game / "game.json")
     problems += project_facts.drift(r.game)
     problems += [f"{story.FILE}, which the tech-lead mends: {fault}" for fault in story.faults(r.game)]
+    problems += star.faults(r.game)
+    around, look = star.around(r.game)
+    problems += around
 
     if r.dotnet is not None:
         ok, detail = r.build()
@@ -518,7 +524,7 @@ def check_c7(r: Runner) -> tuple[str, str]:
             problems.append("dotnet build failed: " + detail)
     if problems:
         return "fail", " | ".join(problems[:6]) + (f" (+{len(problems) - 6} more)" if len(problems) > 6 else "")
-    linted = f"lint clean ({len(sim_files)} Sim files); game.json valid"
+    linted = f"lint clean ({len(sim_files)} Sim files); game.json valid" + (f"; to look at in the pictures: {'; '.join(look[:4])}" if look else "")
     if r.dotnet is None:  # half a gate is not a pass
         return "skipped", f"{linted}; dotnet build skipped: dotnet not found"
     return "pass", f"build clean; {linted}"

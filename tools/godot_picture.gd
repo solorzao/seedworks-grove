@@ -11,7 +11,7 @@
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
 # --each names a folder for every one of them alone, as large as the window, called by its tick.
-# --stills names a folder for every one of them alone as the story on the person's page shows it: small, and light enough for thirty of them. Then there is no --picture.
+# --stills names a folder for every one of them alone as the story on the person's page shows it: small, and light enough for thirty of them, or --stills-wide points wide and --stills-most bytes. Then there is no --picture.
 # --film names a file for many moments, so many beside each other, which the dashboard shows one after the other.
 # Beside a picture of one moment lies the same once more, small, as .webp.
 # After --seconds it saves the moments that it has, and says which are missing. --kept names a folder where they then lie for the next go, which
@@ -35,6 +35,8 @@ var _file := ""
 var _fullest := ""
 var _each := ""
 var _stills := ""
+var _stills_wide := FILMED
+var _stills_most := STILL
 var _ended: Array[int] = []
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
@@ -69,6 +71,10 @@ func _initialize() -> void:
 			_each = word.trim_prefix("--each=")
 		elif word.begins_with("--stills="):
 			_stills = word.trim_prefix("--stills=")
+		elif word.begins_with("--stills-wide="):
+			_stills_wide = word.trim_prefix("--stills-wide=").to_int()
+		elif word.begins_with("--stills-most="):
+			_stills_most = word.trim_prefix("--stills-most=").to_int()
 		elif word.begins_with("--ended="):
 			for tick in word.trim_prefix("--ended=").split(",", false):
 				_ended.append(tick.to_int())
@@ -138,7 +144,7 @@ func _before() -> int:
 
 # For the film, and for frames that nobody sees. The words and all that is flat stay as they are.
 func _coarse(on: bool) -> void:
-	if on == not _fine.is_empty():
+	if on == not _fine.is_empty() or on and root.scaling_3d_scale <= COARSE:  # the points of pixel art are large already
 		return
 	if on:
 		_fine = [root.msaa_3d, root.scaling_3d_scale]
@@ -291,11 +297,11 @@ func _save() -> Error:
 
 func _save_stills() -> Error:
 	for tick in _ticks:
-		var picture := _small(_taken[tick], FILMED)
+		var picture := _small(_taken[tick], _stills_wide)
 		var raw := PackedByteArray()
 		for good: float in [0.85, 0.75, 0.6, 0.45, 0.3]:
 			raw = picture.save_webp_to_buffer(true, good)
-			if raw.size() < STILL:
+			if raw.size() < _stills_most:
 				break
 		var file := FileAccess.open(_stills.path_join("%d.webp" % tick), FileAccess.WRITE)
 		if file == null or not file.store_buffer(raw):

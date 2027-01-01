@@ -15,7 +15,11 @@ drawings of Assets/Art are put together as the game draws them, and the sounds a
 
 .studio/models/models.json says what there is, and the pictures lie beside it, a folder for each id: turn.webp, a sheet of 24 sides, the front first,
 poses.webp, how somebody stands, walks, sits and feels, and sound.wav. They are made once, and again only for what has changed. What a list names and
-what has no picture yet has "turn", "poses" and "sound" all null.
+what has no picture yet has "turn", "poses" and "sound" all null. "of" of each is the print of the game that its pictures show, and "why" says in a
+sentence for the person why there is nothing at all.
+
+What one steers and whoever has a name comes first. Each lies there as soon as it is made, and `show` begins anew by itself until all are there: on a
+quiet computer one takes two or three seconds, on a very busy one it took 38. Whoever ends it on its way loses nothing, and the next one goes on there.
 Python stdlib only.
 """
 import argparse
@@ -32,14 +36,49 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402,F401  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
 import records  # noqa: E402
+import styles  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_models.cs"
 IN_COPY = "Assets/Game/StudioModels.cs"
 MODELS = ".studio/models"
-LIMIT = 540  # seconds, for an agent's shell ends after 600. What is there by then is kept, and the next go makes only the rest
+LIMIT, ENOUGH = 540, 480  # seconds for one go, and after so many it ends by itself: an agent's shell ends after 600. The next go makes only the rest
+PICTURES = (".svg", ".png", ".webp", ".jpg", ".jpeg", ".glb", ".gltf", ".obj")
+WHY = ("This game paints all that you see with plain shapes while it runs, so it has no drawings or models of its own that could be shown here.",
+       "This game has drawings of its own, but it uses them in a way that could not be followed, so they cannot be shown here one by one.")
 DRAWS = re.compile(r"(?m)^(\s*public void Draw\(string name, Vector2 at, float turn[^)]*\)\s*\{)")  # in Assets/Game/Art.cs
 SAYS = " StudioModels.Drew(name, at, turn, stretch, tint);"
 KINDS = {"people": "People", "animals": "Animals", "buildings": "Buildings", "things": "Things", "drawings": "Drawings", "sounds": "Sounds", "music": "Music"}
+SCENE = re.compile(r"(?i)\w.* (?:by|on|at|near|beside|behind|under|in) (?:the|a|an) (\w.*)")  # a method that builds the place of somebody: CatOnTheWell
+DOES = re.compile(r"(?i)(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
+MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])s$", ""))  # a hundred trees are "Tree", and there are a hundred of it
+
+
+def called(name, kind, count=1):
+    """What a person calls it: the code says CatOnTheWell where it builds a well, and Houses where it builds one house five times."""
+    if kind in ("people", "animals", "sounds", "music"):
+        return name
+    scene = SCENE.fullmatch(name) if kind != "drawings" else None
+    name = DOES.sub("", scene[1] if scene else name, count=1)
+    one = next((re.sub(ends, by, name) for ends, by in MANY if re.search(ends, name)), name) if count > 1 else name
+    return one[:1].upper() + one[1:]
+
+
+def _told_apart(models):
+    """What each is called. Of two of the same name a later drawing has what its file says beyond that, and everything else its number."""
+    names = []
+    for one in models:
+        name = one["name"] if one["kind"] in ("sounds", "music") or not re.search(r"-\d+$", one["id"]) else re.sub(r" \d+$", "", one["name"])
+        name = plain = called(name, one["kind"], one["count"])
+        if one["kind"] == "drawings" and (one["kind"], name) in names:
+            words = " ".join(word for word in Path(one["from"]).stem.split("-") if len(word) > 1)
+            name += ", " + words[len(name):].strip() if words.lower().startswith(name.lower() + " ") else ""
+            plain = name
+        number = 1
+        while (one["kind"], name) in names:
+            number += 1
+            name = "%s %d" % (plain, number)
+        names.append((one["kind"], name))
+    return [name for _, name in names]
 
 
 def _print_of(folder, names):
@@ -54,8 +93,9 @@ def print_of(game):
 
 
 def _kit(game):
-    """Of the kit and this tool: when they change, everybody may walk in another way."""
-    return _print_of(game, [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs")]) + _print_of(SCRIPT.parent, [SCRIPT.name])
+    """Of the kit, the style and this tool: when they change, everybody may walk or look in another way."""
+    its = [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs") or name == styles.STYLE]
+    return _print_of(game, its) + _print_of(SCRIPT.parent, [SCRIPT.name])
 
 
 def read(game_dir):
@@ -70,7 +110,8 @@ def read(game_dir):
 def up_to_date(game_dir):
     """Is every picture there, and of the game as it is now?"""
     said = read(game_dir)
-    return bool(said) and said.get("of") == print_of(Path(game_dir)) and all(one["turn"] or one["poses"] or one["sound"] for one in said["models"])
+    return bool(said) and said.get("of") == print_of(Path(game_dir)) and all(
+        one.get("of") == said["of"] and _files(Path(game_dir) / MODELS, one) for one in said["models"])
 
 
 def being_made(game_dir):
@@ -124,9 +165,10 @@ def _laid(to):
             art.write_bytes((text[:found.end()] + SAYS + text[found.end():]).encode("utf-8", "surrogateescape"))
 
 
-def make(game_dir, ids=None, into=None, draw=True, report=print):
+def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
     """Let the game begin in a copy and make the pictures that are missing or out of date, or those of `ids` anew. Returns what models.json then
-    says. Each one lies there as soon as it is made. `into`: another folder than .studio/models of the game, for a version of a model."""
+    says. Each one lies there as soon as it is made. What a go has no time for, or a Godot that crashed has left, the next go makes, until all are
+    there or one makes nothing new. `into`: another folder than .studio/models of the game, for a version of a model."""
     game, godot = godot_run._game(game_dir, True), godot_run._godot()
     godot_run._its_own_copy(game)
     folder = Path(into) if into else game / MODELS
@@ -134,11 +176,9 @@ def make(game_dir, ids=None, into=None, draw=True, report=print):
     with records.locked(folder / "models.json", 1), godot_run._Work() as work:
         since = time.monotonic()
         of, kit = print_of(game), _kit(game)
-        said = {"made": "", "of": of, "models": []}
+        said = {"made": "", "of": of, "why": "", "models": []}
         old = {one["id"]: one for one in ((read(game) or {}).get("models", ()) if not into else ())}
-        prints = {key: one.get("print", "") for key, one in old.items() if _files(folder, one)}
-        (work / "had.json").write_text(json.dumps(prints), encoding="utf-8")
-        out = work / "out"
+        out, made, amiss = work / "out", set(), set()
         out.mkdir()
         tape = _recording(game, work, report)
         godot_run._must(godot_run.prepare(godot, game, work / "game", keep=True, tape=True, sounds=(game / godot_run.KIT / "Waves.cs").is_file(), models=_laid))
@@ -154,9 +194,10 @@ def make(game_dir, ids=None, into=None, draw=True, report=print):
         def listen(line):
             word, _, rest = line.removeprefix("@ ").partition(" ") if line.startswith("@ ") else ("", "", "")
             if word == "list":
-                for one in json.loads(rest):
-                    before = old.get(one["id"], {})
-                    said["models"].append({**one, **{key: before.get(key) for key in ("turn", "poses", "sound")}, "size": before.get("size", ""), "print": before.get("print", "")})
+                said["models"] = [{**one, **{key: old.get(one["id"], {}).get(key) for key in ("turn", "poses", "sound")},
+                                   **{key: old.get(one["id"], {}).get(key, "") for key in ("size", "print", "of")}} for one in json.loads(rest)]
+                for one, name in zip(said["models"], _told_apart(said["models"])):
+                    one["name"] = name
                 save()
             elif word == "model":
                 one = json.loads(rest)
@@ -167,27 +208,46 @@ def make(game_dir, ids=None, into=None, draw=True, report=print):
                     records._past_a_meeting(lambda: new.replace(folder / one["id"] / path.name))
                 for there in said["models"]:
                     if there["id"] == one["id"]:
-                        there.update({key: value for key, value in one.items() if value is not None})
+                        there.update({key: value for key, value in one.items() if value is not None and key != "name"}, of=of)
+                        report("%s (%s)%s" % (there["name"], one["id"], "" if one["turn"] or one["poses"] or one["sound"] else ": as it was"))
+                made.add(one["id"])
                 save()
-                report("%s (%s)%s" % (one["name"], one["id"], "" if one["turn"] or one["poses"] or one["sound"] else ": as it was"))
             elif word == "amiss":
+                amiss.add(rest.partition(" ")[0])
                 report("No picture of %s: %s" % tuple(rest.split(" ", 1)))
-        ran = godot_run.run([*godot_run._screen(), godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
-                             "--resolution", "960x540", "--fixed-fps", "60", "--script", "res://" + IN_COPY, "--", "--out=%s" % out, "--had=%s" % (work / "had.json"), "--kit=" + kit,
-                             *(["--only=" + ",".join(ids)] if ids else []), *([] if draw else ["--list"])], work / "game", LIMIT, listen, also=also)
+
+        def behind():
+            return [one["id"] for one in said["models"] if one["id"] not in made | amiss and (not ids or one["id"] in ids)] if draw else []
+        cmd = [*godot_run._screen(), godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
+               "--resolution", "960x540", "--fixed-fps", "60", "--script", "res://" + IN_COPY, "--", "--out=%s" % out, "--had=%s" % (work / "had.json"), "--kit=" + kit,
+               "--seconds=%d" % ENOUGH]
+        while True:
+            before = len(made)
+            (work / "had.json").write_text(json.dumps({key: one["print"] for key, one in old.items() if one.get("print") and _files(folder, one)}), encoding="utf-8")
+            ran = godot_run.run([*cmd, *(["--only=" + ",".join(behind() or ids)] if ids else []), *([] if draw else ["--list"])], work / "game", LIMIT, listen, also=also)
+            left = behind()
+            if not left or len(made) == before:
+                break
+            report("%d of %d are there, and the others follow. Who ends this now loses nothing: the same command goes on from here" % (
+                len(said["models"]) - len(left), len(said["models"])))
+            old = {one["id"]: one for one in said["models"]}
         ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
         problem = godot_run.verdict(ran, "the game")
         if problem and not said["models"]:
             raise godot_run.Problem(problem, godot_run._said(ran))
-        if problem:
-            report("Not all of it was made: " + problem)
         if not into:
             there = {one["id"] for one in said["models"]}
             for gone in folder.iterdir():  # what the game no longer has, but never a version that somebody may still take
                 if gone.is_dir() and gone.name not in there and said["models"] and not any(path.is_dir() for path in gone.iterdir()):
                     shutil.rmtree(gone, ignore_errors=True)
         if not said["models"]:
+            said["why"] = WHY[any(name.startswith("Assets/") and name.lower().endswith(PICTURES) for name in godot_run._names(game))]
             save()
+            report(said["why"])
+        elif left:
+            report("PROBLEM: %d of %d have no picture yet, and a new go made none: %s" % (len(left), len(said["models"]), problem or "the time was not enough for one"))
+        elif problem:
+            report("Meanwhile " + problem)
         report("%d in all, after %d seconds" % (len(said["models"]), time.monotonic() - since))
         return said
 
@@ -207,7 +267,7 @@ def told(said):
             lines.append(title)
             lines += ["  %-18s %s%s%s   %s" % (one["id"], one["name"], " x %d" % one["count"] if one["count"] > 1 else "", ", " + one["size"] if one["size"] else
                                                 ", %s seconds" % one["sound"]["seconds"] if one["sound"] else "", one["from"]) for one in some]
-    return lines or ["Nothing was found that this game is made of: no Space in three dimensions, no drawings in Assets/Art and no sounds."]
+    return lines or [said.get("why") or "Nothing was found in this game that could be shown one by one."]
 
 
 def main(argv=None):
@@ -240,7 +300,7 @@ def main(argv=None):
         if unknown:
             print("PROBLEM: there is no %s in this game. `python tools/models.py list` says what there is" % " and no ".join(sorted(unknown)), file=sys.stderr)
             return 1
-        return 0
+        return 0 if all(one.get("of") == said["of"] for one in said["models"] if not args.ids or one["id"] in args.ids) else 1
     except records.Busy:
         print("PROBLEM: somebody is making the pictures of this game at this moment", file=sys.stderr)
         return 1

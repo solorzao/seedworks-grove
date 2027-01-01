@@ -37,13 +37,14 @@ namespace Game.Runtime
         private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
         private const int Rest = 10; // so many frames of the same size, and the window is no longer being pulled larger
 
-        private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture; public float Made; } // Made: pixels for a unit
+        private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture, Shade; public Rect2 Around; public float Made; } // Made: pixels for a unit
 
         private readonly Dictionary<string, Picture> _pictures = new Dictionary<string, Picture>();
         private readonly List<ImageTexture> _old = new List<ImageTexture>(); // what was drawn a moment ago may still need them
         private readonly CanvasItem _its;
         private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } } // the words of some styles have a page of their own (Kit/Front.cs)
         private float _pixels; // for one unit of the draft
+        private float _point; // pixels in whose steps all stands and moves, in a style that has such (Kit/Style.cs)
         private float _far; // the same without the camera
         private float _settled; // and that, when the textures were made
         private int _still;
@@ -117,7 +118,8 @@ namespace Game.Runtime
             }
             _far = far;
             _pixels = pixels;
-            Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
+            _point = _on is Front ? 0f : Style.Now.Point(_on.GetViewportRect().Size); // words stand where they are put
+            Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, Whole(origin));
             _share = 0f;
             _bright = false;
             Place(Vector2.Zero);
@@ -128,7 +130,7 @@ namespace Game.Runtime
         public void Far(float part)
         {
             Vector2 still = _on.GetViewportRect().Size * 0.5f - new Vector2(Runtime.Stage.W, Runtime.Stage.H) * 0.5f * _near.Scale;
-            Stage = new Transform2D(0f, _near.Scale, 0f, still.Lerp(_near.Origin, part));
+            Stage = new Transform2D(0f, _near.Scale, 0f, Whole(still.Lerp(_near.Origin, part)));
             _share = Mathf.Round(3f * Mathf.Clamp(1f - part, 0f, 1f));
             Place(Vector2.Zero);
         }
@@ -140,9 +142,12 @@ namespace Game.Runtime
             Go();
         }
 
+        private Vector2 Whole(Vector2 at) { return _point > 0f ? (at / _point).Round() * _point : at; }
+
         private void Go()
         {
             Transform2D there = Stage * There;
+            there.Origin = Whole(there.Origin);
             if (Marked) there.Origin.Y += Mark * (_bright ? -1f : Floats ? 4f : _share);
             _on.DrawSetTransformMatrix(there);
         }
@@ -153,8 +158,64 @@ namespace Game.Runtime
             Vector2 by = (stretch ?? Vector2.One).Abs();
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
+            if (!_alone) Throws(name, at, turn, stretch, tint);
             Place(at, turn, stretch);
             _on.DrawTextureRect(picture.Texture, picture.Box, false, Faded(tint));
+            Place(Vector2.Zero);
+        }
+
+        private bool _alone; // without its shadow, for that is there already
+
+        /// <summary>The shadow of a drawing on what lies behind it, in a style where all is cut from paper: always to the right and down, and farther from what is larger or nearer.</summary>
+        private void Throws(string name, Vector2 at, float turn, Vector2? stretch, Color? tint)
+        {
+            Color dark = Style.Now.Shadow;
+            if (dark.A <= 0f) return;
+            Picture picture = Find(name);
+            if (picture.Shade == null) Shade(picture);
+            Vector2 by = (stretch ?? Vector2.One).Abs();
+            Place(at + Away(picture, Mathf.Max(by.X, by.Y)), turn, stretch);
+            dark.A *= tint?.A ?? 1f;
+            _on.DrawTextureRect(picture.Shade, picture.Around, false, Faded(dark));
+            Place(Vector2.Zero);
+        }
+
+        private Vector2 Away(Picture picture, float by) { return new Vector2(0.8f, 0.55f) * (Soft(picture) * by * (1f - 0.22f * _share)); }
+
+        /// <summary>How far its shadow reaches, in its own units.</summary>
+        private static float Soft(Picture picture) { return Mathf.Clamp(Mathf.Min(picture.Box.Size.X, picture.Box.Size.Y) * 0.06f, 0.9f, 6f); }
+
+        /// <summary>Its outline, soft and small. What is half clear, such as mist and a glow, throws none.</summary>
+        private static void Shade(Picture picture)
+        {
+            const int Room = 6;
+            float each = Mathf.Max(2f / Soft(picture), 1.01f / Mathf.Min(picture.Box.Size.X, picture.Box.Size.Y));
+            using Image image = new Image();
+            image.LoadSvgFromString(picture.Svg, each);
+            image.Convert(Image.Format.Rgba8);
+            int wide = image.GetWidth(), high = image.GetHeight(), w = wide + 2 * Room, h = high + 2 * Room;
+            byte[] from = image.GetData(), to = new byte[w * h * 4];
+            float[] now = new float[w * h], next = new float[w * h];
+            for (int i = 0; i < wide * high; i++) now[(i / wide + Room) * w + i % wide + Room] = Mathf.Clamp((from[4 * i + 3] / 255f - 0.5f) * 2.5f, 0f, 1f);
+            foreach (int step in new[] { 1, w, 1, w })
+            {
+                for (int i = 2 * step; i < w * h - 2 * step; i++) next[i] = (now[i - 2 * step] + now[i - step] + now[i] + now[i + step] + now[i + 2 * step]) * 0.2f;
+                (now, next) = (next, now);
+            }
+            for (int i = 0; i < w * h; i++) { to[4 * i] = to[4 * i + 1] = to[4 * i + 2] = 255; to[4 * i + 3] = (byte)(255f * now[i]); }
+            using Image made = Image.CreateFromData(w, h, false, Image.Format.Rgba8, to);
+            picture.Shade = ImageTexture.CreateFromImage(made);
+            Vector2 one = picture.Box.Size / new Vector2(wide, high);
+            picture.Around = new Rect2(picture.Box.Position - one * Room, one * new Vector2(w, h));
+        }
+
+        /// <summary>The same along the edge of a ground that is no drawing (Stage.Ground).</summary>
+        internal void Throws(Vector2[] edge)
+        {
+            Color dark = Style.Now.Shadow;
+            if (dark.A <= 0f) return;
+            Place(new Vector2(2f, 0f));
+            for (float wide = 2f; wide < 18f; wide += 2.5f) _on.DrawPolyline(edge, new Color(dark, dark.A * 0.14f), wide, true);
             Place(Vector2.Zero);
         }
 
@@ -176,13 +237,23 @@ namespace Game.Runtime
         public void DrawLong(string name, Vector2 at, float left, float right, float longer, Color? tint = null)
         {
             Picture picture = Sharp(name, 1f);
-            Rect2 box = picture.Box;
-            Vector2 pixels = picture.Texture.GetSize() / box.Size;
             longer = Mathf.Max(longer, left - right);
+            if (Style.Now.Shadow.A > 0f)
+            {
+                if (picture.Shade == null) Shade(picture);
+                Color dark = Style.Now.Shadow;
+                Long(picture.Shade, picture.Around, at + Away(picture, 1f), left, right, longer, new Color(dark, dark.A * (tint?.A ?? 1f)));
+            }
+            Long(picture.Texture, picture.Box, at, left, right, longer, tint);
+        }
+
+        private void Long(Texture2D texture, Rect2 box, Vector2 at, float left, float right, float longer, Color? tint)
+        {
+            Vector2 pixels = texture.GetSize() / box.Size;
             float[] from = { box.Position.X, left, right, box.End.X }, to = { box.Position.X, left, right + longer, box.End.X + longer };
             Place(at);
             for (int i = 0; i < 3; i++)
-                _on.DrawTextureRectRegion(picture.Texture, new Rect2(to[i], box.Position.Y, to[i + 1] - to[i], box.Size.Y),
+                _on.DrawTextureRectRegion(texture, new Rect2(to[i], box.Position.Y, to[i + 1] - to[i], box.Size.Y),
                     new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), Faded(tint));
             Place(Vector2.Zero);
         }
@@ -202,11 +273,16 @@ namespace Game.Runtime
         {
             Rect2 window = Window, box = Find(name).Box;
             float step = box.Size.X * size - 1f / _pixels, first = x + box.Position.X * size; // a pixel over each other, else a thin line shows between them
-            for (int i = Mathf.FloorToInt((window.Position.X - first) / step); first + i * step < window.End.X; i++)
+            int from = Mathf.FloorToInt((window.Position.X - first) / step);
+            (Vector2 At, Vector2 By) One(int i)
             {
                 bool round = mirror && (i & 1) != 0;
-                Draw(name, new Vector2(first + i * step + (round ? box.End.X : -box.Position.X) * size, y), 0f, new Vector2(round ? -size : size, size), tint);
+                return (new Vector2(first + i * step + (round ? box.End.X : -box.Position.X) * size, y), new Vector2(round ? -size : size, size));
             }
+            for (int i = from; first + i * step < window.End.X; i++) Throws(name, One(i).At, 0f, One(i).By, tint); // all of them first, for none lies on the next
+            _alone = true;
+            for (int i = from; first + i * step < window.End.X; i++) Draw(name, One(i).At, 0f, One(i).By, tint);
+            _alone = false;
         }
 
         /// <summary>Strews these pictures over the whole width, or between from and to, about so far apart: never at equal distances, some smaller, some
@@ -283,6 +359,7 @@ namespace Game.Runtime
             if (file == null) return null;
             using BinaryReader reader = new BinaryReader(file);
             FontFile font = new FontFile { Data = reader.ReadBytes((int)file.Length), Fallbacks = new Godot.Collections.Array<Font> { ThemeDB.FallbackFont } };
+            if (Style.Now.Stepped) (font.Antialiasing, font.SubpixelPositioning) = (TextServer.FontAntialiasing.None, TextServer.SubpixelPositioning.Disabled);
             return new FontVariation { BaseFont = font, OpentypeFeatures = new Godot.Collections.Dictionary { ["tnum"] = 1 } };
         }
 
@@ -318,13 +395,17 @@ namespace Game.Runtime
             float Number(int i) { return i < box.Length && float.TryParse(box[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float n) ? n : float.NaN; }
             if (box.Length != 4 || !float.IsFinite(Number(0) + Number(1)) || !(Number(2) > 0f) || !(Number(3) > 0f)) throw new InvalidDataException("Assets/Art/" + name + ".svg has no viewBox with four numbers");
             picture.Box = new Rect2(Number(0), Number(1), Number(2), Number(3));
+            picture.Svg = Style.Now.Cut(picture.Svg);
             return _pictures[name] = picture;
         }
 
         private void Forget()
         {
             foreach (Picture picture in _pictures.Values)
+            {
                 if (picture.Texture != null) { _old.Add(picture.Texture); picture.Texture = null; }
+                if (picture.Shade != null) { _old.Add(picture.Shade); picture.Shade = null; }
+            }
         }
 
         private void Free()

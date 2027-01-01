@@ -129,7 +129,7 @@ class ListTests(NextBase):
         self.slice()
         self.ticket("T-0001", "building", title="Harder as the round goes on: ships follow closer, and each wreck dims the lamp")
         self.ticket("T-0002", "building", title="The horn is heard.")
-        self.assertEqual(self.one("carry-on")["text"], 'Go on with the pieces "Harder as the round goes on: ships follow closer, and..." and "The horn is heard"')
+        self.assertEqual(self.one("carry-on")["text"], 'Go on with "Harder as the round goes on" and one more')
 
     def test_no_text_for_the_person_names_a_number_and_every_how_names_its_paragraph(self):
         self.slice()
@@ -238,7 +238,7 @@ class ListTests(NextBase):
         for n in range(1, 6):
             self.ticket("T-%04d" % n, "ready")
         self.assertEqual(self.now(), self.now())
-        self.assertEqual(self.one("build")["text"], "Build 5 pieces, one after the other or side by side, as they allow it")
+        self.assertEqual(self.one("build")["text"], 'Build "Jump" and four more')
 
 
 class PagesBase(NextBase):
@@ -1682,7 +1682,7 @@ class StageTests(NextBase):
             self.assertNotIn(said, self.one("parts")["how"])
         for path in files:
             path.with_suffix(".away").rename(path)
-        whole = 'Nothing has to be built for %s: each begins with the choice "What is there is enough"'
+        whole = 'Nothing has to be built for %s: one field with the choice "What is there is enough"'
         self.assertIn("In the game already is a part of first-minute, menus, music-and-sound and saved-progress", self.one("parts")["how"])
         self.assertIn(whole % "menus and saved-progress", self.one("parts")["how"])
         self.mark("milestone", needed="no")

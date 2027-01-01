@@ -29,6 +29,7 @@ is the page's rule: it never becomes markup there.
 
 Python stdlib only.
 """
+import contextlib
 import filecmp
 import json
 import math
@@ -57,11 +58,13 @@ import map_schema  # noqa: E402
 import models  # noqa: E402
 import older  # noqa: E402
 import question  # noqa: E402
+import reached  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import star  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import styles  # noqa: E402
@@ -393,7 +396,7 @@ def _rests(run):
 
 # What the person decides or says, as the tools write it down.
 DECISIONS = ("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
-             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "story.changed", "story.taken")
+             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "story.changed", "story.taken", "style.taken")
 _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
 
@@ -694,8 +697,10 @@ def _plain_names(req):
 
 def _requests(dir_, requests, problems, stage_of, events):
     """Every request, newest first. `ready` is what `request.py check <id>` would say of a draft. `goes`: a ready one that the studio begins
-    by itself, for it stands in the person's own words and they want no second question (request.py `begin`). `begun`: one that began so."""
-    at_once = running.wishes_at_once(sound_events()) and running.status()["state"] in running.ON and not running.paused()
+    by itself, for it stands in the person's own words and they want no second question (request.py `begin`). `begun`: one that began so.
+    `agreed`: the question in whose answer they have said yes to it, before it was written out, "" without one."""
+    held = running.paused()
+    at_once = running.wishes_at_once(sound_events()) and running.status()["state"] in running.ON and not held
     asked = _times(events, "request.created", "request")
     said = dict(_times(events, "request.approved", "request"), **_times(events, "request.rejected", "request"))
     who = _times(events, "request.rejected", "request", "actor")
@@ -705,6 +710,8 @@ def _requests(dir_, requests, problems, stage_of, events):
     for rid, req in sorted(requests.items(), reverse=True):
         status = req.get("status")
         not_ready = request_tool.approval_problems(dir_, rid, req)[0] if status == "draft" else []
+        yes, lacks = request_tool.agreed(req, events) if status == "draft" else ("", "")
+        not_ready += [request_tool.not_held(lacks)] if lacks else []
         own = [t for t in _list(req.get("tickets")) if records.is_ticket_id(t)]
         choice, names = _dict(req.get("choice")), _plain_names(req)
         begun = request_tool.begun_by(rid, events) if status == "approved" else {}
@@ -720,9 +727,9 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
-            "goes": bool(at_once and status == "draft" and not not_ready and request_tool.words_of(req, events)
-                         and not request_schema.needs_yes(req)),
-            "needs_yes": _text(request_schema.needs_yes(req)) if status == "draft" and "needs_yes" in req else "",
+            "goes": bool((yes and not held or at_once and request_tool.words_of(req, events)) and status == "draft" and not not_ready
+                         and not request_schema.needs_yes(req, bool(yes))),
+            "agreed": yes or (_text(begun.get("words"), 20) if begun.get("agreed") else ""), "needs_yes": _text(request_schema.needs_yes(req, bool(yes))) if status == "draft" and "needs_yes" in req else "",
             "added": request_tool.added(dir_, req) if status == "draft" and not older.is_offer(req) else
             [_text(one, 60) for one in _list(begun.get("added"))] if begun else [],  # as the log has it: by now it may stand on the game's pages too
             "begun": bool(begun),
@@ -1130,9 +1137,12 @@ def _news(events, states, asked, told, sketches):
 
 # --------------------------------------------------------------------------- the whole answer
 def _picture(dir_):
-    """When the last picture of the game was made (tools/godot_run.py picture), "" while there is none."""
+    """When the last picture of the game was made (tools/godot_run.py picture), "" while there is none, or one with nothing to see on it."""
+    look = dir_ / godot_run.LOOK
     try:
-        return _log_time(datetime.fromtimestamp((dir_ / ".studio" / "look.png").stat().st_mtime, timezone.utc))
+        if godot_run.whole(look) and not _shows(look):
+            return ""
+        return _log_time(datetime.fromtimestamp(look.stat().st_mtime, timezone.utc))
     except (OSError, ValueError, OverflowError):
         return ""
 
@@ -1194,6 +1204,37 @@ def _chosen(dir_):
         return None
 
 
+def seen_on(dir_, which, at, second=None):
+    """What is to be seen on a picture of a game at which the person pointed, in a sentence for the agent that looks at the same moment again, or None when there is no
+    such picture. which: as `about` of their wish names it (tools/wish.py). at: when the picture was made that they saw. second: how far the film had come, if it was one."""
+    moment, held = which.partition("story/")[2], album.of(dir_)
+    if moment:
+        tick = reached.played(dir_).get(moment)
+        return "the moment %s of the story (docs/story.txt)%s" % (moment, ", a good second after tick %d, at which one comes to it" % tick if tick else "") if reached.picture_of(dir_, moment) else None
+    if which == "draft":
+        chosen = _chosen(dir_)
+        return "the picture that they chose for how the game is to look, docs/drafts/%s.svg" % chosen["name"] if chosen else None
+    there = sketch.of(dir_) if which != "now" and which not in held else None
+    if which == "now":
+        look, film = dir_ / godot_run.LOOK, godot_run.film_of(dir_)
+        last = next((tid for tid in sorted(held, reverse=True) if album.same(dir_, tid)), "")
+        says = "the game as it is now" + (", with %s in it" % last if last else "")
+    elif there and there["ticket"] == which:
+        look, film, says = there["copy"] / godot_run.LOOK, godot_run.film_of(there["copy"]), "the first sketch, %s" % which
+    elif which in held:
+        look, film, says = held[which]["file"], held[which]["film"], "the game as it was when %s had come into it" % which
+    else:
+        return None
+    try:
+        made = _log_time(datetime.fromtimestamp(look.stat().st_mtime, timezone.utc))
+    except (OSError, ValueError, OverflowError):
+        return None
+    if made != at:
+        return says + ". That picture is from %s, and there is a newer one by now" % at
+    tick = godot_run.tick_in(film, second) if second is not None and film else godot_run.tick_in(look) if second is None else None
+    return says + (", %.1f seconds into its film" % second if second is not None else "") + (", at tick %d of its recording" % tick if tick is not None else "")
+
+
 def _found(folder, asks=False):
     """The numbers that the person has found while playing and wants to keep (experiment.numbers_found): `numbers` is empty when there are none.
     asks: those of a game that wait for their yes or no, also when they have found them in its sketch (experiment.numbers_for)."""
@@ -1221,8 +1262,9 @@ def _sketch(dir_, asked):
 
 def _album(dir_, slug, events, state, its_sketch, now):
     """Every picture that there is of how a game has grown, the newest first (tools/album.py): [{"id": "now", a ticket, or "draft", "what": its name, or ""
-    when nobody knows it, "ts": when the piece went into the game, "at": when the picture was made, "film"}]. now: the picture of the game as it is, which comes
-    first, under the name of its piece. Of a piece without a picture there is nothing, and no gap either. `sketch`: is it the first sketch?"""
+    when nobody knows it, "ts": when the piece went into the game, "at": when the picture was made, "film"}]. now: the picture of the game as it is, under the name
+    of its piece, and first as long as no piece with a picture went into the game after it. Of a piece without a picture there is nothing, and no gap either.
+    `sketch`: is it the first sketch? The first one and that of now have `behind` too: how many pieces went into the game after the picture was made, besides its own."""
     titles = {t["id"]: t for t in state["tickets"]["list"]}
     landed = {e.get("ticket"): e.get("ts") for e in events if e.get("type") == "ticket.landed" and e.get("project") == slug}
     out = []
@@ -1242,18 +1284,56 @@ def _album(dir_, slug, events, state, its_sketch, now):
             same = out[0]
         same = same or {"id": "", "what": "", "sketch": False, "ts": now["at"]}
         out = [{**same, "id": "now", **now}] + [one for one in out if one is not same]
+        if titles.get(same["id"]) or not same["id"]:  # one from before the album, or a piece that is there no more, has no place in the order
+            out.sort(key=lambda one: one["ts"], reverse=True)
+    for one in out:
+        if one is out[0] or one["id"] == "now":
+            its = same["id"] if one["id"] == "now" else one["id"]
+            one["behind"] = sum(1 for tid, ts in landed.items() if ts > one["at"] and tid != its)
     chosen = _chosen(dir_)
     return out + ([{"id": "draft", "what": "", "sketch": False, "ts": chosen["at"], "at": chosen["at"], "film": None}] if chosen else [])
 
 
 def _in_hand(one):
-    """Is this ticket one that is being made now? A sketch is no piece of its game, and the page has its own words for it."""
-    return one.get("stage", "").strip().lower() in sketch.BEGUN and one.get("kind") not in (ticket.SKETCH_KIND, "playtest")
+    """Is this ticket one that is being made now, or that has stopped on the way? A sketch is no piece of its game, and the page has its own words for it."""
+    return one.get("stage", "").strip().lower() in (*sketch.BEGUN, "blocked") and not one.get("given_up") and one.get("kind") not in (ticket.SKETCH_KIND, "playtest")
+
+
+_CLEAR = {}  # a picture -> its time and size, and whether it is whole and shows something: the page asks every few seconds
+
+
+def _shows(file):
+    its = file.stat()
+    if _CLEAR.get(file, ())[:2] != (its.st_mtime_ns, its.st_size):
+        _CLEAR[file] = its.st_mtime_ns, its.st_size, godot_run.whole(file) and not godot_run.blank(file)
+    return _CLEAR[file][2]
+
+
+def seen_in(copy):
+    """The newest picture of a game in the copy of a ticket: (the file, when it was made), or None. That is the one that was made for the page, or one of a walk
+    or of moments that came to no end (tools/godot_run.py, WALKED and KEPT), and of several that belong together the one with the most in it. One that is not whole
+    or shows nothing is passed over, and so is that of the spot where a walk could not go on."""
+    look, walk, found = copy / godot_run.LOOK, copy / godot_run.WALKED, []
+    with contextlib.suppress(OSError):
+        if look.is_file():
+            found.append((look.stat().st_mtime, 1, 0, look))
+    for folder in (walk.with_suffix(""), *(copy / godot_run.KEPT).glob("*")):
+        with contextlib.suppress(OSError):  # it is being exchanged
+            files = [file for file in folder.glob("*.png") if not file.is_symlink() and not file.name.endswith("-it-stopped-here.png")]
+            sheet = walk if folder == walk.with_suffix("") and walk.is_file() else None  # as old as the game that it shows
+            made = (sheet or max(files, key=lambda one: one.stat().st_mtime)).stat().st_mtime if files else 0
+            found += [(made, 0, file.stat().st_size, file) for file in files]
+    for made, _, _, file in sorted(found, reverse=True):
+        with contextlib.suppress(OSError, ValueError, OverflowError):
+            if _shows(file):
+                return file, _log_time(datetime.fromtimestamp(made, timezone.utc))
+    return None
 
 
 def copy_in_hand(dir_, tid):
     """The game in the copy of a ticket that is being made now, or None: only of these the dashboard gives out a picture."""
-    return sketch.copy_of(dir_, tid) if _in_hand(dict(sketch._tickets(dir_)).get(tid, {})) else None
+    one = dict(sketch._tickets(dir_)).get(tid, {})
+    return sketch.copy_of(dir_, tid) if _in_hand(dict(one, given_up=ticket.given_up(one))) else None
 
 
 def _alike(one, other):
@@ -1264,17 +1344,23 @@ def _alike(one, other):
         return False
 
 
-def _making(dir_, slug, events, state):
+def _making(dir_, slug, events, state, asked, worked):
     """The pieces that are being made now, the one that was begun first in front: [{"id", "what": its title, "stage", "since": when its building began, "moved":
     when it came into this stage, "back": who has sent it back to its builder, "review" or "qa", or "", "at": when the picture in its copy was made, "" while
-    there is none that looks different from the game, "film", "same": is only its film another one?}]. What one sees there nobody has checked, and nobody can play it yet."""
-    begun, last = {}, {}
+    there is none that looks different from the game, "film", "same": is only its film another one?, "minutes": how long the studio has been at it (`_worked_on`), None
+    when nobody knows, "stopped": why it does not go on, "asked", "steps" or "other", or ""}]. What one sees there nobody has checked, and nobody can play it yet."""
+    begun, last, steps = {}, {}, set()
+    open_ = {records.one_line(a) for q in asked if q["state"] == question.OPEN for a in q["about"]}
     for e in events:
         tid, data = e.get("ticket"), _dict(e.get("data"))
         if e.get("project") != slug:
             continue
         if e.get("type") == "project.created":  # what stands before it is about an older game with the same short name
-            begun, last = {}, {}
+            begun, last, steps = {}, {}, set()
+        elif e.get("type") == "control.blocked" and e.get("control") == "C14" and "used" in data:
+            steps.add(tid)
+        elif e.get("type") == "ticket.more_steps":
+            steps.discard(tid)
         elif e.get("type") == "ticket.moved":
             last[tid] = data.get("from"), data.get("to"), e.get("ts") or ""
             if data.get("to") == "building":
@@ -1286,14 +1372,18 @@ def _making(dir_, slug, events, state):
         if not _in_hand(t) or state["stopped"]:
             continue
         came, to, moved = last.get(t["id"], ("", "", ""))
-        copy, since = sketch.copy_of(dir_, t["id"]), begun.get(t["id"], "")
-        at = _picture(copy) if copy else ""
-        film, same = godot_run.film_in(godot_run.film_of(copy)) if at else None, bool(at) and _alike(copy / godot_run.LOOK, dir_ / godot_run.LOOK)
+        copy, since, stopped = sketch.copy_of(dir_, t["id"]), begun.get(t["id"], ""), t["stage"] == "blocked"
+        if stopped and not since:
+            continue
+        file, at = copy and seen_in(copy) or (None, "")
+        film = godot_run.film_in(godot_run.film_of(copy)) if file and file == copy / godot_run.LOOK else None
+        same = bool(file) and _alike(file, dir_ / godot_run.LOOK)
         if same and (not film or _alike(godot_run.film_of(copy), godot_run.film_of(dir_))):
             at, film = "", None
         out.append({"id": t["id"], "what": _text(t["title"], 300), "stage": t["stage"], "since": since, "moved": moved if to == t["stage"] else "",
                     "back": came if to == t["stage"] == "building" and came in ("review", "qa") else "",
-                    "at": at, "film": film, "same": same})
+                    "at": at, "film": film, "same": same, "minutes": _worked_on(worked, since, _log_time(datetime.now(timezone.utc))) if since else None,
+                    "stopped": "" if not stopped else "asked" if "%s %s" % (slug, t["id"]) in open_ else "steps" if t["id"] in steps else "other"})
     return sorted(out, key=lambda one: (one["since"], one["id"]))
 
 
@@ -1368,7 +1458,6 @@ def _models(dir_, slug, asked, told, events, tickets):
 
 # ---------------------------------------------------------------- how a whole game is drawn (tools/styles.py)
 
-STYLE_VIEWS = ("whole", "evening", "near")
 STYLED = re.compile(r"(?:[a-z]{1,2}|scene|now)-[a-z][a-z0-9]*-(?:whole|evening|near|[1-3])")
 
 
@@ -1377,7 +1466,7 @@ def gallery(static):
     One without all its pictures is not among them."""
     out = []
     for name, one in styles.styles().items():
-        files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in STYLE_VIEWS]
+        files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in styles.VIEWS]
         if all(file.is_file() for file in files):
             out.append({"id": name, "name": _text(one["name"], 60), "says": _text(one["says"], 300), "for": one["for"],
                         "views": ["/styles/%s?at=%d" % (file.name, file.stat().st_mtime) for file in files]})
@@ -1387,25 +1476,74 @@ def gallery(static):
 def style_file(name, view=""):
     """The name of one of the pictures in which the person chooses, such as b-water-near, or of a view of the star, inside the game. None for what is no name of one."""
     if view:
-        return Path("docs", "star", view + ".webp") if view in STYLE_VIEWS else None
-    return Path(".studio", "styles", name + ".webp") if STYLED.fullmatch(name) else None
+        return Path("docs", "star", view + ".webp") if view in styles.VIEWS else None
+    return Path(styles.MADE, name + ".webp") if STYLED.fullmatch(name) else None
+
+
+def _known_styles():
+    """{short name: its name, and what one sees}, for the cards that show pictures in them."""
+    return {name: {"name": _text(one["name"], 60), "says": _text(one["says"], 300)} for name, one in styles.styles().items()}
+
+
+def _newest(slug, at, its_sketch):
+    """The address of the newest picture of a game, or of its sketch while there is none, or ""."""
+    of_sketch = not at and its_sketch and its_sketch["at"]
+    return "/api/picture?project=%s&at=%s%s" % (slug, at or of_sketch, "&sketch=1" if of_sketch else "") if at or of_sketch else ""
+
+
+def _star(dir_, slug, now, events=()):
+    """The north star of a game: the style that the person has taken, its three views, `now`, the address of the newest picture of the game itself, and `said`,
+    what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has. None while they have taken none."""
+    files, known = styles.star(dir_), _known_styles()
+    if not files:
+        return None
+    name = styles.chosen(dir_)
+    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
+
+
+NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
+
+
+def in_styles(dir_, slug):
+    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}}]}, in the order of all styles. None for a game
+    whose files know no styles."""
+    if not (dir_ / KNOWS_STYLES).is_file():
+        return None
+    found = {}
+    for file in sorted((dir_ / styles.MADE).glob("now-*.webp")):
+        about = NOW.fullmatch(file.stem)
+        if about:
+            found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
+    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if len(found.get(name, ())) == 3]}
+
+
+KNOWS_STYLES = "Assets/Game/Kit/Style.cs"
 
 
 PIECES = 5  # so many of the last ones say how long one takes
 
 
-def _took(events, worked):
-    """How many minutes each of the last pieces took on this computer, from its first step to the game, the newest last. Only the time in which the studio
-    was at work counts (`_worked`), so a night with the computer off makes no piece longer, and one that was made elsewhere is not among them."""
+def _worked_on(worked, since, until):
+    """How many minutes the studio was at work (`_worked`) between the two, so that a night with the computer off makes no piece longer. None when that
+    began before anything is known."""
+    if not worked or worked[0][0] > since:
+        return None
+    spans = [(_moment(max(a, since)), _moment(min(b, until))) for a, b in worked if a < until and b > since]
+    return round(sum((b - a).total_seconds() for a, b in spans) / 60)
+
+
+def _took(events, worked, slug):
+    """How many minutes each of the last pieces of a game took on this computer, from its first step to the game, the newest last. One that was made
+    elsewhere is not among them."""
     begun, out = {}, []
     for e in events:
-        key, to = (e.get("project"), e.get("ticket")), _dict(e.get("data")).get("to")
-        if e.get("type") == "ticket.moved" and to == "building":
-            begun.setdefault(key, e.get("ts"))
-        elif e.get("type") == "ticket.landed" and key in begun:
-            since, until = begun.pop(key), e.get("ts")
-            spans = [(_moment(max(a, since)), _moment(min(b, until))) for a, b in worked if a < until and b > since] if worked and worked[0][0] <= since else []
-            minutes = round(sum((b - a).total_seconds() for a, b in spans) / 60)
+        tid = e.get("ticket")
+        if e.get("project") != slug:
+            continue
+        if e.get("type") == "ticket.moved" and _dict(e.get("data")).get("to") == "building":
+            begun.setdefault(tid, e.get("ts"))
+        elif e.get("type") == "ticket.landed" and tid in begun:
+            minutes = _worked_on(worked, begun.pop(tid), e.get("ts"))
             if minutes:
                 out.append(minutes)
     return out[-PIECES:]
@@ -1448,7 +1586,7 @@ def build():
                    "problems": problems + [_text(p, 600) for p in map_problems], "unsaved": unsaved, "taken_out": taken_out,
                    # which hurts nothing but the checks and the crew: no decision and nothing that waits stands in that file
                    "trace_lost": log["trace_lost"], "trace": _text(str(studio_events.trace_path()), 400)},
-        "stages": stages,
+        "stages": stages, "styles": _piece({}, _known_styles),
         "games": [{"slug": g["slug"], "title": g["title"], "folder": command_path(g["dir"]) if g["dir"] else "",
                    "terminal": terminal_path(g["dir"]) if g["dir"] else "", "going_on": _text(going_on.get(g["slug"]), 60),
                    "problem": g["problem"], "stage_now": _dict(states.get(g["slug"])).get("stage_now"),
@@ -1463,11 +1601,16 @@ def build():
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
+                   "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
+                   "styles": _piece(None, lambda g=g: in_styles(g["dir"], g["slug"])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
-                   "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
+                   "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],
+                   "took": _took(events, log["worked"], g["slug"]),
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
+        # what waits because of the studio itself. Nobody is asked about it, and it goes away with a newer studio
+        "faults": [dict(one, text=_text(one["text"], 300)) for one in studio_events.faults(events)[0]],
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": sorted((w for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
-        "agents": agents, "working": working, "worked": log["worked"], "took": _took(events, log["worked"]), "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}
+        "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

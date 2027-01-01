@@ -11,7 +11,16 @@ namespace Game.Runtime
     public sealed partial class Space
     {
         // What every painted thing takes from the hour: clouds whose shadows wander over the land with the wind, and edges that catch the light of the sky.
-        private static string Painting { get { return Style.Now.Light + Shades; } }
+        private static string Painting { get { return Folding + Style.Now.Light + Shades; } }
+        // lies: which way a surface looks at this point, as the eye sees it. FOLD: how wide a triangle of the sea is, in metres; 0 without any.
+        private static string Folding { get { return Style.Now.Folded ? Folds : "const float FOLD = 0.0;\nvec3 lies(vec3 face, vec3 seen) { return face; }\nvec2 middle(vec2 p) { return p; }\n"; } }
+        private static string Whole { get { return Style.Now.Folded ? "flat " : ""; } } // one value for a whole triangle
+        private const string Folds = @"
+const float FOLD = 1.5;
+vec3 lies(vec3 face, vec3 seen) { vec3 lie = normalize(cross(dFdx(seen), dFdy(seen))); return dot(lie, seen) > 0.0 ? -lie : lie; }
+vec2 knot(vec2 i) { return vec2(i.x + i.y * 0.5, i.y * 0.8660254); } // triangles in rows, a side is 1
+vec2 middle(vec2 p) { vec2 q = vec2(p.x - p.y * 0.5773503, p.y * 1.1547005), i = floor(q), f = q - i; return knot(i) + (f.x + f.y > 1.0 ? vec2(1.0, 0.5773503) : vec2(0.5, 0.2886751)); }
+";
         private const string Shades = @"
 uniform float clouds = 0.0; uniform vec3 rim = vec3(0.0);
 vec3 cloudy(vec3 p) { vec2 q = (p.xz - sun.xz / max(0.35, sun.y) * p.y - blown.xz) * 0.02;
@@ -37,10 +46,12 @@ void fragment() { float there = max(0.0, 1.0 - length(UV * 2.0 - 1.0)); ALBEDO =
 uniform vec3 top : source_color; uniform vec3 edge : source_color; uniform vec3 shine : source_color; uniform vec3 cloud : source_color;
 uniform vec3 sun; uniform vec3 moon; uniform float dark = 0.0; uniform float now = 0.0;
 varying vec3 way;
-" + Noise + @"
+" + Noise + Folding + @"
 void vertex() { way = mat3(MODEL_MATRIX) * VERTEX; }
 void fragment() {
-  vec3 d = normalize(way); float up = max(0.0, d.y), near = dot(d, sun);
+  vec3 d = normalize(way); float near = dot(d, sun); vec2 step_ = vec2(atan(d.x, d.z) * 3.8197186, asin(d.y) * 4.0); // 24 triangles around
+  if (FOLD > 0.0) step_ = middle(step_);
+  float up = max(0.0, FOLD > 0.0 ? sin(step_.y / 4.0) : d.y);
   vec3 c = mix(edge, top, pow(smoothstep(0.0, 0.85, up), 0.62));
   c = mix(c, shine, (pow(max(0.0, near * 0.5 + 0.5), 7.0) * 0.55 * exp(-up * 3.5) + pow(max(0.0, near), 40.0) * 0.5) * (1.0 - dark));
   vec2 cell = vec2(atan(d.x, d.z) * 26.0, asin(d.y) * 34.0), i = floor(cell); // stars, and some of them twinkle
@@ -51,7 +62,7 @@ void fragment() {
   c += vec3(0.55, 0.65, 0.9) * exp(-m * 9.0) * 0.28 * dark;
   c = mix(c, vec3(1.0, 0.97, 0.86), smoothstep(0.047, 0.044, m) * (0.25 + 0.75 * smoothstep(0.036, 0.041, bite)) * smoothstep(0.1, 0.6, dark));
   c = mix(c, mix(shine, vec3(1.0, 1.0, 0.94), 0.75) * 1.15, smoothstep(0.99885, 0.99915, near) * (1.0 - dark));
-  vec2 p = d.xz / (up + 0.16) * 1.1 + vec2(now * 0.006, 0.0);
+  vec2 p = d.xz / (max(0.0, d.y) + 0.16) * 1.1; if (FOLD > 0.0) p = middle(p * 4.0) / 4.0; p.x += now * 0.006;
   float soft = bumps(p) * 0.52 + bumps(p * 2.1 + 5.0) * 0.27 + bumps(p * 4.3 + 9.0) * 0.14 + bumps(p * 8.7) * 0.07;
   float there = smoothstep(0.5, 0.66, soft) * smoothstep(0.02, 0.2, up) * 0.85;
   c = mix(c, mix(cloud, shine, 0.55 * pow(max(0.0, near * 0.5 + 0.5), 5.0) * (1.0 - dark)) * (0.88 + 0.16 * smoothstep(0.55, 0.8, soft)), there * (1.0 - 0.45 * dark));
@@ -62,14 +73,14 @@ void fragment() {
         {
             (0f, new Color("0f1d4a"), new Color("2f5680"), new Color("3b5f88"), new Color("3c5480"), new Color("a4c4ff"), 0.42f, new Color("6a98d4"), 0.46f),
             (4.8f, new Color("13234f"), new Color("3c5c88"), new Color("4a6a90"), new Color("465c88"), new Color("a4c4ff"), 0.38f, new Color("6a98d4"), 0.46f),
-            (5.8f, new Color("3b5390"), new Color("d79a9c"), new Color("ff9d6c"), new Color("c9a0b4"), new Color("ffb084"), 0f, new Color("9a9fd0"), 0.52f),
+            (5.8f, new Color("3b5390"), new Color("d79a9c"), new Color("ff9d6c"), new Color("c9a0b4"), new Color("ffb084"), 0f, new Color("9fa4dc"), 0.8f),
             (7f, new Color("5487c6"), new Color("f6cfae"), new Color("ffc48c"), new Color("ffe3cc"), new Color("ffd0a0"), 0.72f, new Color("b9c3e6"), 0.47f),
             (9.5f, new Color("468fd2"), new Color("cfe7ee"), new Color("fff2d2"), new Color("ffffff"), new Color("fff0d4"), 0.84f, new Color("c6dcff"), 0.42f),
             (15f, new Color("3f8bd0"), new Color("cde6ef"), new Color("fff2d2"), new Color("ffffff"), new Color("fff2d8"), 0.86f, new Color("c6dcff"), 0.42f),
             (17.2f, new Color("4a89c8"), new Color("f0dcc0"), new Color("ffd79a"), new Color("fff0dc"), new Color("ffd696"), 1.02f, new Color("b8c8f2"), 0.45f),
             (18.6f, new Color("4f6eae"), new Color("ffb784"), new Color("ff8f4e"), new Color("ffbfa0"), new Color("ffae6c"), 1.06f, new Color("a8a8dc"), 0.52f),
-            (19.4f, new Color("3c4a88"), new Color("e9826e"), new Color("ff6a3c"), new Color("c87c90"), new Color("ff8a58"), 0.46f, new Color("8e8ccc"), 0.56f),
-            (20f, new Color("232f66"), new Color("94648a"), new Color("c05e5e"), new Color("6c5688"), new Color("ff8a58"), 0f, new Color("7886c8"), 0.56f),
+            (19.4f, new Color("3c4a88"), new Color("e9826e"), new Color("ff6a3c"), new Color("c87c90"), new Color("ff9460"), 0.7f, new Color("9690d4"), 0.68f),
+            (20f, new Color("26367a"), new Color("9a6c9a"), new Color("c86a68"), new Color("76609a"), new Color("ff8a58"), 0f, new Color("8a94dc"), 0.86f),
             (21.2f, new Color("12214f"), new Color("3a5684"), new Color("4a6a90"), new Color("445886"), new Color("a4c4ff"), 0.36f, new Color("6a98d4"), 0.47f),
             (24f, new Color("0f1d4a"), new Color("2f5680"), new Color("3b5f88"), new Color("3c5480"), new Color("a4c4ff"), 0.42f, new Color("6a98d4"), 0.46f),
         };
@@ -141,6 +152,7 @@ void fragment() {
             }
             Shine();
             Dusk(Dark);
+            if (_above != null) { Light(from, Dark); Above(sun, moon); }
             Daylight(); // and in the room where one is
         }
 
@@ -201,6 +213,7 @@ void fragment() {
             if (tick == _seen) return;
             _seen = tick;
             Clearing(tick);
+            if (Style.Now.Small) Focus();
             foreach (ShaderMaterial one in _goes) one.SetShaderParameter(NowName, tick / 60f);
             Floating(eye);
             if (_lamps.Count == 0) return;
