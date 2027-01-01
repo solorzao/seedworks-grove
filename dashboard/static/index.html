@@ -2649,7 +2649,7 @@ function decideRequest(slug, r, find, shown, again, where) {
       next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
-    r.offer ? meaning(writer("btn", "request/reject", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
+    r.offer ? meaning(writer("btn", "request/later", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
       const key = "wait/request/" + slug + "/" + id, note = noteBox(key, drafts[key] || "");
       if (where === onCard) note.id = "note";  // in the panel it is not: the note of an open gate has that name then
       note.addEventListener("input", () => { if (find()) keepNote(key, note.value); });

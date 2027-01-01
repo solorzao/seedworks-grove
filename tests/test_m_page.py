@@ -288,7 +288,8 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(buttons, [
             ("writer", "gate/approve", "Approve", "approve"), ("writer", "gate/reject", "Reject", "reject"),
             ("writer", "gate/sure", "Yes, stop the game", "kill"),
-            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/sure", "Yes, close it", "reject")])
+            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/later", "Not now", "reject"),
+            ("writer", "request/sure", "Yes, close it", "reject")])
         self.assertEqual(self.page.count('decide("'), len(buttons))
         self.assertIn('b.disabled = sending || (!live && "write" in b.dataset);', self.page)  # not while the server does not answer
         self.assertIn("good: status === 200 && !!answer.ok }", self.page)  # and only a yes of the server is a yes
