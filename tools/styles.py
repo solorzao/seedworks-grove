@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import drafts  # noqa: E402
 import letters  # noqa: E402
+import palette  # noqa: E402
 import records  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parent.parent
@@ -88,9 +89,11 @@ def star(game_dir):
     return found if chosen(game_dir) and all(path.is_file() for path in found) else []
 
 
-def says(style):
-    """What Assets/STYLE.txt says for a game in this style."""
-    return style + "\n"
+def says(style, data=None):
+    """What Assets/STYLE.txt says for a game in this style. data: the drawing that it goes by, for pixel art has its colours and the size of its points from there."""
+    if style != "pixel" or data is None:
+        return style + "\n"
+    return "pixel\npalette: %s\npoints: %d\n" % (palette.palette(palette.evening(palette.drawn(data.decode("utf-8-sig")))), palette.points(views_of(data)[1][2]))
 
 
 # ---------------------------------------------------------------- what a drawing says of its views
@@ -162,7 +165,7 @@ def jobs(data, style, views, to, wide=WIDE, most=MOST):
     made = []
     for view in views:
         box = near if view == "near" else [0, 0, 960]
-        made.append({"style": says(style), "svg": _seen(shapes, box), "said": _seen(words, box), "box": box, "evening": view == "evening", "lamps": lamps if view == "evening" else [],
+        made.append({"style": says(style, data), "svg": _seen(shapes, box), "said": _seen(words, box), "box": box, "evening": view == "evening", "lamps": lamps if view == "evening" else [],
                      "words": {"font": str(letters.SHELF / (font + ".ttf")) if font else "", "lines": lines}, "wide": wide, "most": most, "to": str(to(view))})
     return made
 
