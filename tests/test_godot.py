@@ -2647,8 +2647,15 @@ class GodotRunTests(TempFolder):
         self.caught("no sound has a fault that somebody would hear (Wall: it begins with a click")
 
     def test_the_sounds_of_a_game_with_an_older_kit_or_with_none(self):
-        (self.game / "Assets/Tests/Ear.cs").unlink()
         shutil.rmtree(self.game / "Assets/Tests")
+        for name in ("Frame", "Settings", "Best"):  # the pause and what it keeps came with the sounds of today
+            (self.game / f"Assets/Game/{name}.cs").unlink()
+        boot = self.game / "Assets/Game/Boot.cs"
+        text = boot.read_text(encoding="utf-8")
+        for first, last in (("            Settings.Begin();", "\n"), ("            Frame frame = new Frame();", "AddChild(frame);")):
+            begin = text.index(first)
+            text = text[:begin] + text[text.index("\n", text.index(last, begin)) + 1:]
+        boot.write_text(text, encoding="utf-8")
         (self.game / "Assets/Game/PongView.cs").write_text("namespace Game.Runtime { public sealed partial class PongView : Godot.Node2D { public SimRunner Runner; "
                                                            "private static readonly float[] Pick = Waves.Chime(880f); } }\n", encoding="utf-8")
         waves = (self.game / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8")
