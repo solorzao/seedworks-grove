@@ -387,6 +387,7 @@ p + .made { margin-top: 18px; }
 .prose b { display: block; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; }
 .prose * + b { margin-top: 6px; }
 .prose li { position: relative; padding: 2px 0 2px 18px; }
+.found li { padding: 4px 0; }
 .prose li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .texts details { border: var(--line-calm); border-radius: var(--r-md); }
 .texts details + details { margin-top: 8px; }
@@ -1970,7 +1971,7 @@ section("playing", () => {
 
 /* The numbers that the person has found with the sliders in the game's window (experiment.py tried). The window only writes them down: this click decides. */
 const triedSaid = el("div", "answer");
-const foundIn = (list) => el("ul", "prose", list.map((n) => el("li", "", own(n.words), ": ", el("strong", "num", String(n.now)), el("span", "soft num", ", it was " + n.was))));
+const foundIn = (list) => el("ul", "found", list.map((n) => el("li", "", own(n.words), ": ", el("strong", "num", String(n.now)), el("span", "soft num", ", it was " + n.was))));
 section("tried", () => {
   const g = studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
   return g ? { slug: g.slug, title: g.title, ...g.tried } : null;

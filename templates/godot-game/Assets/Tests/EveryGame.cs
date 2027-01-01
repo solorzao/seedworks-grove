@@ -1390,7 +1390,7 @@ namespace Game.Tests
             Check(Frame.Now.Tries && _runner.Paused, "the line of the pause does not open the panel");
 
             World before = _runner.World;
-            await Tap(Key.Right);
+            await Tap(Key.Right); // for the first number, wherever the mouse has clicked
             if (_runner.World == before) await Tap(Key.Left);
             await Frames(2);
             Check(_runner.World != before && _runner.World.Tick == 1 && _runner.Tape.Tuning.IsSet(first) && !_runner.Tape.Tuning.Equals(own), "the key moves nothing, or no new round begins with it");

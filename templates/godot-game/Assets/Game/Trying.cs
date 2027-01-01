@@ -210,6 +210,7 @@ namespace Game.Runtime
 
         private void Point(InputEventMouse mouse)
         {
+            if (_shown == 0f) return; // not drawn yet: nobody can mean a line of it, and _art still says where the pause has lain
             Vector2 at = _art.Stage.AffineInverse() * mouse.Position;
             InputEventMouseButton click = mouse as InputEventMouseButton;
             bool clicked = click != null && click.Pressed && click.ButtonIndex == MouseButton.Left;
@@ -252,7 +253,7 @@ namespace Game.Runtime
         {
             float show = 1f - (1f - _shown) * (1f - _shown), scale = Mathf.Max(0.001f, Mathf.Min(window.X * 0.5f / Width, window.Y / Mathf.Max(540f, Tall + 28f)));
             _art.Begin(new Vector2(window.X - (Width + 14f - (1f - show) * 20f) * scale, (window.Y - Tall * scale) * 0.5f), scale);
-            Rounded(new Rect2(0f, 0f, Width, Tall), 22f, new Color(_paper, 0.96f * show), 20);
+            Rounded(new Rect2(0f, 0f, Width, Tall), 22f, new Color(_paper, show), 20);
             Color ink = new Color(_ink, show), soft = new Color(_ink, 0.62f * show);
             Say(TryLine, Edge, 33f, 20, Width - 2f * Edge, ink, HorizontalAlignment.Left, Art.Heavy);
             Say("Each change begins a new round", Edge, 51f, 12, Width - 2f * Edge, soft, HorizontalAlignment.Left, Plain);
