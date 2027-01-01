@@ -4,9 +4,9 @@ Controls: C28 (map contract: enforced by checks.py and tools/game_map.py).
 Principles: P1 (a written contract before code), P3 (machine-checked, not trusted),
 P6 (humans judge what machines can't: only the person marks a part).
 
-A part may say what every new game has of it from its first day (`brought`): `has` in plain words, `proof`, the file of the
-game without which it does not hold, `ask`, the questions that are left then, and `whole` when nothing has to be built for it.
-A game from before has no such file, and hears of none of it.
+A part may say what every new game has of it from its first day (`brought`): `has` in plain words, `proof`, the files of the
+game without which it does not hold, `unless`, what a game can switch off so that it holds no more (`Frame.Escape = false;`), `ask`, the
+questions that are left then, and `whole` when nothing has to be built for it. A game from before has no such file, and hears of none of it.
 
 Two files. catalog/game-map.json is the studio's: the same parts for every game, each in the
 stage where it first has to exist. <game>/game-map.json is one game's: for each part, whether
@@ -178,9 +178,13 @@ def validate_map(game_map):
 def _brought_problems(part, label):
     its, asked = part["brought"], part.get("starter_questions")
     if not isinstance(its, dict):
-        return ["%s must be an object {proof, has, ask, whole}" % label]
-    problems = _unknown_keys(its, ("proof", "has", "ask", "whole"), label)
-    problems += ["%s: '%s' must be one plain line" % (label, field) for field in ("proof", "has") if not _one_line(its.get(field))]
+        return ["%s must be an object {proof, has, unless, ask, whole}" % label]
+    problems = _unknown_keys(its, ("proof", "has", "unless", "ask", "whole"), label)
+    if not _one_line(its.get("has")):
+        problems.append("%s: 'has' must be one plain line" % label)
+    for field, some in (("proof", its.get("proof")), ("unless", its.get("unless", ["-"]))):
+        if not isinstance(some, list) or not some or not all(_one_line(one) for one in some):
+            problems.append("%s: '%s' must list at least one plain line" % (label, field))
     if not isinstance(its.get("whole", True), bool):
         problems.append("%s: 'whole' must be true or false" % label)
     ask = its.get("ask", [])
@@ -189,11 +193,19 @@ def _brought_problems(part, label):
     return problems
 
 
+def _switched_off(game_dir, names):
+    """Does the game's own code set one of these to anything but true? What only a comment says does not count."""
+    off = re.compile(r"^(?:(?!//).)*\b(?:%s)\s*=(?!=|\s*true\b)" % "|".join(map(re.escape, names)), re.M)
+    texts = (path.read_text(encoding="utf-8", errors="replace") for path in (Path(game_dir) / "Assets" / "Game").rglob("*.cs"))
+    return any(off.search(text) for text in texts if any(name in text for name in names))
+
+
 def brought(part, game_dir):
-    """What this game has of a part from its first day, or None: the file that proves it is not there, or there is nothing to prove."""
+    """What this game has of a part from its first day, or None: a file that proves it is not there, or the game has switched it off."""
     its = part.get("brought")
     try:
-        return its if its and (Path(game_dir) / its["proof"]).is_file() else None
+        there = its and all((Path(game_dir) / name).is_file() for name in its["proof"])
+        return its if there and not ("unless" in its and _switched_off(game_dir, its["unless"])) else None
     except (OSError, ValueError):
         return None
 
