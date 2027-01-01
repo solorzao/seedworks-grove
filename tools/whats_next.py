@@ -1290,22 +1290,27 @@ def _drawn(folder):
 
 
 def _in_styles(folder, place, real=False):
-    """What is there of the pictures that wait to be shown, and in which styles each has all its views. A picture that was changed since has to be drawn in them again.
-    real: they have asked for that style. A scene is shown in it each time."""
+    """What is there of the pictures that wait to be shown, in which styles each is seen whole, and in which it is still being drawn. A picture that was changed since has
+    to be drawn in them again. real: they have asked for that style. A scene is shown in it each time."""
     names = [drafts.SCENE] if drafts.scene_of(folder) else drafts.newest(folder)[1]
-    there, lacks = {}, []
+    there, comes, lacks = {}, {}, []
     for name in names:
         since = (drafts.scene_of(folder) if name == drafts.SCENE else drafts.file_of(folder, name)).stat().st_mtime
-        files = {style: [folder / styles.MADE / ("%s-%s-%s.webp" % (name, style, view)) for view in styles.VIEWS] for style in styles.styles()}
-        there[name] = [style for style, views in files.items() if all(one.is_file() and one.stat().st_mtime >= since for one in views)]
-        lacks += [] if question.REAL in there[name] or there[name] and name != drafts.SCENE else [name]
+        files = {style: [folder / styles.MADE / styles._file(name, style, view) for view in styles.VIEWS] for style in styles.styles()}
+        waits = styles.waits_for(folder, [one.name for views in files.values() for one in views])
+        mine = [style for style, views in files.items() if all(waits[one.name] != styles.NOBODY if one.name in waits else one.stat().st_mtime >= since for one in views)]
+        there[name] = [style for style in mine if files[style][0].name not in waits]
+        comes[name] = [style for style in mine if waits.get(files[style][0].name) == "" or waits.get(files[style][0].name) and style == question.REAL]
+        can = question.REAL in there[name] + comes[name] if name == drafts.SCENE else bool(there[name])
+        lacks += [] if can and len(there[name]) >= min(styles.ENOUGH, len(there[name] + comes[name])) else [name]
     begins = "The scene is there: docs/drafts/scene.cs. Commit it. " if names == [drafts.SCENE] else "The three are there: python tools/drafts.py show %s. Commit them. " % place
     if lacks:
         begins += "First python tools/styles.py show %s %s --in %s. Only when Godot cannot do that %s. " % (
-            place, " ".join(lacks), question.REAL if any(there.values()) and names == [drafts.SCENE] else
+            place, " ".join(lacks), ",".join(there[lacks[0]] + comes[lacks[0]]) if comes[lacks[0]] else question.REAL if any(there.values()) and names == [drafts.SCENE] else
             "<those that the designer has named>, or four to six that fit: %s" % ", ".join(styles.fits(names == [drafts.SCENE])),
             "the designer draws three pictures and takes scene.cs away" if names == [drafts.SCENE] else "they are shown without styles")
-    return begins + "".join("%s is drawn in %s. " % (name, ", ".join(some)) for name, some in there.items() if some) + (
+    return begins + "".join("%s is drawn in %s%s. " % (name, ", ".join(some), ", and right now in %s: that comes onto the card by itself, so name it too" % ", ".join(comes[name]) if comes[name] else "")
+                            for name, some in there.items() if some) + (
         "Each choice with a picture gets its \"styles\" in the question, four to six, first the one that the designer suggests for it. " if names != [drafts.SCENE] else
         "It gets its \"styles\" in the question, four to six, and %s is among them each time%s. " % (
             question.REAL, ", here as the first, for that is what they want" if real else ". First stands the one that the designer suggests"))
