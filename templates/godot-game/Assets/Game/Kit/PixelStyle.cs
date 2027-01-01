@@ -15,19 +15,20 @@ namespace Game.Runtime
         private const int Fine = 48; // so many steps of red, green and blue in the table that says what becomes of a colour
         private const string Otherwise = "12101e 24173a 1e2546 3c3168 2f4a86 4a6fb4 62a5d4 a6d8e6 e4f0f2 fffdf0 0f2a30 1a4a46 2f7358 5f9c50 a3c45c e3e08e "
             + "3a1c28 5c2c34 8c4438 b8683e dd9a50 f5c060 ffe39a 7c2240 c03c46 ea6e50 f8a47c fbd2b0 6c4088 a05ca0 d488b0 8a7a8c";
-        private static readonly StringName FirstName = "first", OtherName = "other", CellName = "cell", DeepName = "deep";
+        private static readonly StringName FirstName = "first", OtherName = "other", PointsName = "points", DeepName = "deep";
         private readonly int _points = int.TryParse(Say("points", ""), out int said) ? Mathf.Clamp(said, 90, 360) : 0;
         private ImageTexture _first, _other;
         private bool _deep;
 
         internal override string Pass { get { return Screen + @"
-uniform sampler2D first : filter_nearest; uniform sampler2D other : filter_nearest; uniform float cell = 4.0; uniform bool deep = false;
+uniform sampler2D first : filter_nearest; uniform sampler2D other : filter_nearest; uniform float points = 180.0; uniform bool deep = false;
 vec3 seen(vec2 at, vec2 px, float out_) {
   if (deep) return texture(screen, at).rgb; // it was drawn that small
   vec3 a = texture(screen, at).rgb; vec2 o = px * out_;
   return (a + texture(screen, at + o).rgb + texture(screen, at - o).rgb + texture(screen, at + vec2(o.x, -o.y)).rgb + texture(screen, at + vec2(-o.x, o.y)).rgb) / 5.0;
 }
 void fragment() {
+  float cell = max(2.0, floor(unit * 540.0 / points + 0.5)); // as Point() has it
   vec2 px = SCREEN_PIXEL_SIZE, one = px * cell, i = floor(SCREEN_UV / one + 0.001), at = (i + 0.5) * one;
   vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c; float all = 1.0, rough = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) if (x != 0 || y != 0) { // a grain that one hardly sees is gone, an edge stays
@@ -42,11 +43,13 @@ void fragment() {
 
         internal override bool Stepped { get { return true; } }
 
-        internal override float Point(Vector2 window) { return Mathf.Max(2f, Mathf.Round(Mathf.Min(window.X / Stage.W, window.Y / Stage.H) * Stage.H / (_points > 0 ? _points : _deep ? 240 : 180))); }
+        private float High { get { return _points > 0 ? _points : _deep ? 240f : 180f; } }
+
+        internal override float Point(Vector2 window) { return Mathf.Max(2f, Mathf.Floor(Mathf.Min(window.X / Stage.W, window.Y / Stage.H) * Stage.H / High + 0.5f)); }
 
         internal override void Dress(Space space)
         {
-            _deep = true;
+            _deep = true; // the size of a point goes by it
             Viewport window = space.GetViewport();
             void Small() { window.Scaling3DScale = 1f / Point(window.GetVisibleRect().Size); }
             window.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
@@ -59,7 +62,7 @@ void fragment() {
         {
             if (_first == null) Table();
             pass.SetShaderParameter(FirstName, _first); pass.SetShaderParameter(OtherName, _other);
-            pass.SetShaderParameter(CellName, Point(((SceneTree)Engine.GetMainLoop()).Root.GetVisibleRect().Size)); pass.SetShaderParameter(DeepName, _deep);
+            pass.SetShaderParameter(PointsName, High); pass.SetShaderParameter(DeepName, _deep);
         }
 
         /// <summary>For every colour that can come: the nearest one of the game, and the one that lies beside it where it goes over.</summary>

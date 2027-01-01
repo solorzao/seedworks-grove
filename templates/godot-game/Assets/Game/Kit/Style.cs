@@ -26,8 +26,13 @@ namespace Game.Runtime
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
         private static readonly Dictionary<string, string> Said = new Dictionary<string, string>();
 
+<<<<<<< HEAD
         /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures: what the file says, with ; for a new line.</summary>
         public static readonly Style Now = Chosen();
+=======
+        /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures.</summary>
+        public static Style Now { get; private set; } = Chosen();
+>>>>>>> auto/ss-show
 
         /// <summary>The code of a canvas_item shader that is laid over the finished picture, or "".</summary>
         internal virtual string Pass { get { return ""; } }
@@ -60,15 +65,29 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
         /// <summary>A line of Assets/STYLE.txt, or what stands behind it here.</summary>
         protected static string Say(string name, string otherwise) { return Said.TryGetValue(name, out string value) ? value : otherwise; }
 
+        /// <summary>Another style while the program runs, as a STYLE.txt says it: one start of Godot makes the studio's pictures of all styles (tools/styles.py).</summary>
+        internal static void Wear(string text) { Now = Read(text, ""); }
+
         private static Style Chosen()
         {
             using Stream file = typeof(Style).Assembly.GetManifestResourceStream("Text/STYLE");
-            using StreamReader reader = file == null ? null : new StreamReader(file);
-            string shown = OS.GetEnvironment("STUDIO_STYLE").Replace(';', '\n');
-            string[] lines = (shown != "" ? shown : reader?.ReadToEnd() ?? "").Split('\n');
-            foreach (string line in lines)
-                if (line.IndexOf(':') > 0) Said[line.Substring(0, line.IndexOf(':')).Trim()] = line.Substring(line.IndexOf(':') + 1).Trim();
-            return All.TryGetValue(lines[0].Trim(), out Func<Style> made) ? made() : new Style();
+            using TextReader reader = file == null ? new StringReader("") : new StreamReader(file);
+            return Read(reader.ReadToEnd(), OS.GetEnvironment("STUDIO_STYLE").Replace(';', '\n'));
+        }
+
+        /// <summary>shown: says it once more, and counts where it says something else.</summary>
+        private static Style Read(string text, string shown)
+        {
+            string name = "";
+            Said.Clear();
+            foreach (string one in new[] { text, shown })
+            {
+                if (one.Trim() == "") continue;
+                string[] lines = one.Split('\n');
+                name = lines[0].Trim();
+                foreach (string line in lines) if (line.IndexOf(':') > 0) Said[line.Substring(0, line.IndexOf(':')).Trim()] = line.Substring(line.IndexOf(':') + 1).Trim();
+            }
+            return All.TryGetValue(name, out Func<Style> made) ? made() : new Style();
         }
     }
 
