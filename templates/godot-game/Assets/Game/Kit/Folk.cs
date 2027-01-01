@@ -54,6 +54,17 @@ namespace Game.Runtime
         /// <summary>In each tick: where it is now. face: a place that it looks at; without it, it looks where it goes.</summary>
         public void Go(Vector3 at, Vector3? face = null) { _to = at; _face = face; if (!_there) Settle(); }
 
+        /// <summary>Into something that runs, or out of it: from now on its places are those in there, and it stands on without a jump.</summary>
+        internal void Moves(Node3D to, Func<float, float, float> ground)
+        {
+            Transform3D from = GlobalTransform, over = to.GlobalTransform.AffineInverse() * GetParent<Node3D>().GlobalTransform;
+            Ground = ground; Eyes = null; _face = null; Near = null; _who = null;
+            Reparent(to, true);
+            Transform = to.GlobalTransform.AffineInverse() * from;
+            Yaw = Rotation.Y; _to = Position;
+            foreach (Foot foot in Feet) { foot.At = over * foot.At; foot.From = over * foot.From; }
+        }
+
         private void Settle()
         {
             Position = _to;
@@ -89,7 +100,7 @@ namespace Game.Runtime
             {
                 Walker other = Others[i];
                 if (!IsInstanceValid(other)) { Others.RemoveAt(i); continue; }
-                if (other == this || other.Speed < 0.004f && other != _who) continue;
+                if (other == this || other.GetParent() != GetParent() || other.Speed < 0.004f && other != _who) continue;
                 Vector3 way = other._to - _to;
                 if (way.Length() >= near || Mathf.Abs(Mathf.AngleDifference(Yaw, Mathf.Atan2(way.X, way.Z))) > 2f) continue;
                 near = way.Length(); who = other;

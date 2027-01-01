@@ -115,7 +115,7 @@ void fragment() {
             Goes(made);
         }
 
-        private void Field(Material material, int left, int top, int right, int bottom)
+        private void Field(ShaderMaterial material, int left, int top, int right, int bottom)
         {
             List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
             List<int> corners = new List<int>();
@@ -137,7 +137,7 @@ void fragment() {
                     int a = Corner(i, j), b = Corner(i + 1, j), c = Corner(i, j + 1), d = Corner(i + 1, j + 1);
                     corners.AddRange(new[] { a, b, d, a, d, c }); // as Height in the rules goes, so that feet stand on it
                 }
-            if (corners.Count > 0) Put(Shape(points, normals, null, corners), material, Vector3.Zero);
+            if (corners.Count > 0) Put(Shape(points, normals, null, corners), Pierced(material, new Rect2(left * cell - half, top * cell - half, (right - left) * cell, (bottom - top) * cell)), Vector3.Zero);
         }
 
         private static ArrayMesh Shape(List<Vector3> points, List<Vector3> normals, List<Color> colors, List<int> corners)
@@ -180,7 +180,7 @@ void fragment() {
                 Vector3 at = At(place.X, place.Z, -sink);
                 (int, int) key = (Mathf.FloorToInt(at.X / piece), Mathf.FloorToInt(at.Z / piece));
                 if (!pieces.TryGetValue(key, out List<Transform3D> there)) pieces[key] = there = new List<Transform3D>();
-                there.Add(new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(place.Turn)).Scaled(Vector3.One * place.Size * 0.01f), at));
+                there.Add(new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(place.Turn)).Scaled(Vector3.One * place.Size * 0.01f), at));
             }
             foreach (KeyValuePair<(int, int), List<Transform3D>> one in pieces)
             {

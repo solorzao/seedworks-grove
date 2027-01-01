@@ -1,6 +1,6 @@
 // The world in three dimensions, behind everything that Paint and Write draw: in Begin of the view: _space = new Space(); AddChild(_space);
 // One unit is about a metre, y is up, and the camera looks towards -z. Height is only for the eye, but on a Land (Ground.cs).
-// This page names all helpers. Space.cs is things and the camera; Ground.cs is land, sea, what is strewn and the camera that follows; Hour.cs is sun, sky, stars and lamps.
+// This page names all helpers. Space.cs is things and the camera; Ground.cs is land, sea, what is strewn and the camera that follows; Rails.cs and Ride.cs are what runs; Hour.cs is sun, sky, stars and lamps.
 //
 // A scene   in Begin: _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
 //   _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)   Put(mesh, _space.Soft(color), at): any other shape
@@ -13,6 +13,11 @@
 //   in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
 //   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill. In place of it, for as long as it lasts (Scene.cs):
 //   _space.Between(_girl.Head, _man.Head)   while they talk     Show(place, 30f)   a great moment, 30 m wide     Open(tower, 40f, g.Walked > 0)   the first seconds
+// What runs along a way by itself, a train, a cart, a boat (Rails.cs)   Assets/Sim/Track.cs is the way on a page: a curve through a few points, its stops, and what pulls and brakes
+//   _space.Rails(Isle.Line)   bed, rails, bridges, tunnels   Halt(Isle.Line, "the vineyard") a platform (Road(...) without rails, Rope(...) a cable car)   Row(Isle.Line.Beside(25, 3, 0, Isle.Line.Long), mesh)   what rushes past close beside it
+//   _coach = _space.Coach(Isle.Line, red)   Engine(...)  Cart(...)  Cabin(...)  Wagon(Isle.Line, 3f, model, 0.35f) a thing of your own   in Live: _coach.Go(g.Train.At - 12000)
+//   _coach.Takes(_girl); _girl.Go(_coach.In(g.Right, g.Ahead)): she is in there and goes along   Out(_girl)   World(place): where that is outside
+//   in Live (Ride.cs): _space.Along(Isle.Line, g.Train.At, 7f, 4f, 2.5f)   the camera beside it     Window(_coach, from, to)   out of its window     _rolls.Live(Sounds, g.Train)   its sounds
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
 //   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Sits, Eyes, Wants, Take(), Reach()
 //   _girl.Says(g.Talk, "Girl")   in Live: she talks while it is her line, and her body shows how: "Girl (looks away): ..."   Feels = "sad", PointsAt, Gives(thing, _man)
@@ -20,7 +25,7 @@
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
 //   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
 //   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
-//   m.Pebble(...)  Tube(...)  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
+//   m.Pebble(...)  Tube(...)  Swept(...) an outline along a way  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
 //   _space.Put(m, at, turn) puts it there; m.Mesh() for more of it     Model.Part(number, what)  0 to 1, always the same: what makes one differ from the next
 
 using System.Collections.Generic;

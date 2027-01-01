@@ -175,10 +175,12 @@ Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9). In a game that tells a story, Talk.cs
                              reads all that is said in it from a Talk.txt beside Sim/. In a game with several places
                              each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs). Touch.cs is what answers a press
-                             (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call)
+                             (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call).
+                             Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
+                             Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kept.cs lets a longer game go on where it was closed.
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)

@@ -101,6 +101,40 @@ namespace Game.Runtime
             });
         }
 
+        /// <summary>A wheel over the joint of two rails. hollow: as on a bridge. close: it comes back from the walls, as in a tunnel.</summary>
+        public static float[] Clack(float hollow = 0f, float close = 0f)
+        {
+            Random chance = new Random(9);
+            float now = 0f;
+            float One(float t) { return t < 0f ? 0f : Sin(170f * (1f - 0.4f * hollow) * t) * MathF.Exp(-(42f - 52f * hollow) * t) + 0.16f * Sin(820f * t) * MathF.Exp(-70f * t); }
+            return Once(0.16f + 0.2f * hollow + 0.3f * close, t =>
+            {
+                now += ((float)chance.NextDouble() * 2f - 1f - now) * 0.2f;
+                return One(t) + 0.7f * now * MathF.Exp(-75f * t) + close * (0.45f * One(t - 0.07f) + 0.28f * One(t - 0.15f) + 0.16f * One(t - 0.24f));
+            });
+        }
+
+        /// <summary>The whistle of a train: a soft chord of steam that bends up when it begins and down when it ends.</summary>
+        public static float[] Whistle(float hz = 520f, float seconds = 1.3f)
+        {
+            Random chance = new Random(10);
+            float[] tones = { 1f, 1.26f, 1.5f }, at = new float[3];
+            float breath = 0f;
+            return Once(seconds, t =>
+            {
+                float opens = MathF.Min(1f, t / 0.12f) * MathF.Min(1f, (seconds - t) / 0.25f), sum = 0f;
+                for (int i = 0; i < 3; i++) { at[i] += hz * tones[i] * (0.94f + 0.06f * opens) / Rate; sum += Sin(at[i]) + 0.18f * Sin(2f * at[i]); }
+                breath += ((float)chance.NextDouble() * 2f - 1f - breath) * 0.3f;
+                return (sum / 3f + 0.18f * breath) * opens;
+            });
+        }
+
+        /// <summary>For Sounds.Loop: brakes on iron wheels, quiet.</summary>
+        public static float[] Squeal()
+        {
+            return Loop(2f, t => (Sin(1180f * t) + 0.6f * Sin(1187f * t) + 0.3f * Sin(1772f * t)) * (0.7f + 0.3f * Sin(3.5f * t)));
+        }
+
         /// <summary>For Sounds.Loop: wind (120 to 700), water (200 to 1800), rain (900 to 6000), something rolling (60 to 400).</summary>
         public static float[] Rush(float low = 120f, float high = 700f, float seconds = 2f)
         {
