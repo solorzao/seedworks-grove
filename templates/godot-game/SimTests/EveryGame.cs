@@ -69,6 +69,8 @@ namespace SimTests
             T("Places: each has a recorded game of its own, that no place beside it can change", EachPlaceHasATape),
             T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
             T("Play: a round of the stand-in never becomes one of the game's own tapes", PlayedRoundStaysOutOfTheGame),
+            T("Walk: every walk in tests/walks comes to its end", WalksComeToTheirEnd),
+            T("Walk: its recording ends where it ended, and a line that cannot be done says what the state was", WalkIsATape),
         };
 
         public static int RunAll()
@@ -749,6 +751,8 @@ namespace SimTests
                 new[] { "--play=round.json" },                          // tools/godot_run.py picture --played
                 new[] { "--play=round.json", "--seed=2", "--ticks=900", "--tuning=t.json" },
                 new[] { "--record-sample=b.json", "--place=2" },
+                new[] { "--play=round.json", "--walk=a.txt" },
+                new[] { "--replay=t.json", "--changes" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600", "--tuning=t.json" },
                 new[] { "--tuning=t.json", "--ticks=3600", "--seeds=1", "--measure" }, // order does not matter
@@ -779,6 +783,8 @@ namespace SimTests
                 new[] { "--replay=a.json", "--record-sample=b.json", "only one" },
                 new[] { "--play=a.json", "--record-sample=b.json", "only one" },
                 new[] { "--play", "--play" },
+                new[] { "--walk=a.txt", "--walk" },
+                new[] { "--play=a.json", "--changes", "--changes" },
                 new[] { "--tuning-defaults", "--measure", "--seeds=1", "only one" },
                 new[] { "--record-sample=b.json", "--tuning-defaults", "only one" },
                 new[] { "--replay=a.json", "--replay=b.json", "--replay" },
@@ -1053,6 +1059,34 @@ namespace SimTests
                 Check(Program.NoPlaceForARound(Path.Combine(root, inside)) != null, "--play writes to " + inside);
             Check(Program.NoPlaceForARound(Path.Combine(root, ".studio", "round.json")) == null, "--play refuses .studio");
             Check(Program.NoPlaceForARound("round.txt") != null, "--play writes something else than a .json file");
+        }
+
+        // ---------------------------------------------------------------- a walk in words
+        private static void WalksComeToTheirEnd()
+        {
+            string folder = Path.Combine(FindProjectRoot(), "tests", "walks"), values = Path.Combine(FindProjectRoot(), "Assets", "tuning.json");
+            if (!Directory.Exists(folder)) return;              // a game need not have any
+            Tuning its = File.Exists(values) ? Tuning.Load(values) : Tuning.Default;
+            foreach (string file in Directory.GetFiles(folder, "*.txt"))
+            {
+                string problem = new Walk(File.ReadAllText(file), 1, its).Problem;
+                Check(problem == null, Path.GetFileName(file) + ": " + problem);
+            }
+        }
+
+        private static void WalkIsATape()
+        {
+            Command first = Scripted(1, 3600).Entries[0].Command;
+            Walk walk = new Walk("# a remark\nseed 7\nwait 20\nmark begun\n" + first.Action + " " + first.Value + " for 30\nmark done\nmark done", 1, Tuning.Default);
+            Check(walk.Problem == null, walk.Problem);
+            Equal(7, walk.Tape.Seed, "its seed");
+            Equal("20 begun, 50 done, 50 done 2", string.Join(", ", System.Linq.Enumerable.Select(walk.Marks, mark => mark.Key + " " + mark.Value)), "its marks");
+            Equal(30, walk.Tape.Entries.Count, "commands of a key that is held for 30 ticks");
+            Equal(50, walk.Tape.Replay().Tick, "ticks of its recording");
+            string why = new Walk("wait 5\nwait until no_such_name = 1", 1, Tuning.Default).Problem;
+            Check(why != null && why.StartsWith("line 2 `wait until no_such_name = 1`, tick 5: the state has no `no_such_name`. It has: "), "it says: " + why);
+            walk = new Walk("no_such_action 1 for 5", 1, Tuning.Default);
+            Check(walk.Said.Exists(line => line.Contains("`no_such_action` changed nothing")), "nobody says that the rules do not know an action");
         }
 
         private static string Played(params string[] args)

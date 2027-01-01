@@ -179,8 +179,9 @@ Assets/
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs
                              beside it holds what is true of every game, and no ticket has to touch it
 SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9). The game's own: Tests.cs, and
-                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs
-tests/                       recorded games (tapes) and the result each must give (C9)
+                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs,
+                             and Walk.cs, which does what a walk in words says
+tests/                       recorded games (tapes) and the result each must give (C9), and walks/*.txt, ways through the game in words
 docs/                        concept, design, direction, kill criteria: the person's. spec: the tech lead's
 tickets/                     T-0001.md and so on (C1)
 requests/                    R-0001.json and so on (C25)
@@ -209,6 +210,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/look.webp`, `film.webp` | `tools/godot_run.py` (`picture`) | the same two once more, small, for the album. Each counts only while it is as old as the one that it was made with. Not in git |
 | `<game>/.studio/album/` | `tools/worktree.py` (`land`, and `remove` of a sketch's copy), with `tools/album.py` | how the game has grown: of each piece its picture, `T-0002.webp`, and its film, `T-0002.film-100-10-10.webp`, which the dashboard shows. A piece without a picture is not there. Not in git |
+| `<game>/.studio/walk.png`, `walk/`, `walk.json` | `tools/godot_run.py` (`picture --walk`) | the marks of a walk in words, together and each alone, and its recording, for the agent who asked. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/along.png`, `<game>/.studio/along-<number>.png` | `tools/godot_run.py` (`picture --along`) | a place that is wider than the window from end to end in one picture, for the agent who asked, and the one with that number of several. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
