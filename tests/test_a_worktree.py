@@ -2261,8 +2261,40 @@ class MainFolderTests(Repos):
 
     def test_one_landing_at_a_time(self):
         self.built("T-0001")
-        with mock.patch.object(records, "LOCK_WAIT", 0.1), records.locked(self.root / ".git" / "studio-landing"):
-            self.no("land", "T-0001", says="another ticket is landing at this moment")
+        name = self.root / ".git" / "studio-landing"
+        with mock.patch.object(worktree, "LAND_WAIT", 0.2), mock.patch.object(worktree, "SAYS_AFTER", 0.1), records.locked(name):
+            name.write_text("T-0009, since 01:12", encoding="utf-8")
+            said = self.no("land", "T-0001", says=("another ticket is landing at this moment", "run this again then"))
+        self.assertIn("Another ticket is landing at this moment: T-0009, since 01:12. This waits for it, ", said)
+
+    def test_a_landing_waits_for_its_turn_and_goes_on(self):
+        self.built("T-0001")
+        turn = records.locked(self.root / ".git" / "studio-landing")
+        turn.__enter__()
+
+        def waited(*words, **how):
+            real(*words, **how)
+            if "This waits for it" in words[0] and not ended:
+                ended.append(turn.__exit__(None, None, None))
+        real, ended = print, []
+        with mock.patch.object(worktree, "SAYS_AFTER", 0.05), mock.patch.object(worktree, "print", waited, create=True):
+            self.yes("land", "T-0001")
+        self.assertEqual(ended, [None])
+        self.assertFalse((self.root / ".git" / "studio-landing").exists())
+
+    def test_the_turn_of_a_landing_that_was_killed_is_free_at_once(self):
+        self.built("T-0001")
+        code = ("import sys, time\nsys.path.insert(0, sys.argv[1])\nimport records\nfrom pathlib import Path\n"
+                "with records.locked(Path(sys.argv[2])):\n    print('there', flush=True)\n    time.sleep(60)\n")
+        name = self.root / ".git" / "studio-landing"
+        other = subprocess.Popen([sys.executable, "-c", code, str(Path(worktree.__file__).parent), str(name)], stdout=subprocess.PIPE)
+        self.addCleanup(other.stdout.close)
+        other.stdout.readline()
+        name.write_text("T-0009, since 01:12", encoding="utf-8")
+        other.kill()
+        other.wait()
+        self.assertTrue(name.with_name("studio-landing.lock").exists(), "it could not take that away")
+        self.assertNotIn("landing at this moment", self.yes("land", "T-0001"))
 
     # ------------------------------------------------------------ when something breaks off
     @unittest.skipUnless(os.name == "nt", "only Windows keeps others from a file that is open")

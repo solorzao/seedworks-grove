@@ -454,6 +454,26 @@ class DraftsTests(PagesBase):
         self.ticket("T-0001", "done")
         self.assertEqual(self.look(), [])
 
+    def test_none_of_these_brings_others_also_when_something_of_the_game_is_built(self):
+        self.told()
+        self.slice()
+        self.ticket("T-0001", "done")
+        self.ticket("T-0002", "ready")
+        self.draw("a", "b", "c")
+        qid = self.show("a", "b", "c")
+        self.assertIn("the picture that you have suggested", self.one("build")["how"])
+        self.say(qid, "none")
+        self.assertEqual(self.look(), self.AGAIN)
+        self.assertIn("what is drawn goes by how the game looks now", self.one("build")["how"])
+        self.draw("d", "e", "f")
+        self.assertEqual(self.look(), self.ASK)
+        self.assertIn("writes a ticket that gives what is there this look", self.one("drafts")["how"])
+        qid = self.show("d", "e", "f")
+        self.assertIn("what is drawn goes by how the game looks now", self.one("build")["how"])
+        self.say(qid, "d")
+        self.assertEqual(self.look(), [])
+        self.assertNotIn("how the game looks now", self.one("build")["how"])
+
     def test_a_plan_that_is_older_than_the_pictures_gets_the_look_that_they_choose(self):
         self.told()
         self.draw("a", "b", "c")
@@ -648,6 +668,25 @@ class SketchTests(PagesBase):
         self.moved("done", "T-0003")
         with mock.patch.object(whats_next, "_spec_begun", lambda folder: True):
             self.assertIn("newer than the plan", self.one("plan")["how"])
+
+    def test_a_second_one_that_does_not_come_is_named_with_the_plan_that_goes_by_the_first(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.copied()
+        self.moved("done")
+        self.assertNotIn("second", self.one("plan")["text"])
+        wish.make("demo", "The frog is far too slow, by 100%.", "played")
+        self.emit("ticket.created", ticket="T-0002")
+        self.moved("blocked", "T-0002")
+        self.assertEqual(self.one("blocked")["text"], 'See what stands in the way of the second sketch of your game, which was to change this: '
+                                                      '"The frog is far too slow, by 100%."')
+        plan = self.one("plan")
+        self.assertEqual(plan["text"], "Write the plan from your concept. The second sketch did not come, so it goes by the first")
+        self.assertIn('T-0002 is blocked, the second sketch, which was to change this: "The frog is far too slow, by 100%."', plan["how"])
+        self.assertIn("demo-T-0001", plan["how"])
+        self.sketch("blocked", "T-0002", given_up=True)
+        self.assertNotIn("second", self.one("plan")["text"], "they have left it out themselves")
 
     def test_a_game_that_was_begun_before_there_were_sketches_gets_none(self):
         self.told()

@@ -261,6 +261,92 @@ class RunTests(TempFolder):
         self.has_ended(alive)
 
 
+    def test_what_was_started_ends_too_when_this_program_is_killed(self):
+        """The window is closed, or a limit ends the command: it can do nothing any more, and its Godots went on until their tests ended."""
+        alive = self.tmp / "alive"
+        tool = ("import sys\nsys.path.insert(0, sys.argv[1])\nimport godot_run\n"
+                "between = 'import subprocess, sys; subprocess.run([sys.executable, *sys.argv[1:]])'\n"
+                "godot_run.run([sys.executable, '-c', between, '-c', *sys.argv[2:]], '.', 60)\n")
+        child = "import sys, time\nfor n in range(1200):\n    open(sys.argv[1], 'w').write(str(n)); time.sleep(0.05)\n"
+        process = subprocess.Popen([sys.executable, "-c", tool, str(ROOT / "tools"), child, str(alive)])
+        self.addCleanup(process.kill)
+        ends = time.monotonic() + 30
+        while not alive.exists() and time.monotonic() < ends:
+            time.sleep(0.05)
+        process.kill()
+        process.wait(30)
+        self.has_ended(alive)
+
+    def test_what_a_program_leaves_running_on_purpose_goes_on_after_it_as_before(self):
+        alive = self.tmp / "alive"
+        child = "import sys, time\nfor n in range(40):\n    open(sys.argv[1], 'w').write(str(n)); time.sleep(0.05)\n"
+        starts = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]])"
+        godot_run.run([sys.executable, "-c", starts, child, str(alive)], self.tmp, 60)
+        ends = time.monotonic() + 30
+        while (not alive.exists() or alive.read_text() != "39") and time.monotonic() < ends:
+            time.sleep(0.05)
+        self.assertEqual(alive.read_text(), "39")
+
+
+class LeftBehindTests(TempFolder):
+    """The temporary folders of commands that were killed."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(setattr, tempfile, "tempdir", tempfile.tempdir)
+        tempfile.tempdir = str(self.tmp)
+        self.game = self.tmp / "a game"
+        self.game.mkdir()
+        (self.game / "game.json").write_text("{}", encoding="utf-8")
+
+    def other(self):
+        """Another program that has a copy of a game in such a folder, as tools/checks.py makes it. Returns (it, the folder)."""
+        code = ("import sys, tempfile, time\nsys.path.insert(0, sys.argv[1])\nimport godot_run\nfrom pathlib import Path\n"
+                "tempfile.tempdir = sys.argv[2]\nwork = Path(tempfile.mkdtemp(prefix='studio-godot-'))\ngodot_run.copy(sys.argv[3], work / 'game')\n"
+                "print(work, flush=True)\nsys.stdin.readline()\n")
+        process = subprocess.Popen([sys.executable, "-c", code, str(ROOT / "tools"), str(self.tmp), str(self.game)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(process.communicate)
+        self.addCleanup(process.kill)
+        return process, Path(process.stdout.readline().decode().strip())
+
+    def test_the_next_run_takes_away_what_a_killed_one_has_left_and_nothing_that_is_in_use(self):
+        killed, left = self.other()
+        killed.kill()
+        killed.wait()
+        nobody_knows = self.tmp / "studio-godot-of-somebody"
+        nobody_knows.mkdir()
+        at_work, used = self.other()
+        self.assertFalse(left.exists(), "that one has taken it away")
+        with godot_run._Work() as work:
+            self.assertTrue((used / "game" / "game.json").is_file(), "its program is at work")
+            self.assertTrue(nobody_knows.is_dir(), "nothing says that it was one of ours")
+            self.assertTrue(work.is_dir())
+        at_work.communicate(b"\n")
+        self.assertTrue(used.is_dir(), "it has ended without taking its folder away")
+        godot_run._clear()
+        self.assertFalse(used.exists())
+        self.assertEqual(sorted(path.name for path in self.tmp.iterdir()), ["a game", "studio-godot-of-somebody"])
+
+    def test_what_cannot_be_deleted_yet_is_tried_again(self):
+        killed, left = self.other()
+        killed.kill()
+        killed.wait()
+        with mock.patch.object(godot_run.shutil, "rmtree"):  # as on Windows, where somebody has a file of it open
+            godot_run._clear()
+        self.assertTrue(left.is_dir())
+        godot_run._clear()
+        self.assertEqual([path.name for path in self.tmp.iterdir()], ["a game"])
+
+    def test_an_ordinary_run_leaves_nothing(self):
+        with godot_run._Work() as work:
+            godot_run.copy(self.game, work / "game")
+            self.assertTrue(work.with_name(work.name + ".lock").exists())
+        self.assertEqual([path.name for path in self.tmp.iterdir()], ["a game"])
+        godot_run.copy(self.game, self.tmp / "studio-else" / "game")
+        self.assertEqual(sorted(path.name for path in self.tmp.iterdir()), ["a game", "studio-else"], "only folders with our name get a lock")
+
+
 class VersionTests(TempFolder):
     def version(self, said, code=0):
         with mock.patch.object(godot_run, "run", return_value=ran(code, said)):

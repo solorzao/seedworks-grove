@@ -591,8 +591,12 @@ def push(place):
     if stuck:
         raise Stop("this could not go to its place on GitHub:\n%s\nWhat is here lies there beside it until then:\n%s" % (
             "\n".join(stuck.values()), some(where for _, where in wanted if where.startswith("aside/"))))
+    titles = {g["slug"]: g["title"] for g in studio_view.list_games(fc.load_studio_json())[0]}
+    of = [its_game(place, "ticket/" + name).slug for name in work]
+    named = ["%s (%s)" % (ticket_of(name), titles.get(slug, slug)) if len(set(of)) > 1 else ticket_of(name)  # each game has a T-0001
+             for name, slug in zip(work, of)]
     print("GitHub has everything that is committed here: main is at %s%s." % (
-        commit_of(place.top, "HEAD")[:7], ", and what is saved of %s goes along" % ", ".join(map(ticket_of, work)) if work else ""))
+        commit_of(place.top, "HEAD")[:7], ", and what is saved of %s goes along" % ", ".join(named) if work else ""))
     return 0
 
 

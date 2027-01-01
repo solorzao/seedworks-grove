@@ -250,6 +250,9 @@ def _of_game(view, asked, slug, title, state, folder):
     if look:
         older = ". The plan was written before there were pictures, and no ticket asks for this look. So `then` says too: when they have chosen, the tech-lead agent " \
             "puts the look into the spec, and into the tickets that draw something and are not begun" if _no_look_planned(folder) else ""
+        if any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]):  # they wanted none of those that were there before it
+            older += ". The game is there in part. So `then` says too: when they have chosen, the tech-lead agent writes a ticket that gives " \
+                "what is there this look"
         add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") if look[1] else
             "The three are there: python tools/drafts.py show %s. Commit them. Then %s%s" % (place, _ask(slug, ["look"]), older) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
@@ -263,6 +266,8 @@ def _of_game(view, asked, slug, title, state, folder):
     by_idea = bool(drawn and folder) and sketch.made_alone(asked, folder, drawn["id"])
     differs = ". The sketch was made before they had answered what the game is to be. Where their pages say something else, the pages hold: that is one more thing that " \
         "is to be different, like their words about the sketch, and no second sketch is made for it" if by_idea else ""
+    first = folder and drawn and drawn["stage"] == "blocked" and not drawn["given_up"] and sketch.of(folder)
+    lacks = _second(slug, drawn["id"], first) if first else ""
     if begun or not free(SKETCH) or drawn and drawn["stage"] != "blocked" and not free(drawn["id"]):
         making = False  # the plan does not wait for the answer to a question about it either
     elif drawn is None:
@@ -280,7 +285,7 @@ def _of_game(view, asked, slug, title, state, folder):
             add(SKETCH, [SKETCH], text, how + (". It was begun from the idea alone, so the builder gets what python tools/sketch.py idea --project-dir %s says too" % place
                                                if by_idea and drawn["stage"] != "review" else ""))
         elif drawn["stage"] == "blocked" and not drawn["given_up"] and free(drawn["id"]) and said(drawn["id"]) <= newest("ticket." + "blocked", of=drawn["id"]):
-            add("blocked", [drawn["id"]], "See what stands in the way of the sketch of your game", (
+            add("blocked", [drawn["id"]], "See what stands in the way of the %ssketch of your game" % ("second " if lacks else "") + lacks, (
                 "The plan does not wait for it. %sAsk whether you leave it out: %s") % (
                     "" if _times_in(slug, drawn["id"], "blocked") > 1 else
                     "When a fresh builder agent can get past what is in the way, it goes on (/build, \"A sketch\"), once. Else: ", _ask(slug, [drawn["id"]])))
@@ -314,10 +319,9 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved]  # which of them waits for which, only their own words say
-        unsaid = _not_chosen(folder, view, slug)
+        unsaid = _not_chosen(folder, view, slug, tickets["list"], answers_about("look"))
         add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
-                    "The skill build with %(place)s %(ids)s" + (". They have not chosen how it is to look yet. What is drawn goes by the picture that "
-                                                                "you have suggested, " + unsaid if unsaid else "") + (
+                    "The skill build with %(place)s %(ids)s" + (unsaid and ". " + unsaid) + (
                         ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
                         if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))
         if "tech-lead" not in roles:
@@ -469,6 +473,10 @@ def _of_game(view, asked, slug, title, state, folder):
             how += "%s." % wishes[1:].replace("%", "%%") if wishes else ""
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             shown = sketch.of(folder) if folder else None
+            if lacks:
+                text += ". The second sketch did not come, so it goes by the first"
+                how += (" %s is blocked, the second sketch%s. So what they wanted to be different belongs into the plan, and the question says in "
+                        "its text that the second sketch did not come, and what of this is in the plan." % (drawn["id"], lacks)).replace("%", "%%")
             if shown:
                 how += (" What they have said about the sketch since then (python tools/wish.py list --all) belongs into it first. The sketch is %s." if written else
                         " It goes by the sketch, %s, and by what they have said about it (python tools/wish.py list --all).") % (
@@ -587,6 +595,15 @@ def _tried(slug, tid):
     return max((e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.tried"), default="")
 
 
+def _second(slug, tid, first):
+    """What a sketch was to change that came after the first one, for the end of a sentence: the person's words from between the two."""
+    events = studio_view.sound_events()
+    made = min((e.get("ts") or "" for e in events
+                if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.created"), default="~")
+    said = [w["text"] for w in wish.read(events).values() if w["project"] == slug and first["done"] < w["made"] <= made]
+    return ', which was to change this: "%s"' % _short(" ".join(said), 160) if said else ", which was to be another one than the first"
+
+
 def _sketch(slug, place, t, copy):
     """(text, how) of a sketch that has its ticket already, and nobody is at work on it."""
     it, agent = {"place": place, "id": t["id"]}, "the builder agent in the background, with the ticket, its copy and .claude/skills/build/sketch.md"
@@ -631,15 +648,16 @@ def _drawn(folder):
 def _drafts(folder, place, told, tickets, form=None, nobody=False):
     """(text, how) of what is to be done about the three pictures of how the game may look, None when there is nothing. `how` is "" when they
     have only to be shown. told: the questions about the look that the person has answered. A game that is further along is not asked by
-    itself: something of it is seen already. Neither is one that was being built before there were such pictures. form: the first questions,
-    when they have stood open for so long that the idea has to do (sketch.waits). nobody: none of them was answered."""
+    itself, for something of it is seen already, unless they have seen pictures and wanted none of them. Neither is one that was being built before
+    there were such pictures. form: the first questions, when they have stood open for so long that the idea has to do (sketch.waits). nobody: none
+    of them was answered."""
     stages = {t["stage"] for t in tickets if t["kind"] not in NO_WORK}
-    if folder is None or "done" in stages or drafts.chosen(folder):
+    seen = {c.get("picture") for q in told for f in q["fields"] for c in f["choices"]} - {None, ""}
+    if folder is None or "done" in stages and not _wanted_none(told) or drafts.chosen(folder):
         return None
     number, there = drafts.newest(folder)
     if not there and stages & set(BEGUN) or not form and not _says_what(folder):
         return None
-    seen = {c.get("picture") for q in told for f in q["fields"] for c in f["choices"]} - {None, ""}
     fresh = [name for name in there if "%s/%s.svg" % (drafts.FOLDER, name) not in seen]
     if len(fresh) == drafts.OF_A_SET:
         return "Ask you which of three pictures your game is to look like", ""
@@ -659,12 +677,23 @@ def _why_anew(folder, told):
     return ". None of the last three was right" if one.get("choice") else ". They have chosen none of the last three"
 
 
-def _not_chosen(folder, view, slug):
-    """The picture that an open question suggests, as docs/drafts/a.svg, "" when they have chosen one or there is none."""
+def _wanted_none(told):
+    """Did they see pictures, and choose none of them the last time?"""
+    clicked = [question._chosen(f, q["answers"].get(f["id"], {}), "picture") for q in told for f in q["fields"] if question._has_pictures(f)]
+    return bool(clicked) and not clicked[-1]
+
+
+def _not_chosen(folder, view, slug, tickets, told):
+    """What is drawn goes by while they have chosen no picture, in sentences, "" when they have or there is none. tickets: those of the game,
+    told: the questions about the look that they have answered."""
     if folder is None or drafts.chosen(folder):
         return ""
-    return next((c.get("picture") or "" for q in view.get("questions", []) if q["state"] == question.OPEN and "%s look" % slug in map(records.one_line, q["about"])
-                 for f in q["fields"] for c in f["choices"] if c["id"] == f.get("suggest")), "")
+    if _wanted_none(told) and any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets):
+        return "They want none of the pictures that they have seen, and get others. Until they choose, what is drawn goes by how the game looks now"
+    of = next((c.get("picture") or "" for q in view.get("questions", [])
+               if q["state"] == question.OPEN and "%s look" % slug in map(records.one_line, q["about"])
+               for f in q["fields"] for c in f["choices"] if c["id"] == f.get("suggest")), "")
+    return "They have not chosen how it is to look yet. What is drawn goes by the picture that you have suggested, " + of if of else ""
 
 
 def _spec_begun(folder):

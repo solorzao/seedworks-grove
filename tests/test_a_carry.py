@@ -104,6 +104,20 @@ class Carrying(Repos):
 
 
 class ThereAndBackTests(Carrying):
+    def test_tickets_of_several_games_are_named_with_their_game(self):
+        """Each game has a T-0001: "what is saved of T-0001, T-0001 goes along" said nothing."""
+        write(self.root, {"studio.json": json.dumps({"projects": [{"slug": name, "path": "games/" + name} for name in ("pong", "blocks")]}),
+                          "games/blocks/game.json": json.dumps({"slug": "blocks", "title": "Falling Blocks"}),
+                          "games/blocks/tickets/T-0001.md": TICKET % ("T-0001", "It falls", "ready", "It falls")})
+        self.git("add", "studio.json", "games/blocks")
+        self.git("commit", "-q", "-m", "Two games")
+        self.begun()
+        blocks = self.root / "games" / "blocks"
+        self.yes("create", "T-0001", game=blocks)
+        write(worktree.worktree_path(blocks, "T-0001") / "games" / "blocks", NEW)
+        self.yes("save", "T-0001", "-m", "begun", role="builder", game=blocks)
+        self.assertIn("what is saved of T-0001 (Falling Blocks), T-0001 (pong) goes along", self.carried("push"))
+
     def test_a_ticket_goes_on_in_the_cloud_and_at_home_again(self):
         self.git("config", "merge.ff", "only")  # what this person has set once must not stop it
         self.begun()

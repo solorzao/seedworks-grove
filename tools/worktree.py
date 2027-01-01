@@ -107,6 +107,8 @@ JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
 TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
 READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
+LAND_WAIT = 180  # seconds for another ticket that is landing. Most take one to three minutes
+SAYS_AFTER = 10  # so long nobody is told what is waited for
 CHECKS_WAIT = 120  # seconds for another command that runs the checks of the same ticket. Its own checks need the rest of an agent's ten minutes
 REMOVE_WAIT = 60  # and so many when the copy is to be taken away
 ROUNDS = 3  # how often a landing begins again because the main branch has moved
@@ -634,13 +636,21 @@ def settled_copy(place, tid, so):
 
 
 @contextlib.contextmanager
-def one_at_a_time(place, name, wait, otherwise):
-    """Only one command of this kind is at work in the repository. While another one is, Stop with `otherwise`."""
-    try:
-        with records.locked(place.common / name, wait):
-            yield
-    except records.Busy as e:
-        raise Stop("%s (%s)" % (otherwise, e))
+def one_at_a_time(place, name, wait, otherwise, waits=None):
+    """Only one command of this kind is at work in the repository. While another one is, Stop with `otherwise`. waits: says what is waited
+    for, for a wait that is longer than SAYS_AFTER. The turn is the system's own lock: that of a command that was killed is free at once."""
+    with contextlib.ExitStack() as stack:
+        try:
+            try:
+                stack.enter_context(records.locked(place.common / name, min(wait, SAYS_AFTER) if waits else wait))
+            except records.Busy:
+                if not waits or wait <= SAYS_AFTER:
+                    raise
+                print("%s This waits for it, %d seconds at most." % (waits(), wait), flush=True)
+                stack.enter_context(records.locked(place.common / name, wait - SAYS_AFTER))
+        except records.Busy as e:
+            raise Stop("%s (%s)" % (otherwise, e))
+        yield
 
 
 # --------------------------------------------------------------------------- who may change what
@@ -2263,7 +2273,28 @@ def checks_of(place, tid, otherwise, wait=None):
     """Only one command at a time runs the checks of this ticket, for they lie in its copy, and a landing or `remove` takes that away."""
     return one_at_a_time(place, "studio-checks-" + copy_for(place, tid).folder.name, wait or CHECKS_WAIT,
                          "%s: another command is checking this ticket at this moment. That takes some minutes, so wait two and then run "
-                         "this again." % otherwise)
+                         "this again." % otherwise, lambda: "Another command is checking %s at this moment." % tid)
+
+
+@contextlib.contextmanager
+def _turn_to_land(place, tid, otherwise):
+    """One ticket lands at a time, and its name stands beside the lock for those who wait."""
+    name = place.common / "studio-landing"
+
+    def waits():
+        with contextlib.suppress(OSError, ValueError):
+            return "Another ticket is landing at this moment: %s." % records.one_line(records.read_text(name))
+        return "Another ticket is landing at this moment."
+    with one_at_a_time(place, name.name, LAND_WAIT, "%s: another ticket is landing at this moment, and that takes longer than this can wait. "
+                       "Nothing of this one is lost. Go on with something else, and run this again then. One that was cut off holds nobody "
+                       "up." % otherwise, waits):
+        with contextlib.suppress(OSError):  # it is only for the message
+            name.write_text("%s, since %s" % (tid, time.strftime("%H:%M")), encoding="utf-8")
+        try:
+            yield
+        finally:
+            with contextlib.suppress(OSError):
+                name.unlink()
 
 
 def _to_say_yes_to(place, tid, otherwise):
@@ -2319,8 +2350,7 @@ def land(place, tid, without_godot=False):
     for name in ("CLAUDECODE", *fc.OTHER_AGENTS):  # Claude Code can run in the window of another agent
         os.environ.pop(name, None)
     otherwise = "%s has not landed" % tid
-    with checks_of(place, tid, otherwise), \
-            one_at_a_time(place, "studio-landing", None, "%s: another ticket is landing at this moment." % otherwise):
+    with checks_of(place, tid, otherwise), _turn_to_land(place, tid, otherwise):
         copy, main = copy_for(place, tid), main_tip(place)
         tip = commit_of(place.top, "refs/heads/" + copy.branch)
         inside = [yes for yes in said_yes(place, tid) if _is_in(place, main, data_of(yes)["commit"])]

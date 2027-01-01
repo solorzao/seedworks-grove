@@ -89,6 +89,7 @@ nothing at all on the error stream.
 Python stdlib only.
 """
 import argparse
+import atexit
 import concurrent.futures
 import contextlib
 import hashlib
@@ -123,6 +124,7 @@ STANDSTILL = 60  # seconds without a new line, after which an import is thought 
 EDITS = "Assets/Editor"  # where the scripts of `edit` lie
 EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
+WORK = "studio-godot-"  # so begins the name of a temporary folder with a copy of a game
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
 PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5, and one more for every
 SLOWEST = 10  # ticks: so few come in a second when each is drawn without a graphics card on a busy computer
@@ -276,6 +278,59 @@ def _wait(process, ends, watched, quiet, stop=None):
                 return None
 
 
+_JOB_GONE, _JOB_LIMITS = 0x2000, 9  # Windows: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JobObjectExtendedLimitInformation
+
+
+def _job(process):
+    """Windows: put a program and all that it starts into a job that the system ends when this program is gone. Returns what lets go of it."""
+    import ctypes
+    from ctypes import wintypes
+    size, number = ctypes.c_size_t, ctypes.c_ulonglong
+
+    class Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("times", number * 2), ("flags", wintypes.DWORD), ("least", size), ("most", size), ("programs", wintypes.DWORD), ("where", size),
+                    ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD), ("read_and_written", number * 6), ("memory", size * 4)]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    job = kernel32.CreateJobObjectW(None, None)
+
+    def limit(flags):
+        limits = Limits(flags=flags)
+        return kernel32.SetInformationJobObject(job, _JOB_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+
+    def let_go():
+        if limit(0):
+            kernel32.CloseHandle(job)
+    if limit(_JOB_GONE):
+        kernel32.AssignProcessToJobObject(job, int(process._handle))
+    return let_go
+
+
+@contextlib.contextmanager
+def _not_alone(process):
+    """While this lasts, the program and what it starts end with this one, also when this one is killed and can do nothing any more. A
+    small shell sees to that: its input ends when this program does. Where that cannot be had, it goes on until it ends by itself."""
+    let_go = None
+    with contextlib.suppress(OSError):
+        if os.name == "nt":
+            let_go = _job(process)
+        else:
+            shell = subprocess.Popen(["/bin/sh", "-c", 'read -r _ || kill -s KILL -- "-$0"', str(process.pid)], stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+            def let_go():
+                shell.communicate(b"\n")
+    try:
+        yield
+    finally:
+        if let_go:
+            let_go()
+
+
 @contextlib.contextmanager
 def _stoppable():
     """While this lasts, a program that somebody ends from outside stops as it does at Ctrl+C: the Godot that it has started
@@ -319,7 +374,8 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None, stop=None):
         process = subprocess.Popen([str(part) for part in cmd], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, start_new_session=os.name != "nt")
         try:
-            code = _wait(process, float("inf") if timeout is None else started + timeout, watched, quiet, stop)
+            with _not_alone(process):
+                code = _wait(process, float("inf") if timeout is None else started + timeout, watched, quiet, stop)
             if code is None:
                 _end(process)
         except BaseException:  # Ctrl+C, or somebody ends this program: leave nothing running
@@ -437,6 +493,7 @@ def version(godot, timeout=60):
 
 def copy(game, to):
     """The game as it lies on disk, without anything Godot or .NET made from it."""
+    _hold(Path(to).parent)
     shutil.copytree(game, to, ignore=LEFT_OUT)
 
 
@@ -969,15 +1026,63 @@ def _its_own_copy(folder):
     raise Blocked(said + "." + factory_common.role_note())
 
 
+_held = {}  # the temporary folders of this program: {path: its lock}
+
+
+def _hold(folder):
+    """Say that this program is at work in a temporary folder, for as long as it lives, and take away what others have left: a command
+    that was killed leaves its copy of the game behind. tools/checks.py and tools/godot_names.py make such a folder too, and fill it with `copy`.
+
+    What says so is the lock <folder>.lock beside it. The system lets go of that when a program is gone, however it ended. So nobody has to
+    ask whether a number still means the same program, and a folder without such a file is never touched."""
+    folder = Path(folder)
+    if folder in _held or not folder.name.startswith(WORK) or folder.parent != Path(tempfile.gettempdir()):
+        return
+    if not _held:
+        _clear()
+    with contextlib.suppress(OSError):  # without it the folder is only not taken away when this program is killed
+        lock = records.locked(folder)
+        lock.__enter__()
+        _held[folder] = lock
+        atexit.register(_let_go, folder)
+        folder.mkdir(0o700, exist_ok=True)  # another one that was clearing up may have been quicker than the lock
+
+
+def _let_go(folder):
+    lock = _held.pop(folder, None)
+    if lock:
+        lock.__exit__(None, None, None)
+        _named_if_there(folder)
+
+
+def _named_if_there(folder):
+    """On Windows a file that somebody has open cannot be deleted: then the lock file stays, and a later run tries again."""
+    if folder.exists():
+        with contextlib.suppress(OSError):
+            folder.with_name(folder.name + ".lock").touch()
+
+
+def _clear():
+    """Take away the temporary folders whose program is gone."""
+    for lock in Path(tempfile.gettempdir()).glob(WORK + "*.lock"):
+        folder = lock.with_suffix("")
+        with contextlib.suppress(OSError):  # records.Busy: somebody is at work in it
+            with records.locked(folder, 0):
+                shutil.rmtree(folder, ignore_errors=True)
+            _named_if_there(folder)
+
+
 class _Work:
     """A temporary folder that is gone afterwards."""
 
     def __enter__(self):
-        self.path = Path(tempfile.mkdtemp(prefix="studio-godot-"))
+        self.path = Path(tempfile.mkdtemp(prefix=WORK))
+        _hold(self.path)
         return self.path
 
     def __exit__(self, *_):
         shutil.rmtree(self.path, ignore_errors=True)
+        _let_go(self.path)
 
 
 @contextlib.contextmanager
