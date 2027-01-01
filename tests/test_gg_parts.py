@@ -2,6 +2,7 @@
 whose work is finished (C19, C28)."""
 import json
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -217,6 +218,13 @@ class CardTests(unittest.TestCase):
         for said in ('el("h3", "", w.yes)', 'yes.map((p) => el("li", "", el("span", "", p.title), button("link", "about/" + p.id,', '" parts are") + " good enough" : "")',
                      'el("div", "note", named, label, note)'):
             self.assertIn(said, card)
+
+    def test_what_the_yes_does_is_not_read_out_of_an_old_brief(self):
+        """The producer pastes what `brief` prints, and the parts may be others by the time of the click."""
+        left_out = re.compile(re.search(r"last\.brief\.replace\(/(\^With your yes.+?)/m, \"\"\)", PAGE).group(1), re.M)
+        for n in (1, 2):
+            said = "%s One; Two." % map_schema.with_your_yes([{}] * n)
+            self.assertEqual(left_out.sub("", "You decide.\n%s\n\n## Next\n" % said), "You decide.\n\n\n## Next\n")
 
 
 class SeveralAtOnceTests(NextBase):
