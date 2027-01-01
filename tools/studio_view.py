@@ -1022,6 +1022,13 @@ def _questions(asked, dirs):
             for q in asked if q["state"] != question.CLOSED or q["closed"] >= _ago(WEEK)]
 
 
+def _coming(asked, dirs):
+    """What the open cards still lack: {question: {the name of a picture in a style: "" while it is being drawn, else why it does not come}}. It stands beside the
+    questions and not in them, so that no card is another one when a picture comes."""
+    lacks = {q["id"]: styles.waits_for(dirs[q["project"]], [Path(name).name for name in question._in_styles(q)]) for q in asked if q["state"] == question.OPEN and dirs.get(q["project"])}
+    return {qid: {Path(name).stem: why for name, why in some.items()} for qid, some in lacks.items() if some}
+
+
 # --------------------------------------------------------------------------- waiting for the person
 def _waiting(games, states, board, asked):
     """Every item whose next move is the person's: gates, questions, requests, plans of experiments (`trial`), then experiments
@@ -1528,13 +1535,14 @@ def _newest(slug, at, its_sketch):
 
 
 def _star(dir_, slug, now, events=()):
-    """The north star of a game: the style that the person has taken, its three views, `now`, the address of the newest picture of the game itself, and `said`,
+    """The north star of a game: the style that the person has taken, its three views, "" for one that is still being drawn, `now`, the address of the newest picture of the game itself, and `said`,
     what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has. None while they have taken none."""
     files, known = styles.star(dir_), _known_styles()
     if not files:
         return None
     name = styles.chosen(dir_)
-    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
+    there = {file.stem: "/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files}
+    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=[there.get(view, "") for view in styles.VIEWS])
 
 
 NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
@@ -1648,6 +1656,6 @@ def build():
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         # what waits because of the studio itself. Nobody is asked about it, and it goes away with a newer studio
         "faults": [dict(one, text=_text(one["text"], 300)) for one in studio_events.faults(events)[0]],
-        "questions": _questions(asked, dirs),
+        "questions": _questions(asked, dirs), "coming": _piece({}, lambda: _coming(asked, dirs)),
         "wishes": sorted((dict(w, seen=bool(dirs.get(w["project"]) and wish.seen_by_them(dirs[w["project"]], w))) for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
         "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

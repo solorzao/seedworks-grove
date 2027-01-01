@@ -13,10 +13,12 @@ from unittest import mock
 import test_a_worktree
 import test_p_whats_next
 import test_ss_hold
+import test_ss_show
 from studio_case import REPO
 from studio_case import on_the_page
 
 import drafts
+import factory_common
 import godot_run
 import question
 import sketch
@@ -176,14 +178,16 @@ class DrawnInIt(test_ss_hold.Stars):
             self.projects.append("scene" if scene is not None else "drawings")
             yield Path(self.tmp)
 
-        def run(command, *_, **__):
+        def run(command, *_, watch, **__):
             jobs = json.loads(Path(command[-1].partition("=")[2]).read_text(encoding="utf-8"))
             for one in jobs:
                 Path(one["to"]).write_bytes(b"drawn")
+                watch("@ made " + one["to"])
             starts.append((self.projects[-1], [Path(one["to"]).name for one in jobs]))
             return SimpleNamespace(code=0, out="".join("@ made %s\n" % one["to"] for one in jobs), seconds=1)
         self.projects, said = [], io.StringIO()
         with mock.patch.object(styles, "_project", project), mock.patch.object(godot_run, "run", run), mock.patch.object(godot_run, "verdict", lambda *_: None), \
+                mock.patch.object(factory_common, "on_its_own", test_ss_show.here), \
                 mock.patch.object(godot_run, "binary", lambda: "godot"), mock.patch.object(godot_run, "_screen", lambda: []), contextlib.redirect_stdout(said):
             self.assertEqual(styles.main(["show", str(self.game), *words]), 0)
         return starts, said.getvalue()
@@ -218,11 +222,11 @@ class DrawnInIt(test_ss_hold.Stars):
         self.assertEqual(starts, [("scene", ["scene-toy-whole.webp"]), ("scene", ["styles.png"])])
 
     def test_drawings_lay_it_in_theirs(self):
-        self.show("a", "--in", "water")
+        self.show("a", "--in", "comic", "--views", "evening")
         self.assertEqual(self.projects, ["drawings"])
-        starts, _ = self.show("a", "scene", "--in", "water", "--views", "whole")
+        starts, _ = self.show("a", "scene", "--in", "comic", "--views", "whole")
         self.assertEqual(self.projects, ["scene", "drawings"])
-        self.assertEqual(starts[-1], ("drawings", ["a-water-whole.webp", "styles.png"]))
+        self.assertEqual(starts[-1], ("drawings", ["a-comic-whole.webp", "styles.png"]))
 
 
 class WhatTheListSays(test_p_whats_next.PagesBase):
