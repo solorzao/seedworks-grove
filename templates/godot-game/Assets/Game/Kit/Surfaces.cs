@@ -376,8 +376,19 @@ void fragment() {
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
         }
 
+        /// <summary>Rain makes stone dark and the street shine, sooner than it dries again.</summary>
+        private void Wets()
+        {
+            float falls = _chamber == null && _falls[Drops] is Falling rain ? Mathf.Min(1f, rain.Much * 1.6f) : 0f;
+            _wet = _wetAt < 0 ? falls : Mathf.MoveToward(_wet, falls, (_ticks - _wetAt) / (falls > _wet ? 600f : 3600f));
+            _wetAt = _ticks;
+            foreach (ShaderMaterial one in _goes) one.SetShaderParameter(WetName, _wet);
+        }
+        private float _wet;
+        private int _wetAt = -1;
+
         /// <summary>In a room no sky lights what is there: the window does, and the walls give some of it back.</summary>
-        private void Inside()
+        private void Indoor()
         {
             Air.AmbientLightSource = Godot.Environment.AmbientSource.Color; Air.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
             Air.AmbientLightEnergy = Mathf.Lerp(0.5f, 0.14f, _lit); Air.TonemapExposure = Mathf.Lerp(1f, 1.5f, _lit);
