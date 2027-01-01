@@ -14,6 +14,7 @@ folder of its own, in one build, for each place has a switch (tools/breaks.cs).
 
 Exit 1 when the rules do not build or the tests are red as they are. Python stdlib only.
 """
+import argparse
 import re
 import shutil
 import sys
@@ -54,11 +55,11 @@ def broken(text, first):
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    game = Path(argv[0]).resolve() if len(argv) == 1 else None
-    if not game or not (game / "SimTests" / "Tests.cs").is_file():
-        sys.stderr.write("usage: python tools/breaks.py <the game in the ticket's copy>\n")
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("game_dir", help="the game in the ticket's copy")
+    game = Path(parser.parse_args(argv).game_dir).resolve()
+    if not (game / "SimTests" / "Tests.cs").is_file():
+        parser.error("%s is no game with tests of its own rules" % game)
     its = [path for path in sorted((game / "Assets/Sim").rglob("*.cs")) if not (fc.studio_root() / "templates/godot-game" / path.relative_to(game)).exists()
            and path.name != "StandIn.cs"]
     dotnet = shutil.which("dotnet")

@@ -99,7 +99,7 @@ ELSEWHERE = {
     "date", "timeout: 300000",
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
     "System.Random",
-    'viewBox="0 0 960 540"', 'width="960" height="540"', '<g id="frog">', "system-ui, sans-serif", "foreignObject",  # SVG
+    'viewBox="0 0 960 540"', 'width="960" height="540"', '<g id="frog">', '<svg ... font-family="storybook">', "foreignObject",  # SVG
     "AGENTS.md", ".mcp.json",  # other files that agents read as their instructions. No game has one
 }
 EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
@@ -116,7 +116,7 @@ MESSAGES = {
         "mark at the bridge": ("mark ",)}.items()},
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
-    "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
+    "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Numbers.cs", "tuning: unknown value '"),
     "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
     "Made by": (LAYER, "Made by"),
     "No round was played": ("tools/godot_run.py", "No round was played"),
@@ -149,7 +149,9 @@ MADE = {
     **{name: ("tools/experiment.py", '"tuning.json"') for name in ("tuning.json", "Assets/tuning.json")},
     "Assets/ORIGINS.txt": ("tools/program.py", 'ORIGINS = "Assets/ORIGINS.txt"'),
     "Assets/Talk.txt": ("templates/godot-game/Game.csproj", "Assets/Talk.txt"),  # only a game that tells a story has one
-    "Assets/ASSUMED.txt": ("tools/sketch.py", '"Assets/ASSUMED.txt"'),  # its builder writes it, and that reads it
+    **{name: ("tools/sketch.py", '"Assets/ASSUMED.txt"') for name in ("Assets/ASSUMED.txt", "ASSUMED.txt")},  # its builder writes it, and that reads it
+    **{name: ("tools/letters.py", f'"Assets/Art/{name.split("/")[-1]}"') for name in ("Assets/Art/words.ttf", "words.txt")},
+    "SimTests/StandIn.cs": ("tools/grow.py", "SimTests/StandIn.cs"),
     ".studio": ("tools/factory_common.py", '".studio"'),
     "Assets/Sim/Sketch.cs": ("templates/sketch/Assets/Sim/Sketch.cs", "class Sketch"),
     "Assets/Sim/StandIn.cs": ("templates/sketch/Assets/Sim/StandIn.cs", "class StandIn"),
@@ -1229,7 +1231,7 @@ class RunTests(Words):
         """Two wishes came half a minute after the yes. They were asked about, the plan was changed by them, a second yes was asked for, and
         the first test of the game was begun thirteen minutes late."""
         self.assertIn("After the yes the building does not wait for it: each point is a draft", self.item("wish"))
-        self.assertIn("After a yes without new words move its first ticket to `ready` yourself, commit and `build` it", self.item("plan"))
+        self.assertIn("Meanwhile `build` names the tests of its first ticket. After a yes without new words `build` that", self.item("plan"))
         self.assertIn("On plan=yes without words: `python tools/ticket.py move --project-dir games/frog T-0002 ready`", self.plan["then"])
 
     def item(self, kind):
@@ -1348,10 +1350,10 @@ class RunTests(Words):
     def test_nobody_builds_or_tests_again_what_every_new_game_has(self):
         """The frog and the owl had tickets for a pause, for sounds and for the best number. Now each game begins with them."""
         for text, pieces in (("builder", ("Write none of this a second time", "`Assets/Game/Kit/Stage.cs`", "`Frame.Wear`", "`Best.Take`", "pictures and sounds the ticket asks for in `Assets/`, `Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
-                                          "for both stand on the same kit", "A game without `Assets/Game/Kit` is older")),
+                                          "all of it is in your copy under the game's own names", "A game without `Assets/Game/Kit` is older")),
                              ("a sketch", ("`Assets/Game/Kit/Stage.cs`", "a `Tune` in the mood", "`Frame.Wear`", "`Best.Take(points)` once", "`Assets/ABOUT.txt`")),
                              ("qa", ("the pause with its settings, the best score, the gamepad, faults of sounds. Never write one of those again", "picture <copy> --played",
-                                     "its `Assets/Sim/StandIn.cs` becomes the stand-in", "`Played`", "godot_run.py sounds <copy>")),
+                                     "with the sketch's stand-in in `SimTests/StandIn.cs`", "`Played`", "godot_run.py sounds <copy>")),
                              ("designer", ("Only where they say `No round was played` do you see ten seconds of somebody who looks at nothing",)),
                              ("reviewer", ("something that every game has built a second time",))):
             for piece in pieces:
@@ -1366,10 +1368,10 @@ class RunTests(Words):
     def test_the_plan_is_written_from_the_sketch_and_the_words_about_it(self):
         lead = TEXTS["tech-lead"]
         for piece in ("Their pages and their words go before what the sketch does, and so does the picture that they have chosen", "What it has only because it was quick, you leave out",
-                      "The first ticket is the whole loop", "as few as without a sketch, or fewer"):
+                      "The first ticket is the whole loop", "what is different from the sketch (T-0001, by its number) and not the whole game again", "as few as without a sketch, or fewer"):
             self.assertIn(piece, lead)
-        self.assertIn("Its rules have no tests: write them anew from the spec", TEXTS["builder"])
-        self.assertIn("When the person has chosen another picture than it was made from, the game looks like theirs", TEXTS["builder"])
+        self.assertIn("Go on from it and write nothing anew that is there", TEXTS["builder"])
+        self.assertIn("when the person has chosen another one than the sketch was made from, the game looks like theirs", TEXTS["builder"])
         self.assertIn('T-0001, the sketch" -m "<the builder', TEXTS["/build"])  # what it says would be gone with the conversation that heard it
         self.assertIn('git log -1 --grep "^<slug>: T-0001, the sketch"', lead)
         self.assertEqual(self.plan["play"], "sketch")
