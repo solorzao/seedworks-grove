@@ -258,6 +258,17 @@ class TestTheRoom(PageCase):
             self.assertIn(words, said)
             self.assertEqual(taken, ["m0", "m1", "m3", "m4"], "the one in hand is there")
 
+    def test_after_a_new_name_the_field_closes_and_who_uses_the_keys_stays_at_the_model(self):
+        code = ("globalThis.document = any; globalThis.Image = class { decode() { return Promise.reject(); } }; const plain = el; el = (...of) => { const node = Object.assign(plain(...of), { style: any, blur() {}, setAttribute() {} }); return Object.defineProperty(node, 'children', { get: () => node.kids }); }; faceOf = () => el('span'); figure = heard = () => el('div'); const all = %s, at = []; Object.assign(partsOf('demo'), { sign: 'x', models: all });"
+                "sayIn = () => {}; focusOn = (node) => { at.push(((node || {}).dataset || {}).key); return false; }; send = (route, body, how) => how.done({});"
+                "const b = benchOf('demo', all[2], ''), input = find([b], 'bench/name'), naming = () => b.kids.find((k) => k.cls === 'naming'); find([b], 'bench/rename').on.click({}); const open = naming().hidden; input.value = 'The smithy';"
+                "find([b], 'bench/name-save').on.click({}); return [open, naming().hidden, at.at(-1)];")
+        self.houses()
+        self.assertEqual(self.ask([self.studio()], code % json.dumps([dict(m, turn=test_qr_room.TURN, poses=None, sound=None, size="") for m in self.all]))[0], [False, True, "bench/rename"])
+
+    def test_a_row_of_kinds_makes_a_phone_s_page_no_wider(self):
+        self.assertRegex(self.page, r"\.kinds button \{[^}]*position: relative", "the unseen name in each stands out of the row that scrolls")
+
     def test_what_has_no_picture_is_said(self):
         self.assertIn("12 more small things", self.shelf(self.houses(more=12))[1])
         self.assertNotIn("more small", self.shelf(self.houses(more=0))[1])
@@ -297,6 +308,9 @@ class TestWhereTheyAreHeard(PageCase):
         code = """el = ((was) => (...of) => Object.assign(was(...of), { remove() {} }))(el); let large = null; showPlaces = (places, n) => { large = [places[n].label, places[n].means]; };
             const b = whatTheySaw({ id: "W-1a2b3c", project: "demo", text: "Pin 1: brighter" }); b.on.click({}); return [b.kids[0].src, large];"""
         self.assertEqual(self.ask([self.studio()], code), [["/api/pointed?project=demo&wish=W-1a2b3c", ["What you pointed at", "Pin 1: brighter"]]])
+
+    def test_each_pin_of_what_they_have_sent_stands_on_a_line_of_its_own(self):
+        self.assertRegex(self.page, r"#tell li p\.clamp \{[^}]*white-space: pre-line")
 
 
 class TestTheRoutes(test_qx_pins.Pictures, RouteBase):
