@@ -111,8 +111,8 @@ PERSONS = {
                  "C28 map contract (P6): only the person says which parts a game needs and which of them are done"),
     "question": (("answer",), "C19", "C19 human gates (P6): only the person answers what the studio asks them"),
     "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
-    "running": (("begin", "end", "pause", "go-on", "plans"), "C19",
-                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, and whether it waits for their yes to a plan"),
+    "running": (("begin", "end", "pause", "go-on", "plans", "awake"), "C19",
+                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan, and whether it keeps the computer awake"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")

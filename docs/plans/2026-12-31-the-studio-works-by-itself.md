@@ -221,7 +221,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/wish` | `{project, text, kind, title, about}`, `project` "" or "studio" for none | `wish.make`, gives `wish` |
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
 | `POST /api/experiment` | `{project, decision, seen}`, decision `keep` or `leave`, `seen` of `tried` in `games[]` | `tools/experiment.py tried yes` or `no`: what becomes of the numbers that the person has found with the sliders in the window of their game. A yes makes an experiment of them and goes with it as far as the pick, so the studio goes on with its ticket |
-| `POST /api/run` | `{do}`, `pause`, `go-on`, `plans-at-once` or `plans-ask-first` | `running.pause`, `running.go_on`, `running.set_plans` |
+| `POST /api/run` | `{do}`, `pause`, `go-on`, `plans-at-once`, `plans-ask-first`, `awake-on`, `awake-off` or `awake-on-battery` | `running.pause`, `running.go_on`, `running.set_plans`, `running.set_awake` |
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
 | `POST /api/newer` | `{seen}`, the `id` of `newer` | `newer.bring`, and then the server lets a new one take its place |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
@@ -238,6 +238,11 @@ but not when the studio was updated meanwhile.
 
 `plans`: `{"at_once", "begun": [Q-ids]}` (`whats_next.plans`): the open questions about a plan that the studio does not wait for.
 
+`awake`: `{"how": "on"|"off"|"on-battery", "state": "holds"|"battery"|"cannot"|"off"|"", "asleep": null or {"from", "to"}}` (`tools/awake.py`). While a run is on and not held, a thread of the server looks every half minute whether the studio can go on without the
+person: then it asks the system not to fall asleep, unless it runs on battery. That ends with the program, and no setting is changed. Also while it waits for a usage limit, for six hours at most; there the hook that waits (`keep_going.py`) holds it as well, for Claude Code ends
+the server after two hours. When only the person can go on it lets go after an hour: a night costs electricity, and who answers on the page sits at this computer. `state` is empty while nothing has to be held. `asleep` is the last time that the computer slept although the
+studio would have gone on, by the clocks of the system and never by a gap alone. The switch is the person's, as the one for plans: `python tools/running.py awake on | off | on-battery`, `awake.set` in the kept log, on as long as they have said nothing.
+
 `newer`: `null`, or `{"id", "new": [headlines], "more": n}`: what a newer studio has (`tools/newer.py`). `started`: since when this server runs, by which the page knows a new one and loads itself again. `new_page`: `""`, `"starting"` while the newer server shows that it can work, or `"fails"`.
 
 ### `tools/newer.py` (`refs/studio/newer`)
@@ -253,7 +258,7 @@ When the computer goes off while git writes, the server puts that in order at it
 
 ### The guards
 
-`/api/(gate|request|answer|wish|experiment|run|play|program|newer)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on|plans`, `newer.py bring` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
+`/api/(gate|request|answer|wish|experiment|run|play|program|newer)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on|plans|awake`, `newer.py bring` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
 In a run the conversation also takes away no request, experiment, ticket or game, reverts no commit, changes nothing in `hooks/`, `tools/`, `dashboard/` and `.claude/`, and clicks in no
 browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` before the yes to the plan, unless they let it (`tools/ticket.py`, `whats_next.may_begin`), and an answer without a choice and a word is no `--answer`.
 

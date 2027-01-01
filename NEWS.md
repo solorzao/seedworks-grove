@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Your computer no longer falls asleep while the studio works for you overnight. A laptop has to be plugged in. Your page says how it stands, and one click changes it.
 - Try other numbers while you play: press F2, move a slider, play on. What feels right you keep, and your game gets it after one yes on the page.
 - The real game grows out of the quick sketch that you have played. Its rules, its look and its words are there from the first piece on, and nothing is made twice.
 - Your game can have letters of its own, as in a picture book, a comic or an old console. They come with the picture of the look that you choose.

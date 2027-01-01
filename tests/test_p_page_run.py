@@ -163,7 +163,7 @@ class TestTheSky(PageCase):
         self.assertEqual(["usually within a few minutes" in words for words in got], [True, False, False])
 
     def test_how_long_a_piece_takes_is_said_while_one_is_being_built_and_goes_on(self):
-        for stage, words in (("ready", ""), ("building", "usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open and the computer awake.")):
+        for stage, words in (("ready", ""), ("building", "usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open.")):
             view = self.studio({})
             view["game"]["demo"]["tickets"]["list"] = [{"id": "T-0001", "title": "Jump", "stage": stage, "kind": "feature", "request_ref": None, "experiment_ref": None}]
             goes, held = self.ask([dict(view, working=[AGENT]), dict(view, run=dict(RUN, paused=RUN["at"]))], "return said(drawn('ahead'));")

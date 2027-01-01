@@ -118,14 +118,16 @@ goes on with the rest. Your silence is no yes. When nothing is left that can go 
 If you would rather not wait, let it begin with the plan of a game at once, for all your games: on the page under "Your yes to a plan", or
 tell Claude. You still see each plan and can change it, but if you do not like one, some of the work was for nothing.
 
-**What it needs from you:** the computer on and awake, so do not let it go to sleep by itself, and the window of Claude Code
-open. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you
+**What it needs from you:** the computer on, a laptop plugged in and not closed, and the window of Claude Code open. While the studio works by itself,
+it keeps the computer from falling asleep. The screen may go dark. On battery it does not do that, and the page says so. Under "Keep this computer awake"
+you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you
 something in its own window, the page says so. If nobody answers there within two minutes, the answer is no: the studio does
 without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
 there.
 
-**While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning.
+**While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning. When all that is left
+waits for you, the computer may fall asleep after an hour, and goes on when you come back.
 
 **To hold it**, press the button on the page. It finishes what it has begun, and begins nothing new until you let it go on.
 **To end it**, say so in the window of Claude Code, or close that window. What was done is kept.
@@ -138,8 +140,8 @@ until there is a new one, and goes on by itself within an hour. With usage credi
 
 **From your phone:** type `/remote-control` into Claude Code, and you can look into the same conversation in the Claude app on
 the phone, ask "what waits for me?", and answer there. The page itself opens only on this computer. When you also type `/config`
-and switch on "Push when Claude decides", the studio tells your phone when it can go no further without you. Nobody has tried that
-with a real phone yet.
+and switch on "Push when Claude decides", the studio tells your phone when it can go no further without you. Then you have about an hour
+before the computer may fall asleep, and a phone does not wake it. Nobody has tried that with a real phone yet.
 
 In the cloud there is no page: see "In the cloud".
 

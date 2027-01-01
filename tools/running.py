@@ -8,6 +8,7 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
   python tools/running.py end [--why "..."]     it does not any more. In a terminal of the person's own it ends the run of any conversation
   python tools/running.py pause | go-on         begin nothing new / go on: the person's, and on the dashboard a button
   python tools/running.py plans at-once | ask-first    whether it begins with the plan of a game before their yes: theirs too, for every game
+  python tools/running.py awake on | off | on-battery  whether this computer is kept awake while the studio works, or also on battery: the same
 
 One conversation of Claude Code runs the studio (the skill run-studio). It does what tools/whats_next.py names, puts every
 question on the dashboard, and rests when nothing is left that can go on without the person. A bell wakes it (whats_next.py --bell): a program in the
@@ -40,10 +41,12 @@ background that ends as soon as there is something new to do.
   newer      a newer studio was brought in since it read its rules (tools/newer.py), and whats_next.py has not told it yet
   failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
+  asleep     {"from", "to"}: when this computer slept last while the studio would have gone on (tools/awake.py)
 .studio/paused is there while the person wants nothing new begun.
 
 Whether the studio waits for the person's yes to a plan stands in the kept log and in no file: `plans.set` with `at_once`, and the last one
 counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first.
+Whether the computer is kept awake stands there as `awake.set` with `how`, and without one it is (tools/awake.py).
 
 Python stdlib only.
 """
@@ -65,6 +68,8 @@ SIGN = 60           # seconds without a sign after which a bell that waited is g
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
 HANGS = 3600        # seconds after which an agent that is still at work holds nothing back any more: it may never end
+AWAKE = {"on": "this computer does not fall asleep while the studio works, unless it runs on battery",
+         "off": "this computer may fall asleep while the studio works", "on-battery": "this computer does not fall asleep while the studio works, also on battery"}
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
@@ -383,8 +388,19 @@ def go_on():
 def plans_at_once(events=None):
     """Has the person decided that a studio that works by itself begins with a plan before their yes to it? None when they never said anything.
     events: the log, for who has read it already."""
-    return next((e["data"]["at_once"] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == "plans.set"
-                 and e.get("actor") == "human" and isinstance(e.get("data"), dict) and isinstance(e["data"].get("at_once"), bool)), None)
+    return _said_last("plans.set", "at_once", lambda value: isinstance(value, bool), events)
+
+
+def awake(events=None):
+    """Whether this computer is kept awake while the studio works, as the person has said: one of AWAKE. "on" when they never said anything, for
+    whoever starts the studio and goes to bed expects it."""
+    return _said_last("awake.set", "how", lambda value: isinstance(value, str) and value in AWAKE, events) or "on"
+
+
+def _said_last(kind, key, sound, events):
+    """What the person has said last in an event of this kind, None when they never did."""
+    return next((e["data"][key] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
+                 and e.get("actor") == "human" and isinstance(e.get("data"), dict) and sound(e["data"].get(key))), None)
 
 
 def set_plans(at_once):
@@ -396,6 +412,16 @@ def set_plans(at_once):
         why = fc.not_written(fc.emit("plans.set", "From now on the studio %s" % (
             "begins with each plan at once, without waiting for a yes" if at_once else "waits for the yes to each plan"),
             actor="human", control="C19", data={"at_once": at_once}))
+        return why and "nothing was written down: %s" % why
+
+
+def set_awake(how):
+    """Write down whether this computer is kept awake. Returns why not, or None."""
+    refused = fc.not_the_person("Whether the studio keeps this computer awake")
+    if refused:
+        return refused
+    if awake() != how:
+        why = fc.not_written(fc.emit("awake.set", "From now on " + AWAKE[how], actor="human", control="C19", data={"how": how}))
         return why and "nothing was written down: %s" % why
 
 
@@ -464,6 +490,7 @@ def main(argv=None):
         sub.add_parser(name)
     sub.add_parser("end").add_argument("--why", default="")
     sub.add_parser("plans").add_argument("how", choices=["at-once", "ask-first"])
+    sub.add_parser("awake").add_argument("how", choices=list(AWAKE))
     args = ap.parse_args(argv)
     if args.cmd in ("begin", "end"):
         why = begin() if args.cmd == "begin" else end(args.why)
@@ -480,6 +507,12 @@ def main(argv=None):
         print("The studio begins nothing new until you let it go on." if args.cmd == "pause" else "The studio goes on." if args.cmd == "go-on" else
               "When it works by itself, the studio begins with each plan at once, in every game." if args.how == "at-once" else
               "The studio waits for the yes to each plan. What is begun goes on.")
+    elif args.cmd == "awake":
+        refused = set_awake(args.how)
+        if refused:
+            print("BLOCKED [C19] %s" % refused, file=sys.stderr)
+            return 1
+        print("From now on %s." % AWAKE[args.how])
     else:
         run = read()
         print(json.dumps(dict(run, paused=paused(), mine=mine(run), plans_at_once=bool(plans_at_once())), indent=1, ensure_ascii=False) if run

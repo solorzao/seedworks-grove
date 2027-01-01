@@ -927,6 +927,7 @@ dd { overflow-wrap: anywhere; }
 .desk { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); padding: 14px 16px 16px; margin-bottom: 14px; min-width: 0; }
 .desk h2 { margin-bottom: 6px; overflow-wrap: anywhere; }
 .desk > * + * { margin-top: 10px; }
+.desk > h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin-top: 22px; }
 .desk > h2 + * { margin-top: 0; }
 .desk > :is(p, ul) { font-size: var(--t-sm); }
 .desk .said { font-size: var(--t-sm); padding: 9px 12px; }
@@ -1803,8 +1804,10 @@ function awayWords() {
   const why = later ? "" : run.paused ? "you have held the studio since " + when(run.paused) : ["none", "ended"].includes(run.state) ? "the studio has not worked by itself" + (run.state === "ended" && run.at ? " since " + when(run.at) : "")
     : ["failed", "silent"].includes(run.state) ? "the studio had stopped" : rests && waits ? "the studio has waited for you" + (still ? " since " + when(still) : "") : rests ? "the studio had nothing left to do" : "";
   const long = worked >= 6e4 ? ["The studio worked for ", spell(worked), " in that time", waited ? ", and has waited for you since " + when(still) : rested >= 6e4 ? ", and rested for " + spell(rested) : "", "."] : null;
+  const { asleep } = studio.awake || {}, slept = asleep && asleep.to > since && asleep.from < came;
   const grown = !sketchWords() && studio.games.find((g) => g.picture && !g.problem && games.has(g.slug));  // the joy of it: what the game looks like now
   return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
+    slept ? el("p", "small num", "This computer was asleep from ", when(asleep.from), " to ", day(dateOf(asleep.from)) === day(dateOf(asleep.to)) ? clock(dateOf(asleep.to)) : when(asleep.to), ", and the studio with it.") : null,
     grown ? el("div", "sky-do", button("btn small first", "sky/game", () => lookAt(grown.slug), "Look at the game")) : null,
     news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => focusOn(byId("news-h"), true), "See what is new")) : null];
 }
@@ -1858,12 +1861,18 @@ function holdButton(paused) {
   return hold;
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
+/* Whether this computer stays awake (tools/awake.py), "" while nothing hangs on that. */
+function awakeWords() {
+  const { how, state } = studio.awake || {}, falls = "it may fall asleep, and the studio with it.";
+  return !state ? "" : how === "off" ? "This computer is not kept awake: " + falls
+    : { holds: "This computer does not fall asleep by itself meanwhile.", battery: "This computer runs on battery, so " + falls, cannot: "The studio cannot keep this computer awake: " + falls }[state] || "";
+}
 const MOST_AHEAD = 3;
 /* What the last pieces took here, once there are three: before that nobody knows better than what is usual. */
 const TOLD = 3;
 const howLong = (took) => { const [a, b] = [Math.min(...took), Math.max(...took)];
   return took.length < TOLD ? "A piece of a game usually takes 10 to 30 minutes." : "On this computer the last " + took.length + " pieces took " + (a < b ? a + " to " : "") + plural(b, "minute") + " each."; };
-section("ahead", () => byItself() ? { took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ took, paused, stands, what, waits, builds, list }) => [
+section("ahead", () => byItself() ? { awake: awakeWords(), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, took, paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
@@ -1872,7 +1881,8 @@ section("ahead", () => byItself() ? { took: studio.took || [], paused: theRun().
     })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
-  builds ? el("p", "soft small", howLong(took) + " You can close this page meanwhile. Leave Claude Code open and the computer awake.") : null,
+  builds ? el("p", "soft small", howLong(took) + " You can close this page meanwhile. Leave Claude Code open.") : null,
+  awake ? el("p", "soft small", awake, " ", button("link", "ahead/awake", () => focusOn(byKey("awake/set"), true), "Change this")) : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
 ]);
@@ -1912,14 +1922,27 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
 const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions, new wishes and experiments still wait for your yes.";
 const plansSaid = el("div", "answer");
 let letBegin = null;
-section("plans", () => studio.plans || null, ({ at_once }) => {
+/* And whether this computer is kept awake meanwhile (`awake`). One more button says whether also on battery, where that matters. */
+let letSleep = { of: "" };
+const sleepSet = (key, how, label) => writer("btn small", key, label, () => send("/api/run", { do: "awake-" + how }, { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} }));
+function awakeSwitch({ how, state }) {
+  const off = how === "off", always = how === "on-battery", asks = always || state === "battery", of = how + asks;
+  if (letSleep.of !== of) letSleep = { of, acts: [sleepSet("awake/set", off ? "on" : "off", off ? "Keep it awake" : "Let it fall asleep"), off || !asks ? null : sleepSet("awake/battery", always ? "on" : "on-battery", always ? "Not on battery" : "Also on battery")] };
+  return [el("h3", "", "Keep this computer awake"),
+    el("p", "", off ? "This computer may fall asleep while the studio works, and the studio stands still until you wake it."
+      : state === "cannot" ? "The studio wants to keep this computer awake while it works, but cannot do it here. Look into the settings of this computer for when it goes to sleep."
+      : "While the studio works by itself, this computer does not fall asleep" + (always ? ", also on battery." : state === "battery" ? ". Now it runs on battery, so it may." : ", unless it runs on battery.")),
+    off || state === "cannot" ? null : el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour."),
+    el("div", "acts", letSleep.acts)];
+}
+section("plans", () => studio.plans ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, awake }) => {
   onPlanCard();
   if (!letBegin || letBegin.at_once !== at_once) letBegin = Object.assign(writer("btn small", "plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", () => send("/api/run", { do: at_once ? "plans-ask-first" : "plans-at-once" },
     { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} })), { at_once });
   return [heading("plans", "Your yes to a plan"),
     el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "Before the studio builds a game it shows you its plan: how the game works, and what is built first. It builds nothing of it before your yes."),
     el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time."),
-    el("div", "acts", letBegin), plansSaid];
+    el("div", "acts", letBegin), awake ? awakeSwitch(awake) : null, plansSaid];
 });
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
