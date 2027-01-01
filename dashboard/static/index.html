@@ -1149,7 +1149,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   #large .easel-foot .thumb { flex-basis: 84px; }
   #large .easel-big figcaption { padding: 10px 16px 6px; }
   #large .easel-row > b { display: none; }
-  #large .two figcaption p > span, #large .two .easel-take small { display: none; }  /* two stand above each other: the room is for what one compares */
+  #large .two figcaption p > span, #large .two :is(.easel-take, .decide) > small { display: none; }  /* two stand above each other: the room is for what one compares */
 }
 /* ==== the game itself, large, and how it has grown ==== */
 #show { margin-bottom: 40px; }
@@ -6079,7 +6079,7 @@ function otherStyles(g) {
   let many = 0;
   const node = easelOf("now", sets, s, (now) => {
     const row = el("div", "decide"), n = many ? "/" + many : "", key = "styles/take" + n, isNow = () => !!g.star && g.star.style === now()[0].id, waits = g.styles.real === "asked";
-    const scene = [waits ? "" : writer("btn small first", "styles/like-this" + n, "Show me my game like this", () => wantReal(g)), el("small", "", SAME_RULES + " " + (waits ? FIRST_SEEN : "You decide when you see it."))].filter(Boolean);
+    const scene = [waits ? "" : writer("btn small first", "styles/like-this" + n, "Show me my game like this", () => wantReal(g)), el("small", "", waits ? "You have asked for it, and see one scene of your game first. " + SAME_RULES : SAME_RULES + " You decide when you see it.")].filter(Boolean);
     const back = () => { row.replaceChildren(...(now()[0].example ? scene : isNow() ? [] : [take])); syncWrites(); };
     const take = writer("btn small first", key, "Take this one", () => {
       const [style] = now();
