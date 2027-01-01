@@ -219,6 +219,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/album/` | `tools/worktree.py` (`land`, and `remove` of a sketch's copy), with `tools/album.py` | how the game has grown: of each piece its picture, `T-0002.webp`, and its film, `T-0002.film-100-10-10.webp`, which the dashboard shows. A piece without a picture is not there. Not in git |
 | `<game>/.studio/walk.png`, `.studio/walk/`, `.studio/walk.json` | `tools/godot_run.py` (`picture --walk`) | the marks of a walk in words, together and each alone, and its recording, for the agent who asked. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
+| `<game>/.studio/moments/` | `tools/godot_run.py` (`picture`) | only when a picture had too little time: the moments that were there by then, for the next go, which takes the others. They count for the very same game and recording. Not in git |
 | `<game>/.studio/along.png`, `<game>/.studio/along-<number>.png` | `tools/godot_run.py` (`picture --along`) | a place that is wider than the window from end to end in one picture, for the agent who asked, and the one with that number of several. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |

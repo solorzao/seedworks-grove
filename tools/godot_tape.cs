@@ -4,8 +4,14 @@
 // `tools/godot_run.py picture` puts this file into its own copy of a game and calls it there from two places: where a world is
 // made (GameFactory.CreateWorld) and where it takes a step (World.Step). It is in no game, and in no finished program.
 // STUDIO_TAPE names the recording. Without it everything goes on as if this were not here.
+//
+// Where nobody looks, which godot_picture.gd says, one step is many: between them everything that the game has written itself gets its turn as in a
+// frame of its own, so the view sees each tick and knows afterwards what it would know. Only nothing is drawn, and what Godot itself moves by the
+// frame stands still: that has the last ticks before a picture for it.
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using GD = Godot.GD;
 
 namespace Game.Sim
@@ -15,7 +21,11 @@ namespace Game.Sim
         private static readonly string Path = System.Environment.GetEnvironmentVariable("STUDIO_TAPE");
         private static readonly Godot.StringName Shown = "studio_tick"; // godot_picture.gd reads there how far the game is
         private static readonly Dictionary<int, List<Command>> Commands = new Dictionary<int, List<Command>>();
+        private static readonly Godot.StringName Far = "studio_far"; // and says there up to which tick nobody looks
+        private static readonly System.Reflection.FieldInfo Silent = Type.GetType("Game.Runtime.Sounds")?.GetField("Silent"); // an older game has none
         private static Tape _tape;
+        private static List<Godot.Node> _all; // what has a turn in each frame. null: somebody has come or gone
+        private static bool _broken, _listens;
 
         /// <summary>Before a world is made: the seed and the values of the recording.</summary>
         public static void Begin(ref int seed, ref Tuning tuning)
@@ -44,12 +54,53 @@ namespace Game.Sim
             return Commands.TryGetValue(tick, out List<Command> now) ? now : new List<Command>();
         }
 
-        /// <summary>After the step.</summary>
-        public static void Done(World world)
+        /// <summary>After the step. True: take the next one at once.</summary>
+        public static bool Done(World world)
         {
-            if (_tape == null) return;
+            if (_tape == null) return false;
+            bool on = world.Tick < Godot.Engine.Singleton.GetMeta(Far, 0).AsInt32() && world.Tick < _tape.Ticks && !_broken && OthersSee();
+            Silent?.SetValue(null, on);
+            if (on) return true;
             Godot.Engine.Singleton.SetMeta(Shown, world.Tick);
             if (world.Tick == _tape.Ticks) GD.Print("tape: ended with STATE_HASH=" + world.StateHash());
+            return false;
+        }
+
+        /// <summary>The turn of all but the one that makes the steps, in the order in which Godot gives it to them. Without that one nobody knows who
+        /// else steps, and each tick gets its own frame.</summary>
+        private static bool OthersSee()
+        {
+            if (_all == null)
+            {
+                Godot.SceneTree tree = (Godot.SceneTree)Godot.Engine.GetMainLoop();
+                if (!_listens) { tree.NodeAdded += _ => _all = null; tree.NodeRemoved += _ => _all = null; }
+                _listens = true;
+                _all = Under(tree.Root).Where(HasATurn).OrderBy(node => node.ProcessPriority).ToList();
+                _broken = _all.RemoveAll(node => node.GetType().Name == "SimRunner") != 1;
+                if (_broken) return false;
+            }
+            try
+            {
+                foreach (Godot.Node node in _all)
+                    if (Godot.GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion() && node.IsInsideTree() && node.IsProcessing() && node.CanProcess())
+                        node._Process(1.0 / 60.0);
+            }
+            catch (Exception e) // Godot says it of every other frame
+            {
+                GD.PushError(e.ToString());
+                _broken = true;
+            }
+            return !_broken;
+        }
+
+        private static bool HasATurn(Godot.Node node)
+        {
+            return node.GetType().GetMethod("_Process", new[] { typeof(double) })?.DeclaringType.Assembly == typeof(StudioTape).Assembly;
+        }
+
+        private static IEnumerable<Godot.Node> Under(Godot.Node node)
+        {
+            return node.GetChildren().SelectMany(child => Under(child).Prepend(child));
         }
     }
 }
