@@ -5,6 +5,16 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- People in the realistic look are people now: with a face, hair that falls, hands that hold something, and clothes that hang in folds.
+- A game that you have already can get a look of your choice, too. You see your own game in several looks first, and for the realistic one the studio builds a scene of it.
+- You choose the look of a new game sooner: the card comes with the first pictures, the others arrive while you look, and the one that you click is drawn next.
+- Under the name of each look stands whether it runs smoothly on your own computer, or what it is too much for. The studio has measured that, and not guessed it.
+- What can be in your game stands on its page in pictures: towns, weather, trains, music, small tasks. Click one and say what you would like, and it is your wish.
+- Your page says at one look whether the studio works, what waits for you, what you can play and what is new. All settings are one folded card.
+- The first sketch of your game is yours to play as soon as it runs. What is not beautiful yet comes later, and you need not wait for it.
+- When nothing is left to do, the studio says so, calls you once, and your page shows what could come next: what it suggests, your game to play, or another one to begin.
+- A game that needs more and more memory the longer one plays is noticed while it is built, and mended.
+- In a town clocks go, tick and strike, and one can set them by hand. People go into the rooms of their houses and work there, and you can meet them there.
 - The realistic look is always there to choose: true stone, water and light. For a game with drawings the studio first builds one scene of it that way, and you decide when you see it.
 - While your computer draws and builds, your page stays with you: it says that the studio answers slowly, and no longer that it is not connected.
 - Look at each of your houses, not only the first, and give anything your game is made of a name of your own. What you pointed at stays to be seen beside your words.

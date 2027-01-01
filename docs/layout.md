@@ -61,7 +61,7 @@ dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
   static/styles/             the studio's own example in every style, three pictures each, as `tools/styles.py samples` has drawn it: the gallery where a new game begins
-  static/shelf/              the pictures of catalog/shelf.json, one for each thing, cut from the sheets in docs/kit: "What your game can have" on the page
+  static/shelf/              the pictures of catalog/shelf.json, one for each thing: "What your game can have" on the page. `python tools/kit.py shelf` cuts them from the sheets in docs/kit
 docs/
   layout.md                  this page
   engine-seams.md            what was copied from Seedworks Studio, what differs, what we learned about Godot
@@ -123,8 +123,9 @@ tools/
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   reached.py                 plays a game by its own rules and looks when one comes to each moment of its story, and has Godot draw those moments. `story.py play`, and by itself after a landing
   pulse.py                   how a game runs: lets its walk or its stand-in play where most is drawn and measures it, keeps the record, weighs the disk, and says what the page shows. By itself after a landing
+  growth.py                  whether a game needs more with every minute one plays, out of what pulse.py measured. Reads and writes nothing
   godot_tape.cs              plays the recorded game there, in a copy of the game
-  godot_pulse.gd             lets a recorded game play in real time for it, and before that looks where most is drawn, in a copy of the game
+  godot_pulse.gd             lets a recorded game play in real time for it, and before that looks where most is drawn, in a copy of the game. Now and then it plays it over and over, for growth.py
   godot_pulse.cs             measures an older game there, which has no Assets/Game/Pulse.cs
   godot_marks.cs             says there what words and bars of a picture cannot be read, in a copy of the game
   godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
@@ -163,7 +164,7 @@ tools/
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan, and to a wish (C19)
   awake.py                   keeps the computer from falling asleep while the studio works by itself, and notes when it slept all the same (C19)
   newer.py                   whether there is a newer studio, what is new in it, and how the person's click brings it in (C19, C12)
-  weight.py                  what a game may take, whether it has become heavier or too heavy, the ticket that makes it lighter, and what the person says it shall run on (C11, C19)
+  weight.py                  what a game may take, whether it has become heavier or too heavy or needs more with every minute, the ticket that makes it lighter, and what the person says it shall run on (C11, C19)
   whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, with a look at what is built, what waits for the person, and the bell that wakes the run (C16)
   calls.py                   what is worth a call to somebody who is not at the page, at most one in an hour: for a message of the browser, and for the phone (C16)
   album.py                   one picture of each piece that went into a game, kept when it lands, for the dashboard
@@ -287,7 +288,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/round.json` | `tools/godot_run.py` (`picture --played`) | the round that the game's own stand-in has played for the last such picture. It is no tape of the game's, and no check reads it. Not in git |
 | `<game>/.studio/film.webp` | the same two | ten seconds of a recorded game, as many pictures in one, which the dashboard shows as a film: those from `mark film` on in a walk, in a round of the stand-in the last thing that happens before it is over, else the last ones. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. A `.studio/film.png` is that of an older studio, and is shown until there is a newer one. Not in git |
 | `<game>/.studio/story/` | `tools/reached.py` (`tools/story.py play`, and by itself after `tools/worktree.py land`) | what the studio saw when it played the story: `played.json` has the tick at which one first came to each moment, or null when nobody did, `<id of a moment>.webp` is its picture, 640 wide, `made.json` what each picture was made from, and `said.txt` what was printed when a landing began it. `play.lock` is there while it plays. Not in git |
-| `<game>/.studio/pulse.jsonl` | `tools/pulse.py` (`take`, and by itself after `tools/worktree.py land`; `keep`, when somebody has played) | how the game runs: a line for each measuring, the newest last, 200 at most. Not in git |
+| `<game>/.studio/pulse.jsonl` | `tools/pulse.py` (`take`, and by itself after `tools/worktree.py land`; `keep`, when somebody has played) | how the game runs: a line for each measuring, the newest last, 200 at most. `grows` in it: what it needs more of with every minute one plays (`tools/growth.py`). Not in git |
 | `<game>/.studio/pulse/` | `tools/pulse.py` | `studio.json` is the recording that the studio measured last, and `said.txt` what was printed when a landing began it. Not in git |
 | `<game>/.studio/pulse/play-<time>.jsonl` | `Assets/Game/Pulse.cs` | what the game measures of itself while a person plays, a line a second. `tools/godot_run.py play` names it, puts it into the record when the window is gone, and takes it away. Not in git |
 | `<game>/.studio/pulse/play.json` | `tools/godot_run.py` (`play`), from `Assets/Game/Pulse.cs` | the recording of the round in which the last play was slowest. Not in git |
@@ -416,7 +417,7 @@ One JSON object per line:
 | `pulse.mending` | `tools/weight.py` | `mend` wrote the ticket for what is too heavy (C11). The same number gets another one only when it has grown anew | `numbers` (each with what it was) |
 | `pulse.for` | `tools/weight.py` | the person said what a game shall run well on (C19) | `for`, `was`, `answer` (the question, when they said it there) |
 | `story.drawn` | `tools/story.py` | `add`: the studio filled in what it knows of a moment | `moment`, `added` |
-| `pulse.measured` | `tools/pulse.py` | somebody played, or the studio measured the game after a landing | `by` (`play`, `studio`), `fps`, `low`, `cpu`, `gpu`, `memory`, `draws`, `triangles`, `real_card`, `busy`, `disk` |
+| `pulse.measured` | `tools/pulse.py` | somebody played, or the studio measured the game after a landing | `by` (`play`, `studio`), `fps`, `low`, `cpu`, `gpu`, `memory`, `draws`, `triangles`, `real_card`, `busy`, `disk`, `grows` (when it was looked at) |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`, `picture`), `text`, `title`, `about`, with a picture also `shows`: which moment of the game is to be seen on it |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
@@ -480,7 +481,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB. About a picture of the game (`kind`: `picture`, `about`: `picture now`, `picture T-0003`, `picture draft` or `picture story/<moment>`) the same, with `at`, when it was made, and `second`, how far its film had come |
 | `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`). With `id` and `name` instead: the person gives that model a name of their own, and an empty one takes it back (`tools/versions.py`) |
 | `POST /api/styles` | `project`, `do`. With `ask` a game that began before there were styles asks the person whether it shall get them (`tools/older.py ask`). With `show` it draws moments of the game itself in other styles, in the background (`tools/styles.py again`). With `take` and `style` the person takes one of those that they have seen: it is the star of their game from then on |
-| `POST /api/wait` | the person waits for a picture of an open question that is still being drawn (`tools/styles.py` `sooner`): `question`, `look` (scene-comic is the scene as a comic). It is drawn next, and nothing is decided |
+| `POST /api/wait` | the person waits for a picture of an open question that is still being drawn (`tools/styles.py`): `question`, `look` (scene-comic is the scene as a comic). It is drawn next, and nothing is decided |
 | `POST /api/pulse` | what the game shall run well on (C19, `tools/weight.py` `runs_on`): `project`, `for` (`laptop`, `computer` or `gaming`). It goes into the game's `game.json` |
 | `POST /api/story` | one change of theirs in the story of a game (C3, through `tools/story.py`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
