@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -110,6 +111,11 @@ class Reading(unittest.TestCase):
         spots = [(one["x"], one["y"]) for one in story.read(TALE)["moments"]]
         self.assertEqual(len(spots), len(set(spots)))
 
+    def test_what_one_can_miss_on_a_way_of_its_own_has_a_place_too(self):
+        found = story.read(small(("One", "> Left\n### A\nx\n?? Look\n#### B\nx\n> Right\n### C\nx\n? Listen\n### D\nx"), ("Two", "")))
+        spots = [(one["x"], one["y"]) for one in found["moments"]]
+        self.assertEqual((found["wrong"], len(set(spots))), ([], 6))
+
     def test_a_moment_in_other_letters_has_a_name_in_an_address_too(self):
         self.assertEqual([story.id_of(name) for name in ("He takes off his cap", "Über den Fluss", "...")], ["he-takes-off-his-cap", "uber-den-fluss", ""])
         self.assertRegex(story.id_of("雪が降る"), "^moment-[0-9a-f]{8}$")
@@ -177,6 +183,13 @@ class Noticing(unittest.TestCase):
 
     def test_a_story_that_goes_in_a_circle_comes_to_an_end(self):
         self.assertEqual(says(small(("One", "Asks: Who?"), ("Two", "> Back\n### Again\nx\nThen: One\n> On\n### On\nx\nAnswers: Who?"))), [])
+
+    def test_a_long_story_with_many_choices_is_read_at_once(self):
+        """The page asks for it every few seconds."""
+        began = time.monotonic()
+        found = says(small(("Begin", "Asks: Who?"), *(("M%d" % n, "> Left\n### A%d\nx\n> Right\n### B%d\nx" % (n, n)) for n in range(60)), ("Late", "Answers: Who?")))
+        self.assertNotIn("One can play to the end without hearing the answer to this: Who?", found)
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_it_says_seven_things_at_most(self):
         self.assertEqual(len(says(small(*(("M%d" % n, "Asks: Why %d?" % n) for n in range(20))))), 7)
