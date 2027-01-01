@@ -20,13 +20,13 @@ namespace Game.Runtime
         private Spring _squash, _pop;
         private int _found;
         private Phase _phase;
+        private bool _best;
 
         protected override void Begin()
         {
             Words.Shade = new Color("2a2150"); Words.Board = new Color(0.17f, 0.15f, 0.36f, 0.88f);
             Sounds.Sing(Night);
         }
-
 
         protected override void Live()
         {
@@ -46,7 +46,13 @@ namespace Game.Runtime
             if (g.Phase != _phase)
             {
                 if (g.Phase == Phase.Playing) { Sounds.Play(Go); _squash.Push(-0.12f); }
-                if (g.Phase == Phase.Over) { Sounds.Play(g.Won ? Win : Lose); if (!g.Won) Shake(7f); }
+                if (g.Phase == Phase.Over)
+                {
+                    bool had = Best.Score > 0;
+                    _best = Best.Take(g.Points) && had; // kept from one day to the next (Best.cs)
+                    Sounds.Play(g.Won ? Win : Lose);
+                    if (!g.Won) Shake(7f);
+                }
             }
             _found = g.Found; _phase = g.Phase;
 
@@ -98,7 +104,7 @@ namespace Game.Runtime
             Words.Line("Arrow keys: run. Fetch all three stars before the time is up!", show: _keys);
             if (g.Phase == Phase.Over)
                 Words.End(g.Won ? "All three stars!" : "The time is up", Ease.Count(g.Points, g.PhaseTicks).ToString(), "points",
-                    g.Points == g.Best && g.Rounds > 1 ? "Your best so far!" : "Best " + g.Best, "Space: once more", g.PhaseTicks);
+                    _best ? "Your best so far!" : "Best " + Best.Score, "Space: once more", g.PhaseTicks);
         }
 
         private Vector2 Star(int i)

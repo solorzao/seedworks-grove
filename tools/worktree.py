@@ -1635,8 +1635,8 @@ def no_sketch(place, *tids):
 
 def lay_sketch(copy):
     """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
-    goes first, with what Godot has written beside it. A game that began before the template had all that it has now gets what it lacks of
-    Assets/Game, and the whole kit as it is now: the view of the sketch stands on it. Its own files stay as they are."""
+    goes first, with what Godot has written beside it. All that the template has in Assets/Game comes as it is now, also over what the game
+    has there: the sketch stands on it, and the game may have begun with an older one. Only this copy has it, which never lands."""
     import new_game  # here, for only a sketch needs it
     kit, away = fc.studio_root() / "templates" / "sketch", []
     try:
@@ -1656,7 +1656,7 @@ def lay_sketch(copy):
         given, gone = kit.parent / "godot-game", set(away)
         for path in sorted((given / "Assets/Game").rglob("*")):
             its = copy.game / path.relative_to(given)
-            if path.is_file() and its not in gone and ("Kit" in path.parts or not its.exists()):
+            if path.is_file() and its not in gone:
                 its.parent.mkdir(parents=True, exist_ok=True)
                 _patiently(lambda: shutil.copy2(path, its))
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True, copy_function=lambda a, b: _patiently(lambda: shutil.copy2(a, b)))

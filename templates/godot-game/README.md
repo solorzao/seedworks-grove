@@ -150,7 +150,7 @@ Nothing of this needs a ticket. `Assets/Game/Frame.cs` says at its head what a g
 * A gamepad is as good as the arrow keys, Space and Enter. `InputSource.cs` tells the rules of it as of keys, so it is on the tape.
 * `Assets/ABOUT.txt` tells somebody who plays what the game is, its keys and who made it. The pause reads it (`About.cs`).
 
-`Frame.Wear(paper, ink, glow)` in the `Begin` of the view gives the panel the colours of the game.
+The panel wears the colours that the view has given its own boards (`Words.Board`, `Ink` and `Gold`).
 
 ## Giving the game away
 

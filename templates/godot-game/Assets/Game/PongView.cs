@@ -25,7 +25,7 @@ namespace Game.Runtime
         protected override void Begin()
         {
             Sounds.Sing(Song, 0.35f);
-            Frame.Wear(FieldColor, WordColor, BallColor); // the pause, in the game's own colours
+            Words.Board = FieldColor; Words.Ink = WordColor; Words.Gold = BallColor;
         }
 
         protected override void Live()

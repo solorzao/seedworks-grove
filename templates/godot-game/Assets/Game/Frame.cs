@@ -4,10 +4,11 @@
 //   M, F11                          sound off and on, the whole screen and back, at any time. Settings.cs keeps what was set
 //   by itself                       it pauses when the window loses the keyboard, or the gamepad is pulled out, while a person plays
 //
+// Its colours are those of the game's own boards: Words.Board, Ink and Gold, which the view sets (Kit/Stage.cs hands them on).
 // What a game can say, each in one line in the Begin of its view:
-//   Frame.Wear(paper, ink, glow);   the colours of the panel, taken from the game: the board, the words on it, what shines
 //   Frame.Escape = false;           the game has a menu of its own, or needs that key. It can still open this one: Frame.Now.Pause()
 //   Frame.M = false;                the same for M
+//   Frame.Wear(paper, ink, glow);   in a view that does not stand on Stage: the colours of the board, the words on it, and what shines
 //
 // The words come from the game's title and from Assets/ABOUT.txt (see About.cs). The rules know nothing of all this, no tape holds it, and
 // whoever reads Runner.World in each frame, and keeps nothing of it, gets along with "Begin again" too.

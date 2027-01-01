@@ -338,14 +338,16 @@ class CopyTests(Repos):
             "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid")})
         write(self.root / "templates" / "godot-game", {"Assets/Game/View.cs": "goes away\n", "Assets/Game/Boot.cs": "of the template\n",
                                                        "Assets/Game/Kit/Words.cs": "of the template\n", "Assets/Game/Kit/Words.cs.uid": "uid://a\n"})
-        write(self.game, {"Game.csproj": project, "Assets/Game/Boot.cs": "its own\n", "Assets/Game/Kit/Words.cs": "an older one\n"})
+        write(self.game, {"Game.csproj": project, "Assets/Game/Boot.cs": "an older one\n", "Assets/Game/Kit/Words.cs": "an older one\n",
+                          "Assets/Game/Mine.cs": "its own\n"})
         self.commit()
         self.yes("create", "T-0003")
         copy = self.copy_of("T-0003")
         self.assertTrue((copy / "Assets/Game/Art.cs").is_file(), "the helpers of a sketch draw with it")
         self.assertIn("Assets/Art/*.svg", (copy / "Game.csproj").read_text(encoding="utf-8"))
-        its = {name: (copy / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("Boot.cs", "Kit/Words.cs", "Kit/Words.cs.uid")}
-        self.assertEqual({"Boot.cs": "its own\n", "Kit/Words.cs": "of the template\n", "Kit/Words.cs.uid": "uid://a\n"}, its)
+        its = {name: (copy / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("Boot.cs", "Kit/Words.cs", "Kit/Words.cs.uid", "Mine.cs")}
+        self.assertEqual({"Boot.cs": "of the template\n", "Kit/Words.cs": "of the template\n", "Kit/Words.cs.uid": "uid://a\n", "Mine.cs": "its own\n"}, its)
+        self.assertEqual("an older one\n", (self.game / "Assets/Game/Boot.cs").read_text(encoding="utf-8"), "the game itself stays as it is")
         self.assertFalse((copy / "Assets/Game/View.cs").exists(), "what AWAY.txt names comes back from the template")
         self.assertEqual("", self.git("status", "--porcelain", at=copy))
         self.assertEqual((project, False), ((self.game / "Game.csproj").read_text(encoding="utf-8"), (self.game / "Assets/Game/Art.cs").exists()))

@@ -10,7 +10,7 @@
 // Art (the pictures of Assets/Art/*.svg, cut out of the chosen draft; their 0,0 is where they are put and turned; more at the head of Art.cs)
 //   Art.Draw("bee", at, turn, stretch, tint)   Art.DrawLong(...)       Art.Place(at); then Godot's own DrawLine, DrawPolyline ... around that place
 //   Art.Place(at, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 30f, color); Art.Place(Vector2.Zero);   a flat shadow: Place stretches, too
-// Words (Words.Open, Shade, Board, Ink, Gold are its colours: take them from the draft)
+// Words (Words.Open, Shade, Board, Ink, Gold are its colours, set in Begin: take them from the draft. The pause wears Board, Ink and Gold)
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
 //   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump;
 //                                                 Words.Boards = true puts a board under each: over a bright or restless picture
@@ -107,6 +107,7 @@ namespace Game.Runtime
             Dots = new Dots(this, Art);
             AddChild(Sounds);
             Begin();
+            Frame.Wear(Words.Board, Words.Ink, Words.Gold); // the pause is a board of this game, too
         }
 
         public override void _Process(double delta)

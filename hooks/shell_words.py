@@ -2019,7 +2019,7 @@ class Programs(Reader):
         """A program that is not known here. It may be a script that runs what stands behind it, as `nice` does."""
         args, world = call.all, call.world
         for a, value in zip(args[1:], args[2:] + [""]):  # `-o docs/a.html`; what has no . and no / in it is something else, as in `ps -o pid`
-            m = re.match(r"(?:-o|-out|--out|--output|--outfile|--output-file|--record-sample)(?:=(.+))?\Z", a, re.S)
+            m = re.match(r"(?:-o|-out|--out|--output|--outfile|--output-file|--record-sample|--play)(?:=(.+))?\Z", a, re.S)
             value = m and (m.group(1) or value)
             if value and re.search(r"[./]", value) and not re.search(r"\A-|[=,]", value):
                 self.write(value, world)
@@ -2701,9 +2701,9 @@ class Programs(Reader):
 
     def p_dotnet(self, call):
         """dotnet writes project files when it adds or removes a package or a project, or makes a new one, and code when it formats it. The
-        program that it runs is a game's simulation, which writes its sample tape."""
+        program that it runs is a game's simulation, which writes its sample tape and the round that its stand-in has played."""
         for a in call.args:
-            self.write(a[16:] if a.startswith("--record-sample=") else "", call.world)
+            self.write(a.partition("=")[2] if a.startswith(("--record-sample=", "--play=")) else "", call.world)
         args = call.args[:call.args.index("--")] if "--" in call.args else call.args  # what stands behind it is for the program that runs
         found, others = options(args, "onfrpcv", ("output", "name", "framework", "version", "project", "configuration", "source", "include"))
         verb, there = (others or [""])[0], next((o for o in others[1:] if o not in ("add", "remove", "package", "whitespace", "style")), "")
