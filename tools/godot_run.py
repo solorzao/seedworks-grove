@@ -2167,9 +2167,11 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         missing = [int(n) for found in _MISSING.findall(ran.out) for n in found.split(",")]
         came, ticks = max(ticks), [tick for tick in ticks if tick not in missing]
-        there = (work / "picture.png").is_file()
+        there, late_film = (work / "picture.png").is_file(), ""
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
+            if walk and film and not (work / "film.png").is_file():
+                alone, film, late_film = None, [], ", and the film, so the page stays as it is"  # the page keeps what it has: these marks are not what it is to show
             stays, shown = not film and _is_film_of(game / FILM, of), work / ("fullest.png" if alone else "picture.png")  # a film of the very same game
             if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
                 shown.write_bytes(_played(shown.read_bytes()))
@@ -2197,7 +2199,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
     if missing:
         less = f"this took too long, and the picture of tick {' and '.join(map(str, missing))} is missing" + (
-            ", and the end of the film" if film and there else "") + (". What was there by then is saved" if there else "")
+            ", and the end of the film" if film and there else late_film) + (". What was there by then is saved" if there else "")
         problem = f"{problem}; {less}" if problem else less
     problem = f"{problem}; {late}" if late else problem
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem

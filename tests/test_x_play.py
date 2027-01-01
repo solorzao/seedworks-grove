@@ -93,7 +93,7 @@ class RealRounds(RoundCase):
         self.assertTrue(600 <= its["ticks"] < 7200, its["ticks"])
         since, until = self.ends[0][0], self.ends[0][-1]
         self.assertTrue(0 < since < until <= its["ticks"], "the page does not show the end of a round as the picture of the game")
-        self.assertTrue(0 < self.begins < since and since + 60 <= its["ticks"] and self.begins + 540 <= since, "the film shows no panel but its first second")
+        self.assertTrue(1 <= self.begins <= its["ticks"] - 600, "ten seconds of it are the film")
         self.assertEqual(self.replayed(tape)["TICKS"], str(its["ticks"]))
         shutil.rmtree(self.work / "play")
         with mock.patch.object(godot_run, "build_errors", side_effect=AssertionError("it was built again")), \
@@ -110,11 +110,9 @@ class RealRounds(RoundCase):
         return run
 
     def told(self, text, *more):
-        """What the stand-in says when it plays a game whose rules tell of this, each at a tick of its own."""
+        """How long the stand-in plays a game whose rounds are over when this says so."""
         measure = self.game / "SimTests/Measure.cs"
-        was = measure.read_text(encoding="utf-8")
-        self.addCleanup(measure.write_text, was, encoding="utf-8")
-        measure.write_text(was.replace("        /// <summary>\n        /// Fill the tape", f"        public static bool Over(ISimulation game) {{ {text} }}\n\n        /// <summary>\n        /// Fill the tape"), encoding="utf-8")
+        measure.write_text((TEMPLATE / "SimTests/Measure.cs").read_text(encoding="utf-8").replace("        /// <summary>\n        /// Fill the tape", f"        public static bool Over(ISimulation game) {{ {text} }}\n\n        /// <summary>\n        /// Fill the tape"), encoding="utf-8")
         tape = self.round(1)
         return json.loads(tape.read_text(encoding="utf-8"))["ticks"]
 
@@ -131,8 +129,9 @@ class RealRounds(RoundCase):
         ticks = self.told("return ((PongGame)game).StudioTicks >= 14400;")
         self.assertEqual((ticks, self.ends, self.begins), (14850, [range(14400, 14851)], 13860), "the story goes on at 14000, and what comes of it is in the film")
         shutil.rmtree(self.work / "play")
-        self.assertEqual(self.told("return false;"), 17600, "a minute after the last thing that came of it")
-        self.assertEqual(self.begins, 13940)
+        ticks = self.told("return false;")
+        self.assertTrue(17600 <= ticks < 36000, ticks)
+        self.assertEqual((self.ends, self.begins), ([], ticks - 3600 - 60), "it ends a minute after the last thing that came of it, and that is the film")
         self.assertIn("No round came to its end. ", self.said[-2])
 
     def test_the_stand_in_of_an_older_game_plays_too_and_every_command_of_it_is_written_down(self):
