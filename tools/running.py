@@ -449,31 +449,27 @@ def _said_last(kind, key, sound, events):
 def set_plans(at_once):
     """Write down whether it does, for every game. Returns why not, or None."""
     return _set("plans.set", "Whether the studio waits for the yes to a plan", plans_at_once, at_once,
-                "begins with each plan at once, without waiting for a yes" if at_once else "waits for the yes to each plan")
+                "the studio " + ("begins with each plan at once, without waiting for a yes" if at_once else "waits for the yes to each plan"))
 
 
 def set_wishes(at_once):
     """The same for what they wish in their own words."""
     return _set("wishes.set", "Whether the studio waits for a second yes to the person's own words", wishes_at_once, at_once,
-                "builds what you wish in your own words at once" if at_once else "asks you once more before it builds a wish of yours")
-
-
-def _set(kind, what, now, at_once, words):
-    refused = fc.not_the_person(what)
-    if refused:
-        return refused
-    if bool(now()) != at_once:
-        why = fc.not_written(fc.emit(kind, "From now on the studio " + words, actor="human", control="C19", data={"at_once": at_once}))
-        return why and "nothing was written down: %s" % why
+                "the studio " + ("builds what you wish in your own words at once" if at_once else "asks you once more before it builds a wish of yours"))
 
 
 def set_awake(how):
     """Write down whether this computer is kept awake. Returns why not, or None."""
-    refused = fc.not_the_person("Whether the studio keeps this computer awake")
+    return _set("awake.set", "Whether the studio keeps this computer awake", awake, how, AWAKE[how], "how")
+
+
+def _set(kind, what, now, value, words, key="at_once"):
+    """One of these, and only the person may: nothing is written when it is so already."""
+    refused = fc.not_the_person(what)
     if refused:
         return refused
-    if awake() != how:
-        why = fc.not_written(fc.emit("awake.set", "From now on " + AWAKE[how], actor="human", control="C19", data={"how": how}))
+    if (now() or False) != value:
+        why = fc.not_written(fc.emit(kind, "From now on " + words, actor="human", control="C19", data={key: value}))
         return why and "nothing was written down: %s" % why
 
 

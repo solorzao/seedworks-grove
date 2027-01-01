@@ -2326,7 +2326,7 @@ class PictureTests(TempFolder):
 
     def test_a_round_of_the_stand_in_is_shown_and_the_end_of_it_is_not_the_picture_of_the_game(self):
         """The panel at the end of a round hid the game, and more was to be seen on it than anywhere else."""
-        played = mock.Mock(return_value=(self.tape(), [range(40, 70), range(150, 201)]))
+        played = mock.Mock(return_value=(self.tape(), [range(40, 70), range(150, 201)], None))
         with mock.patch.object(self, "file", None), mock.patch.object(godot_run, "_round", played):
             self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], played=True, seed=3))
         self.assertEqual(played.call_args.args[2:4], (3, 1))
@@ -2338,7 +2338,7 @@ class PictureTests(TempFolder):
 
         def played(*_):
             clock[0] += 100
-            return tape, []
+            return tape, [], None
         with mock.patch.object(godot_run, "_round", played), mock.patch.object(godot_run.time, "monotonic", lambda: clock[0]):
             self.picture(says=["tape: seed 7, 7200 ticks"], played=True)
         self.assertEqual(self.limit, godot_run.PICTURE_MOST - 100)
