@@ -27,18 +27,21 @@ vec3 seen(vec2 at, vec2 px, float out_) {
   vec3 a = texture(screen, at).rgb; vec2 o = px * out_;
   return (a + texture(screen, at + o).rgb + texture(screen, at - o).rgb + texture(screen, at + vec2(o.x, -o.y)).rgb + texture(screen, at + vec2(-o.x, o.y)).rgb) / 5.0;
 }
+vec3 few(sampler2D from, vec3 c) { ivec3 k = ivec3(clamp(c, 0.0, 1.0) * 47.0 + 0.5); return texelFetch(from, ivec2(k.r + k.b * 48, k.g), 0).rgb; }
 void fragment() {
   float cell = max(2.0, floor(unit * 540.0 / points + 0.5)); // as Point() has it
   vec2 px = SCREEN_PIXEL_SIZE, one = px * cell, i = floor(SCREEN_UV / one + 0.001), at = (i + 0.5) * one;
-  vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c; float all = 1.0, rough = 0.0;
+  vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c, beside[4]; float all = 1.0, rough = 0.0; int n_ = 0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) if (x != 0 || y != 0) { // a grain that one hardly sees is gone, an edge stays
-    vec3 n = texture(screen, at + vec2(float(x), float(y)) * one).rgb, d = abs(n - c); float far = max(d.r, max(d.g, d.b)), w = max(0.0, 1.0 - far / 0.07);
-    sum += n * w; all += w; if (x == 0 || y == 0) rough = max(rough, far); }
-  c = sum / all;
+    vec3 n = texture(screen, at + vec2(float(x), float(y)) * one).rgb, d = abs(n - c); float far = max(d.r, max(d.g, d.b)), w = max(0.0, 1.0 - far / 0.11);
+    sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); beside[n_++] = n; } }
   vec3 h = abs(texture(screen, at + vec2(3.0, 0.0) * one).rgb - texture(screen, at - vec2(3.0, 0.0) * one).rgb), v = abs(texture(screen, at + vec2(0.0, 3.0) * one).rgb - texture(screen, at - vec2(0.0, 3.0) * one).rgb);
-  h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.05 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
-  ivec3 k = ivec3(clamp(c, 0.0, 1.0) * 47.0 + 0.5); ivec2 from = ivec2(k.r + k.b * 48, k.g);
-  COLOR = vec4(goes && mod(i.x + i.y, 2.0) > 0.5 ? texelFetch(other, from, 0).rgb : texelFetch(first, from, 0).rgb, 1.0);
+  h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
+  c = sum / all; c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
+  if (!goes && rough < 0.15) { // a single point in a surface that is nearly plain is no star and no eye, only a grain
+    for (int k = 0; k < 4; k++) beside[k] = few(first, beside[k]);
+    if (c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c; }
+  COLOR = vec4(c, 1.0);
 }"; } }
 
         internal override bool Stepped { get { return true; } }
@@ -56,7 +59,16 @@ void fragment() {
             window.SizeChanged += Small;
             space.TreeExiting += () => { window.SizeChanged -= Small; window.Scaling3DScale = 1f; };
             Small();
+            space.Over(People);
         }
+
+        /// <summary>A dark line around who walks there, one point wide, and a little light on them: so they are told from a wall of their own colour, and at night.</summary>
+        private const string People = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
+" + Space.Seen + @"
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
+void fragment() {
+  vec3 face; float far; vec4 l = lines(SCREEN_UV, VIEWPORT_SIZE, 1.0, INV_PROJECTION_MATRIX, face, far);
+  ALBEDO = mix(vec3(0.006, 0.005, 0.012), vec3(0.8, 0.7, 0.6), l.w); ALPHA = mix(l.z * 0.85, 0.08, l.w); }";
 
         internal override void Each(ShaderMaterial pass, int tick)
         {

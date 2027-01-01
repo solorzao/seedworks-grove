@@ -102,15 +102,10 @@ def star(game_dir):
 
 
 def says(style, data=None):
-    """What Assets/STYLE.txt says for a game in this style. data: the drawing, out of which pixel art takes its colours."""
-    lines = [style]
-    if style == "pixel" and data:
-        seen = palette.drawn(data.decode("utf-8-sig", "replace"))
-        for colour, often in list(seen.items()):  # the same at night (tools/godot_styles.cs), so that the dark has colours of its own
-            night = tuple(round(c * (1 - DARK + DARK * d / 255)) for c, d in zip(colour, DUSK))
-            seen[night] = seen.get(night, 0) + often
-        lines.append("palette: " + palette.palette(seen, keep=FLAMES))
-    return "\n".join(lines) + "\n"
+    """What Assets/STYLE.txt says for a game in this style. data: the drawing that it goes by, for pixel art has its colours and the size of its points from there."""
+    if style != "pixel" or data is None:
+        return style + "\n"
+    return "pixel\npalette: %s\npoints: %d\n" % (palette.palette(palette.evening(palette.drawn(data.decode("utf-8-sig")))), palette.points(views_of(data)[1][2]))
 
 
 # ---------------------------------------------------------------- what a drawing says of its views

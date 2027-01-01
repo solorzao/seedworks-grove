@@ -213,7 +213,7 @@ class TakeTests(GameCase):
 
     def test_pixel_art_takes_its_colours_out_of_the_drawing(self):
         said = styles.says("pixel", raw(inside='<rect width="9" height="9" fill="#c9463d"/>'))
-        self.assertRegex(said, r"\Apixel\npalette: ([0-9a-f]{6} ?){8,32}\n\Z")
+        self.assertRegex(said, r"\Apixel\npalette: ([0-9a-f]{6} ?){8,32}\npoints: \d+\n\Z")
         self.assertIn("c9463d", said)
         self.assertEqual("water\n", styles.says("water", raw()))
 

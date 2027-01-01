@@ -64,7 +64,7 @@ void fragment() {
   " + Clear + @"
   float t = tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun));
   ALBEDO = (t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, bright, (t - 0.7) / 0.3)) * shade;
-  EMISSION = ALBEDO * glow + edge(NORMAL, VIEW, n.y); ROUGHNESS = 1.0; }" + Lamps };
+  EMISSION = ALBEDO * glow + edge(NORMAL, VIEW, n.y); " + Marked + " }" + Lamps };
         private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "bright", GlowName = "glow";
 
         public readonly Camera3D Camera = new Camera3D { Near = 0.2f, Far = 300f };

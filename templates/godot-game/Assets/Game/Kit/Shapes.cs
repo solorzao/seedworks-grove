@@ -360,7 +360,7 @@ void fragment() {
   ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3)) * shade;
   EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.47, 0.12) * 1.7 * UV.x * night;
   EMISSION += edge(NORMAL, VIEW, n.y) * (1.0 - min(1.0, abs(UV.x)));
-  ROUGHNESS = 1.0; }" + Lamps };
+  " + Marked + " }" + Lamps };
         private static readonly StringName NightName = "night", NowPart = "now", StandsName = "stands";
 
         /// <summary>The one material of all that a Model gathers.</summary>
