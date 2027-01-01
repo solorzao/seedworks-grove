@@ -128,6 +128,7 @@ namespace Game.Runtime
             DrawCircle(new Vector2(480f + Look.X - W / 2f, 300f), 40f, new Color("e37a32"));
             Art.Draw("figure", new Vector2(240f + Look.X - W / 2f, 300f)); Art.Draw("mist", new Vector2(800f + Look.X - W / 2f, 300f));
             Art.Draw("drawn", new Vector2(120f + Look.X - W / 2f, 300f));
+            for (int i = Tick / 2 % 2; i < 9; i++) Art.Draw("post", new Vector2(250f + i * 71f, 480f));
             for (int i = 0; i < 12; i++) { Art.Place(new Vector2(60f + i * 130f, 440f)); DrawRect(new Rect2(-20f, -30f, 40f, 61f), new Color("3d8b62")); }
             Art.Place(Vector2.Zero);
         }
@@ -138,6 +139,7 @@ namespace Game.Runtime
 # One point is 4.5 units there, and both circles end at the edge of one
 FIGURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 60 60"><circle r="22.5" fill="#e37a32"/></svg>'
 DRAWN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 60 60"><circle r="20.25" fill="#3d8b62" stroke="#12101e" stroke-width="4.5"/></svg>'
+POST = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30"><rect x="-9" y="-9" width="18" height="18" fill="#ffd98a"/></svg>'
 MIST = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120"><defs><radialGradient id="m"><stop offset="0" stop-color="#ffd98a"/>'
         '<stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs><circle r="60" fill="url(#m)"/></svg>')
 DARKEST = (18, 16, 30)
@@ -157,6 +159,7 @@ class InGodotTests(unittest.TestCase):
         (game / "Assets/Art").mkdir(exist_ok=True)
         (game / "Assets/Art/figure.svg").write_text(FIGURE, encoding="utf-8")
         (game / "Assets/Art/drawn.svg").write_text(DRAWN, encoding="utf-8")
+        (game / "Assets/Art/post.svg").write_text(POST, encoding="utf-8")
         (game / "Assets/Art/mist.svg").write_text(MIST, encoding="utf-8")
         (game / "Assets/STYLE.txt").write_text("pixel\npalette: %s\npoints: 120\n" % COLOURS, encoding="utf-8")
         problem = godot_run.prepare(GODOT, game, folder / "made")
@@ -199,6 +202,22 @@ class InGodotTests(unittest.TestCase):
     def test_what_stands_still_is_the_same_two_ticks_later(self):
         for later in self.pictures[1:]:
             self.assertEqual([row[:] for row in later[:165]], self.pictures[0][:165])  # the sky and the glow in it, above all that moves
+
+    def test_what_stands_in_the_world_goes_by_in_one_piece(self):
+        """Every other picture leaves the first post out. The others are not taken for somebody who walks, and keep their distance from each other."""
+        apart = []
+        for picture in self.pictures:
+            row = picture[320]
+            left = [x for x in range(1, 640) if row[x] == (255, 217, 138) and row[x - 1] != (255, 217, 138)]
+            apart.append([b - a for a, b in zip(left[-5:], left[-4:])])
+        self.assertEqual(len(apart[0]), 4, apart)
+        self.assertEqual(apart[1:], apart[:1] * 3)
+
+    def test_whom_the_camera_follows_does_not_tremble(self):
+        """The camera moves in whole points, and so does the one whom it follows. Both were rounded on their own, and that one jumped to and fro by a point."""
+        places = [[x for x in range(100, 220) if picture[200][x] == DARKEST] for picture in self.pictures]
+        self.assertEqual(len(places[0]), 6, places)
+        self.assertEqual(places[1:], places[:1] * 3)
 
     def test_a_thing_has_a_dark_line_one_point_wide_and_mist_has_none(self):
         line = self.pictures[0][200]  # through the middle of both: 240 and 800 x 300 of the picture are 160 and 533 x 200 of this window
