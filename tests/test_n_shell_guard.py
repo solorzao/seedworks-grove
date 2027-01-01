@@ -1696,6 +1696,19 @@ class HookTests(ShellCase):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("person", "studio", command)[0], "through")
 
+    def test_in_a_run_the_words_of_the_person_come_out_of_this_log_and_no_other(self):
+        """`request.py begin` needs no click, only what stands in the log. In a log of its own anybody can write what they like."""
+        self.run_begins()
+        begin = "python tools/request.py begin --project-dir games/pong R-0001"
+        self.assertEqual(self.run_it("person", "studio", begin)[0], "through")
+        for command in ("STUDIO_EVENTS=/x/e STUDIO_TRACE=.studio/t " + begin, "export STUDIO_EVENTS=/x/e; " + begin, "env STUDIO_ROOT=/x " + begin,
+                        "STUDIO_EVENTS=/x/e python tools/game_map.py done --project-dir games/pong sound --answer Q-3fa1c2"):
+            with self.subTest(command=command):
+                got, said = self.run_it("person", "studio", command)
+                self.assertEqual(got, "C19")
+                self.assertIn("names another one", said)
+        self.assertEqual(self.run_it("person", "studio", "STUDIO_ROOT=/x python tools/whats_next.py")[0], "through")
+
     def test_in_a_run_the_conversation_decides_nothing_with_the_tools(self):
         """They refuse it themselves, but `unset CLAUDECODE` in the same command hides from them that it comes out of Claude Code at all, and with
         another STUDIO_TRACE they do not find the run. The end of the run changes nothing."""

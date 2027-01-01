@@ -403,9 +403,16 @@ def works_alone(session):
         return False
 
 
-def for_the_person(found, alone):
-    """(control, reason, None) when the command would record what only the person decides. alone: the conversation itself asks."""
+OTHER_LOG = re.compile(r"STUDIO_(?:EVENTS|TRACE|ROOT)\b")
+
+
+def for_the_person(found, alone, command=""):
+    """(control, reason, None) when the command would record what only the person decides. alone: the conversation itself asks. Then it
+    names no other log either: what the person has said there, somebody else has written."""
     control, says = record_of(found, alone)
+    if alone and not control and OTHER_LOG.search(command) and any(
+            (s.tool, a) in ANSWERED or (s.tool, a) == ("request", "begin") for s in found.starts for a in s.args):
+        control, says = "C19", "C19 human gates (P6): what the person has said stands in this studio's own log, and this command names another one"
     return (control, says + (ALONE if alone else INSTEAD), None) if control else None
 
 
@@ -559,7 +566,7 @@ def judge(found, command, role, ticket, of_a_ticket, agent, session=None, alone=
                 "C5", "C5/C3 test and spec protection (P2, P1): this command writes files that could not be judged, for hooks/protect_tests.py, "
                 "which knows the protected ones, does not work (%s). So no agent may run it. Stop and say so." % e.__class__.__name__, None)
     if result is None and (agent or alone):
-        result = for_the_person(found, alone) or next(filter(None, (
+        result = for_the_person(found, alone, command) or next(filter(None, (
             not_said(start, role if agent else "system", ticket) for start in found.starts if agent or start.tool in IN_FRONT)), None)
     if result is None and (agent or alone):
         result = of_git(found, role, ticket)
