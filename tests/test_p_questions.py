@@ -837,6 +837,8 @@ class DecisionTests(TalkBase):
             with self.subTest(wrong):
                 self.assertIn(why, self.refused(self.form, **wrong))
         self.assertIn("only one field", self.refused(self.ask, self.HOOK, self.LOOP, self.begin(), self.begin(id="more")))
+        self.assertIn("goes to no page", self.refused(self.ask, self.LOOP, self.begin(into="docs/concept.md#Hook")), "a yes does not say what the game is")
+        self.assertIn("nobody could tell which one is the yes", self.refused(self.form, choices=[dict(two[0], label="Red"), dict(two[1], label=" red ")]))
 
     def test_a_form_that_is_still_open_when_the_stage_was_decided_otherwise(self):
         qid = self.form()

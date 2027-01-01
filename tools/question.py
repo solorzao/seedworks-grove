@@ -64,7 +64,7 @@ form, and both answers stay.
 
 The first form about a game carries the decision about its first stage itself, in one field:
 {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "choices": [{"id": "yes", "label": "Yes, begin",
-"decides": "approve"}, {"id": "no", "label": "Not yet"}]}. Exactly one of its choices decides, and the field has to be answered. Its `help` is always
+"decides": "approve"}, {"id": "no", "label": "Not yet"}]}. Exactly one of its choices decides, no two of them read the same, the field has to be answered, and it goes to no page. Its `help` is always
 written here, so that the person reads which choice is their yes, whatever the label says. `answer` writes `gate.decided` and then `question.answered`; every
 other choice decides nothing, and neither do words alone. `ask` refuses such a field when the stage waits for its decision on a card or has one,
 and when neither the person's page nor a field of the question says what the game is. The other three stages have no such field: there
@@ -221,6 +221,10 @@ def problems_of(spec, game_dir=None):
             out.append("%s: 'gate' can only be %r. The other stages are decided on their own card, with a brief" % (name, FIRST))
         elif field.get("gate") and (field.get("must", True) is not True or [c.get("decides") for c in choices if isinstance(c, dict)].count(YES) != 1):
             out.append("%s: a field with 'gate' has to be answered, and exactly one of its choices has \"decides\": %r" % (name, YES))
+        elif field.get("gate") and field.get("into"):  # "Yes, begin" would stand on their page as what the game is
+            out.append("%s: a field with 'gate' is a decision and goes to no page. Leave 'into' out" % name)
+        elif field.get("gate") and len({" ".join(c["label"].split()).casefold() for c in choices if isinstance(c, dict) and isinstance(c.get("label"), str)}) != len(choices):
+            out.append("%s: two of its choices read the same, so nobody could tell which one is the yes" % name)
         if not choices and words == "no":
             out.append("%s: it has neither choices nor room for words, so nobody can answer it" % name)
     if len({str(i) for i in ids}) != len(ids):
