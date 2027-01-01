@@ -64,6 +64,12 @@ class LaidTests(unittest.TestCase):
         before = (SKETCH / "Assets/Sim/StandIn.cs").read_text(encoding="utf-8").partition("// HERE")[0]
         self.assertIn("if (g.Phase == Phase.Waiting) { doing.Add(new Command(1, ", before)
 
+    def test_what_the_kit_sounds_like_is_made_only_when_somebody_uses_it(self):
+        """The sounds of a train stood among the sounds of every game, and a game without a train heard that its own were much louder than most."""
+        for file in sorted((GAME / "Assets/Game/Kit").glob("*.cs")):
+            code = re.sub(r"//[^\n]*", "", file.read_text(encoding="utf-8"))
+            self.assertEqual(re.findall(r"static readonly float\[\](?:\[\])? [^;]*\bWaves\.\w+\(", code), [], file.name)
+
     def test_the_page_at_the_head_of_the_stage_names_every_helper_and_the_view_names_the_page(self):
         stage = (GAME / "Assets/Game/Kit/Stage.cs").read_text(encoding="utf-8")
         page = stage[:stage.index("using ")]

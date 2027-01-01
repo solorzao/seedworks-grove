@@ -90,9 +90,17 @@ namespace Game.Runtime
     {
         private const int Joint = 12500; // thousandths of a metre from one joint of the rails to the next
         private static readonly int[] Axles = { 0, 1900, 7300, 9200 }; // ta-tam, and the next carriage softer
-        private static readonly float[] Clack = Waves.Clack(), Hollow = Waves.Clack(0.5f), Close = Waves.Clack(0f, 1f), Steam = Waves.Noise(0.16f, 0.16f), Rolling = Waves.Rush(50f, 380f), Squeal = Waves.Squeal();
+        // Made with the first train and not before: what is made at once counts as a sound of every game, also of one without a train (Assets/Tests/Ear.cs).
+        private static float[] Clack, Hollow, Close, Steam, Rolling, Squeal;
         private int? _at;
         private float _loud, _brakes;
+
+        public Rolls()
+        {
+            if (Clack != null) return;
+            Hollow = Waves.Clack(0.5f); Close = Waves.Clack(0f, 1f); Steam = Waves.Noise(0.16f, 0.16f);
+            Rolling = Waves.Rush(50f, 380f); Squeal = Waves.Squeal(); Clack = Waves.Clack();
+        }
 
         /// <summary>In Live. near: how loud it is, 0 to 1, less when the camera is far away.</summary>
         public void Live(Sounds sounds, Train train, int pull = 0, int brake = 0, float near = 1f)
