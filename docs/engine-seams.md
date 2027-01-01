@@ -135,7 +135,8 @@ was written and tested for C# 9.
   therefore takes up to 300 ticks in one frame, where nobody looks: the rules make a step, and everything that the game has written itself gets its
   `_Process` as in a frame of its own, so the view knows afterwards what it would know. The fox of a test game stood at tick 10300 after 338 frames
   and 12 seconds of the processor, and after 10301 frames and 92 seconds before. Figures, camera, light, snow and letters stood where they had stood. Only
-  the soft edge of one drawing was up to 20 of 255 different: `Art` keeps a drawing in the size in which it was asked for first.
+  the soft edge of one drawing was up to 20 of 255 different: `Art` keeps a drawing as large as it was asked for on the way,
+  and a way with fewer frames asks for fewer sizes. With one size for all, both ways gave the same file.
   What Godot moves itself (a `Tween`, a `Timer`, particles, a shader's `TIME`) stands still meanwhile. So the last 300 ticks before a moment have a
   frame each where the code of a game names one of these, and the last 60 where it does not, as the whole kit does not.
 - In three dimensions such a frame of 1152 by 648 takes the processor 0.6 to 0.8 seconds, and the flat part of it 0.15. Smoother edges
