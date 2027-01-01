@@ -189,6 +189,13 @@ def _play(game, found, report):
     return wrong
 
 
+def _age(file):
+    try:
+        return file.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
 def _pictures(game, moments, first, ends, tapes, raw, report):
     """Draw each moment that was reached, when its picture would be another one than the one that is there. Returns what was wrong."""
     import godot_run
@@ -203,14 +210,15 @@ def _pictures(game, moments, first, ends, tapes, raw, report):
             wanted.setdefault(n, {}).setdefault(tick, []).append(name)
     wrong, drawn = [], 0
     if wanted:
+        files = [(tapes[n], {tick: game / FOLDER / (names[0] + ".webp") for tick, names in its.items()}) for n, its in sorted(wanted.items())]
+        before = {file: _age(file) for _, its in files for file in its.values()}  # the page shows the older ones until the new ones are there
         try:
-            files = [(tapes[n], {tick: game / FOLDER / (names[0] + ".webp") for tick, names in its.items()}) for n, its in sorted(wanted.items())]
-            for _, its in files:
-                for file in its.values():
-                    records._past_a_meeting(lambda: file.unlink(missing_ok=True))  # it shows an older game, and one that fails now would stay as if it were new
             wrong = ["the pictures of the story: " + one for one in godot_run.stills(game, files)]
         except godot_run.Problem as e:
             wrong = ["no picture of the story was made: %s" % e]
+        for file, age in before.items():
+            if age is not None and _age(file) == age:  # it shows an older game, and would stay as if it were new
+                records._past_a_meeting(lambda: file.unlink(missing_ok=True))
         for its in wanted.values():
             for names in its.values():
                 there = game / FOLDER / (names[0] + ".webp")
