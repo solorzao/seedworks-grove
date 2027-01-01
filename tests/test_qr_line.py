@@ -140,7 +140,7 @@ class TestTheClick(TellBase):
         self.file.write_text(LINE, encoding="utf-8")
 
     def click(self, **what):
-        sign = story.sign_of(self.file.read_text(encoding="utf-8"))
+        sign = story.of(self.game)["sign"]
         return self.tell("story", dict({"project": "demo", "sign": sign, "moment": "the-storm"}, **what))
 
     def test_what_they_write_stands_in_the_story_at_once_in_their_name(self):
