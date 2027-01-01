@@ -333,9 +333,15 @@ def read(text):
         one["place"] = full.index(one["place"]) if full else 0
     places = [{"name": place["name"], "from": min((one["x"] for one in all_ if one["place"] == at), default=0),
                "to": max((one["x"] for one in all_ if one["place"] == at), default=0)} for at, place in enumerate(story["places"])]
-    moments = [dict({key: value for key, value in one.items() if key not in ("ways", "level", "row")}, deep=one["level"] - 2) for one in all_]
+    its_way = {way["line"][0]["id"]: "%s/%d" % (one["id"], n) for one in all_ for n, way in enumerate(one["ways"]) if way["line"]}
+    for one in all_:
+        for way in one["ways"]:
+            its_way.update({it["id"]: its_way[way["line"][0]["id"]] for it in way["line"]})
+    moments = [dict({key: value for key, value in one.items() if key not in ("level", "row")}, deep=one["level"] - 2, way=its_way.get(one["id"], ""),
+                    ways=[{"says": way["says"], "to": way["line"][0]["id"] if way["line"] else ""} for way in one["ways"]]) for one in all_]
     return {"title": story["title"], "about": story["about"], "places": places, "moments": moments, "lines": lines, "threads": threads,
-            "size": {"across": wide and max(one["x"] for one in all_) + 1, "up": -top, "down": foot}, "wrong": sorted(wrong)}
+            "size": {"across": wide and max(one["x"] for one in all_) + 1, "up": -top, "down": foot}, "wrong": sorted(wrong),
+            "rows": [(one["row"], one["name"]) for one in sorted(all_, key=lambda one: one["row"])]}
 
 
 class Refused(Exception):
@@ -462,8 +468,9 @@ def _new_name(what, known, old=""):
 def changed(text, what):
     """The file of a story with one change of the person's, and every other line sign by sign as it was. Raises Refused, with a sentence for them.
 
-    what["do"] is `say` (name, text, feels, strong: those that are given), `after` (name, text: a new moment behind this one and its ways), `way` (says, name, text: a way
-    of its own from here. Where the line did not part before, `other` says what one does to go on as it was), `out` (with its ways), `earlier` or `later`.
+    what["do"] is `say` (name, text, who, feels, strong, says: what leads to it, ways: what leads to each way from here. Those that are given), `after` (name, text: a new
+    moment behind this one and its ways), `way` (says, name, text: a way of its own from here. Where the line did not part before, `other` says what one does to go on as it
+    was), `out` (with its ways), `earlier` or `later`, or `put` (before or behind: another moment of the same way. in: a place in which nothing happens now, when it goes there).
     what["moment"] is the moment, by its id."""
     story, wrong = parsed(text)
     if wrong or read(text)["wrong"]:
@@ -482,14 +489,35 @@ def changed(text, what):
     return out
 
 
+def _people(what, known):
+    """Who is in a moment, out of the words of the person: each as the story writes them elsewhere."""
+    words, as_it_is = _given(what, "who", MOST_TEXT, empty=True), {who.lower(): who for one in known.values() for who in one["who"]}
+    parts = [part.strip(" .") for part in words.split(",")]
+    parts = [it.strip() for part in parts for it in (part.split(" and ") if any(half.strip().lower() in as_it_is for half in part.split(" and ")) else [part])]
+    return list(dict.fromkeys(as_it_is.get(part.lower(), part) for part in parts if part))
+
+
+def _way_to(known, one):
+    """The way whose first moment this is, None for a moment that no words lead to."""
+    return next((way for other in known.values() for way in other["ways"] if way["line"] and way["line"][0] is one), None)
+
+
 def _say(file, what, one, known, line):
     # from the last line to the first, so that what stands above keeps its place
+    its_ways = what.get("ways", [])
+    if not isinstance(its_ways, list) or its_ways and len(its_ways) != len(one["ways"]):
+        raise Refused("The ways from here are not those that you saw. Look at the story again, and then change them.")
+    for way, says in zip(one["ways"], its_ways):
+        if _given({"says": says}, "says", MOST_TEXT) != way["says"]:
+            file.rows[way["row"] - 1] = "%s %s" % (file.rows[way["row"] - 1].split()[0][:one["level"] - 1], _given({"says": says}, "says", MOST_TEXT))
     if "feels" in what or "strong" in what:
         feels, strong = what.get("feels", one["feels"]), what.get("strong", one["strong"] or 2)
         if feels not in ("", *FEELS) or str(strong) not in ("1", "2", "3", "4", "5"):
             raise Refused("How it feels is one of %s, and how strong from 1 to 5." % ", ".join(FEELS))
         if (feels, str(strong)) != (one["feels"], str(one["strong"])):
             file.say(one, "feels", feels and "%s, %s" % (feels, strong))
+    if "who" in what and _people(what, known) != one["who"]:
+        file.say(one, "who", ", ".join(_people(what, known)))
     if "text" in what:
         words = _sentences(what)
         if words != one["text"]:
@@ -507,6 +535,12 @@ def _say(file, what, one, known, line):
                 file.rows[at] = "Then: %s" % name
         if name != one["name"]:
             file.rows[one["row"] - 1] = "%s %s" % ("#" * one["level"], name)
+    if "says" in what:
+        way = _way_to(known, one)
+        if way is None:
+            raise Refused("No way begins with this moment, so nothing is said that leads there.")
+        if _given(what, "says", MOST_TEXT) != way["says"]:
+            file.rows[way["row"] - 1] = "%s %s" % (file.rows[way["row"] - 1].split()[0][:one["level"] - 2], _given(what, "says", MOST_TEXT))
 
 
 def _after(file, what, one, known, line):
@@ -575,7 +609,43 @@ def _step(file, what, one, known, line):
         file.put(begin + 1 if key == END else file.own(it).stop, row)
 
 
-_DO = {"say": _say, "after": _after, "way": _way, "out": _out, "earlier": _step, "later": _step}
+def _put(file, what, one, known, line):
+    """Every other moment keeps its place. So this one may leave one place of the game and come into another."""
+    its, at = _siblings(line, one["id"])
+    side = "before" if "before" in what else "behind"
+    other = next((n for n, it in enumerate(its) if it["id"] == what.get(side) and it is not one), None)
+    heads = [(n, _HEAD.fullmatch(row.strip())) for n, row in enumerate(file.rows)]
+    empty = next((n for n, head in heads if head and head[1] == "#" and head[2].strip() == what.get("in") and one["level"] == 2
+                  and not any(it["row"] - 1 > n and not any(head and head[1] == "#" and n < k < it["row"] - 1 for k, head in heads) for it in its)), None)
+    if other is None and empty is None:
+        raise Refused("A moment changes its place only on its own way. To have it on another one, take it out here and put it in there.")
+    if empty is None and other == at + (1 if side == "before" else -1) and its[other]["place"] == one["place"]:
+        return
+
+    def now(name):
+        return next(it for it in every(parsed(file.text())[0]["line"]) if it["id"] == name)
+    gap, last = [""] if one["level"] == 2 else [], now(its[-1]["id"])
+    ends = [(key, file.take(where, where + 1)[0]) for key in (END, "then") for where in [file.find(last, key)] if where is not None]
+    if empty is not None:  # its heading gets a mark, by which it is found again when the moment is taken out
+        file.rows[empty] += "\0"
+    begin = now(one["id"])["row"] - 1
+    block = file.take(begin, file.end(now(one["id"])))
+    until = next((n for n in range(begin, len(file.rows)) if file.rows[n].strip()), None)
+    file.take(*((file._without_empty(begin), len(file.rows)) if until is None else (begin, until)))
+    if empty is not None:
+        where = next(n for n, row in enumerate(file.rows) if row.endswith("\0"))
+        file.rows[where] = file.rows[where][:-1]
+        file.put(where + 1, *gap, *block)
+    elif side == "before":
+        file.put(now(what[side])["row"] - 1, *block, *gap)
+    else:
+        file.put(file.end(now(what[side])), *gap, *block)
+    last = now(_siblings(parsed(file.text())[0]["line"], one["id"])[0][-1]["id"])
+    for key, row in ends:  # where the story ends stays where it is
+        file.put(last["row"] if key == END else file.own(last).stop, row)
+
+
+_DO = {"say": _say, "after": _after, "way": _way, "out": _out, "earlier": _step, "later": _step, "put": _put}
 
 
 def _named(one):
@@ -834,9 +904,10 @@ def of(game_dir, draft=""):
     return None if text is None else dict(read(text), sign=sign_of(text))
 
 
-def seen(game_dir, tickets=(), draft=""):
+def seen(game_dir, tickets=(), draft="", events=()):
     """The story as the page shows it: what of() gives with `notices`, and of each moment `state` ("planned", "building" or "there", by its ticket), what is `said` in it, the
     `minute` in which somebody who played came to it, None when nobody has, and `shot`: when its picture was taken, "" without one.
+    `last` is the moment that the person has changed last, and `amiss` says what is wrong in the file by the names of the moments.
     A draft has the `mark` of each moment beside the story as it is (differs), and what is gone stands there too."""
     found = of(game_dir, draft)
     if found is None:
@@ -854,7 +925,10 @@ def seen(game_dir, tickets=(), draft=""):
         one["said"] = [{"name": name, "lines": said.get(name, [])} for name in one["talk"]]
         one["minute"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1)  # a draft has those of the moments that it keeps
         one["shot"] = reached.shot(game_dir, one["id"])
+    rows = found.pop("rows")
+    found["amiss"] = [{"in": next((name for begin, name in reversed(rows) if begin <= row), ""), "says": said.replace("`", "")} for row, said in found["wrong"]]
     missed = None if draft else reached.notice(found["moments"], ticks)
+    found["last"] = last_of(game_dir, events)
     found["notices"] = (([missed] if missed else []) + notices(found))[:MOST_NOTICED]
     return _marked(found, of(game_dir) or read("")) if draft else found
 
@@ -862,7 +936,8 @@ def seen(game_dir, tickets=(), draft=""):
 # ---------------------------------------------------------------- writing
 
 FILLED = ("talk", "reached", "piece", "picture")  # what the studio adds, and nobody is asked about
-WRITTEN = {"say": "%s is told in another way", "after": "a new moment after %s", "way": "a new way from %s", "out": "%s is taken out", "earlier": "%s comes earlier", "later": "%s comes later"}
+WRITTEN = {"say": "%s is told in another way", "after": "a new moment after %s", "way": "a new way from %s", "out": "%s is taken out", "earlier": "%s comes earlier", "later": "%s comes later",
+           "put": "%s comes at another place"}
 
 
 def slug_of(game_dir):
@@ -901,9 +976,27 @@ def _lay_in(game_dir, old, new, event, summary, data, actor="human"):
         raise Refused("Nothing was changed, because it could not be written down that it was you: %s." % why)
 
 
-def _told(one):
-    """A moment as somebody reads it in the log, None when it is not there."""
-    return None if one is None else " ".join(part for part in ("%s." % one["name"], one["text"], "(%s, %d)" % (one["feels"], one["strong"]) if one["feels"] else "") if part)
+def _told(one, known=None, what=()):
+    """A moment as somebody reads it in the log, None when it is not there. Who is in it and the words on the ways stand there when the change is about them."""
+    if one is None:
+        return None
+    way, more = _way_to(known, one) if "says" in what else None, []
+    more += ["Who is in it: %s." % (", ".join(one["who"]) or "nobody")] if "who" in what else []
+    more += ["One goes there so: %s." % way["says"]] if way else []
+    more += ["The ways from here: %s." % "; ".join(it["says"] for it in one["ways"])] if "ways" in what else []
+    return " ".join(part for part in ("%s." % one["name"], one["text"], "(%s, %d)" % (one["feels"], one["strong"]) if one["feels"] else "", *more) if part)
+
+
+def last_of(game_dir, events):
+    """The moment that the person has changed last in the story of this game, by its id, "" when there is none."""
+    slug = slug_of(game_dir)
+    for e in reversed(events):
+        if e.get("project") == slug and e.get("type") in ("story.changed", "story.taken") and e.get("actor") == "human":
+            what = (e.get("data") or {}).get("what") if isinstance(e.get("data"), dict) else None
+            if e["type"] == "story.taken" or not isinstance(what, dict) or what.get("do") == "out":
+                return ""
+            return id_of(str(what.get("name") or "")) or str(what.get("moment") or "")
+    return ""
 
 
 def _place_of(line, one):
@@ -915,7 +1008,7 @@ def change(game_dir, what, sign=None, answer=None):
     """One change of the person's (changed()), written down as theirs. sign: the fingerprint of the story that they saw. Raises Refused.
     Returns the event's data, None when the story says that already."""
     _the_persons(game_dir, "A change of the story", answer, "story")
-    what = {key: what[key] for key in ("do", "moment", "name", "text", "feels", "strong", "says", "other") if key in what}
+    what = {key: what[key] for key in ("do", "moment", "name", "text", "who", "feels", "strong", "says", "ways", "other", "before", "behind", "in") if key in what}
     with records.locked(Path(game_dir) / FILE):
         old = _there(game_dir)
         if sign and sign != sign_of(old):
@@ -927,8 +1020,9 @@ def change(game_dir, what, sign=None, answer=None):
         was, now = ({one["id"]: one for one in every(line)} for line in (before, after))
         one, do = was[what["moment"]], what["do"]
         fresh = next((it for it in now if it not in was), one["id"])  # the new moment, or the new name of this one
-        said = (_place_of(before, one), _place_of(after, one)) if do in ("earlier", "later") else (_told(one), None) if do == "out" else (
-            _told(one) if do == "say" else None, _told(now[fresh]) if do == "say" or fresh != one["id"] else what["says"])
+        about = what if do == "say" else ()
+        said = (_place_of(before, one), _place_of(after, one)) if do in ("earlier", "later", "put") else (_told(one), None) if do == "out" else (
+            _told(one, was, about) if do == "say" else None, _told(now[fresh], now, about) if do == "say" or fresh != one["id"] else what["says"])
         data = {"what": what, "moment": one["name"], "before": said[0] or "", "after": said[1] or ""}
         _lay_in(game_dir, old, new, "story.changed", "In the story %s" % WRITTEN[do] % _named(one), data)
         if do == "say" and fresh != one["id"]:
