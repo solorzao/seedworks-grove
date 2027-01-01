@@ -846,11 +846,11 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid seen"}
         if not isinstance(body.get("at_once", False), bool):
             return 400, {"error": "invalid at_once"}
-        said = question.answer(qid, answers, seen)
-        if body.get("at_once") and whats_next.is_yes(question.everything()[qid], said["project"]):
+        said, now = question.answer(qid, answers, seen), question.everything()[qid]
+        if body.get("at_once") and whats_next.is_yes(now, said["project"]):
             refused = running.set_plans(True)
             return 200, {"ok": True, **({"not_set": refused} if refused else {"at_once": True})}
-        return 200, {"ok": True}
+        return 200, {"ok": True, **({"outcome": now["outcome"]} if now["state"] == question.CLOSED else {})}  # the click has done all there was to do
 
     def _wish(self, body):
         project, text, kind = body.get("project", ""), body.get("text"), body.get("kind", "wish")

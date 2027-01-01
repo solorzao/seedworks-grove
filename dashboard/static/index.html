@@ -3073,7 +3073,7 @@ function form(key, fields, waiting, slug) {
   /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
   const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
   const tellAdded = () => { const here = at && at.both() ? at : rows.find((row) => row.both()); for (const row of rows) row.adds(row === here); };
-  const yes = hinted.find((f) => f.choices.some((c) => c.decides && c.id === f.suggest)), also = el("small"), yesToo = () => yes && (untouched(yes) || said[yes.id].choice === yes.suggest);
+  const yes = hinted.find((f) => f.choices.some((c) => c.decides === "approve" && c.id === f.suggest)), also = el("small"), yesToo = () => yes && (untouched(yes) || said[yes.id].choice === yes.suggest);
   let counted = null;  // where it stands how many are open: true only until something changes
   const show = (words = "") => {
     if (counted) counted.replaceChildren();
@@ -3174,7 +3174,7 @@ function questionCard({ w, shows }) {
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
       el("div", "wide", asked.node), tick),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
-      { title: "You answered", text: (a) => (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
+      { title: "You answered", text: (a) => a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides === "approve" && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
 }
 /* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);

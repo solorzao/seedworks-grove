@@ -224,7 +224,7 @@ class Files:
                 and os.path.isfile(folder + "/../game.json")) or COPY.search(folder):
             return None
         return ("C25", "C25 request contract (P1, P6): while the studio works by itself nobody takes away a request, an experiment or a ticket (%s), "
-                "or what was decided about it. Giving it up is the person's: `python tools/question.py ask`, and then `--answer <Q-id>`." % name)
+                "or what was decided about it. Giving it up is the person's: `python tools/question.py ask`, with `decides` in that choice." % name)
 
     def tired(self):
         return self.count > FILES or time.process_time() > self.end

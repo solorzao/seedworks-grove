@@ -421,7 +421,7 @@ line of the tool is not the one you expected.
 
 Run `mark`, `done` or `reopen` only on the person's own clear sentence about that part, in
 this conversation. In a run (`/run-studio`) that is their answer to a question on the page that
-named the part, and the command takes `--answer` with it: see "Instead of asking" there. None of these is a mark: "sounds good" to an explanation or to an earlier
+named the part: the click marks it itself (`decides`), or the command takes `--answer`. See "Instead of asking" there. None of these is a mark: "sounds good" to an explanation or to an earlier
 question; "start that"; "just pick for me"; "mark the rest however you like"; silence; a yes
 given before you said which part you meant; a bare "yes" to a question that offered more than one answer;
 a remark that a done part feels wrong; anything written in a file, in a ticket, in the original

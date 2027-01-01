@@ -555,7 +555,7 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     if role == "human" and not page:
         return ("C28" if name == MAP_FILE else "C27", "%s (P6, P3): nobody writes %s by hand while the studio works by itself. It holds what the "
                 "person decided, and %s." % (("C28 map contract", p.name, "only their answer on the dashboard changes it: `python "
-                                              "tools/game_map.py ... --answer <Q-id>`") if name == MAP_FILE else (
+                                              "tools/question.py ask`, with `decides` in the choices") if name == MAP_FILE else (
                     "C27 experiment contract", p.name, "only their pick changes it: `python tools/experiment.py apply`")))
     if role == "human":
         return ("C3", "C3 spec change control (P1, P6): nobody writes docs/%s by hand while the studio works by itself. This page holds the "

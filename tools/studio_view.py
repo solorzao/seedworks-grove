@@ -389,11 +389,11 @@ _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
 
 def _decided(event):
-    """Is this what the person decided? A move of a ticket is it only when they gave the ticket up. One that went with its
+    """Is this what the person decided? A move of a ticket is it only when they gave the ticket up, or said of one to play that it is done. One that went with its
     experiment has a reason, and the line of the experiment counts already."""
     data = _dict(event.get("data"))
     return event.get("actor") == "human" and (event.get("type") in DECISIONS or (
-        event.get("type") == "ticket.moved" and data.get("given_up") is True and not data.get("reason")))
+        event.get("type") == "ticket.moved" and (data.get("given_up") is True or data.get("answer")) and not data.get("reason")))
 
 
 def _in_full(event):
