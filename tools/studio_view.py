@@ -1271,11 +1271,13 @@ def _found(folder, asks=False):
 def _sketch(dir_, asked):
     """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
     those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is. `assumed`: what its builder had to choose.
-    `late`: the names of those numbers that the game which is being built does not begin with, for it was begun before (grow.since)."""
+    `late`: the names of those numbers that the game which is being built does not begin with, for it was begun before (grow.since). `older` is there, and true, while
+    its picture is from before its last change: one can play it, and a new one is being made (tools/ticket.py)."""
     try:
         there = sketch.of(dir_)
         if there:
-            return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
+            at = _picture(there["copy"])
+            return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": at, **({"older": True} if there.get("older") and "" < at <= there["done"] else {}),
                     "film": godot_run.film_in(godot_run.film_of(there["copy"])), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
                     "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])], "numbers": _found(there["copy"])["numbers"],
                     "late": [_text(one["name"], 80) for one in grow.since(dir_)[0]]}
@@ -1290,7 +1292,7 @@ def _album(dir_, slug, events, state, its_sketch, now):
     """Every picture that there is of how a game has grown, the newest first (tools/album.py): [{"id": "now", a ticket, or "draft", "what": its name, or ""
     when nobody knows it, "ts": when the piece went into the game, "at": when the picture was made, "film"}]. now: the picture of the game as it is, under the name
     of its piece, and first as long as no piece with a picture went into the game after it. Of a piece without a picture there is nothing, and no gap either.
-    `sketch`: is it the first sketch? The first one and that of now have `behind` too: how many pieces went into the game after the picture was made, besides its own."""
+    `sketch`: is it the first sketch? `older`: as in `_sketch`. The first one and that of now have `behind` too: how many pieces went into the game after the picture was made, besides its own."""
     titles = {t["id"]: t for t in state["tickets"]["list"]}
     landed = {e.get("ticket"): e.get("ts") for e in events if e.get("type") == "ticket.landed" and e.get("project") == slug}
     out = []
@@ -1302,7 +1304,8 @@ def _album(dir_, slug, events, state, its_sketch, now):
             continue
         out.append({"id": tid, "what": _text(its.get("title"), 300), "sketch": its.get("kind") == ticket.SKETCH_KIND, "ts": landed.get(tid) or at, "at": at, "film": one["moves"]})
     if its_sketch and its_sketch["at"] and its_sketch["ticket"] not in [one["id"] for one in out]:
-        out.append({"id": its_sketch["ticket"], "what": "", "sketch": True, "ts": its_sketch["at"], "at": its_sketch["at"], "film": its_sketch["film"]})
+        out.append({"id": its_sketch["ticket"], "what": "", "sketch": True, "ts": its_sketch["at"], "at": its_sketch["at"], "film": its_sketch["film"],
+                    **({"older": True} if its_sketch.get("older") else {})})
     out.sort(key=lambda one: one["ts"], reverse=True)
     if now["at"]:
         same = next((one for one in out if one["at"] == now["at"]), None)
@@ -1549,8 +1552,8 @@ NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
 
 
 def in_styles(dir_, slug):
-    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}}]}, in the order of all styles. None for a game
-    whose files know no styles."""
+    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}}], in the order of all styles, and "flat": is the
+    game drawn flat, so that it has to be built in three dimensions before it can look real}. None for a game whose files know no styles."""
     if not (dir_ / KNOWS_STYLES).is_file():
         return None
     found = {}
@@ -1558,10 +1561,20 @@ def in_styles(dir_, slug):
         about = NOW.fullmatch(file.stem)
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
-    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
+    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if "1" in found.get(name, ())],  # a short round has fewer moments
+            "flat": not styles.is_deep(dir_)}
 
 
-KNOWS_STYLES = "Assets/Game/Kit/Style.cs"
+KNOWS_STYLES = older.LOOKS
+
+
+def styles_to_come(dir_, state):
+    """How a game that began before there were styles gets them: {"state": "ask", when nobody has asked the person, "waits", when their yes is missing, or "comes", "id": the
+    request that waits for it, or the ticket that brings them}. None for a game that has them, and where the studio's own new games have none."""
+    if (dir_ / KNOWS_STYLES).is_file() or not (fc.studio_root() / older.TEMPLATE / KNOWS_STYLES).is_file():
+        return None
+    how, which = older.on_its_way({one["id"]: one for one in state["requests"]["list"]}, {t["id"]: (t["stage"], t["given_up"]) for t in state["tickets"]["list"]})
+    return {"state": how or "ask", "id": which}
 
 
 PIECES = 5  # so many of the last ones say how long one takes
@@ -1648,6 +1661,7 @@ def build():
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"], events=events)) if g["slug"] in sketches else None,
                    "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
                    "styles": _piece(None, lambda g=g: in_styles(g["dir"], g["slug"])) if shows[g["slug"]] else None,
+                   "to_styles": _piece(None, lambda g=g: styles_to_come(g["dir"], states[g["slug"]])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],
                    "took": _took(events, log["worked"], g["slug"]),

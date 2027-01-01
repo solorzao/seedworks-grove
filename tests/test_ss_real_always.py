@@ -20,10 +20,12 @@ from studio_case import on_the_page
 import drafts
 import factory_common
 import godot_run
+import older
 import question
 import sketch
 import star
 import styles
+import wish
 
 SCENE = "namespace Game.Runtime { public partial class Scene : Stage { } }\n"
 OLDER = '<Project>\n<Compile Remove="SimTests/**" />\n</Project>\n'
@@ -229,7 +231,7 @@ class DrawnInIt(test_ss_hold.Stars):
         self.assertEqual(starts[-1], ("drawings", ["a-comic-whole.webp", "styles.png"]))
 
 
-class WhatTheListSays(test_p_whats_next.PagesBase):
+class Listed(test_p_whats_next.PagesBase):
     def setUp(self):
         super().setUp()
         self.told()
@@ -252,6 +254,8 @@ class WhatTheListSays(test_p_whats_next.PagesBase):
         self.say(qid, "real", words)
         return qid
 
+
+class WhatTheListSays(Listed):
     def test_after_the_click_the_designer_builds_the_scene_and_gets_their_words(self):
         qid = self.wanted()
         its = self.one("drafts")
@@ -304,6 +308,119 @@ class WhatTheListSays(test_p_whats_next.PagesBase):
         (self.game / "Game.csproj").write_text(OLDER, encoding="utf-8")
         with mock.patch.object(sketch, "liked", return_value="real"):
             self.assertIn("a.svg, b.svg and c.svg", self.one("drafts")["how"])
+
+
+class AGameThatIsThere(Listed):
+    """Their game was begun long ago and is half built, and now they want it as real as it gets, or in another look."""
+    def setUp(self):
+        super().setUp()
+        self.draw("a", "b", "c")
+        self.say(self.show("a", "b", "c"), "b")
+        self.slice()
+        self.ticket("T-0001", "done")
+        self.ticket("T-0002", "ready")
+
+    def drafts(self):
+        return [item for item in self.items()["now"] if item["kind"] == "drafts"]
+
+    def clicked(self):
+        """The button on the page of their game, which is drawn flat."""
+        return on_the_page(lambda: wish.make("demo", "I want to see my game as real as it gets.", about="style real"))
+
+    def take(self, style="pixel"):
+        """The click on the page of their game, when they have seen it in other styles."""
+        self.emit("style.taken", actor="human", data={"style": style, "picture": "", "was": "", "answer": "", "sign": "x"})
+
+    def test_nobody_is_asked_about_the_look_again_by_itself(self):
+        self.assertEqual(self.drafts(), [])
+
+    def test_their_click_has_a_scene_built_of_what_is_in_the_game_already(self):
+        wid = self.clicked()
+        its = self.one("drafts")
+        self.assertEqual(its["text"], "Build one scene of your game, as real as it gets")
+        for words in ("The designer agent", "docs/drafts/scene.cs", "real comes first", ".studio/look.png", "wish.py show %s has their words" % wid):
+            self.assertIn(words, its["how"])
+        wish.take(wid, "One scene of it is being built.")
+        self.assertEqual(len(self.drafts()), 1, "the answer to the wish is not the scene")
+
+    def test_they_are_asked_about_the_scene_once_with_real_first_and_their_yes_gives_the_game_three_dimensions(self):
+        self.clicked()
+        self.scene("real", "toy")
+        its = self.one("drafts")
+        self.assertIn("Ask you in which style", its["text"])
+        self.assertIn("here as the first, for that is what they want", its["how"])
+        self.assertIn("after their yes to the scene the tech-lead agent writes the ticket that gives the game its view in three dimensions", its["how"])
+        qid = question.ask("demo", {"title": "Shall it look like this?", "about": ["demo look"], "then": "Write it down.", "fields": [
+            {"id": "look", "label": "Like this?", "into": "docs/direction.md#Look", "words": "may", "suggest": "scene", "choices": [
+                {"id": "scene", "label": "The hill", "picture": "docs/drafts/scene.cs", "styles": ["real", "toy"]}, {"id": "none", "label": "No"}]}]}, self.game)
+        self.assertEqual(self.drafts(), [])
+        self.say(qid, "none")
+        self.assertEqual([item for item in self.drafts() if "as real as it gets" in item["text"]], [], "their no is an answer")
+
+    def test_a_scene_that_was_built_for_them_is_shown_also_without_a_click_on_the_page(self):
+        """They have said it in words of their own, and the designer was sent."""
+        self.scene("real", "toy")
+        self.assertIn("Ask you in which style", self.one("drafts")["text"])
+        (self.game / "Assets/Game").mkdir(parents=True, exist_ok=True)
+        (self.game / "Assets/Game/HillView.cs").write_text("_space = new Space();", encoding="utf-8")
+        self.assertNotIn("view in three dimensions", self.one("drafts")["how"], "it has one")
+
+    def test_a_look_that_they_take_on_the_page_of_their_game_is_their_newer_word(self):
+        """After the click on pixel art the studio still wanted to build a scene for the click before it."""
+        self.draw("d", "e", "f")
+        self.say(self.show("d", "e", "f"), "real")
+        self.assertIn("as real as it gets", self.one("drafts")["text"])
+        self.assertIn("as real as it gets", self.one("build")["how"])
+        self.take()
+        self.assertEqual(self.drafts(), [])
+        self.assertNotIn("as real as it gets", self.one("build")["how"])
+        self.clicked()
+        self.assertEqual(len(self.drafts()), 1)
+        self.take("water")
+        self.assertEqual(self.drafts(), [])
+
+
+class TheWay(test_p_whats_next.PagesBase):
+    """What whoever takes up "I want my game as pixel art" is told."""
+    def said(self, text="I want my game as pixel art.", *kind, about="", project="demo"):
+        wid = on_the_page(lambda: wish.make(project, text, *kind, about=about))
+        return wish.tell(wish.everything()[wid])
+
+    def way(self):
+        return "\n".join(styles.way(self.game))
+
+    def test_every_wish_about_a_game_that_is_there_names_it(self):
+        self.assertRegex(self.said(), r"no request: python tools/styles\.py way \S*demo ")
+        self.assertIn("styles.py way", self.said("It is dark.", "played"))
+        self.assertNotIn("styles.py way", self.said("Another end.", "story"))
+        idea = self.said("A frog.", "new-game", "Frog", about="style real", project="studio")
+        self.assertNotIn("styles.py way", idea)
+        self.assertIn("among the studio's own examples: real", idea)
+
+    def test_the_click_on_the_flat_game_says_that_a_scene_comes_first(self):
+        said = self.said("I want to see my game as real as it gets.", about="style real")
+        self.assertIn("they want to see their game in this style: real", said)
+        self.assertIn("whats_next.py has the scene that is built for them", said)
+        self.assertNotIn("the studio's own examples", said)
+
+    def test_a_game_without_styles_gets_them_first_and_is_asked_once(self):
+        (self.game / older.LOOKS).unlink(missing_ok=True)
+        self.assertIn("older.py ask --project-dir", self.way())
+        for how, which, says in (("waits", "R-0003", "asks the person for their yes to that already, with R-0003"), ("comes", "T-0009", "T-0009 has their yes")):
+            with self.subTest(how), mock.patch.object(older, "how_far", return_value=(how, which)):
+                self.assertIn(says, self.way())
+                self.assertNotIn("older.py ask", self.way())
+
+    def test_a_flat_game_sees_itself_in_flat_styles_and_a_scene_for_the_others(self):
+        test_a_worktree.write(self.game, {older.LOOKS: "class Style { }\n"})
+        way = self.way()
+        self.assertRegex(way, r"styles\.py again \S*demo --in pixel")
+        self.assertIn("pixel", way)
+        self.assertRegex(way, r"so [a-z, ]*\breal\b[a-z, ]* cannot be laid over it")
+        self.assertIn("docs/drafts/scene.cs", way)
+        test_a_worktree.write(self.game, {"Assets/Game/View.cs": "_space = new Space();"})
+        self.assertNotIn("scene.cs", self.way())
+        self.assertRegex(self.way(), r"there are: [a-z, ]*\breal\b")
 
 
 class WhatThePagesSay(unittest.TestCase):

@@ -18,6 +18,7 @@ Controls: C3 (the choice is the person's), C7 (what an agent has drawn is looked
   python tools/styles.py beside <game>            the star and the game as it is now in one picture, .studio/beside.png: the three views above, the newest
                                                   pictures of the game below. For whoever builds or checks a piece.
   python tools/styles.py again <game> [--in pixel,water]   three moments of the game itself in other styles: .studio/styles/now-<style>-<1 to 3>.webp
+  python tools/styles.py way <game>               how the person gets another look for a game that is there already: what to do next, in lines
   python tools/styles.py samples [--in pixel]     makes the studio's own examples anew, dashboard/static/styles/. For whoever works on the studio.
 
 A drawing says in its first line what its views need: <svg ... data-lamps="300,120 640,80" data-near="420,200,320">: where lamps shine in the evening, in
@@ -616,6 +617,32 @@ def take(game_dir, style, picture=None, answer=None):
     return its.take(game_dir, style, picture, answer)
 
 
+def way(game_dir):
+    """How the person gets another look for a game that is there, in lines for whoever takes up their wish: what stands in the way, and what comes first."""
+    import older
+    game = Path(game_dir).resolve()
+    its = factory_common.typed(game)
+    if not (game / older.LOOKS).is_file():
+        how, which = older.how_far(game)
+        return ["This game was begun before there were styles, and gets them with the rest of what every new game has. " + {
+            "waits": "The page asks the person for their yes to that already, with %s. Point them to it" % which,
+            "comes": "%s has their yes and brings them: it is the next piece to build" % which,
+            "": "python tools/older.py ask --project-dir %s --again asks them on the page. Commit what it writes with log/events.jsonl" % its}[how] + ".",
+            "Your answer to their wish says that in a sentence, and that they see their own game in several looks then and choose. After that this command says what comes next."]
+    deep = is_deep(game)
+    lines = ["Another look for the whole game is the person's own click, and no request and no ticket. So they see it first:",
+             "  python tools/styles.py again %s --in %s   draws three moments of their own game in it. In the background: a minute or more for each style" % (its, "pixel"),
+             "  For this game there are: %s. Without --in it draws all of them" % ", ".join(fits(deep)),
+             "Then the page of the game shows them, with \"Take this one\" on each, and the click changes all that is built. Your answer to their wish says that in a sentence."]
+    only = [name for name in fits(True) if name not in fits(False)]
+    if not deep and only and _leaves_it_out(game):
+        lines += ["This game is drawn flat, so %s cannot be laid over it. When they want one of these, as real as it gets for one, they see a scene first:" % ", ".join(only),
+                  "  The designer agent, in the background, for %s: one scene in three dimensions, docs/drafts/scene.cs, and the style that they want comes first in it. It shows a moment "
+                  "that is in the game already, %s/.studio/look.png, and the agent gets their words" % (its, its),
+                  "  When it is drawn, python tools/whats_next.py says how they are asked about it. Their yes brings the ticket that gives the game its view in three dimensions. Its rules stay."]
+    return lines
+
+
 # ---------------------------------------------------------------- the command
 
 def _listed(deep):
@@ -656,6 +683,8 @@ def main(argv=None):
     p = sub.add_parser("again", help="three moments of the game itself in other styles")
     p.add_argument("game_dir")
     p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE")
+    p = sub.add_parser("way", help="how the person gets another look for a game that is there already")
+    p.add_argument("game_dir")
     p = sub.add_parser("samples", help="the studio's own examples, for whoever works on the studio")
     p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE")
     args = ap.parse_args(argv)
@@ -673,6 +702,9 @@ def main(argv=None):
             print("%s %s" % ("BLOCKED [C3]" if isinstance(e, its.NotThePerson) else "STOP", e), file=sys.stderr)
             return 1
         print("The game looks like this from now on: %s" % styles()[args.style]["name"] if taken else "It is the star of this game already.")
+        return 0
+    if args.command == "way" and _game(args.game_dir):
+        print("\n".join(way(_game(args.game_dir))))
         return 0
     import godot_run
     only, views = ([one for part in getattr(args, key, []) for one in part] for key in ("only", "views"))  # PowerShell makes several words of pixel,water

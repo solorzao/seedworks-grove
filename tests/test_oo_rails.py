@@ -104,16 +104,16 @@ static class Program
         for (int i = 0; i < 600; i++) climbs.Step(600, 0);
         Console.WriteLine($"climbs {climbs.Speed}");
         // How far it still goes when it is braked, down a hill and up it again.
-        Track valley = new Track(4, 60, Track.Via(0, 0, 30), Track.Via(0, -250, 15), Track.Via(0, -500, 30)); string brakes2 = "";
+        Track dip = new Track(4, 60, Track.Via(0, 0, 30), Track.Via(0, -250, 15), Track.Via(0, -500, 30)); string brakes2 = "";
         foreach (int from in new[] { 120, 260 })
         {
-            Train one = new Train(valley, 16 * M, from * M);
+            Train one = new Train(dip, 16 * M, from * M);
             while (one.Speed < 9000) one.Step(1500, 0);
             int says = one.At + one.Needs(700);
             while (one.Speed > 0) one.Step(0, 700);
             brakes2 += $" {Math.Abs(one.At - says) < 300}";
         }
-        Console.WriteLine($"needs{brakes2} {new Train(valley, 16 * M, 100 * M).Needs(700)}");
+        Console.WriteLine($"needs{brakes2} {new Train(dip, 16 * M, 100 * M).Needs(700)}");
         Console.WriteLine($"mixed {Said(() => new Track(4, 40, Track.Via(0, 0, 3), Track.Via(0, 50)))}");
     }
 }
