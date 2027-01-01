@@ -276,7 +276,7 @@ class WhatThePageSays(PageCase):
         for why, said in (("asked", "it waits for your answer"), ("steps", "it needs more work than a piece may take"), ("other", "something is in its way")):
             words = self.ahead([dict(stage="blocked", stopped=why)], [63])
             self.assertNotIn("Being made now", words)
-            self.assertRegex(words, "Stopped, and not in your game yet:The mill.*" + said)
+            self.assertRegex(words, "Stuck, and not in your game yet:The mill.*" + said)
 
     def test_the_pictures_have_short_names_and_say_of_when_they_are(self):
         now = {"id": "now", "what": "The real look, golden: it glows (1 of 2)", "sketch": False, "ts": RUN["at"], "at": RUN["at"], "film": None}

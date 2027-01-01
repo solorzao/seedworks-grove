@@ -80,7 +80,7 @@ facts, and only a draft can be refreshed. The facts are what the project says. W
 game.json says something else, check C7 fails; no request waits for that.
 
 Approving creates the request's tickets: one for all `sim-test` and `godot-test` outcomes, more
-than one only when there are more than three of them (IN_ONE_TICKET), and one
+than one only when there are more than three of them (IN_ONE_TICKET) or their words leave the tech lead no room (WORDS_IN_ONE_TICKET), and one
 `playtest` ticket holding every `human` and `measure` outcome. That one is the person's own to
 play, and nobody builds anything for it. So a draft without a test outcome cannot be approved.
 Each ticket is born in backlog with its acceptance criteria and out of scope written, so it
@@ -150,6 +150,7 @@ LAST_NUMBER = 9999
 # Outcomes that one builder gets at once. In the trials a ticket took about 20 minutes, with 4 criteria as with 10: most of
 # it is the same for each. With what the tech lead adds, three outcomes are already more criteria than any ticket had there.
 IN_ONE_TICKET = 3
+WORDS_IN_ONE_TICKET = ticket.MOST_WORDS - 150  # else the ticket could not get to `ready` with what the tech lead adds (C1)
 STOPPED = "stopped with Ctrl-C"
 
 
@@ -689,11 +690,14 @@ def _ticket_plan(rid, req):
         goal = goal.replace(mark, "")
     # ticket.new_ticket makes a title one line; the list lines are made one line here.
     tests = [o for o in req["done_when"] if o["check"] in catalog_schema.TESTS]
-    count = -(-len(tests) // IN_ONE_TICKET)
-    size = -(-len(tests) // count) if count else 1  # four are two and two, not three and one
-    plan = []
-    for n, at in enumerate(range(0, len(tests), size), 1):
-        some = tests[at:at + size]
+    shares = []
+    for size in range(min(IN_ONE_TICKET, len(tests)), 0, -1):
+        size = -(-len(tests) // -(-len(tests) // size))  # four are two and two, not three and one
+        shares = [tests[at:at + size] for at in range(0, len(tests), size)]
+        if all(ticket.size_of("## Acceptance criteria\n%s\n" % "\n".join(line(o) for o in some))[1] <= WORDS_IN_ONE_TICKET for some in shares):
+            break
+    plan, count = [], len(shares)
+    for n, some in enumerate(shares, 1):
         # What the person gets, in their terms. One outcome says that itself.
         title = goal + (" (%d of %d)" % (n, count) if count > 1 else "") if len(tests) > 1 else some[0]["outcome"]
         # One outcome that needs Godot makes it a ticket that needs Godot. Which test each outcome gets stands in its line.
@@ -750,7 +754,7 @@ def make_tickets(project_dir, rid):
     """Make sure an approved request has a ticket for every outcome. Returns 0, or 1 when
     refused or failed.
 
-    One ticket for the sim-test and godot-test outcomes together, up to IN_ONE_TICKET of them, and one
+    One ticket for the sim-test and godot-test outcomes together, up to IN_ONE_TICKET of them in WORDS_IN_ONE_TICKET, and one
     playtest ticket for all human and measure outcomes. Run on a request whose tickets are in order it creates none, so it
     is safe to repeat. Otherwise it repairs: a listed ticket whose file is gone, or that no
     longer names the request, is dropped from the request's list; a ticket that names the
