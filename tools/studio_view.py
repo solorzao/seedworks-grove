@@ -52,6 +52,7 @@ import factory_common as fc  # noqa: E402
 import game_map  # noqa: E402
 import game_schema  # noqa: E402
 import godot_run  # noqa: E402
+import grow  # noqa: E402
 import map_schema  # noqa: E402
 import older  # noqa: E402
 import question  # noqa: E402
@@ -1184,24 +1185,27 @@ def _chosen(dir_):
         return None
 
 
-def _found(folder):
-    """The numbers that the person has found while playing and wants to keep (experiment.numbers_found): `numbers` is empty when there are none."""
-    found = experiment_tool.numbers_found(folder) or {"numbers": [], "at": "", "seen": ""}
+def _found(folder, asks=False):
+    """The numbers that the person has found while playing and wants to keep (experiment.numbers_found): `numbers` is empty when there are none.
+    asks: those of a game that wait for their yes or no, also when they have found them in its sketch (experiment.numbers_for)."""
+    found = (experiment_tool.numbers_for(folder)[0] if asks else experiment_tool.numbers_found(folder)) or {"numbers": [], "at": "", "seen": ""}
     return {"numbers": [dict(n, name=_text(n["name"], 80), words=_text(n["words"], 200)) for n in found["numbers"]], "at": _text(found["at"], 40), "seen": found["seen"]}
 
 
 def _sketch(dir_, asked):
     """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
-    those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is. `assumed`: what its builder had to choose."""
+    those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is. `assumed`: what its builder had to choose.
+    `late`: the names of those numbers that the game which is being built does not begin with, for it was begun before (grow.since)."""
     try:
         there = sketch.of(dir_)
         if there:
             return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
                     "film": godot_run.film_in(godot_run.film_of(there["copy"])), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
-                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])], "numbers": _found(there["copy"])["numbers"]}
+                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])], "numbers": _found(there["copy"])["numbers"],
+                    "late": [_text(one["name"], 80) for one in grow.since(dir_)[0]]}
         making = sketch.making(dir_)
         return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None,
-                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": [], "numbers": []}
+                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": [], "numbers": [], "late": []}
     except (OSError, ValueError):  # the game says itself what is damaged in it
         return None
 
@@ -1352,7 +1356,7 @@ def build():
                    "film": godot_run.film_in(godot_run.film_of(g["dir"])) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
-                   "tried": _found(g["dir"]) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
+                   "tried": _found(g["dir"], True) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],

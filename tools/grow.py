@@ -16,7 +16,8 @@ GameFactory.cs names none, and refuses each that is set.
 A type of the sketch that the studio has brought for every game meanwhile, such as `Talk` or `Land`, gets the game's name before its own (FoxTalk),
 and so does a file (`twins`): two of one name do not build.
 They go on playing the sketch while the tests of the first ticket are written. Until its building begins, `later` names the numbers that they have
-found since then, and tools/worktree.py update puts them in. When a newer sketch is there (`from_another`), create makes the copy anew.
+found since then, and tools/worktree.py update puts them in. What they find in the sketch after that reaches nobody by itself: `since` gives it to the
+page, which says so while the first piece is being built, and asks for a yes or a no once it is in the game (tools/experiment.py tried). When a newer sketch is there (`from_another`), create makes the copy anew.
 Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. No sketch has counters, so one test of every
 game is red until the first ticket brings them. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
 What does not build or is red then stands in the ticket (`for_ticket`), and stops nothing. When the computer was too busy for that:
@@ -121,6 +122,40 @@ def later(game, tid, copy):
         return path, []
     found = [(one, _value(path.read_bytes(), one["name"])) for one in sketch.numbers(there["copy"])]
     return path, [dict(one, was=int(at[1])) for one, at in found if at and int(at[1]) != one["now"]]
+
+
+def _in_game(folder, names):
+    """{name: its value} of those numbers that the rules of the game in this folder have now."""
+    import experiment_schema
+    rules, given = [path.read_bytes() for path in (Path(folder) / "Assets/Sim").rglob("*.cs")], experiment_schema.read_tuning(folder)[0] or {}
+    found = {name: [int(at[1]) for at in (_value(data, name) for data in rules) if at] for name in names}
+    return {name: given.get(name, its[0]) for name, its in found.items() if len(its) == 1}
+
+
+def since(game):
+    """What the person has found in the sketch since the building of the real game began, and the game has not: what sketch.numbers gives of it, with
+    what the game has now as "was", and whether that is in the game already, so that they can be asked. ([], False) when there is nothing."""
+    import sketch
+    there = sketch.of(game)
+    found = sketch.numbers(there["copy"]) if there else []
+    if not found:
+        return [], False
+    names = [one["name"] for one in found]
+    has, landed = _in_game(game, names), True
+    if not has:  # still the template's own
+        begun = next((copy for tid, meta in sketch._tickets(game) if meta.get("stage", "").strip().lower() in sketch.BEGUN
+                      for copy in [sketch.copy_of(game, tid)] if copy and grown_from(copy, tid) == there["ticket"]), None)
+        has, landed = _in_game(begun, names) if begun else {}, False
+    return [dict(one, was=has[one["name"]]) for one in found if has.get(one["name"], one["now"]) != one["now"]], landed
+
+
+def landed(game, tid):
+    """The ticket is in the game. When that grew out of the sketch, and has all that the person has found in it, they are not asked about it."""
+    import experiment
+    import sketch
+    there = sketch.of(game)
+    if there and grown_from(game, tid) == there["ticket"] and not since(game)[0]:
+        records._past_a_meeting(lambda: (there["copy"] / experiment.TRIED).unlink(missing_ok=True))
 
 
 def bare(text):

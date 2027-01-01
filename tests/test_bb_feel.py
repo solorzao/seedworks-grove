@@ -130,6 +130,16 @@ class TestThePage(page.PageCase):
         self.assertIn("You have found other numbers in your sketch. The real game begins with them:How fast the paddles move: 1500, it was 1200", words)
         self.assertIsNone(asks)
 
+    def test_what_they_find_in_the_sketch_while_the_game_is_being_built_is_not_promised_to_it(self):
+        numbers = [{k: n[k] for k in ("name", "words", "was", "now")} for n in FOUND["numbers"]]
+        code = page.TestPlaying.SKETCH + """g.sketch = { ...there, numbers: %s, late: ["ball_speed_per_hit"] }; g.built = false; const early = said(el("div", "", foundInSketch(g))); g.built = true;
+          return [early, said(el("div", "", foundInSketch(g)))];""" % json.dumps(numbers)
+        early, built = self.ask([self.studio(dict(state="working"))], code)[0]
+        first, _, second = early.partition("The real game is being built already, without these")
+        self.assertEqual((True, False, True), ("fast the paddles" in first, "each hit" in first, "How much faster each hit makes it: 30, it was 60" in second))
+        self.assertIn("you are asked here", second)
+        self.assertNotIn("each hit", built, "now it is asked")
+
 
 class TestTheWords(unittest.TestCase):
     """What the window and the tools have to say alike."""

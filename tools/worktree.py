@@ -3124,6 +3124,9 @@ def finish(place, copy, commit, yes, checks, godot):
     import album  # here, as godot_run above
     album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
     keep_look(place, copy)
+    import grow
+    with contextlib.suppress(OSError):
+        grow.landed(place.game, tid)
     try:
         _take_away(place, copy)
     except Stop as e:

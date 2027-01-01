@@ -15,10 +15,12 @@ sys.path.insert(0, str(REPO / "tests"))
 
 from test_a_worktree import Repos, write  # noqa: E402
 import breaks  # noqa: E402
+import experiment  # noqa: E402
 import godot_run  # noqa: E402
 import grow  # noqa: E402
 import older  # noqa: E402
 import records  # noqa: E402
+import studio_view  # noqa: E402
 import whats_next  # noqa: E402
 import worktree  # noqa: E402
 
@@ -325,6 +327,33 @@ class AheadTests(Grown):
         self.tried(speed=(5200, 9000))
         self.yes("update", "T-0001")
         self.assertIn('"speed", 6000,', self.read("Assets/Sim/PongGame.cs"), "the rules are the builder's from here on")
+
+    def test_numbers_that_they_find_while_the_game_is_being_built_are_asked_about_when_it_is_there(self):
+        self.tried(speed=(5200, 7000))
+        self.with_tests()
+        self.stage("T-0001", "building")
+        self.assertEqual(([], False), grow.since(self.game))
+        self.tried(speed=(5200, 7000), glide=(8, 12))
+        found, there = grow.since(self.game)
+        self.assertEqual(([("glide", 8, 12)], False), ([(one["name"], one["was"], one["now"]) for one in found], there))
+        self.assertIsNone(experiment.numbers_for(self.game)[0], "the game on the page is still that of the template")
+        shutil.rmtree(self.game / "Assets")
+        for name in ("Assets", "tickets"):
+            shutil.copytree(self.copy_of("T-0001") / name, self.game / name, dirs_exist_ok=True)
+        file = self.sketch / experiment.TRIED
+        grow.landed(self.game, "T-0001")
+        self.assertTrue(file.exists(), "nobody has asked them yet")
+        found, path = experiment.numbers_for(self.game)
+        self.assertEqual(([("glide", 8, 12)], file.resolve()), ([(one["name"], one["was"], one["now"]) for one in found["numbers"]], path.resolve()))
+        self.assertEqual(studio_view._found(self.game, True)["seen"], found["seen"])
+        self.tried(speed=(5200, 9000))
+        self.assertEqual(1, experiment.main(["tried", "--project-dir", str(self.game), "no", "--expect", found["seen"]]), "they have read another number")
+        self.assertEqual(7000, experiment.numbers_for(self.game)[0]["numbers"][0]["was"], "what the game has, and not what the sketch began with")
+        self.assertEqual(0, experiment.main(["tried", "--project-dir", str(self.game), "no"]))
+        self.assertEqual((False, None), (file.exists(), experiment.numbers_for(self.game)[0]))
+        self.tried(speed=(5200, 7000))
+        grow.landed(self.game, "T-0001")
+        self.assertFalse(file.exists(), "the game has it, and another number that they choose later is no question")
 
     def test_a_second_sketch_is_another_game_so_the_copy_is_made_anew(self):
         self.with_tests()

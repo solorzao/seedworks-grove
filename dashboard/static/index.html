@@ -2057,7 +2057,11 @@ section("playing", () => {
 
 /* The numbers that the person has found with the sliders in the window of their game or sketch. In a sketch nobody has to decide about them. */
 const foundIn = (list) => el("ul", "found", list.map((n) => el("li", "", own(n.words), ": ", el("strong", "num", String(n.now)), el("span", "soft num", ", it was " + n.was))));
-const foundInSketch = (g) => { const s = playable(g), some = s && s.numbers || []; return some.length ? [el("p", "", "You have found other numbers in your sketch. The real game begins with them:"), foundIn(some)] : null; };
+const foundInSketch = (g) => {
+  const s = playable(g), late = s && s.late || [], [some, others] = [false, true].map((is) => (s && s.numbers || []).filter((n) => late.includes(n.name) === is));
+  return [some.length ? [el("p", "", "You have found other numbers in your sketch. The real game begins with them:"), foundIn(some)] : null,
+    others.length && !g.built ? [el("p", "", "The real game is being built already, without these numbers that you have found in your sketch. Once it can be played, you are asked here whether it shall have them:"), foundIn(others)] : null];  // and then it is asked (foundAsked)
+};
 
 /* A finished program of the chosen game, for somebody who has neither Godot nor this studio (tools/program.py). */
 const programSaid = el("div", "answer");
@@ -3847,7 +3851,7 @@ function comingWords() {
   return first || then ? (first ? first + (then ? (first.endsWith(then) ? ", and so does something to play" : ", and something to play" + then) : "") : "Something to play comes" + then) + ". You can close this page meanwhile." : "";
 }
 /* The game whose numbers they have found wait for their yes or no: not while its window is open, for they are still trying. */
-const foundAsked = () => studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
+const foundAsked = () => studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && ["starting", "open"].includes(studio.playing.state)));
 function ending(list) {
   if (just || foundAsked() || away() || unknown() || !studio.games.length) return null;
   return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no.", comingWords()] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
