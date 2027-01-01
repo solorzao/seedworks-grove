@@ -1,13 +1,14 @@
-# Seven whole questions
+# Whole questions
 
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
+`ask` refuses more than three questions, and more than 150 words above them: aim at 120. What the studio can measure itself, such as how smoothly it runs, it measures. It asks what one feels, and lets that stay empty: {"id": "stutter", "label": "Did it stutter anywhere?", "must": false, "words": "may"}.
 
 ## The first questions about a new game
-What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page. The first one here stands for their own words, however long they are: it names their wish (`python tools/wish.py list --all` has its real number), the page shows the whole text below the label, and `write` puts that text under the heading. One field for each heading. A choice that answers a part of the first stage whole marks it (`decides`). How big it gets and when one stops are one question, for nobody can tell them apart before there is a game. What their sentence says already is read back and not asked: here, who it is for. The field `parts` marks those of the second. The tool writes below a field what a click does that is hard to take back. The last one is their decision about the first stage: the choice with `decides` writes it down, and no card comes after it.
+What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page. The first one here stands for their own words, however long they are: it names their wish (`python tools/wish.py list --all` has its real number), the page shows the whole text below the label, and `write` puts that text under the heading. What their sentence says already is read back and not asked: here, who it is for. A choice that answers a part of the first stage whole marks it (`decides`). The last one is their decision about the first stage: `approve` writes it down, no card comes after it, and the same yes marks what every first version needs. Nobody can tell that from a list before there is a game, so nobody is asked. No other question belongs here: the next example has the rest.
 ```json
 {
  "title": "The Frog: what kind of game is it?",
- "text": "You want to make a game about a frog that crosses a road. Before anything is built, the studio needs to know what you have in mind. Each question has a suggestion. If you only want to go on, take them all with one click and send them. You can change everything later.\n\nWhere you know better, click something else, or write your own words into the box. What you answer is written into the pages of your game exactly as it stands here.\n\nSome things every new game has from its first minute: a quiet tune, a pause with settings, and keys that a gamepad has too. Everything else, such as levels, is asked about later.",
+ "text": "You want to make a game about a frog that crosses a road. Three questions, and the studio begins. Each has a suggestion, and one click takes them all. You can change everything later.\n\nWhat you answer is written into the pages of your game exactly as it stands here.",
  "fields": [
   {"id": "hook", "label": "This is your game, as you have said", "help": "When it is right as it stands, click your own words. Else write it anew, as you would say it to a friend who has ten seconds.",
    "into": "docs/concept.md#Hook", "suggest": "yours", "words": "may",
@@ -17,29 +18,38 @@ What the person wrote with their wish: "a frog that crosses a road, my kid shoul
    "into": "docs/concept.md#Core loop", "suggest": "hop", "words": "may",
    "choices": [{"id": "hop", "label": "Wait for a gap, hop one lane, see the cars pass, hop again. At the far side the road gets a little busier.", "means": "Short and quick, about finding the right moment", "decides": ["needed core-loop", "done core-loop"]},
                {"id": "collect", "label": "Hop from lane to lane and pick up flies on the way. The more flies, the more points.", "means": "Slower, about which way to take", "decides": ["needed core-loop", "done core-loop"]}]},
-  {"id": "end", "label": "How does a round end, and what is counted?", "help": "Can the player lose or win? What do they see then, and how long should one round last?",
-   "into": "docs/design.md#Mechanics", "suggest": "three", "words": "may",
-   "choices": [{"id": "three", "label": "The frog has three lives. A car takes one. The game counts the roads that were crossed, and after the last life it shows them and starts again at a key.", "means": "Forgiving, with a number to beat", "decides": ["needed win-lose-score", "done win-lose-score"]},
-               {"id": "one", "label": "One touch of a car ends the round. The game counts the lanes, and starts again at a key.", "means": "Hard and very short", "decides": ["needed win-lose-score", "done win-lose-score"]}]},
-  {"id": "moment", "label": "Which one moment should they remember?", "help": "The one that they tell a friend about.",
-   "into": "docs/design.md#Feel notes", "suggest": "quiet", "words": "may",
-   "choices": [{"id": "quiet", "label": "The frog lands on the far side, the road goes quiet for a breath, and it croaks once, proudly.", "means": "Relief, after all that noise"},
-               {"id": "under", "label": "A truck rolls right over the frog, and there it still sits, with huge eyes.", "means": "A fright, and then a laugh"}]},
-  {"id": "scope", "label": "How big may it get, and when do you stop?", "help": "What it is played on and what it will not have, how much of your own time it gets until it has to be fun (you play and answer, the studio builds), how you notice that it is no fun, and what you do then.",
-   "into": "docs/concept.md#Scope", "suggest": "small", "words": "may",
-   "choices": [{"id": "small", "label": "One screen, on this computer, with the arrow keys. No story and no levels. After two evenings I play three rounds: it is no fun when I do not want a fourth, or when a car hits me and I cannot say why. Then I make it smaller once, and if that does not help, I stop.", "means": "Small enough to get finished, and you can check it alone", "decides": ["needed size-and-platform", "done size-and-platform", "needed kill-criteria", "done kill-criteria"]},
-               {"id": "more", "label": "Several roads that look different, on this computer, with the arrow keys. No story and no play over the internet. After ten evenings my kid tries it: it is no fun when they put it down within two minutes, or ask what they are to do. Then I stop.", "means": "More to see, and more that can go wrong", "decides": ["needed size-and-platform", "done size-and-platform", "needed kill-criteria", "done kill-criteria"]}]},
-  {"id": "parts", "label": "Is this enough for the first version that you can play?", "help": "The studio suggests five parts: “Controls that feel right”, “The thing the player does over and over, working on screen”, “One complete round: a start, an end, and a way to play again”, “What the player must be able to read while playing” and “A first look and a few sounds, chosen with care”.", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, these five", "means": "They go onto your list, and you can change it at any time",
-                "decides": ["needed controls", "needed core-loop-playable", "needed one-round", "needed on-screen-info", "needed placeholder-look-and-sound"]},
-               {"id": "change", "label": "Not quite", "means": "Say below what is missing, or which one the game does not need, and why"}]},
   {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, begin", "means": "The studio draws how it may look, makes a sketch that you can play, and writes the plan", "decides": "approve"},
-               {"id": "no", "label": "Not yet", "means": "The studio asks again about what you name below"}]}
+   "choices": [{"id": "yes", "label": "Yes, begin", "means": "You soon see three pictures of how it may look, and play a quick sketch. The first version is one whole round, with good controls, what one must read while playing, a first look and a few sounds",
+                "decides": ["approve", "needed controls", "needed core-loop-playable", "needed one-round", "needed on-screen-info", "needed placeholder-look-and-sound"]},
+               {"id": "no", "label": "Not yet", "means": "Say below what is not right. The studio asks again about that"}]}
  ],
- "about": ["frog concept", "frog idea", "frog core-loop", "frog win-lose-score", "frog size-and-platform", "frog kill-criteria",
-           "frog controls", "frog core-loop-playable", "frog one-round", "frog on-screen-info", "frog placeholder-look-and-sound"],
- "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`, with `--leave-out <field>` for each field whose words answer nothing, such as \"I don't know\". 2. The clicks have marked the parts, and `show` says which. On parts=change: `python tools/game_map.py mark --project-dir games/frog <part> needed --answer <Q-id>` for those that their words leave in; not-needed only with the reason that they give. 3. Where they wrote their own words and chose nothing, hold them against the `enough` of that part in catalog/game-map.json, and when it has every piece mark it needed and then done in the same way. 4. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. 5. On begin=yes the first stage has its yes already, and whats_next.py names the rest: what is missing as one small question without `gate`, and the plan, which does not wait for it. On begin=no, or words alone: a new form with only what they name or what is missing, and with the field `begin` once more."
+ "about": ["frog concept", "frog idea", "frog core-loop", "frog controls", "frog core-loop-playable", "frog one-round", "frog on-screen-info", "frog placeholder-look-and-sound"],
+ "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`, with `--leave-out <field>` for each field whose words answer nothing, such as \"I don't know\". 2. The clicks have marked the parts, and `show` says which. Where they wrote their own words and chose nothing, hold them against the `enough` of that part in catalog/game-map.json, and when it has every piece mark it needed and then done: `python tools/game_map.py mark --project-dir games/frog <part> needed --answer <Q-id>`. 3. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. 4. On begin=yes the first stage has its yes already, and whats_next.py names the rest: what is missing as one small question without `gate`, as in the next example, and the plan, which does not wait for it. On begin=no, or words alone: a new form with only what they name, and with the field `begin` once more."
+}
+```
+
+## What is still missing about a new game
+After their yes, beside the pictures and the sketch: nothing waits for it. How big it gets and when one stops are one question, for nobody can tell them apart before there is a game. Leave out what they have said.
+```json
+{
+ "title": "The Frog: three more things about your game",
+ "text": "Your frog game has begun, and its pictures and a quick sketch are being made. Nothing waits for your answer: until it is there, the studio goes by what it suggests.\n\nThree things only you can say: how a round ends, what somebody should remember, and when it is enough. One click takes what is suggested.",
+ "fields": [
+  {"id": "end", "label": "How does a round end, and what is counted?", "help": "Can one lose or win, and what does one see then?",
+   "into": "docs/design.md#Mechanics", "suggest": "three", "words": "may",
+   "choices": [{"id": "three", "label": "Three lives, and a car takes one. The game counts the roads crossed, shows them after the last life, and starts again at a key.", "means": "Forgiving, with a number to beat", "decides": ["needed win-lose-score", "done win-lose-score"]},
+               {"id": "one", "label": "One touch of a car ends the round. The game counts the lanes, and starts again at a key.", "means": "Hard and very short", "decides": ["needed win-lose-score", "done win-lose-score"]}]},
+  {"id": "moment", "label": "Which one moment should they remember?",
+   "into": "docs/design.md#Feel notes", "suggest": "quiet", "words": "may",
+   "choices": [{"id": "quiet", "label": "On the far side the road goes quiet for a breath, and the frog croaks once, proudly.", "means": "Relief, after all that noise"},
+               {"id": "under", "label": "A truck rolls right over the frog, and there it still sits, with huge eyes.", "means": "A fright, and then a laugh"}]},
+  {"id": "scope", "label": "How big may it get, and when do you stop?", "help": "How much of your own time it gets, and how you notice that it is no fun.",
+   "into": "docs/concept.md#Scope", "suggest": "small", "words": "may",
+   "choices": [{"id": "small", "label": "One screen, on this computer, with the arrow keys. No story and no levels. After two evenings I play three rounds: it is no fun when I want no fourth, or cannot say why a car hit me. Then I make it smaller once, and after that I stop.", "means": "Small enough to finish", "decides": ["needed size-and-platform", "done size-and-platform", "needed kill-criteria", "done kill-criteria"]},
+               {"id": "more", "label": "Several roads, on this computer, with the arrow keys. No story. After ten evenings my kid tries it: it is no fun when they put it down within two minutes, or ask what to do. Then I stop.", "means": "More to see, and more that can go wrong", "decides": ["needed size-and-platform", "done size-and-platform", "needed kill-criteria", "done kill-criteria"]}]}
+ ],
+ "about": ["frog concept", "frog win-lose-score", "frog size-and-platform", "frog kill-criteria"],
+ "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`, with `--leave-out <field>` as always. 2. The clicks have marked the parts. Their own words without a choice you hold against `enough`, as with the first form: `python tools/game_map.py done --project-dir games/frog <part> --answer <Q-id>`. 3. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. When a plan stands there already, the tech-lead agent changes by it what is not begun."
 }
 ```
 
@@ -123,21 +133,22 @@ Only for a game whose story stands on its page as a line, after they have presse
 
 ## The yes to the plan
 In a game that tells a story `docs/story.txt` stands first in `show`, and the card draws its line.
-The text says nothing about when building begins: the page does, for it can begin before the yes.
-Here the sketch was T-0001. What the person has said about it stands in the text as done: "You said that the cars come too fast. They are slower now." Without a sketch the line `play` and the sentence about it stay away.
+The text says nothing about when building begins: the page does, for it can begin before the yes. The page says too that they can play the sketch first, when they have not.
+Here the sketch was T-0001, and the first field is about it. What the person has said about it before stands in the text as done: "You said that the cars come too fast. They are slower now." Without a sketch the line `play`, that field and the sentence about it stay away.
 ```json
 {
  "title": "The Frog: shall it be built like this?",
- "text": "You said yes to the idea of your frog game. The studio has now written down how the game works, rule by rule, and cut the work into three pieces. It went by the quick sketch, which the button above opens: the game is to feel like it, only better made.\n\n## What you can play afterwards\n- A frog that hops one lane for each press of an arrow key\n- Cars that cross in four lanes, and three lives\n- The number of roads crossed, and a new round at a key\n- The moment to remember: after the last hop the road goes quiet for a breath, and the frog croaks\n\n## What was decided for you\n- The frog cannot leave the screen at the sides\n- The cars of one lane all have the same speed\n\n## First numbers, chosen for you\n- How fast it feels: a hop takes a quarter of a second, and a car needs four seconds from side to side\n- How hard it is: three lives, and gaps of two frogs between the cars\n\nNobody can know yet whether they feel right. When you have played it, tell the studio what feels wrong: it can try out several numbers, and you pick.\n\nThe rules and the three pieces stand below in full. You need not read them to answer. The studio suggests yes, for this is the smallest version that shows whether the hopping is fun.",
+ "text": "The studio has written down how your frog game works. It goes by the quick sketch, only better made, and is built in three pieces.\n\n## What you can play then\n- A frog that hops one lane for each press of an arrow key\n- Four lanes of cars, three lives, and the number of roads crossed\n- After the last hop the road goes quiet for a breath, and the frog croaks\n\n## First numbers, chosen for you\n- A hop takes a quarter of a second, a car needs four seconds from side to side, and the gaps are two frogs wide\n\nOther numbers can be tried out when you have played it. All of it stands below in full, and you need not read it to answer.",
  "fields": [
+  {"id": "sketch", "label": "You have played the sketch. What should be different?", "help": "Too fast, too hard, something is missing: a few words are enough, and it can stay empty. The plan is changed by it before anything is built.", "must": false, "words": "may"},
   {"id": "plan", "label": "The plan", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, build it", "means": "You hear from the studio when there is something to play"},
+   "choices": [{"id": "yes", "label": "Yes, build it", "means": "With what you have written. You hear from the studio when there is something to play"},
                {"id": "change", "label": "Change something", "means": "Say below what. You see the changed plan here"}]}
  ],
  "play": "sketch",
  "show": ["docs/spec.md", "tickets/T-0002.md", "tickets/T-0003.md", "tickets/T-0004.md"],
  "about": ["frog plan", "frog T-0002", "frog T-0003", "frog T-0004"],
- "then": "The game is games/frog. On plan=yes without words: T-0002 is in ready already, for the others build on it. Close this one, commit games/frog/tickets and log/events.jsonl, and begin T-0002 at once (the skill build). The other two go through the tech-lead agent to ready meanwhile. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text."
+ "then": "The game is games/frog. On plan=yes without words: T-0002 is in ready already, for the others build on it. Close this one, commit games/frog/tickets and log/events.jsonl, and begin T-0002 at once (the skill build). The other two go through the tech-lead agent to ready meanwhile. Words beside a yes, or under sketch: the tech-lead agent puts them into the spec and the tickets first, you commit and close this one, and begin without asking again. T-0002 does not begin before this one is closed. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text."
 }
 ```
 
@@ -158,22 +169,22 @@ Here the sketch was T-0001. What the person has said about it stands in the text
 ```
 
 ## What would do your game good?
-The designer's points, at most three, after its look at the whole game. The label is its first sentence as it stands, for that becomes the wish of the person's, and `help` its second one, what one sees now. Each field is one point, and the last one is for what they have noticed themselves: it can stay empty, so one click takes all that is suggested.
+The designer's points, at most two, those that do the most, after its look at the whole game. Each is a draft of a request before you ask: `python tools/request.py new --project-dir games/frog --part more-to-play --ask ' <its first sentence>'`, which gives the number for `decides`. The label is that sentence as it stands, for the click is the yes to that request and nobody asks again, and `help` is the second one, what one sees now. What would cost money or take something away the sentence says itself. Each field is one point, and the last one is for what they have noticed themselves: it can stay empty, so one click takes all that is suggested.
 ```json
 {
  "title": "The Frog: what would do your game good?",
- "text": "Everything that was planned for your frog game so far is built. So the studio has looked at it as somebody does who sees it for the first time, a whole round from the first hop to the last life. These three things would do it the most good, it thinks. Whether they make it more fun, only you can say: play a round first if you like.\n\nA yes is a wish of yours and nothing more. The studio writes down how it would build it, and you say yes to that before anything changes. What you leave alone is not suggested again.",
+ "text": "Everything that was planned for your frog game so far is built. So the studio has looked at it as somebody does who sees it for the first time, a whole round from the first hop to the last life. These two things would do it the most good, it thinks. Whether they make it more fun, only you can say: play a round first if you like.\n\nWhat you say yes to is built, and you hear when you can play it. Should it cost something or take something away, you are asked about that first. What you leave is not suggested again.",
  "fields": [
   {"id": "trucks", "label": "In the last lane long trucks come with a horn and a wide gap behind them, so that the end of each road is a moment of its own.", "help": "Now: the four lanes look alike. From the first hop to the far side the same four cars come by, and nothing new does for the whole round.", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "You see how it would be built, and say yes once more"},
-               {"id": "leave", "label": "Leave it", "means": "Nobody asks you about it again"}]},
+   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "It comes into your game", "decides": ["approve R-0001"], "outcome": "It comes into your game."},
+               {"id": "leave", "label": "Leave it", "means": "The road stays as it is", "decides": ["give-up R-0001"], "outcome": "The road stays as it is."}]},
   {"id": "far-side", "label": "The frog that has crossed stays sitting on the far side, so that you see your roads as a row of frogs.", "help": "Now: at the end of each road the frog is gone in the same moment, and only the small number in the corner goes up by one.", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "The same: you see it written out first"},
-               {"id": "leave", "label": "Leave it", "means": "The number in the corner is enough"}]},
+   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "It comes into your game", "decides": ["approve R-0002"], "outcome": "It comes into your game."},
+               {"id": "leave", "label": "Leave it", "means": "The number in the corner is enough", "decides": ["give-up R-0002"], "outcome": "It stays as it is."}]},
   {"id": "own", "label": "What have you noticed yourself?", "help": "Something that bothered you, or that you missed. A few words are enough, and it can stay empty.", "must": false, "words": "may"}
  ],
  "play": "game",
  "about": ["frog suggestions"],
- "then": "The game is games/frog. 1. For each field with yes, or with words that want it in another way: `python tools/request.py new --project-dir games/frog --ask ' <the label of the field, and their own words behind it>' --part <part>`, the part of trucks is more-to-play, the part of far-side action-feedback. 2. What they say in own, and a yes with a question in it, goes the way of a wish: the item `wish` in run-studio. 3. Close this one, and commit games/frog/requests and log/events.jsonl. whats_next.py names the drafts then: each is written out, and they come on one card. This answer is no yes to any of them. What they left is not suggested again: the next look gets this question."
+ "then": "The game is games/frog. Their clicks have said yes to R-0001 and R-0002, or given them up. 1. What they wrote beside a yes goes into `answers` of that request, word by word. Words alone, without a click, are their wish in another way: `python tools/request.py new --project-dir games/frog --part more-to-play --ask ' <the label, and then their words>'`, and the old draft goes: `python tools/request.py reject --project-dir games/frog R-0001 --answer <Q-id>`. 2. What they say in own, and a yes with a question in it, goes the way of a wish: the item `wish` in run-studio. 3. Close this one, and commit games/frog/requests and log/events.jsonl. whats_next.py names each request then: it is written out and begun, without a second yes. The page asks only when its `needs_yes` has something that this card did not say."
 }
 ```

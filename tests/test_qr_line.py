@@ -1,17 +1,19 @@
 """The story of a game on its page: the line with its branches, the moment that is opened, and what a click there does (C3, C19).
 The page's own script runs in node with a stand-in for the browser, and the clicks go to the real server.
 """
-import json
+import re
 import sys
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
-sys.path.insert(0, str(REPO / "tests"))
+for folder in ("hooks", "tools", "tests"):
+    sys.path.insert(0, str(REPO / folder))
 
 from test_b_server import TellBase  # noqa: E402
 from test_p_page_run import PageCase  # noqa: E402
+import shell_guard  # noqa: E402
+import shell_words  # noqa: E402
 import story  # noqa: E402
 
 LINE = """The Lamp
@@ -61,7 +63,8 @@ class TestTheLine(PageCase):
         self.assertIsNone(self.told('return drawn("story");', text=""))
 
     def test_the_story_is_on_the_page_of_its_game(self):
-        self.assertEqual(self.told('const d = sections.find((s) => s.id === "story").pick(); return [d.slug, d.story.title, d.story.moments.length];'), ["demo", "The Lamp", 6])
+        got = self.told('const d = sections.find((s) => s.id === "story").pick(); return [d.slug, d.story.title, d.story.moments.length];')
+        self.assertEqual(got, ["demo", "The Lamp", 6])
 
     def test_each_moment_is_a_button_that_says_its_name_its_people_its_feeling_and_whether_it_is_in_the_game(self):
         names = self.told("""const said_ = [], g = game(); const was = el;
@@ -81,8 +84,10 @@ class TestTheLine(PageCase):
 
     def test_on_a_card_only_what_is_different_is_drawn_with_the_moment_before_and_the_one_after(self):
         got = self.told("""const s = structuredClone(game().story); momentOf(s, "the-storm").mark = "changed"; const a = aroundIt(s);
-            return [a.moments.map((m) => [m.id, m.x]), a.lines.every((l) => momentOf(a, l.from) && momentOf(a, l.to)), a.size.across, a.places.map((p) => [p.name, p.from, p.to])];""")
-        self.assertEqual(got, [[["the-owl-asks", 0], ["the-mouse-asks", 0], ["the-storm", 1], ["somebody-opens", 2]], True, 3, [["The valley", 0, 2]]])
+            return [a.moments.map((m) => [m.id, m.x]), a.lines.every((l) => momentOf(a, l.from) && momentOf(a, l.to)), a.size.across,
+                a.places.map((p) => [p.name, p.from, p.to])];""")
+        around = [["the-owl-asks", 0], ["the-mouse-asks", 0], ["the-storm", 1], ["somebody-opens", 2]]
+        self.assertEqual(got, [around, True, 3, [["The valley", 0, 2]]])
 
     def test_a_change_goes_out_only_with_a_click_and_holds_what_is_different_and_nothing_else(self):
         got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = "change";
@@ -95,11 +100,17 @@ class TestTheLine(PageCase):
 
     def test_in_another_way_what_stays_as_it_is_is_not_called_planned(self):
         """The draft knows nothing of what is built."""
+        got = self.told("""const g = game(), way = structuredClone(g.story);
+            for (const id of ["she-sets-out", "the-storm"]) momentOf(g.story, id).state = "there";
+            momentOf(way, "the-storm").mark = "changed"; asFarAs(g, way);
+            return ["she-sets-out", "the-storm", "the-owl-asks"].map((id) => momentOf(way, id).state);""")
+        self.assertEqual(got, ["there", "planned", "planned"])  # what would be different is built anew
         code = self.page.split("\nfunction wayLine(")[1].split("\n}\n")[0]
-        self.assertLess(code.index("m.state = !m.mark && g.story"), code.index("aroundIt(story)"))
+        self.assertLess(code.index("asFarAs(g, story);"), code.index("aroundIt(story)"))
 
     def test_to_take_a_moment_out_is_asked_once_more(self):
-        got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = ""; const acts = actsOf(g, g.story, m);
+        got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = "";
+            const acts = actsOf(g, g.story, m);
             let asked = ""; askTwice = (row, question, yes) => { asked = question; yes.on.click({ detail: 0 }); };
             const before = sent.length; find([acts], "story/out").on.click({ detail: 0 }); return [asked, before, sent];""")
         self.assertIn("The ways that begin there go with it.", got[0])
@@ -129,11 +140,13 @@ class TestTheClick(TellBase):
         self.file.write_text(LINE, encoding="utf-8")
 
     def click(self, **what):
-        return self.tell("story", dict({"project": "demo", "sign": story.sign_of(self.file.read_text(encoding="utf-8")), "moment": "the-storm"}, **what))
+        sign = story.sign_of(self.file.read_text(encoding="utf-8"))
+        return self.tell("story", dict({"project": "demo", "sign": sign, "moment": "the-storm"}, **what))
 
     def test_what_they_write_stands_in_the_story_at_once_in_their_name(self):
         self.assertEqual(self.click(do="say", name="The calm", text="Nothing stirs."), (200, {"ok": True, "moment": "the-calm"}))
-        self.assertEqual(self.file.read_text(encoding="utf-8"), LINE.replace("## The storm", "## The calm").replace("It blows, and everybody shuts the door.", "Nothing stirs."))
+        theirs = LINE.replace("## The storm", "## The calm").replace("It blows, and everybody shuts the door.", "Nothing stirs.")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), theirs)
         last = self.log()[-1]
         self.assertEqual((last["type"], last["actor"], last["data"]["moment"]), ("story.changed", "human", "The storm"))
 
@@ -150,6 +163,14 @@ class TestTheClick(TellBase):
         code, said = self.click(do="say", name="She sets out")
         self.assertEqual(code, 409)
         self.assertIn("There is already a moment called", said["reason"])
+
+
+class TestWhoMayClick(unittest.TestCase):
+    def test_each_address_that_the_guard_knows_has_its_no(self):
+        """The address of the story stood in one list and not in the other, and an agent's command to it went through."""
+        known = re.search(r"/api/\(([a-z|]+)\)", shell_words.API.pattern).group(1).split("|")
+        self.assertIn("story", known)
+        self.assertEqual(sorted(known), sorted(shell_guard.CALLS))
 
 
 if __name__ == "__main__":

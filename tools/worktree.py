@@ -98,6 +98,7 @@ import sys
 import tempfile
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -146,6 +147,7 @@ GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
 LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
+LOOKED = ".studio/looked.txt"  # what was said while the game was looked at after a landing
 DRESS = "The style of the game, and its letters"  # tools/drafts.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
@@ -1690,6 +1692,15 @@ def is_look(place, tid):
     return False
 
 
+def taken_by_them(place, tid, otherwise):
+    """Else Blocked: a ticket that makes new versions of a model goes on only when the person has taken one of them (C19)."""
+    if is_look(place, tid):
+        import versions  # here: it needs this file
+        if not any(one["ticket"] == tid and one["taken"] for one in versions.of(place.slug).values()):
+            raise Blocked("C19", "C19 human gates (P6): %s, for the person has taken no version yet, and which one goes into the game is theirs alone. Keep what "
+                          "is there with `python tools/models.py keep`, show it to them with `python tools/models.py ask`, and wait for their click." % otherwise)
+
+
 def no_sketch(place, *tids):
     """Raise Stop when one of these tickets is the sketch of a game."""
     for tid in tids:
@@ -2753,6 +2764,7 @@ def _to_say_yes_to(place, tid, otherwise):
     if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
         raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
                    "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
+    taken_by_them(place, tid, otherwise)
     copy = settled_copy(place, tid, "nobody could tell what the yes is for")
     main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
     own = own_commits(place, tip, main)
@@ -2828,8 +2840,8 @@ def land(place, tid, without_godot=False):
        (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
        meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
-    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), and the copy
-       and its branch go (`finish`).
+    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), or a new one of the
+       game is begun when that does not show all of it (`look_anew`), and the copy and its branch go (`finish`).
     """
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
@@ -2850,6 +2862,7 @@ def land(place, tid, without_godot=False):
         if lacks:  # it could not go to done
             raise Blocked("C1", "C1 ticket contract (P1): %s, for nothing stands in these sections of the ticket: %s. Write "
                           "them first." % (otherwise, ", ".join(lacks)))
+        taken_by_them(place, tid, otherwise)
         copy = settled_copy(place, tid, "it cannot land")
         begun = under_way(place.top)
         if begun:
@@ -3231,7 +3244,10 @@ def finish(place, copy, commit, yes, checks, godot):
         return 0
     import album  # here, as godot_run above
     album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
-    keep_look(place, copy)
+    its, news_since = keep_look(place, copy), [e.get("ts") or "" for e in kept_events(place) if e.get("type") == "ticket.landed" and e.get("ticket") != tid]
+    if godot is not False and (its is None or max(news_since, default="") > its):  # what came into the game after the picture was made is not in it
+        with contextlib.suppress(OSError):
+            look_anew(place.game)
     import grow
     with contextlib.suppress(OSError):
         grow.landed(place.game, tid)
@@ -3255,18 +3271,19 @@ def finish(place, copy, commit, yes, checks, godot):
 def keep_look(place, copy):
     """The picture that qa has made of the copy (tools/godot_run.py picture) is how the game looks now, and the dashboard shows it. It keeps its
     own time, so one that is older than the game's stays behind. The film of the same moment goes along, and an old one never stays beside a
-    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. A landing never fails for it."""
+    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. One with nothing to see on it stays behind, too.
+    Returns when the picture was made that is there from this copy now, as the log writes a time, or None. A landing never fails for it."""
     import godot_run
     made, its = (game / ".studio" / "look.png" for game in (copy.game, place.game))
     with contextlib.suppress(OSError):
-        if made.is_symlink() or not made.is_file():
-            return
+        if made.is_symlink() or not made.is_file() or godot_run.blank(made):
+            return None
         plays, kept = godot_run.shows_play(made), godot_run.shows_play(its)
         if its.exists() and its.stat().st_mtime >= made.stat().st_mtime and (kept or not plays):
-            return
+            return None
         if kept and not plays:
             print("The person's page keeps its picture and its film of the game: they show somebody who plays, and nobody does in those of this copy.")
-            return
+            return None
         its.parent.mkdir(exist_ok=True)
         shutil.copy2(made, its.with_name("look.new"))
         # Windows refuses it while the page reads the old one
@@ -3277,6 +3294,17 @@ def keep_look(place, copy):
         if film.is_file() and not film.is_symlink():
             shutil.copy2(film, its.with_name("film.new"))
             records._past_a_meeting(lambda: os.replace(its.with_name("film.new"), its.with_name(film.name)))
+        return datetime.fromtimestamp(its.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return None
+
+
+def look_anew(game):
+    """Let a program of its own play a round of the game as it is now, for its picture and its film on the person's page (tools/godot_run.py), and wait for
+    nothing. What it says lies in LOOKED."""
+    if not (game / "Assets" / "Game").is_dir():  # nothing is drawn in it
+        return
+    (game / LOOKED).parent.mkdir(exist_ok=True)
+    fc.on_its_own([fc.TOOLS_DIR / "godot_run.py", "picture", game, "--played"], game / LOOKED)
 
 
 def _commit_the_end(place, tid, news):

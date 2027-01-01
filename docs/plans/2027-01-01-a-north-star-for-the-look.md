@@ -51,8 +51,10 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 ## 4. In the game
 
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
-finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`). `Kit/Front.cs` draws the words on a page of
-their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
+finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`), how a
+drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
+`space.Lines(colour, width)` in `Dress` gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
+`Kit/Front.cs` draws the words on a page of their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
 
 - `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written. It can say all that the
   file says, with `;` in place of a new line.

@@ -34,7 +34,7 @@ void fragment() {
 
         internal override string Light { get { return @"
 float tone(float t) { return t < 0.4 ? 0.22 : t < 0.62 ? 0.46 : t < 0.84 ? 0.72 : 0.95; }
-vec3 facing(vec3 way, vec3 seen, mat4 back) { vec3 n = normalize(cross(dFdx(seen), dFdy(seen))); return (back * vec4(dot(n, seen) > 0.0 ? -n : n, 0.0)).xyz; }
+vec3 facing(vec3 way, vec3 seen, mat4 back) { vec3 flat_ = normalize(cross(dFdx(seen), dFdy(seen))); return (back * vec4(dot(flat_, seen) > 0.0 ? -flat_ : flat_, 0.0)).xyz; }
 float reach(float much) { return much; }
 "; } }
 

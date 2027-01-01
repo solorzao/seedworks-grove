@@ -89,6 +89,9 @@ stands there too, with `mark` "gone", in the column where it was and on a row th
 - `POST /api/wish {"project", "kind": "story", "about": "story <id>" or "", "text"}` is "Show me other ways".
 - In a question a choice may be a way the story could go: `"story": "docs/drafts/story-1a.txt"` with `"decides": ["take-story story-1a"]`. The page draws its
   line on the card. `answer` takes it.
+- An address with a question behind it (`/api/story?project=`, `/api/models?project=`) is only read, by agents too. A click goes to the bare address, and with a question
+  behind it the dashboard takes none.
+- `take` counts only while the draft and the story are what they saw when they clicked, whether the click does it or somebody types it with `--answer`.
 - After any of these the studio wakes, and `tools/whats_next.py` names what follows: three ways to be drawn (the `designer`), or what the change means
   for the plan and the tickets (the `tech-lead`). What nobody has built yet costs nothing more. What is in the game becomes a ticket.
 
@@ -120,17 +123,23 @@ game as a piece of work with its checks. Every version stays and can be taken la
 - In three dimensions a model is what the game's own files put into its `Space`, found while the game runs: its name is that of the field, of who is
   `Called` so, or of the call, and the place in the code is kept, for that is what has to be changed. What the same line makes many times counts once.
 - In two dimensions it is a family of drawings in `Assets/Art`, whose names begin alike (`fox-body`, `fox-tail`), as the game puts them together.
-- Sounds and tunes are those of `godot_run.py sounds`.
+- Sounds and tunes are those of `godot_run.py sounds`. Their ids begin with `sound-` and `tune-`, and their `from` is the name that they have in the code.
 - It works in a game that began before there was this tool, and it asks nothing of the game's own files.
+- What one steers comes first, then whoever has a name, then the animals, then the rest. Each is there as soon as it is made. After eight minutes the
+  game ends by itself, and `show` begins it anew for what is missing, until all is there. Whoever ends `show` on its way loses nothing.
+- A game in which nothing of this is found, for it paints everything with plain shapes, has no models, and `why` says so in one sentence for the person.
 
 It writes `.studio/models/models.json` and the pictures beside it:
 
-    {"made": time, "of": a fingerprint of what they were made from,
+    {"made": time, "of": a fingerprint of the game that this list is of, "why": "" or why there is nothing at all, for the person,
      "models": [{"id": "hanne", "name": "Hanne", "kind": "people" | "animals" | "buildings" | "things" | "drawings" | "sounds" | "music",
                  "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "1.5 m tall" or "",
                  "turn":  {"steps": 24, "across": 6, "wide": 480, "high": 480} or null,      hanne/turn.webp, a sheet of all sides, the front first
                  "poses": {"names": ["stands", "walks", "glad"], "across": 4, "wide": 360, "high": 480} or null,      hanne/poses.webp
-                 "sound": {"seconds": 1.2} or null}]}                                        hop/sound.wav
+                 "sound": {"seconds": 1.2} or null,                                          sound-hop/sound.wav
+                 "print": a fingerprint of how it looks or sounds, "of": that of the game whose pictures these are}]}
+
+While all three are null there is no picture yet. Where `of` is not that of the list, the pictures are those of the game as it was, until the new ones come.
 
 A version lies in `.studio/models/<id>/<round><letter>/` with the same files and `version.json` {"says": what is different, "from": "" or "1a", "ticket": "T-0012"}.
 
@@ -146,7 +155,11 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 - `POST /api/wish {"project", "kind": "model", "about": "model hanne/1a" or "model hanne", "text", "pins": [{"step": 5, "x": 0.43, "y": 0.2, "says"}], "picture"}`. `x` and `y` are
   parts of the picture, and a pin on a pose has `pose`, its name, instead of `step`. What they say of each pin goes into the text of the wish, a line for each:
   "Pin 1: a smaller hat". `picture` is the side with the numbered pins on it, or each side that has one beside the other, drawn by the page, as a data URL of a
-  PNG or WebP of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp` or `.png`, so that the agent sees what they saw.
+  PNG, WebP or JPEG of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp`, `.png` or `.jpg`, so that the agent sees what they saw.
+- On each large picture of the game, and on a moment of the story, "Point at something" gives the same pins: `{"kind": "picture", "about": "picture now" (or "picture T-0003" of the
+  album, "picture draft", "picture story/<moment>"), "text", "pins": [{"x", "y", "says"}], "picture", "at": when it was made, "second": how far its film had come}`. The server lays the
+  picture into `.studio/pointed/<W-id>.webp` and writes into the wish which moment of the game it `shows`. It is a wish about the game, and when all of it is about the look of one
+  model, `models.py begin <game> hanne --wish W-...` takes it as well.
 - "I want this one after all", at a version that was not taken, is the same wish with these words and no pins.
 - In a question a choice may be a version: `"model": "hanne/1a"` with `"decides": ["take-model hanne/1a"]`. The page shows it turning on the card, beside the one in the game.
 
@@ -162,6 +175,7 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 - `python tools/models.py ask <game> hanne` shows the person the two or three versions of the newest round on one card, and "Leave it as it is". With `1a` behind it, those.
 - The click lays that version into the copy by itself (`decides`: `take-model hanne/1a`), and the ticket stands in `review`: the reviewer, QA's yes with all checks, once, and
   the landing. An agent cannot do it, and the studio by itself only for the version that the answer names.
+  Before that the ticket gets no yes and does not land, whoever moved it on. A choice that takes a version shows it: `decides` alone is refused.
 - Words beside a click take nothing. They are the next round, in the same copy, from the version that was clicked: `begin <game> hanne --answer Q-...`. What they say in the
   room while a round is open is the next round too. Once one is on its way into the game, it waits until that has landed.
 - "Leave it as it is" gives the ticket up, and its copy goes. Its versions stay: `ask <game> hanne 1a` offers one later, and the click lays it onto the game as it is by then.
