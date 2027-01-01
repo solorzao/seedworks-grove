@@ -2134,6 +2134,11 @@ class IdeaTests(RunBase, PagesBase):
             {"id": h, "label": h, "into": "docs/concept.md#" + {"hook": "Hook", "loop": "Core loop"}[h], "suggest": "x", "words": "may",
              "choices": [{"id": "x", "label": "A frog hops"}, {"id": "y", "label": "A bear sleeps"}]} for h in ("hook", "loop")]}, self.game)
 
+    def bell(self, minutes=10):
+        """Its signs go on with its clock as well, or the studio would look as if nothing were heard of it any more."""
+        with mock.patch.object(fc, "_now", lambda: (datetime.now(timezone.utc) + timedelta(seconds=self.clock)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")):
+            return super().bell(minutes)
+
     def answered(self):
         on_the_page(lambda: question.answer(self.qid, {"hook": {"choice": "x"}, "loop": {"words": "It swims."}}))
 

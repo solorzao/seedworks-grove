@@ -221,7 +221,7 @@ class TheMessageToThePhone(Base):
 
 class TheServer(TellBase):
     def test_the_page_gets_the_last_call_also_when_the_list_cannot_be_made(self):
-        self.assertEqual(self.studio()["call"], {"id": "", "text": "", "game": "", "card": "", "phone": ""})
+        self.assertEqual(self.studio()["call"], {"id": "", "text": "", "game": "", "card": "", "phone": "", "on": None, "quiet": False})
         question.ask("demo", {"title": "Well?", "then": "x", "fields": [
             {"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
         rests = mock.patch.object(running, "status", return_value=dict(running.status(), state="resting"))
@@ -274,8 +274,8 @@ class ThePage(PageCase):
         code = 'await press("calls/set"); call("1"); call("2"); lastCall = "1"; call("2"); return [shown.length, shown[0].tag];'
         self.assertEqual(self.run_(code), [1, "2"])
 
-    def test_the_choice_is_kept_in_this_browser_alone(self):
-        self.assertEqual(self.run_("""await press("calls/set"); return [localStorage.getItem(CALLS), sent.length];"""), ["yes", 0])
+    def test_the_choice_is_kept_in_this_browser_and_the_studio_hears_of_it_for_the_phone(self):
+        self.assertEqual(self.run_("""await press("calls/set"); return [localStorage.getItem(CALLS), sent.map(([, body]) => body.do)];"""), ["yes", ["calls-on"]])
 
     def test_a_click_on_it_leads_to_the_game_or_to_the_card(self):
         waiting = [{"kind": "question", "game": "demo", "title": "Demo", "id": "Q-1", "text": "Well?", "ts": "", "seen": "x"}]

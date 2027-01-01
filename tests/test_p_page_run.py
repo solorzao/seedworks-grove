@@ -157,9 +157,10 @@ class TestTheSky(PageCase):
             (dict(state="resting"), dict(waiting=[GATE], next=[]), "1 thing waits for you", "The studio rests until you have answered."),
             (dict(state="resting"), dict(next=[]), "Nothing to do for now", "The studio has done all that it can, and rests."),
             (dict(state="working", paused="2026-12-31T08:30:00.000Z"), dict(next=[]), "You hold the studio", "nothing new begins until you let it go on."),
-            (dict(state="asking", why="May it use the shell?"), {}, "Claude Code asks you something", "May it use the shell?"),
-            (dict(state="asking", why="Push it", until="2026-12-31T08:30:00.000Z"), {}, "Claude Code asks you something", "After that the studio does without it, and goes on."),
-            (dict(state="failed", why="the limit is reached"), {}, "The studio has stopped", "the limit is reached. Usually it tries again by itself within an hour."),
+            (dict(state="asking", why="May it use the shell?"), {}, "The studio waits for your yes", "May it use the shell?"),
+            (dict(state="asking", why="Push it", until="2026-12-31T08:30:00.000Z"), {}, "The studio waits for your yes", ", the studio does without it."),
+            (dict(state="failed", kind="error", why="Overloaded"), {}, "The studio stands still for now", "It tries again by itself in a moment. Claude Code says: \u201cOverloaded\u201d."),
+            (dict(state="failed", why="It came to rest"), {}, "The studio has stopped", "Nothing wakes it by itself."),
             (dict(state="silent"), {}, "Nothing is heard of the studio", "open Claude Code in the studio folder"),
             (dict(state="silent", gone=True), {}, "The studio has stopped", "Claude Code was closed, or this computer went off. The last sign came "),
             (dict(state="resting", stuck=True), {}, "The studio does not get on", "The ticket T-0001 (Jump) is ready to be built."),
@@ -189,7 +190,7 @@ class TestTheSky(PageCase):
         bare = [dict(NEXT[0], text="Go on with the ticket Jump")]
         runs = dict(state="failed", at=""), dict(state="silent", at=""), dict(state="resting", stuck=True), dict(state="working")
         got = self.ask([self.studio(run, next=bare) for run in runs], self.SKY)
-        for (_, line, _), words in zip(got, ("Something went wrong. Usually", "Perhaps Claude Code was closed", "the ticket Jump. Tell it what to do",
+        for (_, line, _), words in zip(got, ("Nothing wakes it by itself. To let it go on, open", "Perhaps Claude Code was closed", "the ticket Jump. Tell it what to do",
                                              "First on its list: Go on with the ticket Jump.")):
             self.assertIn(words, line)
         self.assertTrue(got[1][1].startswith("Perhaps"))
@@ -280,11 +281,11 @@ class TestTheSky(PageCase):
             self.assertEqual(head, "You hold the studio")
             self.assertIn("let it go on, then open Claude Code", line)
             self.assertIn("/run-studio", below)
-        failed = self.ask([self.studio(dict(state="failed", paused=RUN["at"]))], self.SKY)[0]
+        failed = self.ask([self.studio(dict(state="failed", kind="error", paused=RUN["at"]))], self.SKY)[0]
         self.assertIn("it tries again only when you let it go on", failed[1])
         self.assertEqual(failed[2], "Tell the studio")
         asks = self.ask([self.studio(dict(state="asking"))], self.SKY)[0]  # beside an agent that asks the rest goes on
-        self.assertIn("Until you answer there, that part stands still, and perhaps the whole studio.", asks[1])
+        self.assertIn("One click there, and it goes on.", asks[1])
         gone, silent = self.ask([self.studio(dict(state="silent", gone=gone, paused=RUN["at"])) for gone in (True, False)], self.SKY)
         self.assertIn("When you want it to go on, press \u201cLet it go on\u201d, then open Claude Code", gone[1])
         self.assertIn("nothing new begins until you let it go on", silent[1])
@@ -301,10 +302,10 @@ class TestTheSky(PageCase):
 
     def test_without_a_run_all_is_as_it_was_and_the_way_to_begin_is_said_once(self):
         plain, none, ended = self.ask([self.studio(), self.studio(dict(state="none")), self.studio(dict(state="ended"))], self.SKY)
-        self.assertEqual((plain[:2], plain[2]), (none[:2], ""))  # a server from before this page knows of no run
+        self.assertEqual((plain[:2], plain[2]), (none[:2], "Tell the studio"))  # a server from before this page knows of no run
         self.assertEqual(none, ended)
         self.assertIn("/run-studio", none[2])
-        self.assertEqual(self.page.count("/run-studio"), 1)
+        self.assertEqual(self.page.count('command("/run-studio")'), 1)
         self.assertEqual(self.ask([self.studio(dict(state="none"))], "return drawn('ahead');"), [None])
 
 
@@ -593,7 +594,7 @@ class TestWhatItSends(PageCase):
         self.assertTrue(all("Copy" in words for words in off))
 
     def test_what_is_told_here_decides_nothing(self):
-        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model", "/api/pulse"})
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model", "/api/pointed", "/api/pulse"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertIn('\nconst readOnly = (address) => fetch(address, { cache: "no-cache" });', self.page, "and this one can only read")
         self.assertEqual(self.page.count("done(answer);"), 1)

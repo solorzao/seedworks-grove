@@ -396,7 +396,7 @@ def _rests(run):
 
 # What the person decides or says, as the tools write it down.
 DECISIONS = ("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
-             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "numbers.set", "story.changed", "story.taken",
+             "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made", "plans.set", "awake.set", "numbers.set", "calls.set", "quiet.set", "story.changed", "story.taken",
              "pulse.for", "style.taken")
 _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
