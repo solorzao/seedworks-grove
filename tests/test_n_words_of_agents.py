@@ -172,6 +172,7 @@ MADE = {
     "docs/gates": ("tools/studio_view.py", '"gates"'),
     "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
     "docs/drafts": ("tools/drafts.py", 'FOLDER = "docs/drafts"'),
+    "docs/story.txt": (".claude/agents/tech-lead.md", "You write it with the first plan"),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
     "tests/walks/x.txt": (".claude/agents/qa.md", "save as `tests/walks/<name>.txt`"),
     "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
@@ -203,7 +204,7 @@ SECTIONS = {
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
-           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
+           "--answer": "wish", "--says": "versions", "--from": "versions", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
            "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events"}
 # Words that come with a file of another part.
 COMES_WITH = {"findings": ".claude/agents/reviewer.md", "stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
@@ -1214,7 +1215,7 @@ class RunTests(Words):
     def setUp(self):
         super().setUp()
         text = read(".claude/skills/run-studio/examples.md")
-        self.first, self.look, self.story, self.world, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.first, self.look, self.story, self.world, self.way, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
@@ -1225,6 +1226,9 @@ class RunTests(Words):
         (self.frog / "docs" / "drafts").mkdir()
         for name in "abc":
             (self.frog / "docs" / "drafts" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")
+        line = "The pond\n\n## It is gone\nThere is mud.\n\n## It rains\nThe pond is back.\n"
+        for name, text in (("story.txt", line), ("drafts/story-1a.txt", line.replace("mud", "a cup")), ("drafts/story-1b.txt", line.replace("mud", "a snail"))):
+            (self.frog / "docs" / name).write_text(text, encoding="utf-8")
         for name in ("place-2", "place-3", "place-4"):
             (self.frog / "docs" / "drafts" / (name + ".svg")).write_text(
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><title>A garden</title><desc>It rains.</desc></svg>', encoding="utf-8")

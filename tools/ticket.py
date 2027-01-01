@@ -89,6 +89,9 @@ A sixth kind, `sketch`, is the first sketch of a game: something to play before 
 `done` means that it is there to be played, and is refused while something in its copy is not saved, or no whole picture of it lies there,
 or something in it was changed after that. Its film may come later, or not at all: drawing one without a graphics card takes minutes.
 
+A seventh kind, `look`, changes how one model looks or sounds and nothing else (LOOKS): new versions of it, of which the person takes one. Only
+tools/versions.py makes it. Nobody writes tests first, for no rule changes. What it has changed elsewhere, tools/worktree.py neither saves nor lands.
+
 C28: `--part` labels the ticket with the part of the game map that it builds (catalog/game-map.json), or with
 several, `--part core-loop-playable,controls`. They are written as a last front-matter line,
 `part: core-loop-playable, controls`. A ticket with no part has no such line. A
@@ -116,12 +119,14 @@ UNWRITTEN_STAGES = ("backlog", "blocked")  # a ticket may be here before it says
 BUILDER_STAGES = ("building", "review", "blocked")  # where the builder may move its ticket (C12)
 UNGUARDED = " Nobody can tell here whether an agent asks or the person, so the builder's rules hold: %s."  # why: fc.guards_seen()
 REQUIRED_SECTIONS = ("Acceptance criteria", "Out of scope")
-KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning", "sketch")
+KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning", "sketch", "look")
 EXPERIMENT_KIND = "tuning"  # applies an experiment's winner: never without an experiment_ref
 SKETCH_KIND = "sketch"  # something to play before there is a plan. It never lands (tools/sketch.py)
+LOOK_KIND = "look"  # changes how a model looks and nothing else (tools/versions.py)
+LOOKS = ("Assets/Game/", "Assets/Art/")  # and so it changes nothing outside of these
 DRAWN = (".cs", ".svg")  # what a sketch is made of. Godot writes files of its own beside them
-NOT_BUILT = ("playtest", EXPERIMENT_KIND, SKETCH_KIND)  # these begin before the person's yes to the plan, and are no sign of one
-CLI_KINDS = tuple(kind for kind in KINDS if kind not in (EXPERIMENT_KIND, SKETCH_KIND))  # what `new --kind` offers
+NOT_BUILT = ("playtest", EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND)  # these begin before the person's yes to the plan, and are no sign of one
+CLI_KINDS = tuple(kind for kind in KINDS if kind not in (EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND))  # what `new --kind` offers
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")
 _FIELDS = ("id", "title", "stage", "spec_ref", "request_ref", "kind")  # front matter, in order
 # The template's optional line, as it stands before any placeholder is filled in.
@@ -525,6 +530,11 @@ def _c1_hint(body, missing):
             hints.append("The heading `## %s` %s." % (
                 name, "stands there %d times, and only the first one counts" % heads if heads else "is missing"))
     return "".join(" " + hint for hint in hints)
+
+
+def stage_now(project_dir, tid):
+    """The stage of a ticket as the game's own folder has it."""
+    return split_front_matter(records.read_text(Path(project_dir) / "tickets" / (tid + ".md")))[0].get("stage", "backlog").strip().lower()
 
 
 def given_up(meta):

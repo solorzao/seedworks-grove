@@ -130,6 +130,7 @@ BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a p
 STUDIO_OWN = ("hooks", "tools", "catalog", "templates", "dashboard", "tests", ".claude", "CLAUDE.md", "studio.json")
 GAME_OWN = ("tests", "SimTests", "Assets")
 DRAFTS = "docs/drafts/"  # how the game may look (tools/drafts.py): nothing waits for these pictures
+STORY = "docs/story.txt"  # the person changes it with a click at any time (tools/story.py), and a copy never does: no piece of work waits for the commit
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
 HASHES, TALK = "tests/expected.json", "Assets/Talk.txt"
@@ -710,6 +711,9 @@ def _judge(place, copy, role, old, new, change):
     if said:
         return said
     inside = in_game(place, change.path)
+    if not inside.startswith((*ticket_tool.LOOKS, "tickets/")) and is_look(place, copy.ticket):  # also for qa: it has no tests that could be new
+        return "C3", ("C3 spec change control (P1): %s changes only how something looks, so nothing outside of %s changes with it. When it needs more "
+                      "than that, it is no new version of a model: say so in your answer." % (copy.ticket, " and ".join(one.rstrip("/") for one in ticket_tool.LOOKS)))
     if role == "builder" and inside.lower().startswith("tickets/"):
         then, now = [text_in(copy.folder, tree, change.path) for tree in (old, new)]
         mine = inside == "tickets/%s.md" % copy.ticket and None not in (then, now)
@@ -1525,9 +1529,9 @@ def _only_its_stage(place, path):
 
 def not_committed(place):
     """{path: two letters} of the files of the game that a copy would lack, or have as they were. What `ticket.py move` writes into a
-    ticket on its way in the main folder does not count, and neither do the pictures that the designer draws meanwhile."""
+    ticket on its way in the main folder does not count, and neither do the pictures that the designer draws meanwhile and the line of the story."""
     return {path: state for path, state in changes(place.top, place.prefix).items()
-            if not _only_its_stage(place, path) and not in_game(place, path).startswith(DRAFTS)}
+            if not _only_its_stage(place, path) and not in_game(place, path).startswith((DRAFTS, STORY))}
 
 
 def last_kept(place, copy):
@@ -1675,6 +1679,13 @@ def _never_lands(place, tid):
 def is_sketch(place, tid):
     with contextlib.suppress(Stop):  # there is no such ticket
         return read_ticket(place, tid)[0].get("kind") == ticket_tool.SKETCH_KIND
+    return False
+
+
+def is_look(place, tid):
+    """Whether a ticket makes new versions of a model (tools/versions.py)."""
+    with contextlib.suppress(Stop):  # there is no such ticket
+        return read_ticket(place, tid)[0].get("kind") == ticket_tool.LOOK_KIND
     return False
 
 
@@ -3176,6 +3187,9 @@ def finish(place, copy, commit, yes, checks, godot):
     import grow
     with contextlib.suppress(OSError):
         grow.landed(place.game, tid)
+    import reached
+    with contextlib.suppress(OSError):
+        reached.begin(place.game)  # when one comes to each moment of its story, and what it looks like there
     try:
         _take_away(place, copy)
     except Stop as e:

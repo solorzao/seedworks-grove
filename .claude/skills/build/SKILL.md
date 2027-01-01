@@ -16,6 +16,7 @@ When an agent could write no file at all, and no line with `BLOCKED` says why: t
 - In `backlog`: the `tech-lead` agent goes through it first and moves it to `ready`. In `blocked`: it waits for the person ("At a no"), and one marked as given up is left out.
 - `kind: playtest` is the person's own work and does not count here: offer `/playtest <game>` in the report.
 - `kind: sketch` goes the short way: "A sketch" below.
+- `kind: look` makes new versions of a model, and the person chooses first ("versions" in `/run-studio`): no tests by the `qa` agent, and nothing of it waits or holds another up. Once they took one it stands in `review`: on from step 5.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Until you have committed what that wrote, verify and land nothing else of this game.
 - Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare what they ask for. Never two that change the rules of the game, except places that are files of their own. In doubt, one after the other.
 - Tickets that have to wait for each other go in a line, three at most at the same time: "In a line" below.
@@ -49,6 +50,7 @@ They have said so. Until the report nobody answers you, so ask nothing and wait 
 ## What you commit
 What an agent writes in `<game>` it names in its answer, and you commit exactly these files before anything else goes on:
 - The tech lead's: `git add <game>/tickets/T-0001.md <game>/docs/spec.md log/events.jsonl`, then `git commit -m "<slug>: T-0001, <what is new>"`. When it has split a ticket of a request, both tickets and `<game>/requests/R-0001.json`, which lists them.
+- In a game that tells a story `<game>/docs/story.txt` with any of these, when the tech lead, the builder or QA has added a line to it.
 - A pick that QA has applied: `git add <game>/Assets/tuning.json <game>/tests/expected.json <game>/tests/tapes/sample.json <game>/experiments/E-0001.json <game>/tickets/T-0001.md log/events.jsonl`, then `git commit -m "<slug>: T-0001, the pick of E-0001"`.
 
 **When the ticket or the spec changes while the ticket has its copy**, the agents still read the old one there. So before the next one begins, commit the change and bring it into the copy: `python tools/worktree.py update --project-dir <game> T-0001`.
