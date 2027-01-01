@@ -2592,7 +2592,7 @@ class GodotRunTests(TempFolder):
         self.caught("printed errors: ERROR: something is wrong", "although its results say ")
 
     def test_the_keys_do_nothing(self):
-        self.change("Assets/Game/InputSource.cs", "return Input.IsPhysicalKeyPressed(key);", "return false;")
+        self.change("Assets/Game/InputSource.cs", "Ignored.RemoveWhere(key => !IsDown(key));", "if (into != null) return;")
         self.caught("held keys move the paddle (W moved the paddle from 45000 to 45000)", "the rules are told nothing of what the test does")
 
     def test_nothing_is_drawn(self):

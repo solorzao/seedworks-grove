@@ -13,6 +13,7 @@
 // whoever reads Runner.World in each frame, and keeps nothing of it, gets along with "Begin again" too.
 
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Game.Runtime
@@ -52,8 +53,10 @@ namespace Game.Runtime
 
         // Places in units of the panel: 0,0 is its top left.
         private const float Wide = 500f, Side = 44f, First = 84f, Row = 38f, Under = First + 6f * Row + 16f, Line = 21f, Dot = 25f;
-        private static readonly int Keys = Mathf.Max(About.Game.Keys.Count, Own.Length);
-        private static readonly float High = Under + 24f + Keys * Line + 36f;
+        private const int KeySize = 14;
+        private const float Half = Wide * 0.5f - Side - 12f; // for a key and what it does
+        private static readonly List<(string Key, string Does)> Its = InRows(About.Game.Keys);
+        private static readonly float High = Under + 24f + Mathf.Max(Its.Count, Own.Length) * Line + 36f;
 
         private readonly Node2D _sheet = new Node2D();
         private readonly StyleBoxFlat _box = new StyleBoxFlat { AntiAliasing = true, CornerDetail = 12 };
@@ -230,23 +233,18 @@ namespace Game.Runtime
             Vector2 window = _sheet.GetViewportRect().Size;
             if (!Open) { PaintSign(window); return; }
             float show = 1f - (1f - _shown) * (1f - _shown);
-            float scale = Mathf.Max(0.001f, Mathf.Min(window.X / (Wide + 36f), window.Y / (High * 1.1f)));
+            float scale = Mathf.Max(0.001f, Mathf.Min(window.X / (Wide + 36f), window.Y / (High * 1.07f)));
             _art.Begin((window - new Vector2(Wide, High) * scale) * 0.5f + new Vector2(0f, (1f - show) * 12f * scale), scale);
-            _sheet.DrawRect(_art.Window, new Color(_paper.Darkened(0.5f), 0.5f * show));
-            Rounded(new Rect2(0f, 0f, Wide, High), 26f, new Color(_paper, 0.95f * show), 22);
+            _sheet.DrawRect(_art.Window, new Color(_paper.Darkened(0.5f), 0.4f * show));
+            Rounded(new Rect2(0f, 0f, Wide, High), 26f, new Color(_paper, 0.98f * show), 24);
 
             Color ink = new Color(_ink, show), soft = new Color(_ink, 0.66f * show), line = new Color(_ink, 0.14f * show);
             Say(Title, Wide * 0.5f, 54f, 30, Wide - 2f * Side, ink, HorizontalAlignment.Center, Art.Heavy);
             for (int i = 0; i < Lines.Length; i++) PaintLine(i, show);
 
-            _sheet.DrawLine(new Vector2(Side, Under), new Vector2(Wide - Side, Under), line, 1.5f);
-            float half = Wide * 0.5f - Side - 10f;
-            for (int i = 0; i < Keys; i++)
-            {
-                float y = Under + 28f + i * Line;
-                if (i < About.Game.Keys.Count) PaintKey(About.Game.Keys[i], Side, y, half, ink, soft);
-                if (i < Own.Length) PaintKey(Own[i], About.Game.Keys.Count > 0 ? Wide * 0.5f + 10f : Side, y, half, ink, soft);
-            }
+            _sheet.DrawLine(new Vector2(Side + 6f, Under), new Vector2(Wide - Side, Under), line, 1.5f);
+            for (int i = 0; i < Its.Count; i++) PaintKey(Its[i], Side + 6f, i, ink, soft);
+            for (int i = 0; i < Own.Length; i++) PaintKey(Own[i], Its.Count > 0 ? Wide * 0.5f + 12f : Side + 6f, i, ink, soft);
             string foot = (About.Game.Maker == "" ? "" : "By " + About.Game.Maker + "   \u00b7   ") + Maker + (About.Version == "" ? "" : "   \u00b7   " + About.Version);
             Say(foot, Wide * 0.5f, High - 18f, 12, Wide - 2f * Side, new Color(_ink, 0.5f * show), HorizontalAlignment.Center, Plain);
         }
@@ -275,12 +273,33 @@ namespace Game.Runtime
             }
         }
 
-        private void PaintKey((string Key, string Does) key, float x, float y, float room, Color ink, Color soft)
+        private void PaintKey((string Key, string Does) key, float x, int row, Color ink, Color soft)
         {
-            string words = key.Key + "  " + key.Does;
-            int size = Fits(words, 14, room, Art.Heavy);
-            Rect2 first = _art.Write(key.Key, new Vector2(x, y), size, ink, font: Art.Heavy);
-            _art.Write(key.Does, new Vector2(first.End.X + 8f, y), size, soft, font: Plain);
+            float y = Under + 28f + row * Line;
+            int size = Fits(key.Key + "  " + key.Does, KeySize, Half, Art.Heavy); // smaller only where a single word is too long
+            if (key.Key != "") x = _art.Write(key.Key, new Vector2(x, y), size, ink, font: Art.Heavy).End.X + 8f;
+            _art.Write(key.Does, new Vector2(x, y), size, soft, font: Plain);
+        }
+
+        /// <summary>What is too long for one row goes on in the next.</summary>
+        private static List<(string Key, string Does)> InRows(List<(string Key, string Does)> keys)
+        {
+            List<(string Key, string Does)> rows = new List<(string Key, string Does)>();
+            foreach ((string key, string does) in keys)
+            {
+                string begins = key, row = "";
+                foreach (string word in does.Split(' '))
+                {
+                    if (row != "" && Fits(begins + "  " + row + " " + word, KeySize, Half, Art.Heavy) < KeySize)
+                    {
+                        rows.Add((begins, row));
+                        begins = row = "";
+                    }
+                    row += (row == "" ? "" : " ") + word;
+                }
+                rows.Add((begins, row));
+            }
+            return rows;
         }
 
         /// <summary>For a second, when M was pressed.</summary>
@@ -303,7 +322,7 @@ namespace Game.Runtime
             _box.BgColor = color;
             _box.SetCornerRadiusAll((int)round);
             _box.ShadowSize = shadow;
-            _box.ShadowColor = new Color(0f, 0f, 0f, 0.22f * color.A);
+            _box.ShadowColor = new Color(0f, 0f, 0f, 0.16f * color.A);
             _sheet.DrawStyleBox(_box, box);
         }
 

@@ -1152,6 +1152,9 @@ namespace Game.Tests
             About told = new About("A game.\r\n\r\nKeys\r\nSpace: beat the wings: fast\r\nno colon\r\n\r\nMade by\r\nAnn Example\r\n\r\nKnown problems\r\nThe moon: it jumps.\r\n");
             Check(told.Keys.Count == 1 && told.Keys[0] == ("Space", "beat the wings: fast") && told.Maker == "Ann Example", "the keys or the maker are not understood");
             foreach (string other in new[] { "", "\0\0", "Keys", "{\"a\": 5}" }) Check(new About(other).Keys.Count == 0 && new About(other).Maker == "", "something else is taken for keys");
+            string about = ProjectSettings.GlobalizePath("res://Assets/ABOUT.txt");
+            Check(_runner.World.Sim.GetType().Name == "PongGame" || !File.Exists(about) || !File.ReadAllText(about).StartsWith("Two paddles, one ball", StringComparison.Ordinal),
+                "Assets/ABOUT.txt still tells of Pong, and the pause shows its keys: say there what this game is, and its keys");
             foreach ((string key, string does) in About.Game.Keys)
                 Check(Frame.Own.All(own => own.Key != key) || key == "Escape" && !Frame.Escape || key == "M" && !Frame.M, "Assets/ABOUT.txt names " + key + ", which the pause says by itself: " + does);
             await Frames(1);

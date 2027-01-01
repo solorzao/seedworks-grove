@@ -42,7 +42,7 @@ namespace Game.Runtime
                 int colon = line.IndexOf(':');
                 if (line == "Keys" || line == "Made by" || line == "Known problems") heading = line;
                 else if (heading == "Keys" && colon > 0 && Keys.Count < Most) Keys.Add((line.Substring(0, colon).Trim(), line.Substring(colon + 1).Trim()));
-                else if (heading == "Made by" && Maker == "") Maker = line;
+                else if (heading == "Made by" && line != "") Maker += (Maker == "" ? "" : ", ") + line;
             }
         }
 
