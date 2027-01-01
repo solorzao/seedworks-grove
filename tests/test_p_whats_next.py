@@ -330,6 +330,16 @@ class DraftsTests(PagesBase):
         self.ticket("T-0001", "done")
         self.assertEqual(self.look(), [])
 
+    def test_a_plan_that_is_older_than_the_pictures_gets_the_look_that_they_choose(self):
+        self.told()
+        self.draw("a", "b", "c")
+        self.assertNotIn("The plan was written before", self.one("drafts")["how"], "there is none")
+        spec = self.game / "docs" / "spec.md"
+        spec.write_text("# Spec\n\n## 1. A round\nThe frog hops.\n", encoding="utf-8")
+        self.assertIn("The plan was written before there were pictures", self.one("drafts")["how"])
+        spec.write_text("# Spec\n\n## 1. A round\nThe frog hops.\n\n### 1.1 The look\nA night.\n", encoding="utf-8")
+        self.assertNotIn("The plan was written before", self.one("drafts")["how"])
+
     def test_what_is_built_before_the_click_goes_by_the_picture_that_was_suggested(self):
         self.told()
         self.slice()

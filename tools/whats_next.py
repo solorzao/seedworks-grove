@@ -37,6 +37,7 @@ Python stdlib only.
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -233,9 +234,11 @@ def _of_game(view, asked, slug, title, state, folder):
             "the form counts as answered, and the form stays open") % place
     look = _drafts(folder, place, answers_about("look"), tickets["list"], form) if free("look") and "designer" not in roles else None
     if look:
+        older = ". The plan was written before there were pictures, and no ticket asks for this look. So `then` says too: when they have chosen, the tech-lead agent " \
+            "puts the look into the spec, and into the tickets that draw something and are not begun" if _no_look_planned(folder) else ""
         add("drafts", ["look"], look[0], look[1] + (". Nobody has answered the first form yet, so they are drawn from the idea alone: the person's exact words, and what the "
                                                     "form suggests" + idea if form else "") if look[1] else
-            "The three are there: python tools/drafts.py show %s. Commit them. Then %s" % (place, _ask(slug, ["look"])) + (
+            "The three are there: python tools/drafts.py show %s. Commit them. Then %s%s" % (place, _ask(slug, ["look"]), older) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
                 if sketch.alone(asked, slug, _drawn(folder)) else ""))
 
@@ -632,6 +635,14 @@ def _spec_begun(folder):
     except (OSError, ValueError, TypeError):
         return True
     return spec != empty
+
+
+def _no_look_planned(folder):
+    """Is there a plan that says nothing of a look? So it is in a game that was planned before there were pictures (.claude/agents/tech-lead.md)."""
+    try:
+        return _spec_begun(folder) and not re.search(r"(?im)^#+ .*\blook\b", records.read_text(folder / "docs" / "spec.md"))
+    except (OSError, ValueError):
+        return False
 
 
 def _bundles(folder, slug):
