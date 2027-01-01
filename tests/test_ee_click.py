@@ -172,6 +172,24 @@ class WhatAClickDoes(ClickBase):
         self.assertEqual(self.state(qid), "answered")  # no `outcome` stood there, so the studio has still to do something
 
 
+    def test_a_piece_gets_as_many_steps_again_with_each_click(self):
+        tid = ticket.new_ticket(self.game, "The far side", acceptance=["- a"], out_of_scope=["- b"])
+        more = {"id": "more", "label": "Give it more room", "decides": ["more-steps " + tid], "outcome": "It goes on."}
+        with a_run():
+            for n in (1, 2):
+                qid = self.ask(one(more, NOT_YET), title="Once more? %d" % n)
+                self.assertIn('With "Give it more room" the studio may take as many steps again as each piece gets for "The far side".',
+                              question.everything()[qid]["fields"][0]["help"])
+                self.assertIn("demo " + tid, question.everything()[qid]["about"])
+                self.click(qid, part="more")
+                self.assertEqual((len(self.of("ticket.more_steps")), len(self.of("ticket.more_steps", answer=qid)), self.state(qid)), (n, 1, "closed"))
+            no = self.ask(one(more, NOT_YET), title="And now?")
+            self.click(no, part="no")
+            self.assertEqual(ticket.more_steps(self.game, tid, answer=no), 1)
+        said = self.of("ticket.more_steps")
+        self.assertEqual([(e["actor"], e["ticket"], e["project"]) for e in said], [("human", tid, "demo")] * 2)
+        self.assertEqual(self.meta(tid)[0]["stage"], "backlog")
+
     def test_the_card_names_the_experiment_that_goes_with_its_request(self):
         for folder in ("requests", "experiments"):
             (self.game / folder).mkdir(exist_ok=True)
@@ -194,6 +212,12 @@ class WhatNobodyElseCanDo(ClickBase):
                              (["done " + code], "is no ticket to play"), (["give-up R-0001"], "its status is None"), (["give-up E-0001"], "its status is None")):
             with self.subTest(decides):
                 self.assertIn(why, self.refused(self.ask, one(dict(GOOD, decides=decides), NOT_YET)))
+        to_play, over = self.to_play(), ticket.new_ticket(self.game, "Over", acceptance=["- a"], out_of_scope=["- b"])
+        ticket.move_ticket(self.game, over, "done")
+        for decides, why in (("more-steps " + to_play, "nobody builds it"), ("more-steps " + over, "it is done"), ("more-steps T-0099", "is no ticket of this game"),
+                             ("more-steps R-0001", "one of"), ("more-steps " + PART, "one of")):
+            with self.subTest(decides):
+                self.assertIn(why, self.refused(self.ask, one(dict(GOOD, decides=[decides]), NOT_YET)))
         self.assertIn("read the same", self.refused(self.ask, one(GOOD, dict(NOT_YET, label="good  enough"))))
         self.assertIn("not the same", self.refused(self.ask, one(), one(dict(GOOD, decides=["reopen " + PART]), NOT_YET, fid="two")))
         self.assertIn("needs the game", self.refused(question.ask, "studio", {"title": "x", "then": "y", "fields": [one()]}))
@@ -208,6 +232,18 @@ class WhatNobodyElseCanDo(ClickBase):
             self.refused(question.close, qid, "It is done.")
             self.assertEqual(game_map.done(self.game, PART, answer=qid), 1)
         self.assertEqual((self.part()["done"], self.state(qid)), (None, "open"))
+
+    def test_no_agent_and_no_run_gives_a_piece_more_steps(self):
+        tid = ticket.new_ticket(self.game, "The far side", acceptance=["- a"], out_of_scope=["- b"])
+        for role in ("builder", "tech-lead", "qa", "producer"):
+            with mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                self.assertEqual(ticket.more_steps(self.game, tid), 1)
+        with a_run():
+            self.assertEqual([ticket.more_steps(self.game, tid), ticket.more_steps(self.game, tid, answer="Q-000000")], [1, 1])
+        self.assertEqual(self.of("ticket.more_steps"), [])
+        self.assertEqual({e["control"] for e in self.of("control.blocked")}, {"C14"})
+        self.assertEqual(ticket.main(["more-steps", "--project-dir", str(self.game), tid]), 0)  # in the conversation with them, or in a terminal
+        self.assertEqual(len(self.of("ticket.more_steps")), 1)
 
     def test_an_answer_that_an_agent_wrote_into_the_log_does_nothing(self):
         qid = self.ask(one())
@@ -347,6 +383,24 @@ class WhatIsNotLost(ClickBase):
 
 
 class WhatComesNext(ClickBase):
+    def test_a_piece_without_steps_is_asked_about_with_the_click_that_gives_it_more(self):
+        tid = ticket.new_ticket(self.game, "The far side", acceptance=["- a"], out_of_scope=["- b"])
+
+        def asked(kind="blocked"):
+            return [i["how"] for i in whats_next.items(studio_view.build())["now"] if i["kind"] == kind and i["ids"] == [tid]]
+        with a_run():
+            ticket.move_ticket(self.game, tid, "blocked")
+            self.assertNotIn("more-steps", "".join(asked()) or self.fail("nobody is asked"))
+            fc.emit("control.blocked", "C14 budget (P4): x", project="demo", actor="builder", ticket=tid, control="C14", status="blocked", data={"used": 250, "cap": 250})
+            self.assertIn('"decides": ["more-steps %s"]' % tid, asked()[0])
+            self.assertEqual(asked("carry-on"), [])
+            fc.emit("ticket.more_steps", "x", project="demo", actor="human", ticket=tid)
+            self.assertEqual(asked(), [])
+            self.assertIn("demo %s, as it says of a ticket in blocked" % tid, asked("carry-on")[0])
+            for stage in ("building", "blocked"):  # for another reason this time
+                fc.emit("ticket.moved", "x", project="demo", actor="system", ticket=tid, data={"to": stage})
+            self.assertNotIn("more-steps", "".join(asked()) or self.fail("nobody is asked"))
+
     def test_after_the_click_only_the_saving_is_left_of_it(self):
         qid = self.ask(one())
         with a_run():

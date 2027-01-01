@@ -157,6 +157,21 @@ def _named(tickets):
     return "%d pieces" % len(names) if len(names) > 3 else "the piece%s %s" % ("" if len(names) == 1 else "s", _listed(names))
 
 
+def _steps(slug, tid):
+    """Why a ticket in blocked stands there, as far as the limit of steps (C14) says it: "used up", "given again" by the person since, or ""."""
+    now = ""
+    for e in studio_view.sound_events():
+        if (e.get("project"), e.get("ticket")) == (slug, tid):
+            data = e["data"] if isinstance(e.get("data"), dict) else {}
+            if e.get("type") == "control.blocked" and e.get("control") == "C14" and "used" in data:
+                now = "used up"
+            elif e.get("type") == "ticket.more_steps":
+                now = "given again"
+            elif e.get("type") == "ticket.moved" and data.get("to") != "blocked":
+                now = ""
+    return now
+
+
 def _ask(slug, ids):
     return 'python tools/question.py ask, with "about": %s' % json.dumps(["%s %s" % (slug, i) for i in ids])
 
@@ -465,13 +480,18 @@ def _of_game(view, asked, slug, title, state, folder):
             "once, as it names them. Commit, and this list names the building") % (place, _in_line(uncut), OF_PLACES, ", ".join("%s docs/drafts/%s.svg" % one for one in uncut.items())))
     several = {r["id"] for r in requests["list"] if sum(o["check"] in catalog_schema.TESTS for o in r["done_when"]) > 1}
     for t in can:
-        if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
+        steps = _steps(slug, t["id"]) if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) else ""
+        if steps == "given again":
+            add("carry-on", [t["id"]], "Go on with %s, which has as many steps again" % _named([t]),
+                "The skill build with %s %s, as it says of a ticket in blocked" % (place, t["id"]))
+        elif t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
                 and said(t["id"]) <= max(fresh, newest("ticket." + "blocked", of=t["id"])):  # "not now" holds until something is new
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. %sThen %s' % (slug, t["id"], (
                     "When it carries more than one outcome of %s and only one is in the way, the tech-lead agent first gives that one a ticket of its own, "
                     "in blocked, and the rest goes on (/build). The question is about the new one then, also in its about. " % t["request_ref"]) if t["request_ref"] in several else "",
-                    _ask(slug, [t["id"]])) + "".join(". %s waits with it" % one["id"] for one in tickets["list"] if one["stage"] in BEGUN and t in _line_of(one["id"], before)))
+                    _ask(slug, [t["id"]])) + ('. Its steps were used up (C14): one choice has "decides": ["more-steps %s"], and is suggested when little is left, such as the review. '
+                                              "With another the tech-lead agent cuts what is left into smaller pieces" % t["id"] if steps else "") + "".join(". %s waits with it" % one["id"] for one in tickets["list"] if one["stage"] in BEGUN and t in _line_of(one["id"], before)))
         elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
                 and _nothing_to_play(t, sound, aside):
             add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),
