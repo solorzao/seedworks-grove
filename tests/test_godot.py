@@ -2441,8 +2441,10 @@ class TemplateTests(unittest.TestCase):
         numbers = re.findall(r'\("(\w+)", \d+\)', self.read("Assets/Sim/Pong/PongGame.cs"))
         self.assertIn("paddle_speed", numbers)
         for name in ("Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs", "SimTests/Program.cs"):
+            # One test asks whether the page for whoever plays (ABOUT.txt) still tells of this one
+            text = "\n".join(line for line in self.read(name).lower().splitlines() if "about" not in line)
             for word in ["pong", "paddle", '"move"', *numbers]:
-                self.assertNotIn(word, self.read(name).lower(), name)
+                self.assertNotIn(word, text, name)
 
     def test_every_script_has_the_uid_that_godot_gave_it(self):
         scripts = {p.relative_to(TEMPLATE).as_posix() for p in (TEMPLATE / "Assets").rglob("*.cs")}
