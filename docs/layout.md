@@ -185,6 +185,7 @@ A tool adds these when they are needed:
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |
+| `<the game in a sketch's copy>/Assets/ASSUMED.txt` | the agent `builder` | what it had to choose because nobody has said it, a sentence in each line. The page shows the first five beside the sketch |
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |

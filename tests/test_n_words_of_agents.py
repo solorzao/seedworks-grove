@@ -143,6 +143,7 @@ MADE = {
     "game-map.json": ("tools/map_schema.py", '"game-map.json"'),
     **{name: ("tools/experiment.py", '"tuning.json"') for name in ("tuning.json", "Assets/tuning.json")},
     "Assets/ORIGINS.txt": ("tools/program.py", 'ORIGINS = "Assets/ORIGINS.txt"'),
+    "Assets/ASSUMED.txt": ("tools/sketch.py", '"Assets/ASSUMED.txt"'),  # its builder writes it, and that reads it
     ".studio": ("tools/factory_common.py", '".studio"'),
     "Assets/Sim/Sketch.cs": ("templates/sketch/Assets/Sim/Sketch.cs", "class Sketch"),
     "Assets/Sim/StandIn.cs": ("templates/sketch/Assets/Sim/StandIn.cs", "class StandIn"),

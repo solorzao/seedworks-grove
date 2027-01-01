@@ -287,7 +287,7 @@ class TestGames(ViewBase):
         self.assertIsNone(self.build()["games"][0]["sketch"])  # nobody has begun with it
         since = self.log()[-1]["ts"]
         self.call(ticket.move_ticket, self.game, tid, "building")
-        self.assertEqual(self.build()["games"][0]["sketch"], {"ticket": tid, "state": "making", "since": since, "at": "", "film": None, "alone": False})
+        self.assertEqual(self.build()["games"][0]["sketch"], {"ticket": tid, "state": "making", "since": since, "at": "", "film": None, "alone": False, "assumed": []})
         copy = self.game.parent / ".worktrees" / ("demo-" + tid)
         (copy / ".studio").mkdir(parents=True)
         (copy / "game.json").write_text("{}")

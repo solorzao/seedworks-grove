@@ -50,6 +50,10 @@ namespace Game.Tests
                 await Tap(Key.W);
                 Check(_runner.World.Tick > before, "a short press was over before the rules made a step");
             }
+            await Step();
+            int stood = pong.Paddle1Y, tick = _runner.World.Tick;
+            await Tap(Key.W);
+            Check(pong.Paddle1Y < stood && _runner.World.Tick == tick + 2, "a short press did not reach a game that stands still");
         }
 
         private async Task Moves(PongGame pong, Key key, int direction)

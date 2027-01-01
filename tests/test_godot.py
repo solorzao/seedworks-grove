@@ -1977,6 +1977,14 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture())
         self.assertEqual((its.read_bytes(), self.said), (b"picture at 60", [f"Saved: {its.resolve()}"]))
 
+    def test_the_one_before_stays_whole_when_something_stops_it_while_it_is_written(self):
+        its = self.game / ".studio" / "look.png"
+        its.parent.mkdir(exist_ok=True)
+        its.write_bytes(b"the one before")
+        with mock.patch.object(self, "file", None), mock.patch.object(godot_run.os, "utime", side_effect=OSError("stopped")), self.assertRaises(OSError):
+            self.picture()
+        self.assertEqual(its.read_bytes(), b"the one before")
+
     def test_it_is_saved_also_when_the_game_printed_an_error(self):
         self.assertEqual(self.picture(ended=ran(err="ERROR: x\n   at: y\n")), "the game printed errors: ERROR: x")
         self.assertEqual(self.problem.said, "ERROR: x\n   at: y")

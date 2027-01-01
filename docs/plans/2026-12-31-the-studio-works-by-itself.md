@@ -68,7 +68,7 @@ The first sketch of a game: small, whole from its beginning to its end, made bef
 - `worktree.py create` lays `templates/sketch/Assets` over the game in its copy, takes out what `AWAY.txt` names, and saves that with the role `system`. A game that began before there were pictures gets there what `new_game.py art` gives. `update`, `verify` and `land` refuse it, `remove` takes the copy of one that is done without `--force`.
 - `carry.py push` and `fetch` take it along: a sketch in `review` or `done` gets its copy and its pictures (the branch `look/<slug>-T-0001`) on the other computer too, one before that is taken up with `create`. A copy that was taken away stays gone everywhere.
 - `try <the game in the copy>` builds `Assets/Sim` alone and lets `Game.Sim.StandIn` play 20 rounds with each of its three hands. It prints how many ended, how long they took, how many were won and the points, and what is odd about that. It writes one round of the fair one, the moments after it and the beginning of the next into `.studio/round.json`, and refuses when that does not play again the same way.
-- `ticket.py move ... done` is refused while something in the copy is not saved, or `.studio/look.png` or `film.png` is missing there or older than a file of `Assets/` (`.cs`, `.svg`). It needs no yes to the plan, and is no sign of one.
+- `ticket.py move ... done` is refused while something in the copy is not saved, or `.studio/look.png` is missing there or older than a file of `Assets/` (`.cs`, `.svg`), or that or `film.png` was cut off in the middle. The film may be missing. It needs no yes to the plan, and is no sign of one.
 - **From the idea alone.** Pictures and sketch decide nothing. So who types an idea and goes away finds both all the same: once the first form (the question with a field into Hook or Core loop) has stood open for five minutes (`WAITED`), both are made from the
   person's exact words and what the form suggests. `idea --project-dir <game>` prints that for who makes them, and what they have answered before it when only a part of the form is still open: then nothing says "alone". The form stays open, nothing of it counts as answered, and nothing comes onto the person's pages. Beside both the person reads
   `ALONE`: "Made from your idea alone. Your answers are not in it yet.", and beside the pictures in one sentence what was assumed. `waits(questions, slug)` is that form, or None; `alone(questions, slug, made)` says whether something was begun before the first answer, the pictures when the designer began with them.
@@ -168,8 +168,8 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
   (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
-  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
-  its copy. `news` has the kind `sketch.there` while it can be played.
+  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone", "assumed"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
+  its copy. `assumed`: what its builder had to choose because nobody has said it, out of `Assets/ASSUMED.txt` there, five sentences at most. `news` has the kind `sketch.there` while it can be played.
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
 ### `dashboard/server.py`
@@ -241,7 +241,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.
 - Beside a sketch that is `alone`: "Made from your idea alone. Your answers are not in it yet."
 - The first sketch of a game. While it is made, the picture that they have chosen or a quiet place, "A first sketch of your game is being made", and since when. When it is there, its film stands in that place, with "Play the sketch" and
-  room for what they would like to be different, which goes the way of every wish (`played`, about its ticket). The sky and the news say it first of all: "You can play your game for the first time". After its window was closed the page asks once,
+  room for what they would like to be different, right below what the studio has assumed, which goes the way of every wish (`played`, about its ticket). The sky and the news say it first of all: "You can play your game for the first time". After its window was closed the page asks once,
   there where the window stood. When the game has a picture of its own, one quiet line with the button is left, until the copy is gone.
 
 ### The skill `run-studio`

@@ -1428,6 +1428,7 @@ class RefusedTests(Carrying):
 class SketchTests(Carrying):
     """The sketch of a game never lands, and can be played only in its copy."""
     FILM = b"\x89PNG\r\n\x1a\n" + b"\r\0\xff\n" * 7 + b"\xfftEXtstudio-film\x0042 10 10\r\n"
+    PNG, END = b"\x89PNG\r\n\x1a\n", b"IEND\xaeB`\x82"
 
     def setUp(self):
         super().setUp()
@@ -1444,7 +1445,7 @@ class SketchTests(Carrying):
         folder = self.copy_of("T-0003") / ".studio"
         folder.mkdir(exist_ok=True)
         for name, now in (("look.png", word), ("looks.png", word * 3), ("film.png", self.FILM + word)):
-            (folder / name).write_bytes(now)
+            (folder / name).write_bytes((b"" if name == "film.png" else self.PNG) + now + self.END)
             os.utime(folder / name, (at, at))
 
     def sketched(self, stage="done", at=1_700_000_000):
@@ -1459,7 +1460,7 @@ class SketchTests(Carrying):
             self.move("T-0003", "done")
 
     def its_look(self):
-        return (self.copy_of("T-0003") / ".studio" / "look.png").read_bytes()
+        return (self.copy_of("T-0003") / ".studio" / "look.png").read_bytes().removeprefix(self.PNG).removesuffix(self.END)
 
     def test_what_was_made_on_one_computer_can_be_played_on_the_other(self):
         self.sketched()
@@ -1473,7 +1474,7 @@ class SketchTests(Carrying):
         self.assertEqual((sketch.of(self.game)["copy"], studio_view._sketch(self.game, [])), (self.copy_of("T-0003"), made))
         self.assertEqual((made["at"][:10], made["film"]["moments"]), ("2023-11-14", 42))
         copy = self.copy_of("T-0003")
-        self.assertEqual((copy / ".studio" / "film.png").read_bytes(), self.FILM + b"one")
+        self.assertEqual((copy / ".studio" / "film.png").read_bytes(), self.FILM + b"one" + self.END)
         self.assertTrue((copy / "Assets/Game/Bee.cs").is_file() and not (copy / "Assets/Game/View.cs").exists())
         self.assertEqual((self.git("status", "--porcelain", at=copy), self.not_committed()), ("", ""))
         self.assertEqual(self.carried("fetch"), "Everything that GitHub has is here.\n")

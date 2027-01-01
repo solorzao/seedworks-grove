@@ -285,12 +285,17 @@ class ClockTests(AgentBase):
         self.assertEqual(self.ask("qa", "Write", agent="qa", file_path=str(self.copy / "a.txt")).returncode, 2)
 
     def test_the_commands_with_which_it_ends_are_no_way_to_go_on_for_ever(self):
-        self.lines(97, *range(88, 0, -8), *[1] * (budget_guard.LAST_CALLS - 1))
+        self.lines(97, *range(88, 0, -8), *[2 - n / 20 for n in range(budget_guard.LAST_CALLS - 1)])  # three seconds from one to the next
         self.assertEqual(self.ask("qa", command=self.ENDS[1]).returncode, 0)
         self.lines(1)
         r = self.ask("qa", command=self.ENDS[1])
         self.assertEqual(r.returncode, 2)
         self.assertIn("No command and no edit of yours goes through any more", r.stderr)
+
+    def test_what_it_has_sent_at_the_same_moment_takes_one_of_its_last_calls(self):
+        self.lines(97, *range(88, 0, -8), *[1 - n / 600 for n in range(budget_guard.LAST_CALLS + 5)])  # a tenth of a second
+        self.assertEqual(self.ask("qa", command="ls").returncode, 2)
+        self.assertEqual(self.ask("qa", command=self.ENDS[0]).returncode, 0)
 
     def test_what_it_reads_after_its_time_takes_none_of_the_calls_with_which_it_ends(self):
         """This hook is not asked before a Read. Whoever reads once more what to answer could not save any more."""
@@ -354,7 +359,9 @@ class ClockTests(AgentBase):
     def test_qa_and_build_say_what_comes_of_it(self):
         self.assertIn("When you are told how long you have been at work (C14), end", (REPO / ".claude/agents/qa.md").read_text(encoding="utf-8"))
         self.assertRegex((REPO / ".claude/skills/build/SKILL.md").read_text(encoding="utf-8").partition("## At a no")[2],
-                         r"The clock has stopped an agent, .*\(C14\): a fresh one .* is one of the three rounds\.")
+                         r"The clock has stopped an agent, .*\(C14\): a fresh one .* is one of the three rounds\. One without a ticket, .* half done .*: a fresh one")
+        self.lines(*range(100, 0, -9), actor="tech-lead")
+        self.assertIn("answer that your time was over: what is known", self.ask("tech-lead", command="ls").stderr)  # else a half plan looks like a whole one
 
     def test_lines_that_cannot_be_read_stop_nobody(self):
         self.lines(10)

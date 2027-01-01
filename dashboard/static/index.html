@@ -1730,7 +1730,7 @@ function hours() {
 const SEEN = "sketch-seen/", canPlay = () => "You can " + (studio.screen ? "play" : "see") + " your game for the first time";
 const playable = (g) => g && g.sketch && g.sketch.state === "there" ? g.sketch : null;
 function sketchWords() {
-  const g = studio.games.find((x) => playable(x) && !x.picture && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket);
+  const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket);
   return g ? [el("p", "f new", canPlay(), studio.games.length > 1 ? [": ", own(g.title)] : "", "."),
     el("div", "sky-do", button("btn small first", "sky/sketch", () => { goTo(g.slug); focusOn(byKey("sketch/" + g.slug) || byKey("game/" + g.slug), true); }, "Look at it"))] : null;
 }
@@ -1906,8 +1906,8 @@ section("playing", () => {
   return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute. Then its window opens by itself."], open: [name, version, ". Click into its window, and play as long as you like. If you do not see it, look behind this one. When you close " + (p.sketch ? "it, you can say here what should be different." : "the game, you can say here how it was.")], failed: [name, version, ".", p.runs ? " Tell the studio that it could not be played." : ""] }[p.state]
       || ["You played ", p.sketch ? ["the sketch of ", own(short(p.title))] : name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
-    p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + " kept with the game.")) : null,
-    p.state === "closed" ? [p.variant || p.sketch ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
+    p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + (p.sketch ? " kept with the sketch, and thrown away with it. So say it in words too." : " kept with the game."))) : null,
+    p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
 
@@ -1985,6 +1985,8 @@ function talkOf(slug, tid = "") {
   node.append(box, el("div", "acts", send), el("div", "answer"));
   return sketchTalk = node;
 }
+/* What its builder had to choose, for nobody has said it. It stands right above the room for what should be different. */
+const assumedIn = (g) => { const s = playable(g), some = s && s.assumed || []; return some.length ? [el("p", "", "What the studio has assumed:"), el("ul", "prose", some.map((line) => el("li", "", line)))] : null; };
 const unsentTalk = (slug) => !!drafts[talkKey(slug)] || !!sketchTalk && sketchTalk.of === slug && document.activeElement === sketchTalk.box.area;
 /* Its window was closed while somebody was writing here, so nothing stands on the desk about it: what went wrong in it stands here. */
 const sketchTrouble = (slug) => { const p = studio.playing; return p && p.sketch && p.state === "closed" && p.project === slug && !talksAbove(slug) && drafts[PLAYED] !== p.since ? p.said || [] : []; };
@@ -2003,7 +2005,7 @@ function sketchBox(g, above) {
     idea,
     el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
-    above ? null : talkOf(g.slug, s.ticket), said);  // what comes above the box would push it away from under their hands
+    above ? null : [assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
 }
 
 /* One of the pictures of how a game may look, which an agent has drawn. It is a file of its own, and never a part of this page. */
@@ -2256,10 +2258,11 @@ async function post(route, body) {
   } catch (e) { /* no answer, or one that is not JSON: see whyNot */ }
   return { status, answer, good: status === 200 && !!answer.ok };
 }
+const TAKEN = [/supersedes (R-\d+), which is not an approved request: (R-\d+) took its place, so name that one/, "it was to take the place of $1, and $2 has done that already. It has to be written anew first, and then it asks you again"];  // what it says is for the studio (tools/request.py)
 const LOOK_LATER = "If it still waits for you when the page is connected again, it did not: decide once more.";
 /* Why it did not go through, in words. card: it was sent from the open card of the path. */
 const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : "Close this, and look at the request again when the page is connected."))
-  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "")) : status === 504 ? "It is not known whether anything changed. Look at the request."
+  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. Look at the request."
   : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
@@ -3625,7 +3628,7 @@ section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(se
    (_news in tools/studio_view.py). The files of the games say so, and one that is damaged says nothing. Of a kind that happened
    more than once in a game there is one line. The many small steps between are only counted; the drawer has them all. */
 const NEWS = {
-  "sketch.there": () => ["good", canPlay()],
+  "sketch.there": (n, slug) => ["good", gameOf(slug).built ? "Its first sketch is there" : canPlay()],  // once there is something of the game itself, it is not the first time
   "ticket.done": (n) => ["good", plural(n, "piece") + " went into the game"],
   "ticket.blocked": (n) => ["bad", plural(n, "piece") + " got stuck"],
   "bug": (n) => ["bad", plural(n, "bug") + " found"],
@@ -3652,7 +3655,7 @@ section("news", () => {
   if (!studio.games.length || !studio.news) return null;  // a server from before this page tells of none, and there may be some
   const kinds = new Map(), list = [], line = (slug, some, told) => list.push({ slug, some, told, ts: some.map((x) => x.ts).sort().pop() });
   for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since && (n.kind !== "ticket.done" || isPiece(n))) { const key = n.project + "/" + n.kind; kinds.set(key, [...(kinds.get(key) || []), n]); }
-  for (const some of kinds.values()) line(some[0].project, some, [...NEWS[some[0].kind](some.length), some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")]);  // a title may hold commas, and a question ends by itself
+  for (const some of kinds.values()) line(some[0].project, some, [...NEWS[some[0].kind](some.length, some[0].project), some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")]);  // a title may hold commas, and a question ends by itself
   for (const [slug, s] of Object.entries(studio.game)) {
     const last = s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));
     if (last.length) line(slug, last, checkNews(last));

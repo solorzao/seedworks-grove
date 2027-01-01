@@ -44,7 +44,6 @@ scene they come from.
 Python stdlib only.
 """
 import argparse
-import atexit
 import contextlib
 import json
 import shutil
@@ -95,8 +94,7 @@ def _build_reader(dotnet):
     """
     global _reader
     if _reader is None or not _reader.is_file():
-        folder = Path(tempfile.mkdtemp(prefix="studio-names-"))
-        atexit.register(shutil.rmtree, folder, True)
+        folder = Path(factory_common.build_folder("studio-names-"))
         shutil.copyfile(READER, folder / READER.name)
         project = folder / (READER.stem + ".csproj")
         project.write_text(PROJECT, encoding="utf-8")

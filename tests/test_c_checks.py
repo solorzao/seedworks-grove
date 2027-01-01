@@ -24,6 +24,7 @@ TEMPLATE = ROOT / "templates" / "godot-game"
 
 sys.path.insert(0, str(ROOT / "tools"))
 import checks  # noqa: E402
+import records  # noqa: E402
 
 
 # Patterns of these tests' own: they show that a type's name is found however the code around it is written.
@@ -531,6 +532,20 @@ class KeptTests(unittest.TestCase):
         self.assertEqual((self.built(keep=False), self.built(keep=False)), (True, True))
         self.assertFalse((self.game / ".studio").exists())
 
+    def test_what_a_killed_run_has_left_behind_goes_after_a_day_when_nobody_holds_it(self):
+        temp, old = self.tmp / "temp with a blank", time.time() - 25 * 3600
+        names = ["simtests-old", "simtests-held", "simtests-new", "studio-names-old", "other-old"]
+        for name in names:
+            (temp / name / "bin").mkdir(parents=True)
+            if not name.endswith("new"):
+                os.utime(temp / name, (old, old))
+        code = "import sys, factory_common as fc; new = [fc.build_folder(), fc.build_folder('studio-names-')]; print(len(list(fc.Path(sys.argv[1]).glob('*.lock'))))"
+        with records.locked(temp / "simtests-held", 0):
+            p = subprocess.run([sys.executable, "-c", code, str(temp)], capture_output=True, text=True, timeout=60,
+                               env=dict(os.environ, TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp), PYTHONPATH=str(ROOT / "tools")))
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "3"), p.stderr)
+        self.assertEqual(sorted(path.name for path in temp.iterdir()), ["other-old", "simtests-held", "simtests-new"])
+
 
 class C8AndGodotTests(unittest.TestCase):
     """One command tells everything: Godot is started also after a red test of the rules."""
@@ -817,6 +832,18 @@ class CheckRunTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertNotIn("99 tests", p.stdout)
         self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok; not started in Godot")
+
+    def test_a_test_that_presses_what_the_game_does_not_know_says_at_once_what_there_is(self):
+        """The rules pass over such a name without a word, and QA has looked for its own slip of the finger for minutes."""
+        path = self.game / "SimTests" / "Tests.cs"
+        text = path.read_text(encoding="utf-8")
+        mark = 'T("Counters: add up", CountersAddUp),'
+        self.assertEqual(text.count(mark), 1)
+        press = 'T("Pong: %s", () => { World w = GameFactory.CreateWorld(1); Press(w, "%s"); Equal(1, w.Tick, "ticks"); }),\n            '
+        path.write_text(text.replace(mark, press % ("right", "move") + press % ("wrong", "mvoe") + mark), encoding="utf-8")
+        p = subprocess.run(["dotnet", "run", "--project", str(self.game / "SimTests")], env=self.env, capture_output=True, text=True, timeout=900)
+        self.assertIn("PASS  Pong: right", p.stdout, p.stdout + p.stderr)
+        self.assertRegex(p.stdout, r'FAIL  Pong: wrong\r?\n +CheckFailed: no action is called "mvoe". There are: move\.')
 
     def test_a_build_left_by_hand_is_not_taken_for_the_code_as_it_is(self):
         """MSBuild compiles again only what is newer than the last build, and that one may have let warnings through."""
