@@ -3,7 +3,8 @@
 // and how much is drawn. The names of the numbers and what each means stand in the studio's docs/plans/2027-01-01-how-a-game-runs.md.
 //
 //   F1                    shows and hides the board at the lower left, in a finished program too. STUDIO_BOARD=1: it is there from the beginning
-//   STUDIO_PULSE=<file>   one line of JSON for each second goes there, and a last one when the window closes. A finished program writes nothing
+//   STUDIO_PULSE=<file>   one line of JSON for each second goes there, and a last one when the window closes, and beside it the recording of the round
+//                         with the slowest second, for its picture: how.tape.json beside how.jsonl. A finished program writes nothing
 //   F9                    a bug report takes the last half minute along (Lately)
 //
 // Boot.cs adds it, and nothing in a game has to know of it. SimRunner.cs says how long the rules took. Frames are timed by the clock and not by Godot's
@@ -71,6 +72,8 @@ namespace Game.Runtime
         private long _began, _ends, _frame, _drawing; // by the Stopwatch
         private Rid _window;
         private string _file;
+        private (double Fps, double Slow) _slowest = (double.MaxValue, 0.0);
+        private Tape _slowestTape; // somebody can begin several rounds, and a tick is one of a round
         private readonly Meter _meter = new Meter();
 
         public override void _Ready()
@@ -115,6 +118,9 @@ namespace Game.Runtime
             RenderingServer.FramePreDraw -= Draws;
             if (_told && _count > 0) Ends(Stopwatch.GetTimestamp(), true);
             _meter.Stop();
+            if (_file == "" || _slowestTape == null) return;
+            try { File.WriteAllText(Path.ChangeExtension(_file, ".tape.json"), _slowestTape.ToJson(), new UTF8Encoding(false)); }
+            catch (Exception e) { GD.Print("the recording of the slowest moment was NOT written: " + e.Message); }
         }
 
         /// <summary>All that the game does in a frame before it is drawn is done.</summary>
@@ -172,6 +178,8 @@ namespace Game.Runtime
             one.Idle = _idle || last && took < 500.0; // too short to say anything
             one.Last = last;
             _meter.Take(this, _seconds++, one);
+            (double, double) slow = (Math.Round(one.Fps, 1), -Math.Round(one.Slow, 1)); // as tools/pulse.py finds the slowest one in the file
+            if (!one.Idle && slow.CompareTo(_slowest) < 0) (_slowest, _slowestTape) = (slow, Runner?.Tape);
             long ends = _ends;
             Begin(now);
             if (now < ends + Stopwatch.Frequency / 2) _ends = ends + Stopwatch.Frequency; // each second on its own mark, so that none is left out
@@ -197,8 +205,12 @@ namespace Game.Runtime
             return all[(int)((count - 1) * part)];
         }
 
-        /// <summary>Where one is, in a game that has several places.</summary>
-        private string Where() { return (Runner?.World?.Sim as IPlaces)?.Places?.Here?.Name; }
+        /// <summary>Where one is, in a game with several places or a land with names.</summary>
+        private string Where()
+        {
+            string place = (Runner?.World?.Sim as IPlaces)?.Places?.Here?.Name, near = (GetTree().Root.GetCamera3D()?.GetParent() as Space)?.Near();
+            return place == null || near == null || near == place ? near ?? place : place + ", " + near;
+        }
 
         /// <summary>The first line: where it runs.</summary>
         private void Tell()
@@ -321,7 +333,7 @@ namespace Game.Runtime
         public static double Percent(double worked, double seconds, int cores) { return Math.Clamp(100.0 * worked / seconds / cores, 0.0, 100.0); }
 
         // ------------------------------------------------------------ the board
-        private const float Wide = 236f, High = 158f, Edge = 14f, Away = 12f, First = 78f, Row = 17f; // in units of 960 x 540
+        private const float Wide = 252f, High = 158f, Edge = 14f, Away = 12f, First = 78f, Row = 17f; // in units of 960 x 540
         private const double Hitch = 50.0; // milliseconds: a frame that long is seen as a jerk
         private const double Full = 1000.0 / 60.0; // and with more than this for each one it is not 60 a second
         private static readonly Color Ground = new Color(0.07f, 0.09f, 0.14f, 0.86f), Ink = new Color("f6efdf"), Soft = new Color(0.965f, 0.937f, 0.875f, 0.62f), Warm = new Color("ffab5e");
@@ -391,14 +403,14 @@ namespace Game.Runtime
             if (RealCard) Line(1, "Graphics card", !known ? "" : string.Create(plain, $"{_seen.Gpu:0} %"), !known ? "" : string.Create(plain, $"{_seen.GpuMs:0.0} ms"), _seen.GpuMs > Full);
             else Line(1, "Graphics card", "", "none here, so it is slow", false);
             Line(2, "Memory", "", !known ? "" : string.Create(plain, $"{_seen.Memory:0} MB"), false);
-            Line(3, "Drawn", !known ? "" : string.Create(plain, $"{_seen.Draws} parts"), !known ? "" : Many(_seen.Triangles) + " triangles", false);
+            Line(3, known ? "Drawn in " + Many(_seen.Draws) + " parts" : "Drawn", "", known ? Many(_seen.Triangles) + " triangles" : "", false);
         }
 
         private void Line(int row, string what, string first, string second, bool bad)
         {
             float y = First + 13f + row * Row;
             Say(what, Edge, y, 11, Soft);
-            Say(first, 146f, y, 11, bad ? Warm : Ink, HorizontalAlignment.Right);
+            Say(first, 156f, y, 11, bad ? Warm : Ink, HorizontalAlignment.Right);
             Say(second, Wide - Edge, y, 11, bad ? Warm : Ink, HorizontalAlignment.Right);
         }
 
@@ -423,6 +435,8 @@ namespace Game.Runtime
                 double top = 60.0;
                 for (int ago = 0; ago < there; ago++) if (!Back(ago).Idle) top = Math.Max(top, Back(ago).Fps);
                 _sheet.DrawLine(new Vector2(box.Position.X, box.End.Y), box.End, new Color(Ink, 0.16f), 1f);
+                float sixty = box.End.Y - (float)(60.0 / top) * box.Size.Y; // as many as most screens show
+                _sheet.DrawLine(new Vector2(box.Position.X, sixty), new Vector2(box.End.X, sixty), new Color(Ink, 0.1f), 1f);
                 for (int ago = there - 1; ago >= -1; ago--)
                 {
                     if (ago < 0 || Back(ago).Idle)

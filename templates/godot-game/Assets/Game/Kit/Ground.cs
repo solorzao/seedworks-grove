@@ -244,6 +244,18 @@ void fragment() {
         }
         private readonly List<Spot> _homes = new List<Spot>();
 
+        /// <summary>The street or the square on which the one is whom the camera follows, or the nearest house with a name, or null. For Pulse.cs.</summary>
+        internal string Near()
+        {
+            if (_followed < 0) return null;
+            int x = Mathf.RoundToInt(_her.X * 1000f), z = Mathf.RoundToInt(_her.Z * 1000f), least = 40000;
+            foreach (Streets town in _towns) foreach (Streets.Way one in town.Ways) if (!string.IsNullOrEmpty(one.Name) && one.Off(x, z, 0, out _, out _) <= 0) return one.Name;
+            string found = null;
+            foreach (Spot one in _homes)
+                if (!string.IsNullOrEmpty(one.Name) && one.Far(x, z) < least) (least, found) = (one.Far(x, z), one.Name);
+            return found;
+        }
+
         /// <summary>One shape at all these places, drawn as a few things however many they are. Without a material it has the one of the shape.
         /// What is small is left out far away. sink: so far it stands in the ground, for slopes.</summary>
         public void Strew(Spots places, Mesh mesh, Material material = null, float sink = 0.05f)

@@ -56,6 +56,7 @@ works all the same. The first line says where it ran:
 
 A second in which the game was paused, waited behind its curtain or had its window made small says `"idle": true` and counts for nothing. Only a Mac says that a
 window lies wholly under others. A person who goes to another window pauses the game by that. The last line, when the window is closed, says `"last": true`.
+Beside `how.jsonl` lies then `how.tape.json`, the recording of the round in which the slowest second was: a tick is one of a round, and a person may begin several.
 
 ## 4. `tools/pulse.py`
 
