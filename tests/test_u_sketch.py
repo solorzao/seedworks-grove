@@ -339,6 +339,15 @@ class CopyTests(Repos):
         self.assertEqual("", self.git("status", "--porcelain", at=copy))
         self.assertEqual((project, False), ((self.game / "Game.csproj").read_text(encoding="utf-8"), (self.game / "Assets/Game/Art.cs").exists()))
 
+    def test_the_games_own_files_stay_also_where_a_folder_above_the_studio_is_called_kit(self):
+        above, copy = self.tmp / "Kit", mock.Mock(game=self.tmp / "copy", ticket="T-0003")
+        write(above / "templates/sketch", KIT)
+        write(above / "templates/godot-game", {"Assets/Game/SimRunner.cs": "of the template\n", "Assets/Game/Kit/Words.cs": "of the template\n"})
+        write(copy.game, {"Assets/Game/SimRunner.cs": "its own\n", "Assets/Game/Kit/Words.cs": "an older one\n"})
+        with mock.patch.object(worktree.fc, "studio_root", return_value=above), mock.patch.multiple(worktree, _all_taken=mock.DEFAULT, git=mock.DEFAULT, commit_of=mock.DEFAULT):
+            worktree.lay_sketch(copy)
+        self.assertEqual(["its own\n", "of the template\n"], [(copy.game / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("SimRunner.cs", "Kit/Words.cs")])
+
     def test_the_copy_of_any_other_ticket_is_the_game_as_it_is(self):
         self.yes("create", "T-0001")
         self.assertTrue((self.copy_of("T-0001") / "Assets/Tests/BootTest.cs").is_file())

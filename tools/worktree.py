@@ -1656,7 +1656,7 @@ def lay_sketch(copy):
         given, gone = kit.parent / "godot-game", set(away)
         for path in sorted((given / "Assets/Game").rglob("*")):
             its = copy.game / path.relative_to(given)
-            if path.is_file() and its not in gone and ("Kit" in path.parts or not its.exists()):
+            if path.is_file() and its not in gone and ("Kit" in path.relative_to(given).parts or not its.exists()):
                 its.parent.mkdir(parents=True, exist_ok=True)
                 _patiently(lambda: shutil.copy2(path, its))
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True, copy_function=lambda a, b: _patiently(lambda: shutil.copy2(a, b)))
