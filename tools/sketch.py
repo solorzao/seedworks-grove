@@ -169,9 +169,12 @@ def liked_in_words(name):
     """The same as a sentence for whoever draws, or asks."""
     import styles
     its = styles.styles()[name]
-    alone = {"deep": " It is made for three dimensions.", "flat": " It is made for two dimensions."}.get(its["for"], "")
-    return "With their idea they have said that they like this style: %s (%s).%s It comes first wherever it fits. Where it does not, say so to them in one sentence, and " \
-        "suggest the nearest that does" % (its["name"], name, alone)
+    said = "With their idea they have said that they like this style: %s (%s). " % (its["name"], name)
+    if its["for"] == "deep":
+        return said + "It is made for three dimensions only, so their game is in three dimensions from the start: the designer builds one scene, docs/drafts/scene.cs, and no " \
+            "drawings, and this style comes first in it"
+    return said + "%sIt comes first wherever it fits. Where it does not, say so to them in one sentence, and suggest the nearest that does" % (
+        "It is made for two dimensions. " if its["for"] == "flat" else "")
 
 
 def idea(game_dir):
