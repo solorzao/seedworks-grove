@@ -150,6 +150,9 @@ class TestTheRecord(Base):
         self.assertIn("900 draws in one frame, and 200 before", said)
         self.assertIn("nobody can say", said)
         self.assertNotIn("Pictures a second", said)
+        self.assertIn("the same on every computer: 900 draws, 50,000 triangles", said)
+        (self.game / pulse.RECORD).write_text(json.dumps(line("T-0003", draws=None, triangles=None)) + "\n", encoding="utf-8")
+        self.assertIn("did not come to the end of the recording", "\n".join(pulse.told(self.game)))
 
     def test_what_others_took_is_what_the_game_did_not(self):
         self.assertEqual(pulse._others((100.0, 1000.0), (160.0, 1100.0), 20), 40)
