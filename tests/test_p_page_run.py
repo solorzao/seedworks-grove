@@ -592,6 +592,16 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(told.count("did not go through"), 2)
         self.assertNotIn("Nothing was decided", told)
 
+    def test_two_that_replace_the_same_older_one_say_in_plain_words_why_the_second_did_not_go_through(self):
+        why = {"ok": False, "reason": "BLOCKED [C25] C25 request contract (P1): R-0002 cannot be approved: supersedes R-0009, which is not an approved request: R-0001 took its place, so name that one"}
+        text, = self.look(self.wishes(2), """opens(KEY); replies = [done("R-0001", "T-0001"), [409, %s]]; await yes(); return [settled[1]];""" % json.dumps(why))
+        self.assertIn("\nR-0002, \u201cWish 2. In my words.\u201d, did not go through: it was to take the place of R-0009, and R-0001 has done that already. "
+                      "It has to be written anew first, and then it asks you again", text)
+        self.assertNotIn("supersedes", text)
+        said = (REPO / "tools/request.py").read_text(encoding="utf-8")
+        for piece in ("supersedes %s, which is not an approved request%s", ": %s took its place, so name that one"):
+            self.assertIn(piece, said)  # the page knows it by these words
+
     def test_cut_off_in_the_middle_what_has_its_yes_has_it_and_nothing_more_goes_out(self):
         for reply in ("[0]", '[504, { error: "the tool has not finished, so it is not known whether anything changed" }]', '[503, { error: "busy" }]'):
             ids, title, text, decided, off = self.look(self.wishes(4), """opens(KEY); replies = [done("R-0001", "T-0001"), %s]; await yes();

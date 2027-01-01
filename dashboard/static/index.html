@@ -2233,10 +2233,11 @@ async function post(route, body) {
   } catch (e) { /* no answer, or one that is not JSON: see whyNot */ }
   return { status, answer, good: status === 200 && !!answer.ok };
 }
+const TAKEN = [/supersedes (R-\d+), which is not an approved request: (R-\d+) took its place, so name that one/, "it was to take the place of $1, and $2 has done that already. It has to be written anew first, and then it asks you again"];  // what it says is for the studio (tools/request.py)
 const LOOK_LATER = "If it still waits for you when the page is connected again, it did not: decide once more.";
 /* Why it did not go through, in words. card: it was sent from the open card of the path. */
 const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : "Close this, and look at the request again when the page is connected."))
-  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "")) : status === 504 ? "It is not known whether anything changed. Look at the request."
+  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. Look at the request."
   : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
