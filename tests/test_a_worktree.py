@@ -1801,6 +1801,33 @@ class LandTests(Repos):
                 self.assertEqual((self.game / name).read_bytes().decode("utf-8"), with_tests("blue", "red"))
                 self.again()
 
+    def test_two_places_of_a_game_that_were_built_at_the_same_time_both_land(self):
+        """Each is files of its own. Three files hold something of every place: the tests, how the recorded games end, and what is said."""
+        hashes = lambda *names: json.dumps({name + ".json": name[0] * 64 for name in names}, indent=2) + "\n"  # noqa: E731
+        talk = lambda *names: "# What is said\n" + "".join("\n## %s\nOwl: Here is %s.\n" % (name.title(), name) for name in names)  # noqa: E731
+        self.commit_in_game({"tests/expected.json": hashes("sample"), "Assets/Talk.txt": talk("village"), "SimTests/Tests.cs": self.listed("one")})
+        for tid, name in (("T-0001", "forest"), ("T-0002", "lake")):
+            self.yes("create", tid)
+            write(self.copy_of(tid), {"tests/expected.json": hashes("sample", name), "tests/tapes/%s.json" % name: "{}\n", "SimTests/Tests.cs": self.listed("one", name)})
+            self.yes("save", tid, "-m", "%s: tests that fail" % tid, role="qa")
+        for tid, name in (("T-0002", "lake"), ("T-0001", "forest")):  # the later one first
+            self.built(tid, {"Assets/Talk.txt": talk("village", name), "Assets/Sim/%s.cs" % name.title(): "x\n", "Assets/Game/%sView.cs" % name.title(): "x\n"})
+            said = self.yes("land", tid)
+        self.assertEqual(said.count("Both stay, one after the other."), 1)
+        for name, text in (("tests/expected.json", hashes("forest", "lake", "sample")), ("Assets/Talk.txt", talk("village", "forest", "lake")),
+                           ("SimTests/Tests.cs", self.listed("one", "forest", "lake"))):
+            self.assertEqual((self.game / name).read_bytes().decode("utf-8"), text)
+
+    def test_what_both_say_of_the_same_recorded_game_or_moment_is_still_to_solve(self):
+        for name, begun, one, other, who in (("tests/expected.json", '{"a": "1"}\n', '{"a": "2"}\n', '{"a": "3"}\n', "qa"),
+                                             ("Assets/Talk.txt", "## A\nOwl: Yes.\n", "## A\nOwl: No.\n", "## A\nOwl: Well.\n", "builder"),
+                                             ("Assets/Talk.txt", "## A\nOwl: Yes.\n", "## A\nOwl: Yes.\n\n## B\nOwl: No.\n", "## A\nOwl: Yes.\n\n## B\nOwl: Well.\n", "builder")):
+            with self.subTest(name + other):
+                self.commit_in_game({name: begun})
+                self.conflict(name, (begun, one), (begun, other), role=who)
+                self.no("land", "T-0002", says="  %s  (%s)\n" % (name, who))
+                self.again()
+
     def test_two_that_do_not_work_together_do_not_land_because_both_stayed(self):
         """Each has passed alone. The checks run on what both are together, and that is red."""
         self.both_add("SimTests/Tests.cs", self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"),

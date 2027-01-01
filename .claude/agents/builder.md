@@ -46,6 +46,7 @@ Write none of this a second time. Before a view, a sound or a key, read the head
 - The pause with its settings, sound off and on, the whole screen and the gamepad are there. `Frame.Wear` gives the pause the game's colours, and `Best.Take` keeps the best score.
 - `Assets/ABOUT.txt` tells whoever plays what the game is and which keys it has: the pause and the READ ME of the finished program show it. Keep it true whenever a key changes. The head of `Assets/Game/About.cs` shows its form. A name stands under `Made by` only when the person has said it. READ ME, version and icon make themselves.
 - What somebody says in the game stands in `Assets/Talk.txt` and never in the code, for the person reads it on their page and changes it there. The head of `Assets/Sim/Talk.cs` shows its form. Tell the story of `docs/design.md` in short lines: each says a little less than it knows.
+- Only when the ticket names several places, or is one of them: the heads of `Assets/Sim/Places.cs` and `Assets/Game/Kit/PlaceView.cs` show how a place is a file in the rules and one in the view. A ticket for a further place adds these two, its pictures and its words at the end of `Assets/Talk.txt`, and changes no file of another place, for others are built at the same time. `python tools/godot_run.py picture <copy> --along 2` shows the whole place with that number in one picture: look whether you would want to walk there.
 A game without `Assets/Game/Kit` is older: go on with what it has.
 
 ## How it looks

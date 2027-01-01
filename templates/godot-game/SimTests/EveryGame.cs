@@ -905,6 +905,16 @@ namespace SimTests
             {
                 File.Delete(round);
             }
+            foreach (Place place in Places.All) // a round may end long before the last of them
+            {
+                if (open.IsSubsetOf(heard)) break;
+                World world = GameFactory.CreateWorld(1);
+                Rng chance = new Rng(1 ^ 0x57A4D);
+                world.Step(new[] { new Command(1, "place", place.Number) });
+                int after = 0;
+                Until(world, () => { Hear(world, heard); return ((IPlaces)world.Sim).Places.Done(place.Number) && ++after > 3600; }, doing => Measure.StandIn(world.Sim, world.Tick, chance, doing),
+                    1, "the stand-in does not come to the end of \"" + place.Name + "\"");
+            }
             foreach (Talk.Moment one in Talk.Moments)
                 Check(one.Yet == heard.Contains(one.Name), one.Yet ? "nobody ever hears \"" + one.Name + "\": neither a tape nor a round of the stand-in comes to it. What the rules do not know yet has the line "
                     + Talk.NotYet + " below its heading in Assets/Talk.txt. (Does the game's Write call Talk.Write?)" : "\"" + one.Name + "\" is in the game by now: take the line " + Talk.NotYet + " out of Assets/Talk.txt");
@@ -912,16 +922,18 @@ namespace SimTests
 
         private static void Hear(Tape tape, HashSet<string> heard)
         {
-            const string mark = "\ntalk.moment=";
             World world = GameFactory.CreateWorld(tape.Seed, tape.Tuning);
-            StepThrough(world, tape, () =>
-            {
-                string state = world.CanonicalState();
-                int at = state.IndexOf(mark, StringComparison.Ordinal);
-                if (at < 0) return;
-                at += mark.Length;
-                heard.Add(state.Substring(at, state.IndexOf('\n', at) - at));
-            });
+            StepThrough(world, tape, () => Hear(world, heard));
+        }
+
+        private static void Hear(World world, HashSet<string> heard)
+        {
+            const string mark = "\ntalk.moment=";
+            string state = world.CanonicalState();
+            int at = state.IndexOf(mark, StringComparison.Ordinal);
+            if (at < 0) return;
+            at += mark.Length;
+            heard.Add(state.Substring(at, state.IndexOf('\n', at) - at));
         }
 
         private static void TalkIsTurned()
