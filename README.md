@@ -12,26 +12,30 @@ that is paid for.
 
 ## A sentence goes in, a small game comes out
 
-Two of the games that the studio has made in trials, on 2026-12-31. A program took the person's place in both. It typed the sentence and
-answered on the page, but it never really played, so nobody knows yet whether they are fun. The pictures of the games are as the games
-draw them. For the one of the frog a program pressed the key that makes it hop.
+All this comes from trials on 2026-12-31. A program took the person's place in them. It typed the sentence and answered on the page, but it
+never really played, so nobody knows yet whether the games are fun. The pictures of the games are as the games draw them. For them too
+a program pressed the keys.
 
-**Typed:** "I want to make a little game with a frog that has to get across a river. Logs drift by and you hop from one to the next,
-and if you miss you fall in the water."
+**Typed:** "A game where you stack pancakes. They fly out of the pan one after the other, I move the plate underneath, and the tower gets
+taller and taller and wobbles more and more. When it tips over, the round is done."
 
-![A square green frog sits on one of the brown logs that drift by in five rows on a dark blue river. At the top: Lives 3, Rivers 0](docs/pictures/frog-crossing.png)
+**Five and a half minutes later** the page showed three pictures of how the game may look. One click chooses.
 
-**What came out:** Frog Crossing, after an hour and three quarters and eight answers. The first two of its four stages are done: what the
-game is, and a first round that can be played from start to end. The plain shapes are meant to be so for now: the real
-look belongs to the third stage.
+![Three pictures of the same game, each with its name: a bright kitchen in the morning, a pink cartoon kitchen where the pancakes have faces, and a dark blue kitchen at night. Below them: None of these](docs/pictures/three-looks.png)
 
-**Typed:** "A small game where I am the keeper of a lighthouse. It is night, ships come in, and I swing the beam of light so that they see the
-rocks and do not hit them."
+**Eleven and a half minutes after the sentence**, and after three answers, there was a quick sketch of the game to play: one whole round, in the
+kitchen that had been chosen.
 
-![A dark sea from above. A lighthouse shines out between rocks, a ship with a green light passes them, and three more lights come nearer](docs/pictures/lighthouse-keeper.png)
+![Three moments of the game in the bright kitchen: 7 pancakes on the plate, 20 with the next one in the air, and 36 that lean far to one side, with red lines of warning](docs/pictures/pancake-sketch.png)
 
-**What came out:** Lighthouse Keeper, after two hours and a quarter and nineteen answers, for this person changed their mind on the way and
-had more wishes. It is still in the second stage: a round can be played, and three pieces of work were open when we ended the trial.
+You play it, say what should be different, and say yes to the plan that comes with it. Then the real game is built, piece by piece, with tests
+and a review of each, and it is to look and feel like the sketch. That takes longer: in the trials before there were sketches, a first round was built
+for good between an hour and a quarter and an hour and three quarters after the sentence.
+
+**The furthest that a game has come so far** is a frog that gets across a river: three of its four stages are done, with 25 pieces of work. It is
+older than the three pictures and the sketch, and began as a green square on brown bars.
+
+![A green frog with big eyes sits on one of the brown logs that drift by in seven rows on a blue river. At the bottom: Crossings 4, Lives 3](docs/pictures/frog-crossing.png)
 
 **What you do meanwhile** happens on one page. This one shows a pretend studio, as it looks to somebody who comes back after a night: two
 pieces went into the game, six things wait for the person, and two builders are at work. Further down, a short film shows how the game
@@ -67,7 +71,8 @@ when you have seen it. When only Godot is missing, all this takes a few minutes.
 Say yes when it asks whether you trust the folder, and see that the mode is "Auto" here too.
 
 **3. Type `/run-studio`.** A page opens in your browser. Press "Start a new game" there and say what it is, in your own words.
-After a few minutes the first questions about it stand there, with suggestions. Everything else comes on that page too.
+After a few minutes the first questions about it stand there, with suggestions, then three pictures of how it may look, and after about a
+quarter of an hour a first sketch that you can play. Everything else comes on that page too.
 
 ## A day with the studio
 
@@ -76,6 +81,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
 - see what it is doing, what it does next and how your games stand
 - choose how your game is to look, from three pictures
+- play a quick sketch of it before anything is planned, and say what should be different
 - answer its questions, and say yes or no, and with a no what you want instead
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
@@ -124,6 +130,8 @@ are any fun:
   a quarter. The person was asked eight or nine times, the two gates among them, and nearly all of that time an agent was at work.
 - A person who sent things back, changed the plan, wrote wishes in between and said no. Nothing was decided in their place.
 - After the second gate, six wishes that got their yes at the same moment, and three pieces of work that were built side by side.
+- The three pictures and the sketch, which are the newest part: once from the sentence to the yes to the plan, with the pancakes above. Two
+  more sketches, of a bee in the rain and of a marble in three dimensions, were made by themselves, to learn what it takes.
 - A run that went on after its window had become full nine times, and after it was ended by force three times.
 
 Before there was `/run-studio`, two nights of building with nobody there, on a computer set up like the one in the cloud. Nobody has left
@@ -146,6 +154,7 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | `/new-game Frog Hop` | makes a folder in `games/` with a playable Pong in it, and a map of what a small game needs. Say behind the name what your game is, and Claude writes that down too |
 | Your idea | you say it in your own words. Claude suggests which parts of the map your game needs, for your yes, asks you a few questions, all in one message if you like, and puts in what you said, word for word. It lies in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. The designer asks questions and writes none of it for you |
 | The look | a few minutes later the designer has drawn three pictures of how your game may look. **You click one**, or you say what is missing and get three others. The game is built to look like it from its first piece on |
+| The sketch | at the same time a builder makes something to play: one round of your game, quickly and without tests, in the picture that you chose. **You play it and say what should be different.** It is thrown away later, and the real game is built to feel like it |
 | `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change while QA looks again and runs every check, and only when both say yes the game changes. You are not asked in between |
