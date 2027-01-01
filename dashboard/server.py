@@ -886,8 +886,8 @@ class Handler(BaseHTTPRequestHandler):
             its = {"live": live(game_dir)}
             if asked.get("live") != ["1"]:
                 card, kinds = pulse.card(game_dir), weight.limits()["for"]
-                its.update(card=card, slow=bool(_slow_file(game_dir, card)), may=kinds[card["for"]]["takes"],
-                           kinds=[{"id": kind, "name": one["name"], "means": one["means"]} for kind, one in kinds.items()])
+                its.update({"card": card, "slow": bool(_slow_file(game_dir, card)), "may": kinds[card["for"]]["takes"],
+                            "kinds": [{"id": kind, "name": one["name"], "means": one["means"]} for kind, one in kinds.items()]})
             return 200, _as_json(its, allow_nan=False)
         if parts.path in ("/api/models", "/api/model"):
             asked = parse_qs(parts.query)
