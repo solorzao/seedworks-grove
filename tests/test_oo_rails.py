@@ -98,6 +98,17 @@ static class Program
         Track up = new Track(4, 40, Track.Via(0, 0, 0), Track.Via(0, -1000, 40)); Train climbs = new Train(up, 16 * M, 300 * M);
         for (int i = 0; i < 600; i++) climbs.Step(600, 0);
         Console.WriteLine($"climbs {climbs.Speed}");
+        // How far it still goes when it is braked, down a hill and up it again.
+        Track valley = new Track(4, 60, Track.Via(0, 0, 30), Track.Via(0, -250, 15), Track.Via(0, -500, 30)); string brakes2 = "";
+        foreach (int from in new[] { 120, 260 })
+        {
+            Train one = new Train(valley, 16 * M, from * M);
+            while (one.Speed < 9000) one.Step(1500, 0);
+            int says = one.At + one.Needs(700);
+            while (one.Speed > 0) one.Step(0, 700);
+            brakes2 += $" {Math.Abs(one.At - says) < 300}";
+        }
+        Console.WriteLine($"needs{brakes2} {new Train(valley, 16 * M, 100 * M).Needs(700)}");
         Console.WriteLine($"mixed {Said(() => new Track(4, 40, Track.Via(0, 0, 3), Track.Via(0, 50)))}");
     }
 }
@@ -158,6 +169,9 @@ class TrackTests(unittest.TestCase):
         ground = int(re.search(r"floor = high\[s\] - (\d+);", (SIM / "Track.cs").read_text(encoding="utf-8")).group(1))
         foot = float(re.search(r"m\.Swept\([^;]*?, foot, new Vector2\([\d.]+f, -([\d.]+)f\)", (SIM.parent / "Game/Kit/Rails.cs").read_text(encoding="utf-8")).group(1))
         self.assertTrue(0 < foot * 1000 - ground <= 100, (ground, foot))
+
+    def test_it_knows_on_a_hill_too_how_far_it_still_goes_when_it_is_braked(self):
+        self.assertEqual(self.said["needs"], "True True 0")
 
     def test_what_the_head_says_pulls_well_uphill_does(self):
         pull = re.search(r"(\d+) pulls well up 40", (SIM / "Track.cs").read_text(encoding="utf-8")).group(1)
