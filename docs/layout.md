@@ -176,7 +176,7 @@ These are made while the studio runs and are not in git:
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/behind.lock` | there while something is at work that the studio does by itself after a landing, such as the pictures of a story or a measuring: one after the other (`tools/running.py`) |
 | `.studio/plays.lock` | there while somebody plays a game of the studio: nothing is measured meanwhile (`tools/running.py`) |
-| `.studio/calls.json` | what the person was called for, when last, and why the last message did not reach their phone (`tools/calls.py`) |
+| `.studio/calls.json` | what the person was called for, when last, since when the studio stands, and why the last message did not reach their phone (`tools/calls.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |
 | `.studio/program-<letters>.log` | what `tools/program.py` printed when the dashboard started it last |
@@ -390,6 +390,8 @@ One JSON object per line:
 | `wishes.set` | `tools/running.py` | the same for what they wish in their own words: whether it goes into work without a second yes | `at_once` (true or false) |
 | `awake.set` | `tools/running.py` | the person decided whether a run keeps the computer awake (C19). The last one counts, and without one it does | `how` (`on`, `off`, `on-battery`) |
 | `studio.fault` | `tools/studio_events.py` | `fault`: something is wrong in the studio itself, and a piece of a game waits for a newer one. The page shows it until then | `aside` (the sentence for the person), `why`, `about`, `studio` (the print of its programs and its news, by which a newer one is known) |
+| `calls.set` | `tools/running.py` | the person decided whether the studio calls them when there is something to play or to answer, or when it stands, on their phone too (C19). The last one counts, and without one the phone is called | `on` (true or false) |
+| `quiet.set` | `tools/running.py` | the person decided whether it leaves them alone between 10 pm and 8 am (C19). The last one counts, and without one it does not | `on` (true or false) |
 | `numbers.set` | `tools/running.py` | the person decided whether a game shows how it runs while they play it from the page (C19). The last one counts, and without one it does not | `on` (true or false) |
 | `studio.updated` | `tools/newer.py` | the person brought a newer studio in (C19) | `from`, `to` (the commits before and after it), `newest` (the one that came) |
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
