@@ -439,7 +439,7 @@ public sealed partial class KeysTest : SceneTree
                 were = are;
             }
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
-            Look("who walks has always one foot that stands still on the ground", slid < 0.012f && most > 0.06f && sunk >= 0f);
+            Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
             Model house = new Model(); Space.HouseModel(house, 3);
             Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
             Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);

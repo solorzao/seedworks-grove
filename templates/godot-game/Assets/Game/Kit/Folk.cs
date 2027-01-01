@@ -92,11 +92,11 @@ namespace Game.Runtime
                     _rest = Mathf.Max(0.02f, other + reach);
                 }
             }
-            float left = Mathf.Max(0f, other + reach); // so far does the body go until the standing foot has to leave, and then this one has landed
+            float left = Mathf.Max(0f, other + reach - far); // so far does the body go until the standing foot has to leave, and then this one has landed
             foreach (Foot foot in Feet)
             {
                 if (foot.Part >= 1f) continue;
-                foot.Part = Mathf.Clamp(goes ? Mathf.Max(foot.Part + 0.015f, 1f - left / _rest) : foot.Part + 0.07f, foot.Part, foot.Part + 0.2f);
+                foot.Part = Mathf.Clamp(goes ? Mathf.Max(foot.Part + 0.015f, 1f - left / _rest) : foot.Part + 0.07f, foot.Part, foot.Part + Mathf.Max(0.2f, 2.5f * far / Legs));
                 Vector3 to = OnGround(HomeOf(foot) + (goes ? _way * (reach + left) : Vector3.Zero));
                 float part = Mathf.Clamp(foot.Part, 0f, 1f), even = part * part * (3f - 2f * part);
                 foot.At = foot.From.Lerp(to, even) + Vector3.Up * Mathf.Sin(Mathf.Pi * part) * Legs * (0.1f + 1.6f * Speed);
@@ -327,9 +327,9 @@ namespace Game.Runtime
             for (int i = 0; i < 2; i++) Feet[i].Home.Z = Sits > 0f ? Legs * 0.52f : 0f;
 
             float spread = 0f;
-            foreach (Foot foot in Feet) if (foot.Part >= 1f) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
-            _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.35f);
-            float hips = Legs * 0.97f - _spread * _spread / (1.7f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still;
+            foreach (Foot foot in Feet) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
+            _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.5f);
+            float hips = Legs * 0.97f - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still;
             _lean = Ease.To(_lean, _stoop + 0.16f * fast, 0.1f);
             float step = (Feet[0].Ahead - Feet[1].Ahead) / Legs * (1f - _sit);
             _body.Position = new Vector3(0.012f * Mathf.Sin(own * 0.021f) * still, Mathf.Lerp(hips, Sits + 0.1f, _sit), -down * 0.1f - _stoop * 0.1f);
