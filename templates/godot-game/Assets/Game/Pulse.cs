@@ -363,7 +363,7 @@ namespace Game.Runtime
         /// <summary>It is drawn anew once a second. Between two seconds Godot shows what it has.</summary>
         private void PaintBoard()
         {
-            bool now = Shown && !(Runner?.Reporting ?? false) && !InputSource.Pressed(GameKey.BugReport); // the picture of a bug report shows the game
+            bool now = Shown && _told && !(Runner?.Reporting ?? false) && !InputSource.Pressed(GameKey.BugReport); // the picture of a bug report shows the game
             if (now != _sheet.Visible) _sheet.Visible = now;
             if (!now) return;
             Vector2 size = _sheet.GetViewportRect().Size;
