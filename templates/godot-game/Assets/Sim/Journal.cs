@@ -15,8 +15,8 @@
 //   Journal.Write(w);                                    in Write
 // The same line once more writes nothing new, so it may stand there in every tick. What one has answered in a Talk comes into it by itself.
 //
-// J opens and closes it, and a gamepad has it on its shoulders: the command "journal". The arrows turn its pages (x), and so does "turn" 1 or -1;
-// "page" 2 opens the second of its parts. In a walk: open the journal, turn the page, close the journal.
+// J opens and closes it, and a gamepad has it on its shoulders: the command "journal". A click beside the book closes it, too. The arrows turn its
+// pages (x), and so does "turn" 1 or -1; "page" 2 opens the second of its parts. In a walk: open the journal, turn the page, close the journal.
 
 using System;
 using System.Collections.Generic;

@@ -145,6 +145,7 @@ namespace Game.Sim
                     else if (lines[asks].Choices.Count == Most) faults.Add(at + "this is one answer too many: \"" + line + "\". There is room for two to four");
                     else
                     {
+                        if (says.IndexOf('[') >= 0 || says.IndexOf(']') >= 0) faults.Add(at + "the name of this answer is not whole, or not at its end: \"" + line + "\". It has to be \"> words [a name for it]\"");
                         if (name == "") name = says;
                         if (lines[asks].Choices.Exists(one => one.Name == name || one.Says == says)) faults.Add(at + "two answers to one line are the same: \"" + line + "\"");
                         lines[asks].Choices.Add(new Choice(says, name));
@@ -163,7 +164,8 @@ namespace Game.Sim
                     line = line.Substring(ends + 1).Trim();
                     colon = line.IndexOf(':');
                 }
-                if (colon < 1 || colon == line.Length - 1) { faults.Add(at + "nobody says this, or it says nothing: \"" + line + "\". It has to be \"Name: words\""); continue; }
+                if (colon < 1 || colon == line.Length - 1) { faults.Add(at + "nobody says this, or it says nothing: \"" + line + "\". It has to be \"Name: words\", or \"> words\" for an answer"); continue; }
+                if (line.IndexOf('[', 0, colon) >= 0) { faults.Add(at + "when this is said stands in front of the name: \"" + line + "\". It has to be \"[what one has answered] Name: words\""); continue; }
                 string who = line.Substring(0, colon).Replace('（', '(').Replace('）', ')').Trim(), how = ""; // as a Japanese or Chinese keyboard writes them
                 int opens = who.IndexOf('(');
                 if (opens >= 0)
@@ -184,7 +186,7 @@ namespace Game.Sim
                 if (one.Lines.Count == 0) faults.Add("line " + one.Row + ": nothing is said below \"" + one.Name + "\"");
                 foreach (Line line in one.Lines)
                 {
-                    if (line.Choices.Count > 0 && line.Choices.Count < Least) faults.Add("line " + line.Row + ": there is only one answer to \"" + line.Says + "\". It needs two to four");
+                    if (line.Choices.Count > 0 && line.Choices.Count < Least) faults.Add("line " + line.Row + ": there is only one answer to \"" + line.Says + "\". It needs two to four, and what is said after one of them is set in below it");
                     if (line.Only != "" && Amiss(found, line.Only) is string wrong) faults.Add("line " + line.Row + ": " + wrong);
                 }
             }

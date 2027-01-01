@@ -180,7 +180,8 @@ namespace Game.Runtime
             }
             _ink.Say(Hint, Middle, 529f, 15f, new Color(new Color("fbf4e4"), 0.85f), 0.5f, 760f);
             if (!_open) return;
-            InputSource.Offer("journal", 1, new Rect2(-900f, -900f, 1f, 1f), Key.J);
+            InputSource.Offer("turn", 0, new Rect2(Left - 13f, Top - 10f, 2f * Wide + 26f, High + 20f)); // a click on a page does nothing, and one beside the book closes it
+            InputSource.Offer("journal", 1, new Rect2(-5000f, -5000f, 10960f, 10540f), Key.J);
             InputSource.Offer("journal", 1, new Rect2(-900f, -900f, 1f, 1f), Key.Escape);
         }
 
