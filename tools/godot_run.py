@@ -979,7 +979,7 @@ class _Part:
         self.at, self.of, self.watch, self.stop, self.only, self.signs = at, of, watch, stop, only, signs
         self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
-        self.made, self.told, self.crashes, self.trace, self.slow, self.why = Path(made), set(), [], "", False, ""
+        self.made, self.told, self.crashes, self.trace, self.slow, self.why = Path(made), set(), [], "", "", ""
         if at:
             self.made = self.work / "g"
             shutil.copytree(made, self.made)
@@ -1013,10 +1013,12 @@ class _Part:
     def alone(self, godot):
         """Once more, when no other one is at work. Returns whether it came to its end."""
         (self.work / "b").mkdir(exist_ok=True)
+        stood = self.left() or self.where()
         self.signs.limit = BOOT_LIMIT / 2
         self._go(godot, self.work / "b", BOOT_MOST)
-        self.slow = True
-        if self.ran.code is None:
+        if self.ran.code is not None:
+            self.slow = stood
+        else:
             self.why = " when it was played once more, alone: it hangs, or this computer is very busy"
         return self.ran.code is not None
 
@@ -1053,15 +1055,17 @@ class _Part:
         except Problem as e:
             self.lost = str(e)
 
+    def left(self):
+        """The test that it was at, or nothing."""
+        return next(iter(self.names[self.at::self.of][self.done:]), "") if self.names else ""
+
     def stood(self):
         """At which test a part stood that has left no results."""
-        left = self.names[self.at::self.of][self.done:] if self.names else []
-        return f" (it stood at: {left[0]})" if left else ""
+        return f" (it stood at: {self.left()})" if self.left() else ""
 
     def where(self):
         """What a Godot did when it crashed."""
-        left = self.names[self.at::self.of][self.done:] if self.names else []
-        return f'while it played "{left[0]}"' if left else "after its last test" if self.names or self.tests else \
+        return f'while it played "{self.left()}"' if self.left() else "after its last test" if self.names or self.tests else \
             f"after {self.done} of its tests" if self.done else "before its first test"
 
 
@@ -1176,9 +1180,10 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
                 f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code, part.ran.err)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
             said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}") + trace)
-    slow = sum(part.slow and not part.lost for part in parts)
-    if slow:
-        notes.append(f"this computer is very busy: the time of {slow} of the {len(parts)} Godots ran out, and alone {'each' if slow > 1 else 'it'} came to its end")
+    slow = [part.slow for part in parts if part.slow and not part.lost]
+    if slow:  # with the test that each was at: a game that hangs only now and then passes that way too
+        notes.append(f"this computer is very busy: the time of {len(slow)} of the {len(parts)} Godots ran out (at: {' | '.join(slow)}), "
+                     f"and alone {'each' if slow[1:] else 'it'} came to its end")
     if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
         said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
     if not said and (len(tests) != count or any(part.names != names for part in parts)):
