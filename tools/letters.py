@@ -165,12 +165,19 @@ def lay(game, name):
     records.write_atomic(there, font)
     records.write_atomic(game / LICENCE, (SHELF / (name + ".txt")).read_bytes())
     _first_line(game / ORIGINS, name)
+    give_line(game)
+    return True
+
+
+def give_line(game):
+    """Give the project of a game that began before games had letters of their own the line that puts them into the program. A sketch has it from
+    the beginning (tools/worktree.py), for its builder may not change that file."""
+    project = Path(game) / "Game.csproj"
     text = project.read_bytes().decode("utf-8", "surrogateescape")
-    if KNOWN not in text:  # it began before games had letters of their own
+    if KNOWN not in text:
         before, last, behind = text.rpartition("</Project>")
         new = ("  <ItemGroup>\n%s\n  </ItemGroup>\n\n" % LINE).replace("\n", "\r\n" if "\r\n" in text else "\n")
         records.write_atomic(project, (before + new + last + behind).encode("utf-8", "surrogateescape"))
-    return True
 
 
 def _first_line(path, name):

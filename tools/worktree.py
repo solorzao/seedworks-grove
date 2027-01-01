@@ -1657,7 +1657,8 @@ def lay_sketch(copy):
     """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
     goes first, with what Godot has written beside it. All that the template has in Assets/Game comes as it is now, also over what the game
     has there: the sketch stands on it, and the game may have begun with an older one. Only this copy has it, which never lands."""
-    import new_game  # here, for only a sketch needs it
+    import letters  # here, for only a sketch needs them
+    import new_game
     kit, away = fc.studio_root() / "templates" / "sketch", []
     try:
         if not (kit / "Assets").is_dir():
@@ -1683,6 +1684,7 @@ def lay_sketch(copy):
         if (copy.game / new_game.godot_run.PROJECT).is_file():
             new_game.give_art(copy.game, given)
             _give_talk(copy.game, given)
+            letters.give_line(copy.game)
     except (OSError, shutil.Error, SystemExit) as e:
         raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
     _all_taken(copy)
