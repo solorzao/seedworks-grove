@@ -143,9 +143,10 @@ namespace Game.Runtime
         /// <summary>A tree that moves in the wind. The number: which one of its kind, how large, how turned.</summary>
         public MeshInstance3D Tree(Vector3 at, Trees kind, int number, Color? leaves = null)
         {
-            MeshInstance3D made = Put(TreeMesh(kind, number % 4, leaves), Standing, at);
+            Mesh tree = TreeMesh(kind, number % 4, leaves); MeshInstance3D made = Put(tree, tree.SurfaceGetMaterial(0) == Crown ? null : Standing, at);
             made.RotationDegrees = new Vector3(0f, 360f * Model.Part(number, 41), 0f);
             made.Scale = Vector3.One * Mathf.Lerp(0.8f, 1.25f, Model.Part(number, 42));
+            if (_firs.ContainsKey(tree)) Needles(at, 1.4f + 2f * made.Scale.X);
             return made;
         }
 
