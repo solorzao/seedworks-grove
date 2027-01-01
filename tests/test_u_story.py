@@ -3,16 +3,19 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
+from studio_case import a_run, on_the_page  # noqa: E402
 from test_p_questions import TalkBase, field  # noqa: E402
 from test_p_whats_next import PagesBase  # noqa: E402
 import godot_run  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
+import running  # noqa: E402
 import sketch  # noqa: E402
 import studio_view  # noqa: E402
 
@@ -106,6 +109,27 @@ class StoryInTheListTests(PagesBase):
         question.write(qid)
         question.close(qid, "done")
         self.assertIn("plan demo plan", self.now())
+
+    def test_a_studio_that_does_not_wait_for_a_yes_plans_with_the_suggested_story_when_nobody_chooses(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.ticket("T-0001", "done", title="A first sketch to play", kind="sketch")
+        qid = self.ask()
+        with a_run(), mock.patch.object(sketch, "WAITED", 0):
+            self.assertNotIn("plan demo plan", self.now(), "a studio that asks first waits")
+            on_the_page(lambda: running.set_plans(True))
+            how = self.one("plan")["how"]
+            for piece in ("the one that %s suggests" % qid, "this is assumed", "Nothing of it goes onto their page"):
+                self.assertIn(piece, how)
+        with a_run():
+            self.assertNotIn("plan demo plan", self.now(), "they may be reading it")
+        question.answer(qid, {"story": {"choice": "b"}})
+        with a_run(), mock.patch.object(sketch, "WAITED", 0):
+            self.assertNotIn("plan demo plan", self.now(), "they have chosen, and it is not on their page yet")
+            question.write(qid)
+            question.close(qid, "done")
+            self.assertNotIn("assumed", self.one("plan")["how"])
 
 
 class WhatIsSaidTests(PagesBase):

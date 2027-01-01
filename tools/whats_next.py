@@ -21,7 +21,8 @@ The yes to the plan of a game is the choice "yes" of the field "plan" in the las
 When the person has decided that the studio does not wait for it (running.py, `plans`), a run begins as soon as the plan stands on the page
 (may_begin), and begins nothing new after an answer that is no yes, until the changed plan stands there. Then the gate of the second stage
 does not wait for what they say after playing either, nor for what is missing in the first: both stand on the page beside it.
-While a question about "<game> story" is open no plan is written, for it is built on that. All else goes on.
+While a question about "<game> story" is open no plan is written, for it is built on that. All else goes on. Only when the studio does not wait
+for the yes to a plan, and nobody has chosen a story for five minutes, does the plan go by the one that the studio suggests, and says so.
 The first form carries the decision about the first stage itself (tools/question.py, `gate`). After that yes `plan` comes as soon as the person's
 pages say what the game is. What else is missing in the first stage is one small question, `concept`, asked once, and the plan does not wait for it.
 When nobody has answered the first form about a new game for five minutes, the pictures and the sketch are named all the same, from the idea
@@ -83,7 +84,7 @@ FROM_IDEA = ", from your idea alone"  # what the person reads of a picture or a 
 IDEAS = "suggestions"  # what a question is about that says what would do a game good: "<game> suggestions". "look" are the three pictures
 STORY = (". When the idea tells of somebody who finds out, looks for or brings back something: once more the designer agent, beside it, for its task \"Three ways the story "
          "could go\". What it gives becomes a question of its own at once: %s, a field with \"into\": \"docs/design.md#Story\" and its stories as choices, each with its `text`. "
-         "Nothing but the plan waits for the answer")
+         "Nothing but the plan waits for the answer. Its `then`: write it onto their page, and when a plan stands already, the tech-lead agent changes by it what is not begun")
 LOOKED = "looked at the game"  # so begins the note of a look that found nothing to ask about
 LATER_ID = "later"  # the choice in a question about a draft that leaves it as it is for now
 BELL = "python tools/whats_next.py --bell"
@@ -559,10 +560,14 @@ def _of_game(view, asked, slug, title, state, folder):
                 "%s. They have said yes to the first stage, so this is one small question with only what is missing, and no field with \"gate\". %sOpen: %s. Then %s") % (
                     show, "The plan waits for it: their pages do not say yet what the game is. " if silent else "The plan does not wait for it. ",
                     ", ".join(lacks) or "Hook and Core loop in docs/concept.md", _ask(slug, ["concept", *lacks])))
-        if silent or not free("story"):  # a plan is built on the story, and they have not said yet which one it is
+        theirs = next((q for q in asked if q["state"] == question.OPEN and "%s story" % slug in map(records.one_line, q["about"])), None)
+        assumed = at_once and theirs and running.age(theirs["asked"]) >= sketch.WAITED
+        if silent or not free("story") and not assumed:  # a plan is built on the story, and they have not said yet which one it is
             return out
+        story = ("Which story it is they have not said yet. So the plan goes by the one that %s suggests, and says in its first lines that this is assumed. Nothing of it goes "
+                 "onto their page, and the question stays open. " % theirs["id"]) if assumed else ""
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
-            add("plan", ["plan"], "Write the plan from your concept", (
+            add("plan", ["plan"], "Write the plan from your concept", story + (
                 "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
                 "the agent goes by them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads them once more before it hands over. "
                 "Commit what it has written, and ask nothing yet: this list names the plan again when the sketch can be played%(differs)s") % {
@@ -584,7 +589,7 @@ def _of_game(view, asked, slug, title, state, folder):
                     fc.typed(shown["copy"], fc.TOOLS_DIR.parent).replace("%", "%%")) + (differs[1:] + "." if differs else "")
                 if written and (tried or shown["done"]) > max((asked_at.get(t["id"], "") for t in tickets["list"]), default=""):
                     how += " This sketch is newer than the plan: unless that was done since, the plan is changed by it first."
-            add("plan", ["plan"], text, "%s %s: %s. The text says which numbers in it they will feel, such as a speed, a gap or "
+            add("plan", ["plan"], text, story + "%s %s: %s. The text says which numbers in it they will feel, such as a speed, a gap or "
                 "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, (
                     "They have decided that the studio does not wait for their yes: building begins once the question is there, with docs/spec.md in `show`, and the page says so"
                     if at_once else "Nothing is built before the yes"), _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
