@@ -326,6 +326,17 @@ public sealed partial class KeysTest : SceneTree
             }
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
             Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
+            string Wears(int number, int parts) // the colours of the coat, and with 2 also those of the head
+            {
+                Figure one = space.Figure(Build.Grown, number);
+                return string.Join(" ", one.FindChildren("*", "MeshInstance3D", true, false).Take(parts).SelectMany(part => ((MeshInstance3D)part).Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Color].AsColorArray()).Distinct());
+            }
+            Look("seven people in a row have seven coats, and no two of thirty are the same", Enumerable.Range(1, 7).Select(n => Wears(n, 1)).Distinct().Count() == 7
+                && Enumerable.Range(1, 30).Select(n => Wears(n, 2)).Distinct().Count() == 30);
+            Figure sits = space.Figure(Build.Grown, 2, skirt: Colors.Plum);
+            for (int i = 0; i < 90; i++) { sits.Go(Vector3.Zero); sits.Sits = 0.45f; sits.Step(i); }
+            float hem = sits.GetChild(0).GetChildren().OfType<MeshInstance3D>().Min(part => (part.GlobalTransform * part.Mesh.GetAabb()).Position.Y);
+            Look("a skirt does not hang to the ground when she sits", hem > 0.25f);
             Model house = new Model(); Space.HouseModel(house, 3);
             Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
             Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);
