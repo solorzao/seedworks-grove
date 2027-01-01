@@ -5,16 +5,19 @@ Control: C16 (event log, read side).  Principles: P5 (everything leaves evidence
     look(view, now, rests)   is there something new to call them for, and was the last call an hour ago? Then that is the last call from now on
     last()                   that call, for the page, which shows it as a message of the browser
     to_send(view, now)       its words for the phone, once, for the conversation that runs the studio (tools/whats_next.py prints them)
+    rings(view, now)         has that conversation ended its turn before it could read the last call? Then its bell wakes it, once for each call
     answered(said)           what Claude Code's tool for such messages has answered (hooks/emit_event.py)
 
 Worth a call are: the sketch, the first piece of the real game, a new place or more to play, the great moment and the finished game, and that the studio
 can do nothing more without them. A piece that only makes something better is none. Each is called out once in the life of a game, and two calls lie an hour
-apart: what came in between is said together in the next one. What is there when somebody looks for the first time was never missed, so that is no call.
+apart: what came in between is said together in the next one. That all waits is said once, until they have been there and decided something: another question
+in the same night changes nothing for them. What is there when somebody looks for the first time was never missed, so that is no call.
 
 It stands in .studio/calls.json, for it holds for this computer alone:
   known   the names of all that was called out, or was there before
   last    {"id", "at", "text", "keys": what it was about, "game", "card": the one that waits, as "<kind>/<game>/<id>", "" when there is something to play}
-  sent    the id of the last call that the conversation has read
+  waited  when they were told last that all waits for them
+  sent    the id of the last call that the conversation has read, and rung: of the last one that its bell rang for
   phone   why the last message did not reach their phone, in the tool's own words, "" when it did or none was sent
 
 Python stdlib only.
@@ -87,10 +90,12 @@ def to_play(view):
                     told.append(("place %d" % n, whats_next._short(whats_next._in_line([names[n - 1]]), 70) + " can be played now."))
         except (OSError, ValueError):  # a file of it is being exchanged: the next look finds it whole
             pass
-        for request in sorted({t["request_ref"] for t in real if t["request_ref"] and whats_next.OF_PLACES in re.split(r"[\s,]+", t["part"])}, reverse=True):
-            if {t["id"] for t in real if t["request_ref"] == request} <= done:
-                told.append(("more " + request, "there is more to play now."))
-        told += [("sketch " + t["id"], "the sketch can be played now.") for t in reversed(state["tickets"]["list"]) if t["kind"] == whats_next.SKETCH and t["stage"] == "done"]
+        for r in state["requests"]["list"]:
+            its = {t["id"] for t in real if t["request_ref"] == r["id"]}
+            if its and its <= done and any(whats_next.OF_PLACES in re.split(r"[\s,]+", t["part"]) for t in real if t["id"] in its):
+                told.append(("more " + r["id"], 'there is more to play now: "%s"' % whats_next._short(r["goal"], 90)))
+        sketches = [t["id"] for t in state["tickets"]["list"] if t["kind"] == whats_next.SKETCH and t["stage"] == "done"]
+        told += [("sketch " + tid, "%s sketch can be played now." % ("the" if tid == sketches[0] else "another")) for tid in reversed(sketches)]
         found += [("%s %s" % (slug, name), slug, "%s: %s" % (whats_next._short(game["title"], 50), words)) for name, words in told]
     return found
 
@@ -103,15 +108,26 @@ def waits(view, now, rests):
     return [(" ".join(("waits", w["kind"], w["game"], w["id"], w["ts"])), w) for w in view["waiting"]]
 
 
+def _asks(one):
+    """What waits, in the words of its card, and not in those that the tools have for it."""
+    if one["kind"] == "gate":
+        return "said yes or no to %s." % whats_next.DECIDED.get(one["id"], "your game")
+    return '%s "%s"' % ("said yes or no to this:" if one["kind"] == "request" else "answered:", whats_next._short(one["text"].removeprefix(one["title"] + ": "), 90))
+
+
 def _in_words(new_play, waiting):
     """One sentence for each game with something new, and one when all waits."""
     said = list({slug: text for _, slug, text in reversed(new_play)}.values())[::-1]
     if waiting:
         games, one = {w["game"] for _, w in waiting}, waiting[0][1]
         whose = whats_next._short(one["title"], 50) + ": " if len(games) == 1 and one["game"] != "studio" and not said else ""
-        ask = ' "%s"' % whats_next._short(one["text"].removeprefix(one["title"] + ": "), 90) if len(waiting) == 1 and one["kind"] == "question" and not said else ""
-        said.append(whose + ("the studio" if whose else "The studio") + " can only go on when you have answered" + (":" + ask if ask else "."))
+        said.append("%s%s studio can only go on when you have %s" % (whose, "the" if whose else "The", _asks(one) if len(waiting) == 1 and not said else "answered."))
     return whats_next._short(" ".join(said), LONGEST)
+
+
+def _came(since):
+    """Has the person decided something since then?"""
+    return any((e.get("ts") or "") > since and studio_view._decided(e) for e in studio_view.sound_events())
 
 
 def look(view, now, rests):
@@ -119,8 +135,13 @@ def look(view, now, rests):
     play, waiting = to_play(view), waits(view, now, rests)
     names = [name for name, *_ in play + waiting]
 
+    def new(here):
+        """What they were not called for yet: what can be played, and what waits."""
+        asks = [(name, w) for name, w in waiting if name not in here["known"]]
+        return [one for one in play if one[0] not in here["known"]], asks if asks and (not here["waited"] or _came(here["waited"])) else []
+
     def due(here):
-        return here is None or any(name not in here["known"] for name in names) and not 0 <= running.age((here["last"] or {}).get("at")) < APART
+        return here is None or not 0 <= running.age((here["last"] or {}).get("at")) < APART and any(new(here))
     if not due(_sound(_read())):
         return
     file().parent.mkdir(parents=True, exist_ok=True)
@@ -129,12 +150,12 @@ def look(view, now, rests):
         if not due(here):
             return
         if here is None:
-            return _write({"known": names, "last": None, "sent": "", "phone": ""})
-        new, asks = [one for one in play if one[0] not in here["known"]], [w for name, w in waiting if name not in here["known"]]
-        keys, at = [name for name in names if name not in here["known"]], fc._now()
-        here["last"] = {"id": at, "at": at, "text": _in_words(new, waiting if asks else []), "keys": keys, "game": new[0][1] if new else asks[0]["game"],
-                        "card": "" if new else "/".join(asks[0][key] for key in ("kind", "game", "id"))}
-        here["known"] = [*here["known"], *keys][-KNOWN:]
+            return _write({"known": names})
+        (fresh, asks), at = new(here), fc._now()
+        keys = [name for name, *_ in fresh + asks]
+        here["last"] = {"id": at, "at": at, "text": _in_words(fresh, waiting if asks else []), "keys": keys, "game": fresh[0][1] if fresh else asks[0][1]["game"],
+                        "card": "" if fresh else "/".join(asks[0][1][key] for key in ("kind", "game", "id"))}
+        here.update({"known": [*here["known"], *keys][-KNOWN:]}, **{"waited": at} if asks else {})
         _write(here)
 
 
@@ -144,7 +165,7 @@ def _sound(here):
         return None
     last = here.get("last")
     return {"known": here["known"], "last": last if isinstance(last, dict) and all(isinstance(last.get(k), str) for k in ("id", "at", "text", "game", "card")) else None,
-            "sent": str(here.get("sent") or ""), "phone": str(here.get("phone") or "")}
+            **{key: str(here.get(key) or "") for key in ("waited", "sent", "rung", "phone")}}
 
 
 def last():
@@ -170,6 +191,19 @@ def to_send(view, now):
         _write(dict(here, sent=one["id"]))
     still = {name for name, *_ in to_play(view) + waits(view, now, True)}
     return one["text"] if still & set(one.get("keys") or []) else ""
+
+
+def rings(view, now):
+    """Is there a call that the conversation has not read, now that it rests? Once for each, and not while none of them reaches the phone: nothing else
+    would come of waking it. Raises OSError."""
+    look(view, now, True)
+    with records.locked(file()):
+        here = _sound(_read())
+        one = (here or {}).get("last")
+        if not one or here["phone"] or one["id"] in (here["sent"], here["rung"]) or not 0 <= running.age(one["at"]) < APART:
+            return False
+        _write(dict(here, rung=one["id"]))
+    return True
 
 
 def answered(said):

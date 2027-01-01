@@ -50,6 +50,8 @@ class WhatIsWorthACall(NextBase):
         self.assertEqual(self.later(), "Demo Game: the first piece of the real game can be played now.")
         self.ticket("T-0003", "done", title="The fox looks better")
         self.assertEqual(self.later(), "")
+        self.ticket("T-0004", "done", title="A second sketch", kind="sketch")
+        self.assertEqual(self.later(), "Demo Game: another sketch can be played now.")
 
     def test_two_calls_lie_an_hour_apart_and_nothing_is_lost_by_it(self):
         self.ticket("T-0001", "done", kind="sketch")
@@ -83,11 +85,14 @@ class WhatIsWorthACall(NextBase):
     def test_more_to_play_that_they_wished_for_is_a_call_when_all_of_it_is_there(self):
         self.ticket("T-0001", "done")
         self.look()
-        self.ticket("T-0002", "done", request="R-0001", part="more-to-play")
-        self.ticket("T-0003", "qa", request="R-0001", part="more-to-play")
+        rid, goal = self.new(), "The fox walks on into the forest"
+        file = self.game / "requests" / (rid + ".json")
+        file.write_text(json.dumps(dict(json.loads(file.read_text(encoding="utf-8")), goal=goal)), encoding="utf-8")
+        self.ticket("T-0002", "done", request=rid, part="more-to-play")
+        self.ticket("T-0003", "qa", request=rid, part="more-to-play")
         self.assertEqual(self.later(), "")
-        self.ticket("T-0003", "done", request="R-0001", part="more-to-play")
-        self.assertEqual(self.later(), "Demo Game: there is more to play now.")
+        self.ticket("T-0003", "done", request=rid, part="more-to-play")
+        self.assertEqual(self.later(), 'Demo Game: there is more to play now: "%s"' % goal)
 
     def test_the_great_moment_is_a_call(self):
         self.ticket("T-0001", "done")
@@ -105,7 +110,21 @@ class WhatIsWorthACall(NextBase):
         self.assertEqual(calls.last()["card"], "question/demo/" + qid)
         self.assertEqual(self.later(now=(), rests=True), "", "never twice for the same")
         self.ask("demo T-0008", title="And the mill?")
-        self.assertTrue(self.later(now=(), rests=True))
+        self.assertEqual(self.later(now=(), rests=True), "", "they were told that all waits, and have not been there since")
+        self.answer(qid)
+        self.assertIn('"And the mill?"', self.later(now=(), rests=True))
+
+    def test_what_waits_is_said_in_the_words_of_its_card(self):
+        """The message said "decide the slice gate"."""
+        item = {"game": "demo", "title": "Demo Game", "ts": "", "id": "slice", "text": "slice gate requested: 5 of 5 parts"}
+        said = {kind: calls._in_words([], [("x", dict(item, kind=kind, **more))]) for kind, more in (
+            ("gate", {}), ("request", {"id": "R-0001", "text": "A longer evening"}), ("trial", {"id": "E-0001", "text": "How fast is the frog?"}))}
+        self.assertEqual(said, {
+            "gate": "Demo Game: the studio can only go on when you have said yes or no to the first short piece of your game, which you can play from start to finish.",
+            "request": 'Demo Game: the studio can only go on when you have said yes or no to this: "A longer evening"',
+            "trial": 'Demo Game: the studio can only go on when you have answered: "How fast is the frog?"'})
+        two = calls._in_words([], [("x", dict(item, kind="question")), ("y", dict(item, kind="question", game="studio", title="The studio"))])
+        self.assertEqual(two, "The studio can only go on when you have answered.")
 
     def test_while_an_agent_works_or_they_hold_the_studio_nothing_waits_for_them_alone(self):
         self.ask("demo T-0009")
@@ -147,6 +166,30 @@ class TheConversation(NextBase):
         self.assertTrue(calls.last()["text"])
         self.answer(qid)
         self.assertEqual(calls.to_send(self.view(), []), "", "it was answered meanwhile")
+
+
+class TheBell(NextBase):
+    def test_it_wakes_the_conversation_once_for_a_call_that_became_due_while_it_rested_and_not_when_none_reaches_the_phone(self):
+        self.slice()
+        with a_run(), mock.patch.object(running, "window", return_value=lambda: True), mock.patch.object(whats_next, "items", return_value={"now": [], "waits": []}):
+            def rings():
+                running.note(state=running.RESTING, bell={})
+                time = iter(range(0, 10 ** 6, 61))
+                return "worth a call" in whats_next.bell(5, sleep=lambda _: None, clock=lambda: next(time))
+            self.assertFalse(rings())
+            self.ticket("T-0001", "done", kind="sketch")
+            calls.look(self.view(), [], False)
+            self.ask("demo T-0009")
+            calls.to_send(self.view(), [])
+            self.assertFalse(rings(), "it has read the last call, and the next is not due")
+            an_hour_later()
+            self.assertEqual([rings(), rings()], [True, False])
+            self.assertTrue(calls.to_send(self.view(), []).endswith('"Shall it be so?"'))
+            self.ticket("T-0002", "done")
+            an_hour_later()
+            calls.answered({"pushSent": False, "disabledReason": "no_transport"})
+            self.assertFalse(rings(), "nothing would come of it")
+            self.assertIn("the first piece", calls.last()["text"], "the page has it all the same")
 
 
 class TheMessageToThePhone(Base):

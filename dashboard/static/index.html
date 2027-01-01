@@ -1892,7 +1892,8 @@ async function poll() {
     if (live) asOf = new Date();
     if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
-    if (live) { readOut(); callThem(); }
+    if (live) readOut();
+    if (live) callThem();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
     if (live && !trouble) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
@@ -2230,7 +2231,8 @@ function callThem() {
     if (localStorage.getItem(CALLED) === id) return;
     localStorage.setItem(CALLED, id);
   } catch (e) { /* then the browser itself takes two with one tag for the same */ }
-  const note = new Notification(studio.studio.name || "Seedworks Grove", { body: text, tag: id });
+  let note;
+  try { note = new Notification(studio.studio.name || "Seedworks Grove", { body: text, tag: id }); } catch (e) { return console.error(e); }  // no message is worth the page
   note.onclick = () => {
     window.focus();
     note.close();
@@ -2245,8 +2247,8 @@ function callSwitch({ wants, may, phone }) {
   return [el("h3", "", "Tell me when there is something to play or to answer"),
     el("p", "", may === "never" ? "This browser cannot show messages of this page."
       : on ? "This browser shows you a message when there is something new to play, or when everything waits for your answer. " + always
-      : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page, allow messages (\u201cnotifications\u201d) there, and load the page again."
-      : "You need not look in again and again: this browser can show you a message when there is something new to play, or when everything waits for your answer. " + always),
+      : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page and allow \u201cnotifications\u201d there, or look for that word in the settings of the browser. Then load the page again."
+      : "You need not look in again and again: this browser can show you a message when there is something new to play, or when everything waits for your answer. " + always + " The browser asks you first whether this page may do that."),
     may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me")),
     phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
       el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null];

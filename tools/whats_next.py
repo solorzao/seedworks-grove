@@ -1530,7 +1530,9 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
                 marks = _marks(run)
                 if marks != before or clock() - looked >= AGAIN:
                     before, looked, found = marks, clock(), None
-                    found = items(_view())
+                    view = _view()
+                    found = items(view)
+                    why = "There is something worth a call." if _calls_them(view, found) else ""
                 if found and _rings(me, run, found):
                     why = "There is something to go on with."
             elif run.get("state") in (running.WORKING, running.ASKING) and running.age(running.heard(run)) > running.SILENT and not running.paused():
@@ -1572,6 +1574,12 @@ def main(argv=None):
         _guarded(lambda: _shown(_me(), found))
     print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else "\n".join(filter(None, [_call(view, found), tell(found, view)])))
     return 0
+
+
+def _calls_them(view, found):
+    """Is there something worth a call that came up, or became due, after the conversation had ended its turn?"""
+    import calls  # here, as below
+    return _guarded(lambda: calls.rings(view, found["now"]))
 
 
 def _call(view, found):
