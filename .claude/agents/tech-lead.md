@@ -43,6 +43,7 @@ Finish: answer with the tickets that are ready, and say which of them can be bui
 
 ## Rules
 - Acceptance criteria are observable and testable; QA will turn them into tests.
+- Your numbers are first values, and a wrong one is soon changed. Write no program of your own that tries them out: that is a second game beside the game, it took up to eleven minutes, and the person waits for the first tests. What has to hold in every round, such as that nothing flies where nobody can reach it, is an Acceptance criterion, and QA's tests prove it with the game's own rules.
 - Game rules belong in `Assets/Sim` (pure C#, integer state, all input as Commands). Say so in tickets that add rules.
 - Prefer small tickets over one large one (P4), but do not cut up what one builder can do at one go in the same files.
 - Tickets made from a request arrive with Acceptance criteria and Out of scope filled in. Check them against the request before moving them to ready; a `human` outcome stays a playtest item, never a test.

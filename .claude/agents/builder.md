@@ -45,7 +45,7 @@ When the ticket names a picture, such as `docs/drafts/a.svg`, the game is to loo
 3. Draw them where and as large as the rules have them, and not the draft. Words are drawn by Godot (`Write`).
 4. Give them life in the view: what sways, glints, glides or squashes comes from the state and its tick, never from chance or a clock, and nothing of it goes into the rules. What a test asks the view for stays where the rules have it.
 5. Hold a few moments beside the picture, above all just after something has happened (`--ticks`), and mend what differs.
-In a game with three dimensions the picture gives colours, light, sky and shapes, and `Art` draws what is flat.
+In a game with three dimensions the picture gives colours, light, sky and shapes, and `Art` draws what is flat. The light from everywhere is a colour (`AmbientSource.Color`): a sky that gives it costs half a minute in the first frame where there is no graphics card.
 
 When the ticket names the sketch: `python tools/sketch.py show --project-dir <game>` says where it lies, and you only read there. It was made quickly, and the person has played it, so the game is to feel like it. Copy over what draws and sounds, tidied up into files of their own: its pictures in `Assets/Art/`, its helpers, its view. When the person has chosen another picture than it was made from, the game looks like theirs. Its rules have no tests: write them anew from the spec, for a rule or a number of the sketch that the spec has not counts for nothing. Leave its `Assets/Sim/StandIn.cs` there.
 
