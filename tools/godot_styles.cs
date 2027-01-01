@@ -22,7 +22,7 @@ namespace Game.Runtime
 {
     public sealed partial class StudioStyles : SceneTree
     {
-        private const int Frames = 3, Settles = 40, Deep = 6; // for a drawing; and for a scene the ticks until all stands still, and then its frames
+        private const int Frames = 3, Settles = 40, Grows = 16; // for a picture; the ticks until all in a scene stands still; and frames for a light that gets right in many
 
         /// <summary>Which view of a scene is asked for: whole, evening or near.</summary>
         public static string View { get; private set; } = "whole";
@@ -95,7 +95,7 @@ namespace Game.Runtime
             _scene.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
             for (int i = 0; i < Settles; i++) await ToSignal(this, SceneTree.SignalName.ProcessFrame);
             _scene.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
-            await Drawn(Deep);
+            await Drawn(_scene.FindWorld3D().Environment is { } air && (air.SdfgiEnabled || air.VolumetricFogEnabled || air.SsrEnabled || air.SsilEnabled) ? Grows : Frames);
             using Image image = _scene.GetTexture().GetImage();
             Save(image, wide, job.GetProperty("most").GetInt32(), job.GetProperty("to").GetString());
         }
@@ -142,7 +142,7 @@ namespace Game.Runtime
             JsonElement box = job.GetProperty("box"), lamps = job.GetProperty("lamps");
             StudioDrawing made = new StudioDrawing();
             made.Seen = new Rect2(box[0].GetSingle(), box[1].GetSingle(), box[2].GetSingle(), box[2].GetSingle() * Stage.H / Stage.W);
-            made.World = Drawn(job.GetProperty("svg").GetString(), sharp);
+            made.World = Drawn(Style.Now.Cut(job.GetProperty("svg").GetString()), sharp);
             if (made.World == null) { made.Free(); return null; }
             if (job.GetProperty("evening").GetBoolean()) made.Dark = Mathf.Clamp(1.4f * Bright(made.World) - 0.2f, 0.1f, 0.78f);
             string said = job.GetProperty("said").GetString();

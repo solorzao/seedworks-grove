@@ -87,6 +87,8 @@ templates/
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
                              with a stand-in that plays it (Assets/Sim). It stands on the kit of the game
+  scene/                     one moment of a game in three dimensions, in the kit's own calls: what the `designer` begins with, and in `sample/` what the
+                             studio's own examples of the styles are made from
   grown/                     what a game that grows out of its sketch has in place of Pong's tests, and speaks of no game yet
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
@@ -250,6 +252,7 @@ A tool adds these when they are needed:
 | `<game>/docs/story.txt` | the agent `tech-lead`, until the person has said yes to the plan; then `tools/story.py` alone (`change`, `take`, `add`, and the clicks on the page) | the story as a line of moments with branches, in plain words. The head of `tools/story.py` says how it is written. A game without a story has none |
 | `<game>/docs/drafts/story-1a.txt` | the agent `designer` | a way the story could go, a whole story in the same form: the number of the round and a letter |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
+| `<game>/docs/drafts/scene.cs` | the agent `designer` | the same for a game in three dimensions: one moment of it, built with the kit, after `templates/scene/Scene.cs`. `tools/styles.py show <game> scene` draws it in several styles and views, and `The picture: ...` may name it. The sketch goes on from it |
 | `<game>/docs/drafts/place-2.svg` | the agent `designer` | the second place of a game that has several, drawn before it is built, with its name and its sentences in it; `place-2b.svg` is the same drawn again. Which places there are says "The places" of `docs/spec.md`, and the person's yes stands under "Places" of `docs/design.md` (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |

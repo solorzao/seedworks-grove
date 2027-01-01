@@ -35,8 +35,9 @@ person changes it. They can at any time: "Show me my game in another style" draw
   `for` is `flat` (two dimensions), `deep` (three) or `both`. `letters` is a font of catalog/fonts.json that comes with the style, or "". `draw` holds
   two to five short rules for whoever draws or builds in it ("No line thinner than 4 units: it would break into single points").
 - `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, 800 wide, under 70 KB, made by `tools/styles.py samples`.
-- `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`. Game.csproj takes it into the
-  program, Kit/Style.cs reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
+- `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`, which
+  `tools/palette.py` takes out of the drawing, and `points: 180`, how many points pixel art has from top to foot. Game.csproj takes it into the program, Kit/Style.cs
+  reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
 - `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, the very pictures that the person has clicked. They belong to the game and are tracked.
 - `docs/direction.md`, under "Look": `The style: Pixel art`, below `The picture: docs/drafts/b.svg`.
 - `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 1280 wide, under 240 KB. Not tracked.
@@ -53,7 +54,8 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`). `Kit/Front.cs` draws the words on a page of
 their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
 
-- `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written.
+- `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written. It can say all that the
+  file says, with `;` in place of a new line.
 - A style holds in every window, at every hour, in motion and in the pause. Nothing flickers or swims when the camera moves slowly.
 - Faces, what one steers and what one wants to reach are told at a glance, also at night, also on a small laptop.
 - It costs little: at most 20 readings of the picture for each point of the window, and a style that needs more works on a smaller copy.

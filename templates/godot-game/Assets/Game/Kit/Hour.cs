@@ -11,7 +11,16 @@ namespace Game.Runtime
     public sealed partial class Space
     {
         // What every painted thing takes from the hour: clouds whose shadows wander over the land with the wind, and edges that catch the light of the sky.
-        private static string Painting { get { return Style.Now.Light + Shades; } }
+        private static string Painting { get { return Folding + Style.Now.Light + Shades; } }
+        // lies: which way a surface looks at this point, as the eye sees it. FOLD: how wide a triangle of the sea is, in metres; 0 without any.
+        private static string Folding { get { return Style.Now.Folded ? Folds : "const float FOLD = 0.0;\nvec3 lies(vec3 face, vec3 seen) { return face; }\nvec2 middle(vec2 p) { return p; }\n"; } }
+        private static string Whole { get { return Style.Now.Folded ? "flat " : ""; } } // one value for a whole triangle
+        private const string Folds = @"
+const float FOLD = 1.5;
+vec3 lies(vec3 face, vec3 seen) { vec3 lie = normalize(cross(dFdx(seen), dFdy(seen))); return dot(lie, seen) > 0.0 ? -lie : lie; }
+vec2 knot(vec2 i) { return vec2(i.x + i.y * 0.5, i.y * 0.8660254); } // triangles in rows, a side is 1
+vec2 middle(vec2 p) { vec2 q = vec2(p.x - p.y * 0.5773503, p.y * 1.1547005), i = floor(q), f = q - i; return knot(i) + (f.x + f.y > 1.0 ? vec2(1.0, 0.5773503) : vec2(0.5, 0.2886751)); }
+";
         private const string Shades = @"
 uniform float clouds = 0.0; uniform vec3 rim = vec3(0.0);
 vec3 cloudy(vec3 p) { vec2 q = (p.xz - sun.xz / max(0.35, sun.y) * p.y - blown.xz) * 0.02;
@@ -37,10 +46,12 @@ void fragment() { float there = max(0.0, 1.0 - length(UV * 2.0 - 1.0)); ALBEDO =
 uniform vec3 top : source_color; uniform vec3 edge : source_color; uniform vec3 shine : source_color; uniform vec3 cloud : source_color;
 uniform vec3 sun; uniform vec3 moon; uniform float dark = 0.0; uniform float now = 0.0;
 varying vec3 way;
-" + Noise + @"
+" + Noise + Folding + @"
 void vertex() { way = mat3(MODEL_MATRIX) * VERTEX; }
 void fragment() {
-  vec3 d = normalize(way); float up = max(0.0, d.y), near = dot(d, sun);
+  vec3 d = normalize(way); float near = dot(d, sun); vec2 step_ = vec2(atan(d.x, d.z) * 3.8197186, asin(d.y) * 4.0); // 24 triangles around
+  if (FOLD > 0.0) step_ = middle(step_);
+  float up = max(0.0, FOLD > 0.0 ? sin(step_.y / 4.0) : d.y);
   vec3 c = mix(edge, top, pow(smoothstep(0.0, 0.85, up), 0.62));
   c = mix(c, shine, (pow(max(0.0, near * 0.5 + 0.5), 7.0) * 0.55 * exp(-up * 3.5) + pow(max(0.0, near), 40.0) * 0.5) * (1.0 - dark));
   vec2 cell = vec2(atan(d.x, d.z) * 26.0, asin(d.y) * 34.0), i = floor(cell); // stars, and some of them twinkle
@@ -51,7 +62,7 @@ void fragment() {
   c += vec3(0.55, 0.65, 0.9) * exp(-m * 9.0) * 0.28 * dark;
   c = mix(c, vec3(1.0, 0.97, 0.86), smoothstep(0.047, 0.044, m) * (0.25 + 0.75 * smoothstep(0.036, 0.041, bite)) * smoothstep(0.1, 0.6, dark));
   c = mix(c, mix(shine, vec3(1.0, 1.0, 0.94), 0.75) * 1.15, smoothstep(0.99885, 0.99915, near) * (1.0 - dark));
-  vec2 p = d.xz / (up + 0.16) * 1.1 + vec2(now * 0.006, 0.0);
+  vec2 p = d.xz / (max(0.0, d.y) + 0.16) * 1.1; if (FOLD > 0.0) p = middle(p * 4.0) / 4.0; p.x += now * 0.006;
   float soft = bumps(p) * 0.52 + bumps(p * 2.1 + 5.0) * 0.27 + bumps(p * 4.3 + 9.0) * 0.14 + bumps(p * 8.7) * 0.07;
   float there = smoothstep(0.5, 0.66, soft) * smoothstep(0.02, 0.2, up) * 0.85;
   c = mix(c, mix(cloud, shine, 0.55 * pow(max(0.0, near * 0.5 + 0.5), 5.0) * (1.0 - dark)) * (0.88 + 0.16 * smoothstep(0.55, 0.8, soft)), there * (1.0 - 0.45 * dark));

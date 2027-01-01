@@ -33,7 +33,7 @@ void fragment() {
   float g = luma(dye); dye = clamp(mix(vec3(g), dye, 1.35), 0.02, 1.0);
   vec3 paper = vec3(0.99, 0.975, 0.945);
   float grain = bumps(u * 0.9) * 0.5 + bumps(u * 1.9 + 9.0) * 0.5;
-  float thick = 0.64 + mix(0.55, 0.3, plain) * (pool - 0.5) + 0.55 * edge + 0.22 * (grain - 0.5) * (1.0 - l);
+  float thick = 0.64 + 0.14 * (1.0 - l) + mix(0.55, 0.3, plain) * (pool - 0.5) + 0.55 * edge + 0.22 * (grain - 0.5) * (1.0 - l);
   vec3 on = paper * pow(dye, vec3(clamp(thick, 0.25, 1.6)));
   on = mix(on, paper, smoothstep(0.8, 1.0, l) * 0.7);
   vec2 away = min(u, 1.0 / px - u);
@@ -45,23 +45,12 @@ void fragment() {
 
         private static readonly StringName RimName = "rim", DriftName = "drift";
         private float _rests;
-        private Vector2 _turned, _was;
 
-        /// <summary>The blotches and the trembling go along with the world, else every edge swims as soon as the camera moves. The paper itself lies still.</summary>
-        internal override void Each(ShaderMaterial pass, Stage stage)
+        internal override void Each(ShaderMaterial pass, int tick)
         {
-            _rests = Mathf.MoveToward(_rests, stage.Runner?.Resting == true ? 1f : 0f, 0.05f);
-            pass.SetShaderParameter(RimName, Mathf.Max(Ease.Out(_rests), 1f - Mathf.SmoothStep(150f, 330f, stage.Tick)));
-            Vector2 window = stage.GetViewportRect().Size;
-            float unit = Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H));
-            if (stage.GetViewport().GetCamera3D() is Camera3D camera)
-            {
-                Vector3 turn = camera.GlobalRotation;
-                Vector2 now = new Vector2(turn.Y, turn.X);
-                _turned += new Vector2(Mathf.Wrap(now.X - _was.X, -Mathf.Pi, Mathf.Pi), now.Y - _was.Y) * (Stage.H / Mathf.DegToRad(camera.Fov));
-                _was = now;
-            }
-            pass.SetShaderParameter(DriftName, stage.Art.Stage.Origin / unit + _turned);
+            _rests = Mathf.MoveToward(_rests, Its?.Runner?.Resting == true ? 1f : 0f, 0.05f);
+            pass.SetShaderParameter(RimName, Mathf.Max(Ease.Out(_rests), 1f - Mathf.SmoothStep(150f, 330f, tick)));
+            pass.SetShaderParameter(DriftName, Drift());
         }
     }
 }
