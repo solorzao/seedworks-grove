@@ -69,5 +69,6 @@ def called(changed, callers):
 def unread(ours, theirs):
     """(the files that both have changed, {(path, helper): who calls it}) of two sides, each as {path in the game: (text before, text after)}."""
     ours, theirs = ({p: t for p, t in side.items() if GAME.match(p) and p not in BESIDE} for side in (ours, theirs))
-    both = sorted(p for p in ours.keys() & theirs.keys() if ours[p][1] != theirs[p][1])
+    moved = {p for side in (ours, theirs) for p, (old, new) in side.items() if old and not new and ("", old) in side.values()}  # it only has another name there
+    both = sorted(p for p in ours.keys() & theirs.keys() - moved if ours[p][1] != theirs[p][1])
     return both, {**called(ours, theirs), **called(theirs, ours)}

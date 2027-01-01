@@ -2077,6 +2077,12 @@ class LandTests(Repos):
             self.no("save", "T-0002", "-m", "x", role=role, says=("BLOCKED [C28]", "only the person may solve that"))
         self.yes("save", "T-0002", "-m", "T-0002: both")
 
+    def read_and_land(self, tid):
+        """Something that touches the same has come into the game since the yes: a reviewer reads that, and then it lands."""
+        said = self.no("land", tid, says="nobody has read both together")
+        fc.emit("note", "review verdict: approve", project="pong", actor="reviewer", ticket=tid, control="C6", data={"commit": re.search(r"commit=(\w+)", said)[1]})
+        self.yes("land", tid)
+
     def test_a_merge_does_not_hang_on_the_settings_of_the_computer(self):
         for name, value in {"conflictStyle": "diff3", "ff": "no", "default": "union", "renames": "false", "renameLimit": "1", "renormalize": "true"}.items():
             self.git("config", "merge." + name, value)
@@ -2105,7 +2111,7 @@ class LandTests(Repos):
             self.git("mv", "games/pong/Assets/Game/%s.cs" % name, "games/pong/Assets/Look/New%s.cs" % name)
             write(self.game, {"Assets/Look/New%s.cs" % name: text + "more\n"})
         self.git("commit", "-q", "-am", "Another place for two files")
-        self.yes("land", "T-0001")
+        self.read_and_land("T-0001")
         for name, text in texts.items():
             self.assertEqual((self.game / "Assets" / "Look" / ("New%s.cs" % name)).read_text(encoding="utf-8"), text.replace(" 1\n", " one\n") + "more\n")
         # both give the two the same new names, and main puts others under the old ones, which must not be gone after that
@@ -2115,7 +2121,7 @@ class LandTests(Repos):
             (self.copy_of("T-0002") / "Assets" / "Look" / ("New%s.cs" % name)).unlink()
         self.built("T-0002", now)
         self.commit_in_game({**now, **{"Assets/Look/New%s.cs" % name: "class %s { }\n" % name for name in texts}})
-        self.yes("land", "T-0002")
+        self.read_and_land("T-0002")
         self.assertEqual({path.name for path in (self.game / "Assets" / "Look").glob("*.cs")}, {"A.cs", "B.cs", "NewA.cs", "NewB.cs"})
 
         write(self.root, {".gitattributes": "* text=auto eol=lf\n"})
