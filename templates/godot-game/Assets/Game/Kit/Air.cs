@@ -231,6 +231,7 @@ void fragment() {
         {
             Vector3 wind = new Vector3(Wind.X, 0f, Wind.Y), blown = new Vector3((float)_blownX, 0f, (float)_blownZ);
             foreach (ShaderMaterial one in _goes) { one.SetShaderParameter(WindName, wind); one.SetShaderParameter(BlownName, blown); }
+            if (_above != null) Wets();
             if (_floats.Count == 0) return;
             _roofs.RemoveAll(one => !IsInstanceValid(one.At));
             if (_roofs.Count > Covers) _roofs.Sort((a, b) => a.At.GlobalPosition.DistanceSquaredTo(eye).CompareTo(b.At.GlobalPosition.DistanceSquaredTo(eye)));
