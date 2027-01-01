@@ -3081,7 +3081,7 @@ function fieldOf(m) {
   const n = [...m.id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 7), at = 22 + n % 56, up = 46 - (m.strong || 1) * 7;
   const land = (d, set) => shape("path", { d, class: set }), sun = shape("circle", { cx: at, cy: up, r: 6 + (m.strong || 1) * 1.1, fill: "#fff", "fill-opacity": .85 });
   return shape("svg", { class: "field", viewBox: "0 0 100 64", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" }, sun,
-    land(`M0 ${40 + n % 7}C22 ${30 + n % 9} 38 ${46 - n % 5} 60 ${40 - n % 6}S88 ${34 + n % 8} 100 ${38 + n % 5}V64H0Z`, "behind"), land(`M0 ${54 - n % 5}C30 ${44 + n % 8} 55 ${60 - n % 6} 100 ${48 + n % 7}V64H0Z`, "before"));
+    land(`M0 ${40 + n % 7}C22 ${30 + n % 9} 38 ${46 - n % 5} 60 ${40 - n % 6}S88 ${34 + n % 8} 100 ${38 + n % 5}V64H0Z`, "behind"), land(`M0 ${54 - n % 5}C 30 ${44 + n % 8} 55 ${60 - n % 6} 100 ${48 + n % 7}V64H0Z`, "before"));
 }
 function pictureOf(g, m) {
   const pic = el("span", "pic");
@@ -3455,6 +3455,13 @@ function wayLine(slug, c, key) {
     box.place();
   });
   return node;
+}
+/* The story among what is to be read before the yes to a plan: as its line, and not as the text of its file. */
+function planStory(slug) {
+  const g = gameOf(slug), story = g && g.story;
+  if (!story || !story.moments.length) return null;
+  const open = (from) => showWay(from, g, { label: "Your story", means: story.about }, story), larger = button("btn small", "larger/plan/" + slug, () => open(larger), "See your story large");
+  return el("div", "way", el("p", "", "Your story, as it goes on in the game:"), wayBox(g, story, true, () => open(larger)), larger);
 }
 /* What the studio notices, each a button that lights up its moments. And other ways for all of it. */
 function noticedBox(g, story, lit) {
@@ -4511,7 +4518,7 @@ function questionCard({ w, shows }) {
   const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
-  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null;  // a plan is read before the yes to it
+  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map((one) => one.name === "docs/story.txt" && planStory(w.game) || textFold(one)))) : null;  // a plan is read before the yes to it
   const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
   if (more) more.tabIndex = -1;
   return [

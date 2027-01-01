@@ -131,6 +131,10 @@ class Reading(unittest.TestCase):
                 found = story.read(begin + more + "\n")["wrong"]
                 self.assertEqual([(row, how in said) for row, said in found], [(line, True)], found)
 
+    def test_what_stands_below_a_moment_with_a_mistake_is_not_taken_for_another_ones(self):
+        found = story.read(small(("One", "Who: Anton"), ("One", "Who: Hanne\nFeels: sad, 2\n> Left\n### A\nx\n> Right")))
+        self.assertEqual(([row for row, _ in found["wrong"]], found["moments"][0]["who"]), ([7], ["Anton"]))
+
     def test_a_file_that_begins_in_another_way_says_so(self):
         self.assertEqual([row for row, _ in story.read("# The Wrong Note\n\n## One\nx\n")["wrong"]], [1])
         self.assertIn("there is no moment in it", story.read("The Wrong Note\n\nIt is about a band.\n")["wrong"][0][1])

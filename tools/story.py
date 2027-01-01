@@ -166,22 +166,19 @@ def parsed(text):
         elif head:
             level, name = len(head[1]), head[2].strip()
             one = _moment(name, row, level, max(0, len(places) - 1))
-            if not one["id"]:
+            above = [other for other in open_ if other["level"] < level]
+            open_ = above + [one]
+            if not one["id"]:  # what stands below it is its own all the same, and not that of the moment before
                 say("a moment needs a name with letters in it")
-                continue
-            if one["id"] in seen:
+            elif one["id"] in seen:
                 say("two moments are called \"%s\" (the other one in line %d). Each has a name of its own" % (name, seen[one["id"]]))
-                continue
-            seen[one["id"]] = row
-            open_ = [other for other in open_ if other["level"] < level]
-            if level == 2:
+            elif level == 2:
                 line.append(one)
-            elif not open_ or open_[-1]["level"] != level - 1 or not open_[-1]["ways"]:
+            elif not above or above[-1]["level"] != level - 1 or not above[-1]["ways"]:
                 say("\"%s\" has %d signs #, so a way has to stand above it: a line that begins with >, + or ?, under the moment where the line parts" % (name, level))
-                continue
             else:
-                open_[-1]["ways"][-1]["line"].append(one)
-            open_.append(one)
+                above[-1]["ways"][-1]["line"].append(one)
+            seen.setdefault(one["id"], row)
         elif sign:
             open_ = [one for one in open_ if one["level"] <= len(sign[1]) + 1]
             if not open_ or open_[-1]["level"] != len(sign[1]) + 1:

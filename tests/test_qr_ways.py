@@ -12,6 +12,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import a_run, on_the_page  # noqa: E402
+from test_p_page_run import PageCase  # noqa: E402
 from test_p_whats_next import PagesBase, ago  # noqa: E402
 import factory_common as fc  # noqa: E402
 import question  # noqa: E402
@@ -358,6 +359,21 @@ class TheFirstLineTests(WaysBase):
         (self.game / "docs/spec.md").unlink()
         (self.game / "docs/spec.md").write_bytes((self.root / "templates/docs/spec.md").read_bytes())
         self.assertIsNone(self.item("line"))
+
+
+class ThePlanOnThePageTests(PageCase):
+    def drawn(self, text):
+        (self.game / "docs").mkdir(exist_ok=True)
+        if text:
+            (self.game / "docs/story.txt").write_text(text, encoding="utf-8")
+        return self.ask([self.studio()], 'const node = planStory("demo"); return node && !!find([node], "larger/plan/demo");')[0]
+
+    def test_before_the_yes_to_the_plan_the_story_is_a_line_and_not_the_text_of_its_file(self):
+        self.assertIs(self.drawn(LINE), True)
+        self.assertIn('one.name === "docs/story.txt" && planStory(w.game) || textFold(one)', self.page)
+
+    def test_a_story_that_cannot_be_drawn_stands_there_as_text(self):
+        self.assertIsNone(self.drawn(""))
 
 
 class TheWordsTests(unittest.TestCase):
