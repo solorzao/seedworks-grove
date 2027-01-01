@@ -113,9 +113,13 @@ class ReadTests(unittest.TestCase):
 
 @unittest.skipUnless(GODOT, "Godot is not there")
 class DrawnTests(unittest.TestCase):
+    # the style, FLAT, how Godot draws, and which ticks are looked at
+    RUNS = {"flat": ("comic", "1", "forward_plus", (6, 14, 22, 30, 38)), "older": ("comic", "1", "gl_compatibility", (38,)),
+            "comic": ("comic", "", "forward_plus", (6, 14, 22)), "wood": ("wood", "", "forward_plus", (6, 14, 22))}
+
     @classmethod
     def setUpClass(cls):
-        cls.folder = Path(tempfile.mkdtemp())
+        cls.done, cls.folder = {}, Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         game = lay(cls.folder / "game")
         (game / "Assets/Game/SketchView.cs").write_text(SCENE, encoding="utf-8")
@@ -124,55 +128,66 @@ class DrawnTests(unittest.TestCase):
         wrong = godot_run.prepare(GODOT, game, cls.folder / "made")
         if wrong:
             raise AssertionError(wrong)
-        cls.seen = {}
-        for name, style, flat, way in (("comic", "comic", "", "forward_plus"), ("wood", "wood", "", "forward_plus"), ("flat", "comic", "1", "forward_plus"),
-                                       ("older", "comic", "1", "gl_compatibility")):
-            to = cls.folder / name
-            to.mkdir()
-            ran = godot_run.run([*godot_run._screen(), GODOT, "--path", cls.folder / "made", "--resolution", "640x360", "--audio-driver", "Dummy", "--fixed-fps", "60",
-                                 "--rendering-method", way, "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to),
-                                 "--ticks=6,14,22,30,38"], cls.folder, 400, also={**godot_run._apart(cls.folder / "home"), "STUDIO_STYLE": style, "FLAT": flat})
-            wrong = godot_run.verdict(ran, name)
-            if way == "forward_plus" and "Forward+" not in ran.out:
-                raise unittest.SkipTest("Godot draws in its simpler way here, which has no lines from depth")
-            if wrong:
-                raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
-            cls.seen[name] = [palette.counted(to / (str(tick) + ".png"), 1) for tick in (6, 14, 22, 30, 38)]
 
-    def dark(self, style, moment, under):
-        return sum(many for colour, many in self.seen[style][moment].items() if max(colour) < under)
+    def seen(self, name, tick):
+        """The colours of that tick. A run begins when the first test asks for it: three dimensions take a computer without a graphics card very long."""
+        if name not in self.done:
+            self.done[name] = self.draw(name, *self.RUNS[name])
+        wrong, there = self.done[name]
+        if wrong:
+            self.fail(wrong)
+        if not there:
+            self.skipTest("Godot draws in its simpler way here, which has no lines from depth")
+        return there[tick]
+
+    def draw(self, name, style, flat, way, ticks):
+        """(what is wrong, the colours of each tick). Neither: this computer cannot draw in that way."""
+        to = self.folder / name
+        to.mkdir()
+        ran = godot_run.run([*godot_run._screen(), GODOT, "--path", self.folder / "made", "--resolution", "640x360", "--audio-driver", "Dummy", "--fixed-fps", "60",
+                             "--rendering-method", way, "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to),
+                             "--ticks=" + ",".join(map(str, ticks))], self.folder, 1200, also={**godot_run._apart(self.folder / "home"), "STUDIO_STYLE": style, "FLAT": flat})
+        if way == "forward_plus" and " - Compatibility - " in ran.out:
+            return None, None
+        wrong = godot_run.verdict(ran, name)
+        if wrong:
+            return wrong + "\n" + ran.out[-3000:] + ran.err[-3000:], None
+        return None, {tick: palette.counted(to / (str(tick) + ".png"), 1) for tick in ticks}
+
+    def dark(self, name, tick, under=45):
+        return sum(many for colour, many in self.seen(name, tick).items() if max(colour) < under)
 
     def test_the_light_of_a_lamp_has_no_line_and_a_box_of_the_same_colour_has_one(self):
-        self.assertEqual(self.dark("comic", 0, 45), 0)
-        self.assertGreater(self.dark("comic", 1, 45), 300)
+        self.assertEqual(self.dark("comic", 6), 0)
+        self.assertGreater(self.dark("comic", 14), 300)
 
     def test_a_man_in_a_dark_coat_before_a_dark_wall_has_a_line_around_him(self):
-        self.assertGreater(self.dark("comic", 2, 45), 200)
+        self.assertGreater(self.dark("comic", 22), 200)
 
     def test_a_drawing_has_a_line_around_it_whatever_lies_behind(self):
-        self.assertGreater(self.dark("flat", 0, 45), 200)
-        self.assertEqual(self.dark("flat", 1, 45), 0, "neither mist nor what goes on beyond its picture has one")
+        self.assertGreater(self.dark("flat", 6), 200)
+        self.assertEqual(self.dark("flat", 14), 0, "neither mist nor what goes on beyond its picture has one")
 
     def test_a_figure_of_several_drawings_has_one_line_around_all_of_them(self):
         """The body alone has a line of 240 units. Two legs that do not touch each other make that 360, and if one saw where they are put on, 400."""
-        self.assertTrue(1.4 < self.dark("flat", 2, 45) / self.dark("flat", 0, 45) < 1.58, (self.dark("flat", 2, 45), self.dark("flat", 0, 45)))
+        self.assertTrue(1.4 < self.dark("flat", 22) / self.dark("flat", 6) < 1.58, (self.dark("flat", 22), self.dark("flat", 6)))
 
     def test_of_two_figures_of_one_kind_each_has_its_own_line(self):
         """A third of the one lies behind the other. Around both together it would be 500 units, and with the line between them 590."""
-        self.assertGreater(self.dark("flat", 3, 45) / self.dark("flat", 0, 45), 2.27)
+        self.assertGreater(self.dark("flat", 30) / self.dark("flat", 6), 2.27)
 
     def test_both_renderers_draw_the_same_line(self):
-        new, old = self.dark("flat", 4, 45), self.dark("older", 4, 45)
+        new, old = self.dark("flat", 38), self.dark("older", 38)
         self.assertGreater(new, 300)
         self.assertTrue(0.7 < new / old < 1.4, (new, old))
 
     def test_a_woodcut_is_paper_ink_and_few_colours_also_at_night(self):
-        for moment in range(3):
-            seen = self.seen["wood"][moment]
+        for tick in self.RUNS["wood"][3]:
+            seen = self.seen("wood", tick)
             whole = sum(seen.values())
             bright = sum(many for colour, many in seen.items() if min(colour) > 125)
-            self.assertGreater(self.dark("wood", moment, 75) / whole, 0.1, moment)
-            self.assertGreater(bright / whole, 0.1, moment)
+            self.assertGreater(self.dark("wood", tick, 75) / whole, 0.1, tick)
+            self.assertGreater(bright / whole, 0.1, tick)
 
 
 if __name__ == "__main__":
