@@ -647,6 +647,40 @@ class PartsTests(TempFolder):
         self.assertIn("handle_crash", kept[-1].read_text(encoding="utf-8"))
         self.assertFalse((self.game / ".studio").exists())
 
+    def test_a_trace_that_could_not_be_written_is_not_named_as_if_it_lay_there(self):
+        write = Path.write_text
+
+        def full(path, *given, **how):
+            if path.parent.name != "crashes":
+                return write(path, *given, **how)
+            path.touch()
+            raise OSError(28, "No space left on device")
+        self.game = self.tmp / "its home"
+        with mock.patch.object(Path, "write_text", full):
+            ok, text = self.boot(c=dict(code=-11, err=TRACE, first=True))
+        self.assertEqual((ok, text), (True, '7/7; Godot itself crashed once, while it played "c" (SIGSEGV, exit code -11), and was started again'))
+
+    def test_a_game_in_which_it_happens_again_is_not_said_to_be_without_fault(self):
+        """A fault of the game's that ends Godot only now and then passes at the second go. So the line says when it was not the first time."""
+        self.game, again = self.tmp / "its home", r"\. That was crash (\d) in this game within a day, so look for a fault of the game's$"
+        once = dict(code=-11, err=TRACE, first=True)
+        ok, text = self.boot(c=once)
+        self.assertTrue(ok)
+        self.assertNotRegex(text, again)
+        (first,) = (self.game / godot_run.CRASHES).iterdir()
+        old = first.rename(first.with_name("20260101T000000Z-3-77.txt"))
+        self.assertNotRegex(self.boot(c=once)[1], again, "one of long ago does not count")
+        old.rename(first.with_name(first.name.replace(".txt", "9.txt")))  # of another run
+        ok, text = self.boot(c=once)
+        self.assertTrue(ok)
+        self.assertEqual(re.search(again, text)[1], "2")
+        for file in (self.game / godot_run.CRASHES).iterdir():
+            file.unlink()
+        ok, text = self.boot(c=once, d=once)  # two Godots of one boot test
+        self.assertTrue(ok)
+        self.assertEqual(text.count("crashed once"), 2)
+        self.assertEqual(re.search(again, text)[1], "2")
+
     def test_everything_that_a_red_test_says_comes_at_the_first_go(self):
         """Three tests were named, and 200 signs of each: so agents started it all once more to read the rest, two minutes each time."""
         text = self.boot(**{name: dict(why=name * 450) for name in self.NAMES})[1]

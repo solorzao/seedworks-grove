@@ -863,13 +863,18 @@ def _keep_trace(game, part, ends):
         folder.mkdir(parents=True, exist_ok=True)
         file.write_text("\n".join(f"Godot {_ended(ran.code)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
                                   f"{_shortened(ran.out, 2000, 2000)}\n" for ran, where in ends), encoding="utf-8")
-        for old in sorted(folder.glob("*.txt"))[:-CRASHES_KEPT]:
-            old.unlink(missing_ok=True)
+        kept = sorted(folder.glob("*.txt"))
     except OSError:  # a check says the same without it
-        if not file.is_file():
-            return ""
+        return ""
+    with contextlib.suppress(OSError):  # somebody has an old one open
+        for old in kept[:-CRASHES_KEPT]:
+            old.unlink(missing_ok=True)
+    # One in a thousand boot tests ends so by chance. What a game does wrong now and then comes again, and passes at the second go, too.
+    day = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time() - 24 * 3600))
+    often = len({old.name.partition("-")[2] for old in kept if old.name >= day})  # without the time: a part can be written down twice
     trace = any(_TRACE.search(ran.err) for ran, _ in ends)  # Godot can crash without a word, too
-    return f". {'Its trace' if trace else 'What it printed'}: {factory_common.typed(file)}"
+    return f". {'Its trace' if trace else 'What it printed'}: {factory_common.typed(file)}" + (
+        f". That was crash {often} in this game within a day, so look for a fault of the game's" if often > 1 else "")
 
 
 def boot_test(godot, project_dir, work, watch=None, only="", game=None):

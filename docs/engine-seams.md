@@ -191,6 +191,8 @@ Rarely, seen on a computer that was very busy, and the same game passed each tim
 the boot test in which Godot crashed by itself is played once more (`_Part.play` in `tools/godot_run.py`), and C8 says so, also when it
 passes. Not when a test was red or an error was printed before: then it is the game's. A crash that comes each time stays red.
 What Godot printed lies in the game's `.studio/crashes/`, the newest eight.
+A fault of the game's that ends Godot only now and then passes that way too. So the line counts the crashes of the same game within a day,
+and from the second on it says to look for a fault of the game's.
 
 All conversations of the trials up to 2027-01-01 hold two such ends, both of the same frog game, one minute apart, in the
 middle of two tests that have nothing in common, and not at the end of Godot. Nine runs after them passed. Their traces were not kept, so
