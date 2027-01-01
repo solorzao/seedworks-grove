@@ -11,6 +11,9 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from test_p_page_run import PageCase  # noqa: E402
+import models  # noqa: E402
+import question  # noqa: E402
+import test_qr_rounds  # noqa: E402
 
 TURN = {"steps": 24, "across": 6, "wide": 480, "high": 480}
 
@@ -53,6 +56,39 @@ class TestTheShelf(PageCase):
         ids, words, button = self.shelf(self.room(["people", "animals", "sounds"]))
         self.assertEqual((len(ids), button), (3, False))
         self.assertIn("Animals", words)
+
+
+class TestWhatTheyAreCalled(unittest.TestCase):
+    def test_a_thing_is_called_what_one_sees_and_not_who_sits_there(self):
+        """The well stood on the shelf as "Cat on the well", and there was no cat."""
+        for code, name in (("Cat on the well", "Well"), ("Fox by the stump", "Stump"), ("Close lamp", "Lamp"), ("Nets", "Nets"), ("Lamp room", "Lamp room"), ("Snow in front", "Snow in front")):
+            self.assertEqual(models.called(code, "things"), name)
+        self.assertEqual([models.called("Cat on the well", kind) for kind in ("animals", "drawings")], ["Cat on the well"] * 2)
+
+    def test_one_of_many_is_named_as_one(self):
+        for many, one in (("Houses", "House"), ("Bushes", "Bush"), ("Berries", "Berry"), ("Boxes", "Box"), ("Grass", "Grass"), ("Cactus", "Cactus"), ("Vines", "Vine"), ("Tree", "Tree")):
+            self.assertEqual((models.called(many, "things", 5), models.called(many, "things")), (one, many))
+
+    def test_drawings_of_one_name_are_told_apart_by_what_their_files_say(self):
+        """A game had "Bell" twice, "Far" twice and "Forest" three times."""
+        def names(*files):
+            return models._told_apart([{"id": name.lower() + ("-%d" % n if n else ""), "name": name, "kind": "drawings", "count": 1, "from": "Assets/Art/%s.svg" % file} for n, (name, file) in enumerate(files)])
+        self.assertEqual(names(("Bell", "bell"), ("Bell", "bell-gold-r"), ("Bell", "bell-gold-l"), ("Far", "far-mill"), ("Far", "far-lake")), ["Bell", "Bell, gold", "Bell, gold 2", "Far", "Far, lake"])
+
+    def test_things_of_one_name_have_numbers_without_a_gap(self):
+        said = [{"id": "fox-by-the-stump", "name": "Fox by the stump", "kind": "things", "count": 1, "from": ""}, {"id": "stump-2", "name": "Stump 2", "kind": "things", "count": 1, "from": ""},
+                {"id": "sound-softly-1", "name": "Softly 1", "kind": "sounds", "count": 1, "from": ""}]
+        self.assertEqual(models._told_apart(said), ["Stump", "Stump 2", "Softly 1"])
+
+
+class TestWhatTheCardSays(test_qr_rounds.Rounds):
+    def test_to_leave_it_as_it_is_says_once_and_plainly_what_becomes_of_the_new_ones(self):
+        """Below it stood: With "Leave Hanne as it is now" the studio gives up "New versions of Hanne"."""
+        self.two()
+        qid = self.asked()
+        field = question.everything()[qid]["fields"][0]
+        self.assertNotIn("gives up", json.dumps(field))
+        self.assertIn("The new versions are kept, and you can take one later.", field["choices"][-1]["outcome"])
 
 
 if __name__ == "__main__":
