@@ -444,7 +444,8 @@ def for_ticket(told, asked, whose, before):
     return lines + [
         "- qa, first, and it cannot build before the builder has solved the marks: in `%s` the methods `Counters`, `StandIn`, `Script` and `Over`, and `Play` in "
         "`Assets/Tests/BootTest.cs`, speak of this game now. Its old player and its old tape stood in `SimTests/Measure.cs` and `%s`. The debug line is hidden until F3 "
-        "now, so a test of the game that reads it presses that first, and one that looks for words of the template leaves the `EveryGame.cs` and `Kit/` out. What holds for every game is "
+        "now, so a test of the game that reads it presses that first, and one that looks for words of the template leaves the `EveryGame.cs` and `Kit/` out. "
+        "`Tap` gives a game that stands still one tick, so a test in which no tick may come uses `Press`. What holds for every game is "
         "tested in the two `EveryGame.cs`, so no second test of it is written. `Script` has to give what `tests/tapes/sample.json` holds (seed 12345, 600 ticks). `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
         "- builder: the marks; the pause in the colours of the game (`Frame.Wear`); the sounds and the tune of the game through `Kit/Sounds.cs`, so that the volumes "
         "of the pause hold for them, and no second player of sounds; one best score, `Best`, and when the game kept one in a file of its own, the value reached goes "
