@@ -80,7 +80,12 @@ namespace Game.Runtime
         }
 
         /// <summary>A block with soft edges: a beam, a step, a chimney.</summary>
-        public void Block(Color color, Vector3 at, Vector3 size, float soft = 0.03f) { Raised(color, at, size.Y, soft, Rect(size.X, size.Z)); }
+        public void Block(Color color, Vector3 at, Vector3 size, float soft = 0.03f)
+        {
+            _grain = size.X > size.Y && size.X > size.Z ? 1 : size.Z > size.Y ? 3 : 2;
+            Raised(color, at, size.Y, soft, Rect(size.X, size.Z));
+            _grain = 2;
+        }
 
         /// <summary>A ball (size: how far to the side, up, and to the front), with its middle there. bumps 0.15 and a number make a stone or the crown of a tree of it.</summary>
         public void Pebble(Color color, Vector3 at, Vector3 size, float bumps = 0f, int number = 0, int fine = 2)
@@ -188,7 +193,8 @@ namespace Game.Runtime
             all[(int)Godot.Mesh.ArrayType.TexUV] = _ways.ToArray();
             all[(int)Godot.Mesh.ArrayType.Index] = _corners.ToArray();
             ArrayMesh made = new ArrayMesh();
-            made.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, all);
+            if (_made.Count > 0) all[(int)Godot.Mesh.ArrayType.Custom0] = _made.ToArray();
+            made.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, all, null, null, _made.Count > 0 ? WithMade : 0);
             made.SurfaceSetMaterial(0, Space.Painted);
             return made;
         }
@@ -276,6 +282,7 @@ namespace Game.Runtime
             _normals.Add((Place.Basis * normal).Normalized());
             _colors.Add(color);
             _ways.Add(new Vector2(Glow, Sway));
+            if (Style.Now.Real) Remember(at, color);
         }
 
         /// <summary>Which side of it is seen follows from its normals, so nobody has to think of the order.</summary>

@@ -634,6 +634,9 @@ class Bash:
         if text[self.i:self.i + 1] in ("#", "!") and text[self.i + 1:self.i + 2] not in ("}", ""):
             before = text[self.i]
             self.i += 1
+        elif text[self.i:self.i + 1] in ("=", "~") and _NAME.match(text, self.i + 1, n):  # zsh's own: the value is parted at its blanks, or * filled in
+            quoted = quoted and text[self.i] != "="
+            self.i += 1
         m = _NAME.match(text, self.i, n) or self.at("[0-9]+") or _SPECIAL.match(text, self.i, n)
         if not m:
             raise Unreadable("%r is no variable" % text[self.i - 2:self.i + 8])
@@ -902,6 +905,9 @@ class Reader:
         self.power = False  # reading PowerShell or cmd, where a \\ parts the names of a path on every system
         self.exported = {}  # functions that a shell started here knows too: export -f
         self.unused = {}  # functions that nothing has called yet: name -> (function, world)
+        self.links = False  # it gives a file or a folder a second name: ln, cp -l
+        self.taken = []  # what is copied or moved
+        self.fresh = []  # folders that mktemp makes: nobody knows the name, and nothing was there before
         self.mixed = set()  # texts whose lines come in an order that is not known: which of them `head` takes nobody can say
 
     @property
@@ -1623,7 +1629,8 @@ def some_of(values, given, counted):
 
 # ---------------------------------------------------------------- programs
 
-API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models|styles)(?![\w-])")  # the dashboard's addresses for what the person decides
+API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models|styles)(?![\w-]|(?<=story)\?|(?<=models)\?|(?<=styles)\?)")  # the dashboard's addresses for what the person decides. With a question
+# behind them the last three are only read, and the dashboard takes no click there
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 _SIGNS = r"\[(?:\^\]|\]|(?!\^\])[^\]\n])[^\]\n]*\]"  # [a-z], []a] and [^]a]: there is one way to read it, so that no text makes this take long
 SWAP = re.compile(r"\s*s([^\w\s\\])((?:" + _SIGNS + r"|\[(?!" + _SIGNS[2:] + r")|(?!\1)[^\\\n\[]|\\.)*)\1((?:(?!\1)[^\\\n]|\\.)*)\1([gI]*)[ \t]*"
@@ -1805,7 +1812,7 @@ class Programs(Reader):
         """A script or a program that lies there already is not followed. If it names the studio's tools, who asks goes along; the studio's own,
         in the four folders where it keeps them, are left as they are."""
         above, _, folder = norm(self.place(name, world)).rpartition("/")[0].rpartition("/")
-        if re.search(r"(?m)\btools(?:[\\/.]\w|\\?['\"]|\s+import\b)|\b(?:factory_common|studio_events)\b|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)",
+        if re.search(r"(?m)\b(?:tools|dashboard)(?:[\\/.]\w|\\?['\"]|\s+import\b)|\b(?:factory_common|studio_events)\b|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)",
                      self.content(name, world)) and not (
                 folder in ("tests", "tools", "dashboard", "hooks") and os.path.isfile(above + "/studio.json")):
             self.program(world)
@@ -2223,7 +2230,10 @@ class Programs(Reader):
         found, names = options(call.args, "p")
         folder = last(found, "p", "tmpdir") or (temp() if not names or has(found, "t", "tmpdir", "p") else "")
         path = self.place((folder + "/" if folder else "") + re.sub("X{3,}", PART, names[0] if names else "tmp.XXXX"), call.world)
-        call.world.files[path] = FOLDER if has(found, "d", "directory") else ""
+        is_folder = has(found, "d", "directory")
+        call.world.files[path] = FOLDER if is_folder else ""
+        if is_folder and PART in path and exact(path.rpartition("/")[0]):
+            self.fresh.append(path)
         return path + "\n"
 
     def made(self, top):
@@ -2514,7 +2524,7 @@ class Programs(Reader):
     def p_write(self, call):
         """Programs whose arguments are files that they write, but for those that only look then."""
         found, names = options(call.args, "drstTlS" if call.name in ("touch", "truncate") else "", ("date", "reference", "size", "config"))
-        looks = has(found, "check", "diff", "version", "stdout", "l", "t") or has(found, "c") and call.name not in ("touch", "truncate", "vi", "vim")
+        looks = has(found, "check", "diff", "version", "stdout", "l", "t") or has(found, "c") and call.name not in ("touch", "truncate", "ex", "vi", "vim")
         if not looks and (call.name not in ("prettier", "clang-format", "yq") or has(found, "w", "i", "write", "inplace")):
             for name in names:
                 self.write(name, call.world, "write", self.folder(name, call.world))
@@ -2553,6 +2563,7 @@ class Programs(Reader):
             return self.p_mkdir(Call("mkdir", ["mkdir"] + names, call.world, None))
         if call.name == "ditto" and has(found, "c", "x"):  # into an archive, or out of one
             return self.write("".join(names[1:][-1:]) + ("/" + SOME) * has(found, "x"), call.world)
+        self.links = self.links or call.name == "ln" or call.name == "cp" and has(found, "l", "link", "s", "symbolic-link") or has(found, "link-dest")
         into = last(found, "t", "target-directory") if call.name != "rsync" else None
         if into is None and len(names) < 2 or call.name == "rsync" and has(found, "n", "dry-run"):
             if call.name == "ln" and names:
@@ -2584,6 +2595,7 @@ class Programs(Reader):
         for source in sources:
             at, tree = self.place(source, world), deep and (self.folder(source, world) or not exact(source))
             name = base(source) if base(source) not in (".", "..", "") else ""
+            self.taken.append(at)
             targets = [to.rstrip("/") + "/" + name if inside and name else to]
             if not inside and not exact(to) and not exactly:  # it may be a folder
                 targets.append(to.rstrip("/") + "/" + name)
@@ -3240,7 +3252,7 @@ class Python:
 
     def loaded(self, name):
         """A module of the studio's tools asks the environment who it works for."""
-        if name.removeprefix("tools.").partition(".")[0] in self.tools:
+        if name.removeprefix("tools.").removeprefix("dashboard.").partition(".")[0] in self.tools:
             self.reader.program(self.world)
 
     def s_FunctionDef(self, node, names):
@@ -3305,7 +3317,16 @@ class Python:
     # ---- values
 
     def value(self, node, names):
-        return getattr(self, "v_" + type(node).__name__, self.within)(node, names)
+        """What an expression is worth. What goes wrong in one that calls nothing only leaves its value unknown. Anywhere else nobody can say
+        what was not seen, and the command counts as one that could not be read."""
+        try:
+            return getattr(self, "v_" + type(node).__name__, self.within)(node, names)
+        except (TooLong, Unreadable, RecursionError):
+            raise
+        except Exception:
+            if any(isinstance(n, self.ast.Call) for n in self.ast.walk(node)):
+                raise
+            return None
 
     def v_Constant(self, node, names):
         return node.value
@@ -3368,7 +3389,8 @@ class Python:
         op = type(node.ops[0]).__name__
         if op[:2] in ("Gt", "Lt") and isinstance(a, int) and isinstance(b, int):
             return a > b if op == "Gt" else a >= b if op == "GtE" else a < b if op == "Lt" else a <= b
-        if op not in ("Eq", "NotEq", "In", "NotIn") or not known(a) or not known(b) or op[-2:] == "In" and not isinstance(b, (str, list, dict)):
+        if op not in ("Eq", "NotEq", "In", "NotIn") or not known(a) or not known(b) or op[-2:] == "In" and not (
+                isinstance(b, (str, list)) or isinstance(b, dict) and isinstance(a, (str, int))):  # a list is in no dict, and asking for it is an error
             return None
         return (a == b if op[-2:] == "Eq" else str(a) in b if isinstance(b, str) else a in b) != op.startswith("Not")
 
@@ -3493,6 +3515,7 @@ class Python:
         if name in ("rename", "replace") and len(args) == 1 and path:
             self.write(owner, "gone", True)
             self.write(first)
+            self.reader.taken.append(self.absolute(owner) if isinstance(owner, str) else ANY)
             return first
         if name == "open" and (isinstance(owner, str) or isinstance(first, str) and re.fullmatch("[rwaxbt+]{1,3}", first)):
             return self.opened(owner, given.get("mode", first if args else "r"))
@@ -3525,11 +3548,12 @@ class Python:
         if name == "join":
             texts = [text_of(i) for i in self.items(first)]
             return owner.join(texts) if sum(map(len, texts)) + len(owner) * len(texts) < LONGEST else ANY
-        small = len(owner) * max(1, len(text_of(args[-1]) if args else "")) < LONGEST
+        wide = [a if isinstance(a, int) else len(text_of(a)) for a in args] + [int(n[:9]) for n in re.findall("[0-9]{6,}", owner) if name == "format"]
+        small = max(1, len(owner)) * max([1, *wide]) < LONGEST  # "".ljust(10 ** 9) is a long text too
         if small and hasattr(str, name) and known(owner) and known(args) and not given:
             try:
                 done = getattr(str(owner), name)(*args)
-            except (TypeError, ValueError):
+            except Exception:  # "{a.b}".format(1), and whatever else a text can be asked for in vain
                 return None
             return list(done) if isinstance(done, tuple) else done if not isinstance(done, str) or len(done) <= LONGEST else ANY
         return ANY if hasattr(str, name) and name[:2] != "is" and not name.endswith("with") else None
@@ -3559,6 +3583,7 @@ class Python:
                 return self.write(first, "gone", last_ == "rmtree")
             if last_ in ("rename", "renames", "replace", "move", "copy", "copy2", "copyfile", "copytree"):
                 source, to, tree = given.get("src", first), given.get("dst", second), last_ not in ("copy", "copy2", "copyfile")
+                reader.taken.append(self.absolute(source) if isinstance(source, str) else ANY)
                 if tree and last_ != "copytree":
                     self.write(source, "gone", True)
                 if not isinstance(source, str) or not isinstance(to, str) or ANY in (source[:1], to[:1]):
@@ -3615,10 +3640,10 @@ class Python:
         return self.own(last_, args) if head == "builtins" else None
 
     def modules(self):
-        """The names of the studio's tools, when this program can load them."""
+        """The names of the studio's tools, when this program can load them, and of the dashboard, which loads them all and does what a click does."""
         try:
-            return tuple(n[:-3] for n in os.listdir(os.path.join(HOME, "tools")) if n.endswith(".py")) if (
-                "tools" in self.text or self.world.cwd.endswith("/tools")) else ()
+            return ("server", *(n[:-3] for n in os.listdir(os.path.join(HOME, "tools")) if n.endswith(".py"))) if any(
+                one in self.text or self.world.cwd.endswith("/" + one) for one in ("tools", "dashboard")) else ()
         except OSError:
             return ()
 

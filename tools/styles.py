@@ -60,6 +60,7 @@ SAMPLE_WIDE, SAMPLE_MOST = 800, 69 * 1024
 CELL = 480  # points of a picture on a sheet
 SCENE_FILE = drafts.FOLDER + "/scene.cs"
 SHINES, MOST_LAMPS = 130, 16  # units, when a drawing does not say how far a lamp does, and so many lamps at most
+FLAMES = ("ffc27a", "fff0c0")  # what shines in the evening: tools/godot_styles.cs
 NEAR = (320, 180, 320)  # the middle, when a drawing does not say where to look
 LIMIT, TURN = 540, 600  # seconds for Godot, which takes about one for each picture without a graphics card, and to wait for another one
 __doc__ %= SHINES
@@ -104,7 +105,8 @@ def says(style, data=None):
     """What Assets/STYLE.txt says for a game in this style. data: the drawing that it goes by, for pixel art has its colours and the size of its points from there."""
     if style != "pixel" or data is None:
         return style + "\n"
-    return "pixel\npalette: %s\npoints: %d\n" % (palette.palette(palette.evening(palette.drawn(data.decode("utf-8-sig")))), palette.points(views_of(data)[1][2]))
+    seen = palette.evening(palette.drawn(data.decode("utf-8-sig", "replace")))  # the dark has colours of its own
+    return "pixel\npalette: %s\npoints: %d\n" % (palette.palette(seen, keep=FLAMES), palette.points(views_of(data)[1][2]))
 
 
 # ---------------------------------------------------------------- what a drawing says of its views

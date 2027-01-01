@@ -397,6 +397,7 @@ namespace Game.Runtime
             _view?.SetShaderParameter(TopName, a.Top.Lerp(b.Top, t)); _view?.SetShaderParameter(EdgeName, edge); _view?.SetShaderParameter(CloudName, a.Cloud.Lerp(b.Cloud, t)); _view?.SetShaderParameter(DarkPart, dark);
             foreach ((OmniLight3D lamp, float much, bool fire) in _chamber.Lights)
                 if (lamp.OmniRange == 3.6f) { lamp.LightColor = edge.Lerp(Colors.White, 0.35f); lamp.LightEnergy = much * (1f - dark) * 1.1f; lamp.Visible = dark < 0.98f; }
+            if (_above != null) Inside();
         }
 
         /// <summary>In each tick: fire and lamps are never quite still, and the clocks go.</summary>
