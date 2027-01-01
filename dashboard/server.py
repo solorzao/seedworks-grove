@@ -33,6 +33,7 @@ Routes:
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now,
                       with &moment=<id> that of a moment of its story (tools/reached.py)
+  GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided; before a yes `tools/game_map.py done` with the
                       parts that the card names (`parts` of what waits)
