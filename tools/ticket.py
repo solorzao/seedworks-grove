@@ -29,6 +29,10 @@ C12: the builder moves its own ticket to `building`, `review` or `blocked` and t
 Whether the work is good is for qa, the reviewer or the person to say. In a session of Claude Code
 without the studio's guards nobody can tell who asks, so there nobody moves one to `qa` or `done`.
 
+A builder that thinks a test is wrong leaves its ticket in `blocked`. When QA has mended the test, anybody else moves it to `review` at once,
+and no new builder reads everything again. That holds only when all is saved, nothing but tests has changed since the builder's last save,
+and every check has passed on the copy as it stands, in Godot too (`_only_its_test`). Else a builder hands it over.
+
 `--given-up` is for a ticket that the person does not want any more. It goes to `blocked`, and its front
 matter says `given_up: yes`: nobody takes it up, and it does not hold its part of the map open (C28). The
 file stays, for the request that it was made for needs it (C25). Only the person gives a ticket up (P6;
@@ -101,6 +105,7 @@ refused before a ticket is written.
 """
 import argparse
 import contextlib
+import datetime
 import json
 import os
 import re
@@ -122,9 +127,11 @@ REQUIRED_SECTIONS = ("Acceptance criteria", "Out of scope")
 KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning", "sketch", "look")
 EXPERIMENT_KIND = "tuning"  # applies an experiment's winner: never without an experiment_ref
 SKETCH_KIND = "sketch"  # something to play before there is a plan. It never lands (tools/sketch.py)
+ITS_CHECKS = ("C7", "C8", "C9", "C25", "C27", "C28")  # all that tools/checks.py runs when nobody names any
 LOOK_KIND = "look"  # changes how a model looks and nothing else (tools/versions.py)
 LOOKS = ("Assets/Game/", "Assets/Art/")  # and so it changes nothing outside of these
 DRAWN = (".cs", ".svg")  # what a sketch is made of. Godot writes files of its own beside them
+QAS = ("tests/", "SimTests/", "Assets/Tests/", "tickets/")  # what may have changed when a ticket goes to review without the builder that stopped over a test
 NOT_BUILT = ("playtest", EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND)  # these begin before the person's yes to the plan, and are no sign of one
 CLI_KINDS = tuple(kind for kind in KINDS if kind not in (EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND))  # what `new --kind` offers
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")
@@ -597,6 +604,43 @@ def _nothing_to_play(project_dir, tid):
     return "%s:  python tools/sketch.py try %s\nand then the line that this gives." % (wrong, fc.typed(copy.game))
 
 
+def _only_its_test(project_dir, slug, tid):
+    """Why a ticket that its builder has left in `blocked` cannot go to review without another one, or None."""
+    log = [(e, e["data"]) for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug and isinstance(e.get("data"), dict)]
+    its = [(e, data) for e, data in log if e.get("ticket") == tid and e.get("actor") == "builder"]
+    moved = [data.get("to") for e, data in its if e.get("type") == "ticket.moved"]
+    if moved[-1:] != ["blocked"] or fc.current_role() == "builder":
+        return None
+    import worktree  # here: it imports this file
+    otherwise = "its builder has not handed it over"
+    try:
+        place = worktree.find_place(project_dir)
+        copy = worktree.settled_copy(place, tid, otherwise)
+        saved = [str(data.get("commit")) for e, data in its if e.get("type") == "ticket.saved"]
+        if not saved or not worktree.commit_of(copy.folder, saved[-1]):
+            return otherwise + ", and nothing that it has saved is there. A fresh builder goes on with it."
+        since = [worktree.in_game(place, change.path) for change in worktree.between(copy.folder, saved[-1], "HEAD")]
+    except (worktree.Stop, OSError) as e:
+        return str(e)
+    other = [path for path in since if not path.startswith(QAS)]
+    if other:
+        return "%s, and not only a test is another one since its last save, but also %s. A fresh builder goes on with it." % (otherwise, ", ".join(other[:3]))
+    runs = {}
+    for e, data in log:
+        if e.get("type") == "check.run" and data.get("run") and Path(str(data.get("game_dir"))) == copy.game.resolve():
+            runs.setdefault(data["run"], []).append(e)
+    last = next(reversed(runs.values()), [])
+    green = {e.get("control") for e in last if e.get("status") == "pass" and (e.get("control") != "C8" or " boot tests" in str(e.get("summary")))}
+    again = "  python tools/checks.py %s --godot" % fc.typed(copy.game)
+    if not last or not green >= set(ITS_CHECKS) or len(green) != len(last):
+        return "%s, and not every check has passed there since:%s" % (otherwise, again)
+    newest = max((path.stat().st_mtime for top in ("Assets", *QAS[:2]) for path in (copy.game / top).rglob("*")
+                  if path.is_file() and not {"bin", "obj"} & set(path.parts)), default=0)
+    if newest > datetime.datetime.fromisoformat(last[0]["ts"].replace("Z", "+00:00")).timestamp():
+        return "%s, and something was changed after the last checks. They have to pass on what is there now:%s" % (otherwise, again)
+    return None
+
+
 def _c12_problem(tid, stage):
     """Why the builder may not make this move, or None (C12). For every other role None, but where nobody can tell who asks."""
     mine, builder = os.environ.get("STUDIO_TICKET"), fc.current_role() == "builder"
@@ -710,6 +754,10 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
         sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
         return 1
     wrong = _nothing_to_play(project_dir, tid) if stage == "done" and old != "done" and meta.get("kind") == SKETCH_KIND else None
+    if wrong:
+        sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
+        return 1
+    wrong = _only_its_test(project_dir, slug, tid) if stage == "review" and old != "review" else None
     if wrong:
         sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1
