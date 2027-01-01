@@ -74,6 +74,14 @@ class ViewsTests(unittest.TestCase):
         self.assertEqual("Hello", lines[0]["runs"][0]["words"])
         self.assertEqual(("", []), styles._apart(raw(inside="<rect/>"))[1:])
 
+    def test_a_speech_bubble_lies_in_front_with_its_words_and_a_house_with_a_sign_does_not(self):
+        bubble = '<g id="speech"><path id="tail"/><rect id="bubble"/><text x="5" y="20">Hello</text></g>'
+        house = '<g id="inn">%s<text x="5" y="20">Inn</text></g>' % "".join('<rect id="part-%d"/>' % n for n in range(9))
+        without, alone, _ = styles._apart(raw(inside='<rect id="sky"/>' + house + bubble))
+        for name, front in (("sky", False), ("part-0", False), ("part-8", False), ("tail", True), ("bubble", True)):
+            self.assertEqual((not front, front), ('id="%s"' % name in without, 'id="%s"' % name in alone), name)
+        self.assertLess(alone.index("bubble"), alone.index("@1@"))
+
     def test_the_near_view_is_drawn_anew_and_not_blown_up(self):
         near = styles.jobs(raw(), "book", ["near"], lambda view: view)[0]
         self.assertIn('viewBox="420 200 320 180"', near["svg"])
@@ -167,9 +175,11 @@ class DrawTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             wanted = [{"to": str(Path(folder) / name), "style": "book"} for name in ("a-book-whole.webp", "a-book-near.webp")]
             ran.out = "Godot Engine v4.8.stable.mono.official - https://godotengine.org\n@ made %s\n" % wanted[0]["to"]
-            with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "run", return_value=ran), \
+            with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "run", return_value=ran) as run, \
                     mock.patch.object(styles, "_project", lambda *_: contextlib.nullcontext(Path(folder))):
-                return styles.draw(wanted)
+                said = styles.draw(wanted)
+        self.assertLess(run.call_args.kwargs["quiet"], 600)  # it ends when nothing comes any more, and not because there are many pictures
+        return said
 
     def test_a_picture_that_godot_cannot_draw_is_named(self):
         self.assertEqual(["a-book-near.webp: Godot cannot draw it"], self.draw(godot_run.Ran(0, "", "")))
