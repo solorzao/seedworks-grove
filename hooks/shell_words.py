@@ -1623,7 +1623,7 @@ def some_of(values, given, counted):
 
 # ---------------------------------------------------------------- programs
 
-API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer)(?![\w-])")  # the dashboard's addresses for what the person decides
+API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models)(?![\w-])")  # the dashboard's addresses for what the person decides
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 _SIGNS = r"\[(?:\^\]|\]|(?!\^\])[^\]\n])[^\]\n]*\]"  # [a-z], []a] and [^]a]: there is one way to read it, so that no text makes this take long
 SWAP = re.compile(r"\s*s([^\w\s\\])((?:" + _SIGNS + r"|\[(?!" + _SIGNS[2:] + r")|(?!\1)[^\\\n\[]|\\.)*)\1((?:(?!\1)[^\\\n]|\\.)*)\1([gI]*)[ \t]*"
