@@ -1,4 +1,5 @@
 """The way along which something runs by itself: templates/godot-game/Assets/Sim/Track.cs. .NET runs a train over a small valley, without Godot. Left out where there is no .NET."""
+import re
 import shutil
 import subprocess
 import tempfile
@@ -81,6 +82,22 @@ static class Program
         while (Math.Max(Math.Abs(440 * M - wx), Math.Abs(400 * M - wz)) > 1000 && way1 && tries++ < 2000) { way1 = wide.Way(wx, wz, 440 * M, 400 * M, 900, 75, out int dx, out int dz, rocks); wide.Walk(ref wx, ref wz, dx, dz, rocks); }
         bool far = wide.Way(-300 * M, 0, 440 * M, 400 * M, 900, 75, out _, out _, rocks);
         Console.WriteLine($"foot {way1} {tries < 1200} {far}");
+        // Two points kilometres apart, one on each side of the middle.
+        Track air = new Track(1, 900, Track.Via(-1500, -1500, 3), Track.Via(1500, 1500, 300)); Track.Place last = air.At(air.Long);
+        Console.WriteLine($"wide {Math.Abs(air.Long - 4242 * M) < 3 * M} {Math.Abs(last.X - 1500 * M) < 2 * M} {Math.Abs(last.High - 300 * M) < M}");
+        // Along the side of a hill, where the land beside it is lower than its roof.
+        Track slope = new Track(3, 60, Track.Stop("one", -150, 60, 20), Track.Via(-90, 20), Track.Via(-40, -60), Track.Via(20, -90), Track.Via(60, -30), Track.Via(20, 10), Track.Stop("two", 70, 60, 20));
+        Land side = new Land(500, 7, Land.Isle(0, 0, 900, 5), Land.Hill(0, -60, 160, 45), Land.Rail(slope)); int cover = 99999, within = 0;
+        for (int s = 0; s <= slope.Long; s += 500)
+        {
+            if (slope.Is(s - 4000) != Runs.Tunnel || slope.Is(s + 4000) != Runs.Tunnel) continue;
+            within++; Track.Place a = slope.At(s);
+            for (int right = -3400; right <= 3400; right += 850) { a.Beside(right, 0, out int x, out int z); cover = Math.Min(cover, side.Height(x, z) - a.High); }
+        }
+        Console.WriteLine($"covered {within > 50} {cover}");
+        Track up = new Track(4, 40, Track.Via(0, 0, 0), Track.Via(0, -1000, 40)); Train climbs = new Train(up, 16 * M, 300 * M);
+        for (int i = 0; i < 600; i++) climbs.Step(600, 0);
+        Console.WriteLine($"climbs {climbs.Speed}");
         Console.WriteLine($"mixed {Said(() => new Track(4, 40, Track.Via(0, 0, 3), Track.Via(0, 50)))}");
     }
 }
@@ -127,6 +144,19 @@ class TrackTests(unittest.TestCase):
 
     def test_who_is_in_a_carriage_is_where_the_carriage_is(self):
         self.assertEqual(self.said["inside"], "True True")
+
+    def test_points_that_are_kilometres_apart_are_joined_by_a_straight_way(self):
+        self.assertEqual(self.said["wide"], "True True True")
+
+    def test_a_tunnel_along_the_side_of_a_hill_is_covered_on_both_sides(self):
+        within, cover = self.said["covered"].split()
+        self.assertEqual(within, "True")
+        self.assertGreater(int(cover), 5900, "the vault is 5.9 metres high, and it would be seen from outside")
+
+    def test_what_the_head_says_pulls_well_uphill_does(self):
+        pull = re.search(r"(\d+) pulls well up 40", (SIM / "Track.cs").read_text(encoding="utf-8")).group(1)
+        self.assertIn(f"climbs.Step({pull}, 0)", PROGRAM)
+        self.assertGreater(int(self.said["climbs"]), 1000)
 
     def test_on_a_wide_land_one_finds_the_way_near_and_far(self):
         self.assertEqual(self.said["foot"], "True True True")

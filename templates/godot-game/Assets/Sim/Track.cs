@@ -14,7 +14,7 @@
 //   int s = Line.Near(X, Z, out int off);      the nearest place on it, and how far beside it, to the right more than 0
 //   Spots posts = Line.Beside(20, 3, 0, Line.Long);     every 20 metres one, 3 to the right of the middle (-3: to the left), its front to the way, none where there is no ground
 // What runs there is a Train: g.Train = new Train(Line, 16000); it is so long, and At is its front.
-//   in each Tick: g.Train.Step(pull, brake);   both in thousandths of a metre per second, in each second. 300 pulls well uphill, 900 brakes hard. Uphill and downhill come by themselves
+//   in each Tick: g.Train.Step(pull, brake);   both in thousandths of a metre per second, in each second. 600 pulls well up 40 on a thousand (10 for each, and a little more), 900 brakes hard. Uphill and downhill come by themselves
 //   Line.Where("the vineyard") - (g.Train.At - 6000)     how far a door that is 6 metres behind the front still is from the middle of the platform
 //   Track.Place car = g.Train.Car(8000, 5000);           the carriage whose middle is 8 metres behind the front, on two axles 5 apart
 //   car.Beside(right, ahead, out x, out z);              where somebody is who stands there in it. In the rules keep right and ahead: then they go along
@@ -189,7 +189,7 @@ namespace Game.Sim
             for (int i = 0; i + 1 < n; i++)
             {
                 where[i] = steps.Count - 1;
-                long many = far[i] / 100 + 1, all = many * many * many;
+                long many = Math.Min(far[i] / 100 + 1, 6000), all = many * many * many;
                 for (long t = 1; t <= many; t++)
                 {
                     long b = t * t * (3 * many - 2 * t), a = all - b, c = t * (many - t) * (many - t), d = t * t * (many - t);
@@ -360,7 +360,7 @@ namespace Game.Sim
             {
                 if (from[n] > (long)reach * reach) continue;
                 int s = near[n], far = (int)Root(from[n]), beside = far - wide / 2, off = Math.Max(0, beside - Cell * 3 / 4);
-                if (runs[s] == Runs.Tunnel) continue;
+                if (runs[s] == Runs.Tunnel) { _high[n] = Math.Max(_high[n], high[s] + 6800 - Math.Max(0, far - 4 * M) * 13 / 20); continue; } // the hill covers it, on a slope too
                 if (runs[s] == Runs.Bridge) { if (beside < Cell) _high[n] = Math.Min(_high[n], high[s] - 2 * M); }
                 else
                 {
