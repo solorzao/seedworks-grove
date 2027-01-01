@@ -94,7 +94,7 @@ class DrawnTests(unittest.TestCase):
                 raise unittest.SkipTest("Godot draws in its simpler way here, which has no lines from depth")
             if wrong:
                 raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
-            cls.seen[style] = [palette.counted(to / (str(tick) + ".png"), 1) for tick in (6, 14, 30)]
+            cls.seen[style] = [palette.counted(to / (str(tick) + ".png")) for tick in (6, 14, 30)]
 
     def test_a_folded_ball_is_made_of_few_plain_faces(self):
         def most(style):  # how much of the ball its ten largest colours are

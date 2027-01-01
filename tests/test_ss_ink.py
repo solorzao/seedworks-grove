@@ -130,7 +130,7 @@ class DrawnTests(unittest.TestCase):
                 raise unittest.SkipTest("Godot draws in its simpler way here, which has no lines from depth")
             if wrong:
                 raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
-            cls.seen[name] = [palette.counted(to / (str(tick) + ".png"), 1) for tick in (6, 14, 22, 30)]
+            cls.seen[name] = [palette.counted(to / (str(tick) + ".png")) for tick in (6, 14, 22, 30)]
 
     def dark(self, style, moment, under):
         return sum(many for colour, many in self.seen[style][moment].items() if max(colour) < under)

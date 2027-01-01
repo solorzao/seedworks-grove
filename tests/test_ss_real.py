@@ -114,7 +114,7 @@ class DrawnTests(unittest.TestCase):
             wrong = godot_run.verdict(ran, style)
             if wrong:  # a shader that Godot cannot read stands here, too
                 raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
-            cls.seen[style] = [palette.counted(to / (str(tick) + ".png"), 1) for tick in (12, 30)]
+            cls.seen[style] = [palette.counted(to / (str(tick) + ".png")) for tick in (12, 30)]
 
     def test_godot_reads_every_shader_and_each_style_is_a_picture_of_its_own(self):
         for moment in range(2):
