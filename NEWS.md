@@ -5,6 +5,8 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- You see the whole story of your game at one look: the colour of its road says how each moment feels. Drag a moment to another place, and say who is in it.
+- Your page and your phone also tell you when the studio stands still, and what to do about it. They keep quiet from ten at night until eight in the morning, if you like.
 - Look at each of your houses, not only the first, and give anything your game is made of a name of your own. What you pointed at stays to be seen beside your words.
 - At most three questions on a card, and shorter ones. One click on what would do your game good is your whole yes to it. What you say about the sketch changes the plan before anything is built.
 - The studio can now try a change in a copy of your game before it asks for your yes, and tells you what it has seen there and what it has only worked out.
