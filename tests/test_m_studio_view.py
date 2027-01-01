@@ -207,7 +207,7 @@ class TestGames(ViewBase):
                                          "going_on": "", "problem": "",
                                          "stage_now": "concept", "stopped": False, "unsure": False, "built": True, "picture": "", "film": None, "chosen": None,
                                          "sketch": None, "tried": {"numbers": [], "at": "", "seen": ""}, "talk": "", "album": [], "story": None,
-                                         "models": {"made": "", "making": False, "models": []}, "star": None, "styles": None, "making": [], "took": [], "to_come": None, "waiting": 0}])
+                                         "models": {"made": "", "making": False, "models": []}, "star": None, "styles": {"shown": []}, "making": [], "took": [], "to_come": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
