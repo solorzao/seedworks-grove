@@ -614,7 +614,8 @@ def _map(dir_, studio_map, map_problems, requests, tickets):
     pick = map_schema.next_part(rows)
     part = map_schema.part_by_id(studio_map, pick["id"]) if pick else {}
     return {"problems": [], "has_file": game_file is not None,
-            "rows": [dict(row, reason=_text(row["reason"])) for row in rows],
+            "rows": [dict(row, reason=_text(row["reason"]), has=map_schema.has_already(one, dir_), whole=bool((map_schema.brought(one, dir_) or {}).get("whole")))
+                     for row, one in zip(rows, studio_map["parts"])],
             "next": pick["id"] if pick else None, "why": map_schema.WHY_NEXT[pick["state"]] if pick else "",
             "what": part.get("what", ""), "enough": part.get("enough", "")}
 

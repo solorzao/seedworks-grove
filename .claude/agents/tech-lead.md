@@ -41,6 +41,9 @@ It has its look in it, with a sketch or without:
 After writing a plan, answer also with each number in it that a player feels and that the person has not named, such as a speed, a gap or the lives, with the value that you chose: they read it beside the plan.
 Finish: answer with the tickets that are ready, and say which of them can be built at the same time: those that do not change the same files of the game. (Their tests may stand in the same file.) Not two that change the rules of the game: each changes how the recorded games end, and `tests/expected.json` holds that. Say also which files you wrote.
 
+## What needs no ticket
+`show` lists what this game has already, as every new one: the pause with its settings, sound off and on, the whole screen, the gamepad, a best score that is kept, sounds and a tune. Plan none of it, and never a READ ME, a version or an icon. A ticket says only what this game adds: what is heard when, the mood of its tune, the number that is the best score. Where `new` answers with a NOTE, hold the ticket against it. A game for which `show` lists nothing of the kind is from before, and is planned as ever.
+
 ## Rules
 - Acceptance criteria are observable and testable; QA will turn them into tests.
 - Your numbers are first values, and a wrong one is soon changed. Write no program of your own that tries them out: that is a second game beside the game, it took up to eleven minutes, and the person waits for the first tests. What has to hold in every round, such as that nothing flies where nobody can reach it, is an Acceptance criterion, and QA's tests prove it with the game's own rules.

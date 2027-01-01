@@ -527,11 +527,19 @@ def _of_game(view, asked, slug, title, state, folder):
 
     def parts(*states):
         return [r for r in mine if r["state"] in states]
+
+    def there(rows):
+        """What every new game has: the form says it, and one click takes it where nothing has to be built."""
+        whole = [r["id"] for r in rows if r["whole"] and not r["open"]]
+        return (". In the game already is a part of %s: say so in the form, as show <part> does, and ask only for what it still asks" % _listed(
+            [r["id"] for r in rows if r["has"]]) if any(r["has"] for r in rows) else "") + (
+            ". Nothing has to be built for %s: each begins with the choice \"What is there is enough\", suggested, which marks it needed and then done; "
+            "\"play\": \"game\" lets them try it" % _listed(whole) if whole else "")
     began = max((g["ts"] for g in state["gates"]["stages"].values() if g["state"] == "approved"), default="")
     undecided = [] if said(stage) > began else parts(map_schema.DECIDE_LATER)
     if undecided and free(stage):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
-            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])) + wishes)
+            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])) + there(undecided) + wishes)
     start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"])]
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
@@ -539,7 +547,7 @@ def _of_game(view, asked, slug, title, state, folder):
             "%s, then the skill walk-the-map for %s. When the game has one of them already, the same form asks whether it is done like this" % (
                 show, ", ".join(r["id"] for r in start)) + "".join(
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
-                for part, ids in noes.items() if ids) + (wishes if not undecided else ""))
+                for part, ids in noes.items() if ids) + there(start) + (wishes if not undecided else ""))
     done = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),

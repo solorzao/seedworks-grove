@@ -780,6 +780,10 @@ def main(argv=None):
         try:
             with request_held(a.project_dir, a.request_ref):
                 print(new_ticket(a.project_dir, a.title, a.spec_ref, a.request_ref, kind=a.kind, part=a.part))
+                part = map_schema.part_by_id(map_schema.load_map(), a.part) if a.part else {}
+                if part and (map_schema.brought(part, a.project_dir) or {}).get("whole"):
+                    sys.stderr.write("NOTE %s. In the game already: %s A ticket is only for what goes beyond that.\n" % (
+                        a.part, map_schema.has_already(part, a.project_dir)))
         except records.Busy as e:
             raise SystemExit("STOP the ticket was not created: %s" % e)
         return 0

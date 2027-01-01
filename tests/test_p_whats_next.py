@@ -1534,6 +1534,24 @@ class StageTests(NextBase):
         self.mark("slice", done=False, only=["controls"])
         self.assertIn("the same form asks whether it is done like this", self.one("start")["how"])
 
+    def test_what_every_new_game_has_is_one_click_and_a_game_from_before_is_asked_as_ever(self):
+        self.slice()
+        self.mark("slice")
+        self.gate("slice", "approve")
+        files = [self.game / "Assets" / "Game" / name for name in ("Frame.cs", "Best.cs")]
+        for path in files:
+            path.rename(path.with_suffix(".away"))
+        for said in ("already", "Nothing has to be built"):
+            self.assertNotIn(said, self.one("parts")["how"])
+        for path in files:
+            path.with_suffix(".away").rename(path)
+        whole = 'Nothing has to be built for %s: each begins with the choice "What is there is enough"'
+        self.assertIn("In the game already is a part of first-minute, menus, music-and-sound and saved-progress", self.one("parts")["how"])
+        self.assertIn(whole % "menus and saved-progress", self.one("parts")["how"])
+        self.mark("milestone", needed="no")
+        self.mark("milestone", done=False, only=["menus"])
+        self.assertIn(whole % "menus", self.one("start")["how"])
+
     def test_a_part_of_an_earlier_stage_that_they_want_after_all_is_begun(self):
         self.slice()
         self.mark("slice")
