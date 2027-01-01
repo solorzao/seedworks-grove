@@ -57,7 +57,11 @@ When the ticket names a picture, such as `docs/drafts/a.svg`, the game is to loo
 5. Hold a few moments beside the picture, above all just after something has happened (`--ticks`), and mend what differs.
 In a game with three dimensions the picture gives colours, light, sky and shapes, and `Art` draws what is flat. The light from everywhere is a colour (`AmbientSource.Color`): a sky that gives it costs half a minute in the first frame where there is no graphics card.
 
-When the ticket names the sketch: `python tools/sketch.py show --project-dir <game>` says where it lies, and you only read there. It was made quickly, and the person has played it, so the game is to feel like it. Its view and its pictures go into the game as they are, for both stand on the same kit. What is left: the game's own name for the view, also in `Assets/Game/Boot.cs`, the real rules in place of the sketch's wherever it reads them, its `Assets/ABOUT.txt`, and out with what was Pong's. (When the game has no kit, the sketch's comes along.) When the person has chosen another picture than it was made from, the game looks like theirs. Its rules have no tests: write them anew from the spec, for a rule or a number of the sketch that the spec has not counts for nothing. Leave its `Assets/Sim/StandIn.cs` there.
+When the Evidence of your ticket in the copy says that the game grows out of its sketch: the person has played it and wants this game, and all of it is in your copy under the game's own names, rules, view, pictures, sounds and words. Go on from it and write nothing anew that is there. What is left is what lies between it and the spec:
+- the numbers of the spec: a list in the rules with the name, the value, the lowest and the highest of each, read once from the `Tuning` that comes in and refused by name beyond its range, and the counters. `Assets/Sim/GameFactory.cs` hands both out.
+- what the spec and the ticket say otherwise, and what the sketch does and the spec does not name as its builder's shortcut. What neither names stays as it is.
+- `Validate`, which says what can never be, and every field of the rules in `Write`.
+- the picture: when the person has chosen another one than the sketch was made from, the game looks like theirs.
 
 ## Failing tests
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning.

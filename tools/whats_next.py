@@ -399,7 +399,10 @@ def _of_game(view, asked, slug, title, state, folder):
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved]  # which of them waits for which, only their own words say
         unsaid = _not_chosen(folder, view, slug, tickets["list"], answers_about("look"))
         add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
-                    "The skill build with %(place)s %(ids)s" + _tests_ahead(sound, before, tested) + (unsaid and ". " + unsaid) + (
+                    "The skill build with %(place)s %(ids)s" + "".join(
+                        ". The tests of %s are written already: %sthen step 4" % (t["id"], "the plan has changed since, so first python tools/worktree.py update "
+                        "--project-dir %s %s, and the qa agent with what is different; " % (place, t["id"]) if _other_by_now(folder, t["id"]) else "to building, and ")
+                        for t in ready if folder and t["id"] in tested).replace("%", "%%") + _tests_ahead(sound, before, tested) + (unsaid and ". " + unsaid) + (
                         ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
                         if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))
         if "tech-lead" not in roles:
@@ -608,6 +611,17 @@ def _of_game(view, asked, slug, title, state, folder):
                 "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, (
                     "They have decided that the studio does not wait for their yes: building begins once the question is there, with docs/spec.md in `show`, and the page says so"
                     if at_once else "Nothing is built before the yes"), _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
+        elif any(q["state"] == question.OPEN and _shows_plan(q, slug) for q in asked) and "tech-lead" not in roles and not begins:
+            t = _first_of_plan(folder, tickets["list"], [Path(name).stem for q in asked if q["state"] == question.OPEN and _shows_plan(q, slug) for name in q["show"]])
+            old = bool(t) and t["id"] in tested and _other_by_now(folder, t["id"])
+            if t and t["id"] not in held and (old or t["id"] not in tested):
+                add("build", [t["id"]], "Write the tests of the first piece while you read the plan", (
+                    "Tests are no game, so they need no yes to the plan, and with one the building begins at once. %(before)sThen the qa agent in the background, step 3 of "
+                    "/build%(what)s. %(id)s stays in ready until the yes: no stage building, and no builder") % {"id": t["id"], "before": (
+                        "python tools/worktree.py update --project-dir %s %s" % (place, t["id"]) + " brings the plan as it is now into its copy. " if old else
+                        ("" if t["stage"] == "ready" else "python tools/ticket.py move --project-dir %s %s ready, and commit that. " % (place, t["id"])) + (
+                            "" if sketch.copy_of(folder, t["id"]) else "python tools/worktree.py create --project-dir %s %s lays the sketch into its copy. " % (place, t["id"]))),
+                        "what": ", with what is different in the plan since its tests were written" if old else ""})
         return out
 
     def there(rows):
@@ -653,6 +667,28 @@ def _of_game(view, asked, slug, title, state, folder):
         add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
+
+
+def _first_of_plan(folder, tickets, shown):
+    """The ticket of a plan that grows out of the sketch (tools/grow.py), or None. Its tests need not wait for the yes to the plan. shown: what the
+    question about it shows. A ticket of these stays as it is, for an answer to another text would not count."""
+    import grow  # here: it is asked about a game with an open plan alone
+    mine = [t for t in tickets if t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready") and not t["request_ref"] and not t["experiment_ref"]]
+    first = min(mine, key=lambda t: (t["stage"] != "ready", t["id"]), default=None)
+    return first if first and folder and (first["stage"] == "ready" or first["id"] not in shown) and grow.comes_from(folder, first) else None
+
+
+def _other_by_now(folder, tid):
+    """Does the plan say something else about this ticket than what its copy has, where its tests were written?"""
+    copy = sketch.copy_of(folder, tid)
+
+    def said(game):
+        body = records.split_front_matter(records.read_text(game / "tickets" / (tid + ".md")))[1]
+        return [records.section_text(body, name) for name in ("Acceptance criteria", "Out of scope")], records.read_text(game / "docs" / "spec.md")
+    try:
+        return bool(copy) and said(Path(folder)) != said(copy)
+    except OSError:
+        return False
 
 
 def _line(slug, tickets):
