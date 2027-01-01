@@ -124,16 +124,16 @@ class RealRounds(RoundCase):
         rules = next(path for path in (self.game / "Assets/Sim").rglob("*.cs") if 'w.Int("pong.p1y"' in path.read_text(encoding="utf-8"))
         text = rules.read_text(encoding="utf-8")
         line = next(line for line in text.splitlines(True) if 'w.Int("pong.p1y"' in line)
-        rules.write_text(text.replace(line, line + '            w.Int("story", StudioTicks < 13000 ? 0 : StudioTicks < 14000 ? 1 : 2);\n').replace(
+        rules.write_text(text.replace(line, '            w.Int("story", StudioTicks < 13800 ? 0 : StudioTicks < 14000 ? 1 : 2);\n            w.Int("stars", System.Math.Min(StudioTicks, 18000) / 900);\n'
+                                      '            if (StudioTicks >= 0) return;\n' + line).replace(
             "public void Step(IReadOnlyList<Command> commands, Rng rng)\n        {\n",
             "public int StudioTicks;\n        public void Step(IReadOnlyList<Command> commands, Rng rng)\n        {\n            StudioTicks++;\n"), encoding="utf-8")
         ticks = self.told("return ((PongGame)game).StudioTicks >= 14400;")
-        self.assertEqual((ticks, self.ends, self.begins), (14850, [range(14400, 14851)], 13860), "the story goes on at 14000, and what comes of it is in the film")
+        self.assertEqual((ticks, self.ends, self.begins), (14850, [range(14400, 14851)], 13740), "the lamp burns at 13800, the thanks for it come at 14000, and both are in the film")
         self.assertIn("At the end: stars=4. ", self.said[0], "what was counted when it was over: on the island a new round began with nothing, and the sample was shown")
         shutil.rmtree(self.work / "play")
         ticks = self.told("return false;")
-        self.assertTrue(17600 <= ticks < 36000, ticks)
-        self.assertEqual((self.ends, self.begins), ([], ticks - 3600 - 60), "it ends a minute after the last thing that came of it, and that is the film")
+        self.assertEqual((ticks, self.ends), (21600, []), "it ends a minute after the last thing that came of it, and that is the twentieth star")
         self.assertIn("No round came to its end. ", self.said[-2])
 
     def test_the_stand_in_of_an_older_game_plays_too_and_every_command_of_it_is_written_down(self):

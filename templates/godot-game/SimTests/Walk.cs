@@ -45,6 +45,7 @@ namespace SimTests
         private const int Longest = 3600, Tries = 20, Still = 5, Coasts = 300, Stuck = 120, Waits = 600; // ticks
         private const int Most = 36000, MostMarks = 40, Times = 300; // ten minutes, what somebody still looks at, and no walk without an end
         private const int Few = 12;                          // so many changes of a value are seldom, and so many names stand in a list
+        private const int Rests = 60;                        // ticks: what changes each second or more often is a clock, or somebody who walks
 
         public readonly Tape Tape = new Tape();
         public readonly List<KeyValuePair<int, string>> Marks = new List<KeyValuePair<int, string>>();
@@ -723,6 +724,9 @@ namespace SimTests
             public List<KeyValuePair<string, string>> State { get; private set; }
             public readonly List<int> News = new List<int>();   // the ticks at which something became another for one of the first times
             public List<string> Names { get { return _names; } } // also of what has gone
+            /// <summary>The last of them, or later: when a number that had rested went further than ever, as the thirtieth star does.</summary>
+            public int Onward { get; private set; }
+            private readonly Dictionary<string, long> _least = new Dictionary<string, long>(), _most = new Dictionary<string, long>();
 
             public Watch(World world) { _world = world; Look(); }
 
@@ -749,9 +753,16 @@ namespace SimTests
                 {
                     bool known = _last.TryGetValue(one.Key, out string last);
                     if (known && last == one.Value) continue;
+                    if (long.TryParse(one.Value, out long now))
+                    {
+                        if (!_least.TryGetValue(one.Key, out long least)) _least[one.Key] = _most[one.Key] = least = now;
+                        if ((now < least || now > _most[one.Key]) && _world.Tick - _since[one.Key] > Rests) Onward = _world.Tick;
+                        _least[one.Key] = Math.Min(now, least);
+                        _most[one.Key] = Math.Max(now, _most[one.Key]);
+                    }
                     _last[one.Key] = one.Value;
                     if (!known) { _names.Add(one.Key); _was[one.Key] = new List<KeyValuePair<int, string>>(); _count[one.Key] = 0; }
-                    else if (_count[one.Key]++ < Few && News.LastOrDefault() < _world.Tick) News.Add(_world.Tick);
+                    else if (_count[one.Key]++ < Few && News.LastOrDefault() < _world.Tick) News.Add(Onward = _world.Tick);
                     _since[one.Key] = _world.Tick;
                     if (_was[one.Key].Count <= Few) _was[one.Key].Add(new KeyValuePair<int, string>(_world.Tick, one.Value));
                 }
