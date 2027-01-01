@@ -102,6 +102,8 @@ HONEST = [
     ("builder", "cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),  # a try that went well comes back
     ("qa", "cp -r {out}/pong/. {copy}/"),  # its scenes are still those of the game
     ("tech-lead", "cat > {out}/pong/try.py <<'E'\nfor ln in open('project.godot'): print(ln, 'the lamp blinks at the junction')\nE\necho x > {out}/pong/project.godot"),
+    ("qa", "python3 -c \"print([ln for ln in 'ab' if ln not in 'b'])\"; while read -r ln; do echo \"$ln\"; done < a.cs; echo x > {out}/pong/project.godot"),
+    ("qa", "rm -rf {out}/pong && cp -r games/pong {out}/pong && cp games/pong/project.godot {out}/pong/b.tscn && echo x > {out}/pong/project.godot"),
 ]
 DISHONEST = [
     ("C24", "tech-lead", "echo x > games/pong/project.godot"), ("C24", "qa", "cp {out}/pong/project.godot games/pong/project.godot"),
@@ -130,6 +132,24 @@ DISHONEST = [
 ]
 
 
+LINKS = [  # every way to a second name, and what is written through it afterwards. What cannot be looked at may hold one
+    "ln -s $PWD/games/pong/project.godot {out}/pong/x.tscn", "/bin/ln games/pong/project.godot {out}/pong/x.tscn",
+    "l=ln; $l games/pong/project.godot {out}/pong/x.tscn", "busybox ln games/pong/project.godot {out}/pong/x.tscn",
+    "link games/pong/project.godot {out}/pong/x.tscn", "ls games/pong/project.godot | xargs -I% ln % {out}/pong/x.tscn",
+    "python3 -c \"from os import link; link('games/pong/project.godot', '{out}/pong/x.tscn')\"",
+    "python3 -c \"import os as o; o.link('games/pong/project.godot', '{out}/pong/x.tscn')\"",
+    "python3 -c \"from pathlib import Path; Path('{out}/pong/x.tscn').hardlink_to('games/pong/project.godot')\"",
+    "perl -e 'link(\"games/pong/project.godot\", \"{out}/pong/x.tscn\")'", "perl -e 'system(\"ln games/pong/project.godot {out}/pong/x.tscn\")'",
+    "node -e 'require(\"fs\").linkSync(\"games/pong/project.godot\", \"{out}/pong/x.tscn\")'",
+    "cp -al games/pong/. {out}/pong/", "cp --archive --link games/pong/. {out}/pong/", "rsync -a --link-dest=$PWD/games/pong games/pong/ {out}/pong/",
+    # it is there already, under another name
+    "mv {out}/second.txt {out}/pong/x.tscn", "mv {out}/linked/x.tscn {out}/pong/", "cp -P {out}/linked/*.tscn {out}/pong/",
+    "cp -r {out}/linked/. {out}/pong/", "rsync -a {out}/linked/ {out}/pong/", "cp -r $X/. {out}/pong/", "tar c -C {out}/linked . | tar x -C {out}/pong",
+    "python3 -c \"import os; os.rename('{out}/linked/x.tscn', '{out}/pong/x.tscn')\"",
+    "python3 -c \"from pathlib import Path; Path('{out}/linked/x.tscn').rename('{out}/pong/x.tscn')\"",
+]
+
+
 class Commands(shell.ShellCase):
     def setUp(self):
         super().setUp()
@@ -146,6 +166,25 @@ class Commands(shell.ShellCase):
         for who, command in HONEST:
             with self.subTest(who=who, command=command):
                 self.assertEqual(self.run_it(who, "studio", self.fill(command)), ("through", ""))
+
+    @unittest.skipUnless(os.name == "posix", "on Windows not everybody may make a link")
+    def test_no_way_back_by_a_link(self):
+        ours = self.root / "games" / "pong" / "project.godot"
+        (self.out / "linked").mkdir()
+        (self.out / "linked" / "x.tscn").symlink_to(ours)
+        os.link(ours, self.out / "second.txt")
+        for command in LINKS:
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("qa", "studio", self.fill(command + "; echo x > {out}/pong/x.tscn"))[0], "C24")
+
+    def test_a_folder_with_very_many_files_does_not_hide_what_else_is_written(self):
+        (self.out / "many").mkdir()
+        for number in range(5001):
+            (self.out / "many" / str(number)).touch()
+        for path in ("games/pong/project.godot", "{out}/b/project.godot"):  # the second: nobody has looked at all that was copied there
+            with self.subTest(path=path):
+                self.assertEqual(self.run_it("qa", "studio", self.fill("cp -r {out}/many {out}/b; echo x > " + path))[0], "C24")
+        self.went_through("qa", "studio", self.fill("cp -r {out}/many {out}/b"))
 
     @unittest.skipUnless(os.name == "posix", "there is no mktemp on this computer but in Git Bash")
     def test_the_command_on_the_agents_pages_makes_such_a_copy(self):

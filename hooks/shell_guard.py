@@ -79,6 +79,7 @@ import filecmp
 import json
 import os
 import re
+import stat
 import sys
 import time
 from pathlib import Path
@@ -101,7 +102,10 @@ COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
 SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
 # What gives a file or a folder a second name, which is not there yet when the command is judged: for what shell_words.py does not follow.
-LINKS = re.compile(r"(?i)(?:sym(?:bolic)?|hard|mk)link|\bos\.link\b|\blinkSync\b|type\s+[\"']?junction\b|\bmount\s+-")
+# A lamp that blinks is none, nor is a line that is called ln: `for ln in lines: print(ln)`.
+LINKS = re.compile(r"(?i)(?:sym(?:bolic)?|hard|mk)link|\blink(?:_to|sync)?\b|(?<![$\w-])ln\b(?![ \t]*(?:(?:in|for|if|else|and|or|not|is)\b|[])}=.:,;+!\[\n]|$))|"
+                   r"type\s+[\"']?junction\b|\bmount\s+-|\b(?:(?:bsd)?tar|cpio|unzip)\b|tarfile|unpack_archive")  # links may lie in an archive too
+JUNCTION = 0xA0000003  # of Windows: a folder that is another one. Python 3.11 has no os.path.isjunction
 REPOSITORY = ("clone", "worktree", "init")  # of git: what makes a repository of a folder, or another copy of this one
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
 RECORD = re.compile(r"[RET]-[0-9]{4,}\.(?:json|md)")
@@ -191,9 +195,7 @@ class Files:
         self.session, self.role, self.ticket, self.of_a_ticket, self.words, self.guard = session, role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
         self.gone, self.made, self.asks, self.fresh, self.sure = set(), set(), found.ask, found.fresh, True
-        self.leads_back = found.links or bool(LINKS.search(found.command)) or any(git.sub in REPOSITORY for git in found.gits) or any(
-            w.source and w.kind == "write" and (not words.exact(w.source) or self.thrown_away(w.source)) and not self.thrown_away(self.meant(w.path))
-            for w in found.writes)
+        self.found, self.back, self.looked = found, None, 0
         self.alone, self.takes = role == "human" and guard.alone(session), False  # takes: this write takes away what was there
         # the names and endings that the file guard has a rule for: every text in its constants
         self.named = {text.lower() for name, value in vars(guard).items() if name.isupper() for text in (
@@ -204,7 +206,7 @@ class Files:
             (self.gone if write.kind == "gone" else self.made).add(self.words.norm(self.meant(write.path)))
         for write in self.writes:
             path, result, self.takes = self.meant(write.path), None, write.kind in ("gone", "git")
-            self.sure = not self.leads_back and self.certain(write.path)
+            self.sure = self.thrown_away(path) and self.certain(write.path) and not self.leads_back()
             if self.role == "builder" and not self.words.exact(write.path):
                 result = self.unknown(write.path)
             if self.tired():
@@ -279,6 +281,37 @@ class Files:
             except (OSError, ValueError):
                 self.answers[key] = False
         return self.answers[key]
+
+    def leads_back(self):
+        """True if what is written in a place to try something in could come into a game by this command, or may be a file of one already."""
+        if self.back is None:
+            found, words = self.found, self.words
+            self.back = found.links or bool(LINKS.search(found.command)) or any(git.sub in REPOSITORY for git in found.gits) or any(
+                w.source and w.kind == "write" and (not words.exact(w.source) or self.thrown_away(w.source)) and not self.thrown_away(self.meant(w.path))
+                for w in found.writes) or any(self.holds_a_link(source) for source in dict.fromkeys(found.taken))
+        return self.back
+
+    def holds_a_link(self, source):
+        """True if what is copied or moved has a second name somewhere, or may have one: whoever writes into it afterwards writes there too."""
+        known = source if self.words.exact(source) else source[:self.words.MARKS.search(source).start()].rpartition("/")[0]
+        places = [known.rstrip("/")]
+        while places:
+            self.looked += 1  # counted for itself: where `count` is too high, nobody looks at what else the command writes
+            if not places[-1] or self.looked > FILES:
+                return True
+            try:
+                about = os.lstat(places[-1])
+                if stat.S_ISDIR(about.st_mode) and getattr(about, "st_reparse_tag", 0) != JUNCTION:
+                    places[-1:] = [entry.path for entry in os.scandir(places[-1])]
+                elif stat.S_ISREG(about.st_mode) and about.st_nlink < 2:
+                    places.pop()
+                else:
+                    return True
+            except FileNotFoundError:  # the command itself makes it first, out of something that is looked at as well
+                places.pop()
+            except OSError:
+                return True
+        return False
 
     def of_godot(self, write, path):
         """The file is Godot's own (C24). None when it may go all the same, else what stops it."""

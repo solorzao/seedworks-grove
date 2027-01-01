@@ -906,6 +906,7 @@ class Reader:
         self.exported = {}  # functions that a shell started here knows too: export -f
         self.unused = {}  # functions that nothing has called yet: name -> (function, world)
         self.links = False  # it gives a file or a folder a second name: ln, cp -l
+        self.taken = []  # what is copied or moved
         self.fresh = []  # folders that mktemp makes: nobody knows the name, and nothing was there before
         self.mixed = set()  # texts whose lines come in an order that is not known: which of them `head` takes nobody can say
 
@@ -2593,6 +2594,7 @@ class Programs(Reader):
         for source in sources:
             at, tree = self.place(source, world), deep and (self.folder(source, world) or not exact(source))
             name = base(source) if base(source) not in (".", "..", "") else ""
+            self.taken.append(at)
             targets = [to.rstrip("/") + "/" + name if inside and name else to]
             if not inside and not exact(to) and not exactly:  # it may be a folder
                 targets.append(to.rstrip("/") + "/" + name)
@@ -3512,6 +3514,7 @@ class Python:
         if name in ("rename", "replace") and len(args) == 1 and path:
             self.write(owner, "gone", True)
             self.write(first)
+            self.reader.taken.append(self.absolute(owner) if isinstance(owner, str) else ANY)
             return first
         if name == "open" and (isinstance(owner, str) or isinstance(first, str) and re.fullmatch("[rwaxbt+]{1,3}", first)):
             return self.opened(owner, given.get("mode", first if args else "r"))
@@ -3579,6 +3582,7 @@ class Python:
                 return self.write(first, "gone", last_ == "rmtree")
             if last_ in ("rename", "renames", "replace", "move", "copy", "copy2", "copyfile", "copytree"):
                 source, to, tree = given.get("src", first), given.get("dst", second), last_ not in ("copy", "copy2", "copyfile")
+                reader.taken.append(self.absolute(source) if isinstance(source, str) else ANY)
                 if tree and last_ != "copytree":
                     self.write(source, "gone", True)
                 if not isinstance(source, str) or not isinstance(to, str) or ANY in (source[:1], to[:1]):
