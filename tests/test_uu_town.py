@@ -328,6 +328,81 @@ Greta: Sit down with me.
 Nils: Two loaves, please.
 """
 
+HOUSES = BEGIN + """
+    static readonly Land Hill = new Land(200, 3, Land.Isle(0, 0, 160, 4), Land.Flat(0, 10, 80, 3), Land.Path(3, 0, 10, -4, 30, 0, 48), Land.Path(3, -30, 12, 30, 12));
+    static readonly Spots Stand = new Spots(0, Spot.House("the bakery", -18 * M, 5 * M, 0, 4), Spot.House("the workshop", 14 * M, 4 * M, 0, 6), Spot.House("the inn", -30 * M, 4 * M, 0, 3));
+
+    sealed class Town
+    {
+        public readonly Houses<TownHouse> Houses; public readonly Lives Lives; public Indoors In; public int X = Away, Z = Away, Turn;
+        public Town(params TownHouse[] these)
+        {
+            Houses = new Houses<TownHouse>(these);
+            Lives = Houses.Live(new Lives(Hill, Stand).Place("the quay", 0, 46 * M, 180).Has("Nils", "6 the quay: fishes", "20 in the inn"));
+            Start();
+        }
+        public void Start() { In = Houses.Doors(Stand); Houses.Start(new Rng(1)); Lives.Start(8); X = Z = Away; }
+        public void Step(bool again = false, params Command[] commands)
+        {
+            bool busy = Lives.Step(In, X, Z, again);
+            if (In.Goes(ref X, ref Z, ref Turn)) return;
+            foreach (TownHouse one in Houses.All) busy |= one.Step(this, again && !busy, commands);
+            if (!Houses.Holds) In.Step(X, Z, again && !busy);
+        }
+        public void Goes(string to) { In.Go(to); for (int i = 0; i < 40; i++) Step(); }
+        public string State { get { StateWriter w = new StateWriter(); In.Write(w); Lives.Write(w); Houses.Write(w); return w.Canonical; } }
+    }
+    abstract class TownHouse : House { public abstract bool Step(Town g, bool again, IReadOnlyList<Command> commands); }
+    sealed class Workshop : TownHouse
+    {
+        static readonly Chamber Shop = new Chamber("the workshop", 6000, 4400, Trade.Clocks, Chamber.Door(-2100), Chamber.Workbench(600));
+        public int Steps;
+        public override Chamber[] Rooms { get { return new[] { Shop }; } }
+        public override void Live(Lives lives) { lives.Has("Hanne", "7 in the workshop, at the workbench: mends", "20 home"); }
+        public override void Start(Lives lives, Rng rng) { Steps = 0; }
+        public override bool Step(Town g, bool again, IReadOnlyList<Command> commands) { Steps++; return false; }
+        public override void Write(StateWriter w) { w.Int("workshop.steps", Steps); }
+        public override string Validate() { return Steps < 0 ? "no step" : null; }
+    }
+    sealed class Bakery : TownHouse
+    {
+        public static readonly Chamber Shop = new Chamber("the bakery", 6000, 4400, Trade.Bakery, Chamber.Door(-2100), Chamber.Stove(1700, 0, 1900), Chamber.Clock(-400, name: "the clock"));
+        public Turn Clock;
+        public override Chamber[] Rooms { get { return new[] { Shop }; } }
+        public override void Live(Lives lives) { lives.Has("Greta", "6 in the bakery, at the oven: bakes", "13 the quay", "20 home").Late("Greta", 60); }
+        public override void Start(Lives lives, Rng rng) { Clock = new Turn(lives, "Greta", Shop, "the clock"); }
+        public override bool Step(Town g, bool again, IReadOnlyList<Command> commands) { return Clock.Step(g.X, g.Z, again, false, commands, g.In.Here); }
+        public override bool Holds { get { return Clock.Held; } }
+        public override void Write(StateWriter w) { Clock.Write(w, "greta.clock"); }
+    }
+
+    static void Main()
+    {
+        Town town = new Town(), one = new Town(new Bakery());
+        Say("found", string.Join(" ", town.Houses.All.Select(each => each.GetType().Name)), string.Join(", ", town.In.Rooms.Select(each => each.Name)), string.Join(" ", town.Lives.All.Select(each => each.Name)));
+        Person greta = town.Lives["Greta"], same = one.Lives["Greta"];
+        Say("by their names", greta.Number == same.Number, greta.Number != town.Lives["Hanne"].Number);
+        Say("nobody was there", town.State.Contains("\\nhouse="), town.State.Contains("greta"), town.State.Contains("nils.x"));
+        foreach (Town each in new[] { town, one }) each.Goes("the bakery");
+        (int x, int z) = (town.X, town.Z);
+        Say("she was there", town.State.Contains("\\nhouse=the bakery"), town.State.Contains("greta.x"), town.State.Contains("workshop"), town.State.Contains("hanne"));
+        Say("another house changes nothing", town.State == one.State);
+        Turn clock = town.Houses.Of<Bakery>().Clock;
+        (town.X, town.Z) = (clock.X, clock.Y); town.Step(); town.Step(true);
+        Say("she holds it", town.Houses.Holds, clock.Off, town.In.Going);
+        for (int i = 0; i < 4000 && clock.Way() != 0; i++) town.Step(false, new Command(1, "x", clock.Way()));
+        town.Step(true); town.Step();
+        Say("it is right", town.Houses.Holds, clock.Done, greta.Late, town.Lives.Did("Greta's clock is right"));
+        town.Goes("");
+        Say("out again", town.In.Here == null, town.Houses.Validate() == null);
+        town.Goes("the workshop");
+        Say("the other one", town.State.Contains("workshop.steps="), town.State.Contains("hanne.room=the workshop"), town.Lives["Hanne"].Inside.Does);
+        town.Start();
+        Say("begun anew", town.State.Contains("\\nhouse="), town.State.Contains("greta.x"), greta.Late, town.Houses.Of<Bakery>().Clock.Done);
+    }
+}
+"""
+
 
 class Tried(unittest.TestCase):
     """What a small program says that stands on some files of Assets/Sim: a name, a colon, what was found."""
@@ -480,3 +555,24 @@ class RoomTests(Tried):
         self.assertIn('Greta is "on the chair" in Greta at 20, and that has no room: make a Chamber of this name, and .Rooms(...) has it', faults)
         self.assertIn("no room of this name is in .Rooms(...), in \"## Greta, at home\"", faults)
         self.assertEqual(len(self.all("fault of a heading")), 2)
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
+class HouseTests(Tried):
+    FILES, PROGRAM = LIVES + ("House.cs", "Turn.cs", "Doings.cs"), HOUSES
+
+    def test_the_town_finds_its_houses_by_itself_with_their_rooms_and_people(self):
+        self.assertEqual(self.said["found"], "Bakery Workshop the bakery, the workshop Nils Greta Hanne")
+        self.assertEqual(self.said["by their names"], "True True", "who comes with another house changes nobody")
+
+    def test_a_new_house_changes_no_recorded_game(self):
+        self.assertEqual(self.said["nobody was there"], "False False True")
+        self.assertEqual(self.said["she was there"], "True True False False")
+        self.assertEqual(self.said["another house changes nothing"], "True")
+
+    def test_what_one_does_in_a_house_stands_in_its_own_file(self):
+        self.assertEqual(self.said["she holds it"], "True 60 0", "and she walks nowhere meanwhile")
+        self.assertEqual(self.said["it is right"], "False True 0 True")
+        self.assertEqual(self.said["out again"], "True True")
+        self.assertEqual(self.said["the other one"], "True True mends")
+        self.assertEqual(self.said["begun anew"], "False False 60 False")

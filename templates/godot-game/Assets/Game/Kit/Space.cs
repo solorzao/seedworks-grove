@@ -31,6 +31,7 @@
 //   in Live, behind Hour and Follow: _space.In(g.In, _girl)   she is in there or out again, softly: light through the windows, lamps in the evening, fire, clocks, a camera that sees it all
 //   _space.At(g.In, g.X, g.Z)   where she is, in there or on the land     In(Isle.Bakery, _baker)   he is in that room (null: outside)     Room(Isle.Bakery, wall, floor)   its colours, and what Put puts things into
 //   m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f)   small things in a row on a shelf or a stall of your own
+//   _houses = Doors(g.Houses.All, _space, _girl)   in Begin, in a town whose houses are files of their own (HouseView.cs)     in Live: _houses.Live()     in Write: _houses.Write()     _space.People(g.Lives, 24, _houses.Who())
 // Clocks that go, tick and strike by themselves (Clocks.cs)   _clock = _space.Clock(at, Clocks.Wall)   Clock("the clock tower")   Clock(Isle.Bakery, "the clock")   in Live: _clock.Shows = 5.5f, Limps = 0.6f, Goes, Strike(3)
 //   in Live: _clock.Turns(g.Clock, _girl)   she takes hold of its hands and sets it (Assets/Sim/Turn.cs), and the camera is before its face meanwhile     in Write: Words.Watch(17.5f, 900f, 70f)   a pocket watch
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)

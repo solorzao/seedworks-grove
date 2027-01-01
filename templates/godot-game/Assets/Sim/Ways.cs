@@ -58,6 +58,8 @@ namespace Game.Sim
         internal int Minute { get { return Lives == null ? 0 : Lives.MinuteOf(this); } }
         internal Lives Lives; // whose day it is, or nobody's
         internal bool Own; // the page gives them an hour of their own
+        internal string Home; // the house with which they came (House.cs), or null
+        internal bool Met; // who plays has been near them
         internal int Pace, DX, DZ, Waits, Side = 1, Ease, Lane; // the last step; ticks without coming nearer; on which side they pass; ticks in which they squeeze by
         internal int[] Route; // x, z, x, z to where they go
         internal int Along, AimX, AimZ, Least;

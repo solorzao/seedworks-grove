@@ -115,8 +115,10 @@ namespace Game.Sim
         /// <summary>Somebody and their day: "7 the bakery: sweeps", "21 home".</summary>
         public Lives Has(string name, params string[] day)
         {
-            Life life = new Life { Pace = _wide * (40 + _lives.Count * 5 % 9) / 1000 };
-            life.Who = new Person(name, _lives.Count, life.Pace) { Lives = this };
+            int number = _lives.Count;
+            if (Guests != null) { number = 7; foreach (char letter in name) number = (number * 31 + letter) % 997; number += 100; } // by the name: who comes into the game with another house changes nobody
+            Life life = new Life { Pace = _wide * (40 + number * 5 % 9) / 1000 };
+            life.Who = new Person(name, number, life.Pace) { Lives = this, Home = Guests };
             life.Days.Add((null, life.Day = Hours(name, day)));
             if (_lives.Exists(one => one.Who.Name == name)) throw new ArgumentException("two people are called " + name);
             _lives.Add(life);
@@ -199,7 +201,7 @@ namespace Game.Sim
             if (Ways == null) Prepare();
             (_clock, Day, Near, Rain) = (hour * 60 * Pace, 1, null, false);
             _did.Clear(); _said.Clear();
-            foreach (Person one in _all) { one.Greets = one.Seen = 0; one.News = false; }
+            foreach (Person one in _all) { one.Greets = one.Seen = 0; one.News = one.Met = false; }
             foreach (Life life in _lives) life.Who.Late = life.First;
             Settle();
         }
@@ -364,6 +366,7 @@ namespace Game.Sim
             }
             else if (one.Is != Leg.There) { if (Ways.Goes(one, _all, null, Plays)) { one.Does = life.Now.Does; one.Takes = -1; if (one.In) Comes(life, false); } }
             else if (one.At is Stand there) one.Turn = one.Greets > 0 && one.Does != "sits" ? Ways.Turn(Plays.X - one.X, Plays.Z - one.Z) : there.Turn;
+            one.Met |= Far(one) < Ways.Of(8000);
             if (one.Seen == 0 && Far(one) < Ways.Of(3200) && Sees(one.Inside ?? one)) { one.Greets = Greeting; one.Seen = 120 * Pace; } // not again for two hours
             Tells(one);
         }
@@ -692,6 +695,7 @@ namespace Game.Sim
             for (int i = 0; i < _all.Count; i++)
             {
                 Person one = _all[i];
+                if (one.Home != null && !one.Met) continue; // of a house that is a file of its own (House.cs)
                 string name = one.Name.ToLowerInvariant().Replace(' ', '_');
                 if (one.Own) w.Int(name + ".late", one.Late);
                 w.Int(name + ".x", one.X); w.Int(name + ".z", one.Z); w.Str(name + ".place", one.Is == Leg.There ? one.Place : ""); w.Bool(name + ".in", one.In);

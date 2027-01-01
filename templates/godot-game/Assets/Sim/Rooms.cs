@@ -26,6 +26,7 @@ namespace Game.Sim
         private readonly List<Chamber> _rooms = new List<Chamber>();
         private readonly Dictionary<Chamber, List<Person>> _guests = new Dictionary<Chamber, List<Person>>(); // who is in there
         private Chamber _here; // the room that who plays is in, or null: outside
+        internal string Guests = null; // who is named now comes with this house (House.cs), and lives there when none has their own name
         /// <summary>Who plays, in the room where they are. Outside it is Plays.</summary>
         internal readonly Person Visits = new Person("", -1, 0);
         internal Person Her { get { return _here == null ? Plays : Visits; } }
@@ -75,6 +76,7 @@ namespace Game.Sim
         /// <summary>Those that only a stair leads to have no place on the land: it is the house below.</summary>
         private void Above()
         {
+            foreach (Person one in _all) if (one.Home != null && !_places.ContainsKey(one.Name) && _places.TryGetValue(one.Home, out Named its)) _places[one.Name] = its;
             foreach (Chamber room in _rooms)
             {
                 if (_places.ContainsKey(room.Name)) continue;
@@ -96,7 +98,7 @@ namespace Game.Sim
         private Chamber Room(Person one, Time hour)
         {
             if (hour.Side != By.In || _rooms.Count == 0 || hour.Place == one.Name && hour.Thing == null && hour.Does == "") return null;
-            return Called(hour.Place);
+            return Called(hour.Place) ?? (hour.Place == one.Name && one.Home != null ? Called(one.Home) : null);
         }
 
         /// <summary>The name of the door, the stair or the hatch in this room that leads to that one. to: null for out of the house.</summary>

@@ -182,6 +182,10 @@ namespace Game.Sim
         /// <summary>Where the key leads now: the name of a room, "" for out of the house, or null.</summary>
         public string Near { get; private set; }
         private string _to, _house; // where the way leads, and through whose door one came in
+        private readonly HashSet<Chamber> _been = new HashSet<Chamber>();
+
+        /// <summary>Was she ever in there?</summary>
+        public bool Been(Chamber room) { return _been.Contains(room); }
 
         /// <summary>houses: where they stand on the land. A room that is called as one of them is behind its door; the others are reached by stairs.</summary>
         public Indoors(Spots houses, params Chamber[] rooms)
@@ -217,7 +221,7 @@ namespace Game.Sim
             string from = Here == null ? "" : Here.Name;
             Here = _to == "" ? null : Called(_to);
             if (Here != null) _house = Array.Exists(_houses.All, one => one.Name == Here.Name) ? Here.Name : Behind(Here);
-            if (Here != null) Here.Enter(from, out x, out z, out turn);
+            if (Here != null) { Here.Enter(from, out x, out z, out turn); _been.Add(Here); }
             else
             {
                 _houses.Before(_house, out x, out z);
