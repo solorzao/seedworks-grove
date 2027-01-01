@@ -675,8 +675,9 @@ namespace Game.Tests
                 Sounds.Held = true;
                 await Frames(2);
                 Check(voice.StreamPaused && await Becomes(false), "the game is held, and its sounds go on");
-                sounds.Play(hum);
+                for (int i = 0; i < 2; i++) sounds.Play(hum);
                 Check(await Becomes(true), "what a menu plays while the game is held is not heard");
+                Check(((AudioStreamPlayer)sounds.GetChild(1)).PitchScale != ((AudioStreamPlayer)sounds.GetChild(2)).PitchScale, "the same sound twice is exactly the same");
                 Sounds.Held = false;
                 await Frames(2);
                 Check(voice.Playing && !voice.StreamPaused, "a sound does not go on when the game does");
