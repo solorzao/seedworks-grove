@@ -84,6 +84,18 @@ class RealWalks(WalkCase):
         self.assertIsNone(problem)
         self.assertEqual([line.split(" in all")[0] for line in self.said], ["`jump` changed nothing"])
 
+    def test_a_walk_has_an_end_however_long_it_asks_to_be_and_does_not_fill_the_page(self):
+        for line, why in (("wait 2000000000", "2000000000 ticks are too many: a walk is at most 36000 ticks long"),
+                          ("wait until pong.s1 > 40 within 2000000000", "2000000000 ticks are too many"),
+                          ("move 1 so that pong.s1 > 40 after 2000000000", "2000000000 ticks are too many"),
+                          ("wait 36000", "a walk is at most 36000 ticks long, ten minutes. Begin another one"),
+                          ("move 1 each 2 until pong.s1 > 40 mark press", "a walk has at most 40 marks, and this would be one more")):
+            self.said.clear()
+            _, problem = self.walked("wait 5", line)
+            self.assertRegex(problem, r"^the walk stopped in line 2 `")
+            self.assertIn(why, problem)
+            self.assertLessEqual(len(self.said), 41)
+
     def test_a_walk_of_which_nothing_is_left_is_no_picture(self):
         with self.assertRaisesRegex(godot_run.Problem, "nobody does anything in it"):
             self.walked("# nothing")

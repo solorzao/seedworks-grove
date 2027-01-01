@@ -33,6 +33,7 @@ namespace SimTests
     public sealed class Walk
     {
         private const int Longest = 3600, Tries = 20, Still = 5, Coasts = 300, Stuck = 120, Waits = 600; // ticks
+        private const int Most = 36000, MostMarks = 40;      // ten minutes, and what somebody still looks at
         private const int Few = 12;                          // so many changes of a value are seldom, and so many names stand in a list
 
         public readonly Tape Tape = new Tape();
@@ -72,7 +73,7 @@ namespace SimTests
             catch (Stopped ex)
             {
                 Problem = "line " + (at + 1) + " `" + lines[at] + "`, tick " + _world.Tick + ": " + ex.Message;
-                if (_world.Tick > 0) Mark("it stopped here");
+                if (_world.Tick > 0) Mark("it stopped here", true);
                 Problem += ". The state then: " + string.Join(" ", _watch.State.Take(60).Select(Shown));
             }
             foreach (string action in Tape.Entries.Select(entry => entry.Command.Action).Distinct())
@@ -147,6 +148,7 @@ namespace SimTests
         private static int Whole(string word)
         {
             if (!int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int ticks) || ticks < 1) throw new Stopped("`" + word + "` is no number of ticks");
+            if (ticks > Most) throw new Stopped(word + " ticks are too many: a walk is at most " + Most + " ticks long, ten minutes");
             return ticks;
         }
 
@@ -167,6 +169,7 @@ namespace SimTests
         // ------------------------------------------------------------ doing it
         private void Step(List<Command> doing)
         {
+            if (_world.Tick >= Most) throw new Stopped("a walk is at most " + Most + " ticks long, ten minutes. Begin another one for what comes later");
             foreach (Command command in doing) Tape.Add(_world.Tick, command);
             _world.Step(doing);
             Tape.Ticks = _world.Tick;
@@ -205,7 +208,7 @@ namespace SimTests
             throw new Stopped("at none of the next " + Waits + " ticks does that come of it");
         }
 
-        private void Mark(string name)
+        private void Mark(string name, bool last = false)
         {
             int twin = 1;
             string called = name;
