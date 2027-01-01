@@ -92,6 +92,18 @@ class RealWalks(WalkCase):
 
 
 class WhatIsShown(WalkCase):
+    def test_the_reason_stands_there_however_much_the_state_has(self):
+        ran = godot_run.Ran(1, "MARK 20 it stopped here | \n", "ERROR: line 3 `x to 5`, tick 20: the bridge is shut. The state then: " + "ship=1 " * 900, 1)
+
+        def run(cmd, *_):
+            Path(cmd[3]).write_text("{}", encoding="utf-8")
+            return ran
+        (self.tmp / "a.txt").write_text("x to 5", encoding="utf-8")
+        work = Path(tempfile.mkdtemp(dir=self.tmp))
+        with mock.patch.object(godot_run, "_walker", return_value="a.dll"), mock.patch.object(godot_run, "run", run):
+            _, problem = godot_run._walked(self.game, work, self.tmp / "a.txt", work / "out/a.json", self.said.append)
+        self.assertTrue(problem.startswith("the walk stopped in line 3 `x to 5`, tick 20: the bridge is shut"), problem[:90])
+
     def test_each_mark_gets_a_file_of_its_own_in_place_of_the_last_ones(self):
         drawn, folder = self.tmp / "drawn", self.tmp / "walk"
         for place in (drawn, folder):

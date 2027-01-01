@@ -1833,7 +1833,7 @@ def _walked(game, work, walk, to, report):
     for line in re.findall(r"^NOTE (.*)$", ran.out, re.M):
         report(line)
     problem = (f"the walk was not done within {PLAY_LIMIT} seconds" if ran.code is None else
-               re.sub(r"^ERROR: ", "the walk stopped in ", (ran.err or ran.out).strip()[-3000:]) if ran.code else None)
+               re.sub(r"^ERROR: ", "the walk stopped in ", (ran.err or ran.out).strip()[:3000]) if ran.code else None)  # it begins with the reason
     if not tape.is_file():
         raise Problem(problem or "the walk left no recording")
     to.parent.mkdir(parents=True, exist_ok=True)
