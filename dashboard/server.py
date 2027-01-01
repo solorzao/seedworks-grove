@@ -29,7 +29,8 @@ Routes:
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
                       (plans), whether this computer is kept awake (awake, tools/awake.py),
-                      the last call to somebody who is not at the page (call, tools/calls.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
+                      the last call to somebody who is not at the page (call, tools/calls.py), the games for which nothing is left to do (idle, the same),
+                      since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
@@ -784,13 +785,21 @@ def _call(view, found):
     return calls.last()
 
 
+def _idle(view, found):
+    """The games for which the studio has nothing left to do, so that it is the person's turn (tools/calls.py)."""
+    try:
+        return [] if found is None else calls.idle(view, found, view["run"]["state"] == running.RESTING)
+    except Exception:  # noqa: BLE001  (as above)
+        return []
+
+
 def _studio():
     """Everything the page shows, as JSON."""
     view = studio_view.build()
     _with_looks(view["games"])
     _with_pulse(view["games"])
     found = _next(view)
-    return _as_json({**view, "next": found or [], "call": _call(view, found), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
+    return _as_json({**view, "next": found or [], "call": _call(view, found), "idle": _idle(view, found), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
 
