@@ -114,9 +114,13 @@ namespace Game.Runtime
             Come(250.0); // a short one is there at once
         }
 
+        private ulong _came; // where a frame takes long to draw, more is done in each
+
         private void Come(double most)
         {
-            if (!(Kept.Comes(Runner, most) is bool there)) return;
+            bool? comes = Kept.Comes(Runner, most);
+            _came = Time.GetTicksMsec();
+            if (!(comes is bool there)) return;
             (Comes, Runner.Resting, _at) = (false, _stood, GoesOn);
             if (there || Kept.Says(0) != "") Pause();
         }
@@ -161,7 +165,7 @@ namespace Game.Runtime
         public override void _Process(double delta)
         {
             Sounds.Held = Runner.Paused || Runner.Waits;
-            if (Comes) Come(40.0); else Kept.Look(Runner);
+            if (Comes) Come(Math.Clamp((Time.GetTicksMsec() - _came) * 2.0, 40.0, 250.0)); else Kept.Look(Runner);
             if (_moved) BeginWithThem(); // once for each frame, however fast a slider is pulled
             _signed -= (float)delta;
             _shown = Mathf.Min(1f, _shown + (float)delta * 7f);

@@ -60,7 +60,7 @@ namespace Game.Runtime
             GetViewport().Disable3D = comes; // nobody sees it, and the way back takes half as long
             _word = comes ? Mathf.Min(1f, _word + (float)delta * 2f) : _word;
             _whole = comes ? 0 : _whole + 1;
-            if (_whole > 2) _shown = Mathf.Max(0f, _shown - Mathf.Min((float)delta, 0.05f) / Fades); // the first picture is drawn, and a slow one does not take the curtain away at once
+            if (_whole > 2) _shown = Mathf.Max(0f, _shown - Mathf.Min((float)delta, 0.12f) / Fades); // the first picture is drawn, and a slow one does not take the curtain away at once
             if (_shown == 0f) _word = 0f;
             runner.Waits = _shown == 1f;
             Visible = _shown > 0f;

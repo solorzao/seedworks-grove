@@ -44,7 +44,7 @@ namespace Game.Runtime
         private Mark _mark;
         private Vector3 _to, _way = Vector3.Back;
         private Vector3? _face;
-        private bool _there, _past;
+        private bool _there;
         private Vector3 _last;
         private int _side;
         private float _rest = 1f;
@@ -66,7 +66,6 @@ namespace Game.Runtime
         public void Step(int tick)
         {
             if (!_there) { _to = Position; Yaw = Rotation.Y; Settle(); _there = false; } // nobody gives it a Go: it stands where it was put
-            if (_past) { _past = false; Settle(); }
             if (Others != null && (tick + Number * 7) % 15 == 0) LookUp();
             Vector3 moved = new Vector3(_to.X - Position.X, 0f, _to.Z - Position.Z);
             float far = moved.Length();
@@ -87,21 +86,22 @@ namespace Game.Runtime
             if (toward.Length() > 0.001f) Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(toward.X, toward.Z), 0.18f);
         }
 
-        /// <summary>Long ago: it is there, and it faces where it went. No foot is lifted.</summary>
+        /// <summary>Long ago: it goes there as it once did, for how its feet stand now comes from that. But nobody sees its body, which costs the most.</summary>
         public void Past(int tick)
         {
             if (!_there) return;
             Vector3 moved = new Vector3(_to.X - _last.X, 0f, _to.Z - _last.Z);
             float far = moved.Length();
-            Faces(moved, far > 1.5f ? 0f : far);
+            if (far > 1.5f) { Settle(); far = 0f; }
             if (_last != _to) Position = _last = _to;
-            Speed = 0f;
-            _past = true;
-            Done();
+            Speed = Ease.To(Speed, far, 0.2f);
+            Faces(moved, far);
+            Walk(moved, far);
+            Counts();
         }
 
-        /// <summary>What it has begun is done.</summary>
-        private protected virtual void Done() { }
+        /// <summary>What goes on in it over the ticks, also when nobody sees it.</summary>
+        private protected virtual void Counts() { }
 
         /// <summary>Who goes by within three metres, and not behind its back, is looked at, and for two seconds more when they stand there.</summary>
         private void LookUp()
@@ -248,6 +248,7 @@ namespace Game.Runtime
         private Vector4 _stance;
         private Vector3 _nod;
         private int _since, _given = Hands;
+        private bool _changes; // from one feeling to the next
         private bool _upright; // does its hand hold level what lies in it?
         private Node3D _thing;
         private Figure _other; // with whom it is giving or taking
@@ -280,11 +281,22 @@ namespace Game.Runtime
             thing.Reparent(Palm, true);
         }
 
-        private protected override void Done()
+        private protected override void Counts()
         {
-            _take = _reach = 0f;
-            if (_thing != null) Over();
-            _given = Hands;
+            _take = Mathf.Max(0f, _take - 1f / 44f);
+            _reach = Mathf.Max(0f, _reach - 1f / 70f);
+            for (int i = 0; i < 2; i++) Feet[i].Home.Z = Sits > 0f ? Legs * 0.52f : 0f;
+            if (_given < Hands && ++_given == Hands / 2 && _thing != null) Over();
+            string now = _given < Hands ? "gives" : _take > 0f || _reach > 0f ? "" : _feels;
+            bool other = _changes = now != _shows;
+            _does = Ease.To(_does, other || now == "" ? 0f : 1f, other && _shows != "gives" ? 0.25f : now == "startled" ? 0.35f : 0.12f);
+            if (other && _does < 0.05f)
+            {
+                float there = Glance(_high - 0.4f).X;
+                _aside = Mathf.Abs(there) > 0.1f ? -Mathf.Sign(there) : Number % 2 == 0 ? 1f : -1f; // away from whom it looks at
+                _shows = now; _since = 0;
+            }
+            _since++;
         }
 
         private void Over() { _thing.Reparent(_other.Palm, true); _other._carries = _thing; _other._lies = _lies; _thing = null; }
@@ -445,13 +457,11 @@ namespace Game.Runtime
         protected override void Live(int tick)
         {
             int own = tick + Number * 37;
-            _take = Mathf.Max(0f, _take - 1f / 44f);
-            _reach = Mathf.Max(0f, _reach - 1f / 70f);
+            Counts();
             float held = Mathf.Min(1f, 3f * Mathf.Sin(Mathf.Pi * _reach));
             float down = Mathf.Sin(Mathf.Pi * _take * _take * (3f - 2f * _take)), fast = Mathf.Min(1f, Speed / 0.05f), still = 1f - Mathf.Min(1f, Speed / 0.01f);
             _talk = Ease.To(_talk, Talks ? 1f : 0f, 0.12f);
             _sit = Ease.To(_sit, Sits > 0f ? 1f : 0f, 0.1f);
-            for (int i = 0; i < 2; i++) Feet[i].Home.Z = Sits > 0f ? Legs * 0.52f : 0f;
             Shows(own);
             _idle = Ease.To(_idle, _shows == "" && !Talks && _take <= 0f ? still : 0f, 0.04f);
             float rests = Mathf.Clamp(3f * Mathf.Sin(own * (0.009f + 0.005f * Model.Part(Number, 60))), -1f, 1f) * _idle * (1f - 0.7f * _sit); // on which leg: 1 is the left one
@@ -524,21 +534,10 @@ namespace Game.Runtime
         /// <summary>What the body does with what it feels: how it stands and where the head goes. The arms do the rest (Gesture).</summary>
         private void Shows(int own)
         {
-            if (_given < Hands && ++_given == Hands / 2 && _thing != null) Over();
-            string now = _given < Hands ? "gives" : _take > 0f ? "" : _feels;
-            bool other = now != _shows;
-            _does = Ease.To(_does, other || now == "" ? 0f : 1f, other && _shows != "gives" ? 0.25f : now == "startled" ? 0.35f : 0.12f);
-            if (other && _does < 0.05f)
-            {
-                float there = Glance(_high - 0.4f).X;
-                _aside = Mathf.Abs(there) > 0.1f ? -Mathf.Sign(there) : Number % 2 == 0 ? 1f : -1f; // away from whom it looks at
-                _shows = now; _since = 0;
-            }
-            _since++;
             Vector4 stance = Vector4.Zero; // how far it leans forward and turns, how high the shoulders are, and how low it stands
             Vector3 nod = Vector3.Zero;
             float owns = 0f; // how much of the head's turning is the feeling's own, and not for what Eyes looks at
-            switch (other ? "" : _shows)
+            switch (_changes ? "" : _shows)
             {
                 case "glad": stance = new Vector4(-0.1f, 0f, 0.05f, 0.05f + 0.05f * Mathf.Sin(_since * 0.24f)); nod = new Vector3(-0.16f, 0f, 0.1f * Mathf.Sin(_since * 0.12f)); break;
                 case "sad": stance = new Vector4(0.26f, 0f, -0.08f, 0.02f); nod = new Vector3(0.6f, 0f, 0.03f * Mathf.Sin(own * 0.03f)); owns = 0.7f; break;
@@ -697,11 +696,13 @@ namespace Game.Runtime
             }
         }
 
+        private protected override void Counts() { for (int i = 2; i < 4; i++) Feet[i].Home.Z = Sits ? -_long * 0.1f : -_long * 0.38f; }
+
         protected override void Live(int tick)
         {
             int own = tick + Number * 53;
             _sit = Ease.To(_sit, Sits && Speed < 0.005f ? 1f : 0f, 0.1f);
-            for (int i = 2; i < 4; i++) Feet[i].Home.Z = Sits ? -_long * 0.1f : -_long * 0.38f;
+            Counts();
             float fast = Mathf.Min(1f, Speed / 0.06f), half = _long * 0.38f, before = Rise(half), behind = Rise(-half); // on a slope it lies as the slope does
             _tilt = Ease.To(_tilt, Mathf.Atan2(before - behind, 2f * half), 0.3f);
             _high = Ease.To(_high, (before + behind) / 2f, 0.3f);
