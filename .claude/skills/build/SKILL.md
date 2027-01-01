@@ -18,7 +18,7 @@ When an agent could write no file at all, and no line with `BLOCKED` says why: t
 - `kind: sketch` goes the short way: "A sketch" below.
 - `kind: look` makes new versions of a model, and the person chooses first ("versions" in `/run-studio`): no tests by the `qa` agent, and nothing of it waits or holds another up. Once they took one it stands in `review`: on from step 5.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Until you have committed what that wrote, verify and land nothing else of this game.
-- Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare what they ask for. Never two that change the rules of the game, except places and houses that are files of their own. In doubt, one after the other.
+- Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare their `## Files`. Two that change the rules too, when these files are their own. When several could begin, the lowest number first: that is the order in which the person would like to see them. In doubt, one after the other.
 - Tickets that have to wait for each other go in a line, three at most at the same time: "In a line" below.
 
 ## In a line
@@ -34,6 +34,7 @@ T-0002 has to wait for T-0001, and T-0003 for T-0002. Start in one message what 
 | T-0001 has landed | the tests of T-0004 (`--after T-0003`). And `update` of T-0002, once it is handed over and nobody is looking at it. Was it looked at already, a `reviewer` agent reads only what the answer of `update` names, and a `qa` agent looks at what came in. Else its step 5 |
 | A no to T-0001 | its `builder` ("At a no"). Agents of the others that are at work go on. The `builder` of T-0002 does not begin until the rules are green again, or T-0001 is handed over |
 
+- The pieces after the first one of a game are small, and mostly have files of their own. Then two of them are begun on T-0001, beside each other, both with `--after T-0001`: each goes on as T-0002 does in the table, and when one has landed the other one gets its `update`.
 - No `builder` begins before that `update`: it brings the code that the tests stand on, and runs those of the rules, which nobody has seen fail until then. When some pass already, or the build lacks a name that is not the ticket's to add, a `qa` agent looks at them first. What it says nobody has looked at, such as the boot tests, you tell the `qa` agent of step 5.
 - When it leaves places to solve, whoever it names solves them, and then it runs once more. When something is not saved because an agent was cut off, a fresh one of the same kind goes on with that and saves it first.
 - T-0001 is blocked: T-0002 and T-0003 wait with it. Given up: `update` of T-0002 says what to do, and T-0003 goes on when T-0002 has landed.

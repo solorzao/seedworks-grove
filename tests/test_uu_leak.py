@@ -386,9 +386,9 @@ class GodotTests(Base):
             tape.update(ticks=min(1800, tape["ticks"]), commands=[one for one in tape["commands"] if one[0] <= 1800])
             (work / "tape.json").write_text(json.dumps(tape), encoding="utf-8")
             self.assertIsNone(godot_run.prepare(GODOT, game, work / "game", keep=True, tape=True, pulse=pulse._lay))
-            values = godot_run._Recorded(work / "tape.json", said.append)
+            values = godot_run._Recorded(work / "tape.json", lambda _: None)
             also = values.put_into(work / "game", work / "home")
-            with mock.patch.multiple(pulse, GOES_ON=5, AT_MOST=200):
+            with mock.patch.object(pulse, "GOES_ON", 5):
                 stays, leaks = (pulse._over_and_over(GODOT, work, values, {**also, "LEAKS": word}, said.append) for word in ("no", "yes"))
         if None in (stays["memory"], leaks["memory"]) and "too slow" in " ".join(said):
             self.skipTest("this computer has too much else to do: %s" % said)

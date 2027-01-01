@@ -4,17 +4,21 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import unittest
 from unittest import mock
 
 from studio_case import REPO, Base
 
 import factory_common as fc
+import grow
+import test_p_page_cards as cards
 import older
 import records
 import request
 import ticket as ticket_tool
 import weight
+import whats_next
 import wish
 
 MOST, WORDS = ticket_tool.MOST_PROMISES, ticket_tool.MOST_WORDS
@@ -267,6 +271,73 @@ class WrittenByToolsTests(ToolCase):
             self.assertEqual(self.log()[-1]["data"]["promises"], MOST)
             self.write(["  > A quotation that the person has never written"], tid)
             self.assertEqual(self.run_tool("move", tid, "ready")[0], 1)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class CardTests(unittest.TestCase):
+    """The plan's card stays one look, with a dozen small pieces as with three, and says why one of them is large."""
+
+    def run_page(self, steps):
+        """The page that test_p_page_cards.py plays, with the tickets that `steps` gives it."""
+        known = cards.FAKE.replace("stateOf = () => ({})", "stateOf = () => ({ tickets: { list: tickets } })")
+        self.assertNotEqual(known, cards.FAKE)
+        with mock.patch.object(cards, "FAKE", known):
+            return cards.TestCards.run_page(self, steps)
+
+    def card(self, pieces, whole=""):
+        shown = [{"name": "docs/spec.md", "text": "# The rules\nOne."}] + [{"name": "tickets/T-%04d.md" % n, "text": "# T-%04d: Piece %d\nIt hops." % (n, n)} for n in range(2, 2 + pieces)]
+        its = [{"id": "T-%04d" % n, "title": "Piece %d" % n, "whole": whole if n == 3 else ""} for n in range(2, 2 + pieces)]
+        folds, words = self.run_page("const tickets = %s;\n" % json.dumps(its) + """ask({ about: ["frog plan"], shown: %s, fields: [{ ...FIELDS[0], id: "plan", choices: [{ id: "yes", label: "Yes", means: "" }] }] });
+            const box = draw(questionStop(studio.waiting[0])).querySelectorAll(".texts")[0], top = (e) => e.kids[0].children.filter((k) => k.tag === "details");
+            say(top(box).map((d) => d.kids[0].textContent)); say(box.textContent);""" % json.dumps(shown))
+        return folds, words
+
+    def test_a_dozen_pieces_are_the_first_one_and_one_line(self):
+        folds, words = self.card(12, WHY)
+        self.assertEqual(folds, ["The rules", "Piece 2", "The 11 pieces after it"])
+        self.assertIn("What comes first", words)
+        self.assertTrue(words.endswith("\u201cPiece 3\u201d is a large piece: " + WHY), words[-200:])
+
+    def test_two_pieces_stand_as_they_did(self):
+        folds, words = self.card(2)
+        self.assertEqual(folds, ["The rules", "Piece 2", "Piece 3"])
+        self.assertNotIn("large", words)
+
+
+class BesideTests(unittest.TestCase):
+    """While the first piece is being built two small ones can be begun on it, and not only a line of them (tools/whats_next.py, tools/worktree.py)."""
+
+    def ahead(self, *behind, tested=("T-0002",)):
+        """What the list says while T-0002 is built, and `behind` were begun on it or on each other: (the ticket, the one it was begun on)."""
+        its = {tid: {"id": tid, "kind": "code", "stage": "building", "given_up": False} for tid in ("T-0002", "T-0003", "T-0004")}
+        here = [its["T-0002"], *(its[tid] for tid, _ in behind)]
+        return whats_next._tests_ahead(here, {tid: (its[on], False) for tid, on in behind}, set(tested)) % {"place": "games/frog"}
+
+    def test_the_second_one_begins_on_the_first_piece_too(self):
+        self.assertIn("One that has to wait for T-0002 gets its copy and its tests now: python tools/worktree.py create --project-dir games/frog <its id> --after T-0002", self.ahead())
+        self.assertNotIn("beside", self.ahead())
+        one = self.ahead(("T-0003", "T-0002"))
+        self.assertTrue(one.startswith(". One whose `## Files` are its own gets them beside what was begun on T-0002 already: python tools/worktree.py create"), one)
+        both = self.ahead(("T-0003", "T-0002"), tested=("T-0002", "T-0003"))
+        self.assertIn("One that has to wait for T-0003", both)
+        self.assertIn("beside what was begun on T-0002 already", both)
+
+    def test_a_third_one_and_what_has_no_tests_yet_wait(self):
+        self.assertEqual(self.ahead(("T-0003", "T-0002"), ("T-0004", "T-0002")), "")
+        self.assertEqual(self.ahead(tested=()), "")
+
+
+class GrownTests(unittest.TestCase):
+    """The first piece is as small as its ticket says: nobody is told to build all that the spec has beyond it."""
+
+    def test_the_builder_and_those_who_judge_go_by_the_ticket(self):
+        told = " ".join(grow.for_ticket("Frog", "T-0001", [], [], []))
+        self.assertIn("builder: what this ticket promises and the sketch has not", told)
+        self.assertIn("What the spec has beyond the ticket other tickets bring", told)
+        pages = {name: (REPO / (".claude/agents/%s.md" % name)).read_text(encoding="utf-8") for name in ("builder", "reviewer", "qa")}
+        self.assertIn("What is left is what lies between it and the ticket. What the spec has beyond that other tickets bring", pages["builder"])
+        self.assertIn("What the spec says and no line of the ticket promises is none: another ticket brings it", pages["reviewer"])
+        self.assertIn("none for what the spec has beyond them", pages["qa"])
 
 
 class PageTests(unittest.TestCase):
