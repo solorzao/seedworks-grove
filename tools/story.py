@@ -492,7 +492,7 @@ def changed(text, what):
 def _people(what, known):
     """Who is in a moment, out of the words of the person: each as the story writes them elsewhere."""
     words, as_it_is = _given(what, "who", MOST_TEXT, empty=True), {who.lower(): who for one in known.values() for who in one["who"]}
-    parts = [part.strip(" .") for part in words.split(",")]
+    parts = [part.strip(" .") for part in words.replace(";", ",").split(",")]
     parts = [it.strip() for part in parts for it in (part.split(" and ") if any(half.strip().lower() in as_it_is for half in part.split(" and ")) else [part])]
     return list(dict.fromkeys(as_it_is.get(part.lower(), part) for part in parts if part))
 
@@ -624,13 +624,17 @@ def _put(file, what, one, known, line):
 
     def now(name):
         return next(it for it in every(parsed(file.text())[0]["line"]) if it["id"] == name)
-    gap, last = [""] if one["level"] == 2 else [], now(its[-1]["id"])
+    airy = one["level"] == 2 or not file.rows[its[1]["row"] - 2].strip()  # whether an empty line stands between two moments of this way
+    gap, last = [""] if airy else [], now(its[-1]["id"])
     ends = [(key, file.take(where, where + 1)[0]) for key in (END, "then") for where in [file.find(last, key)] if where is not None]
     if empty is not None:  # its heading gets a mark, by which it is found again when the moment is taken out
         file.rows[empty] += "\0"
     begin = now(one["id"])["row"] - 1
     block = file.take(begin, file.end(now(one["id"])))
-    until = next((n for n in range(begin, len(file.rows)) if file.rows[n].strip()), None)
+    if one["level"] > 2 and at == len(its) - 1:  # what follows belongs to the next way, and keeps the empty line before it
+        file.take(file._without_empty(begin), begin)
+        begin = file._without_empty(begin)
+    until = begin if one["level"] > 2 and at == len(its) - 1 else next((n for n in range(begin, len(file.rows)) if file.rows[n].strip()), None)
     file.take(*((file._without_empty(begin), len(file.rows)) if until is None else (begin, until)))
     if empty is not None:
         where = next(n for n, row in enumerate(file.rows) if row.endswith("\0"))

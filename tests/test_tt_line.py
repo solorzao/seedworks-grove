@@ -62,6 +62,15 @@ class AnotherPlace(unittest.TestCase):
         self.assertIn("> Stop at the halt\n### She laughs\n### The forester heard it\n", new)
         self.assertEqual(self.put("she-laughs", new, behind="the-forester-heard-it"), text)
 
+    def test_empty_lines_between_the_moments_of_a_way_stay_as_they_were(self):
+        tight = story.changed(TALE, {"do": "after", "moment": "the-forester-heard-it", "name": "She laughs"})
+        for text in (tight.replace("\n### ", "\n\n### ").replace("\n> ", "\n\n> "), tight.replace("\n> Whistle", "\n\n> Whistle")):
+            self.assertEqual(story.read(text)["wrong"], [])
+            for one, other, side, back in (("she-laughs", "the-forester-heard-it", "before", "behind"), ("the-forester-heard-it", "she-laughs", "behind", "before")):
+                new = self.put(one, text, **{side: other})
+                self.assertEqual(new.count("\n\n"), text.count("\n\n"))
+                self.assertEqual(self.put(one, new, **{back: other}), text)
+
     def test_it_does_not_leave_its_way_and_where_it_stands_nothing_changes(self):
         for where in ({"before": "the-old-poster"}, {"behind": "gone"}, {"behind": "five-get-on"}, {"in": "The vineyards"}, {}):
             self.assertIn("only on its own way", self.refused(dict({"do": "put", "moment": "five-get-on"}, **where)))
@@ -76,6 +85,7 @@ class WhoAndTheWays(AnotherPlace):
         new = self.say("thursdays", who="anton, hanne and BRUNO, The lad")
         self.assertEqual(next(one["who"] for one in story.read(new)["moments"] if one["name"] == "Thursdays"), ["Anton", "Hanne", "Bruno", "The lad"])
         self.assertEqual(self.say("thursdays", new, who="Anton"), TALE)
+        self.assertEqual(self.say("thursdays", who="Anton; Hanne; Bruno; The lad"), new)
         self.assertNotIn("Who:", self.say("five-get-on", who="").split("## Five get on")[1].split("+ ")[0])
 
     def test_the_words_on_a_way_are_changed_where_it_leads_to_or_where_it_begins(self):
@@ -95,6 +105,16 @@ class OnThePage(PageCase):
 
     def test_what_one_can_miss_hangs_below_the_moment_where_one_finds_it(self):
         self.assertEqual(self.told("return hangsOf(game().story);", TALE), {"the-old-poster": "the-quarrel-breaks-out"})
+
+    def test_nobody_is_told_to_drag_where_nothing_can_go_anywhere(self):
+        self.assertEqual(self.told("""const s = game().story; return [mayBeMoved(s), mayBeMoved({ ...s, moments: s.moments.slice(0, 1) })];"""), [True, False])
+        self.assertIn("(mayBeMoved(story) ? ", self.page.split("and to change it.")[1][:60])
+
+    def test_that_a_moment_is_back_is_told_and_then_goes_away_again(self):
+        got = self.told("""const g = game(), m = g.story.moments[1], later = []; setTimeout = (does, ms) => { later.push([does, ms]); return 0; }; send = (to, what, then) => { then.done(); return Promise.resolve(); };
+            putMoment(g.slug, g.story, m, { before: g.story.moments[0].id }, { behind: "x" }); const stays = later.length, one = tale.put.says;
+            putMoment(g.slug, g.story, m, { behind: g.story.moments[0].id }); const two = tale.put.says; for (const [does, ms] of later) if (ms === 8000) does(); return [stays, one.includes("comes before"), two.includes("is back"), tale.put];""")
+        self.assertEqual(got, [0, True, True, None])
 
     def test_what_is_gone_hangs_below_what_is_there_now_and_moves_nothing_aside(self):
         got = self.told("""const s = structuredClone(game().story); s.moments.push({ ...momentOf(s, "the-owl-asks"), id: "gone", mark: "gone", x: momentOf(s, "the-storm").x });
