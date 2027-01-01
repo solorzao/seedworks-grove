@@ -1008,6 +1008,80 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look canvas.over { opacity: 0; transition: opacity .6s; pointer-events: none; }  /* the film goes over into the picture, which is of another moment */
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
 .look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }  /* neither a picture nor a film */
+/* ==== what the game is made of: a shelf, and each model turning in one's hand ==== */
+#models { margin-top: 40px; container-type: inline-size; }
+.room { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); padding: 14px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.room > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.room h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
+.room > h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; margin-top: 8px; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); grid-auto-flow: row dense; gap: 14px 12px; }
+.model { position: relative; display: grid; gap: 5px; align-content: start; width: 100%; padding: 0; border: 0; background: none; text-align: center; font-size: var(--t-sm); line-height: 1.25; }
+.model .face { position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border: 1.5px solid var(--hair); border-radius: var(--r-md); background: var(--quiet); }
+.model:hover .face { border-color: var(--ink); }
+.model[aria-expanded="true"] .face { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yours); }
+.model canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.model b { font-weight: 600; -webkit-line-clamp: 2; }
+.model .state { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); }
+.wave { width: 100%; height: auto; fill: var(--edge); }
+.wave .on { fill: var(--ink); }
+.model .wave { width: 76%; }
+/* the one that was taken from the shelf: below its row, as wide as the shelf */
+.in-hand { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; margin: 2px 0 8px; border: var(--line-bold); border-radius: var(--r-lg); background: #fff; }
+.in-hand > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.in-hand h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.in-hand > header small { flex: 1 1 8em; color: var(--ink-soft); }
+.in-hand h4 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { border: 1.5px solid var(--edge); border-radius: 999px; background: #fff; padding: 6px 13px; font-size: var(--t-sm); font-weight: 600; }
+.chips button:hover { border-color: var(--ink); }
+.chips button[aria-pressed="true"] { border-color: var(--ink); background: var(--yours); }
+.turning { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.turning.alone { grid-template-columns: minmax(0, 1fr); }
+.one { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.turns { position: relative; display: grid; border: var(--line-calm); border-radius: var(--r-md); overflow: hidden; background: var(--quiet); }
+.turns > * { grid-area: 1 / 1; display: grid; place-items: center; min-width: 0; }
+.hold { aspect-ratio: 1; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.hold:active { cursor: grabbing; }
+.hold.still { cursor: default; }
+.hold:focus-visible { outline-offset: -4px; border-radius: var(--r-md); }
+.turns .fits { position: relative; height: 100%; max-width: 100%; }
+.turns canvas { display: block; width: 100%; height: 100%; }
+.spots { pointer-events: none; }
+.pin { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--yours); box-shadow: 0 0 0 2px #fff; font-family: var(--display); font-weight: 800; font-size: var(--t-sm); line-height: 1; }
+.spots .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; }
+.pin:hover { background: #fff; }
+.of-it { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; padding: 2px; border: 0; background: none; text-align: left; font-size: var(--t-sm); line-height: 1.35; }
+.of-it i { width: 20px; height: 20px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: #fff; }
+.of-it i svg { visibility: hidden; }
+.of-it[aria-pressed="true"] i { background: var(--yours); }
+.of-it[aria-pressed="true"] svg { visibility: visible; }
+.of-it b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
+.one:has(> [aria-pressed="true"]) .turns, .one:has(> [aria-pressed="true"]) .heard { box-shadow: 0 0 0 3px var(--yours); }
+.turning.alone .of-it { display: none; }
+.turn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.round { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: #fff; }
+.round:hover { background: var(--yours-pale); }
+.round.back svg { transform: scaleX(-1); }
+.heard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border: var(--line-calm); border-radius: var(--r-md); background: var(--quiet); font-size: var(--t-sm); }
+.heard .round { width: 52px; height: 52px; background: var(--yours); }
+.heard .wave { max-height: 64px; }
+.talk { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pins { display: grid; gap: 8px; }
+.pins li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.pins .round { width: 34px; height: 34px; border-color: transparent; }
+.talk textarea { field-sizing: content; min-height: 76px; max-height: 300px; }
+@container (min-width: 700px) {
+  .in-hand { padding: 20px; }
+  .turning:not(.alone) { grid-template-columns: repeat(var(--beside, 2), minmax(0, 1fr)); }
+  .in-hand.single { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 24px; }
+  .in-hand.single > :not(.seen-one, .talk) { grid-column: 1 / -1; }
+}
+.seen-one { display: grid; gap: 12px; align-content: start; min-width: 0; }
+/* the same on the card that asks: each with its button below it */
+.choices.turning { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); gap: 14px 12px; }
+.choices.turning > .choice { grid-column: 1 / -1; }
+.choices.turning .one > b { padding: 2px; }
+@media (forced-colors: active) { .pin, .wave, .chips button[aria-pressed="true"] { forced-color-adjust: none; color: var(--ink); } }
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 </style>
 </head>
@@ -1061,6 +1135,8 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
     <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.6" fill="currentColor"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="12.5" cy="8" r="1.6" fill="currentColor"/></symbol>
     <symbol id="i-slash" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4.6 11.4l6.8-6.8" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-go" viewBox="0 0 16 16"><path d="M5 2.800L13 8 5 13.200Z" fill="currentColor" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 16 16"><rect x="3.500" y="3.500" width="9" height="9" rx="1.500" fill="currentColor"/></symbol>
     <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M6 5h12l-3 4.5 3 4.5H6Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="6" fill="currentColor"/><path d="M10 8l6 4-6 4Z" fill="var(--yours)"/></symbol>
@@ -1089,6 +1165,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
     <section id="waiting" aria-labelledby="hello-h" hidden></section>
     <section id="next" aria-labelledby="next-h" hidden></section>
     <section id="show" aria-labelledby="show-h" hidden></section>
+    <section id="models" aria-labelledby="models-h" hidden></section>
   </div>
 </main>
 
@@ -1535,7 +1612,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#show, #waiting, #next, #playing, #ahead, #tell, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#show, #models, #waiting, #next, #playing, #ahead, #tell, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -2186,12 +2263,416 @@ section("show", () => {
   return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
-  if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : null);
+  if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);
   const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
   return [d.made.length ? el("div", "being", el("h3", "f", d.title, d.atIt ? ": being made now, not checked yet" : ": begun, and not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
       !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? commandButton("btn small first", "show/play", "Play the game", "play", g.slug) : null),
     largeOf(g, big)), small.length ? [el("h3", "", "How it has grown"), el("ul", "album", small), more] : null];
 });
+
+// ==== what the game is made of: a shelf, and each model turning in one's hand ====
+/* Its pictures come out of the game itself (tools/models.py): a sheet with all sides of a model, the front first. A canvas shows one side of it, so turning
+   is only another part of the same picture, and several that stand beside each other turn together. */
+const MODEL_KINDS = { people: "People", animals: "Animals", buildings: "Buildings", things: "Things", drawings: "Drawings", sounds: "Sounds", music: "Music" };
+const SIDES = ["the front", "the front, a little turned", "one side", "the back, a little turned", "the back", "the back, a little turned", "the other side", "the front, a little turned"];
+const sideName = (side, steps) => typeof side === "string" ? side : "from " + SIDES[Math.round(side / steps * 8) % 8];
+const versionName = (id, newest) => !id ? "In the game" : "Version " + id.slice(-1).toUpperCase() + (newest && parseInt(id, 10) !== newest ? " of round " + parseInt(id, 10) : "");
+const roomOf = (g) => g && !g.problem && g.models ? g : null;
+const roomGame = () => roomOf(game()) || roomOf(largeGame());  // the same as the story's above it
+const madeOfIt = {};  // for each game what GET /api/models says, and for which state of the page it was asked
+function partsOf(slug) {
+  const g = roomOf(gameOf(slug)), had = madeOfIt[slug] = madeOfIt[slug] || { sign: "", made: "", models: [] };
+  const sign = g && g.models.made ? JSON.stringify([g.models.made, g.models.models.map((m) => [m.id, m.versions])]) : "";
+  if (sign && sign !== had.sign && !had.asking) {
+    had.asking = true;
+    fetch("/api/models?project=" + encodeURIComponent(slug), { cache: "no-store" }).then((r) => r.json()).then((all) => {
+      if (Array.isArray(all.models)) Object.assign(had, { sign, made: all.made, models: all.models });
+    }).catch(() => {}).finally(() => { had.asking = false; for (const then of had.then || []) then(); had.then = []; render(); });  // without an answer it is asked again with the next look at the server
+  }
+  return had;
+}
+const filePart = (slug, id, version, what) => "/api/model?project=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id) + "&version=" + encodeURIComponent(version) + "&what=" + what + "&at=" + encodeURIComponent(madeOfIt[slug].made);
+const pictureAt = (address) => { const it = new Image(); it.src = address; return it.decode().then(() => it, () => null); };
+const sheets = new Map();
+function sheetOf(address) {  // the last twelve stay: unpacked, each takes some megabytes
+  const it = sheets.get(address) || pictureAt(address);
+  sheets.delete(address);
+  sheets.set(address, it);
+  it.then((img) => { if (!img) sheets.delete(address); });
+  if (sheets.size > 12) sheets.delete(sheets.keys().next().value);
+  return it;
+}
+const cell = (sheet, n) => [n % sheet.across * sheet.wide, Math.floor(n / sheet.across) * sheet.high, sheet.wide, sheet.high];
+
+/* What several figures have in common: the side that one sees of all of them, or how they stand. */
+function turner(steps) {
+  const its = { at: 0, pose: "", steps, seen: [], spinning: 0 };
+  const tell = () => { for (const then of its.seen) then(); };
+  its.side = () => its.pose || its.at;
+  its.stop = () => { its.spinning = 0; };
+  its.to = (side) => {
+    if (typeof side === "string") its.pose = side; else { its.pose = ""; its.at = ((side % steps) + steps) % steps; }
+    tell();
+  };
+  its.spin = () => {  // once around and slowly, as one turns a small figure in one's hand, and only until somebody takes it
+    if (steps < 2 || its.pose || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const mine = its.spinning = performance.now();
+    let n = 0;
+    const step = () => {
+      if (its.spinning !== mine || !its.seen.length) return;
+      its.to(++n);
+      if (n < steps) setTimeout(() => requestAnimationFrame(step), 190);
+    };
+    setTimeout(() => requestAnimationFrame(step), 500);
+  };
+  return its;
+}
+/* One of them, to turn with the mouse, a finger or the keys. onSpot(x, y): somebody has clicked there without turning it. */
+function figure(slug, m, version, turn, label, onSpot) {
+  const canvas = el("canvas"), hold = el("div", "hold", el("div", "fits", canvas)), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
+  const its = (side) => typeof side === "string" ? [m.poses, "poses", m.poses.names.indexOf(side)] : [m.turn, "turn", side];
+  let drawn = "";
+  const draw = async () => {
+    const side = turn.side(), [sheet, what, n] = its(side);
+    if (!sheet || n < 0) return;
+    hold.setAttribute("aria-valuenow", typeof side === "string" ? 0 : side);
+    hold.setAttribute("aria-valuetext", sideName(side, turn.steps));
+    const img = await sheetOf(filePart(slug, m.id, version, what));
+    if (side !== turn.side() || !img) return;
+    if (drawn !== what) {
+      canvas.width = sheet.wide; canvas.height = sheet.high;
+      hold.firstChild.style.aspectRatio = spots.style.aspectRatio = sheet.wide + " / " + sheet.high;
+      drawn = what;
+    }
+    const on = canvas.getContext("2d");
+    on.clearRect(0, 0, sheet.wide, sheet.high);
+    on.drawImage(img, ...cell(sheet, n), 0, 0, sheet.wide, sheet.high);
+  };
+  if (m.turn) hold.style.aspectRatio = m.turn.wide + " / " + m.turn.high;
+  hold.tabIndex = 0;
+  hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
+  hold.classList.toggle("still", turn.steps < 2);
+  for (const [k, v] of Object.entries({ role: "slider", "aria-label": label + ". Turn it with the arrow keys." + (onSpot ? " Enter sets a pin." : ""), "aria-valuemin": 0, "aria-valuemax": Math.max(1, turn.steps - 1), "aria-valuenow": 0 })) hold.setAttribute(k, v);
+  let from = null;
+  hold.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    turn.stop();
+    from = { x: e.clientX, y: e.clientY, at: turn.at, moved: false };
+    hold.setPointerCapture(e.pointerId);
+  });
+  hold.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    const by = e.clientX - from.x;
+    if (!from.moved && Math.hypot(by, e.clientY - from.y) < 6) return;
+    from.moved = true;
+    const to = from.at + TURNS * Math.round(by / hold.clientWidth * turn.steps * 0.8);
+    if (turn.steps > 1 && (turn.pose || ((to % turn.steps) + turn.steps) % turn.steps !== turn.at)) turn.to(to);
+  });
+  hold.addEventListener("pointerup", (e) => {
+    const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+    from = null;
+    if (was && !was.moved && onSpot && x >= 0 && x <= 1 && y >= 0 && y <= 1) onSpot(x, y);
+  });
+  hold.addEventListener("pointercancel", () => { from = null; });
+  hold.addEventListener("keydown", (e) => {
+    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (by || e.key === "Home") { e.preventDefault(); turn.stop(); turn.to(by ? turn.at + by * TURNS : 0); }
+    else if (e.key === "Enter" && onSpot && !e.repeat) { e.preventDefault(); turn.stop(); onSpot(.5, .5); }
+  });
+  turn.seen.push(draw);
+  draw();
+  return Object.assign(node, { spots });
+}
+const TURNS = 1;  // a drag to the right brings the side into view that was on the left
+
+/* ---- sounds: what one hears has a face too, the loud and the quiet of it ---- */
+const waves = new Map(), BARS = 32;
+function waveOf(address) {
+  if (!waves.has(address)) waves.set(address, (async () => {
+    try {
+      const sound = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await (await fetch(address)).arrayBuffer()), all = sound.getChannelData(0), each = all.length / BARS, out = [];
+      for (let n = 0; n < BARS; n++) { let top = 0; for (let i = Math.floor(n * each); i < (n + 1) * each; i += 3) top = Math.max(top, Math.abs(all[i] || 0)); out.push(top); }
+      const most = Math.max(...out) || 1;
+      return out.map((one) => one / most);
+    } catch (e) { return null; }
+  })());
+  return waves.get(address);
+}
+function waveShape(address) {
+  const node = shape("svg", { class: "wave", viewBox: "0 0 " + BARS * 6 + " 80", "aria-hidden": "true" });
+  waveOf(address).then((all) => node.append(...(all || Array(BARS).fill(0)).map((high, n) => { const h = Math.max(4, high * 76); return shape("rect", { x: n * 6 + 1, y: 40 - h / 2, width: 4, height: h, rx: 2 }); })));
+  return node;
+}
+const voice = new Audio();
+let voiceOf = null;
+function heard(slug, m, version, label) {
+  const address = filePart(slug, m.id, version, "sound"), wave = waveShape(address), sign = el("span", "", icon("i-go", 22)), its = {};
+  const length = m.sound.seconds, b = button("round", ["play", slug, m.id, version, label].join("/"), () => {
+    if (voiceOf === its) return voice.pause();
+    voice.pause();
+    voice.src = address;
+    voiceOf = its;
+    voice.play().catch(() => its.over());
+    its.say();
+    requestAnimationFrame(its.step);
+  }, sign);
+  its.say = () => { const on = voiceOf === its; sign.replaceChildren(icon(on ? "i-stop" : "i-go", 22)); b.setAttribute("aria-label", (on ? "Stop: " : "Play: ") + label); };
+  its.over = () => { if (voiceOf === its) voiceOf = null; its.say(); for (const bar of wave.children) bar.removeAttribute("class"); };
+  its.step = () => {
+    if (voiceOf !== its) return;
+    [...wave.children].forEach((bar, n) => { if (n / BARS <= voice.currentTime / (voice.duration || length || 1)) bar.setAttribute("class", "on"); });
+    requestAnimationFrame(its.step);
+  };
+  its.say();
+  return el("div", "heard", b, wave, el("span", "num", length < 60 ? number(length, length < 10 ? 1 : 0) + " seconds" : Math.floor(length / 60) + ":" + String(Math.round(length % 60)).padStart(2, "0") + " minutes"));
+}
+for (const over of ["ended", "pause", "error"]) voice.addEventListener(over, () => voiceOf && voiceOf.over());
+
+/* The face of a model on the shelf: its front, small. One sheet after the other is opened for it, only when it comes into sight, and let go again. */
+let faces = Promise.resolve();
+const faceSeen = new IntersectionObserver((seen) => {
+  for (const { target, isIntersecting } of seen) if (isIntersecting) { faceSeen.unobserve(target); faces = faces.then(() => target.isConnected ? target.show() : faceSeen.observe(target)); }
+}, { rootMargin: "300px" });
+function faceOf(slug, m) {
+  const face = el("span", "face"), sheet = m.turn || m.poses;
+  face.show = async () => {
+    if (m.sound) { const wave = waveShape(filePart(slug, m.id, "", "sound")); face.append(wave); return waveOf(filePart(slug, m.id, "", "sound")); }
+    const img = sheet && await pictureAt(filePart(slug, m.id, "", m.turn ? "turn" : "poses"));
+    if (!img) return face.append(el("small", "soft", "No picture"));
+    const canvas = el("canvas"), on = canvas.getContext("2d"), times = Math.min(1, 300 / Math.max(sheet.wide, sheet.high));
+    canvas.width = sheet.wide * times; canvas.height = sheet.high * times;
+    on.imageSmoothingQuality = "high";
+    on.drawImage(img, ...cell(sheet, 0), 0, 0, canvas.width, canvas.height);
+    face.append(canvas);
+  };
+  faceSeen.observe(face);
+  return face;
+}
+
+/* ---- the one that was taken from the shelf ---- */
+let inHand = null;  // {slug, id}: one at a time
+let bench = null;   // its box, which stays the node that it is while somebody writes in it
+const viewOfModel = (slug, id) => { const g = roomOf(gameOf(slug)); return g && g.models.models.find((m) => m.id === id); };
+const asksAbout = (slug, id) => studio.waiting.find((w) => w.kind === "question" && w.game === slug && (questionOf(w.id) || { fields: [] }).fields.some((f) => f.choices.some((c) => c.model && c.model.split("/")[0] === id)));
+function takeInHand(slug, id) {
+  voice.pause();
+  inHand = id && { slug, id };
+  if (id && (roomGame() || {}).slug !== slug) goTo(slug);
+  redraw("models");
+  if (!id) return;
+  focusOn(byId("bench-h"));
+  bench.scrollIntoView({ block: "nearest", behavior: smoothly() });
+  if (bench.getBoundingClientRect().top < 0 || bench.offsetHeight > innerHeight) bench.scrollIntoView({ block: "start", behavior: smoothly() });
+}
+const MOST_PINS = 12, NOTHING = { words: "", pins: [] };
+function benchOf(slug, m, was) {
+  const rounds = [...new Set(m.versions.map((v) => parseInt(v.id, 10)))], newest = rounds.at(-1), steps = m.turn ? m.turn.steps : 1;
+  const node = el("li", "in-hand"), turn = turner(steps), key = (version) => "model/" + slug + "/" + m.id + "/" + version;
+  let round = newest, about = was, ones = [], now = null;
+  const read = () => { try { return { ...NOTHING, ...JSON.parse(drafts[key(about)]) }; } catch (e) { return { words: "", pins: [] }; } };
+  const keepIt = () => keepNote(key(about), now.words || now.pins.length ? JSON.stringify(now) : "");
+  const h = heading("bench", m.name, "h3"), seen = el("div", "seen-one"), row = el("div", "turning"), talk = el("div", "talk"), list = el("ol", "pins"), title = el("h4"), lack = lacks("bench-lack"), status = el("p", "small");
+  const area = el("textarea"), line = el("b"), words = el("label", "typed", line, area);  // what is typed is kept for each version, together with its pins
+  area.maxLength = 2400;
+  area.dataset.key = "bench/words";
+  area.addEventListener("input", () => { now.words = area.value; lack.replaceChildren(); keepIt(); });
+  const showPins = () => {
+    for (const one of ones) if (one.spots) one.spots.replaceChildren(...(one.version !== about ? [] : now.pins.flatMap((pin, n) => pin.side !== turn.side() ? [] : [pinOn(pin, n)])));
+  };
+  const pinOn = (pin, n) => {
+    const b = button("pin", "pin/" + n, () => focusOn(byKey("pin-says/" + n), true), String(n + 1));
+    const place = () => { b.style.left = pin.x * 100 + "%"; b.style.top = pin.y * 100 + "%"; };
+    b.setAttribute("aria-label", "Pin " + (n + 1) + (pin.says ? ": " + pin.says : "") + ". The arrow keys move it.");
+    b.addEventListener("keydown", (e) => {
+      const by = { ArrowRight: [.02, 0], ArrowLeft: [-.02, 0], ArrowUp: [0, -.02], ArrowDown: [0, .02] }[e.key];
+      if (e.key === "Delete") { e.preventDefault(); remove(n); }
+      if (!by) return;
+      e.preventDefault();
+      pin.x = Math.min(1, Math.max(0, pin.x + by[0])); pin.y = Math.min(1, Math.max(0, pin.y + by[1]));
+      place(); keepIt();
+    });
+    place();
+    return b;
+  };
+  const remove = (n) => { now.pins.splice(n, 1); keepIt(); showPins(); showList(); focusOn(byKey("pin-says/" + Math.min(n, now.pins.length - 1)) || area); };
+  const showList = () => {
+    list.hidden = !now.pins.length;
+    list.replaceChildren(...now.pins.map((pin, n) => {
+      const input = el("input"), to = () => { turn.stop(); if (turn.side() !== pin.side) turn.to(pin.side); };
+      input.value = pin.says; input.maxLength = 200; input.dataset.key = "pin-says/" + n;
+      input.placeholder = "What should be different here?";
+      input.setAttribute("aria-label", "What should be different at pin " + (n + 1) + ", seen " + sideName(pin.side, steps) + "?");
+      input.addEventListener("input", () => { pin.says = input.value; lack.replaceChildren(); keepIt(); });
+      input.addEventListener("focus", to);
+      const show = button("pin", "pin-show/" + n, to, String(n + 1)), gone = button("round", "pin-gone/" + n, () => remove(n), icon("i-cross", 16));
+      show.setAttribute("aria-label", "Show pin " + (n + 1));
+      gone.setAttribute("aria-label", "Take pin " + (n + 1) + " away");
+      return el("li", "", show, input, gone);
+    }));
+  };
+  const talkAbout = (version) => {
+    node.about = about = version;
+    now = read();
+    area.value = now.words;
+    lack.replaceChildren();
+    title.textContent = m.versions.length ? "What should be different about " + (version ? "version " + versionName(version, newest).slice(8) : "the one in the game") + "?" : "What should be different?";
+    line.textContent = m.sound ? "Say it in your own words" : "All that is not about one spot";
+    for (const one of ones) one.pick.setAttribute("aria-pressed", String(one.version === about));
+    showPins(); showList();
+  };
+  const setPin = (version, x, y) => {
+    if (version !== about) talkAbout(version);
+    if (now.pins.length >= MOST_PINS) return lack.replaceChildren(...lacking("That is enough for one round. Send these first."));
+    now.pins.push({ side: turn.side(), x, y, says: "" });
+    keepIt(); showPins(); showList();
+    focusOn(byKey("pin-says/" + (now.pins.length - 1)), true);
+  };
+  const poses = el("div", "chips"), turnRow = el("div", "turn-row"), its = el("div", "chips");
+  turn.seen.push(() => { showPins(); for (const b of poses.children) b.setAttribute("aria-pressed", String(b.pose === turn.pose)); });
+  const showRound = () => {
+    turn.seen.length = 1;
+    const shown = [{ id: "", says: "" }, ...m.versions.filter((v) => parseInt(v.id, 10) === round)];
+    ones = shown.map((v) => {
+      const label = versionName(v.id), its = v.id ? { ...m, ...v, id: m.id } : m;
+      const seen = m.sound ? heard(slug, its, v.id, m.name + ", " + label) : m.turn || m.poses ? figure(slug, its, v.id, turn, m.name + ", " + label, (x, y) => setPin(v.id, x, y)) : el("p", "soft", "There is no picture of it.");
+      const pick = button("of-it", "about/" + v.id, () => talkAbout(v.id), el("i", "", icon("i-check", 12)), el("span", "", el("b", "", label), v.says ? el("span", "f", v.says) : null));
+      return { version: v.id, spots: seen.spots, pick, node: el("div", "one", seen, pick, afterAll(v)) };
+    });
+    row.replaceChildren(...ones.map((one) => one.node));
+    row.classList.toggle("alone", ones.length === 1);
+    row.style.setProperty("--beside", ones.length > 4 ? 3 : ones.length);
+    for (const b of its.children) b.setAttribute("aria-pressed", String(b.round === round));
+    talkAbout(ones.some((one) => one.version === about) ? about : "");
+  };
+  /* An older one can still be taken. That is a wish, and the studio does the rest. While a card asks about these versions, that is where one takes one. */
+  const afterAll = (v) => {
+    const mine = viewOfModel(slug, m.id) || {};
+    if (!v.id) return null;
+    if (mine.taken === v.id) return el("p", "", chip("done", "i-check", "You took this one"));
+    if (mine.state === "choose") return null;
+    return el("p", "", writer("link small", "after-all/" + v.id, "I want this one after all", () => say(v.id, { text: "I want this one after all." }, "The studio puts it into the game.")));
+  };
+  const say = (version, body, then) => send("/api/wish", { project: slug, kind: "model", title: "", about: "model " + m.id + (version ? "/" + version : ""), ...body },
+    { where: () => node, lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => {
+      if (body.pins) { now = { words: "", pins: [] }; keepIt(); talkAbout(about); }
+      sayIn(() => node, " good", "It is sent. " + then);
+    } });
+  const sendAll = async () => {
+    const empty = now.pins.findIndex((pin) => !pin.says.trim());
+    if (empty >= 0 || !now.pins.length && !now.words.trim()) {
+      lack.replaceChildren(...lacking(empty >= 0 ? "Say a few words about pin " + (empty + 1) + ", or take it away." : "Write something first" + (m.sound ? "." : ", or click the spot that bothers you.")));
+      return focusOn(empty >= 0 ? byKey("pin-says/" + empty) : area, true);
+    }
+    const pins = now.pins.map(({ side, x, y, says }) => ({ ...(typeof side === "string" ? { pose: side } : { step: side }), x, y, says }));
+    const picture = m.sound ? "" : await withPins(slug, m, about, now.pins, turn.side());
+    return say(about, { text: now.words.trim(), pins, picture }, goesOn("Claude Code takes it up the next time you write something there.") + " The new versions come to you on this page.");
+  };
+  if (m.poses) poses.append(...["", ...m.poses.names].filter((name) => name || m.turn).map((name) => Object.assign(button("", "pose/" + name, () => { turn.stop(); turn.to(name || turn.at); }, name ? capital(name) : "All around"), { pose: name })));
+  if (steps > 1) for (const [by, label] of [[-1, "Turn it to the left"], [1, "Turn it to the right"]]) {
+    const b = button("round" + (by < 0 ? " back" : ""), "turn/" + by, () => {}, icon("i-chev", 18));
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", () => { turn.stop(); turn.to(turn.at + by * TURNS * Math.max(1, Math.round(steps / 12))); });  // here a second quick press is meant
+    turnRow.append(b);
+  }
+  if (rounds.length > 1) its.append(...rounds.toReversed().map((n, i) => Object.assign(button("", "round/" + n, () => { round = n; showRound(); }, i ? "Round " + n : "The newest"), { round: n })));
+  if (m.poses && poses.children.length > 1) turnRow.append(poses);
+  const facts = [m.size, m.count > 1 ? "there are " + m.count + " of them in the game" : ""].filter(Boolean).join(", ");
+  seen.append(row);
+  if (turnRow.children.length) seen.append(turnRow);
+  if (m.turn || m.poses) seen.append(el("p", "soft small", (steps > 1 ? "Drag it to turn it. " : "") + "Click the spot that bothers you."));
+  talk.append(title, list, words, lack, el("div", "acts", writer("btn first", "bench/send", "Make new versions", sendAll), status), el("div", "answer"));
+  node.append(el("header", "", h, el("small", "", facts ? capital(facts) : ""), button("btn small", "bench/close", () => { const id = m.id; takeInHand(slug, ""); focusOn(byKey("model/" + id), true); }, "Put it back")), ...(rounds.length > 1 ? [its] : []), seen, talk);
+  node.classList.toggle("single", !m.versions.length);
+  node.say = (one) => {
+    const w = one.state === "choose" && asksAbout(slug, m.id);
+    status.replaceChildren(...(w ? [button("link", "bench/choose", () => openCard(keyOf(w)), "New versions wait for your choice")] : one.state ? [one.state === "asked" ? "The studio has your words. " + comesToIt() : "New versions are being made."] : []));
+    status.hidden = !one.state;
+  };
+  showRound();
+  if (m.turn) sheetOf(filePart(slug, m.id, "", "turn")).then(turn.spin);
+  return node;
+}
+/* What the studio gets to see: each side on which there is a pin, or the one they looked at, with the numbers on it. */
+async function withPins(slug, m, version, pins, side) {
+  const sides = [...new Set(pins.length ? pins.map((pin) => pin.side) : [side])].slice(0, 6), its = version ? { ...m, ...m.versions.find((v) => v.id === version), id: m.id } : m;
+  const sheet = (one) => typeof one === "string" ? its.poses : its.turn, wide = sides.reduce((sum, one) => sum + sheet(one).wide, 0), high = Math.max(...sides.map((one) => sheet(one).high));
+  const canvas = el("canvas"), on = canvas.getContext("2d");
+  canvas.width = wide; canvas.height = high + 34;
+  on.fillStyle = "#fff";
+  on.fillRect(0, 0, wide, high + 34);
+  let x = 0;
+  for (const one of sides) {
+    const of = sheet(one), img = await sheetOf(filePart(slug, m.id, version, typeof one === "string" ? "poses" : "turn"));
+    if (!img) return "";
+    on.drawImage(img, ...cell(of, typeof one === "string" ? of.names.indexOf(one) : one), x, 34, of.wide, of.high);
+    on.fillStyle = "#12291E"; on.font = "600 20px sans-serif"; on.textAlign = "left"; on.textBaseline = "middle";
+    on.fillText(capital(sideName(one, its.turn ? its.turn.steps : 1)), x + 10, 18);
+    pins.forEach((pin, n) => {
+      if (pin.side !== one) return;
+      const at = [x + pin.x * of.wide, 34 + pin.y * of.high];
+      for (const [r, fill] of [[19, "#fff"], [17, "#12291E"], [14, "#FFD23F"]]) { on.beginPath(); on.arc(...at, r, 0, 7); on.fillStyle = fill; on.fill(); }
+      on.fillStyle = "#12291E"; on.font = "800 18px sans-serif"; on.textAlign = "center";
+      on.fillText(String(n + 1), at[0], at[1] + 1);
+    });
+    x += of.wide;
+  }
+  for (let good = .9; good > .2; good -= .2) { const made = canvas.toDataURL("image/webp", good); if (made.length < 5e5) return made; }
+  return "";  // their words go all the same
+}
+
+const MARKS = { choose: ["yours", "i-half", "Choose"], making: ["doing", "i-hammer", "In work"], asked: ["", "i-dots", "Asked"] };
+const MOST_MODELS = 14, modelsSaid = el("div", "answer"), modelTiles = {};
+section("models", () => {
+  const g = roomGame(), known = g && partsOf(g.slug);
+  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) inHand = null;
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live };
+}, (d) => {
+  const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
+  const top = el("header", "", heading("models", d.many ? "What " + d.title + " is made of" : "What it is made of"),
+    v.making ? el("p", "small", "Its pictures are being made\u2026") : v.made ? el("p", "soft small num", "As it was " + atTime(v.made) + " ", look("Look again", "link small")) : null);
+  const trouble = v.trouble ? el("div", "faults", el("b", "", "The pictures could not be made."), el("p", "", "You can try it again. If it says the same, tell the studio."), el("ul", "small", el("li", "f", v.trouble.replace(/^PROBLEM:? */, "")))) : null;
+  if (!v.made) return [el("div", "room", top, trouble, modelsSaid, v.making ? el("p", "", "The game is opened, and each of its people, animals, buildings and things is turned around once for its picture. That takes a few minutes. They come here by themselves.")
+    : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
+  const open = d.inHand && known.find((m) => m.id === d.inHand.id), sign = open && JSON.stringify([d.slug, d.known, open.id, v.models.find((m) => m.id === open.id).taken]);
+  if (!open) bench = null;
+  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
+  if (bench) bench.say(v.models.find((m) => m.id === open.id) || {});
+  const tile = (one) => {
+    const m = known.find((x) => x.id === one.id), key = d.slug + "/" + d.known + "/" + one.id, [cls, sign, word] = MARKS[one.state] || [];
+    if (!m) return null;
+    const face = modelTiles[key] = modelTiles[key] || faceOf(d.slug, m), isOpen = m === open;
+    const b = button("model", "model/" + m.id, () => takeInHand(d.slug, isOpen ? "" : m.id), face, el("b", "f clamp", m.name), word ? chip(cls, sign, word) : null);
+    b.setAttribute("aria-expanded", String(isOpen));
+    return [el("li", "", b), isOpen ? bench : null];
+  };
+  return [el("div", "room", top, trouble, modelsSaid, v.models.length ? null : el("p", "", "Nothing was found in it that has a shape or a sound of its own."), Object.entries(MODEL_KINDS).map(([kind, label]) => {
+    const its = v.models.filter((m) => m.kind === kind), at = its.findIndex((m) => d.inHand && m.id === d.inHand.id);
+    if (!its.length) return null;
+    const [shown, more] = upTo(at >= MOST_MODELS ? its.length : MOST_MODELS, its, "models/" + d.slug + "/" + kind, "models", tile);
+    return [el("h3", "", label), el("ul", "shelf", shown), more];
+  }))];
+});
+
+/* On the card of a question: the one in the game and its new versions beside each other, turning together, each with its own buttons below it. */
+const onCards = {};
+function modelsOnCard(key, slug, choices, press) {
+  const named = [...new Set(choices.filter((c) => c.model).map((c) => c.model))], id = named[0].split("/")[0], row = el("div", "choices turning");
+  const fillRow = () => {
+    const m = madeOfIt[slug].models.find((x) => x.id === id), before = onCards[key], turn = before && before.m === m ? before.turn : m && turner(m.turn ? m.turn.steps : 1);
+    const its = onCards[key] = onCards[key] && onCards[key].m === m ? onCards[key] : { m, turn, seen: m ? new Map([id, ...named].map((name) => {
+      const version = name.split("/")[1] || "", label = m.name + ", " + versionName(version), v = m.versions.find((x) => x.id === version), one = v ? { ...m, ...v, id } : m;
+      return [name, version && !v ? el("p", "soft", "There is no picture of it.") : m.sound ? heard(slug, one, version, label) : m.turn || m.poses ? figure(slug, one, version, turn, label, null) : el("p", "soft", "There is no picture of it.")];
+    })) : new Map() };
+    row.replaceChildren(el("div", "one", its.seen.get(id), el("b", "", "In the game"), m ? button("link small", "closely/" + key, () => takeInHand(slug, id), "Look closely") : null),
+      ...named.map((name) => el("div", "one", its.seen.get(name), press.filter(([, , , c]) => c.model === name).map(([, b]) => b))),
+      ...press.filter(([, , , c]) => !c.model).map(([, , shown]) => shown));
+    if (m && m.turn && !its.spun) { its.spun = true; sheetOf(filePart(slug, id, "", "turn")).then(turn.spin); }
+  };
+  partsOf(slug);
+  madeOfIt[slug].then = [...(madeOfIt[slug].then || []), () => { if (row.isConnected) fillRow(); }];
+  fillRow();
+  return row;
+}
 
 /* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */
 function lookOnCard(slug, place, first) {
@@ -3302,13 +3783,13 @@ function form(key, fields, waiting, slug) {
       if (img) {
         const more = button("btn small", "larger/" + f.id + "/" + c.id, () => showLarge(f.id, shots, shots.indexOf(c)), "Larger");
         more.setAttribute("aria-label", "Larger: " + c.label);
-        return [c.id, b, el("div", "shot", b, el("div", "corner", more))];
+        return [c.id, b, el("div", "shot", b, el("div", "corner", more)), c];
       }
-      return [c.id, b, c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
+      return [c.id, b, c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b, c];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), [shot, more] = f.picture ? placeShot(f, key, slug, places) : [], row = el("section", "ask" + (f.picture ? " place" : ""), shot,
       el("h3", "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
-      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : f.picture ? PLACE_ADDED : null, note, full) : null, lack);
+      f.choices.some((c) => c.model) ? modelsOnCard(key + "/" + f.id, slug, f.choices, press) : press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : f.picture ? PLACE_ADDED : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
     row.setAttribute("aria-describedby", lack.id);

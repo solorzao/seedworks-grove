@@ -669,7 +669,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", "")), "in_copy": "",
+                    "part": _text(meta.get("part", "")), "in_copy": "", **({"model": _text(meta["model"], 60)} if meta.get("model") else {}),
                     "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
@@ -1294,6 +1294,86 @@ def _making(dir_, slug, events, state):
     return sorted(out, key=lambda one: (one["since"], one["id"]))
 
 
+# ------------------------------------------------------------- what the game is made of
+MODEL_ID, VERSION_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,59}"), re.compile(r"([0-9]{1,3})([a-z])")
+MODEL_KINDS = ("people", "animals", "buildings", "things", "drawings", "sounds", "music")
+MODEL_FILES = {"turn": "turn.webp", "poses": "poses.webp", "sound": "sound.wav"}
+
+
+def _sheet(value, *more):
+    """A picture with many sides in it, as tools/models.py describes it: whole numbers that somebody can divide by, or None."""
+    value = _dict(value)
+    numbers = {k: value.get(k) for k in ("across", "wide", "high", *more)}
+    return numbers if all(isinstance(n, int) and not isinstance(n, bool) and 0 < n <= 4096 for n in numbers.values()) else None
+
+
+def _parts_of_model(one):
+    poses, sound = _sheet(one.get("poses")), _dict(one.get("sound")).get("seconds")
+    names = [_text(n, 60) for n in _list(_dict(one.get("poses")).get("names")) if isinstance(n, str)]
+    return {"turn": _sheet(one.get("turn"), "steps"), "poses": dict(poses, names=names) if poses and names else None,
+            "sound": {"seconds": sound} if isinstance(sound, (int, float)) and not isinstance(sound, bool) and 0 <= sound < 36000 else None}
+
+
+def models_of(dir_):
+    """`.studio/models/models.json` of a game (tools/models.py), each model with what its versions say, the first round first. {"made": "", "models": []} while there is none."""
+    top = dir_ / ".studio" / "models"
+    try:
+        whole = _dict(json.loads(records.read_text(top / "models.json")))
+    except (OSError, ValueError):
+        return {"made": "", "models": []}
+    out = {}
+    for one in _list(whole.get("models")):
+        mid = _dict(one).get("id")
+        if not isinstance(mid, str) or not MODEL_ID.fullmatch(mid) or one.get("kind") not in MODEL_KINDS:
+            continue
+        its, versions = _parts_of_model(one), []
+        folders = [f.name for f in (top / mid).glob("*") if VERSION_ID.fullmatch(f.name)] if (top / mid).is_dir() else []
+        for name in sorted(folders, key=lambda n: (int(n[:-1]), n[-1])):
+            try:
+                about = _dict(json.loads(records.read_text(top / mid / name / "version.json")))
+            except (OSError, ValueError):  # it is being made
+                continue
+            own = {k: v for k, v in _parts_of_model(about).items() if v}
+            versions.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
+        out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60),
+                        count=one["count"] if isinstance(one.get("count"), int) else 1, versions=versions, **{"from": _text(one.get("from"), 300)})
+    return {"made": _text(whole.get("made"), 60), "models": list(out.values())}
+
+
+def model_file(mid, version, what):
+    """The name of one file of a model inside the game, or None for what is no name of one."""
+    if not MODEL_ID.fullmatch(mid) or version and not VERSION_ID.fullmatch(version) or what not in MODEL_FILES:
+        return None
+    return Path(".studio", "models", mid, version, MODEL_FILES[what])
+
+
+def _versions_in(question_, mid):
+    """The versions of a model that a question puts to the person, out of what its choices would do."""
+    return [line.split("/", 1)[1] for f in question_["fields"] for c in f["choices"] for line in _list(c.get("decides"))
+            if isinstance(line, str) and line.startswith("take-model %s/" % mid)]
+
+
+def _models(dir_, slug, asked, told, tickets):
+    """For the shelf on the page: what the game is made of, and how each stands. `state`: "choose" while new versions wait for the person, "making"
+    while the studio is at them, "asked" from their words until the studio has taken them up. `taken`: the version that they took last."""
+    whole = models_of(dir_)
+    out = []
+    for one in whole["models"]:
+        mid = one["id"]
+        said = [w for w in told if w["project"] == slug and w["kind"] == "model" and re.split("[ /]", w["about"])[1:2] == [mid]]
+        mine = [q for q in asked if q["project"] == slug and _versions_in(q, mid)]
+        taken = [c for q in mine if q["state"] != question.OPEN for f in q["fields"] for c in f["choices"]
+                 if _dict(_dict(q["answers"]).get(f["id"])).get("choice") == c["id"] for line in _list(c.get("decides")) if line.startswith("take-model %s/" % mid)]
+        last = max((w["made"] for w in said), default="")
+        state = "choose" if any(q["state"] == question.OPEN for q in mine) else "asked" if any(w["state"] == wish.WAITS for w in said) else ""
+        if not state and any(_in_hand(t) and t["kind"] == "look" and t.get("model") == mid for t in tickets):
+            state = "making"
+        out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "versions": [v["id"] for v in one["versions"]],
+                    "taken": [line.split("/", 1)[1] for line in taken[-1]["decides"] if line.startswith("take-model %s/" % mid)][-1] if taken else "",
+                    "state": state, "asked": last})
+    return {"made": whole["made"], "making": False, "models": out}
+
+
 PIECES = 5  # so many of the last ones say how long one takes
 
 
@@ -1366,6 +1446,7 @@ def build():
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
+                   "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
