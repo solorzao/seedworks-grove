@@ -23,6 +23,7 @@ quiet computer one takes two or three seconds, on a very busy one it took 38. Wh
 Python stdlib only.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -36,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402,F401  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
 import records  # noqa: E402
+import running  # noqa: E402
 import styles  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_models.cs"
@@ -49,8 +51,8 @@ DRAWS = re.compile(r"(?m)^(\s*public void Draw\(string name, Vector2 at, float t
 SAYS = " StudioModels.Drew(name, at, turn, stretch, tint);"
 KINDS = {"people": "People", "animals": "Animals", "buildings": "Buildings", "things": "Things", "drawings": "Drawings", "sounds": "Sounds", "music": "Music"}
 SCENE = re.compile(r"(?i)\w.* (?:by|on|at|near|beside|behind|under|in) (?:the|a|an) (\w.*)")  # a method that builds the place of somebody: CatOnTheWell
-DOES = re.compile(r"(?i)(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
-MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])s$", ""))  # a hundred trees are "Tree", and there are a hundred of it
+DOES = re.compile(r"(?i)^(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
+MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])(?<!ve)s$", ""))  # a hundred trees are "Tree", and there are a hundred of it. Leaves stay leaves
 
 
 def called(name, kind, count=1):
@@ -173,7 +175,9 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
     godot_run._its_own_copy(game)
     folder = Path(into) if into else game / MODELS
     folder.mkdir(parents=True, exist_ok=True)
-    with records.locked(folder / "models.json", 1), godot_run._Work() as work:
+    with records.locked(folder / "models.json", 1), godot_run._Work() as work, contextlib.ExitStack() as stack:
+        with contextlib.suppress(records.Busy):  # somebody waits for these, so they wait for nothing. But what comes later waits for them
+            stack.enter_context(running.in_line())
         since = time.monotonic()
         of, kit = print_of(game), _kit(game)
         said = {"made": "", "of": of, "why": "", "models": []}

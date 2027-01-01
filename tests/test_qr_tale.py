@@ -413,7 +413,7 @@ class InAStudio(Base):
         found = json.loads(raw)
         self.assertEqual((code, {one["id"]: one["mark"] for one in found["moments"] if one["mark"]}), (200, {"the-quarrel-breaks-out": "changed", "the-old-poster": "gone"}))
         spots = [(one["x"], one["y"]) for one in found["moments"]]
-        self.assertEqual((len(spots), found["size"]["across"] > max(x for x, _ in spots), found["sign"]), (len(set(spots)), True, story.sign_of(self.draft.read_text(encoding="utf-8"))))
+        self.assertEqual((len(spots), found["size"]["across"] > max(x for x, _ in spots), found["sign"]), (len(set(spots)), True, story.of(self.game, "story-1a")["sign"]))
         for query in ("project=demo", "project=demo&draft=../story", "project=other&draft=story-1a", "project=demo&draft=story-1b"):
             self.assertEqual(say(query)[0], 404, query)
 

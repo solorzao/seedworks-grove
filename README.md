@@ -124,6 +124,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 - answer its questions, and say yes or no, and with a no what you want instead. Wishes that are ready together take one yes
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
+- see how each game runs, and say what it shall run on
 
 **What is yours stays yours.** What the game is, the plan, whether it goes on, what is done about a wish, which numbers feel right,
 which parts it needs, what costs money: the studio never decides that. It asks you on the page, waits with this one thing and
@@ -134,11 +135,19 @@ say whether it builds what you wish in your own words at once. Then the page sho
 
 **What it needs from you:** the computer on, a laptop plugged in and not closed, and the window of Claude Code open. While the studio works by itself,
 it keeps the computer from falling asleep. The screen may go dark. On battery it does not do that, and the page says so. Under "Keep this computer awake"
-you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you
+you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard".
+Leave it open in a tab and press "Tell me" on it, and your browser shows a message when there is something new to play, or when everything waits for
+your answer, at most once in an hour. When Claude Code has to ask you
 something in its own window, the page says so. If nobody answers there within two minutes, the answer is no: the studio does
 without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
 there.
+
+**How it runs.** Each game has a card with five numbers: how many pictures a second it shows, how much of the processor and of the graphics card it
+takes, how much memory, and how much room on the disk. The studio measures with every piece that comes into the game, and the game measures itself while you
+play it. There you can watch the numbers move while you play. You say whether a game shall run on a small laptop, an ordinary
+computer or a computer for games. When it takes more than such a computer has, the studio finds out why and makes it lighter, and asks you only when the game
+would lose something that you wanted. How fast it is, only a computer with a graphics card can say: on another one the card says "not measured here".
 
 **While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning. When all that is left
 waits for you, the computer may fall asleep after an hour, and goes on when you come back.
@@ -234,7 +243,7 @@ python tools/godot_run.py play games/my-game
 
 It builds the newest state and opens the window. In the small Pong
 W and S or the arrow keys move the left paddle. F3 shows and hides the small line at the top left, which is for us.
-Escape pauses, M turns the sound off and on. F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
+Escape pauses, M turns the sound off and on. F4 is slow motion. F1 shows at the left how the game runs. F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
 again. On a Mac, and on some other laptops, hold the key fn with them. F2, or "Try other numbers" in the pause, shows a slider for each number that
 decides how your game feels: move one, and play on with it at once. What feels right you can keep, and the page asks whether your game shall
 have it. When you close the game, the line `New bug report:`

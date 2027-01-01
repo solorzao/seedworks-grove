@@ -51,6 +51,8 @@ OFFERS = (
      "a game that takes longer than a few minutes stands where it was closed, in the pause, and a short one begins anew as before"),
     ("Assets/Game/Trying.cs", "", "sliders for its numbers, to try out while you play",
      "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does"),
+    ("Assets/Game/Pulse.cs", "", "a small board that shows how it runs",
+     "F1 shows at the left how many pictures a second the game shows and what it takes of the computer, and hides it again"),
 )
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"
@@ -78,7 +80,8 @@ def _git(folder, *words, given=None):
 
 
 def _text(path):
-    return path.read_bytes().replace(b"\r\n", b"\n")
+    data = path.read_bytes()
+    return data if b"\0" in data else data.replace(b"\r\n", b"\n")  # every picture of the form PNG begins with such an end of a line
 
 
 def _id(data):
@@ -148,7 +151,9 @@ def _once(pieces):
 
 
 def _merged(mine, base, new, union=False):
-    """What git makes of the three, and whether it found a place that both have changed."""
+    """What git makes of the three, and whether it found a place that both have changed. What is no text stays the game's, and counts as one."""
+    if mine == new or any(b"\0" in one for one in (mine, base, new)):
+        return mine, mine != new
     with tempfile.TemporaryDirectory() as folder:
         for name, data in (("mine", mine), ("base", base), ("new", new)):
             (Path(folder) / name).write_bytes(data)
@@ -408,7 +413,7 @@ def lay(game):
             its_own = [one for one, _ in _members(mine) if one and one not in _names(base or mine) | _names(new)]
             told["tests"] += ["`%s`: %s" % (name, ", ".join(its_own))] if its_own else []
             continue
-        if base is None:
+        if base is None or any(b"\0" in one for one in (mine, new)):  # letters and pictures are not put together line by line
             told["own"].append(name)
             continue
         for pongs, its_name in called:

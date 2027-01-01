@@ -19,6 +19,7 @@ namespace Game.Runtime
         private static readonly StringName OverlayName = "DebugOverlay";
         private static readonly StringName FrameName = "Frame";
         private static readonly StringName ReporterName = "BugReporter";
+        private static readonly StringName PulseName = "Pulse";
 
         /// <summary>What the game is told on its command line: the values to play (TuningSource), where bug reports go (BugReporter).</summary>
         public string[] Arguments;
@@ -64,6 +65,11 @@ namespace Game.Runtime
             reporter.Runner = runner;
             reporter.Arguments = Arguments;
             AddChild(reporter); // after the runner, so the picture shows the state it reports
+
+            Pulse pulse = new Pulse();
+            pulse.Name = PulseName;
+            pulse.Runner = runner;
+            AddChild(pulse);
 
             // Godot's own code made some sixty names while it loaded the classes above, and nobody holds them any more. .NET
             // frees them now, while the game waits, and not at some moment while it runs (fault 2 again).

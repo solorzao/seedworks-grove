@@ -35,7 +35,8 @@ def chunk(kind, held):
     return struct.pack(">I", len(held)) + kind + held + struct.pack(">I", zlib.crc32(kind + held))
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\0\0\0\0")) + chunk(b"IEND", b"")
+PNG = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 40, 40, 8, 2, 0, 0, 0))  # with something to see on it: a black one is passed over
+       + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + bytes(x * y * 7 % 256 for x in range(120)) for y in range(40)))) + chunk(b"IEND", b""))
 FILM = b"RIFF\0\0\0\0WEBPVP8 " + (10).to_bytes(4, "little") + b"x" * 10
 
 
@@ -82,6 +83,19 @@ class TestWhatTheyPointAt(Pictures, RouteBase):
         self.assertEqual(self.shown(second=2.5)["shows"], "the game as it is now, 2.5 seconds into its film, at tick 750 of its recording")
         old = studio_view._log_time(studio_view.datetime.fromtimestamp((self.game / ".studio/album/T-0001.webp").stat().st_mtime, studio_view.timezone.utc))
         self.assertEqual(self.shown(about="picture T-0001", at=old)["shows"], "the game as it was when T-0001 had come into it")
+
+    def test_how_the_game_was_before_and_its_sketch_are_named_as_what_they_are(self):
+        self.lay()
+        tickets, kept = self.game / "tickets", self.game / ".studio/album"
+        tickets.mkdir(exist_ok=True)
+        (tickets / "T-0001.md").write_text("---\nid: T-0001\ntitle: A first sketch\nkind: %s\n---\n" % studio_view.ticket.SKETCH_KIND, encoding="utf-8")
+        (kept / "before.webp").write_bytes(SEEN)
+        made = lambda name: studio_view._log_time(studio_view.datetime.fromtimestamp((kept / name).stat().st_mtime, studio_view.timezone.utc))
+        self.assertEqual(self.shown(about="picture T-0001", at=made("T-0001.webp"))["shows"], "the first sketch, T-0001")
+        self.assertEqual(self.shown(about="picture before", at=made("before.webp"))["shows"], "the game as it was before its pictures were kept")
+        (kept / "T-0001.webp").unlink()
+        (self.game / ".studio/look.webp").write_bytes(SEEN)
+        self.assertNotIn("before", self.shown()["shows"], "it is no piece of the game")
 
     def test_a_moment_of_the_story_is_named_with_its_tick(self):
         self.lay()

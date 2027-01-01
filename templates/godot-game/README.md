@@ -158,7 +158,8 @@ python tools/godot_run.py play <this game dir>
 ```
 
 `W`/`S` or arrow keys move paddle 1. `F3` shows the debug line (fps, tick, seed, hash prefix, the experiment
-variant when one is being played, and the keys) and hides it again; the yellow variant tag in the corner is always there. `F4` slow motion.
+variant when one is being played, and the keys) and hides it again; the yellow variant tag in the corner is always there. `F4` slow motion. `F1` shows how the
+game runs: pictures a second, the processor, the graphics card, the memory and what is drawn (`Assets/Game/Pulse.cs`).
 `F9` **report a bug** (see next section).
 
 ## What every game has around it
