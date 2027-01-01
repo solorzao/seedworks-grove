@@ -2,7 +2,7 @@
 
 Controls: C3 (the letters come with the picture that the person has chosen), C7 (what a picture names is looked at). Principles: P6, P3.
 
-The shelf is catalog/fonts/: fonts.json says what each is called and its mood, <name>.ttf is the font as its makers gave it out, and <name>.txt
+The shelf: catalog/fonts.json says what each is called and its mood, catalog/fonts/<name>.ttf is the font as its makers gave it out, <name>.txt
 its licence with their names, the SIL Open Font License. "middle": it has the letters of Central Europe too. "even": its numbers all have the
 same width, so what counts up does not jump. For letters that a font has not, the game takes those of Godot's own.
 
@@ -35,7 +35,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 def shelf():
     """{name: what fonts.json says of it}"""
-    return json.loads((SHELF / "fonts.json").read_text(encoding="utf-8"))
+    return json.loads(SHELF.with_suffix(".json").read_text(encoding="utf-8"))
 
 
 def listed():
