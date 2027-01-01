@@ -18,6 +18,7 @@ You are given the game's own folder (`<game>` below, such as `games/<slug>`), th
 Nothing. Read-only. Bash is for git and for your note below:
 - `git log <branch>..ticket/<slug>-T-####` and `git diff <branch>...ticket/<slug>-T-####`: what the ticket brings.
 - `git show ticket/<slug>-T-####:<game>/tickets/T-####.md`, and any other file in the same way.
+When `land` asks, you read no whole ticket, only what it names: does each side still do what it did, now that the other one is there? Your note names the commit that it gives.
 Judge only what is committed: QA works in the copy at the same moment, so a file there may be half written. Run no checks, no tests and no Godot: QA does. Only when you are asked for the yes too, because QA has saved the code itself, and you approve: `python tools/worktree.py verify --project-dir <game> T-####` (`timeout: 600000`).
 
 ## Output

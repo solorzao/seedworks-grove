@@ -103,6 +103,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
 import goes_on  # noqa: E402
+import mixture  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 import ticket as ticket_tool  # noqa: E402
@@ -2719,6 +2720,37 @@ def _to_say_yes_to(place, tid, otherwise):
 
 
 # --------------------------------------------------------------------------- land
+def read_together(place, copy, main, tip, yes, otherwise):
+    """Stop when something has come into the game since the yes that touches the same as the ticket (tools/mixture.py), and no reviewer has read
+    that together. main, tip: what is brought together, the main branch and the ticket's branch that holds it. A yes to `tip` itself will do too."""
+    tid, read = copy.ticket, data_of(yes)["commit"]
+    for event in kept_events(place):
+        one = str(data_of(event).get("commit"))
+        if event.get("ticket") == tid and event.get("actor") == "reviewer" and str(event.get("summary")).startswith("review verdict: approve"):
+            one = commit_of(place.top, one) if re.fullmatch("[0-9a-f]{7,64}", one) else None
+            read = one if one and holds(place.top, tip, one) and holds(place.top, one, read) else read
+    since = git(place.top, "merge-base", read, main).out.strip()
+    if since == main:
+        return
+
+    def side(there):
+        return {in_game(place, one.path): tuple(text_in(place.top, at, one.path) or "" for at in (since, there)) for one in between(place.top, since, there)
+                if one.path.startswith(place.prefix) and mixture.GAME.match(in_game(place, one.path))}
+    came = side(main)
+    both, calls = mixture.unread(side(read), came) if came else ([], {})
+    if not both and not calls:
+        return
+    helpers = ["%s: %s, which %s calls" % (path, name, " and ".join(by)) for (path, name), by in calls.items()]
+    paths = dict.fromkeys(place.prefix + path for path in (*both, *(path for path, _ in calls), *(one for by in calls.values() for one in by)))
+    where = "" if _same(place.top, fc.studio_root()) else "-C %s " % as_typed(place.top)
+    raise Stop("%s, and nothing is red: since it was looked at, something has come into the game that touches the same, and nobody has read both "
+               "together.\n%sA reviewer agent reads only that, in %s (what has come, and the ticket's own beside it):  git %sdiff %s %s -- %s\nand  "
+               "git %sdiff %s %s -- the same files\nIt gives its verdict as always, with commit=%s. When it approves, this lands it:  %s" % (
+                   otherwise, "".join("%s\n%s\n" % (head, some(found)) for head, found in (
+                       ("Changed by both:", both), ("Changed by one, and called by the other:", helpers)) if found),
+                   tip[:7], where, read[:7], tip[:7], shlex.join(paths), where, main[:7], tip[:7], tip[:7], command(place, "land", tid)))
+
+
 def land(place, tid, without_godot=False):
     """Bring a ticket into the game, one ticket at a time.
 
@@ -2727,7 +2759,8 @@ def land(place, tid, without_godot=False):
        its copy was changed that nobody has committed, the ticket itself included (`nothing_outside`).
     3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`), also not on another computer
        (`not_behind`), or got lost (`nothing_lost`).
-    4. The main branch comes into the copy, when both have not changed the same lines, and the checks pass on exactly that commit
+    4. The main branch comes into the copy, when both have not changed the same lines. When what has come since the yes touches the same as the
+       ticket, a reviewer reads that first (`read_together`). Then the checks pass on exactly that commit
        (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
        meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
@@ -2776,6 +2809,7 @@ def land(place, tid, without_godot=False):
         for _ in range(ROUNDS):
             tip = bring_in(place, copy, main, tip)
             settled_copy(place, tid, "it cannot land")  # .gitignore may name less now
+            read_together(place, copy, main, tip, yes, otherwise)
             nothing_in_the_way(place, copy, main, tip)
             before = passed_before(place, copy, tip, yes)
             print("The game would be, file for file, what the checks of the yes passed on at %s. So it is not built, played and started in "
