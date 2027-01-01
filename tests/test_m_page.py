@@ -1026,7 +1026,8 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("gate = step && step.on && !untouched(s) && !mayBeOn(g.slug) && s.gates.stages[s.stage_now];", self.section("next"))  # nor while somebody may be writing its brief
         self.assertIn("next: (nextStep() || {}).on || null", self.section("map"))
         for place in (self.section("map"), self.made("nextStep")):  # what the game has already is said where a part is decided
-            self.assertRegex(place, r'\.has \? el\("(div|p)", "(more)?", "In the game already: ", \w+\.has\) : null')
+            self.assertRegex(place, r'saysHas\((\w+)\) \? el\("(div|p)", "(more)?", "In the game already: ", \1\.has\) : null')
+        self.assertIn('const saysHas = (r) => r.has && ["decide later", "not started"].includes(r.state) && !r.open.length;', self.page)  # not beside what is done or in work
         # and above the plan nobody reads "Your first step": a game with a gate that was decided is not untouched
         self.assertRegex(self.page, r"\nconst untouched = .+ && Object\.values\(s\.gates\.stages\)\.every\(\(g\) => !g\.ts\);\n")
 

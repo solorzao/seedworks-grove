@@ -358,6 +358,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(said, read(ROOT / "tools" / "game_map.py"))
         self.assertIn("`%s`" % said, flat(SKILL))
         self.assertIn("the starter questions are always those that `show` prints", flat(SKILL))
+        self.assertIn("Put the starter questions that `show` prints for every part", flat(SKILL))
         self.assertIn("`show` lists what this game has already", read(TECH_LEAD))
         self.assertIn("in the game already goes into the playtest instructions too", read(PRODUCER))
 
