@@ -387,6 +387,7 @@ p + .made { margin-top: 18px; }
 .prose b { display: block; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; }
 .prose * + b { margin-top: 6px; }
 .prose li { position: relative; padding: 2px 0 2px 18px; }
+.found li { padding: 4px 0; }
 .prose li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .texts details { border: var(--line-calm); border-radius: var(--r-md); }
 .texts details + details { margin-top: 8px; }
@@ -1076,6 +1077,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 
 <div class="grove">
   <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
+  <section id="tried" class="desk" aria-labelledby="tried-h" hidden></section>
   <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
   <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
   <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
@@ -1945,7 +1947,7 @@ section("newer", () => studio.newer || isNew || studio.new_page === "fails" ? { 
 
 /* The game's window on this computer. The page says how it stands, and asks afterwards how it was. */
 let asked = null, howBox = null;  // asked: the game whose window was asked for, and the window there was before, until the server tells of a new one
-const PLAYED = "played/away";
+const PLAYED = "played/away", foundHere = (slug) => (playable(gameOf(slug)) || {}).numbers || [];  // it may come a moment after the window was closed
 const problemWords = (said, failed) => said.length ? [el("p", "", failed ? "What went wrong:" : said.length === 1 ? "The game reported a problem:" : "The game reported problems:"), el("ul", "", said.slice(0, 5).map((line) => el("li", "f", line.replace(/^PROBLEM:?\s*/, ""))))] : null;
 const playedAs = (p) => p.sketch ? "sketch" : p.variant || "", toPlayIt = (slug, variant) => variant === "sketch" ? { project: slug, sketch: true } : { project: slug, variant };  // the sketch goes by its own name in the place of a version
 function playGame(from, slug, variant = "") {
@@ -1963,7 +1965,7 @@ section("playing", () => {
   if (now && asked && (now.since !== asked.before || ["starting", "open"].includes(now.state))) asked = null;
   const p = asked ? { project: asked.slug, sketch: asked.sketch, state: "asked", since: "", said: [] } : now;
   if (p && p.sketch && p.state === "closed" && talk.since !== p.since) talk = { since: p.since, slug: p.project, here: !(sketchTalk && sketchTalk.of === p.project && document.activeElement === sketchTalk.box.area) };  // who is writing beside the sketch goes on there
-  return !p || (p.sketch && p.state === "closed" && !talk.here) || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: byItself() };
+  return !p || (p.sketch && p.state === "closed" && !talk.here) || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: byItself(), found: p.sketch ? foundHere(p.project) : [] };
 }, (p) => {
   const name = p.sketch ? ["The sketch of ", own(short(p.title))] : own(short(p.title)), it = p.sketch ? "sketch" : "game", version = p.variant ? [", version ", p.variant.split("/")[1], " of ", idBox(p.variant.split("/")[0])] : "", key = p.sketch ? talkKey(p.project) : ["how", p.project, p.variant].filter(Boolean).join("/");
   if (playSaid.of !== p.since + p.state) { playSaid.replaceChildren(); playSaid.of = p.since + p.state; }  // what stands there was said of the window before
@@ -1979,9 +1981,25 @@ section("playing", () => {
       || ["You played ", p.sketch ? ["the sketch of ", own(short(p.title))] : name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
     p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + (p.sketch ? " kept with the sketch, and thrown away with it. So say it in words too." : " kept with the game."))) : null,
-    p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant || isLarge(p.project) ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
+    p.state === "closed" ? [p.sketch ? [foundInSketch(gameOf(p.project)), assumedIn(gameOf(p.project))] : p.variant || isLarge(p.project) ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
+
+/* The numbers that the person has found with the sliders in the game's window (experiment.py tried). The window only writes them down: this click decides. */
+const triedSaid = el("div", "answer");
+const foundIn = (list) => el("ul", "found", list.map((n) => el("li", "", own(n.words), ": ", el("strong", "num", String(n.now)), el("span", "soft num", ", it was " + n.was))));
+section("tried", () => {
+  const g = studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
+  return g ? { slug: g.slug, title: g.title, ...g.tried } : null;
+}, ({ slug, title, numbers, seen }) => {
+  if (triedSaid.of !== slug + seen) { triedSaid.replaceChildren(); triedSaid.of = slug + seen; }
+  const say = (key, decision, cls, label, done) => writer(cls, "tried/" + key, label, () => send("/api/experiment", { project: slug, decision, seen }, { where: () => byId("tried"), lost: "Look whether this still stands here.",
+    done: () => { byId("live").textContent = done; focusOn(byId("tell-h")); } }));
+  return [heading("tried", "You have found other numbers for your game"), el("p", "", "You tried them while you played ", own(short(title)), "."), foundIn(numbers), el("p", "", "Shall the game keep them? The studio tests the game with them first, then they are in it."),
+    el("div", "acts", say("keep", "keep", "btn small first", "Yes, keep them", "It is written down."), say("leave", "leave", "link small", "No, leave it as it was", "The game stays as it was.")), triedSaid];
+});
+/* In a sketch nobody has to decide about them. */
+const foundInSketch = (g) => { const s = playable(g), some = s && s.numbers || []; return some.length ? [el("p", "", "You have found other numbers in your sketch. The real game begins with them:"), foundIn(some)] : null; };
 
 /* A finished program of the chosen game, for somebody who has neither Godot nor this studio (tools/program.py). */
 const programSaid = el("div", "answer");
@@ -2138,7 +2156,7 @@ function sketchBox(g, above) {
     idea,
     el("p", "", "This is a quick sketch. It shows how your game plays and looks, and the real game grows out of it."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
-    above ? null : [assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
+    above ? null : [foundInSketch(g), assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
 }
 
 /* One of the pictures of how a game may look, which an agent has drawn. It is a file of its own, and never a part of this page. */

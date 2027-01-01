@@ -206,7 +206,8 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
   (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away. "Save the film" makes a file of it in the browser (mp4, else webm), twice through, where the browser can.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
   And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone", "assumed"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
-  its copy. `assumed`: what its builder had to choose because nobody has said it, out of `Assets/ASSUMED.txt` there, five sentences at most. `news` has the kind `sketch.there` while it can be played.
+  its copy. `assumed`: what its builder had to choose because nobody has said it, out of `Assets/ASSUMED.txt` there, five sentences at most. `numbers`: what the person has found with the sliders while they played it, `{name, words, was, now}` each. The real game begins with them, and nobody has to say yes. `news` has the kind `sketch.there` while it can be played.
+- `games[].tried`: `{numbers, at, seen}`, the same for the game itself, while the person has not said whether it shall keep them. `numbers` is empty when there is nothing to ask.
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
 ### `dashboard/server.py`
@@ -219,6 +220,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/answer` | `{question, answers, seen}`, and `at_once` true from the tick in the card of a plan | `question.answer`; with the yes to a plan also `running.set_plans(True)`. `outcome` comes back when the click did all there was to do and the question is closed |
 | `POST /api/wish` | `{project, text, kind, title, about}`, `project` "" or "studio" for none | `wish.make`, gives `wish` |
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
+| `POST /api/experiment` | `{project, decision, seen}`, decision `keep` or `leave`, `seen` of `tried` in `games[]` | `tools/experiment.py tried yes` or `no`: what becomes of the numbers that the person has found with the sliders in the window of their game. A yes makes an experiment of them and goes with it as far as the pick, so the studio goes on with its ticket |
 | `POST /api/run` | `{do}`, `pause`, `go-on`, `plans-at-once` or `plans-ask-first` | `running.pause`, `running.go_on`, `running.set_plans` |
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
 | `POST /api/newer` | `{seen}`, the `id` of `newer` | `newer.bring`, and then the server lets a new one take its place |

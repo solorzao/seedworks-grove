@@ -424,6 +424,10 @@ class CopyTests(Repos):
         self.assertEqual(("T-0003", copy), (there["ticket"], there["copy"]))
         self.assertTrue(there["done"])
         self.assertIn("T-0003 is there to be played: ", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+        self.assertEqual([], studio_view._sketch(self.game, [])["numbers"])
+        write(copy, {".studio/tried.json": '{"numbers": [{"name": "speed", "words": "How fast the dot runs", "was": 5200, "now": 6000}]}'})
+        self.assertIn("- speed: 6000, and not 5200 (How fast the dot runs)", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+        self.assertEqual([6000], [n["now"] for n in studio_view._sketch(self.game, [])["numbers"]])
 
     def test_a_picture_or_a_film_that_was_cut_off_in_the_middle_never_counts(self):
         copy = self.made()

@@ -46,6 +46,8 @@ OFFERS = (
     ("Assets/Game/Kit/Tune.cs", "", "a tune of its own", "a tune of the game's own plays, and the pause turns it down"),
     ("Assets/Game/Best.cs", "", "the best score that is kept",
      "the best score is there after the next start, also the one that was reached before (in a game without a score: how far somebody came)"),
+    ("Assets/Game/Trying.cs", "", "sliders for its numbers, to try out while you play",
+     "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does (the head of Assets/Sim/Numbers.cs)"),
 )
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"

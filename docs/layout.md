@@ -172,7 +172,8 @@ Assets/
                              each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs)
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
-                             Kept.cs lets a longer game go on where it was closed
+                             Kept.cs lets a longer game go on where it was closed.
+                             Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
   ORIGINS.txt                where each picture, sound and font comes from
   ABOUT.txt                  what the game is, its keys and who made it, for whoever plays: the pause shows it
@@ -205,6 +206,7 @@ A tool adds these when they are needed:
 | `<game>/docs/drafts/place-2.svg` | the agent `designer` | the second place of a game that has several, drawn before it is built, with its name and its sentences in it; `place-2b.svg` is the same drawn again. Which places there are says "The places" of `docs/spec.md`, and the person's yes stands under "Places" of `docs/design.md` (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
+| `<game>/.studio/tried.json` | the game itself, when `tools/godot_run.py play` has opened it and the person says "Keep these for my game" | the numbers that they have found with the sliders, each with what it was. It decides nothing: the page asks, and `tools/experiment.py tried` does what they click. In a sketch's copy `tools/sketch.py show` names them for the plan. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |
 | `<the game in a sketch's copy>/Assets/ASSUMED.txt` | the agent `builder` | what it had to choose because nobody has said it, a sentence in each line. The page shows the first five beside the sketch |
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
