@@ -116,6 +116,7 @@ MESSAGES = {
     "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
     "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
     "Made by": (LAYER, "Made by"),
+    "No round was played": ("tools/godot_run.py", "No round was played"),
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
@@ -1329,11 +1330,12 @@ class RunTests(Words):
 
     def test_nobody_builds_or_tests_again_what_every_new_game_has(self):
         """The frog and the owl had tickets for a pause, for sounds and for the best number. Now each game begins with them."""
-        for text, pieces in (("builder", ("Write none of this a second time", "`Assets/Game/Kit/Stage.cs`", "`Frame.Wear`", "`Best.Take`", "`Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
+        for text, pieces in (("builder", ("Write none of this a second time", "`Assets/Game/Kit/Stage.cs`", "`Frame.Wear`", "`Best.Take`", "pictures and sounds the ticket asks for in `Assets/`, `Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
                                           "for both stand on the same kit", "A game without `Assets/Game/Kit` is older")),
                              ("a sketch", ("`Assets/Game/Kit/Stage.cs`", "a `Tune` in the mood", "`Frame.Wear`", "`Best.Take(points)` once", "`Assets/ABOUT.txt`")),
                              ("qa", ("the pause with its settings, the best score, the gamepad, faults of sounds. Never write one of those again", "picture <copy> --played",
                                      "its `Assets/Sim/StandIn.cs` becomes the stand-in", "`Played`", "godot_run.py sounds <copy>")),
+                             ("designer", ("Only where they say `No round was played` do you see ten seconds of somebody who looks at nothing",)),
                              ("reviewer", ("something that every game has built a second time",))):
             for piece in pieces:
                 self.assertIn(piece, TEXTS[text], text)
