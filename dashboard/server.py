@@ -31,7 +31,8 @@ Routes:
                       (plans), whether this computer is kept awake (awake, tools/awake.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
-                      with &making=T-0003 those in the copy of a piece that is being made now,
+                      with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
+                      there is of it,
                       with &moment=<id> that of a moment of its story (tools/reached.py)
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
@@ -765,6 +766,9 @@ class Handler(BaseHTTPRequestHandler):
             piece, making = (asked.get(name, [""])[0] for name in ("piece", "making"))
             if game_dir and making:
                 game_dir, piece = studio_view.copy_in_hand(game_dir, making), ""
+                seen = game_dir and studio_view.seen_in(game_dir)
+                if asked.get("film") != ["1"]:
+                    return self._picture(game_dir if seen else None, seen and seen[0].relative_to(game_dir))
             one = album.of(game_dir).get(piece) if game_dir and piece else None  # the album says which files it has: nothing from outside leads to one
             if one:
                 file = one["film" if asked.get("film") == ["1"] else "file"]
