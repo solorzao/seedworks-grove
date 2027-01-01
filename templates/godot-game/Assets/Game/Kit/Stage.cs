@@ -32,6 +32,14 @@
 //   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
 //   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
 //   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+// Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
+//   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Talks, Sits, Eyes, Wants, Take()
+//   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
+//   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)   _space.Night = 1f: windows and lanterns shine
+//   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
+//   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
+//   m.Pebble(...)  Tube(...)  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
+//   _space.Put(m, at, turn) puts it there; m.Mesh() for more of it     Model.Part(number, what)  0 to 1, always the same: what makes one differ from the next
 //
 // The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
 
@@ -60,6 +68,9 @@ namespace Game.Runtime
         /// <summary>Ticks and seconds since the game was opened, also between two rounds.</summary>
         protected int Tick;
         protected float Time { get { return Tick / 60f; } }
+
+        /// <summary>After each Live: for what goes on by itself, as the figures of Space do.</summary>
+        internal event System.Action<int> Ticked;
 
         private int _seen;
         private float _shake;
@@ -121,6 +132,7 @@ namespace Game.Runtime
                 _shake *= 0.88f;
                 Dots.Step();
                 Live();
+                Ticked?.Invoke(Tick);
                 Sounds.Step();
             }
             QueueRedraw();

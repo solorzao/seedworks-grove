@@ -56,6 +56,7 @@ void fragment() {
             AddChild(Sun);
             Sun.LookAtFromPosition(new Vector3(6f, 12f, 5f), Vector3.Zero, Vector3.Up);
             AddChild(Camera);
+            if (GetParent() is Stage stage) stage.Ticked += Lives; // what walks, rocks and flies by itself
             _Process(0.0);
         }
 

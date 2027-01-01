@@ -1,0 +1,551 @@
+// Who walks there: people, animals, gulls. In Begin: _girl = _space.Figure(Build.Child, 3, coat: new Color("e8b23a"), hair: Hair.Braids);
+// In each Live: _girl.Go(place); and she walks, for a foot that stands on the ground stays where it is until the next step. Nobody else moves her.
+//   _girl.Go(place, face: other)   looks there and not where she goes        _girl.Eyes = baker.Head;   only her head turns (null: straight on)
+//   _girl.Talks = true;   while her words stand there      _girl.Take();   once: she bends down      _girl.Sits = 0.45f;   on something so high; 0: she stands
+//   _man.Wants = true;    a mark above his head            _space.Put(model, at, 0f, _girl.Hand);   anything into her hand
+// The same number is always the same person; what you name yourself is as you say. Who never gets a Go stands where Go has put them last.
+
+using System;
+using Godot;
+
+namespace Game.Runtime
+{
+    public enum Build { Child, Grown, Old, Stout }
+    public enum Hair { Short, Long, Bun, Braids, Bald }
+    public enum Hat { None, Cap, Wool, Straw }
+    public enum Holds { Nothing, Basket, Stick, Lantern }
+    public enum Beast { Dog, Fox, Cat }
+
+    /// <summary>What has feet. Each foot stands on its place until the other one has landed, so none slides, however fast and wherever it goes.</summary>
+    public abstract partial class Walker : Node3D, ILive
+    {
+        protected sealed class Foot { public Vector3 Home, At, From; public float Part = 1f, Ahead; public int Side; }
+        protected Foot[] Feet;
+        protected float Legs, Speed, Yaw;
+        protected int Number;
+
+        /// <summary>How high the ground is there, when it is not flat: Walker.Ground = (x, z) => ...; once for all.</summary>
+        public static Func<float, float, float> Ground;
+        /// <summary>What the head turns to, as far as a neck can. null: straight on.</summary>
+        public Vector3? Eyes;
+        /// <summary>A mark above it: it wants to talk.</summary>
+        public bool Wants { get { return _mark != null && _mark.Visible; } set { if (value && _mark == null) AddChild(_mark = new Mark { Position = new Vector3(0f, Top, 0f) }); if (_mark != null) _mark.Visible = value; } }
+
+        private Mark _mark;
+        private Vector3 _to, _way = Vector3.Back;
+        private Vector3? _face;
+        private bool _there;
+        private int _side;
+        private float _rest = 1f;
+
+        protected abstract float Top { get; }
+        protected abstract void Live(int tick);
+
+        /// <summary>In each tick: where it is now. face: a place that it looks at; without it, it looks where it goes.</summary>
+        public void Go(Vector3 at, Vector3? face = null) { _to = at; _face = face; if (!_there) Settle(); }
+
+        private void Settle()
+        {
+            Position = _to;
+            if (!_there && _face is Vector3 face) Yaw = Mathf.Atan2(face.X - _to.X, face.Z - _to.Z);
+            _there = true;
+            foreach (Foot foot in Feet) { foot.At = OnGround(HomeOf(foot)); foot.Part = 1f; }
+        }
+
+        public void Step(int tick)
+        {
+            Vector3 moved = new Vector3(_to.X - Position.X, 0f, _to.Z - Position.Z);
+            float far = moved.Length();
+            if (far > 1.5f) { Settle(); far = 0f; } // it was put somewhere else
+            Position = _to;
+            Speed = Ease.To(Speed, far, 0.2f);
+            Vector3 toward = _face is Vector3 face ? face - _to : far > 0.003f ? moved : Vector3.Zero;
+            toward.Y = 0f;
+            if (toward.Length() > 0.001f) Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(toward.X, toward.Z), 0.18f);
+            Rotation = new Vector3(0f, Yaw, 0f);
+            Walk(moved, far);
+            Live(tick);
+            _mark?.Step(tick);
+        }
+
+        private void Walk(Vector3 moved, float far)
+        {
+            bool goes = far > 0.002f;
+            if (goes) _way = moved / far;
+            float reach = Legs * Mathf.Clamp(0.2f + 4f * Speed / Mathf.Max(0.3f, Legs), 0.2f, 0.56f); // so far before the hip a foot lands, and so far behind it leaves
+            bool air = false;
+            float other = float.MaxValue; // how far before the hip the hindmost of the standing feet is
+            foreach (Foot foot in Feet)
+            {
+                foot.Ahead = (foot.At - HomeOf(foot)).Dot(_way);
+                if (foot.Part < 1f) air = true; else other = Mathf.Min(other, foot.Ahead);
+            }
+            if (!air)
+            {
+                int lifts = goes ? 1 - _side : -1;
+                if (!goes) foreach (Foot foot in Feet) if (Flat(foot.At - HomeOf(foot)) > 0.14f * Legs) lifts = foot.Side;
+                if (lifts >= 0)
+                {
+                    _side = lifts;
+                    other = float.MaxValue;
+                    foreach (Foot foot in Feet) if (foot.Side == lifts) { foot.From = foot.At; foot.Part = 0f; } else other = Mathf.Min(other, foot.Ahead);
+                    _rest = Mathf.Max(0.02f, other + reach);
+                }
+            }
+            float left = Mathf.Max(0f, other + reach); // so far does the body go until the standing foot has to leave, and then this one has landed
+            foreach (Foot foot in Feet)
+            {
+                if (foot.Part >= 1f) continue;
+                foot.Part = Mathf.Clamp(goes ? Mathf.Max(foot.Part + 0.015f, 1f - left / _rest) : foot.Part + 0.07f, foot.Part, foot.Part + 0.2f);
+                Vector3 to = OnGround(HomeOf(foot) + (goes ? _way * (reach + left) : Vector3.Zero));
+                float part = Mathf.Clamp(foot.Part, 0f, 1f), even = part * part * (3f - 2f * part);
+                foot.At = foot.From.Lerp(to, even) + Vector3.Up * Mathf.Sin(Mathf.Pi * part) * Legs * (0.1f + 1.6f * Speed);
+                if (foot.Part >= 1f) foot.At = to;
+            }
+        }
+
+        private static float Flat(Vector3 way) { way.Y = 0f; return way.Length(); }
+        private Vector3 HomeOf(Foot foot) { return _to + new Basis(Vector3.Up, Yaw) * foot.Home; }
+        private Vector3 OnGround(Vector3 at) { at.Y = Ground?.Invoke(at.X, at.Z) ?? _to.Y; return at; }
+
+        /// <summary>Two parts of a leg from the hip to the ankle, with the knee to the front (1) or to the back (-1). Gives back where the ankle has come to.</summary>
+        protected static Vector3 Bend(Node3D upper, Node3D lower, Vector3 hip, Vector3 ankle, float a, float b, float knee)
+        {
+            Vector3 way = ankle - hip;
+            float far = Mathf.Clamp(way.Length(), Mathf.Abs(a - b) + 0.01f, (a + b) * 0.998f);
+            way = way.Normalized();
+            Vector3 front = (Vector3.Back - way * way.Z).Normalized() * knee;
+            float along = (a * a - b * b + far * far) / (2f * far);
+            Vector3 middle = hip + way * along + front * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            Hang(upper, hip, middle); Hang(lower, middle, hip + way * far);
+            return hip + way * far;
+        }
+
+        private static void Hang(Node3D limb, Vector3 from, Vector3 to) // it is made so that it hangs down from its beginning
+        {
+            Vector3 up = (from - to).Normalized(), right = up.Cross(Vector3.Back).Normalized();
+            limb.Transform = new Transform3D(new Basis(right, up, right.Cross(up)), from);
+        }
+
+        protected static MeshInstance3D Part(Model model, Vector3 at, Node3D under)
+        {
+            MeshInstance3D made = new MeshInstance3D { Mesh = model.Mesh(), Position = at };
+            under.AddChild(made);
+            return made;
+        }
+
+        /// <summary>How far the head is turned to what Eyes looks at: to the side and down.</summary>
+        protected Vector2 Glance(float high)
+        {
+            if (!(Eyes is Vector3 there)) return Vector2.Zero;
+            Vector3 way = there - Position;
+            return new Vector2(Mathf.Clamp(Mathf.AngleDifference(Yaw, Mathf.Atan2(way.X, way.Z)), -1.1f, 1.1f), Mathf.Clamp(Mathf.Atan2(high - way.Y, Flat(way)), -0.5f, 0.6f));
+        }
+    }
+
+    /// <summary>A person. Made with _space.Figure(...).</summary>
+    public sealed partial class Figure : Walker
+    {
+        private static readonly Color[] Skins = { new Color("f6d3b8"), new Color("eebd97"), new Color("d59a6c"), new Color("a86f48"), new Color("7a4c32") };
+        private static readonly Color[] Hairs = { new Color("3b2a24"), new Color("6b4329"), new Color("a5622f"), new Color("d8a552"), new Color("2b2b33") };
+        private static readonly Color[] Coats = { new Color("3f6fa3"), new Color("c8553d"), new Color("5f8f5a"), new Color("d9a441"), new Color("7d5a8c"), new Color("3c8c8a"), new Color("b8738a") };
+        private static readonly Color[] Trousers = { new Color("46506b"), new Color("6b5646"), new Color("55604e"), new Color("7c6f63") };
+        private static readonly Color Grey = new Color("e6e2da"), Dark = new Color("2c2430"), Leather = new Color("5a3d2e");
+
+        /// <summary>True while its words stand there.</summary>
+        public bool Talks;
+        /// <summary>How high the seat is on which it sits; 0: it stands.</summary>
+        public float Sits;
+        /// <summary>The right hand: what is put under it, it holds.</summary>
+        public readonly Node3D Hand = new Node3D();
+        /// <summary>Where its face is, for Eyes of somebody else.</summary>
+        public Vector3 Head { get { return Position + Vector3.Up * (Top - 0.4f); } }
+
+        private readonly Node3D _body = new Node3D(), _neck = new Node3D();
+        private readonly Node3D[] _thigh = new Node3D[2], _shin = new Node3D[2], _shoe = new Node3D[2], _arm = new Node3D[2], _elbow = new Node3D[2];
+        private readonly Vector2[] _bends = new Vector2[2];
+        private readonly MeshInstance3D _eyes, _mouth;
+        private readonly float _torso, _wide, _stoop, _size, _hip, _high;
+        private readonly Holds _holds;
+        private float _take, _talk, _sit, _lean, _spread;
+        private Vector2 _turned;
+
+        protected override float Top { get { return _high; } }
+
+        /// <summary>Once: it bends down, takes something from the ground, and stands up again. It is down after 20 ticks.</summary>
+        public void Take() { _take = 1f; }
+
+        public Figure(Build build, int number, Color? coat, Color? trousers, Color? skin, Color? hairs, Hair? hair, Hat hat, Color? hats, Color? scarf, bool beard, Color? skirt, Holds holds)
+        {
+            Number = number;
+            _holds = holds;
+            (Legs, _torso, _wide, _size, _stoop) = build switch
+            {
+                Build.Child => (0.46f, 0.38f, 0.165f, 0.205f, 0f),
+                Build.Old => (0.60f, 0.50f, 0.20f, 0.20f, 0.42f),
+                Build.Stout => (0.60f, 0.60f, 0.30f, 0.215f, -0.04f),
+                _ => (0.74f, 0.54f, 0.20f, 0.20f, 0.02f),
+            };
+            _hip = _wide * 0.5f;
+            _high = Legs + _torso + 2.9f * _size;
+            T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
+            Color skinned = skin ?? Any(Skins, 1), cloth = coat ?? Any(Coats, 2), leg = trousers ?? Any(Trousers, 3);
+            Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? cloth.Darkened(0.35f);
+            Hair style = hair ?? (skirt != null ? (build == Build.Child ? Hair.Braids : Hair.Bun) : Hair.Short);
+
+            Feet = new Foot[2];
+            AddChild(_body);
+            Part(Torso(build, cloth, scarf, skirt), Vector3.Zero, _body);
+            _body.AddChild(_neck);
+            _neck.Position = new Vector3(0f, _torso * 0.98f, build == Build.Old ? 0.05f : 0f);
+            Part(Face(build, skinned, haired, style, hat, head, beard, cloth), new Vector3(0f, _size * 0.95f, 0f), _neck);
+            Model eyes = new Model(), mouth = new Model();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                eyes.Pebble(Dark, new Vector3(side * 0.37f, 0f, 0f) * _size, new Vector3(0.095f, 0.15f, 0.05f) * _size);
+                eyes.Glow = -0.6f; eyes.Pebble(Colors.White, new Vector3(side * 0.37f + 0.035f, 0.06f, 0.045f) * _size, new Vector3(0.032f, 0.04f, 0.015f) * _size, 0f, 0, 1); eyes.Glow = 0f;
+            }
+            mouth.Pebble(new Color("8c3b3b"), Vector3.Zero, new Vector3(0.14f, 0.11f, 0.04f) * _size, 0f, 0, 1);
+            _eyes = Part(eyes, new Vector3(0f, 0.95f, 0.85f) * _size, _neck);
+            _mouth = Part(mouth, new Vector3(0f, 0.5f, 0.895f) * _size, _neck);
+
+            float girth = _wide / 0.2f, arm = _torso * 0.98f;
+            Model thigh = new Model(), shin = new Model(), shoe = new Model(), upper = new Model(), lower = new Model();
+            float a = Legs * 0.48f, b = Legs * 0.44f;
+            thigh.Tube(leg, 0.085f * girth, 0.068f * girth, Vector3.Zero, Vector3.Down * a);
+            shin.Tube(leg, 0.068f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * b);
+            shoe.Pebble(Leather, new Vector3(0f, 0.02f, 0.045f), new Vector3(0.068f, 0.062f, 0.12f) * Mathf.Sqrt(girth));
+            upper.Tube(cloth, 0.062f * girth, 0.056f * girth, Vector3.Zero, Vector3.Down * arm * 0.46f);
+            lower.Tube(cloth, 0.056f * girth, 0.058f * girth, Vector3.Zero, Vector3.Down * arm * 0.34f);
+            lower.Pebble(skinned, Vector3.Down * arm * 0.52f, new Vector3(0.045f, 0.06f, 0.05f) * Mathf.Sqrt(girth));
+            Mesh[] meshes = { thigh.Mesh(), shin.Mesh(), shoe.Mesh(), upper.Mesh(), lower.Mesh() };
+            for (int i = 0; i < 2; i++)
+            {
+                int side = i == 0 ? 1 : -1; // 0 is its left one: it looks towards +z
+                Feet[i] = new Foot { Side = i, Home = new Vector3(side * _hip, 0f, 0f) };
+                AddChild(_thigh[i] = new MeshInstance3D { Mesh = meshes[0] });
+                AddChild(_shin[i] = new MeshInstance3D { Mesh = meshes[1] });
+                AddChild(_shoe[i] = new MeshInstance3D { Mesh = meshes[2] });
+                _body.AddChild(_arm[i] = new MeshInstance3D { Mesh = meshes[3], Position = new Vector3(side * _wide * 0.86f, _torso * 0.84f, 0f) });
+                _arm[i].AddChild(_elbow[i] = new MeshInstance3D { Mesh = meshes[4], Position = Vector3.Down * arm * 0.46f });
+            }
+            _elbow[1].AddChild(Hand);
+            Hand.Position = Vector3.Down * arm * 0.54f;
+            if (holds != Holds.Nothing) Part(Held(holds), Vector3.Zero, Hand);
+        }
+
+        private Model Torso(Build build, Color coat, Color? scarf, Color? skirt)
+        {
+            Model m = new Model { Place = new Transform3D(Basis.FromScale(new Vector3(1f, 1f, build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f)), Vector3.Zero) };
+            float t = _torso, w = _wide, hem = skirt != null ? 0.02f : Legs * (build == Build.Child ? 0.42f : 0.3f), belly = build == Build.Stout ? 1.1f : 0.93f;
+            m.Turned(coat, Vector3.Zero, 0.06f, new Vector2(w * 1.02f, -hem), new Vector2(w * (build == Build.Child ? 1.34f : 1.16f), -hem), new Vector2(w * belly, t * 0.3f),
+                new Vector2(w * 0.97f, t * 0.72f), new Vector2(w * 0.72f, t * 0.95f), new Vector2(w * 0.3f, t * 1.04f));
+            if (skirt is Color cloth)
+                m.Turned(cloth, Vector3.Zero, 0.05f, new Vector2(w * 1.5f, -Legs * 0.66f), new Vector2(w * 1.66f, -Legs * 0.66f), new Vector2(w * 1.25f, -Legs * 0.12f), new Vector2(w * belly * 1.03f, t * 0.3f));
+            for (int i = 0; i < 3; i++) m.Pebble(coat.Lightened(0.55f), new Vector3(0f, t * (0.68f - 0.22f * i), w * (i == 0 ? 0.985f : belly * 1.0f) * 1.01f), Vector3.One * 0.016f, 0f, 0, 1);
+            if (scarf is Color wool)
+            {
+                Vector3[] round = new Vector3[9];
+                for (int i = 0; i < 9; i++) round[i] = new Vector3(Mathf.Sin(Mathf.Tau * i / 8f) * w * 0.56f, t * 0.99f, Mathf.Cos(Mathf.Tau * i / 8f) * w * 0.66f);
+                m.Tube(wool, 0.05f, 0.05f, round);
+                m.Sway = 0.012f;
+                m.Tube(wool, 0.04f, 0.05f, new Vector3(w * 0.35f, t * 0.97f, w * 0.72f), new Vector3(w * 0.45f, t * 0.75f, w * 1.12f), new Vector3(w * 0.42f, t * 0.45f, w * 1.14f));
+            }
+            return m;
+        }
+
+        private Model Face(Build build, Color skin, Color hair, Hair style, Hat hat, Color hats, bool beard, Color ribbon)
+        {
+            Model m = new Model();
+            float r = _size;
+            Vector3 At(float x, float y, float z) { return new Vector3(x, y, z) * r; }
+            m.Pebble(skin, Vector3.Zero, At(0.96f, 1f, 0.93f), 0f, 0, 3);
+            m.Pebble(skin.Lerp(new Color("e07a5f"), 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Pebble(skin, At(side * 0.95f, -0.04f, 0f), At(0.12f, 0.2f, 0.15f), 0f, 0, 1);
+                m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
+                m.Tube(hair.Darkened(0.15f), 0.028f * r, 0.022f * r, At(side * 0.26f, 0.3f, 0.895f), At(side * 0.38f, 0.335f, 0.855f), At(side * 0.5f, 0.29f, 0.795f));
+                if (style == Hair.Braids)
+                {
+                    m.Tube(hair, 0.17f * r, 0.13f * r, At(side * 0.82f, 0f, -0.35f), At(side * 1.16f, -0.35f, -0.25f), At(side * 1.2f, -0.95f, -0.12f));
+                    m.Pebble(ribbon.Lightened(0.15f), At(side * 1.2f, -0.98f, -0.12f), At(0.17f, 0.1f, 0.17f), 0f, 0, 1);
+                    m.Pebble(hair, At(side * 1.2f, -1.18f, -0.12f), At(0.13f, 0.2f, 0.13f), 0f, 0, 1);
+                }
+                if (beard) m.Pebble(hair, At(side * 0.17f, -0.3f, 0.9f), At(0.21f, 0.09f, 0.11f), 0f, 0, 1);
+            }
+            if (style == Hair.Bald) m.Pebble(hair, At(0f, -0.02f, -0.2f), At(1.03f, 0.42f, 0.9f), 0f, 0, 2);
+            else m.Pebble(hair, At(0f, 0.2f, -0.17f), At(1.05f, 0.98f, 1f), 0.02f, Number, 3);
+            if (style == Hair.Long) m.Pebble(hair, At(0f, -0.35f, -0.42f), At(0.98f, 1.1f, 0.62f), 0f, 0, 2);
+            if (style == Hair.Bun) m.Pebble(hair, At(0f, 0.95f, -0.72f), At(0.42f, 0.4f, 0.4f), 0.05f, Number, 2);
+            if (beard) m.Pebble(hair, At(0f, -0.62f, 0.47f), At(0.68f, 0.62f, 0.5f), 0.04f, Number, 2);
+            else m.Tube(new Color("a8504a"), 0.022f * r, 0.022f * r, At(-0.17f, -0.4f, 0.845f), At(0f, -0.46f, 0.845f), At(0.17f, -0.4f, 0.845f));
+            m.Place = Model.Turn(At(0f, 0.42f, -0.06f), 0f, -7f);
+            if (hat == Hat.Cap)
+            {
+                m.Turned(hats, Vector3.Zero, 0.03f, At2(1.03f, -0.05f), At2(1.04f, 0.3f), At2(1.3f, 0.55f), At2(0.95f, 0.72f));
+                m.Pebble(Dark, At(0f, 0.02f, 0.92f), At(0.72f, 0.07f, 0.46f), 0f, 0, 2);
+                m.Pebble(new Color("e9bd55"), At(0f, 0.27f, 1.07f), At(0.13f, 0.13f, 0.06f), 0f, 0, 1);
+            }
+            if (hat == Hat.Wool)
+            {
+                m.Turned(hats, Vector3.Zero, 9f, At2(1.04f, 0f), At2(1.1f, 0.3f), At2(0.95f, 0.8f), At2(0.4f, 1.15f), At2(0.02f, 1.2f));
+                m.Turned(hats.Lightened(0.25f), Vector3.Zero, 0.03f, At2(1.1f, -0.08f), At2(1.16f, 0.05f), At2(1.14f, 0.24f));
+                m.Pebble(hats.Lightened(0.45f), At(0f, 1.24f, 0f), At(0.27f, 0.25f, 0.27f), 0.08f, 3, 2);
+            }
+            if (hat == Hat.Straw)
+            {
+                m.Turned(hats, Vector3.Zero, 0.04f, At2(1.9f, -0.06f), At2(1.9f, 0.02f), At2(1.06f, 0.14f), At2(0.96f, 0.72f), At2(0.55f, 0.86f));
+                m.Turned(ribbon, Vector3.Zero, 0.01f, At2(1.1f, 0.14f), At2(1.05f, 0.36f));
+            }
+            return m;
+            Vector2 At2(float x, float y) { return new Vector2(x, y) * r; }
+        }
+
+        private Model Held(Holds what)
+        {
+            Model m = new Model();
+            Color straw = new Color("c99a5b"), wood = new Color("7a5638");
+            if (what == Holds.Basket)
+            {
+                m.Turned(straw, new Vector3(0f, -0.34f, 0f), 0.03f, new Vector2(0.11f, 0f), new Vector2(0.17f, 0.16f), new Vector2(0.14f, 0.17f), new Vector2(0.12f, 0.1f));
+                m.Tube(straw.Darkened(0.2f), 0.014f, 0.014f, new Vector3(0f, -0.2f, -0.15f), new Vector3(0f, 0f, 0f), new Vector3(0f, -0.2f, 0.15f));
+                for (int i = 0; i < 4; i++) m.Pebble(new Color("dfa254"), new Vector3(0.06f * Mathf.Sin(1.6f * i), -0.17f, 0.07f * Mathf.Cos(1.6f * i)), new Vector3(0.06f, 0.045f, 0.06f), 0.05f, i, 1);
+            }
+            if (what == Holds.Stick) m.Tube(wood, 0.02f, 0.016f, new Vector3(0f, 0.05f, -0.1f), new Vector3(0f, 0.1f, 0f), new Vector3(0f, 0.02f, 0.03f), new Vector3(0f, -0.62f * (Legs + 0.1f), 0.02f));
+            if (what == Holds.Lantern) Space.Lit(m, new Vector3(0f, -0.3f, 0f), 0.6f);
+            return m;
+        }
+
+        protected override void Live(int tick)
+        {
+            int own = tick + Number * 37;
+            _take = Mathf.Max(0f, _take - 1f / 44f);
+            float down = Mathf.Sin(Mathf.Pi * _take * _take * (3f - 2f * _take)), fast = Mathf.Min(1f, Speed / 0.05f), still = 1f - Mathf.Min(1f, Speed / 0.01f);
+            _talk = Ease.To(_talk, Talks ? 1f : 0f, 0.12f);
+            _sit = Ease.To(_sit, Sits > 0f ? 1f : 0f, 0.1f);
+            for (int i = 0; i < 2; i++) Feet[i].Home.Z = Sits > 0f ? Legs * 0.52f : 0f;
+
+            float spread = 0f;
+            foreach (Foot foot in Feet) if (foot.Part >= 1f) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
+            _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.35f);
+            float hips = Legs * 0.97f - _spread * _spread / (1.7f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still;
+            _lean = Ease.To(_lean, _stoop + 0.16f * fast, 0.1f);
+            float step = (Feet[0].Ahead - Feet[1].Ahead) / Legs * (1f - _sit);
+            _body.Position = new Vector3(0.012f * Mathf.Sin(own * 0.021f) * still, Mathf.Lerp(hips, Sits + 0.1f, _sit), -down * 0.1f - _stoop * 0.1f);
+            _body.Rotation = new Vector3(_lean * (1f - 0.4f * _sit) + down * 0.95f, -0.16f * step, 0f);
+            _body.Scale = new Vector3(1f, 1f + 0.008f * Mathf.Sin(own * 0.05f), 1f);
+
+            _turned = _turned.Lerp(Glance(_high - 0.4f) + (Eyes == null ? new Vector2(0.35f * (Model.Part(Number, 50 + own / 190) - 0.5f) * 2f * still, 0f) : Vector2.Zero), 0.1f);
+            float word = Mathf.Sin(tick * 0.31f + Number) * Mathf.Sin(tick * 0.117f);
+            _neck.Rotation = new Vector3(_turned.Y - _body.Rotation.X * 0.85f + down * 0.35f + 0.06f * word * _talk, _turned.X + 0.16f * step, 0.05f * Mathf.Sin(tick * 0.06f) * _talk);
+            _eyes.Scale = new Vector3(1f, own % 223 < 6 || own % 611 < 5 ? 0.12f : 1f, 1f);
+            _mouth.Visible = _talk > 0.3f;
+            _mouth.Scale = new Vector3(1f - 0.3f * Mathf.Abs(word), 0.25f + 0.9f * Mathf.Abs(word) * _talk, 1f);
+
+            for (int i = 0; i < 2; i++)
+            {
+                Foot foot = Feet[i];
+                float side = i == 0 ? 1f : -1f, swing = Feet[1 - i].Ahead / Legs * (1f - _sit);
+                Vector2 arm = new Vector2(-0.85f * swing, -0.18f - 0.75f * fast * Mathf.Min(1f, Speed / 0.06f) - 0.25f * Mathf.Max(0f, swing));
+                if (i == 1 && _holds != Holds.Nothing) arm = new Vector2(-0.3f * swing - 0.25f, _holds == Holds.Stick ? -0.75f : -0.9f);
+                float says = i == 1 && _holds == Holds.Nothing || i == 0 && _holds != Holds.Nothing ? _talk : 0.25f * _talk;
+                arm = arm.Lerp(new Vector2(-0.45f - 0.22f * Mathf.Sin(tick * 0.09f + Number), -1.35f - 0.35f * Mathf.Sin(tick * 0.14f)), says);
+                arm = arm.Lerp(new Vector2(-0.55f, -0.75f), _sit * (1f - says));
+                arm = arm.Lerp(new Vector2(-1.25f, -0.15f), i == 1 ? down : 0.3f * down);
+                _bends[i] = _bends[i].Lerp(arm, 0.3f);
+                _arm[i].Rotation = new Vector3(_bends[i].X - (_lean - _stoop) * 0.5f - _stoop * 0.8f, 0f, side * 0.13f);
+                _elbow[i].Rotation = new Vector3(_bends[i].Y, 0f, 0f);
+
+                Vector3 sole = Transform.AffineInverse() * foot.At, ankle = sole + new Vector3(0f, Legs * 0.1f, 0f);
+                float heel = foot.Part < 1f ? 0.9f * Mathf.Clamp(1f - 1.7f * foot.Part, -0.35f, 1f) * (0.35f + 0.65f * fast) : 0f;
+                Vector3 hip = _body.Transform * new Vector3(side * _hip, 0f, 0f);
+                _shoe[i].Position = Bend(_thigh[i], _shin[i], hip, ankle, Legs * 0.48f, Legs * 0.44f, 1f) - new Vector3(0f, Legs * 0.1f - 0.045f, 0f);
+                _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
+            }
+            if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
+        }
+    }
+
+    /// <summary>A dog, a fox or a cat. Made with _space.Animal(...). It goes as people do, and Sits = true lets it sit down.</summary>
+    public sealed partial class Animal : Walker
+    {
+        public bool Sits;
+
+        private readonly Node3D _body = new Node3D(), _neck = new Node3D(), _tail;
+        private readonly Node3D[] _upper = new Node3D[4], _lower = new Node3D[4];
+        private readonly Beast _kind;
+        private readonly float _long, _thick;
+        private float _sit;
+        private Vector2 _turned;
+
+        protected override float Top { get { return Legs + _thick * 4f + 0.25f; } }
+
+        public Animal(Beast kind, Color color, int number)
+        {
+            _kind = kind; Number = number;
+            (Legs, _long, _thick) = kind switch { Beast.Fox => (0.28f, 0.44f, 0.105f), Beast.Cat => (0.2f, 0.34f, 0.08f), _ => (0.36f, 0.5f, 0.135f) };
+            float w = _thick, l = _long;
+            Color light = color.Lerp(new Color("fff6e8"), 0.75f), dark = new Color("2c2430"), feet = kind == Beast.Fox ? new Color("4a3230") : color;
+            AddChild(_body);
+            Model m = new Model();
+            m.Pebble(color, new Vector3(0f, 0.01f, l * 0.34f), new Vector3(w * 0.95f, w * 1.18f, w * 1.3f));
+            m.Pebble(color, new Vector3(0f, 0f, -l * 0.34f), new Vector3(w, w * 1.1f, w * 1.3f));
+            m.Tube(color, w * 1.02f, w * 1.0f, new Vector3(0f, 0.01f, -l * 0.3f), new Vector3(0f, 0.01f, l * 0.3f));
+            m.Pebble(light, new Vector3(0f, -w * 0.25f, l * 0.42f), new Vector3(w * 0.72f, w * 0.95f, w * 1.15f));
+            m.Tube(color, w * 0.85f, w * 0.6f, new Vector3(0f, w * 0.3f, l * 0.42f), new Vector3(0f, w * 1.5f, l * 0.6f));
+            Part(m, Vector3.Zero, _body);
+
+            float r = kind == Beast.Dog ? w * 0.92f : w * 1.08f, nose = kind == Beast.Cat ? 1.02f : kind == Beast.Fox ? 1.95f : 1.6f;
+            Vector3 At(float x, float y, float z) { return new Vector3(x, y, z) * r; }
+            m = new Model();
+            m.Pebble(color, Vector3.Zero, At(1f, 0.92f, 1f), 0f, 0, 2);
+            m.Tube(light, 0.52f * r, kind == Beast.Dog ? 0.4f * r : 0.24f * r, At(0f, -0.28f, 0.55f), At(0f, -0.34f, nose - 0.25f));
+            m.Pebble(dark, At(0f, -0.16f, nose), At(0.17f, 0.13f, 0.13f), 0f, 0, 1);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Pebble(dark, At(side * 0.44f, 0.2f, 0.83f), At(0.12f, 0.15f, 0.08f), 0f, 0, 1);
+                m.Place = new Transform3D(new Basis(Vector3.Back, -side * 0.28f), At(side * 0.55f, 0.55f, -0.1f));
+                if (kind == Beast.Dog) { m.Place = new Transform3D(new Basis(Vector3.Back, side * 0.3f), At(side * 0.9f, 0.1f, -0.1f)); m.Pebble(color.Darkened(0.25f), At(0f, -0.1f, 0f), At(0.16f, 0.62f, 0.36f), 0f, 0, 2); }
+                else m.Turned(color, Vector3.Zero, 0.01f, new Vector2(0.38f, 0f) * r, new Vector2(0.03f, kind == Beast.Fox ? 1f : 0.75f) * r);
+                m.Place = Transform3D.Identity;
+            }
+            _body.AddChild(_neck);
+            _neck.Position = new Vector3(0f, w * 1.95f, l * 0.68f);
+            Part(m, Vector3.Zero, _neck);
+
+            m = new Model();
+            if (kind == Beast.Fox) { m.Tube(color, 0.03f, 0.085f, Vector3.Zero, new Vector3(0f, -0.05f, -0.14f), new Vector3(0f, -0.06f, -0.28f)); m.Pebble(light, new Vector3(0f, -0.05f, -0.38f), new Vector3(0.07f, 0.07f, 0.13f)); }
+            else if (kind == Beast.Cat) m.Tube(color, 0.022f, 0.02f, Vector3.Zero, new Vector3(0f, 0.08f, -0.12f), new Vector3(0f, 0.24f, -0.13f), new Vector3(0f, 0.32f, -0.07f));
+            else m.Tube(color, 0.04f, 0.022f, Vector3.Zero, new Vector3(0f, 0.1f, -0.1f), new Vector3(0f, 0.22f, -0.1f));
+            _tail = Part(m, new Vector3(0f, w * 0.45f, -l * 0.34f - w), _body);
+
+            Feet = new Foot[4];
+            Model thigh = new Model(), shin = new Model();
+            thigh.Tube(color, w * 0.5f, w * 0.33f, Vector3.Zero, Vector3.Down * Legs * 0.56f);
+            shin.Tube(feet, w * 0.33f, w * 0.27f, Vector3.Zero, Vector3.Down * Legs * 0.5f);
+            shin.Pebble(kind == Beast.Dog ? light : feet, new Vector3(0f, -Legs * 0.5f, w * 0.12f), new Vector3(w * 0.33f, w * 0.27f, w * 0.45f), 0f, 0, 1);
+            Mesh a = thigh.Mesh(), b = shin.Mesh();
+            for (int i = 0; i < 4; i++) // the left one in front goes with the right one behind
+            {
+                int side = i % 2 == 0 ? 1 : -1, front = i < 2 ? 1 : -1;
+                Feet[i] = new Foot { Side = side * front > 0 ? 0 : 1, Home = new Vector3(side * w * 0.6f, 0f, front * l * 0.38f) };
+                AddChild(_upper[i] = new MeshInstance3D { Mesh = a });
+                AddChild(_lower[i] = new MeshInstance3D { Mesh = b });
+            }
+        }
+
+        protected override void Live(int tick)
+        {
+            int own = tick + Number * 53;
+            _sit = Ease.To(_sit, Sits && Speed < 0.005f ? 1f : 0f, 0.1f);
+            for (int i = 2; i < 4; i++) Feet[i].Home.Z = Sits ? -_long * 0.1f : -_long * 0.38f;
+            float fast = Mathf.Min(1f, Speed / 0.06f);
+            _body.Position = new Vector3(0f, Legs * (0.98f - 0.34f * _sit) + 0.02f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[0].Part), 0f);
+            _body.Rotation = new Vector3(-0.72f * _sit + 0.05f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[1].Part), 0f, 0f);
+            _turned = _turned.Lerp(Glance(Legs + 0.25f) + (Eyes == null ? new Vector2(0.8f * (Model.Part(Number, 50 + own / 130) - 0.5f) * (1f - fast), 0f) : Vector2.Zero), 0.1f);
+            _neck.Rotation = new Vector3(_turned.Y + 0.72f * _sit + 0.04f * Mathf.Sin(own * 0.06f), _turned.X, 0f);
+            float wags = _kind == Beast.Dog ? 0.5f * Mathf.Sin(own * 0.32f) : 0.25f * Mathf.Sin(own * 0.05f);
+            _tail.Rotation = new Vector3(0.3f * _sit, wags, 0f);
+            Transform3D back = Transform.AffineInverse();
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 hip = _body.Transform * new Vector3(Feet[i].Home.X, -_thick * 0.2f, (i < 2 ? 1f : -1f) * _long * 0.38f);
+                Bend(_upper[i], _lower[i], hip, back * Feet[i].At + Vector3.Up * 0.03f, Legs * 0.56f, Legs * 0.5f, i < 2 ? -1f : 1f);
+            }
+        }
+    }
+
+    /// <summary>It sails round its place, comes down to where it sits, and flies on. Made with _space.Gull(...).</summary>
+    public sealed partial class Gull : Node3D, ILive
+    {
+        private readonly Vector3 _around;
+        private readonly Vector3? _seat;
+        private readonly float _far;
+        private readonly int _number;
+        private readonly Node3D[] _wing = new Node3D[2];
+        private float _yaw;
+
+        public Gull(Vector3 around, float far, Vector3? seat, int number)
+        {
+            _around = around; _far = far; _seat = seat; _number = number;
+            Color white = new Color("fbfaf4"), grey = new Color("a9b7c4"), beak = new Color("eda23c"), dark = new Color("3a3a44");
+            Model m = new Model();
+            m.Pebble(white, Vector3.Zero, new Vector3(0.085f, 0.085f, 0.21f));
+            m.Pebble(white, new Vector3(0f, 0.085f, 0.17f), new Vector3(0.062f, 0.062f, 0.07f));
+            m.Tube(beak, 0.02f, 0.01f, new Vector3(0f, 0.08f, 0.22f), new Vector3(0f, 0.065f, 0.29f));
+            m.Raised(white, new Vector3(0f, 0.01f, -0.24f), 0.02f, 0.008f, Model.Rect(0.1f, 0.16f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Pebble(dark, new Vector3(side * 0.045f, 0.1f, 0.205f), Vector3.One * 0.012f, 0f, 0, 1);
+                m.Tube(beak, 0.01f, 0.01f, new Vector3(side * 0.03f, -0.06f, 0f), new Vector3(side * 0.03f, -0.17f, 0f));
+            }
+            Part(m, this);
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? 1f : -1f;
+                m = new Model();
+                m.Raised(grey, Vector3.Zero, 0.018f, 0.007f, new[] { new Vector2(0f, -0.07f), new Vector2(0f, 0.08f), new Vector2(side * 0.24f, 0.13f), new Vector2(side * 0.44f, 0.03f), new Vector2(side * 0.42f, -0.06f), new Vector2(side * 0.22f, -0.03f) });
+                m.Raised(dark, Vector3.Zero, 0.018f, 0.007f, new[] { new Vector2(side * 0.44f, 0.03f), new Vector2(side * 0.62f, -0.13f), new Vector2(side * 0.42f, -0.06f) });
+                _wing[i] = Part(m, this);
+                _wing[i].Position = new Vector3(side * 0.05f, 0.04f, 0.02f);
+            }
+        }
+
+        private static Node3D Part(Model model, Node3D under)
+        {
+            MeshInstance3D made = new MeshInstance3D { Mesh = model.Mesh() };
+            under.AddChild(made);
+            return made;
+        }
+
+        public void Step(int tick)
+        {
+            const int Round = 1500;
+            int own = tick + _number * 311, now = own % Round;
+            float way = _number % 2 == 0 ? 1f : -1f, turn = way * own * 0.011f + _number, far = _far * (0.8f + 0.2f * Mathf.Sin(own * 0.004f));
+            Vector3 flies = _around + new Vector3(Mathf.Sin(turn) * far, 0.12f * _far * Mathf.Sin(own * 0.013f), Mathf.Cos(turn) * far * 0.7f);
+            float sits = _seat == null ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp(Mathf.Min(now - 760f, 1500f - now) / 150f, 0f, 1f));
+            Vector3 to = _seat is Vector3 seat ? flies.Lerp(seat + Vector3.Up * 0.17f, sits) : flies, moved = to - Position;
+            Position = to;
+            bool still = sits > 0.999f;
+            if (!still && new Vector2(moved.X, moved.Z).Length() > 0.002f) _yaw = Mathf.LerpAngle(_yaw, Mathf.Atan2(moved.X, moved.Z), 0.15f);
+            Rotation = new Vector3(0f, _yaw + (still ? 0.5f * (Model.Part(_number, own / 160) - 0.5f) : 0f), still ? 0f : -way * 0.35f * (1f - sits));
+            float beats = sits > 0f ? 1f : Mathf.Clamp(Mathf.Sin(own * 0.017f) * 3f - 1f, 0f, 1f), flap = still ? 0f : 0.14f + Mathf.Sin(own * 0.33f) * 0.6f * beats;
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? 1f : -1f;
+                _wing[i].Rotation = new Vector3(0f, still ? side * 1.45f : 0f, still ? side * -0.25f : side * flap);
+                _wing[i].Scale = still ? new Vector3(0.55f, 1f, 1f) : Vector3.One;
+            }
+        }
+    }
+
+    public sealed partial class Space
+    {
+        /// <summary>A person. The number chooses what you do not say; whoever is to be known again gets their own coat and hat.</summary>
+        public Figure Figure(Build build, int number, Color? coat = null, Color? trousers = null, Color? skin = null, Color? hairs = null, Hair? hair = null,
+            Hat hat = Hat.None, Color? hats = null, Color? scarf = null, bool beard = false, Color? skirt = null, Holds holds = Holds.Nothing)
+        {
+            Figure made = new Figure(build, number, coat, trousers, skin, hairs, hair, hat, hats, scarf, beard, skirt, holds);
+            AddChild(made);
+            return Alive(made);
+        }
+
+        /// <summary>A dog, a fox, a cat. In each Live: _dog.Go(place).</summary>
+        public Animal Animal(Beast kind, Color? color = null, int number = 1)
+        {
+            Animal made = new Animal(kind, color ?? new Color(kind == Beast.Fox ? "d9702f" : kind == Beast.Cat ? "8a8794" : "c08a55"), number);
+            AddChild(made);
+            return Alive(made);
+        }
+
+        /// <summary>A gull sails around this place, so far from it. seat: where it comes down now and then. It needs nothing in Live.</summary>
+        public Gull Gull(Vector3 around, float far, Vector3? seat = null, int number = 1)
+        {
+            Gull made = new Gull(around, far, seat, number);
+            AddChild(made);
+            return Alive(made);
+        }
+    }
+}
