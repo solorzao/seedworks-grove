@@ -121,6 +121,9 @@ somebody who sets out to deceive.
 - **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
   proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
+- **C7, C8, C9 in a ticket's copy**, run by hand, take a build or an import of the last run again when nothing that it was made of
+  has changed. That answer is for the agent at work. Nothing of an earlier build counts for what lets a ticket into the game:
+  `verify`, `land` and the checks on GitHub begin from nothing, and so does every check of the game itself.
 - **C8** starts Godot only with `--godot`. Without that option the run looks at the rules alone and can still end in
   PASS. Its line then says `not started in Godot`. With the option, and without Godot on this computer, the run ends in
   INCOMPLETE. A red test of the rules does not keep Godot from starting: the check fails, and its line says both. Nobody

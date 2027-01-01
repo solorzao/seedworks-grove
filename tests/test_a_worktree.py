@@ -1319,7 +1319,7 @@ class LandTests(Repos):
         for tid, then in (("T-0001", "done"), ("T-0002", "ready")):  # the landing commits its own ticket and no other
             self.assertIn("\nstage: done\n", run["files"]["tickets/%s.md" % tid])
             self.assertIn("\nstage: %s\n" % then, self.git("show", "HEAD:games/pong/tickets/%s.md" % tid))
-        self.assertEqual(run["argv"][1:], ["--godot"])
+        self.assertEqual(run["argv"][1:], ["--from-nothing", "--godot"])
         self.assertIn("pong-T-0001", run["argv"][0])  # how the dashboard knows whose checks these are
         self.assertTrue(os.path.samefile(run["cwd"], self.root))
 
@@ -1459,7 +1459,7 @@ class LandTests(Repos):
                                             "the game was not started in it", "--without-godot"))
             self.assertEqual(self.seen(), [])
             self.assertIn("It was not started in Godot.", self.yes("land", "T-0001", "--without-godot"))
-        self.assertEqual(len(self.seen()[0]["argv"]), 1)
+        self.assertEqual(self.seen()[0]["argv"][1:], ["--from-nothing"])
         self.assertIs(self.kept()[-1]["data"]["godot"], False)
 
     # ------------------------------------------------------------ whose a commit is
@@ -2854,7 +2854,7 @@ class ChecksOfTheYesTests(Repos):
 
     def ran(self):
         """What each run of the checks was asked for."""
-        return [run["argv"][1:] for run in self.seen()]
+        return [[word for word in run["argv"][1:] if word != "--from-nothing"] for run in self.seen()]
 
     def test_the_yes_names_the_checks_that_ran_on_its_commit(self):
         copy = self.saved()

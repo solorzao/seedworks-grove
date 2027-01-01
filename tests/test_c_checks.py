@@ -481,6 +481,56 @@ class C8WiringTests(unittest.TestCase):
         self.assertIn("smoke failed", detail)
 
 
+class KeptTests(unittest.TestCase):
+    """While an agent works, the tests of the rules are not built twice from the same files. dotnet is played by a function."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.game, self.net, self.code = self.tmp / "game", "10.0.1", 0
+        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
+
+    def built(self, keep=True):
+        """Build as one run of the checks does. Returns whether dotnet had to."""
+        r, asked = checks.Runner(self.game), []
+        r.dotnet, r.shelf = "dotnet", self.game / checks.godot_run.SHELF if keep else None
+
+        def run(cmd, timeout=600):
+            asked.append(cmd)
+            out = Path(r._folder, "bin", "SimTests", "debug", "SimTests.dll")
+            out.parent.mkdir(parents=True)
+            out.write_text(str(len(list(self.game.rglob("*.cs")))), encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, self.code, "a.cs(1,1): warning CS0168: x\n" if self.code else "", "")
+        with mock.patch.object(r, "run", run), mock.patch.object(checks.godot_run, "dotnet_here", lambda folder: self.net):
+            self.assertEqual(r.build()[0], not self.code)
+        said = Path(r._folder, "bin", "SimTests", "debug", "SimTests.dll").read_text(encoding="utf-8")
+        self.assertEqual(said, str(len(list(self.game.rglob("*.cs")))) if asked else self.last)
+        self.last = said
+        return bool(asked)
+
+    def test_only_what_the_rules_and_their_tests_go_by_counts(self):
+        self.assertEqual((self.built(), self.built()), (True, False))
+        for name, again in (("Assets/Game/Art.cs", False), ("Assets/Scenes/Boot.tscn", False), ("tickets/T-0001.md", False), ("Assets/Sim/World.cs", True),
+                            ("Assets/Sim/New.cs", True), ("SimTests/Tests.cs", True), ("SimTests/SimTests.csproj.user", True), ("SimTests/SimTests.csproj", True),
+                            ("Assets/Game/Art.cs", True)):  # with another project file any file may be in it
+            (self.game / name).parent.mkdir(exist_ok=True)
+            with open(self.game / name, "a", encoding="utf-8") as file:
+                file.write(" ")
+            self.assertEqual((self.built(), self.built()), (again, False), name)
+        (self.game / "Assets/Sim/New.cs").unlink()
+        self.assertTrue(self.built(), "a file is gone")
+        self.net = "10.0.2"
+        self.assertTrue(self.built(), "another .NET")
+
+    def test_a_warning_is_said_each_time(self):
+        self.code = 1
+        self.assertEqual((self.built(), self.built()), (True, True))
+
+    def test_from_nothing_takes_nothing_and_leaves_nothing(self):
+        self.assertEqual((self.built(keep=False), self.built(keep=False)), (True, True))
+        self.assertFalse((self.game / ".studio").exists())
+
+
 class C8AndGodotTests(unittest.TestCase):
     """One command tells everything: Godot is started also after a red test of the rules."""
 
@@ -640,6 +690,15 @@ class MainTests(unittest.TestCase):
         self.assertIn("--godot", err)
         self.assertIn("C8", err)
         self.assertEqual(self.ran, [])
+
+    def test_only_in_the_copy_of_a_ticket_something_is_kept_and_never_when_it_has_to_begin_from_nothing(self):
+        """What lets a ticket into the game stands on a build from nothing, and so does what is said of the game itself."""
+        copy, shelves = self.tmp / "games/.worktrees/pong-T-0001/games/pong", []
+        (copy / "Assets/Sim").mkdir(parents=True)
+        with mock.patch.object(checks, "check_c7", lambda r: shelves.append(r.shelf) or ("pass", "ok")), contextlib.redirect_stdout(io.StringIO()):
+            for args in ([str(copy)], [str(copy), "--from-nothing"], [str(TEMPLATE)]):
+                checks.main(args)
+        self.assertEqual(shelves, [copy.resolve() / ".studio/prepared", None, None])
 
     def test_the_godot_flag_reaches_c8(self):
         self.assertEqual(self.main("--controls", "c8", "--godot")[0], 0)

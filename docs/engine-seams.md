@@ -129,8 +129,13 @@ was written and tested for C# 9.
   until it is right, and the three dimensions of the film at half the width and height and without MSAA. The moments were the same to the
   byte in two games. In the film thin lines are a little broken, and a frame of it takes 0.2 to 0.25 seconds.
 - A sky that lights the scene (`AmbientSource.Sky`) takes the processor 38 seconds in the first frame that is drawn. A colour takes none.
-- An import and a build take longer than the picture itself. So `picture` keeps what they made in the game's
-  `.studio/prepared/` and takes it again while no file of the game has changed, but for those in `tickets/`. No check does.
+- An import and a build take longer than the boot test or the picture itself. So while an agent works (`checks.py` in a ticket's copy,
+  `boot`, `picture`) what they made stays in the game's `.studio/prepared/`, and each is taken again as long as nothing that it goes by has
+  changed: every file that Godot sees for the import, but of a script only its name; the code and the project file for the build. Another
+  Godot, another .NET and a changed tool of the studio count too. `verify`, `land` and GitHub begin from nothing.
+  What has changed is made from nothing as well, and neither goes on from its older work. On 2027-01-01 a frog game took .NET 16.4 seconds
+  of the processor from nothing and 15.0 with its `obj` there, after one line of code: it compiles all of the game either way. Godot took
+  5.6 from nothing and 5.2 with its `.godot` there. That is too little for the questions that a renamed or deleted file brings.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
   folder on that computer. On Linux a title of more than 255 bytes cannot be started.
 - Without a graphics card, as in the cloud, Mesa draws with the processor (`llvmpipe`) and keeps the machine code that it

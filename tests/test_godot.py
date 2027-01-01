@@ -4,6 +4,7 @@ and the Godot files of the template.
 Everything but the last class runs without Godot. GodotRunTests breaks a copy of the template on purpose, one way at a
 time, and starts it in the real engine; it is skipped when there is no Godot here or dotnet is not installed.
 """
+import concurrent.futures
 import contextlib
 import hashlib
 import io
@@ -908,6 +909,162 @@ class PrepareTests(TempFolder):
                              "^Assets/Models/OBJ/deep/ship.png: what lies in a folder called bin or obj is not part of the game.* Give the folder another name$")
 
 
+class KeptTests(TempFolder):
+    """What was made for the last run is taken again only as long as it would come out the same. Godot and .NET are played by functions
+    whose work shows all that they were given."""
+
+    def setUp(self):
+        super().setUp()
+        self.game, self.count = self.tmp / "my game", iter(range(999))
+        shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
+        self.write("Assets/Pictures/a.png", "a picture")
+        self.write("godot", "", self.tmp)
+        self.net, self.red = "10.0.1", None
+
+    def write(self, name, text, folder=None):
+        path = (folder or self.game) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+    def made(self, **more):
+        """What a run makes: (how often something was imported, how often something was built, {name: print} of all that lies there then)."""
+        to, done = self.tmp / f"to {next(self.count)}", {"import": 0, "build": 0}
+
+        def of(names):
+            return json.dumps(godot_run._prints(to, names))
+
+        def import_assets(godot, folder):
+            done["import"] += 1
+            names = [name for name in godot_run._names(to, seen=True) if not name.endswith(godot_run.WRITTEN)]
+            self.write(".godot/uid_cache.bin", json.dumps(names), to)
+            for name in names:
+                if name.endswith(".png"):
+                    self.write(name + ".import", of([name]), to)
+                    self.write(".godot/imported/" + Path(name).name, of([name, "project.godot"]), to)
+
+        def build(folder):
+            done["build"] += 1
+            self.write(".godot/mono/temp/obj/Debug/Game.cache", "x", to)
+            self.write(".godot/mono/temp/bin/Debug/Game.dll", of([name for name in godot_run._names(to) if name.endswith((".cs", ".csproj"))]) + self.net, to)
+            return self.red
+        with mock.patch.object(godot_run, "import_assets", import_assets), mock.patch.object(godot_run, "build", build), \
+                mock.patch.object(godot_run, "dotnet_here", lambda folder: self.net):
+            self.assertEqual(godot_run.prepare(self.tmp / "godot", self.game, to, **{"keep": True, **more}), self.red)
+        there = godot_run._prints(to, [name for name in godot_run.everything(to) if "/obj/" not in name])
+        shutil.rmtree(to)
+        return done["import"], done["build"], there
+
+    def again(self, imports, builds, why, **more):
+        """One run: what it does, and that the game is then the same as one that was made from nothing."""
+        found = self.made(**more)
+        self.assertEqual(found[:2], (imports, builds), why)
+        self.assertEqual(found[2], self.made(**{**more, "keep": False})[2], why)
+
+    def test_only_the_half_is_made_again_that_something_changed_for(self):
+        self.again(1, 1, "the first run")
+        self.again(0, 0, "nothing has changed")
+        code = self.game / "Assets/Game/Art.cs"
+        for name, imports, builds in (("Assets/Game/Art.cs", 0, 1), ("Assets/Sim/World.cs", 0, 1), (godot_run.EVERY_GAME, 0, 1), ("Assets/Pictures/a.png", 1, 0),
+                                      (godot_run.SCENE, 1, 0), ("tests/expected.json", 0, 0), ("tickets/T-0001.md", 0, 0), ("docs/a.md", 0, 0),
+                                      ("Assets/Art/a.svg", 0, 1), ("project.godot", 1, 1), ("Game.csproj", 1, 1), ("global.json", 1, 1),
+                                      ("Directory.Build.props", 1, 1)):
+            self.write(name, "other")
+            self.again(imports, builds, name)
+            self.again(0, 0, name + ", again")
+        code.rename(code.with_name("Other.cs"))
+        self.again(1, 1, "a script has another name")
+        code.with_name("Other.cs").unlink()
+        self.again(1, 1, "a script is gone")
+        (self.game / "Assets/Pictures/a.png").unlink()
+        self.assertFalse([name for name in self.made()[2] if "a.png" in name], "nothing stays of a picture that is gone")
+        self.again(0, 0, "and then nothing has changed")
+
+    def test_when_the_project_file_is_not_the_templates_every_file_may_be_in_the_build(self):
+        self.write("Game.csproj", '<Project><ItemGroup><EmbeddedResource Include="Assets/**/*.png" /></ItemGroup></Project>')
+        self.again(1, 1, "the first run")
+        self.write("Assets/Pictures/a.png", "other")
+        self.again(1, 1, "the picture may be in the program")
+
+    def test_another_godot_another_dotnet_and_a_changed_tool_count_too(self):
+        self.again(1, 1, "the first run")
+        os.utime(self.tmp / "godot", (1, 1))
+        self.again(1, 0, "another Godot")
+        self.net = "10.0.2"
+        self.again(0, 1, "another .NET")
+        self.write("godot_run.py", "other", self.tmp)
+        with mock.patch.object(godot_run, "__file__", str(self.tmp / "godot_run.py")):
+            self.again(1, 1, "the studio prepares a game in another way")
+
+    def test_a_picture_and_a_check_do_not_take_each_others_build(self):
+        self.again(1, 1, "a check")
+        self.again(0, 1, "a picture: the game in it can play a recorded one", tape=True)
+        self.again(0, 0, "a check", tape=False)
+        self.again(0, 0, "a picture", tape=True)
+        self.write("tape.cs", "other", self.tmp)
+        with mock.patch.object(godot_run, "TAPE", self.tmp / "tape.cs"):
+            self.again(0, 1, "what plays the recording has changed", tape=True)
+
+    def test_what_did_not_build_is_built_again(self):
+        self.red = "the game does not build: error CS1002"
+        self.assertEqual(self.made()[:2], (1, 1))
+        self.assertEqual(self.made()[:2], (0, 1))
+        self.red = None
+        self.again(0, 1, "it builds now")
+
+    def test_what_is_not_whole_is_not_taken(self):
+        """A run that was cut off, a disk that was full, a virus scanner that took a file away."""
+        shelf, harm = self.game / godot_run.SHELF, {
+            "no end": lambda: (shelf / "game/made.json").unlink(), "half an end": lambda: self.write("game/made.json", "{", shelf),
+            "a file less": lambda: (shelf / "game/made/.godot/mono/temp/bin/Debug/Game.dll").unlink(),
+            "half a file": lambda: self.write("game/made/.godot/mono/temp/bin/Debug/Game.dll", "x", shelf),
+            "a file more": lambda: self.write("game/made/Assets/Game/Old.cs", "x", shelf)}
+        self.again(1, 1, "the first run")
+        for why, do in harm.items():
+            do()
+            self.again(0, 1, why)
+            self.again(0, 0, why + ", mended")
+
+    def test_a_program_that_holds_a_file_costs_time_and_nothing_else(self):
+        self.again(1, 1, "the first run")
+        self.write("Assets/Game/Art.cs", "other")
+        with mock.patch.object(godot_run.shutil, "copy2", side_effect=PermissionError(13, "in use")):
+            self.again(0, 1, "the new build cannot be kept")
+        self.again(0, 1, "so it is built once more")
+        with mock.patch.object(godot_run, "take", side_effect=PermissionError(13, "in use")):
+            self.again(1, 1, "what was kept cannot be read")
+        with mock.patch.object(godot_run.records, "locked", side_effect=godot_run.records.Busy("held")):
+            self.again(1, 1, "another run has the turn for too long")
+
+    def test_two_runs_at_once_both_get_the_whole_game(self):
+        self.again(1, 1, "the first run")
+        whole = self.made(keep=False)[2]
+        shelf, seen = self.game / godot_run.SHELF, []
+
+        def take(n):
+            to = self.tmp / f"side {n}"
+            if godot_run.take(shelf, "game", of, to):
+                seen.append(godot_run.everything(to))
+            godot_run.put(shelf, "game", of, self.tmp / "one", [name])
+        name = ".godot/mono/temp/bin/Debug/Game.dll"
+        of = json.loads((shelf / "game/made.json").read_text(encoding="utf-8"))["of"]
+        self.write(name, (shelf / "game/made" / name).read_text(encoding="utf-8"), self.tmp / "one")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            list(pool.map(take, range(12)))
+        self.assertEqual(seen, [[name]] * 12)
+        self.assertEqual(self.made()[2], whole)
+
+    def test_nothing_grows(self):
+        shelf = self.game / godot_run.SHELF
+        self.write("0123456789abcdef/game.json", "what an older studio kept", shelf)
+        for n in range(4):
+            self.write("Assets/Game/Art.cs", str(n))
+            self.write("Assets/Pictures/a.png", str(n))
+            self.made()
+            self.made(tape=True)
+        self.assertEqual(sorted(path.name for path in shelf.iterdir()), ["game", "import", "taped"])
+        self.assertEqual([path.name for path in (self.game / ".studio").iterdir() if path.name != "prepared.lock"], ["prepared"])
+
+
 class NamesTests(TempFolder):
     """Which files are Godot's own, which it looks at, and which .uid and .import files belong to nothing."""
 
@@ -1768,6 +1925,7 @@ class PictureTests(TempFolder):
         self.file = self.tmp / "new folder" / "a.png"
         self.engine = self.tmp / "godot"
         self.engine.write_text("", encoding="utf-8")
+        self.prepare = lambda godot, game, to, keep, tape: to.mkdir()
 
     def picture(self, file=None, says=(), ended=ran(), takes=True, **more):
         ends = list(ended) if isinstance(ended, list) else [ended]
@@ -1790,7 +1948,7 @@ class PictureTests(TempFolder):
                     ends[0].out += f"@ fullest {first}\n"
             return ends.pop(0)
         self.said = []
-        with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", lambda godot, game, to: to.mkdir()), \
+        with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", self.prepare), \
                 mock.patch.object(godot_run, "_screen", return_value=["a", "screen"]), mock.patch.object(godot_run, "run", run):
             self.problem = godot_run.picture(self.game, file or self.file, report=self.said.append, **more)
             return self.problem and str(self.problem)
@@ -1839,58 +1997,6 @@ class PictureTests(TempFolder):
         self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=156)), "the game did not end by itself within 156 seconds; it had come "
                          "to tick 0 of 60. So fewer ticks would not help: it hangs, or this computer is very busy")
         self.assertEqual(self.limit, 156)
-
-    def test_the_next_one_of_an_unchanged_game_takes_what_was_made_for_the_last(self):
-        asked = []
-
-        def prepare(godot, game, to):
-            asked.append(to)
-            shutil.copytree(game, to, ignore=godot_run.LEFT_OUT)
-            (to / ".godot").mkdir()
-
-        def take():
-            to = self.tmp / f"to {next(count)}"
-            with mock.patch.object(godot_run, "prepare", prepare):
-                self.assertIsNone(godot_run._made_before(self.engine, self.game, to))
-            self.assertTrue((to / ".godot").is_dir())
-            self.assertEqual((to / "game.json").read_bytes(), (self.game / "game.json").read_bytes())
-            return len(asked)
-        count = iter(range(9))
-        self.assertEqual((take(), take()), (1, 1))
-        (self.game / "tickets/T-0001").mkdir(parents=True)
-        (self.game / "tickets/T-0001/a.png").write_bytes(b"a picture")
-        self.assertEqual(take(), 1)
-        (self.game / "game.json").write_text("{}", encoding="utf-8")
-        self.assertEqual((take(), take()), (2, 2))
-        os.utime(self.engine, (1, 1))  # another Godot
-        self.assertEqual(take(), 3)
-        (self.game / "Assets/bin").mkdir()
-        (self.game / "Assets/bin/a.png").write_bytes(b"a picture")
-        self.assertIn("what lies in a folder called bin or obj is not part of the game", godot_run._made_before(self.engine, self.game, self.tmp / "hidden"))
-        shutil.rmtree(self.game / "Assets/bin")
-        self.assertEqual(len(list((self.game / ".studio/prepared").iterdir())), 1)
-        with mock.patch.object(godot_run, "prepare", return_value="the game does not build"):
-            (self.game / "game.json").write_text("[]", encoding="utf-8")
-            self.assertEqual(godot_run._made_before(self.engine, self.game, self.tmp / "broken"), "the game does not build")
-        self.assertEqual(take(), 4)
-
-    def test_what_was_made_is_kept_also_when_a_program_has_a_file_of_it_open_for_a_moment(self):
-        """On Windows, such as one that looks for viruses in what was just written."""
-        rename, refused = Path.rename, [PermissionError(13, "in use")]
-
-        def once(path, to):
-            if path.name == "half" and refused:
-                raise refused.pop()
-            return rename(path, to)
-        with mock.patch.object(Path, "rename", once), mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(game, to) and None):
-            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
-        self.assertEqual(([], False), (refused, (self.game / ".studio/prepared/half").exists()))
-
-    def test_a_file_that_is_gone_again_costs_no_picture(self):
-        """The lock of a ticket or an experiment is there for a moment only."""
-        with mock.patch.object(godot_run, "prepare", return_value=None), \
-                mock.patch.object(godot_run, "_prints", side_effect=FileNotFoundError("E-0001.md.lock")):
-            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
 
     def test_a_crash_while_drawing_without_a_graphics_card_gets_a_second_try_without_what_mesa_has_kept(self):
         """Mesa had kept machine code from a computer with another processor, and an instruction in it was unknown here."""
@@ -2076,12 +2182,10 @@ class PictureTests(TempFolder):
     def test_a_recorded_game_is_played_with_its_own_values_and_not_with_those_of_the_game(self):
         (self.game / "Assets/tuning.json").write_text('{"paddle_speed": 5}', encoding="utf-8")
 
-        def prepare(godot, game, to):
-            shutil.copytree(game, to, ignore=godot_run.LEFT_OUT)
+        self.prepare = lambda godot, game, to, keep, tape: shutil.copytree(game, to, ignore=godot_run.LEFT_OUT) and None
         for its, shipped in (({}, []), ({"tuning": {"paddle_speed": 900}}, ['{"paddle_speed": 900}'])):
             to_run = self.tape(**its)
-            with mock.patch.object(godot_run, "prepare", return_value=None), mock.patch.object(godot_run, "_made_before", prepare):
-                self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=to_run))
+            self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=to_run))
             self.assertEqual(self.shipped, shipped)
         self.assertEqual((self.game / "Assets/tuning.json").read_text(encoding="utf-8"), '{"paddle_speed": 5}')
 
@@ -2109,25 +2213,22 @@ class PictureTests(TempFolder):
             path.write_text(text, encoding="utf-8")
 
     def test_only_the_copy_learns_to_play_a_recorded_game(self):
-        before = godot_run._prints(self.game, godot_run._names(self.game))
-        given = []
+        its = godot_run._names(self.game)
+        before = godot_run._prints(self.game, its)
 
-        def prepare(godot, game, to):
-            given.append(godot_run._prints(game, godot_run._names(game)))
-            shutil.copytree(game, to)
-        with mock.patch.object(godot_run, "prepare", prepare):
-            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
-            self.assertEqual({name for name in given[0] if given[0][name] != before.get(name)}, {*godot_run.TAPE_PLACES, "Assets/Sim/StudioTape.cs"})
-            for name in godot_run.TAPE_PLACES:
-                was, now = ((folder / name).read_text(encoding="utf-8").count("\n") for folder in (self.game, self.tmp / "to"))
-                self.assertEqual(was, now, "an error of the build names the line of the file that the builder has")
-            self.assertEqual(godot_run._prints(self.game, godot_run._names(self.game)), before)
-            (self.game / "Assets/Sim/World.cs").write_text("other", encoding="utf-8")
-            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "other"))
-        self.assertFalse((self.tmp / "other/Assets/Sim/StudioTape.cs").exists())
-        with mock.patch.object(godot_run, "import_assets", return_value=None), mock.patch.object(godot_run, "build", return_value=None):
-            self.assertIsNone(godot_run.prepare("godot", self.game, self.tmp / "checked"))
-        self.assertFalse((self.tmp / "checked/Assets/Sim/StudioTape.cs").exists(), "a check, a game to play and a finished program are made of this")
+        def prepare(to, **more):
+            with mock.patch.object(godot_run, "import_assets", return_value=None), mock.patch.object(godot_run, "build", return_value=None):
+                self.assertIsNone(godot_run.prepare(self.engine, self.game, self.tmp / to, **more))
+            return godot_run._prints(self.tmp / to, godot_run._names(self.tmp / to))
+        self.assertEqual({name for name, there in prepare("to", tape=True).items() if there != before.get(name)},
+                         {*godot_run.TAPE_PLACES, "Assets/Sim/StudioTape.cs", godot_run.EVERY_GAME})
+        for name in godot_run.TAPE_PLACES:
+            was, now = ((folder / name).read_text(encoding="utf-8").count("\n") for folder in (self.game, self.tmp / "to"))
+            self.assertEqual(was, now, "an error of the build names the line of the file that the builder has")
+        self.assertEqual(godot_run._prints(self.game, godot_run._names(self.game)), before)
+        self.assertNotIn("Assets/Sim/StudioTape.cs", prepare("checked"), "a check, a game to play and a finished program are made of this")
+        (self.game / "Assets/Sim/World.cs").write_text("other", encoding="utf-8")
+        self.assertNotIn("Assets/Sim/StudioTape.cs", prepare("other", tape=True))
 
     def test_the_screen(self):
         def screen(platform, *programs, **env):
@@ -2919,7 +3020,7 @@ func _initialize() -> void:
         made = self.tmp / "made"
         self.assertIsNone(godot_run.prepare(GODOT, self.game, made))
         pictures = []
-        with mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(made, to) and None):
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None):
             for name, ticks in (("one", 60), ("the same", 60), ("later", 600)):
                 self.assertIsNone(godot_run.picture(self.game, self.tmp / f"{name}.png", ticks, report=lambda line: None))
                 pictures.append((self.tmp / f"{name}.png").read_bytes())
@@ -3034,7 +3135,7 @@ func _initialize() -> void:
 	root.add_child(view)
 """
         pictures = []
-        with mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(made, to) and None):
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None):
             for drawn in (5, 100000):
                 file = self.tmp / "picture.gd"
                 file.write_text(script.replace(there, things + there).replace("DRAWN := 5", f"DRAWN := {drawn}"), encoding="utf-8", newline="\n")

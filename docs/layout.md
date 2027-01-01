@@ -187,7 +187,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
-| `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
+| `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |

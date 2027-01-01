@@ -7,7 +7,7 @@ C16 (event log) by emitting `check.run` events when tools/studio_events.py exist
 Principles: machine-checked gates instead of trust; same checks for humans and agents.
 
 Usage:
-    python tools/checks.py <game_dir> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--allow-skips]
+    python tools/checks.py <game_dir> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--from-nothing] [--allow-skips]
 
 C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
@@ -24,7 +24,7 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     that does not say exactly once how many passed, and so is a smoke run that
     does not say exactly once that it ran its 600 ticks.
     With --godot the game is also started in Godot, without a window
-    (tools/godot_run.py): a fresh copy of it is imported and built, and
+    (tools/godot_run.py): a copy of it is imported and built, and
     Assets/Tests/BootTest.cs (with EveryGame.cs) starts it, watches it tick, holds keys and replays
     its tape. That passes only if Godot is the version game.json names, ends by
     itself within its time limit with exit code 0, prints no error, and leaves a
@@ -45,6 +45,9 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     .editorconfig, .globalconfig) are not read: they lie outside SimTests/ and
     could swap the tests for others. It is built in a new folder, so a build
     that lies in SimTests/ is never taken for the code as it is.
+    In the copy of a ticket, where an agent works, a build or an import is taken from the last run when nothing that it goes by has changed
+    (`prepare` in tools/godot_run.py). With --from-nothing everything is made anew, as `worktree.py verify` and `land` do, and as it is
+    everywhere else.
 C9  every tests/tapes/*.json replayed twice in separate processes; both hashes
     must match each other and tests/expected.json. A tape carries the tuning it
     was recorded with, so a replay is never given the game's tuning file.
@@ -416,6 +419,7 @@ class Runner:
         self.dotnet = shutil.which("dotnet")
         self._built: tuple[bool, str] | None = None
         self._folder = ""  # where build() put it
+        self.shelf: Path | None = None  # where builds are kept for the next run (godot_run.SHELF), while an agent works
 
     @property
     def csproj(self) -> Path:
@@ -428,12 +432,39 @@ class Runner:
         """Build SimTests once per invocation, warnings as errors, in a new folder."""
         if self._built is None:
             self._folder = factory_common.build_folder()
+            of = self._goes_by() if self.shelf else None
+            if of and self._kept_before(of):
+                self._built = (True, "")
+                return self._built
             p = self.run([self.dotnet, "build", str(self.csproj), "-warnaserror", "-nologo", "-nodeReuse:false", "-v:q",
                           "--artifacts-path", self._folder, "-p:AssemblyName=SimTests",  # simtests() starts it by this name, whatever the game calls it
                           *factory_common.DOTNET_BUILD_ALONE])
             text = (p.stdout + p.stderr).strip()
             self._built = (p.returncode == 0, godot_run.build_errors(text, self.game, "error|warning") or text[-300:])
+            if of and self._built[0]:
+                its = [name for name in godot_run.everything(self._folder) if name.startswith("bin/")]
+                godot_run.put(self.shelf, "rules", of, self._folder, its)
         return self._built
+
+    def _goes_by(self) -> str | None:
+        """All that the build of SimTests goes by, with warnings as errors: when in doubt every file of the game. None when that cannot be known."""
+        def names(folder: str) -> list[str]:  # a .user file in it counts, too
+            there = godot_run._names(self.game / folder, leave_out=lambda *_: {"bin", "obj", ".studio", ".git", ".godot", "tickets"})
+            return [f"{folder}/{name}" if folder else name for name in there]
+        try:
+            its = godot_run.is_the_templates(self.game, "SimTests/SimTests.csproj")
+            files = [*names("SimTests"), *names("Assets/Sim")] if its else names("")
+            return godot_run.sum_of(godot_run.dotnet_here(self.game), str(self.game), godot_run._prints(self.game, files),
+                                    godot_run._prints(Path(__file__).parent, ["checks.py", "factory_common.py"]))
+        except OSError:
+            return None
+
+    def _kept_before(self, of: str) -> bool:
+        try:
+            return godot_run.take(self.shelf, "rules", of, self._folder)
+        except OSError:
+            self._folder = factory_common.build_folder()
+            return False
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
         """Start what build() has made. Not with `dotnet run`: that reads the whole project again each time, for up to a second."""
@@ -489,8 +520,21 @@ def without_a_window(game: Path) -> str:
     return f", {count} of them {'leaves' if count == 1 else 'leave'} out what only a window shows" if count else ""
 
 
+def _reader_kept(shelf: Path) -> str | None:
+    """Take the program that reads the built game from the last run. None when it was there, else what the next one has to be made of."""
+    folder = Path(factory_common.build_folder())
+    try:
+        of = godot_run.sum_of(godot_run.dotnet_here(folder), godot_run._prints(godot_names.READER.parent, ["godot_names.cs", "godot_names.py"]))
+        if not godot_run.take(shelf, "reader", of, folder):
+            return of
+        godot_names._reader = folder / (godot_names.READER.stem + ".dll")
+    except OSError:
+        pass
+    return None
+
+
 def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
-    """Start a fresh copy of the game in Godot, without a window. Returns (ok, detail)."""
+    """Start a copy of the game in Godot, without a window. Returns (ok, detail)."""
     wanted = json.loads((r.game / "game.json").read_text(encoding="utf-8-sig"))["godot_version"]
     try:
         found = godot_run.version(godot)
@@ -498,13 +542,17 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         return False, str(e)
     if found != wanted:
         return False, f"Godot {found} is here, and the game is made with {wanted}. {godot_run.HELP}"
+    of = _reader_kept(r.shelf) if r.shelf else None
     godot_names.build_ahead(r.dotnet)  # it takes about as long as the import, and needs nothing of it
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
-        problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
+        problem = godot_run.prepare(godot, r.game, work / "game", keep=r.shelf is not None) or godot_run.amiss(godot, r.game, work / "game")
         if problem:
             return False, "godot: " + problem
         names = godot_names.verdict(work / "game")
+        if of and godot_names._reader:
+            its = godot_names._reader.parent
+            godot_run.put(r.shelf, "reader", of, its, godot_run.everything(its))
         if names:
             return False, "godot: " + names
         ok, text = godot_run.boot_test(godot, work / "game", work, game=r.game)
@@ -513,7 +561,8 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
     if not ok:
         return False, "godot: " + text
     count, crashed, note = text.partition("; ")  # a pass never hides that Godot crashed once
-    return True, f"godot {found}: {count} boot tests{without_a_window(r.game)}{crashed}{note}"
+    quick = "; only what had changed was built, and `verify` builds all of it" if r.shelf else ""
+    return True, f"godot {found}: {count} boot tests{without_a_window(r.game)}{crashed}{note}{quick}"
 
 
 def _not_once(times: int, line: str) -> str:
@@ -749,6 +798,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("game_dir")
     ap.add_argument("--controls", default=every, help=f"comma-separated subset of {','.join(NAMES)}; default {every}")
     ap.add_argument("--godot", action="store_true", help="also start the game in Godot, without a window")
+    ap.add_argument("--from-nothing", action="store_true",
+                    help="build everything anew, also in a ticket's copy, where else only that is built which has changed since the last run")
     ap.add_argument("--allow-skips", action="store_true",
                     help="exit 0 when checks were skipped but none failed (the result still says INCOMPLETE)")
     args = ap.parse_args(argv)
@@ -770,6 +821,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     r = Runner(game)
+    if not args.from_nothing and factory_common.copy_of(str(game))[1]:
+        r.shelf = game / godot_run.SHELF
     emit = make_emitter(project_slug(game))
     run = uuid.uuid4().hex  # the same on every check.run event of this run, so the dashboard can tell runs apart
     rows = []

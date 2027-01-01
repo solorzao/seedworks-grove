@@ -33,9 +33,10 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  which most is to be seen alone .studio/look.png, and when --ticks is not given
                                                  either, the last ten seconds .studio/film.png, which the page shows as a film.
 
-All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
-Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
-on a game; another one waits. They take the Godot that game.json names and no other. The builder can use them only in
+All of them work on a fresh copy of the game in a temporary folder. `boot` and `picture` import and build again only
+what has changed. `setup`, `edit` and `sync` put the files that Godot wrote back into the game, all of them or none, and
+only when every step went well. One of them at a time works on a game; another one waits. They take the Godot that
+game.json names and no other. The builder can use them only in
 the copy of its ticket, and that is where its pictures go as well (C12).
 
 A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the game:
@@ -154,6 +155,11 @@ FILM_RATE = 10  # moments of it in a second
 FILM_MOST = 100  # moments: of a longer recording the last ones, for tests lead up to what is new
 FILM_ACROSS = 10  # so many of them beside each other
 TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
+SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
+SLOTS = ("import", "game", "taped", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
+# What no build takes in, as long as the project file is the template's
+NOT_BUILT = (".md", ".json", ".uid", ".import", ".tscn", ".tres", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".ttf", ".otf")
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
 TAPE_PLACES = {
     "Assets/Sim/World.cs": ("public void Step(IReadOnlyList<Command> commands)", "{0} {{ StudioStep(StudioTape.Next(Tick, commands)); "
@@ -663,10 +669,104 @@ def import_assets(godot, project_dir):
     return verdict(ran, "the import")
 
 
-def prepare(godot, game, to):
+def everything(folder):
+    return _names(folder, leave_out=lambda *_: set())
+
+
+def sum_of(*what):
+    return hashlib.sha256(json.dumps(what).encode()).hexdigest()
+
+
+def _program(path):
+    its = os.stat(path)
+    return [os.path.realpath(path), its.st_size, its.st_mtime_ns]
+
+
+def dotnet_here(folder):
+    """What tells the .NET that builds in this folder from another one. A global.json has a say in it."""
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise FileNotFoundError("dotnet")
+    ran = run([dotnet, "--version"], folder, 60)
+    if ran.code != 0:
+        raise OSError("dotnet does not say its version")
+    return [*_program(dotnet), ran.out]
+
+
+def is_the_templates(game, name):
+    """Is this file of a game still what the template has?"""
+    one, other = ((Path(folder) / name).read_bytes().replace(b"\r\n", b"\n") for folder in (game, TEMPLATE))
+    return one == other
+
+
+def _imported_from(godot, made):
+    """All that an import goes by. Of a script that is its name alone: the import runs without the C# project, and reads none."""
+    names = _names(made, seen=True)
+    return sum_of(_program(godot), _prints(Path(__file__).parent, [Path(__file__).name]), [name for name in names if name.endswith(".cs")],
+                  _prints(made, [name for name in names if not name.endswith(".cs")]))
+
+
+def _built_from(made):
+    """All that the build of a game goes by. When in doubt that is every file."""
+    names = [name for name in _names(made) if not name.startswith("tickets/")]
+    if is_the_templates(made, PROJECT) and not any(name.endswith((".props", ".targets", ".rsp")) for name in names):
+        names = [name for name in names if "/" not in name or not name.endswith(NOT_BUILT)]
+    return sum_of(dotnet_here(made), _prints(Path(__file__).parent, [Path(__file__).name]), _prints(made, names))
+
+
+def take(shelf, slot, of, to):
+    """Put what was kept of an earlier run into the folder `to`, when it was made of the very same (`of`) and is whole. Returns
+    whether it was. Raises OSError when it cannot be read: then `to` may hold half of it."""
+    place = Path(shelf) / slot
+    Path(shelf).mkdir(parents=True, exist_ok=True)
+    with records.locked(Path(shelf), TURN_LIMIT):
+        try:
+            said = json.loads((place / "made.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return False
+        if said != {"of": of, "files": _prints(place / "made", everything(place / "made"))}:  # also one that was cut off
+            return False
+        shutil.copytree(place / "made", to, dirs_exist_ok=True)
+    return True
+
+
+def put(shelf, slot, of, folder, names):
+    """Keep these files of a folder, in place of what was kept before. When that is not possible, nothing is."""
+    place = Path(shelf) / slot
+    with contextlib.suppress(OSError), records.locked(Path(shelf), TURN_LIMIT):
+        for old in Path(shelf).iterdir():
+            if old.name == slot or old.name not in SLOTS:
+                shutil.rmtree(old, ignore_errors=True)
+        for name in names:
+            (place / "made" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(Path(folder) / name, place / "made" / name)
+        records.write_atomic(place / "made.json", json.dumps({"of": of, "files": _prints(folder, names)}).encode("utf-8"))
+
+
+def _once(shelf, slot, goes_by, to, make):
+    """Let `make` do its work in the folder `to`, or take what it made of the very same files before. Returns what is wrong, or None."""
+    if shelf is None:
+        return make()
+    of = goes_by()
+    if take(shelf, slot, of, to):
+        return None
+    before = _prints(to, everything(to))
+    problem = make()
+    if not problem:
+        after = _prints(to, everything(to))
+        if not before.keys() - after.keys():  # what it takes away could not be kept
+            put(shelf, slot, of, to, [name for name in _differ(before, after) if "/mono/temp/obj/" not in name])
+    return problem
+
+
+def prepare(godot, game, to, keep=False, tape=False):
     """Make a copy of the game in the folder `to`, imported and built, ready to start. Returns what is wrong, or None.
 
     A copy, so that nothing an earlier import or build left in the game counts, and nothing in the game is changed.
+    With `keep` what Godot and .NET make is kept in the game (SHELF), and the next time the import is taken from there when nothing that
+    it goes by has changed, and the build likewise. What has changed is made from nothing: neither goes on from half of an older one
+    (docs/engine-seams.md). That is for an agent at work. What lets a ticket into the game does without `keep`.
+    With `tape` the copy can play a recorded game, where that is possible.
     """
     if not (Path(game) / PROJECT).is_file():
         return f"{PROJECT} is missing"
@@ -675,9 +775,23 @@ def prepare(godot, game, to):
     hidden = _hidden(game)
     if hidden:
         return hidden
-    copy(game, to)
-    _divisible(to)
-    return import_assets(godot, to) or build(to)
+
+    def go(shelf):
+        copy(game, to)
+        _divisible(to)
+        problem = _once(shelf, "import", lambda: _imported_from(godot, to), to, lambda: import_assets(godot, to))
+        if tape and not problem:
+            with contextlib.suppress(Problem):
+                for file, text in _with_tape(to).items():
+                    (Path(to) / file).write_bytes(text.encode("utf-8", "surrogateescape"))
+                shutil.copyfile(TAPE, Path(to) / "Assets/Sim/StudioTape.cs")
+        return problem or _once(shelf, "taped" if tape else "game", lambda: _built_from(to), to, lambda: build(to))
+    if keep:
+        try:
+            return go(Path(game) / SHELF)
+        except OSError:  # a program holds a file, or another run has the turn for too long
+            shutil.rmtree(to, ignore_errors=True)
+    return go(None)
 
 
 def _lists(made):
@@ -1650,7 +1764,7 @@ def boot(game_dir, report=_say, only=""):
             others.append(line)
 
     with _Work() as work:
-        _must(prepare(godot, game, work / "game"))
+        _must(prepare(godot, game, work / "game", keep=True))
         ok, text = boot_test(godot, work / "game", work, listen, only, game)
     if not ok:
         raise Problem(text, "\n".join(others).strip())
@@ -1674,37 +1788,6 @@ def _print_of(godot, game):
     names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
     of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES]
     return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
-
-
-def _made_before(godot, game, to):
-    """`prepare` for a picture, of a game that can play a recorded one where that is possible. What it made is kept in the game's
-    .studio/, and the next picture of the very same game takes that. Only for looking: every check makes its own."""
-    shelf, name = game / ".studio" / "prepared", None
-    try:
-        name = _print_of(godot, game)
-        shelf.mkdir(parents=True, exist_ok=True)
-        with records.locked(shelf, TURN_LIMIT):
-            if (shelf / name).is_dir():
-                shutil.copytree(shelf / name, to)
-                return None
-    except OSError:
-        shutil.rmtree(to, ignore_errors=True)
-    problem = _hidden(game)
-    if not problem:
-        with _Work() as work:
-            copy(game, work / "game")
-            with contextlib.suppress(Problem):
-                for file, text in _with_tape(game).items():
-                    (work / "game" / file).write_bytes(text.encode("utf-8", "surrogateescape"))
-                shutil.copyfile(TAPE, work / "game/Assets/Sim/StudioTape.cs")
-            problem = prepare(godot, work / "game", to)
-    with contextlib.suppress(OSError):  # then nothing is kept, and the picture comes all the same
-        if not problem and _print_of(godot, game) == name:  # nobody has changed the game meanwhile
-            with records.locked(shelf, TURN_LIMIT):
-                shutil.rmtree(shelf, ignore_errors=True)
-                shutil.copytree(to, shelf / "half")
-                records._past_a_meeting(lambda: (shelf / "half").rename(shelf / name))  # a program may be looking for viruses in it
-    return problem
 
 
 def _time_for(ticks):
@@ -1799,8 +1882,9 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         of = ""
         with contextlib.suppress(OSError):
             of = _print_of(godot, game)
-        _must(_made_before(godot, game, work / "game"))
-        of = of if (game / ".studio" / "prepared" / of).is_dir() else ""  # somebody has changed the game meanwhile
+        _must(prepare(godot, game, work / "game", keep=True, tape=True))
+        with contextlib.suppress(OSError):
+            of = of if _print_of(godot, game) == of else ""  # somebody has changed the game meanwhile
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                f"--seconds={limit - PICTURE_SAVING}",

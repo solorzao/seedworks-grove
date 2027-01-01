@@ -2554,7 +2554,7 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
             given="".join(path + "\0" for path in files_of(copy.folder, commit, place.prefix)))
         _stages_then(place, copy, folder / place.prefix, not holds(place.top, commit, main_tip(place)))
         rest = ["--controls", "C25,C27,C28"] if before else []
-        ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix)] + rest + (["--godot"] if godot else []),
+        ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix), "--from-nothing"] + rest + (["--godot"] if godot else []),
                              cwd=str(fc.studio_root()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     finally:
