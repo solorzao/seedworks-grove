@@ -8,6 +8,7 @@ import json
 import os
 import runpy
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,15 @@ def answered(project, *about):
         {"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
     on_the_page(lambda: question.answer(qid, {"x": {"choice": "yes"}}))
     return qid
+
+
+def remove_tree(folder):
+    """git makes the files it keeps read-only, and Windows removes no such file."""
+    for path, _, names in os.walk(str(folder)):
+        for name in names:
+            with contextlib.suppress(OSError):
+                os.chmod(os.path.join(path, name), stat.S_IWRITE | stat.S_IREAD)
+    shutil.rmtree(str(folder), ignore_errors=True)
 
 
 class Base(unittest.TestCase):

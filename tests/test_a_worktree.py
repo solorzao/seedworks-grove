@@ -12,7 +12,6 @@ import re
 import shlex
 import shutil
 import signal
-import stat
 import subprocess
 import sys
 import tempfile
@@ -22,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from studio_case import GODOT, REPO, Base
+from studio_case import GODOT, REPO, Base, remove_tree
 
 import carry
 import factory_common as fc
@@ -89,15 +88,6 @@ def write(folder, files):
         path = Path(folder) / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
-
-
-def remove_tree(folder):
-    """git makes the files it keeps read-only, and Windows removes no such file."""
-    for path, _, names in os.walk(str(folder)):
-        for name in names:
-            with contextlib.suppress(OSError):
-                os.chmod(os.path.join(path, name), stat.S_IWRITE | stat.S_IREAD)
-    shutil.rmtree(str(folder), ignore_errors=True)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not installed")

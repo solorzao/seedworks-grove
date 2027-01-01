@@ -20,6 +20,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parent.parent
 for folder in ("tools", "dashboard", "tests"):
     sys.path.insert(0, str(REPO / folder))
+from studio_case import remove_tree  # noqa: E402
 from test_p_page_run import PageCase  # noqa: E402
 import factory_common as fc  # noqa: E402
 import newer  # noqa: E402
@@ -55,7 +56,7 @@ class NewerCase(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-")).resolve()
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.addCleanup(remove_tree, self.tmp)
         self.public, self.studio = self.tmp / "the public one", self.tmp / "my studio"
         self.public.mkdir()
         git(self.public, "init", "-q", "-b", "main")
@@ -72,7 +73,7 @@ class NewerCase(unittest.TestCase):
         put(self.public, self.FILES, "A studio")
 
     def clone(self, *how):
-        shutil.rmtree(self.studio, ignore_errors=True)
+        remove_tree(self.studio)
         git(self.tmp, "clone", "-q", *how, self.public.as_uri(), str(self.studio))
         self.here(self.studio)
 
@@ -292,7 +293,7 @@ class BringTests(NewerCase):
     def test_a_private_copy_whose_beginning_is_not_here_says_what_to_say(self):
         private = self.tmp / "private"
         git(self.tmp, "clone", "-q", "--bare", str(self.studio), str(private))
-        shutil.rmtree(self.studio)
+        remove_tree(self.studio)
         git(self.tmp, "clone", "-q", "--depth", "1", private.as_uri(), str(self.studio))
         self.here(self.studio)
         put(self.public, {"tools/b.py": "x\n"}, "Theirs")
