@@ -333,17 +333,33 @@ def is_offer(req):
     return isinstance(choice, dict) and choice.get("technique") == GIVES
 
 
+def on_its_way(requests, tickets):
+    """The offer that has not become part of the game yet: ("waits", its id) for the person's yes, ("comes", the ticket that builds it), or ("", "").
+    requests: {id: what is in it}. tickets: {id: (its stage, has the person given it up)}. What they have given up is over."""
+    for rid, req in sorted(requests.items()):
+        if is_offer(req) and req.get("status") == "draft":
+            return "waits", rid
+        for tid in (req.get("tickets") or []) if is_offer(req) and req.get("status") == "approved" else ():
+            if tid in tickets and tickets[tid][0] != "done" and not tickets[tid][1]:
+                return "comes", tid
+    return "", ""
+
+
+def how_far(game):
+    """`on_its_way`, out of the files of a game."""
+    import request_schema
+    import ticket
+    heads = {tid: ticket.split_front_matter(text)[0] for tid, text in request_schema.read_tickets(game).items() if isinstance(text, str)}
+    return on_its_way(request_schema.load_all(game)[0], {tid: (head.get("stage"), ticket.given_up(head)) for tid, head in heads.items()})
+
+
 def to_offer(game, again=False):
     """What to ask the person about now: nothing while they have not answered the last time, or its ticket is not done.
     again: they want after all what they have said no to."""
     import request_schema
-    import ticket
-    offered = {rid: req for rid, req in request_schema.load_all(game)[0].items() if is_offer(req)}
-    texts = request_schema.read_tickets(game)
-    if any(req.get("status") == "draft" or req.get("status") == "approved" and any(
-            ticket.split_front_matter(text)[0].get("stage") != "done" for tid, text in texts.items()
-            if isinstance(text, str) and tid in (req.get("tickets") or [])) for req in offered.values()):
+    if how_far(game)[0]:
         return []
+    offered = {rid: req for rid, req in request_schema.load_all(game)[0].items() if is_offer(req)}
     known = set() if again else {name for req in offered.values() for name in req.get("gives") or []}
     return [offer for offer in lacks(game) if offer[0] not in known]
 
