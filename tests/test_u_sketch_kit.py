@@ -854,6 +854,9 @@ public sealed partial class KeysTest : SceneTree
         }
         GD.Print("what is given moves by ", jump, " in a tick at most");
         Look("what somebody gives is in the other's hand, and did not jump there", bowl.GetParent() == takes.Hand && bowl.Position.Length() < 0.02f && jump < 0.12f);
+        float low = Joints(takes)[1].GlobalPosition.Y;
+        for (int i = 160; i < 260; i++) { takes.Go(new Vector3(41.4f, 0f, 0f), new Vector3(40f, 0f, 0f)); takes.Feels = "waves"; takes.Step(i); }
+        Look("who was given something waves with the other hand", Joints(takes)[1].GlobalPosition.Y > low + 0.15f);
 
         Figure stands = space.Figure(Build.Grown, 9), comes = space.Figure(Build.Child, 10);
         stands.Position = new Vector3(60f, 0f, 0f); // nobody gives it a Go

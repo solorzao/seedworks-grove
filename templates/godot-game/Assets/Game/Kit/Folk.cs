@@ -577,7 +577,7 @@ namespace Game.Runtime
         /// <summary>The arm and the forearm of this side, when the feeling has something for them: 0 is the left one.</summary>
         private (Vector3 Upper, Vector3 Fore)? Gesture(int i, float side)
         {
-            bool mine = i == Empty; // the hand that is free
+            bool mine = i == (_shows == "gives" ? Empty : Shown);
             float bent = _body.Rotation.X;
             (Vector3, Vector3) Arm(float forward, float aside, float elbow, float inward = 0f) { return (new Vector3(-forward, 0f, side * aside), new Vector3(-elbow, 0f, -side * inward)); }
             switch (_shows)
@@ -599,15 +599,17 @@ namespace Game.Runtime
         }
 
         private int Empty { get { return _holds == Holds.Nothing ? 1 : 0; } }
+        /// <summary>The hand that shows what it feels: the other one, when somebody has given it something.</summary>
+        private int Shown { get { return _carries != null && IsInstanceValid(_carries) && _carries.GetParent() == Hand ? 0 : Empty; } }
         /// <summary>It points with the arm on that side, if that hand is free.</summary>
-        private int Pointing { get { return _holds != Holds.Nothing || PointsAt is Vector3 there && (Transform.AffineInverse() * there).X > 0f ? 0 : 1; } }
+        private int Pointing { get { return Shown == 0 || PointsAt is Vector3 there && (Transform.AffineInverse() * there).X > 0f ? 0 : 1; } }
 
         /// <summary>From its shoulder to where it points, or to the middle between it and the one whom it gives something.</summary>
         private Vector3 Aim()
         {
             Vector3 shoulder = Vector3.Up * (Sits > 0f ? Sits + 0.1f + _torso * 0.84f : Legs + _torso * 0.84f);
             if (_shows == "gives") return Transform.AffineInverse() * ((Position + _other.Position) * 0.5f + Vector3.Up * 0.3f * (_high + _other._high)) - shoulder;
-            return PointsAt is Vector3 there ? Transform.AffineInverse() * there - shoulder : new Vector3(Empty == 0 ? 1f : -1f, 0.25f, 0.2f);
+            return PointsAt is Vector3 there ? Transform.AffineInverse() * there - shoulder : new Vector3(Shown == 0 ? 1f : -1f, 0.25f, 0.2f);
         }
 
         /// <summary>The skirt begins at the waist, hangs straight down from there, never into the ground, and lies on her knees when she sits. To the front and to the back it is as wide as her legs are.</summary>
