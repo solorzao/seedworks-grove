@@ -8,7 +8,7 @@
 //       Land.Bay(-30, 150, 90),                                    // the sea comes in, with a beach. Land.Cliff(...): the same, and the land falls into it
 //       Land.Flat(-30, 88, 50, 2),                                 // even ground 2 high, for a village
 //       Land.Path(3, -30, 88, 0, 40, 60, -70));                    // 3 wide, from place to place in soft bends; it evens out what it crosses. Last
-//   public static readonly Places Wood = Island.Strew(5, 300, -80, -40, 120);     // about 300 trees around -80,-40. The same list stops the walker and is drawn
+//   public static readonly Spots Wood = Island.Strew(5, 300, -80, -40, 120);     // about 300 trees around -80,-40. The same list stops the walker and is drawn
 //
 // The rules ask in thousandths of a metre: Island.Height(X, Z), and Island.Walk(ref X, ref Z, dx, dz, Wood, Houses) goes that step, or slides along.
 
@@ -84,10 +84,10 @@ namespace Game.Sim
         public int FromPath(int x, int z) { return Near(_path, x, z); }
 
         /// <summary>One step on foot. Where it is too steep, too deep or something stands there it slides along. False when there is no way on.</summary>
-        public bool Walk(ref int x, ref int z, int dx, int dz, params Places[] standing) { return Go(ref x, ref z, dx, dz, false, standing); }
+        public bool Walk(ref int x, ref int z, int dx, int dz, params Spots[] standing) { return Go(ref x, ref z, dx, dz, false, standing); }
 
         /// <summary>The same for a boat, which stays on the water.</summary>
-        public bool Sail(ref int x, ref int z, int dx, int dz, params Places[] standing) { return Go(ref x, ref z, dx, dz, true, standing); }
+        public bool Sail(ref int x, ref int z, int dx, int dz, params Spots[] standing) { return Go(ref x, ref z, dx, dz, true, standing); }
 
         /// <summary>A step in a direction: 0 goes away from the one who looks (north), 90 to the right. _space.Follow takes the same number.</summary>
         public static void Ahead(int degrees, int step, out int dx, out int dz) { dx = step * Sin(degrees) / M; dz = -step * Sin(degrees + 90) / M; }
@@ -99,14 +99,14 @@ namespace Game.Sim
             return (d < 180 ? 4 : -4) * M * up / (40500 - up);
         }
 
-        /// <summary>Places for many of one thing around there, by a number: not on a path, not in the water, not where it is steep, none too near another,
+        /// <summary>Spots for many of one thing around there, by a number: not on a path, not in the water, not where it is steep, none too near another,
         /// in groves and not in rows. apart and low (how high above the sea they begin) are in metres; thick is how far one is kept off, in thousandths, and
         /// 0 is for what one walks through, such as grass. not: what has to stay free, such as the houses.</summary>
-        public Places Strew(int number, int many, int x, int z, int wide, int apart = 3, int thick = 400, int low = 1, params Places[] not)
+        public Spots Strew(int number, int many, int x, int z, int wide, int apart = 3, int thick = 400, int low = 1, params Spots[] not)
         {
             Rng rng = new Rng(number * 7919 + _number);
-            List<Place> all = new List<Place>();
-            Dictionary<(int, int), Place> taken = new Dictionary<(int, int), Place>(); // never two in one of these small squares
+            List<Spot> all = new List<Spot>();
+            Dictionary<(int, int), Spot> taken = new Dictionary<(int, int), Spot>(); // never two in one of these small squares
             int half = wide * M / 2, near = apart * M, small = Math.Max(1, near * 7 / 10);
             for (int i = 0; i < many * 30 && all.Count < many; i++)
             {
@@ -117,15 +117,15 @@ namespace Game.Sim
                 if (Height(px, pz) < low * M || Steep(px, pz) > 60 || FromPath(px, pz) < 600 + thick) continue;
                 if (thick > 0 && Near(_calm, px, pz) > One / 2 && FromPath(px, pz) > 8 * M) continue; // what was made even is for something else
                 bool free = true;
-                foreach (Places other in not) free &= other.Gap(px, pz, 5 * M) > M + thick;
+                foreach (Spots other in not) free &= other.Gap(px, pz, 5 * M) > M + thick;
                 int cx = (px + Wide) / small, cz = (pz + Wide) / small;
                 for (int b = -2; apart > 0 && b <= 2; b++)
                     for (int a = -2; a <= 2; a++)
-                        if (taken.TryGetValue((cx + a, cz + b), out Place there)) free &= (long)(there.X - px) * (there.X - px) + (long)(there.Z - pz) * (there.Z - pz) >= (long)near * near;
+                        if (taken.TryGetValue((cx + a, cz + b), out Spot there)) free &= (long)(there.X - px) * (there.X - px) + (long)(there.Z - pz) * (there.Z - pz) >= (long)near * near;
                 if (!free) continue;
-                all.Add(taken[(cx, cz)] = new Place(px, pz, turn, size));
+                all.Add(taken[(cx, cz)] = new Spot(px, pz, turn, size));
             }
-            return new Places(thick, all.ToArray());
+            return new Spots(thick, all.ToArray());
         }
 
         // ---- how it is made ----
@@ -228,7 +228,7 @@ namespace Game.Sim
             }
         }
 
-        private bool Go(ref int x, ref int z, int dx, int dz, bool sails, Places[] standing)
+        private bool Go(ref int x, ref int z, int dx, int dz, bool sails, Spots[] standing)
         {
             if (dx == 0 && dz == 0) return false;
             int now = Amiss(x, z, sails, standing);
@@ -246,11 +246,11 @@ namespace Game.Sim
         }
 
         /// <summary>0 where one can be, else how far from it.</summary>
-        private int Amiss(int x, int z, bool sails, Places[] standing)
+        private int Amiss(int x, int z, bool sails, Spots[] standing)
         {
             int high = Height(x, z), much = sails ? Math.Max(0, high + 700) : Math.Max(0, -Wade - high);
             if (!sails && high > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
-            foreach (Places all in standing) if (all.Thick > 0) much = Math.Max(much, -all.Gap(x, z, 0));
+            foreach (Spots all in standing) if (all.Thick > 0) much = Math.Max(much, -all.Gap(x, z, 0));
             return much;
         }
 
@@ -289,21 +289,21 @@ namespace Game.Sim
     }
 
     /// <summary>One of many: where it stands in thousandths of a metre, which way it looks in degrees, how large it is in hundredths.</summary>
-    public readonly struct Place
+    public readonly struct Spot
     {
         public readonly int X, Z, Turn, Size;
-        public Place(int x, int z, int turn = 0, int size = 100) { X = x; Z = z; Turn = turn; Size = size; }
+        public Spot(int x, int z, int turn = 0, int size = 100) { X = x; Z = z; Turn = turn; Size = size; }
     }
 
-    /// <summary>Many of one thing, made once and never changed: new Places(4000, new Place(12000, 5000, 90), ...) for houses, each 4 metres around its middle.</summary>
-    public sealed class Places
+    /// <summary>Many of one thing, made once and never changed: new Spots(4000, new Spot(12000, 5000, 90), ...) for houses, each 4 metres around its middle.</summary>
+    public sealed class Spots
     {
         private const int Square = 8 * Land.M;
-        public readonly Place[] All;
+        public readonly Spot[] All;
         public readonly int Thick;
         private readonly Dictionary<(int, int), List<int>> _near = new Dictionary<(int, int), List<int>>();
 
-        public Places(int thick, params Place[] all)
+        public Spots(int thick, params Spot[] all)
         {
             All = all; Thick = thick;
             for (int i = 0; i < all.Length; i++)

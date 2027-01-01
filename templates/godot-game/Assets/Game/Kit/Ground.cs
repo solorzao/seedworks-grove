@@ -166,11 +166,11 @@ void fragment() {
 
         /// <summary>One shape at all these places, drawn as a few things however many they are. Without a material it has the one of the shape.
         /// What is small is left out far away. sink: so far it stands in the ground, for slopes.</summary>
-        public void Strew(Places places, Mesh mesh, Material material = null, float sink = 0.05f)
+        public void Strew(Spots places, Mesh mesh, Material material = null, float sink = 0.05f)
         {
             float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, 60f, 2000f), piece = seen < 200f ? 24f : 60f;
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
-            foreach (Place place in places.All)
+            foreach (Spot place in places.All)
             {
                 Vector3 at = At(place.X, place.Z, -sink);
                 (int, int) key = (Mathf.FloorToInt(at.X / piece), Mathf.FloorToInt(at.Z / piece));

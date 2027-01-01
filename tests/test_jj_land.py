@@ -28,7 +28,7 @@ static class Program
     static void Main()
     {
         Land land = Made(7), again = Made(7), other = Made(8);
-        Places wood = land.Strew(5, 200, -50, -20, 90), grass = land.Strew(6, 500, 0, 0, 200, 0, 0);
+        Spots wood = land.Strew(5, 200, -50, -20, 90), grass = land.Strew(6, 500, 0, 0, 200, 0, 0);
         long sum = 0, same = 0, differs = 0; int leap = 0, wet = 0;
         for (int z = -150 * M; z <= 150 * M; z += 1370)
             for (int x = -150 * M; x <= 150 * M; x += 1370)
@@ -40,7 +40,7 @@ static class Program
                 leap = Math.Max(leap, Math.Abs(high - land.Height(x + 10, z)));
                 if (Math.Max(Math.Abs(x), Math.Abs(z)) > 148 * M && high > -M) wet++;
             }
-        foreach (Place tree in wood.All) unchecked { sum = sum * 31 + tree.X + tree.Z * 7L + tree.Size; }
+        foreach (Spot tree in wood.All) unchecked { sum = sum * 31 + tree.X + tree.Z * 7L + tree.Size; }
         Console.WriteLine($"sum {sum}");
         Console.WriteLine($"same {same > 0} {differs > 5000} leap {leap} dry at the rim {wet}");
         Console.WriteLine($"harbour {land.Height(-10 * M, 50 * M)} hill {land.Height(40 * M, -40 * M)} bay {land.Height(-10 * M, 95 * M)} far {land.Height(900 * M, 0)}");
@@ -73,7 +73,7 @@ static class Program
         Console.WriteLine($"walk {moved > 90000} {amiss} {least >= -500} {near >= 0} {steep <= 85}");
 
         // Straight at a tree, a little beside its middle: one comes past it.
-        Places one = new Places(700, new Place(-10 * M, 30 * M));
+        Spots one = new Spots(700, new Spot(-10 * M, 30 * M));
         int tx = -10 * M + 30, tz = 40 * M;
         for (int t = 0; t < 400; t++) land.Walk(ref tx, ref tz, 0, -70, one);
         Console.WriteLine($"past {tz < 25 * M}");
