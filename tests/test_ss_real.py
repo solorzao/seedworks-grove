@@ -1,4 +1,4 @@
-"""As real as it gets, and a photographed miniature: every shader of the kit has its true one, and without these styles nothing knows of them.
+"""As real as it gets, and a photographed miniature: every shader of the kit has its true one, people have a face and hands, and without these styles nothing knows of them.
 
 The first class only reads the kit. The second builds the small game of a sketch with a scene in which there is one of each kind of thing, and lets Godot read its shaders.
 """
@@ -101,6 +101,15 @@ class ReadTests(unittest.TestCase):
         self.assertIn("if (Style.Now.Real) Remember(at, color);", text("Shapes"))
         self.assertIn("if (!Style.Now.Real) { Pebble(color, at, size, rough, number, fine); return; }", text("Foliage"))  # a bush is the round lump it was
         self.assertIn("if (Style.Now.Real) GrassShader.Code = TrueGrass;", text("Ground"))
+
+    def test_without_these_styles_nobody_is_made_of_flesh_and_blood(self):
+        """The joints are the same for both, and what is in Bodies.cs is only asked for where the world is real."""
+        self.assertIn("private static bool Grown { get { return Style.Now.Real; } }", text("Bodies"))
+        asks = [line for name in ("Folk", "Bandstand", "Lives") for line in text(name).splitlines() if re.search(r"\b(Born|Grows|Palms|_palm)\b", line)]
+        self.assertEqual(len(asks), 4)
+        for line in asks:
+            self.assertIn("Grown", line)
+        self.assertNotRegex(text("Bodies"), r"GD\.Rand|new Random|DateTime")  # the same number is the same person
 
     def test_no_surface_is_a_photograph_and_the_same_tick_is_the_same_picture(self):
         code = text("Surfaces") + text("Foliage")

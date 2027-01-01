@@ -130,6 +130,8 @@ void fragment() {
   c = dyed(linear(c));
   vec2 q = f.y > max(f.x, f.z) ? onto.xz : f.x > f.z ? onto.zy : onto.xy, far = vec2(there.x + there.z * 0.8, there.y + (there.z - there.x) * 0.1);
   float px = max(length(dFdx(q)), length(dFdy(q))), rough = 0.85, h = 0.0, glass = 0.0, iron = 0.0, sheen = 0.4, up = normalize(n).y; vec3 through = vec3(0.0), face = NORMAL;
+  vec3 flat_ = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + 1e-12); flat_ *= sign(dot(flat_, VIEW)); // on an edge thinner than a pixel the normal is guessed, and may look into the thing: that was a black dot
+  if (what != 7.0 && what != 10.0 && what != 11.0 && (dot(face, flat_) < 0.55 || dot(face, VIEW) < 0.0)) face = flat_;
   float wide = lumps(far * 0.45), fine = seen(0.03, px), slant = smoothstep(0.1, 0.28, f.y) * smoothstep(0.985, 0.9, f.y); // slant: the edge between what stands and what lies
   bool leaps = length(dFdx(q)) + length(dFdy(q)) > 2.5 * (length(dFdx(onto)) + length(dFdy(onto))); // here one side ends and another begins: there is no step between them
   if (what == 1.0) { // plaster: clouds in it, streaks where the rain runs, hair cracks, damp at the foot, and here and there the bricks
@@ -193,9 +195,9 @@ void fragment() {
   if (small > 0.5 && glass < 0.5) { // cardboard and plaster with paint on them: strokes of a brush, edges where it has come off, and varnish
     vec2 b = what < 10.0 || what > 11.0 ? q : vec2(0.0); float stroke = hills(vec2(b.x * 5.0 + 0.7 * hills(b * 2.0), b.y * 46.0)) * 0.6 + hills(vec2(b.x * 9.0, b.y * 90.0)) * 0.4;
     vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
-    c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * 0.006 * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
+    c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
   float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
-  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h);
+  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h); if (what != 7.0 && what != 10.0 && what != 11.0 && (dot(NORMAL, flat_) < 0.4 || dot(NORMAL, VIEW) < 0.02)) NORMAL = flat_;
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
 }"; } }
 
