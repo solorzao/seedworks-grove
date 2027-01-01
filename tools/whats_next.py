@@ -448,7 +448,7 @@ def _of_game(view, asked, slug, title, state, folder):
     events = studio_view.sound_events()
     of_look, (took, in_which) = answers_about("look"), studio_view.look_taken(events, slug)
     newer = took if took and not (of_look and (in_which == of_look[-1]["id"] or took <= of_look[-1]["answered"])) else ""  # a click on the page of their game since they were asked
-    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.for_real(slug, wish.read(events).values(), asked, took)
+    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.still_for_real(slug, events, asked, took)
     look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
     if look:
         first = "The plan was written before there were pictures, and no ticket asks for a look. So first take back a question about the plan that is open, and the " \
