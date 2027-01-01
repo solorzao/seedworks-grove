@@ -8,13 +8,17 @@
 //
 // In the rules, in thousandths as everything there (in three dimensions x and z):
 //   public Carry Milk;                                     Milk = new Carry(...);  in Start
-//   bool busy = Milk.Step(X, Y, again, act);               in each tick in which nobody talks. again: once for each press, act: as long as the key is down.
-//                                                          True: the key is for it now. Behind it come the small things: Touch.Step(..., busy)
+//   bool busy = somebody near has something to say;        in each tick in which nobody talks. again: once for each press, act: as long as the key is down.
+//   busy |= Milk.Step(X, Y, again && !busy, act);          True: the key is for it now. So one press does one thing, however much is in reach,
+//   busy |= Pull.Step(X, Y, again && !busy, act);          and the view shows one hint, asked in the same order.
+//   busy |= Touch.Step(X, Y, again, walks, busy);          Behind them come the small things,
+//   Deer.Step(X, Y, again && !busy, act);                  and a Call last of all, for one calls from anywhere
 //   Milk.Write(w, "milk");                                 in Write. Milk.Done: it is done, Milk.Since: for so many ticks, Milk.Good: how well, 1 to 100
 // What is said afterwards may know how good it was ("Not a drop spilled!"). Nobody is scolded, and the way goes on all the same.
 //
 // The view draws what one has to know, so that no word is needed (Dots is in Kit/Dots.cs):
 //   Carry    it lies at Milk.X, Milk.Y, or in her hands while Milk.Held, and it belongs to Milk.ToX, Milk.ToY: Dots.Arrow there. Milk.There: here it is right
+//            It lies just where it was let go: who can jump gets `again` for it only while they stand, or it hangs in the air
 //   Hold     while Pull.Full > 0: Dots.Fill(above it, Pull.Full, Pull.Best, Pull.Wide)   a ring that fills, with the place where it is good
 //   InOrder  Bells.Sounds is the one that sounds in this moment, or -1, Bells.Since its ticks: it swings and is heard, each with a tone of its own.
 //            Bells.Right: so many of them are right by now, Bells.Wrong: so many mistakes
@@ -117,7 +121,8 @@ namespace Game.Sim
         /// <summary>How often it was let go too early or too late.</summary>
         public int Missed { get; private set; }
 
-        /// <summary>takes: ticks until it is full. best: where it is best, of a hundred. wide: so far before and behind that it still counts.</summary>
+        /// <summary>takes: ticks until it is full. best: where it is best, of a hundred. wide: so far before and behind that it still counts.
+        /// Together they stay below 100, or whoever never lets go has done it too.</summary>
         public Hold(int x, int y, int near, int takes, int best, int wide = 15) : base(x, y, near) { Takes = takes; Best = best; Wide = wide; }
 
         protected override void Live(int x, int y, bool again, bool act)
@@ -163,9 +168,14 @@ namespace Game.Sim
         /// <summary>order: which of the places comes first, which next, counted from 0. One may come twice.</summary>
         public InOrder(int near, (int X, int Y)[] places, params int[] order) : base(places[0].X, places[0].Y, near) { Places = places; _order = order; }
 
-        /// <summary>Lets the order be heard, and from then on again after each mistake, and for whoever stands there for ten seconds and presses
-        /// nothing. Without it one has to know the order from somewhere else, such as a talk.</summary>
-        public void Show() { (_shown, _anew, _shows, Right) = (true, false, 0, 0); Sound(_order[0]); }
+        /// <summary>Once, when one comes there: lets the order be heard, and from then on again after each mistake, and for whoever stands there
+        /// for ten seconds and presses nothing. Without it one has to know the order from somewhere else, such as a talk.</summary>
+        public void Show()
+        {
+            if (Done) return;
+            (_shown, _anew, _shows, Right) = (true, false, 0, 0);
+            Sound(_order[0]);
+        }
 
         private void Sound(int which) { _which = which; Since = 0; }
 
@@ -224,7 +234,7 @@ namespace Game.Sim
         public int Answer { get { return Calls > 0 && Since >= Waits && Since < Waits + Lasts ? _strong : 0; } }
 
         /// <summary>It is found with a call from within near, and answers from within far. One calls from anywhere, so the key is always for it:
-        /// where there are things to touch too, step these first, and give it `again &amp;&amp; Touch.Near == null`.</summary>
+        /// it is stepped last, with `again &amp;&amp; !busy`.</summary>
         public Call(int x, int y, int near, int far) : base(x, y, near) { _far = far; }
 
         protected override bool IsNear(int x, int y) { return true; }
