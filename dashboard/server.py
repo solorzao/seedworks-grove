@@ -42,6 +42,7 @@ Routes:
                       the last two minutes, now}, else null}. With &live=1 that alone: the page asks for it once a second
                       with &style=b-water-near one of those in which the person chooses how it is drawn, with &star=whole one of its north star (tools/styles.py)
   GET  /api/styles    every style with its name, what one sees, and the studio's own example in three views
+  GET  /api/shelf?project=<slug>   what this game can have, in pictures, and what of it is in it already (tools/shelf.py). Without a game: all there is
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   GET  /api/pointed?project=<slug>&wish=<W-id>   the picture with their numbers on it that came with what they have said
@@ -157,6 +158,7 @@ import question  # noqa: E402
 import reached  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
+import shelf  # noqa: E402
 import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
@@ -897,6 +899,10 @@ class Handler(BaseHTTPRequestHandler):
             return 200, _as_json({"events": studio_view.sound_events()[:-limit - 1:-1]})
         if parts.path == "/api/styles":
             return 200, _as_json(studio_view.gallery(STATIC))
+        if parts.path == "/api/shelf":
+            asked = parse_qs(parts.query).get("project", [""])[0]
+            game_dir = studio_view.game_dir(asked) if asked else None
+            return (404, _as_json({"error": "no such game"})) if asked and not game_dir else (200, _as_json(shelf.on_page(STATIC, game_dir)))
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
@@ -1004,7 +1010,7 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
-        return (200, body, "image/webp", False, KEPT) if target.parent.name == "styles" else (200, body, ctype)  # their addresses say how old they are
+        return (200, body, "image/webp", False, KEPT) if target.parent.name in ("styles", shelf.PICTURES) else (200, body, ctype)  # their addresses say how old they are
 
     def _drain_body(self):
         """Read and discard a refused request's body (bounded), then close.

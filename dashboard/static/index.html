@@ -1334,6 +1334,26 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .choices.turning .choice { padding-inline: 10px; }
 @media (forced-colors: active) { .pin, .wave, .chips button[aria-pressed="true"] { forced-color-adjust: none; color: var(--ink); } }
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
+/* ==== what a game can have: pictures to look at, each with a wish ==== */
+#can-have { margin-top: 40px; }
+.can-have .gallery { margin-top: 6px; }
+.can-have .gallery > header h3 { font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; margin: 0; }
+.can-have .gallery .row { justify-content: flex-start; align-items: flex-start; }
+.can-have .gallery li { flex-basis: min(62%, 208px); }
+.can-have .gallery .thumb { gap: 7px; }
+.can-have .gallery .thumb b { display: block; font-size: var(--t-base); line-height: 1.25; }
+.can-have .gallery .thumb .liked { display: flex; top: 7px; right: 7px; padding: 4px 9px; border-width: 1.5px; background: var(--grow-pale); font-size: var(--t-xs); }
+.can-have .door { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.can-have .door > div:first-child { flex: 1 1 17rem; display: grid; gap: 12px; justify-items: start; }
+.can-have .door .three { flex: 0 1 420px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.can-have .three img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--quiet); border: var(--line-calm); border-radius: var(--r-sm); }
+.thing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+.thing img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--quiet); border: var(--line-calm); border-radius: var(--r-md); }
+.thing > div { display: grid; gap: 10px; }
+.thing textarea { min-height: 84px; }
+@container (min-width: 620px) { .thing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+#panel:has(.thing) { width: min(880px, calc(100vw - 48px)); }
+
 /* ==== the story as a line with branches ==== */
 /* Each feeling has a colour of its own, and its word stands beside it everywhere. */
 .tone-quiet { --tone: var(--feel-quiet); } .tone-glad { --tone: var(--feel-glad); } .tone-funny { --tone: var(--feel-funny); } .tone-tender { --tone: var(--feel-tender); } .tone-curious { --tone: var(--feel-curious); }
@@ -1565,6 +1585,7 @@ button.line-says { color: inherit; } button.line-says:hover { background: var(--
   <div class="path wide">
     <section id="story" aria-labelledby="story-h" hidden></section>
     <section id="models" aria-labelledby="models-h" hidden></section>
+    <section id="can-have" aria-labelledby="can-have-h" hidden></section>
   </div>
 </main>
 
@@ -2012,7 +2033,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#show, #pulse, #story, #models, #waiting, #next, #playing, #ahead, #tell, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#show, #pulse, #story, #models, #can-have, #waiting, #next, #playing, #ahead, #tell, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -3868,6 +3889,54 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   const stops = !!(runStands() || {}).first && studio.games.length > 0;  // what is the matter and what to do about it stand side by side
   return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, stops ? [how, news] : [news, how]), air, trees)];
 });
+// ==== what a game can have: pictures to look at, each with a wish ====
+/* The shelf (catalog/shelf.json), as far as it fits the game: tools/shelf.py says which pictures those are, and what the game has already. To look at it asks
+   nothing of the studio and begins nothing. What they send is a wish like every other one, in their own words. */
+const canHave = {};  // for each game what GET /api/shelf says, and how the game stood when it was asked. "": for a game that is only an idea
+function thingsFor(slug, stands = "") {
+  const had = canHave[slug] = canHave[slug] || { groups: [], things: [] };
+  if (had.stands !== stands && !had.asking) {
+    had.asking = true;
+    readOnly("/api/shelf" + (slug ? "?project=" + encodeURIComponent(slug) : "")).then((r) => r.json()).then((all) => {
+      if (Array.isArray(all.things)) Object.assign(had, { stands, groups: all.groups, things: all.things });
+    }).catch(() => {}).finally(() => { had.asking = false; render(); });  // without an answer it is asked again with the next look at the server
+  }
+  return had;
+}
+const thingShot = (one) => onShow(Object.assign(el("img"), { loading: "lazy" }), one.picture);
+/* A row for each group, which one pushes along. press(one, its button): what a click on a picture does. */
+function thingRows(key, { groups, things }, press) {
+  return groups.map((group) => {
+    const row = el("ul", "row", things.filter((one) => one.group === group.id).map((one) => el("li", "", button("thumb", key + "/" + one.id, (e) => press(one, e.currentTarget),
+      thingShot(one), one.has ? el("span", "liked", icon("i-check", 12), "In your game") : null, el("span", "", el("b", "", one.name), el("small", "", one.says))))));
+    const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); return b; };
+    const pushes = el("div", "", push(-1, "Back", "\u2190"), push(1, "More", "\u2192"));
+    row.dataset.hold = key + "/" + group.id;
+    new ResizeObserver(() => { pushes.hidden = row.scrollWidth <= row.clientWidth + 1; }).observe(row);
+    return el("section", "gallery", el("header", "", el("h3", "", group.name), pushes), row);
+  });
+}
+/* One of them large, with the wish in the box. What the game has already, one may want otherwise, or more of it. */
+function thingLarge(from, slug, one) {
+  const box = typing("can-have/" + slug + "/" + one.id, one.has ? "What should be different, or what would you like more of?" : "Your wish, in your own words", one.has ? "" : one.wish);
+  openPanel(from, one.name, one.has ? "This is in your game already." : null, el("div", "answer"),
+    el("div", "thing undecided", thingShot(one), el("div", "", el("p", "", one.says), el("p", "", one.more), box)),
+    el("div", "decide", writer("btn go", "can-have/send", "Tell the studio", () => tellIt(box, { project: slug },
+      { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); } })), el("small", "", "Nothing is built before you send it.")));
+}
+const wishGame = () => [game(), largeGame()].find((g) => g && !g.problem && !g.stopped);
+section("can-have", () => {
+  const g = wishGame(), its = g && thingsFor(g.slug, JSON.stringify([g.built, g.picture, g.star && g.star.style, !!playable(g)]));
+  return its && its.things.length ? { slug: g.slug, title: g.title, many: studio.games.length > 1, things: its.things.map((one) => [one.id, one.has, one.picture]), open: opened.has("can-have/" + g.slug) } : null;
+}, (d) => {
+  const its = canHave[d.slug], key = "can-have/" + d.slug, title = heading("can-have", d.many ? "What " + d.title + " can have" : "What your game can have");
+  const turn = button(d.open ? "link small" : "btn small", key, () => { d.open ? opened.delete(key) : opened.add(key); redraw("can-have"); if (d.open) backInView(byKey(key)); }, d.open ? "Fold it up" : "Look at the pictures");
+  turn.setAttribute("aria-expanded", String(d.open));
+  if (d.open) return [el("div", "room can-have", el("header", "", title, turn), el("p", "small", "Click a picture to see it large, and to wish for it in your own words. To look costs nothing."), thingRows("can-have", its, (one, b) => thingLarge(b, d.slug, one)))];
+  const first = its.groups.map((group) => its.things.find((one) => one.group === group.id && !one.has)).filter(Boolean), three = (first.length > 2 ? first : its.things).slice(0, 3);
+  return [el("div", "room can-have", el("div", "door", el("div", "", title, el("p", "", plural(its.things.length, "picture") + " of what can be in it. What you like you can wish for."), turn), el("div", "three", three.map(thingShot))))];
+});
+
 // ==== the story as a line with branches ====
 /* What tools/story.py lays out (1.4 of docs/plans/2027-01-01-a-story-line-and-a-room-for-models.md): `x` of a moment is its column, `y` its row, and 0 the line
    itself. From left to right where there is room, and from top to bottom on a phone. The map stays the node that it is until the story says something else:
