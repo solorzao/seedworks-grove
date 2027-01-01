@@ -372,7 +372,8 @@ void fragment() {
             Air.SsaoEnabled = true; Air.SsaoRadius = 1.1f; Air.SsaoIntensity = 2.4f; Air.SsaoPower = 1.5f; Air.SsaoLightAffect = 0.15f;
             Air.SsilEnabled = !Modest; Air.SsilRadius = 4f; Air.SsilIntensity = 1.1f;
             Air.SsrEnabled = !Modest; Air.SsrMaxSteps = 48; Air.SsrFadeIn = 0.1f; Air.SsrFadeOut = 2f; Air.SsrDepthTolerance = 0.4f;
-            Sun.LightAngularDistance = 0.5f; Sun.ShadowBlur = 1f; Sun.ShadowOpacity = 1f; Sun.DirectionalShadowMode = Modest ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+            Sun.LightAngularDistance = 0f; Sun.ShadowBlur = Style.Now.Small ? 3f : 1f; Sun.ShadowOpacity = 1f; // with a size of its own the sun makes dots where a thing is close to its shadow: on a forehead under a hat
+            Sun.DirectionalShadowMode = Modest ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
             if (Modest) GetViewport().Scaling3DScale = 0.7f; // half of the points, and the words that lie over them stay sharp
             else RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh); // the edge of a shadow has no dots
             Light(new Vector3(0.49f, 0.74f, 0.33f), 0f);
@@ -394,7 +395,7 @@ void fragment() {
             float there = Sun.LightEnergy * from.Y + 3.9f * Mathf.SmoothStep(-0.1f, 0.6f, from.Y) * (1f - dark) * 0.26f; // what comes to the ground: 3.9 at noon
             Air.TonemapExposure = Mathf.Min(2.1f, 0.78f * Mathf.Sqrt(3.9f / Mathf.Max(0.1f, there))); Air.TonemapAgxContrast = 1.4f; Air.TonemapAgxWhite = 8f;
             Air.GlowEnabled = true; Air.GlowHdrThreshold = 1.4f; Air.GlowIntensity = 0.5f; Air.GlowBloom = 0.02f; Air.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight;
-            if (Style.Now.Small) { Sun.LightAngularDistance = 2.5f; Sun.LightEnergy = night ? 0.12f : 3f; Sun.LightColor = night ? Sun.LightColor : new Color(1f, 0.94f, 0.85f); Air.FogEnabled = false; }
+            if (Style.Now.Small) { Sun.LightEnergy = night ? 0.12f : 3f; Sun.LightColor = night ? Sun.LightColor : new Color(1f, 0.94f, 0.85f); Air.FogEnabled = false; }
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
         }
 

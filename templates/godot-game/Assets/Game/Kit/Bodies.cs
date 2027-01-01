@@ -447,7 +447,7 @@ namespace Game.Runtime
             Color lining = coat.Darkened(0.35f);
             m.Net(58, 26, (u, v) =>
             {
-                float y = Lerp(1.04f, -0.02f, v), from = Edge(y), a = Lerp(from, Tau - from, u);
+                float y = Lerp(1.04f, -0.02f, v), from = Edge(y), a = Lerp(from, Tau - from + 0.14f * SmoothStep(open ? 0.76f : 1.1f, open ? 0.71f : 1.05f, y), u); // one side lies under the other, or one would look through between them
                 return Trunk(a, y, (u == 0f || u == 1f ? -0.014f : 0f) + (u < 0.06f ? 0.005f : 0f) - (skirt != null ? 0.03f * SmoothStep(0.36f, 0.24f, y) : 0f), cut);
             }, (u, v) => u == 0f || u == 1f ? lining : coat, new Vector3(0f, t * 0.5f, 0f));
             m.Is = Made.Worn;
@@ -455,7 +455,11 @@ namespace Game.Runtime
             {
                 Color shirt = new Color("c8c1b3").Lerp(coat.Lightened(0.4f), 0.35f * Model.Part(Number, 93));
                 m.Net(20, 10, (u, v) => Trunk(Lerp(-1.25f, 1.25f, u), Lerp(1.045f, 0.68f, v), -0.012f, cut), (u, v) => shirt, new Vector3(0f, t * 0.6f, -0.1f));
-                m.Net(26, 4, (u, v) => { float a = Lerp(0.16f, Tau - 0.16f, u), r = w * 0.335f + 0.004f * Sin(v * Pi); return new Vector3(Sin(a) * r, t * Lerp(1.0f, 1.095f, v) - 0.012f * SmoothStep(1f, 0f, Abs(Sin(a * 0.5f)) * 3f), Cos(a) * r * 0.97f); }, (u, v) => shirt, new Vector3(0f, t, 0f));
+                m.Net(26, 6, (u, v) => // its collar, up on the inside and down on the outside
+                {
+                    float a = Lerp(0.16f, Tau - 0.16f, u), r = w * 0.335f + (v < 0.5f ? -0.003f : 0.002f), high = v < 0.5f ? Lerp(1.02f, 1.095f, v * 2f) : Lerp(1.095f, 0.985f, v * 2f - 1f);
+                    return new Vector3(Sin(a) * r, t * high - 0.012f * SmoothStep(1f, 0f, Abs(Sin(a * 0.5f)) * 3f), Cos(a) * r * 0.97f);
+                }, (u, v) => shirt, new Vector3(0f, t, 0f));
                 for (int side = -1; side <= 1; side += 2) // the lapels
                     m.Net(4, 10, (u, v) => { float y = Lerp(1.0f, 0.72f, v), from = Edge(y), wide = 0.52f * Pow(Max(0f, Sin(Pi * Lerp(0.3f, 1f, v))), 0.7f); return Trunk(side * (from + u * wide), y, u == 0f || u == 1f ? 0f : 0.009f, cut); }, (u, v) => coat.Darkened(0.08f), new Vector3(0f, t * 0.8f, -0.05f));
             }
