@@ -230,14 +230,16 @@ def _of_game(view, asked, slug, title, state, folder):
 
     # Neither pictures nor a sketch decide anything. So both begin from the idea alone when nobody has answered what the game is to be
     form = None if _says_what(folder) else sketch.waits(asked, slug)
+    nobody = bool(form) and sketch.alone(asked, slug, fc._now())  # else they have answered a part of it
+    by = ("Nobody has answered the first form yet, so %s from the idea alone: " if nobody else
+          "The person has not answered all of the first questions yet, so %s from the answers that are there, ") + "the person's exact words, and what the form suggests"
     idea = (" (python tools/sketch.py idea --project-dir %s prints them: run it, and hand over what it says). Nothing of that goes onto the person's pages, no field of "
             "the form counts as answered, and the form stays open") % place
-    look = _drafts(folder, place, answers_about("look"), tickets["list"], form) if free("look") and "designer" not in roles else None
+    look = _drafts(folder, place, answers_about("look"), tickets["list"], form, nobody) if free("look") and "designer" not in roles else None
     if look:
         older = ". The plan was written before there were pictures, and no ticket asks for this look. So `then` says too: when they have chosen, the tech-lead agent " \
             "puts the look into the spec, and into the tickets that draw something and are not begun" if _no_look_planned(folder) else ""
-        add("drafts", ["look"], look[0], look[1] + (". Nobody has answered the first form yet, so they are drawn from the idea alone: the person's exact words, and what the "
-                                                    "form suggests" + idea if form else "") if look[1] else
+        add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") if look[1] else
             "The three are there: python tools/drafts.py show %s. Commit them. Then %s%s" % (place, _ask(slug, ["look"]), older) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
                 if sketch.alone(asked, slug, _drawn(folder)) else ""))
@@ -255,11 +257,10 @@ def _of_game(view, asked, slug, title, state, folder):
     elif drawn is None:
         making = not planned and not written and not said(SKETCH) and "tech-lead" not in roles and bool(form or _says_what(folder))  # said: it failed before it had a ticket
         if making:
-            add(SKETCH, [SKETCH], "Make a quick sketch of your game that you can play" + (FROM_IDEA if form else ""), (
+            add(SKETCH, [SKETCH], "Make a quick sketch of your game that you can play" + (FROM_IDEA if nobody else ""), (
                 "python tools/sketch.py new --project-dir %(place)s writes its ticket, such as T-0001. Commit that with log/events.jsonl. Then python tools/worktree.py "
                 "create --project-dir %(place)s T-0001, and the builder agent in the background, with the ticket, its copy and .claude/skills/build/sketch.md. "
-                "Go on with the next item meanwhile") % {"place": place} + (". Nobody has answered the first form yet, so it is made from the idea alone: the builder "
-                                                                            "gets the person's exact words, and what the form suggests" + idea if form else ""))
+                "Go on with the next item meanwhile") % {"place": place} + (". " + by % "it is made" + idea if form else ""))
     else:
         making = drawn["stage"] in ("backlog", "ready", *BEGUN)
         hands = drawn["id"] in held or any(a["role"] == "builder" and not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
@@ -590,18 +591,20 @@ def _outlived(view, dirs):
 
 
 def _drawn(folder):
-    """When the newest pictures of how the game may look were drawn, as the log writes a time, "" when nobody can say."""
+    """When the newest pictures of how the game may look were begun, as the log writes a time, "" when nobody can say: an answer that comes
+    while the designer is drawing is in none of them."""
     try:
-        return max((studio_view._log_time(datetime.fromtimestamp(drafts.file_of(folder, name).stat().st_mtime, timezone.utc)) for name in drafts.newest(folder)[1]), default="")
+        first = min((studio_view._log_time(datetime.fromtimestamp(drafts.file_of(folder, name).stat().st_mtime, timezone.utc)) for name in drafts.newest(folder)[1]), default="")
+        return max((e["ts"] for e in studio_view.sound_events() if (e.get("type"), e.get("actor")) == ("agent.started", "designer") and e["ts"] <= first), default=first)
     except (AttributeError, OSError, ValueError, OverflowError, TypeError):
         return ""
 
 
-def _drafts(folder, place, told, tickets, form=None):
+def _drafts(folder, place, told, tickets, form=None, nobody=False):
     """(text, how) of what is to be done about the three pictures of how the game may look, None when there is nothing. `how` is "" when they
     have only to be shown. told: the questions about the look that the person has answered. A game that is further along is not asked by
     itself: something of it is seen already. Neither is one that was being built before there were such pictures. form: the first questions,
-    when nobody has answered them for so long that the idea alone has to do (sketch.waits)."""
+    when they have stood open for so long that the idea has to do (sketch.waits). nobody: none of them was answered."""
     stages = {t["stage"] for t in tickets if t["kind"] not in NO_WORK}
     if folder is None or "done" in stages or drafts.chosen(folder):
         return None
@@ -613,7 +616,7 @@ def _drafts(folder, place, told, tickets, form=None):
     if len(fresh) == drafts.OF_A_SET:
         return "Ask you which of three pictures your game is to look like", ""
     names = [name for name in drafts.set_of(number if fresh == there and there else number + 1) if name not in there]  # none that they have seen is drawn over
-    return "Draw %s of how your game may look%s" % ("three other pictures" if seen else "three pictures", FROM_IDEA if form else ""), (
+    return "Draw %s of how your game may look%s" % ("three other pictures" if seen else "three pictures", FROM_IDEA if nobody else ""), (
         "The designer agent, in the background, for %s: %s in docs/drafts. Go on with the next item meanwhile" % (place, _listed([n + ".svg" for n in names]))
         + (". None of the last three was right" if seen else "")
         + (". python tools/question.py show %s has their words, and it gets them" % told[-1]["id"] if told else ""))

@@ -114,9 +114,9 @@ def making(game_dir):
 
 # --------------------------------------------------------------------------- the idea alone
 def _forms(questions, slug):
-    """The questions that ask what this game is, the oldest first."""
+    """The questions that ask what this game is, while its page does not say it, the oldest first."""
     places = ["docs/concept.md#" + heading for heading in WHAT]
-    return sorted((q for q in questions if q["project"] == slug and any(f["into"] in places for f in q["fields"])), key=lambda q: q["asked"])
+    return sorted((q for q in questions if q["project"] == slug and any(f["into"] in places and not f["now"] for f in q["fields"])), key=lambda q: q["asked"])
 
 
 def waits(questions, slug):
@@ -127,7 +127,7 @@ def waits(questions, slug):
 def alone(questions, slug, made):
     """Was what was begun at this time made before the person had answered what their game is?"""
     forms = _forms(questions, slug)
-    return bool(made) and any(q["asked"] <= made for q in forms) and not any(q["answered"] and q["answered"] <= made for q in forms)
+    return bool(made) and any(q["asked"] <= made and (q["answered"] or not "" < q["closed"] <= made) for q in forms) and not any(q["answered"] and q["answered"] <= made for q in forms)
 
 
 def made_alone(questions, game_dir, tid):
@@ -137,19 +137,21 @@ def made_alone(questions, game_dir, tid):
 
 def idea(game_dir):
     """Print the person's own words and what the first form suggests, for who draws or builds before there is an answer."""
-    form = next(reversed(_forms(question.everything().values(), ticket_tool.slug_of(game_dir))), None)
-    if form is None:
+    forms = _forms(question.everything().values(), ticket_tool.slug_of(game_dir))
+    if not forms:
         print("There is no form about what this game is. What the person has said stands in docs/ of the game.")
         return 0
-    if form["answered"]:
+    form, told = forms[-1], [q for q in forms if q["answered"]]
+    if told:
         print("The person has answered. This goes before everything that was assumed:")
-        print("\n".join(question._said(form, form["answers"])))
-        return 0
+        print("\n".join(line for q in told for line in question._said(q, q["answers"])))
+        if form["state"] != question.OPEN:
+            return 0
     asked = [f for f in form["fields"] if f["into"] and not f["into"].startswith("docs/kill-criteria.md")]
     words = list(dict.fromkeys(c["text"] for f in asked for c in f["choices"] if c["text"]))
-    print("Nobody has answered yet what this game is to be. Go by the idea alone.")
+    print("The questions below are still open. What is said above holds." if told else "Nobody has answered yet what this game is to be. Go by the idea alone.")
     print("\n".join(["Their own words, which go before everything else:", *("| " + line for text in words for line in text.splitlines())]) if words else
-          "The form does not hold their own words: python tools/wish.py list --all")
+          "This form does not hold their own words: python tools/wish.py list --all")
     print("What the studio suggests where it has asked. It is no answer of theirs:")
     for f in asked:
         label = question._chosen(f, {"choice": f["suggest"]})
@@ -157,7 +159,7 @@ def idea(game_dir):
         if stands:
             print("- %s %s" % (f["label"], records.one_line(stands)))
     print("What is still open then you choose, the plainest thing that fits their words. Write nothing of it on their pages. Say in your answer, in one "
-          "sentence, what you have assumed. The person reads beside it: \"%s\"" % ALONE)
+          "sentence, what you have assumed." + ("" if told else " The person reads beside it: \"%s\"" % ALONE))
     return 0
 
 

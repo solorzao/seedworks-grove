@@ -1518,6 +1518,44 @@ class IdeaTests(RunBase, PagesBase):
         self.show("a", "b", "c")
         self.assertEqual(self.now(), self.BOTH[1:])
 
+    def test_an_answer_that_comes_while_the_designer_draws_is_in_none_of_the_pictures(self):
+        self.clock = sketch.WAITED
+        self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.answered()
+        question.write(self.qid)
+        question.close(self.qid, "done")
+        self.draw("a", "b", "c")
+        self.emit("agent.stopped", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.assertIn(sketch.ALONE, self.one("drafts")["how"])
+
+    def loop(self):
+        return question.ask("demo", {"title": "One thing more", "about": ["demo core-loop"], "then": "write it down", "fields": [
+            {"id": "loop", "label": "loop", "into": "docs/concept.md#Core loop", "suggest": "x", "words": "may",
+             "choices": [{"id": "x", "label": "It hops"}, {"id": "y", "label": "It sleeps"}]}]}, self.game)
+
+    def test_who_has_answered_a_part_of_it_is_not_told_that_nobody_has(self):
+        on_the_page(lambda: question.answer(self.qid, {"hook": {"choice": "y"}, "loop": {"words": "I don't know"}}))
+        question.write(self.qid, ["loop"])
+        question.close(self.qid, "done")
+        self.loop()
+        self.assertEqual(self.now(), [])
+        self.clock = sketch.WAITED
+        self.assertEqual(self.now(), self.BOTH)
+        for kind in ("drafts", "sketch"):
+            item = self.one(kind)
+            self.assertIn("from the answers that are there", item["how"])
+            self.assertIn("python tools/sketch.py idea --project-dir", item["how"])
+            for wrong in ("idea alone", "Nobody has answered"):
+                self.assertNotIn(wrong, item["text"] + item["how"])
+
+    def test_a_later_question_about_a_page_that_says_what_the_game_is_makes_nothing_of_the_idea_alone(self):
+        question.close(self.qid, "they have written it themselves", take_back=True)
+        self.write("concept.md", "Hook", "A frog on a road.")
+        self.told()
+        self.loop()
+        self.draw("a", "b", "c")
+        self.assertNotIn("alone", self.one("drafts")["how"])
+
     def test_where_the_answers_say_something_else_than_the_sketch_the_plan_goes_by_them_and_no_second_one_is_made(self):
         self.clock = sketch.WAITED
         self.emit("ticket.created", ticket="T-0001")

@@ -198,6 +198,19 @@ class TicketTests(Sketches):
         self.assertEqual(0, self.new()[0])
         self.assertFalse(sketch.made_alone(question.everything().values(), self.game, "T-0001"), "it was made with their answers")
 
+    def test_what_they_have_answered_goes_before_what_is_suggested_for_the_rest(self):
+        qid = self.form(sketch.WAITED + 20)
+        on_the_page(lambda: question.answer(qid, {"hook": {"choice": "other"}, "loop": {"words": "I don't know"}, "sign": {"choice": "x"}}))
+        question.write(qid, ["loop"])
+        question.close(qid, "done")
+        question.ask("demo", {"title": "One thing more", "about": ["demo core-loop"], "then": "write it down", "fields": [
+            {"id": "loop", "label": "What does one do?", "into": "docs/concept.md#Core loop", "suggest": "fly", "words": "may", "choices": [
+                {"id": "fly", "label": "Fly and gather"}, {"id": "sting", "label": "Sting a bear"}]}]}, self.game)
+        said = said_by(sketch.main, "idea", "--project-dir", self.game)[1]
+        self.assertLess(said.index("A wasp"), said.index("- What does one do? Fly and gather"))
+        for wrong in ("Nobody has answered", sketch.ALONE):
+            self.assertNotIn(wrong, said)
+
     def test_who_makes_something_of_the_idea_gets_their_words_and_what_is_suggested_and_says_what_it_has_assumed(self):
         self.form(sketch.WAITED + 20)
         code, said = said_by(sketch.main, "idea", "--project-dir", self.game)
