@@ -67,6 +67,13 @@ class TestAlbum(unittest.TestCase):
         self.assertTrue(album.keep(self.game, "T-0002", self.copy))
         one = album.of(self.game)["T-0002"]
         self.assertEqual((one["film"].name, one["film"].read_bytes(), one["moves"]["moments"]), ("T-0002.film-34-10-10.webp", SMALL, 34))
+        for name in ("film.webp", "film.png"):  # the half of one never comes in, and without its small copy the film itself does
+            file = self.copy / ".studio" / name
+            file.write_bytes(file.read_bytes()[:-3])
+            os.utime(file, (1000, 1000))
+            album.keep(self.game, "T-0002", self.copy)
+            film = album.of(self.game)["T-0002"]["film"]
+            self.assertEqual(film and film.suffix, ".png" if name == "film.webp" else None, name)
 
     def test_a_small_copy_of_another_moment_is_not_taken_for_it(self):
         shoot(self.copy, 1000)
