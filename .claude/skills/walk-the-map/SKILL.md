@@ -262,15 +262,18 @@ the game looks now, then ask: "Shall the studio draw three pictures of how your 
 choose one, and the game is built to look like it." On their yes:
 
 1. The `designer` agent draws them, with `<game>` and the names of the files: `a.svg`, `b.svg` and
-   `c.svg` in `<game>/docs/drafts/`, or the next three letters when these are there.
-2. `python tools/drafts.py show <game>` puts them beside each other into one picture and says where
-   it lies. Open it for them, or show it here where their screen cannot be reached. Words are
-   missing in it: say so. Commit the three files.
-3. Give the name of each with its sentence, from the left, and which one the designer suggests.
-   Ask: "Which one is your game: <the three names>, or none of these?"
-4. Write what they chose under `## Look` in `docs/direction.md`: its name, their words, unedited,
-   and in a line of its own `The picture: docs/drafts/b.svg`. Show them the lines and commit them.
-   On "none of these" write only their words, and draw three others after them, if they want.
+   `c.svg` in `<game>/docs/drafts/`, or the next three letters when these are there. In a game with
+   three dimensions it builds one scene, `scene.cs`.
+2. It draws each of them in several styles, and lays them beside each other in
+   `<game>/.studio/styles.png`. Open that for them, or show it here where their screen cannot be
+   reached. Commit what it has made in `docs/drafts`.
+3. Give the name of each with its sentence and its styles, from the left, and which one the
+   designer suggests. Ask: "Which one is your game, and in which style, or none of these?"
+4. Write what they chose under `## Look` in `docs/direction.md`: its name, and their words, unedited.
+   Then `python tools/styles.py take <game> <style> <picture>`, such as `water b`: it writes the
+   picture and the style below that, keeps the star of the game, and every picture, place and word
+   follows it from then on. Show them the lines and commit them. On "none of these" write only
+   their words, and draw three others after them, if they want.
 
 For `real-look` their choice and what they said with it are the request's words: go on with step 5
 above. In a run (`/run-studio`) all of this is on the page: its item `drafts` says how. There the

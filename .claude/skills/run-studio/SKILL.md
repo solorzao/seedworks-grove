@@ -51,7 +51,7 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
-**drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as in its example, with the designer's names and sentences. Nothing waits for the click: until then all goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
+**drafts**: the `designer` agent gets the game, the files, a style that they like, and after a no their words. Look at `.studio/styles.png`, its pictures in several styles, and ask as in its example. Nothing waits for the click: until then all goes by what you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
 **sketch**: "A sketch" in `/build`, from where its line says. When it is `done`: a PushNotification that they can play it. The page takes their words: ask nothing.
 

@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402,F401  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
 import records  # noqa: E402
+import styles  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_models.cs"
 IN_COPY = "Assets/Game/StudioModels.cs"
@@ -92,8 +93,8 @@ def print_of(game):
 
 
 def _kit(game):
-    """Of the kit and this tool: when they change, everybody may walk in another way."""
-    its = [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs")]
+    """Of the kit, the style and this tool: when they change, everybody may walk or look in another way."""
+    its = [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs") or name == styles.STYLE]
     return _print_of(game, its) + _print_of(SCRIPT.parent, [SCRIPT.name])
 
 

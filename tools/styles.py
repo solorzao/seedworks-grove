@@ -8,6 +8,9 @@ Controls: C3 (the choice is the person's), C7 (what an agent has drawn is looked
         draws the pictures of docs/drafts in these styles and views, all with one start of Godot, and says what is wrong with one. Without names it takes
         the newest set, and without --in every style that fits. They lie in the game's .studio/styles/<picture>-<style>-<view>.webp, and the whole views
         beside each other in .studio/styles.png, for whoever has drawn them. `scene` is docs/drafts/scene.cs, built with the kit in three dimensions.
+  python tools/styles.py take <game> <style> [<picture>] --answer Q-1a2b3c
+        the person's choice, and only theirs: Assets/STYLE.txt, docs/star/ and the line in docs/direction.md, all in one go. On the page their click does it.
+        Without a picture it is the game itself as they saw it in this style.
   python tools/styles.py beside <game>            the star and the game as it is now in one picture, .studio/beside.png: the three views above, the newest
                                                   pictures of the game below. For whoever builds or checks a piece.
   python tools/styles.py again <game> [--in pixel,water]   three moments of the game itself in other styles: .studio/styles/now-<style>-<1 to 3>.webp
@@ -56,7 +59,6 @@ WIDE, MOST = 1280, 240 * 1024  # of a picture that the person chooses from, and 
 SAMPLE_WIDE, SAMPLE_MOST = 800, 69 * 1024
 CELL = 480  # points of a picture on a sheet
 SCENE_FILE = drafts.FOLDER + "/scene.cs"
-DIRECTION, LINE = "docs/direction.md", "The style: %s"
 SHINES, MOST_LAMPS = 130, 16  # units, when a drawing does not say how far a lamp does, and so many lamps at most
 FLAMES = ("ffc27a", "fff0c0")  # what shines in the evening: tools/godot_styles.cs
 NEAR = (320, 180, 320)  # the middle, when a drawing does not say where to look
@@ -304,44 +306,6 @@ def samples(only=()):
 
 # ---------------------------------------------------------------- the star
 
-def take(game_dir, style, picture="", answer=""):
-    """Make a style the star of a game, with the picture that the person has chosen, or with the moments of the game itself when it is none (`again`).
-    All of it or nothing. Raises ValueError, in a sentence for the person. Whoever calls it has their click or their answer."""
-    import question
-    game = Path(game_dir)
-    if style not in styles():
-        raise ValueError("there is no style with this name")
-    seen = [game / MADE / ("%s-%s-%s.webp" % (picture or "now", style, n if not picture else view)) for n, view in enumerate(VIEWS, 1)]
-    if not all(path.is_file() for path in seen):
-        raise ValueError("the pictures of this style are not there any more. Let them be drawn again")
-    drawing = drafts.file_of(game, picture) if picture and picture != SCENE else drafts.chosen(game)
-    new = {game / STYLE: says(style, drawing.read_bytes() if drawing else None).encode("utf-8")}
-    new.update({game / STAR / (view + ".webp"): path.read_bytes() for view, path in zip(VIEWS, seen)})
-    page, text = question._page(game, DIRECTION)
-    look, lines = question._apart(question._look_of(text))
-    lines = [line for line in lines.splitlines() if not line.startswith("The style: ")]
-    if picture and not any(drafts.LINE.fullmatch(line) for line in lines if line.endswith("/%s.svg" % picture)):
-        lines = ["The picture: %s" % (SCENE_FILE if picture == SCENE else "%s/%s.svg" % (drafts.FOLDER, picture))]
-    new[page] = question._put(text, "Look", "\n\n".join(one for one in (look, "\n".join([*lines, LINE % styles()[style]["name"]])) if one)).encode("utf-8")
-    old = {path: path.read_bytes() if path.is_file() else None for path in new}
-    try:
-        for path, raw in new.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            records.write_atomic(path, raw)
-    except OSError:
-        for path, raw in old.items():
-            with contextlib.suppress(OSError):
-                if raw is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    records.write_atomic(path, raw)
-        raise
-    name = styles()[style]["letters"]
-    if name:
-        letters.lay(game, name)
-    return list(new)
-
-
 def beside(game_dir):
     """The star above and the newest pictures of the game below, in one. Returns (the file or None, what is wrong, in sentences)."""
     game = Path(game_dir).resolve()
@@ -384,6 +348,12 @@ def is_deep(game_dir):
     return any("new Space(" in path.read_text(encoding="utf-8", errors="replace") for path in (Path(game_dir) / "Assets/Game").glob("*.cs"))
 
 
+def take(game_dir, style, picture=None, answer=None):
+    """The person takes this style for their game, as they have seen it (tools/star.py). Raises star.Refused."""
+    import star as its
+    return its.take(game_dir, style, picture, answer)
+
+
 # ---------------------------------------------------------------- the command
 
 def _listed(deep):
@@ -412,6 +382,11 @@ def main(argv=None):
     p.add_argument("names", nargs="*", help="such as a b c, or scene (without: the newest set)")
     p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE", help="such as pixel,water (without: all that fit)")
     p.add_argument("--views", type=words, nargs="+", default=[], help="such as whole,near (without: all three)")
+    p = sub.add_parser("take", help="the person's choice: the style of the whole game, as they saw it")
+    p.add_argument("game_dir")
+    p.add_argument("style")
+    p.add_argument("picture", nargs="?", help="such as b, or scene (without: the game itself, as `again` drew it)")
+    p.add_argument("--answer", metavar="Q-1a2b3c", help="the question on the page in which they chose it")
     p = sub.add_parser("beside", help="the star and the game as it is now, in one picture")
     p.add_argument("game_dir")
     p = sub.add_parser("again", help="three moments of the game itself in other styles")
@@ -422,6 +397,18 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.command == "list":
         print("\n".join(_listed(args.deep)))
+        return 0
+    if args.command == "take":
+        import star as its
+        game = _game(args.game_dir)
+        try:
+            if game is None:
+                raise its.Refused("%s is not a game of this studio (no game.json)" % args.game_dir)
+            taken = take(game, args.style, args.picture, args.answer)
+        except (its.Refused, OSError) as e:
+            print("%s %s" % ("BLOCKED [C3]" if isinstance(e, its.NotThePerson) else "STOP", e), file=sys.stderr)
+            return 1
+        print("The game looks like this from now on: %s" % styles()[args.style]["name"] if taken else "It is the star of this game already.")
         return 0
     import godot_run
     only, views = ([one for part in getattr(args, key, []) for one in part] for key in ("only", "views"))  # PowerShell makes several words of pixel,water

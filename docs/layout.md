@@ -140,6 +140,7 @@ tools/
   question.py                asks the person on the dashboard, and puts the answers into their own pages; the first form holds the decision about the first stage (C19)
   letters.py                 the letters of a game: the shelf of fonts, and how one gets into a picture, a sketch and a game (C3, C7)
   drafts.py                  the three pictures of how a game may look, and one of each further place: what may stand in one, which were chosen, and all beside each other (C3, C7)
+  star.py                    the north star of a game: lays in the style that the person has taken, looks whether it still stands, and keeps what QA said of the game beside it (C3, C7, C19). `styles.py` calls it
   versions.py                new versions of a model, from what the person says to their click: the ticket, each version, the question, and the one that they took (C12, C19). `models.py` calls it
   godot_drafts.gd            draws them for it, as Godot does
   godot_words.gd             writes the words of a drawing into it as shapes, for both tools that draw them
@@ -245,6 +246,7 @@ A tool adds these when they are needed:
 | `<game>/Assets/Talk.txt` | the agent `builder`, after the story on the person's own page and their wishes | what the figures say: a heading for each moment, and below it "Name: words", or "Name (sad): words" where one shall see how it is said, and the answers to choose from as "> words" below it. The rules read it (`Assets/Sim/Talk.cs`), and the page shows it. Most games have none |
 | `<game>/Assets/Art/icon.svg` | the agent `builder` | the game's icon, when somebody has drawn one. Without it `tools/program.py` makes one from the game's pictures |
 | `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
+| `<game>/Assets/STYLE.txt`, `<game>/docs/star/` | `tools/styles.py` (`take`, and the person's click on the page) | how the whole game looks: the name of the style, with its colours where it has some, and the three pictures in which the person has chosen it. A game without them is drawn as the kit does it by itself. A sketch may have a STYLE.txt alone, with the line `suggested: yes` |
 | `<game>/docs/story.txt` | the agent `tech-lead`, until the person has said yes to the plan; then `tools/story.py` alone (`change`, `take`, `add`, and the clicks on the page) | the story as a line of moments with branches, in plain words. The head of `tools/story.py` says how it is written. A game without a story has none |
 | `<game>/docs/drafts/story-1a.txt` | the agent `designer` | a way the story could go, a whole story in the same form: the number of the round and a letter |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
@@ -345,7 +347,7 @@ One JSON object per line:
 | `ticket.more_steps` | `tools/ticket.py` | the person lets builders make as many tool calls again for this ticket (C14). Each one counts | in a run `answer` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it), `after` (the ticket that it was begun on, only with `--after`) |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message`; when QA, the reviewer or the person saved it, `lost`: the older saves that are not on the ticket's branch any more. Whoever saved was told what of them is missing |
-| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
+| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `star` (how the game looks beside its north star: empty for close, else what is different), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes, or `begin` by the actor `system`: then `words` names the wish, the answer or the gate in which they have asked for it, and `agreed` stands there when that answer was a click on this very request | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part`, `words`, `agreed` |
@@ -375,6 +377,7 @@ One JSON object per line:
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome`, `not_done` when their click could not be carried out |
 | `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences) |
 | `story.taken` | `tools/story.py` | the person took another way for the story (C3) | `draft`, `differs` (each moment that is `new`, `changed`, `moved` or `gone`) |
+| `style.taken` | `tools/star.py` | the person chose how their whole game looks (C3) | `style`, `picture` (empty: the game itself as they saw it in this style), `was`, `answer`, `sign` (a fingerprint of `Assets/STYLE.txt` and the pictures of the star, which C7 holds them against) |
 | `story.drawn` | `tools/story.py` | `add`: the studio filled in what it knows of a moment | `moment`, `added` |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`, `picture`), `text`, `title`, `about`, with a picture also `shows`: which moment of the game is to be seen on it |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
@@ -393,7 +396,7 @@ mark in a game that has no `game-map.json`).
 
 The types without a tool of their own are written with
 `python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`, with `--set <field>=<text>` for each
-field of `data`. It refuses `project.created`, `ticket.verified`, a gate without a game or a name that it knows, and a decision at a gate
+field of `data`. It refuses `project.created`, `ticket.verified`, what begins with `style.`, `story.` or `model.`, a gate without a game or a name that it knows, and a decision at a gate
 that is not the person's (C19). An agent is the actor of what it writes, whatever `--actor` says.
 
 ### Not kept, in `.studio/trace.jsonl`
@@ -404,7 +407,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
-| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `hooks/keep_going.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py`, `tools/newer.py`, `tools/story.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id`; `left_undone` when nobody answered in Claude Code's own window |
+| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `hooks/keep_going.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py`, `tools/newer.py`, `tools/story.py`, `tools/star.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id`; `left_undone` when nobody answered in Claude Code's own window |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 

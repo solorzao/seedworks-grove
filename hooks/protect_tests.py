@@ -39,6 +39,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   a game's game-map.json (C28) and tuning.json (C27): the tools ask for the person's answer or their pick.
 - C3: the story of a game, docs/story.txt, is written by hand by the tech-lead alone, and only until the person has said yes to the plan or
   has changed something in it (tools/story.py may_write). After that `tools/story.py` writes it, and asks for the person's word.
+- C3: how a game looks, Assets/STYLE.txt and the pictures in docs/star/, is the person's choice. Nobody writes these by hand, in any role and in any copy, and
+  neither does the conversation: they belong together, and `python tools/styles.py take` lays all of them with the person's click.
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
   tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
   CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
@@ -159,6 +161,7 @@ RECORD_DIRS = (REQUESTS_DIR, EXPERIMENTS_DIR, "tickets")
 DECIDED = re.compile(r'"status"\s*:\s*"(?!draft")\w+"|^given_up:[ \t]*yes\b', re.M)  # in a record: what only the person's word may bring about
 PERSONS_PAGES = ("concept.md", "design.md", "direction.md", "kill-criteria.md")  # in a game's docs/: C3 for every agent
 STORY = "story.txt"  # in a game's docs/: what happens in it is the person's, and the tech-lead writes it down first. Keep in step with tools/story.py FILE
+STYLE, STAR = ("assets", "style.txt"), ("docs", "star")  # in a game: how all of it looks, and the pictures in which the person has chosen that. Keep in step with tools/styles.py
 PATTERN_DIRS = ("templates", "catalog")  # in a studio's folder: what lies there is no game of its own
 PATH_FIELDS = ("file_path", "notebook_path")
 STUDIO_DIR = ".studio"
@@ -338,6 +341,11 @@ def as_written(path_str, cwd=None):
 def names(p):
     """Every component of p below its drive or share, each read by name_of."""
     return [name_of(part) for part in (p.parts[1:] if p.anchor else p.parts)]
+
+
+def of_the_look(parts, games):
+    """True for the style of a game and for the pictures of its star, or the folder itself."""
+    return any(tuple(parts[depth:]) == STYLE or tuple(parts[depth:depth + 2]) == STAR for depth in games)
 
 
 def is_event_log(p, studios):
@@ -592,11 +600,16 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None, certain=True
     if role == "human" and guards_the_studio(parts, guarded, games, ("hooks", "tools", "dashboard")) and alone(session):
         return ("C3", "C3 spec change control (P6, P3): while the studio works by itself nobody changes its own programs, hooks or .claude "
                 "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. %s" % (p.name, NO_YES))
-    if role == "human" and not (theirs and alone(session)):
+    look = of_the_look(parts, games) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
+    if role == "human" and not look and not (theirs and alone(session)):
         return None
     if scratch and games:  # a copy of the game that is thrown away: nothing in it is a test or a decision
         return None
 
+    if look:
+        return ("C3", "C3 spec change control (P6, P3): nobody writes by hand how the game looks (%s). The style and the pictures of its star belong together, and "
+                "the person has chosen them: only their click changes them, or `python tools/styles.py take` with their answer. If something cannot be told in this "
+                "style, say so in your answer." % p.name)
     if tale and theirs:
         why = None if role == "tech-lead" else "the tech-lead writes it" if role != "human" else "here the studio works by itself, and the tech-lead writes it"
         why = why or may_not_write(tale)

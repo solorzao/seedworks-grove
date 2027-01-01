@@ -54,20 +54,23 @@ After their yes, beside the pictures and the sketch: nothing waits for it. How b
 ```
 
 ## Which picture is it?
-Three pictures of the designer, in the order in which they lie beside each other. The label is the name of the look and `means` one sentence of what one sees: both stand below the picture, and the label comes onto their page with the choice. Only the last choice, `none`, has no picture.
+Three pictures of the designer, in the order in which they lie beside each other, each in four to six `styles`, the one that suits it best first. `python tools/styles.py show` has drawn them, and the page shows each style from three sides: the whole, the evening, and near. The label is the name of the look and `means` one sentence of what one sees: both stand below the picture, and the label comes onto their page with the choice. Only the last choice, `none`, has no picture. In a game with three dimensions there is one scene, so one choice with a picture, `docs/drafts/scene.cs`, and `none`. When they have said that they like a style, the text says what became of that: "You liked pixel art: it comes first in all three", or that it does not fit, and what is nearest. The click takes picture and style, and writes both down.
 ```json
 {
  "title": "The Frog: which of these is your game?",
- "text": "The studio has drawn three pictures of the same moment, and only the look differs. Click the one that is your game. It is then built to look like it, as far as a small game can.\n\nThe studio suggests the night: the frog is the one bright thing in it, so nobody loses sight of it between the cars.\n\nNothing waits for your answer. Until it is there, the studio goes by the picture that it suggests.",
+ "text": "This is how your frog game could look. It is not built yet: these are three pictures of the same moment, and the game's own code has drawn each of them in several styles. Look at them in the evening and from close by, too. What you take is the star that your whole game follows.\n\nThe studio suggests the night, as a comic: the frog is the one bright thing in it, so nobody loses sight of it between the cars.\n\nNothing waits for your answer. Until it is there, the studio goes by the picture that it suggests.",
  "fields": [
   {"id": "look", "label": "Which one is it?", "help": "Below you can say what should be different in it.", "into": "docs/direction.md#Look", "suggest": "b", "words": "may",
-   "choices": [{"id": "a", "label": "Toy cars", "means": "A sunny road with round, shiny cars, and a green frog that looks up at you", "picture": "docs/drafts/a.svg"},
-               {"id": "b", "label": "Warm night", "means": "A dark blue road, headlights that glow, and a frog as yellow as a lamp", "picture": "docs/drafts/b.svg"},
-               {"id": "c", "label": "Paper cut-outs", "means": "Everything is cut out of coloured paper, with soft shadows below it", "picture": "docs/drafts/c.svg"},
+   "choices": [{"id": "a", "label": "Toy cars", "means": "A sunny road with round, shiny cars, and a green frog that looks up at you", "picture": "docs/drafts/a.svg",
+                "styles": ["book", "paper", "water", "pixel"], "outcome": "Your game is drawn like this from now on."},
+               {"id": "b", "label": "Warm night", "means": "A dark blue road, headlights that glow, and a frog as yellow as a lamp", "picture": "docs/drafts/b.svg",
+                "styles": ["comic", "pixel", "water", "wood"], "outcome": "Your game is drawn like this from now on."},
+               {"id": "c", "label": "Paper cut-outs", "means": "Everything is cut out of coloured paper, with soft shadows below it", "picture": "docs/drafts/c.svg",
+                "styles": ["paper", "book", "water", "pixel"], "outcome": "Your game is drawn like this from now on."},
                {"id": "none", "label": "None of these", "means": "Say below what is missing. You get three others"}]}
  ],
  "about": ["frog look"],
- "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`: the choice and their words come under Look of docs/direction.md. 2. Close this one, and commit games/frog/docs/direction.md and log/events.jsonl. On none, whats_next.py names the pictures again: the designer draws the next three after their words. When they have chosen another one than b, and a ticket that draws something is being built or in the game: the tech-lead agent makes a ticket that gives the game the chosen look."
+ "then": "The game is games/frog. Their click has taken the picture and the style already, and the sketch wears it. Only when `show` says that it is not done: `python tools/question.py write <Q-id>`, then `python tools/styles.py take games/frog <style> <picture> --answer <Q-id>`. Words of theirs are a wish about the look: they stand on their page, and who draws goes by them first. Close this one, and commit games/frog and log/events.jsonl. On none, whats_next.py names the pictures again: the designer draws the next three after their words. When they have chosen another one than b, and a ticket that draws something is being built or in the game: the tech-lead agent makes a ticket that gives the game the chosen picture. Another style alone is no work: the game wears it by itself."
 }
 ```
 
