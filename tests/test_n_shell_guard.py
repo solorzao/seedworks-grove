@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next", "newer")
+         "question", "wish", "running", "whats_next", "newer", "models")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},

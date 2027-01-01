@@ -162,6 +162,28 @@ class FromTheNoteToTheCard(Rounds):
         self.assertEqual(about, {"version": "1b", "says": "a wide skirt", "from": "", "ticket": "T-0003", "turn": {"steps": 24}})
         self.assertIn("1a  a shorter skirt", self.does("versions", self.game))
 
+    def test_a_keep_that_is_cut_off_leaves_nothing_half_kept_and_goes_on_at_the_next_try(self):
+        copy, real = self.begun(), worktree.save
+        for letter, skirt, whole in (("a", "short", 0), ("b", "wide", 1)):  # at its first commit, and at the one that takes it back
+            left = [whole]
+
+            def cut_off(*words, **more):
+                if not left[0]:
+                    raise worktree.Stop("the computer went off")
+                left[0] -= 1
+                return real(*words, **more)
+            test_a_worktree.write(copy, {"Assets/Game/Hanne.cs": LOOK.replace("long", skirt)})
+            with self.subTest(letter), mock.patch.object(worktree, "save", side_effect=cut_off):
+                self.refuses("keep", copy, "hanne", letter, "--says", skirt, says="went off", role="builder")
+            self.assertFalse((self.game / ".studio/models/hanne" / ("1" + letter)).exists())
+            if whole:  # what was saved lies under the next one, and is no part of it
+                self.git("reset", "-q", "--hard", at=copy)
+            self.keep(copy, letter, skirt, skirt)
+            self.assertEqual(self.looks(copy), LOOK)
+            kept = self.now()["versions"][-1]["commit"]
+            self.assertEqual(self.git("show", kept + "^:games/pong/Assets/Game/Hanne.cs") + "\n", LOOK, "a version is all its difference from the game")
+            self.assertIn(skirt, self.git("show", kept + ":games/pong/Assets/Game/Hanne.cs"))
+
     def test_the_next_one_can_begin_at_an_earlier_one(self):
         copy = self.begun()
         self.keep(copy, "a", "short", "a shorter skirt", "--from", "1a")
@@ -319,6 +341,19 @@ class TheyTakeOne(Rounds):
             self.refuses("take", self.game, "hanne/1a", "--answer", qid, says="BLOCKED [C19]")
             self.does("take", self.game, "hanne/1b", "--answer", qid)
         self.assertIn("wide", self.looks(copy))
+
+    def test_one_that_was_taken_and_sent_back_is_no_part_of_the_versions_of_the_next_round(self):
+        copy = self.two()
+        self.click(self.asked(), "v1a")
+        self.move("T-0003", "building")
+        self.does("begin", self.game, "hanne", "--wish", self.says("And red", "model hanne/1a"))
+        self.assertIn("short", self.looks(copy))
+        self.keep(copy, "a", "short and red", "as before, and red")
+        kept = self.now()["versions"][-1]
+        self.assertEqual((kept["version"], kept["from"]), ("2a", "1a"))
+        self.assertEqual(self.git("show", kept["commit"] + "^:games/pong/Assets/Game/Hanne.cs") + "\n", LOOK)
+        self.click(self.asked(), "v2a")
+        self.assertEqual((self.stage(), self.looks(copy)), ("review", LOOK.replace("long", "short and red")))
 
     def test_only_words_begin_at_the_game_or_at_the_one_that_they_name(self):
         copy = self.two()

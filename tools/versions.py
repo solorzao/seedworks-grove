@@ -255,9 +255,22 @@ def _copy(place, tid):
     if not copy.folder.is_dir():
         wt.create(place, tid)
     _clean(place, wt.open_copy(place, tid))
+    _as_begun(place, copy)
     if not wt.holds(place.top, wt.commit_of(copy.folder, "HEAD"), wt.main_tip(place)):
         wt.update(place, tid)
     return wt.open_copy(place, tid)
+
+
+def _as_begun(place, copy):
+    """Take back on the ticket's branch what a version has left there: one that was taken and sent back, or a `keep` that was cut off between its two
+    commits. Each version is all its difference from the game, so none may lie under the next. Returns whether there was something."""
+    head = wt.commit_of(copy.folder, "HEAD")
+    game = wt.tree_of(copy.folder, wt.begun_at(place, head, wt.main_tip(place)))
+    if wt.tree_of(copy.folder, head) == game:
+        return False
+    wt.git(copy.folder, "read-tree", "--reset", "-u", game)
+    wt.save(_builders(place), copy.ticket, ["The copy is as the game is"])
+    return True
 
 
 def _clean(place, copy, known=None):
@@ -344,7 +357,11 @@ def keep(copy_game, model, letter, says, begins=""):
         raise Refused("there is no version %s of %s" % (begins, model))
     copy, ticket = wt.open_copy(place, tid), wt.ticket_file(place, tid)
     wt.git(copy.folder, "checkout", "-q", "HEAD", "--", ticket)  # its words are the same in every version
-    tree, old = wt._all_taken(copy), wt.commit_of(copy.folder, "HEAD")
+    tree = wt._all_taken(copy)
+    with _quietly():
+        if _as_begun(place, copy):
+            wt.git(copy.folder, "read-tree", "--reset", "-u", tree)
+    old = wt.commit_of(copy.folder, "HEAD")
     for v in [None, *one["versions"]]:
         if tree == wt.tree_of(copy.folder, old) if v is None else tree == wt.tree_of(place.top, v["commit"]):
             raise Refused("the copy is the same as %s, so there is nothing new to keep" % ("the game" if v is None else "%s/%s" % (model, v["version"])))
@@ -356,14 +373,14 @@ def keep(copy_game, model, letter, says, begins=""):
     into.mkdir(parents=True)
     try:
         seen, lacks = _pictures(copy.game, model, into)
+        with _quietly():
+            wt.save(place, tid, ["%s/%s: %s" % (model, version, says)])
+            commit = wt.commit_of(copy.folder, "HEAD")
+            wt.git(copy.folder, "read-tree", "--reset", "-u", old)
+            wt.save(place, tid, ["%s/%s is kept, and the copy is as it was" % (model, version)])
     except BaseException:
         shutil.rmtree(str(into), ignore_errors=True)
         raise
-    with _quietly():
-        wt.save(place, tid, ["%s/%s: %s" % (model, version, says)])
-        commit = wt.commit_of(copy.folder, "HEAD")
-        wt.git(copy.folder, "read-tree", "--reset", "-u", old)
-        wt.save(place, tid, ["%s/%s is kept, and the copy is as it was" % (model, version)])
     data = {"version": version, "says": says, "from": one["from"], "ticket": tid, **seen}
     records.write_atomic(into / "version.json", (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     wt.note(place, tid, "model.kept", "%s/%s: %s" % (model, version, says), model=model, version=version, says=says, commit=commit, next=begins, **{"from": one["from"]})
