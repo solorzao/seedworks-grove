@@ -17,17 +17,21 @@ namespace Game.Runtime
         internal const string Seen = @"
 uniform sampler2D deep_ : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D looks_ : hint_normal_roughness_texture, repeat_disable, filter_nearest;
-float near_(vec2 uv, mat4 back) { vec4 p = back * vec4(uv * 2.0 - 1.0, textureLod(deep_, uv, 0.0).r, 1.0); return max(0.0001, -p.w / p.z); } // one part of a metre, which is even on a flat thing
+float part_(float depth, mat4 back) { vec4 p = back * vec4(0.0, 0.0, depth, 1.0); return max(0.0001, -p.w / p.z); } // one part of a metre, which is even on a flat thing
+float near_(vec2 uv, mat4 back) { return part_(textureLod(deep_, uv, 0.0).r, back); }
 float walks_(float rough) { return smoothstep(0.72, 0.6, rough); }
 float grows_(float rough) { return smoothstep(0.84, 0.88, rough) * smoothstep(0.96, 0.92, rough); }
 vec4 lines(vec2 uv, vec2 window, float wide, mat4 back, out vec3 face, out float far) {
   vec2 px = min(window.x / 960.0, window.y / 540.0) / window;
   vec2 ring[4] = { vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.707, 0.707), vec2(0.707, -0.707) };
-  float here = near_(uv, back), most = here, around = 0.0;
-  vec2 sides[4]; for (int i = 0; i < 4; i++) { vec2 by = max(vec2(1.0), round(abs(ring[i]) * px * wide * window)) * sign(ring[i]) / window; // whole points, or both sides are not equally far
-    sides[i] = vec2(near_(uv + by, back), near_(uv - by, back)); most = max(most, max(sides[i].x, sides[i].y)); }
-  for (int i = 0; i < 4; i++) { float leap = abs(sides[i].x + sides[i].y - 2.0 * here) / max(here, 0.0001) / most; around += smoothstep(0.7, 1.3, leap / (0.16 + 0.02 / most)); }
-  vec4 mine = textureLod(looks_, uv, 0.0); face = normalize(mine.xyz * 2.0 - 1.0); far = 1.0 / here;
+  vec4 mine = textureLod(looks_, uv, 0.0); face = normalize(mine.xyz * 2.0 - 1.0);
+  float here = near_(uv, back), most = here, around = 0.0; far = 1.0 / here;
+  vec2 opens = vec2(back[0].x, back[1].y); float turned = min(-0.03, dot(face, vec3((uv * 2.0 - 1.0) * opens, -1.0)));
+  vec2 sides[4]; float slope[4]; for (int i = 0; i < 4; i++) { vec2 by = max(vec2(1.0), round(abs(ring[i]) * px * wide * window)) * sign(ring[i]) / window; // whole points, or both sides are not equally far
+    sides[i] = vec2(near_(uv + by, back), near_(uv - by, back)); most = max(most, max(sides[i].x, sides[i].y));
+    slope[i] = here * dot(face.xy, 4.0 * by * opens) / turned; } // what a flat thing that looks this way would have between the two
+  for (int i = 0; i < 4; i++) { float leap = abs(sides[i].x + sides[i].y - 2.0 * here) / here / most, whole = here < 0.004 ? 0.0 : abs(sides[i].x - sides[i].y - slope[i]) / min(sides[i].x, sides[i].y) / most;
+    around += max(smoothstep(0.7, 1.3, leap / (0.16 + 0.02 / most)), smoothstep(0.7, 1.3, whole / (0.5 + 0.06 / most))); } // whole: right on an edge, where the point itself is half this and half that
   float meets = 0.0, they = 0.0, me = walks_(mine.a), green = grows_(mine.a);
   for (int i = 0; i < 2; i++) for (int k = -1; k <= 1; k += 2) {
     vec3 other = textureLod(looks_, uv + ring[i] * float(k) * px * max(0.5, wide * 0.4), 0.0).xyz * 2.0 - 1.0; meets += smoothstep(0.25, 0.6, 1.0 - dot(face, normalize(other)));

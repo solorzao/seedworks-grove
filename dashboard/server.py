@@ -52,6 +52,8 @@ Routes:
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show)
+  POST /api/styles    {project, do: "show"} -> draws the moments of the game itself in other styles (tools/styles.py again);
+                      {project, do: "take", style} -> the person takes one of those that they have seen
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
@@ -146,6 +148,7 @@ import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
+import styles  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
 
@@ -329,8 +332,8 @@ def _until_gone(it):
 
 
 def _take_up():
-    global _window, _program, _models
-    _window, _program, _models = _taken_up("play.json"), _taken_up("program.json"), _taken_up("models.json")
+    global _window, _program, _models, _styles
+    _window, _program, _models, _styles = (_taken_up(name) for name in ("play.json", "program.json", "models.json", "styles.json"))
 
 
 def _start(args, before=(), flags=0, **how):
@@ -549,33 +552,60 @@ ONE_LOOK = "The studio is looking at a game already. Wait until that is done."
 _models = None  # the pictures of what a game is made of, as they were asked for last: see `make_models`
 
 
+def _looks_at(before, project, game_dir, tool, does):
+    """Begin to let a tool make pictures of a game, one game at a time: (the answer, what was begun or what stands there). The answer comes at once."""
+    if before and not before["until"]:
+        return (409, {"ok": False, "reason": ONE_LOOK}), before
+    since = factory_common._now()
+    proc, said = _start_apart([tool + ".py", does, str(game_dir)], tool + "-")
+    now = {"project": project, "variant": "", "since": since, "until": "", "said": said, "game": game_dir, "before": set()}
+    _write_down(tool + ".json", now)
+    threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
+    return (200, {"ok": True}), now
+
+
 def make_models(project, game_dir):
-    """Begin to make the pictures of what a game is made of. The answer comes at once; `games[].models.making` says how it goes on."""
+    """Begin to make the pictures of what a game is made of. `games[].models.making` says how it goes on."""
     global _models
     with _opening:
-        if _models and not _models["until"]:
-            return 409, {"ok": False, "reason": ONE_LOOK}
-        since = factory_common._now()
-        proc, said = _start_apart(["models.py", "show", str(game_dir)], "models-")
-        _models = now = {"project": project, "variant": "", "since": since, "until": "", "said": said, "game": game_dir, "before": set()}
-        _write_down("models.json", now)
-        threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
-    return 200, {"ok": True}
+        answer, _models = _looks_at(_models, project, game_dir, "models", "show")
+    return answer
 
 
-def _with_models(games):
+_styles = None  # the moments of a game in other styles, as they were asked for last: see `make_styles`
+
+
+def make_styles(project, game_dir):
+    """Begin to draw the moments of a game in every style that fits it. `games[].styles.making` says how it goes on."""
+    global _styles
+    with _opening:
+        answer, _styles = _looks_at(_styles, project, game_dir, "styles", "again")
+    return answer
+
+
+def _trouble(now, made):
+    """What the tool has said that did not work, "" while it is at work or when it has made something."""
+    if not now["until"]:
+        return ""
+    try:
+        lines = [line for line in now["said"].read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+    except OSError:
+        lines = []
+    trouble = [line for line in lines if line.startswith("PROBLEM")] or ([] if made else lines[-1:] or ["no message"])
+    return trouble[0][:600] if trouble else ""
+
+
+def _with_looks(games):
     """What is being made of them now, or could not be: `making`, and the tool's own `trouble`."""
-    now = _models
     for game in games:
+        now = _models
         if now and game["models"] and game["slug"] == now["project"]:
-            until, trouble = now["until"], []
-            if until:
-                try:
-                    lines = [line for line in now["said"].read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
-                except OSError:
-                    lines = []
-                trouble = [line for line in lines if line.startswith("PROBLEM")] or ([] if game["models"]["made"] else lines[-1:] or ["no message"])
-            game["models"].update(making=not until or game["models"]["making"], trouble=trouble[0][:600] if trouble else "")
+            until, trouble = now["until"], _trouble(now, game["models"]["made"])
+            game["models"].update(making=not until or game["models"]["making"], trouble=trouble)
+        now = _styles
+        if game["styles"]:
+            its = now and game["slug"] == now["project"]
+            game["styles"].update(making=bool(its and not now["until"]), trouble=_trouble(now, game["styles"]["shown"]) if its else "")
     return games
 
 
@@ -651,7 +681,7 @@ def _next(view):
 def _studio():
     """Everything the page shows, as JSON."""
     view = studio_view.build()
-    _with_models(view["games"])
+    _with_looks(view["games"])
     return _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "awake": _awake(), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
@@ -869,7 +899,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
                  "/api/wish": self._wish, "/api/story": self._change_story, "/api/run": self._run, "/api/play": self._play,
-                 "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/newer": self._bring}.get(self._address().path)
+                 "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/styles": self._other_styles, "/api/newer": self._bring}.get(self._address().path)
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -1014,7 +1044,8 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("at_once") and whats_next.is_yes(now, said["project"]):
             refused = running.set_plans(True)
             return 200, {"ok": True, **({"not_set": refused} if refused else {"at_once": True})}
-        return 200, {"ok": True, **({"outcome": now["outcome"]} if now["state"] == question.CLOSED else {})}  # the click has done all there was to do
+        star = question.star_of(now)  # the click on a picture in a style: it is laid in already
+        return 200, {"ok": True, **({"outcome": now["outcome"]} if now["state"] == question.CLOSED else {}), **({"star": star} if star else {})}  # the click has done all there was to do
 
     def _wish(self, body):
         project, text, kind = body.get("project", ""), body.get("text"), body.get("kind", "wish")
@@ -1061,6 +1092,31 @@ class Handler(BaseHTTPRequestHandler):
         if game_dir is None:
             return 404, {"error": "no such game"}
         return make_models(project, game_dir)
+
+    def _other_styles(self, body):
+        """The game in other styles, and the one of them that the person takes."""
+        project, style, do = body.get("project"), body.get("style", ""), body.get("do")
+        if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
+            return 400, {"error": "invalid project"}
+        if do not in ("show", "take"):
+            return 400, {"error": "invalid do"}
+        game_dir = studio_view.game_dir(project)
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        its = studio_view.in_styles(game_dir, project)
+        if its is None:
+            return 409, {"ok": False, "reason": "This game was begun before there were styles, and cannot be drawn in another one yet."}
+        if do == "show":
+            return make_styles(project, game_dir)
+        if style not in [one["id"] for one in its["shown"]]:
+            return 409, {"ok": False, "reason": "You have not seen your game in this style yet. Look at it first."}
+        try:
+            styles.take(game_dir, style)
+        except ValueError as e:
+            return 409, {"ok": False, "reason": _sentence(e)}
+        factory_common.emit("style.taken", "The whole game looks like this now: %s" % styles.styles()[style]["name"], project=project, actor="human",
+                            control="C19", data={"style": style})
+        return 200, {"ok": True}
 
     def _change_story(self, body):
         project, sign = body.get("project"), body.get("sign")

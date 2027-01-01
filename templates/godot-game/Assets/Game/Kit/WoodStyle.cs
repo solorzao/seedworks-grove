@@ -18,7 +18,7 @@ const float gap = 4.0; const vec3 black = vec3(0.11, 0.1, 0.13); const vec3 shee
 vec3 print_(vec3 c) { float most = max(c.r, max(c.g, c.b)), full = (most - min(c.r, min(c.g, c.b))) / max(most, 0.12), leans = (c.r - c.b) / max(most, 0.12);
   vec3 ochre = mix(vec3(0.9, 0.67, 0.36), vec3(0.83, 0.42, 0.28), smoothstep(0.3, 0.6, (c.r - c.g) / max(most, 0.12))), blue = vec3(0.6, 0.71, 0.72);
   return mix(mix(sheet, ochre, smoothstep(0.26, 0.42, leans)), blue, smoothstep(0.02, -0.2, leans) * smoothstep(0.1, 0.25, full)); }
-float shade_(float here, float around) { float by = here / max(0.02, here + around); return clamp(0.42 * (1.0 - here) + 0.62 * (1.0 - smoothstep(0.3, 0.68, by)) - 0.04, 0.0, 1.0); }
+float shade_(float here, float around) { float by = here / max(0.02, here + around); return clamp(0.48 * (1.0 - here) + 0.54 * (1.0 - smoothstep(0.3, 0.68, by)) - 0.05, 0.0, 1.0); }
 ";
 
         internal override string Pass { get { return Screen.Replace("filter_linear;", "filter_linear_mipmap;") + Cutting + @"
@@ -63,7 +63,7 @@ void fragment() {
   float unit = min(VIEWPORT_SIZE.x / 960.0, VIEWPORT_SIZE.y / 540.0); vec2 px = unit / VIEWPORT_SIZE;
   vec3 face; float far; vec4 l = lines(SCREEN_UV, VIEWPORT_SIZE, 1.7, INV_PROJECTION_MATRIX, face, far);
   vec3 ray = vec3((SCREEN_UV * 2.0 - 1.0) * vec2(INV_PROJECTION_MATRIX[0].x, INV_PROJECTION_MATRIX[1].y), -1.0);
-  bool sky = far > 250.0;
+  bool sky = far * length(ray) > 0.94 / part_(0.0, INV_PROJECTION_MATRIX);
   if (sky) { face = -normalize(ray); far = 1.0 / length(ray); } // a ball around the eye
   vec3 up = normalize((INV_VIEW_MATRIX * vec4(face, 0.0)).xyz), p = ray * far, at = (INV_VIEW_MATRIX * vec4(p, sky ? 0.0 : 1.0)).xyz;
   // Which way the cuts go, and how fast that runs along on the picture
@@ -75,13 +75,15 @@ void fragment() {
   float lies = dot(at, along) * exp2(level), wide = gap * unit * exp2(often - level);
 
   vec3 c = shown(textureLod(scene, SCREEN_UV, 0.7).rgb);
-  float here = luma(c), around = luma(shown(textureLod(scene, SCREEN_UV, 5.5).rgb)), dark = shade_(here, around) * (1.0 - 0.8 * l.w);
+  float here = luma(c), around = luma(shown(textureLod(scene, SCREEN_UV, 5.5).rgb)), dark = shade_(here, around) * (1.0 - 0.6 * l.w);
   dark *= 0.84 + 0.32 * bumps(sky ? at.xz * 9.0 : at.xz * 2.3 + at.y * 1.7);
   float first = 0.5 * dark / (1.0 + between), cut = abs(fract(lies) - 0.5), ink = smoothstep(-0.65, 0.65, (first - 0.5 + cut) * wide) * smoothstep(0.1, 0.6, first * wide), more = smoothstep(-0.65, 0.65, (first * between - cut) * wide) * smoothstep(0.1, 0.6, first * between * wide);
   ink = max(ink, more) * smoothstep(0.03, 0.12, dark);
   ink = max(ink, smoothstep(0.86, 0.95, dark));
   ink *= 1.0 - l.z * (1.0 - l.w); // a seam of paper around who walks there
   ink = max(ink, max(max(l.x * (1.0 - l.z * (1.0 - l.w)), l.y * 0.85), l.z * l.w));
+  float round_ = luma(shown(textureLod(scene, SCREEN_UV, 3.2 + log2(unit)).rgb)); // eyes, a mouth
+  ink = max(ink, l.w * smoothstep(0.3, 0.5, (round_ - luma(shown(textureLod(scene, SCREEN_UV, 0.0).rgb))) / max(round_, 0.05)));
   vec3 print = print_(shown(textureLod(scene, SCREEN_UV + px * vec2(1.4, 0.9), 0.7).rgb));
   print = mix(print, sheet, l.z * (1.0 - l.w));
   ALBEDO = pow(mix(print, black, ink), vec3(2.2)); }";

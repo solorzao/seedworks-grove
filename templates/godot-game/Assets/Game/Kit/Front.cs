@@ -37,9 +37,12 @@ namespace Game.Runtime
         /// <summary>Once, after Begin: a pass of the style over the picture, and the words in front of it.</summary>
         private void Wear()
         {
-            if (Style.Now.Pass == "") return;
+            bool deep = false;
+            foreach (Node one in GetChildren()) deep |= one is Space;
+            string pass = deep ? Style.Now.Deep : Style.Now.Pass;
+            if (pass == "") return;
             AddChild(new BackBufferCopy { CopyMode = BackBufferCopy.CopyModeEnum.Viewport });
-            AddChild(new Over());
+            AddChild(new Over { Pass = pass });
             _front = new Front { Stage = this };
             AddChild(_front);
         }
