@@ -48,10 +48,11 @@ namespace Game.Runtime
             {
                 string file = Array.Find(OS.GetCmdlineUserArgs(), one => one.StartsWith("--jobs=")).Substring(7);
                 RenderingServer.SetDefaultClearColor(Colors.Black);
-                bool processor = RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
-                _finer = processor ? 1 : 2;
+                string card = RenderingServer.GetVideoAdapterName();
+                bool draws = Pulse.IsCard(card, RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu); // Windows calls its own program a card
+                _finer = draws ? 2 : 1;
                 _card = OS.GetEnvironment("STUDIO_CARD");
-                if (_card == "" && Pulse.IsCard(RenderingServer.GetVideoAdapterName(), processor)) _card = RenderingServer.GetVideoAdapterName();
+                if (_card == "" && draws) _card = card;
                 RenderingServer.ViewportSetActive(Root.GetViewportRid(), false);
                 _words = (RefCounted)ResourceLoader.Load<GDScript>("res://Assets/Game/StudioWords.gd").New();
                 using JsonDocument jobs = JsonDocument.Parse(File.ReadAllText(file));
