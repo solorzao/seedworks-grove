@@ -489,7 +489,7 @@ p + .made { margin-top: 18px; }
 .plot .first.calm:has(.btn) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .plot .first > div { flex: 1 1 100%; }
 .plot .first .typed { margin: 12px 0; }
-.plot .first .trouble { margin-bottom: 12px; }
+.plot .first .trouble { margin-top: 12px; }
 .program { margin-top: 10px; font-size: var(--t-sm); }
 .program p { margin-top: 6px; }
 .new-game { display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; background: var(--veil); border: 2px dashed var(--ink-soft); border-radius: var(--r-lg); padding: 11px 14px; font-weight: 600; font-size: var(--t-sm); }
@@ -1495,6 +1495,14 @@ function keep(view, place) {
   }
 }
 
+/* On the open card the picture changes above somebody who writes or reads there, so the top of the card alone would not keep their place. */
+function besideLook() {
+  const look = document.querySelector(".look-now"), used = document.activeElement, top = (n) => n.getBoundingClientRect().top;
+  if (!look) return null;
+  const next = look.nextElementSibling || look.parentNode.nextElementSibling, box = look.closest(".open").contains(used) && !look.contains(used) && top(used) >= 0 && top(used) < innerHeight ? used : next && top(next) < 0 ? next : null;
+  return box && { box, top: top(box) };
+}
+
 /* What is in the box already stays where it is: that alone keeps the focus in it, and the film going. */
 function fill(box, nodes) {
   for (const n of [...box.childNodes]) if (!nodes.includes(n)) n.remove();
@@ -1508,7 +1516,7 @@ function render() {
     const unseen = view.end() - view.high() - view.at(), other = view === SHEET && drawnFor !== shownNow();  // the page below the window
     if (other || unseen > 1) setRoom(view, other ? 0 : room(view) - unseen);
     return reading(view);
-  });
+  }), beside = besideLook();
   for (const s of sections) {
     const box = byId(s.id), data = s.pick();
     box.hidden = data === null || (has(TABS, s.id) && s.id !== tab);
@@ -1526,8 +1534,10 @@ function render() {
     for (const [key, left, top] of rolled) for (const n of box.querySelectorAll("[data-hold]")) if (n.dataset.hold === key) n.scrollTo(left, top);
     if (had && (document.activeElement !== used || !used.getClientRects().length) && !focusOn(byKey(key)) && !(s.id === "waiting" && focusOn(byKey("now/on")))) focusNear(s.id, at);
   }
-  for (const box of document.querySelectorAll(".look-now")) box.draw();
+  const look = document.querySelector(".look-now"), used = document.activeElement, had = look && look.contains(used), at = had && placeOf("waiting", used), other = look && look.draw();
+  if (had && document.activeElement !== used && !focusOn(byKey(used.dataset.key))) focusNear("waiting", at);
   views.forEach((view, i) => keep(view, read[i]));
+  if (other && beside && beside.box.isConnected) keep(PAGE, beside);
   if (large.open && !byKey(large.from())) large.close();  // its question is gone, or shows other pictures by now
   showDrawer();
   drawnFor = shownNow();
@@ -1903,8 +1913,10 @@ function lookOnCard(slug, place, first) {
   const box = el("div", "look-now");
   box.draw = () => {
     const g = gameOf(slug), sign = JSON.stringify(g && [g.picture, g.film, g.sketch, g.chosen]);
-    if (sign !== box.sign) fill(box, [lookOf(g, place, first)].filter(Boolean));
+    if (sign === box.sign) return false;
+    fill(box, [lookOf(g, place, first)].filter(Boolean));
     box.sign = sign;
+    return true;
   };
   box.draw();
   return box;
@@ -1942,13 +1954,13 @@ function sketchBox(g, above) {
   if (s.state === "making") return el("div", "first calm", el("p", "", "A first sketch of your game is being made. ", !soon ? "It goes on when the studio is at work again." : Date.now() - Date.parse(s.since) > LONG ? "It takes longer than usual." : "You can play it in a few minutes."),
     idea, when(s.since) ? el("small", "soft num", "since " + when(s.since)) : null, kept);
   const play = (cls) => button(cls, "sketch/" + g.slug, (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch");  // it decides nothing
-  if (g.picture) return el("div", "first calm", el("p", "soft small", "Its first sketch is still here."), play("btn small"), idea, said, kept);
+  if (g.picture) return el("div", "first calm", el("p", "soft small", "Its first sketch is still here."), play("btn small"), idea, kept, said);
   if (above) sketchTalk = null;  // what is written there stands in it when it comes back
   return el("div", "first", studio.screen ? play("btn go") : null,
-    said, idea,
+    idea,
     el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
-    above ? null : talkOf(g.slug, s.ticket));
+    above ? null : talkOf(g.slug, s.ticket), said);  // what comes above the box would push it away from under their hands
 }
 
 /* One of the pictures of how a game may look, which an agent has drawn. It is a file of its own, and never a part of this page. */

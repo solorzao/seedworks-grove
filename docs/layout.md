@@ -184,7 +184,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
-| `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that `look.png` shows, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
+| `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |

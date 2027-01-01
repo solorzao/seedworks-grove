@@ -709,7 +709,28 @@ class TestPlaying(PageCase):
         same, seen = self.ask([self.studio(dict(state="resting"), gate=GATE, looks=["2026-12-31T08:00:00Z", "2026-12-31T09:00:00Z", ""])], code)[0]
         self.assertTrue(same)
         self.assertEqual(seen, ["2026-12-31T08%3A00%3A00Z"] * 2 + ["2026-12-31T09%3A00%3A00Z", 0])
-        self.assertIn('for (const box of document.querySelectorAll(".look-now")) box.draw();', self.script.split("\nfunction render() {")[1].split("\n}")[0])
+
+    def test_who_writes_or_reads_below_the_picture_of_an_open_card_keeps_their_place_when_it_comes(self):
+        """A first picture pushed the note that somebody was writing out of the window. And who stood on the button of the film stood nowhere."""
+        code = "render = function render() {" + self.script.split("\nfunction render() {")[1].split("\n}")[0] + """};
+          CSS = { escape: String }; sections.length = 0; followPath = showDrawer = looked = syncWrites = reading = () => null; Object.assign(SHEET, { ...PAGE, by: () => null }); globalThis.innerHeight = 800;
+          const out = [], at = (top) => ({ isConnected: true, dataset: {}, top, getBoundingClientRect() { return { top: this.top }; } });
+          for (const [note, brief, writes, onFilm] of [[300, 200, true], [300, -50, false], [900, 200, false], [300, 200, false, true]]) {
+            const a = at(note), b = at(brief), film = at(0), card = { contains: (n) => n === a || n === film }, focus = [];
+            film.dataset.key = "film/gate/demo/";
+            const look = { nextElementSibling: b, closest: () => card, contains: (n) => n === film, draw() { a.top += 328; b.top += 328; document.activeElement = onFilm ? null : document.activeElement; return true; } };
+            globalThis.scrollBy = ({ top }) => { a.top -= top; b.top -= top; };
+            globalThis.scrollY = 500;
+            document = { activeElement: onFilm ? film : writes ? a : {}, documentElement: { scrollHeight: 9000 }, querySelectorAll: (what) => what === ".look-now" ? [look] : [], getElementById: () => ({ querySelectorAll: () => [] }),
+              querySelector: (what) => what === ".look-now" ? look : what };
+            focusOn = (n) => focus.push(n) > 0;
+            render(); out.push([a.top, b.top, focus]);
+          } return out;"""
+        wrote, read, top, film = self.ask([self.studio(dict(state="resting"))], code)[0]
+        self.assertEqual(wrote, [300, 200, []])
+        self.assertEqual(read, [300, -50, []])
+        self.assertEqual(top, [1228, 528, []], "who looks at the top of the card sees the picture come")
+        self.assertEqual(film[2], ['[data-key="film/gate/demo/"]'])
 
     def test_a_sketch_that_was_made_before_their_answers_says_so(self):
         code = self.SKETCH + """const idea = () => see().words.includes("Made from your idea alone. Your answers are not in it yet."), got = [];
@@ -719,10 +740,11 @@ class TestPlaying(PageCase):
     def test_what_went_wrong_in_the_window_of_the_sketch_is_said_also_to_who_writes_beside_it(self):
         code = self.SKETCH + """g.sketch = there; const room = find(drawn("games"), "sketch/demo/words"); room.value = "A bigger"; document = { activeElement: sketchTalk.box.area };
           const closed = (since, project = "demo") => { studio.playing = { project, variant: "", sketch: true, state: "closed", since, until: "", said: ["PROBLEM: the bee is gone"], bundles: 0 }; const desk = drawn("playing"); return [!!desk, see().words.includes("The game reported a problem:the bee is gone")]; };
-          const writing = closed("a"); g.picture = at; const quiet = closed("a"); g.picture = ""; const other = closed("b", "another");
+          const writing = closed("a"), places = () => { const room = drawn("games"), all = JSON.stringify(room, (k, v) => k === "on" ? undefined : v); return all.indexOf("the bee is gone") > all.indexOf("sketch/demo/send"); }, below = [places()];
+          g.picture = at; below.push(places()); const quiet = closed("a"); g.picture = ""; const other = closed("b", "another");
           closed("c"); find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 }); const sent = see().words.includes("the bee is gone");
-          document = { activeElement: null }; return [writing, quiet, other, sent, closed("d")];"""
-        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [[False, True], [False, True], [True, False], False, [True, False]])
+          document = { activeElement: null }; return [writing, quiet, other, sent, closed("d"), below];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [[False, True], [False, True], [True, False], False, [True, False], [True, True]])
 
     def test_a_film_plays_once_by_itself_and_then_rests_on_the_picture(self):
         code = """
