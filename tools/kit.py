@@ -10,10 +10,8 @@ Principles: P5 (evidence: it reads the files of the game itself, so what it says
 
 <game_dir> is a game, or a ticket's copy of it. The kit is what every new game has and no game writes anew: the template's own files in
 Assets/Game/Kit, Assets/Game and Assets/Sim, and the helpers of the tests in Assets/Tests and SimTests. In a game that began earlier it is
-those of them that it has. Two files of one name come together, as `everygame` does.
-
-Claude Code cuts an answer off behind 30,000 characters. So when the files that are asked for are longer together, less is said about each
-call, and the first line says so. What finds no room even then is named at the end.
+those of them that it has, and what a game has added to its Assets/Game/Kit is there, too. Two files of one name come together, as `everygame`
+does. Claude Code cuts an answer off behind 30,000 characters: what has no room in it is named at the end, with the command that prints it.
 
 A line is what stands in the file: what one gets, the name, what goes in, and behind // the summary. {get} can be read and not set.
 What is `protected` is there for a class that is made of this one, such as the view of the game.
@@ -36,14 +34,14 @@ BEFORE = re.compile(r"(?:\[[^\]]*\]\s*)*((?:(?:public|protected|internal|private
                     r"override|new|extern|unsafe|event|delegate)\s+)*)")
 KEPT = ("static", "const", "event", "delegate", "abstract", "virtual")
 OPENS, CLOSES = "([{", ")]}"
-ROOM = 29000  # characters for an answer, a little less than what Claude Code passes on
-SAID = (None, 160, 100, 60, 30, 0)  # characters at most for what is said about a call: all of it, or so much less until the answer has room
+REMARK = r"//[^\n]*|/\*.*?\*/"
+QUOTED = r'\$?@\$?"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
+ROOM = 29000
 
 
 def bare(text):
     """The text with blanks in the place of comments and of what stands in quotes, each character where it was."""
-    return re.sub(r'//[^\n]*|/\*.*?\*/|\$?@\$?"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'',
-                  lambda m: re.sub(r"[^\n]", " ", m.group()), text, flags=re.S)
+    return re.sub(REMARK + "|" + QUOTED, lambda m: re.sub(r"[^\n]", " ", m.group()), text, flags=re.S)
 
 
 def members(code, start, end):
@@ -70,19 +68,19 @@ def members(code, start, end):
 
 
 def parts(text):
-    """A list taken apart at the commas that stand in no bracket."""
+    """A list taken apart at the commas that stand in no bracket and in no quotes."""
     depth, found = 0, [""]
-    for i, c in enumerate(text):
+    for i, c in enumerate(bare(text)):
         depth += (c in OPENS + "<") - (c in CLOSES or c == ">" and text[i - 1] != "=")
         if c == "," and not depth:
             found.append("")
         else:
-            found[-1] += c
+            found[-1] += text[i]
     return [one.strip() for one in found]
 
 
 def one_line(text):
-    return re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", text)).strip()
+    return re.sub(r"\s+", " ", re.sub("(%s)|%s" % (QUOTED, REMARK), lambda m: m.group(1) or "", text, flags=re.S)).strip()
 
 
 def summary(text, at, to):
@@ -127,7 +125,7 @@ def calls(text, code=None, start=0, end=None, inside=None, deep=0):
             found.append((deep, head, said))
             found += calls(text, code, brace + 1, to - 1, (kind.group(2), kind.group(1), names), deep + 1)
             continue
-        call = re.match(r"[^={;]*?[\w>]\(", code[head_at:to])
+        call = re.match(r"[^={;]*?(?:[\w>]|\boperator\s*[^\s\w(]+\s*)\(", code[head_at:to])
         if call:  # a method, or how one is made
             depth, i = 1, head_at + call.end()
             while depth:
@@ -138,14 +136,14 @@ def calls(text, code=None, start=0, end=None, inside=None, deep=0):
                 kept.append("new")
         elif brace is not None or re.match(r"[^=]*=>", code[head_at:to]):  # a property
             head = one_line(text[head_at:brace or code.index("=>", head_at)])
-            if brace is None or not re.search(r"(?<!private )(?<!internal )(?<!protected )\b(?:set|init)\b", code[brace:to]):
+            if brace is None or not re.search(r"[{};]\s*(?:set|init)\s*(?:;|\{|=>)", code[brace:to]):
                 head += " {get}"
         else:  # fields
             head = []
             for one in parts(one_line(text[head_at:to - 1])):
                 name, _, value = (half.strip() for half in one.partition("="))
                 head.append(name + (" = " + value if value and len(value) <= 24 else ""))
-            head = ", ".join(head)
+            head = ", ".join(head) + (" {get}" if "readonly" in names else "")
         found.append((deep, " ".join(kept + [head]), said))
     return found
 
@@ -162,35 +160,21 @@ def head(text):
 
 def files(game):
     """The files of the kit that this game has: [(path from the game on, Path)]."""
-    return [(rel, game / rel) for folder in FOLDERS for rel in
-            sorted("%s/%s" % (folder, one.name) for one in (TEMPLATE / folder).glob("*.cs") if one.name not in ITS_OWN) if (game / rel).is_file()]
+    found = []
+    for folder in FOLDERS:
+        names = {one.name for one in (TEMPLATE / folder).glob("*.cs")} - set(ITS_OWN)
+        if folder == FOLDERS[0]:
+            names |= {one.name for one in (game / folder).glob("*.cs")}
+        found += [("%s/%s" % (folder, name), game / folder / name) for name in sorted(names) if (game / folder / name).is_file()]
+    return found
 
 
-def listed(rel, text, most=None):
-    """A file of the kit as an agent reads it. most: so many characters are said about each call, and no number means all."""
+def listed(rel, text):
+    """A file of the kit as an agent reads it."""
     lines = ["== " + rel] + head(text) + [""]
     for deep, line, said in calls(text):
-        if most is not None and len(said) > most:
-            said = textwrap.shorten(said, most, placeholder=" ...") if most else ""
         lines.append("  " * deep + line + ("   // " + said if said else ""))
     return "\n".join(lines)
-
-
-def in_one_piece(wanted):
-    """These files, [(path from the game on, text)], in an answer that nobody cuts off in the middle."""
-    for most in SAID:
-        whole = [listed(rel, text, most) for rel, text in wanted]
-        if sum(map(len, whole)) < ROOM:
-            break
-    left = []
-    while len(whole) > 1 and sum(map(len, whole)) >= ROOM:
-        whole.pop()
-        left.insert(0, Path(wanted[len(whole)][0]).stem.lower())
-    if most is not None:
-        whole.insert(0, "Only a few words about each call, for together these files are too long for one answer. Ask for fewer of them to read all.")
-    if left:
-        whole.append("There was no room for: %s. Ask for them next." % " ".join(dict.fromkeys(left)))
-    return "\n\n".join(whole)
 
 
 def main(argv=None):
@@ -200,9 +184,11 @@ def main(argv=None):
     game = TEMPLATE
     if args and (Path(args[0]) / "Assets").is_dir():
         game, args = Path(args[0]), args[1:]
-    elif args and re.search(r"[\\/]", args[0]):
-        print("There is no game in %s." % args[0], file=sys.stderr)
+    elif args and args[0].lower().removesuffix(".cs") not in {path.stem.lower() for _, path in files(TEMPLATE)}:
+        print("There is no game in %s, and no file of a new game's kit has that name." % args[0], file=sys.stderr)
         return 1
+    else:
+        print("No game was named: this is what a new one has.")
     there = files(game)
     if not args:
         for rel, path in there:
@@ -211,7 +197,16 @@ def main(argv=None):
         return 0
     wanted = [one.lower().removesuffix(".cs") for one in args]
     missing = [one for one in wanted if one not in {path.stem.lower() for _, path in there}]
-    print(in_one_piece([(rel, path.read_text(encoding="utf-8")) for name in wanted for rel, path in there if path.stem.lower() == name]))
+    texts, later = [], []
+    for name in wanted:
+        text = "\n\n".join(listed(rel, path.read_text(encoding="utf-8")) for rel, path in there if path.stem.lower() == name)
+        if later or texts and sum(map(len, texts)) + len(text) > ROOM:
+            later += [name] if text else []
+        elif text:
+            texts.append(text)
+    print("\n\n".join(texts))
+    if later:
+        print("\nThere was no room for the rest: python tools/kit.py %s%s" % ("" if game is TEMPLATE else '"%s" ' % game, " ".join(later)))
     if missing:
         print("Not in the kit of this game: %s. It has: %s" % (", ".join(missing), ", ".join(dict.fromkeys(path.stem.lower() for _, path in there))), file=sys.stderr)
     return 1 if missing else 0
