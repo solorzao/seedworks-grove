@@ -212,6 +212,8 @@ def _bytes_of(opener, address, most):
                 raise silent from None
             raise Wrong("it is not there any more (%d)" % e.code) from None
     except (OSError, http.client.HTTPException) as e:  # URLError and a time that is over are an OSError
+        if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):  # to try again would not help
+            raise Stopped("This computer cannot tell whether it is really %s that answers." % table()["from"]["site"]) from None
         raise Silent("it does not answer (%s)" % (getattr(e, "reason", None) or e or type(e).__name__)) from None
     return bytes(got)
 
@@ -317,8 +319,10 @@ class _Round:
                         self.stop("%s does not answer." % table()["from"]["site"])
                 except Wrong as e:
                     self.lost(name, str(e))
-        except (queue.Empty, Stopped):
+        except queue.Empty:
             return
+        except Stopped as e:
+            self.stop(str(e))
         except OSError as e:  # of this computer: what the library does is never one here
             self.stop("There is no room left on this computer." if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None))
                       else "They cannot be written on this computer: %s" % (e.strerror or e))

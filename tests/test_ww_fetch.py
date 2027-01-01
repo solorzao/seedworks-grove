@@ -13,18 +13,21 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
 import time
+import types
 import unittest
+import urllib.error
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from unittest import mock
 
 from studio_case import REPO, Base, a_run
 from test_b_server import TellBase, server
-from test_older import TICKET, write
+from test_older import GODOTS, TICKET, write
 from test_n_shell_guard import ShellCase
 from test_p_page_run import PageCase
 import drafts
@@ -259,6 +262,24 @@ class WhatGoesWrongTests(Fetching):
         (self.game / "Assets/Photos/rock/height.jpg").write_bytes(b"of another one")
         photos.lay(self.game, ["rock"])
         self.assertEqual(sorted(path.name for path in (self.game / "Assets/Photos/rock").iterdir()), ["arm.jpg", "colour.jpg", "normal.jpg"])
+
+    def test_a_computer_that_cannot_tell_who_answers_fetches_nothing_and_says_so_once(self):
+        """Behind some firms' own gate Python trusts nobody. The Python from python.org trusts nobody on a Mac either, and takes the system's own list there."""
+        asked = []
+
+        def no(request, timeout):
+            asked.append(request.full_url)
+            raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed: unable to get local issuer certificate"))
+        with mock.patch.object(photos, "_opener", lambda: types.SimpleNamespace(open=no)):
+            self.assertEqual(self.fetch(), "This computer cannot tell whether it is really polyhaven.com that answers.")
+        self.assertLessEqual(len(asked), photos.AT_ONCE)
+        self.assertEqual((photos.state()["why"], self.lies()), ("This computer cannot tell whether it is really polyhaven.com that answers.", ["photos.json"]))
+        for knows, loads in ((0, ["/etc/ssl/cert.pem"]), (140, [])):
+            took = []
+            context = types.SimpleNamespace(cert_store_stats=lambda knows=knows: {"x509_ca": knows}, load_verify_locations=took.append)
+            with mock.patch.object(ssl, "create_default_context", lambda context=context: context), mock.patch.object(os.path, "isfile", lambda _: True):
+                self.assertIs(photos._trusts(), context)
+            self.assertEqual(took, loads)
 
     def test_a_redirect_is_not_followed(self):
         other = Library()
@@ -552,6 +573,8 @@ class InAGameTests(Fetching):
         self.fetch()
         game = self.real()
         write(self.root / older.TEMPLATE, {photos.KIT: "// the kit\n"})
+        write(game, {"game.json": json.dumps({"slug": "demo", "title": "The lake", "engine": "godot"}),
+                     **{name: (REPO / older.TEMPLATE / name).read_text(encoding="utf-8") for name in GODOTS}})
         write(self.root, {"studio.json": json.dumps({**fc.load_studio_json(), "projects": [{"slug": "demo", "path": game.as_posix()}]})})
         write(game, {"tickets/T-0001.md": TICKET % ("T-0001", "ready", "code", "")})
         with contextlib.redirect_stdout(io.StringIO()) as said:
