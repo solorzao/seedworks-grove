@@ -68,10 +68,10 @@
         "Who do you picture playing it: you alone, a child, or friends sharing one screen? Playing with people over the internet is a lot more work, so leave it out of a first game unless it is the whole point.",
         "How long will someone play before they put it down: a couple of minutes, half an hour, a whole evening? This is the whole visit, not one round.",
         "Is there a game you already know that it is a bit like? If yours is different, say how. If it is the same, that is fine for a first game.",
-        "What should the player feel most of the time: calm, tense, clever, silly?"
+        "Which one moment should they remember, and tell a friend about? And what do they feel most of the time until then: calm, tense, clever, silly?"
       ],
       "guides": [],
-      "answered_in": "docs/concept.md, heading \"Hook\". If docs/direction.md already has \"What the game is\" and \"The feeling it should give\", those answers count too.",
+      "answered_in": "docs/concept.md, heading \"Hook\". If docs/direction.md already has \"What the game is\" and \"The feeling it should give\", those answers count too. The one moment goes under \"Feel notes\" in docs/design.md.",
       "often_not_needed_when": "Every game needs this."
     },
     {
@@ -143,7 +143,7 @@
         "If a sign shows up, what happens next? A common rule is to change one thing and test once more, then drop the idea if the sign shows up again."
       ],
       "guides": [],
-      "answered_in": "docs/kill-criteria.md. Signs you see while playing go under \"Fun test\". What you do at the time limit goes under \"Time and effort\". What happens when a sign shows up goes under \"Decision rule\". \"Scope\" and \"Technical\" may stay empty for a small game.",
+      "answered_in": "docs/kill-criteria.md. Signs you see while playing go under \"Fun test\". What you do when a sign shows up, or at the time limit, goes under \"Decision rule\". The limit itself stands in docs/concept.md under \"Scope\", and \"Time and effort\" may stay empty then. \"Scope\" and \"Technical\" may stay empty for a small game.",
       "often_not_needed_when": "The game is only for practice and you will not share it, in which case the time limit from the part \"How big it is and what it is played on\" is enough."
     },
     {
@@ -339,7 +339,7 @@
       "why": "Without it the player is not sure whether their action worked. The game feels flat and slow to answer even when the rules are good.",
       "enough": "1. The list of important moments from the part \"What the player must be able to read while playing\", in docs/design.md under Feel notes, now has 3 to 8 lines, such as \"the player gets hit\" or \"a point is scored\". If that part was not needed, the list starts now. The studio drafts the new lines from your answers and shows them to you in the conversation. That file is yours: paste them in yourself, or say \"write it in\" and the studio puts in exactly what it showed you. 2. You play, and for each line you can say: I saw something happen, and it happened at the same instant, not a moment after. 3. In one whole round, no key press leaves you unsure whether it worked.",
       "starter_questions": [
-        "Which moments in your game matter most to the player? Name three to five, such as a hit, a point scored or a life lost.",
+        "Which moments matter most to the player, beside the one that they should remember? Name three to five, such as a hit, a point scored or a life lost.",
         "Put those moments in order from biggest to smallest. The biggest gets the strongest reaction.",
         "Play one round now. Was there a time you pressed a key and could not tell if it worked? Tell us when.",
         "Should big moments shake the picture a little? Should they flash? Strong flashing can harm some people, so if you want flashes, say that they are to be short and soft. A switch to turn them off is part of the last stage, \"Finished and ready to give to other people\".",
