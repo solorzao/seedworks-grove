@@ -3212,7 +3212,8 @@ func _initialize() -> void:
     def test_a_moment_that_the_window_never_showed_is_no_picture_of_it(self):
         runner, tape = "Assets/Game/SimRunner.cs", self.game / "tests/tapes/sample.json"
         amiss = '(System.Environment.GetEnvironmentVariable("AMISS") == "%s"'
-        self.change(runner, "World.Step(_commands);", "World.Step(_commands); if " + amiss % "anew" + " && World.Tick == 50) { Restart(1); break; }")
+        self.change(runner, "_failed = false;\n                _accumulator -= StepSeconds;", "_failed = false; if " + amiss % "anew"
+                    + " && World.Tick == 50) { Restart(1); break; }\n                _accumulator -= StepSeconds;")
         self.change(runner, "_accumulator += delta * TimeScale;", "_accumulator += delta * " + amiss % "fast" + " ? 3 : 1);")
         self.change(runner, "        public override void _Process(double delta)\n        {\n", "        public override void _PhysicsProcess(double delta) { if "
                     + amiss % "physics" + ") _Process(delta); }\n        public override void _Process(double delta)\n        {\n            if "
