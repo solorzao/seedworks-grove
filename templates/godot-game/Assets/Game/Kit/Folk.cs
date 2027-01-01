@@ -459,7 +459,7 @@ namespace Game.Runtime
                 arm = arm.Lerp(new Vector2(-1.25f, -0.15f), i == 1 ? down : 0.3f * down);
                 _bends[i] = _bends[i].Lerp(arm, 0.3f);
                 Vector3 upper = new Vector3(_bends[i].X - (_lean - _stoop) * 0.5f - _stoop * 0.8f, 0f, side * 0.13f), fore = new Vector3(_bends[i].Y, 0f, 0f);
-                if (_does > 0.01f && !(holds && _given >= Hands) && Gesture(i, side) is (Vector3, Vector3) shown) { upper = upper.Lerp(shown.Upper, _does); fore = fore.Lerp(shown.Fore, _does); }
+                if (_does > 0.01f && !(holds && _shows != "gives") && Gesture(i, side) is (Vector3, Vector3) shown) { upper = upper.Lerp(shown.Upper, _does); fore = fore.Lerp(shown.Fore, _does); }
                 _arm[i].Rotation = upper;
                 _arm[i].Position = new Vector3(_arm[i].Position.X, _torso * (0.84f + _stance.Z), 0f);
                 _elbow[i].Rotation = fore;
@@ -486,7 +486,7 @@ namespace Game.Runtime
             if (_given < Hands && ++_given == Hands / 2 && _thing != null) Over();
             string now = _given < Hands ? "gives" : _take > 0f ? "" : _feels;
             bool other = now != _shows;
-            _does = Ease.To(_does, other || now == "" ? 0f : 1f, other ? 0.25f : now == "startled" ? 0.35f : 0.12f);
+            _does = Ease.To(_does, other || now == "" ? 0f : 1f, other && _shows != "gives" ? 0.25f : now == "startled" ? 0.35f : 0.12f);
             if (other && _does < 0.05f)
             {
                 float there = Glance(_high - 0.4f).X;
