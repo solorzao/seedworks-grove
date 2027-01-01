@@ -72,7 +72,6 @@ import datetime
 import http.client
 import io
 import json
-import math
 import mimetypes
 import os
 import re
@@ -586,7 +585,7 @@ def _pins(value):
         if not isinstance(pin, dict) or not _is_text(pin.get("says")) or not pin["says"].strip() or len(pin["says"]) > MOST_PIN:
             return None
         x, y, step, pose = pin.get("x"), pin.get("y"), pin.get("step", 0), pin.get("pose", "")
-        if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and 0 <= n <= 1 for n in (x, y)):
+        if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n <= 1 for n in (x, y)):
             return None
         if not isinstance(step, int) or isinstance(step, bool) or not 0 <= step < 1000 or not _is_text(pose) or len(pose) > 60:
             return None
@@ -865,7 +864,7 @@ class Handler(BaseHTTPRequestHandler):
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
                  "/api/wish": self._wish, "/api/story": self._change_story, "/api/run": self._run, "/api/play": self._play,
                  "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/newer": self._bring}.get(self._address().path)
-        if route is None:
+        if route is None or "?" in self.path:  # hooks/shell_words.py lets such an address through: with a question behind it one only reads
             self._drain_body()
             return self._json(404, {"error": "not found"})
         if self.headers.get("Origin") is None:  # a browser names the page with every click; curl and a script name none

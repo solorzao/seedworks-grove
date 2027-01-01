@@ -349,7 +349,8 @@ def problems_of(spec, game_dir=None):
                 out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate', also as the first of a list with what the first version needs. In another one it is a list "
                             "such as [\"done first-minute\"]: one of "
                             "%s, and a part of the map or an id, each of them once" % (name, c["id"], YES, KNOWN))
-            if c.get("model", "") != "" and not (isinstance(c["model"], str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
+            takes = any(one and one[0] == "take-model" for one in _deeds_of(c))  # and nobody takes what they do not see
+            if (takes or c.get("model", "") != "") and not (isinstance(c.get("model"), str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
                 out.append("%s: 'model' of the choice %r is a version such as \"hanne/1a\", and the same choice has \"decides\": [\"take-model hanne/1a\"]" % (name, c["id"]))
             if not _is_text(c.get("outcome", ""), MOST["outcome"], empty=True):
                 out.append("%s: 'outcome' of the choice %r must be a sentence for the person" % (name, c["id"]))
@@ -1150,12 +1151,15 @@ def _act(question):
 
 
 def _take_story(question, home, thing):
-    """Lay the way in that they have clicked, as long as it and the story are still those that they have seen."""
+    """Lay the way in that they have clicked. story.take looks whether it and the story are still those that they have seen."""
     import story
-    lost = [name for name in ("%s/%s.txt" % (drafts.FOLDER, thing), LINE) if question["texts"].get(name) != _print_of(home, name)]
-    if lost:
-        raise Refused("%s is not what the person has seen any more, so nothing was taken. Draw the ways anew, and ask anew" % lost[0])
     story.take(home, thing, answer=question["id"])
+
+
+def not_as_seen(question, home, way):
+    """A sentence when a way for the story, or the story itself, is not what the person has seen in this question any more, else ""."""
+    lost = [name for name in ("%s/%s.txt" % (drafts.FOLDER, way), LINE) if question["texts"].get(name) != _print_of(home, name)]
+    return "%s is not what the person has seen any more, so nothing was taken. Draw the ways anew, and ask anew" % lost[0] if lost else ""
 
 
 def _about_it(question, verb, thing):

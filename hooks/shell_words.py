@@ -1629,7 +1629,8 @@ def some_of(values, given, counted):
 
 # ---------------------------------------------------------------- programs
 
-API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models)(?![\w-])")  # the dashboard's addresses for what the person decides
+API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models)(?![\w-]|(?<=story)\?|(?<=models)\?)")  # the dashboard's addresses for what the person decides. With a question
+# behind them the last two are only read, and the dashboard takes no click there
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 _SIGNS = r"\[(?:\^\]|\]|(?!\^\])[^\]\n])[^\]\n]*\]"  # [a-z], []a] and [^]a]: there is one way to read it, so that no text makes this take long
 SWAP = re.compile(r"\s*s([^\w\s\\])((?:" + _SIGNS + r"|\[(?!" + _SIGNS[2:] + r")|(?!\1)[^\\\n\[]|\\.)*)\1((?:(?!\1)[^\\\n]|\\.)*)\1([gI]*)[ \t]*"
@@ -1811,7 +1812,7 @@ class Programs(Reader):
         """A script or a program that lies there already is not followed. If it names the studio's tools, who asks goes along; the studio's own,
         in the four folders where it keeps them, are left as they are."""
         above, _, folder = norm(self.place(name, world)).rpartition("/")[0].rpartition("/")
-        if re.search(r"(?m)\btools(?:[\\/.]\w|\\?['\"]|\s+import\b)|\b(?:factory_common|studio_events)\b|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)",
+        if re.search(r"(?m)\b(?:tools|dashboard)(?:[\\/.]\w|\\?['\"]|\s+import\b)|\b(?:factory_common|studio_events)\b|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)",
                      self.content(name, world)) and not (
                 folder in ("tests", "tools", "dashboard", "hooks") and os.path.isfile(above + "/studio.json")):
             self.program(world)
@@ -2523,7 +2524,7 @@ class Programs(Reader):
     def p_write(self, call):
         """Programs whose arguments are files that they write, but for those that only look then."""
         found, names = options(call.args, "drstTlS" if call.name in ("touch", "truncate") else "", ("date", "reference", "size", "config"))
-        looks = has(found, "check", "diff", "version", "stdout", "l", "t") or has(found, "c") and call.name not in ("touch", "truncate", "vi", "vim")
+        looks = has(found, "check", "diff", "version", "stdout", "l", "t") or has(found, "c") and call.name not in ("touch", "truncate", "ex", "vi", "vim")
         if not looks and (call.name not in ("prettier", "clang-format", "yq") or has(found, "w", "i", "write", "inplace")):
             for name in names:
                 self.write(name, call.world, "write", self.folder(name, call.world))
@@ -3251,7 +3252,7 @@ class Python:
 
     def loaded(self, name):
         """A module of the studio's tools asks the environment who it works for."""
-        if name.removeprefix("tools.").partition(".")[0] in self.tools:
+        if name.removeprefix("tools.").removeprefix("dashboard.").partition(".")[0] in self.tools:
             self.reader.program(self.world)
 
     def s_FunctionDef(self, node, names):
@@ -3639,10 +3640,10 @@ class Python:
         return self.own(last_, args) if head == "builtins" else None
 
     def modules(self):
-        """The names of the studio's tools, when this program can load them."""
+        """The names of the studio's tools, when this program can load them, and of the dashboard, which loads them all and does what a click does."""
         try:
-            return tuple(n[:-3] for n in os.listdir(os.path.join(HOME, "tools")) if n.endswith(".py")) if (
-                "tools" in self.text or self.world.cwd.endswith("/tools")) else ()
+            return ("server", *(n[:-3] for n in os.listdir(os.path.join(HOME, "tools")) if n.endswith(".py"))) if any(
+                one in self.text or self.world.cwd.endswith("/" + one) for one in ("tools", "dashboard")) else ()
         except OSError:
             return ()
 
