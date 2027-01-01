@@ -1635,7 +1635,8 @@ def no_sketch(place, *tids):
 
 def lay_sketch(copy):
     """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
-    goes first, with what Godot has written beside it. A game that began before there were pictures gets what draws them."""
+    goes first, with what Godot has written beside it. A game that began before the template had all that it has now gets what it lacks of
+    Assets/Game, and the whole kit as it is now: the view of the sketch stands on it. Its own files stay as they are."""
     import new_game  # here, for only a sketch needs it
     kit, away = fc.studio_root() / "templates" / "sketch", []
     try:
@@ -1652,9 +1653,15 @@ def lay_sketch(copy):
                     raise OSError("%s could not be taken away" % path)
             else:
                 _patiently(lambda: path.unlink(missing_ok=True))
+        given, gone = kit.parent / "godot-game", set(away)
+        for path in sorted((given / "Assets/Game").rglob("*")):
+            its = copy.game / path.relative_to(given)
+            if path.is_file() and its not in gone and ("Kit" in path.parts or not its.exists()):
+                its.parent.mkdir(parents=True, exist_ok=True)
+                _patiently(lambda: shutil.copy2(path, its))
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True, copy_function=lambda a, b: _patiently(lambda: shutil.copy2(a, b)))
         if (copy.game / new_game.godot_run.PROJECT).is_file():
-            new_game.give_art(copy.game, kit.parent / "godot-game")
+            new_game.give_art(copy.game, given)
     except (OSError, shutil.Error, SystemExit) as e:
         raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
     _all_taken(copy)

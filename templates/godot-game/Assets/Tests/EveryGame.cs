@@ -10,6 +10,7 @@
 //   Once Step has stopped the game, a Tap is two ticks of it: one with the key down, and one with it up again
 //   Press(place, true) and false for the mouse; await Click(control), await Type("text"), await Heard(): Play(true) until the rules know
 //   await Restart("--tuning=" + NewFile("a.json", "{...}")); Only<T>(node), Under<T>(node): children; DrawnBy(item): where it has drawn
+//   Played("Pick"): how often the game has played the sound or the tune of this field since it began. With Until: a sound at a hit
 //   Check(ok, "what is wrong otherwise")
 //
 // Rule: "it compiles" is not "it boots". This loads the scene the project starts with, lets the
@@ -51,6 +52,10 @@ namespace Game.Tests
             Test("keys used during a bug report do not reach the rules", t => t.KeysDoNotLeak()),
             Test("a bug report that cannot be written keeps its note", t => t.KeepsTheNote()),
             Test("the last 500 messages that Godot printed are kept", t => t.KeepsTheLog()),
+
+            Test("no sound has a fault that somebody would hear", t => t.SoundsAreSound()),
+            Test("sounds can be turned down, switched off and held", t => t.SoundsObey()),
+            Test("a tune is played round and round", t => t.TuneIsPlayed()),
         };
 
         private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).ToArray();
@@ -626,7 +631,88 @@ namespace Game.Tests
             }
         }
 
+        // ------------------------------------------------------------ sounds
+        private Task SoundsAreSound()
+        {
+            List<string> problems = new List<string>();
+            foreach (Ear sound in Ear.All()) problems.AddRange(sound.Listen().Faults.Select(what => sound.Name + ": " + what));
+            Check(problems.Count == 0, string.Join("; ", problems) + " (python tools/godot_run.py sounds <game> shows all of them)");
+            string Of(float[] wave, bool loops) { return string.Join("; ", new Ear { Name = "", Sound = wave, Wave = wave, Loops = loops }.Listen().Faults); }
+            float[] good = Waves.Hum(), cut = good.Skip(30).Take(good.Length / 2 - 37).ToArray();
+            Check(Of(Waves.Knock(), false) == "" && Of(good, true) == "", "a good sound is called a bad one");
+            Check(Of(cut, false).Contains("begins with a click") && Of(cut, false).Contains("ends with a click") && Of(cut, true).Contains("seam"), "of a sound that is cut off it says: " + Of(cut, true));
+            Check(Of(new float[5000], false).Contains("nobody can hear it") && Of(good.Select(one => one * 2f).ToArray(), true).Contains("cut off at 1"), "silence, or what is too loud, is not found");
+            return Task.CompletedTask;
+        }
+
+        private async Task SoundsObey()
+        {
+            Stop();
+            (float effects, float music, bool off) = (Sounds.Effects, Sounds.Music, Sounds.Off);
+            Sounds sounds = new Sounds();
+            Root.AddChild(sounds);
+            try
+            {
+                float[] hum = Waves.Hum(440f);
+                float Volume() { return Mathf.Max(AudioServer.GetBusPeakVolumeLeftDb(0, 0), AudioServer.GetBusPeakVolumeRightDb(0, 0)); } // what comes out of the computer
+                async Task<bool> Becomes(bool loud)
+                {
+                    for (int i = 0; i < 300 && Volume() > -40f != loud; i++) { sounds.Loop(hum, 1f); sounds.Step(); await Seconds(0.01); }
+                    return Volume() > -40f == loud;
+                }
+                (Sounds.Effects, Sounds.Music, Sounds.Off) = (1f, 0f, false);
+                Check(await Becomes(true), "a sound is played and nothing comes out");
+                Check(Sounds.Heard(hum) > 0 && Sounds.Heard(new float[5]) == 0, "Heard does not count what was played");
+                Sounds.Off = true;
+                Check(await Becomes(false), "Off is on, and something is heard");
+                AudioStreamPlayer voice = (AudioStreamPlayer)sounds.GetChild(0);
+                Check(voice.Playing && !voice.StreamPaused, "what is off does not go on");
+                Sounds.Off = false;
+                Check(await Becomes(true), "after Off nothing comes back");
+                Sounds.Effects = 0f;
+                Check(await Becomes(false), "at Effects 0 something is heard");
+                Sounds.Effects = 1f;
+                Check(await Becomes(true), "at Effects 1 nothing is heard");
+                Sounds.Held = true;
+                await Frames(2);
+                Check(voice.StreamPaused && await Becomes(false), "the game is held, and its sounds go on");
+                for (int i = 0; i < 2; i++) sounds.Play(hum);
+                Check(await Becomes(true), "what a menu plays while the game is held is not heard");
+                Check(((AudioStreamPlayer)sounds.GetChild(1)).PitchScale != ((AudioStreamPlayer)sounds.GetChild(2)).PitchScale, "the same sound twice is exactly the same");
+                Sounds.Held = false;
+                await Frames(2);
+                Check(voice.Playing && !voice.StreamPaused, "a sound does not go on when the game does");
+            }
+            finally
+            {
+                (Sounds.Effects, Sounds.Music, Sounds.Off, Sounds.Held) = (effects, music, off, false);
+                sounds.Free();
+            }
+        }
+
+        private async Task TuneIsPlayed()
+        {
+            Stop();
+            Sounds sounds = new Sounds();
+            Root.AddChild(sounds);
+            Tune tune = new Tune(Mood.Calm, 3), other = new Tune(Mood.Tense, 3);
+            sounds.Sing(tune, 0.5f, 1f);
+            for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Step(); await Seconds(0.01); }
+            Check(sounds.GetChildCount() == 1 && ((AudioStreamPlayer)sounds.GetChild(0)).Playing && Sounds.Heard(tune) == 1, "the tune does not begin");
+            for (int i = 0; i < 1000 && (i < 200 || sounds.GetChildCount() != 1); i++) { sounds.Sing(other); sounds.Step(); await Seconds(0.001); }
+            Check(sounds.GetChildCount() == 1 && Sounds.Heard(other) == 1, "another tune does not come in the place of the first");
+            sounds.Free();
+        }
+
         // ------------------------------------------------------------ helpers
+        /// <summary>How often the game has played the sound or the tune that this field holds, such as Pick or Steps[2], since it began.</summary>
+        protected static int Played(string name)
+        {
+            Ear[] all = Ear.All().ToArray(), its = all.Where(one => one.Name == name || one.Name.StartsWith(name + "[", StringComparison.Ordinal)).ToArray();
+            Check(its.Length > 0, "the game has no sound " + name + ", but " + string.Join(", ", all.Select(one => one.Name)));
+            return its.Sum(one => Sounds.Heard(one.Sound));
+        }
+
         /// <summary>The game again, started with these words on its command line.</summary>
         protected async Task Restart(params string[] arguments)
         {

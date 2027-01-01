@@ -1,52 +1,54 @@
 // Controls: C9 (determinism).
 // Rule: a view only READS the world. It never calls Step, never mutates sim state, and nothing in
 // it may influence a Command except through InputSource.
-// It shows how a view draws: the ball and the paddles are pictures of Assets/Art (see Art.cs), lines and words are Godot's own.
-// All places are in units of the draft, here the 160 x 90 of the field. The rules count 1000 for each of them.
+// It shows how a view stands on Kit/Stage.cs, whose head names all helpers: the ball and the paddles are pictures of Assets/Art (see Art.cs), and a
+// sound is played when the rules have gone on and something is different. Places are in units of the picture, 960 x 540: six for each of the field's 160 x 90.
 
 using Game.Sim.Pong;
 using Godot;
 
 namespace Game.Runtime
 {
-    public sealed partial class PongView : Node2D
+    public sealed partial class PongView : Stage
     {
         private static readonly Color FieldColor = new Color("17263f");
         private static readonly Color LineColor = new Color("3d5578");
         private static readonly Color WordColor = new Color("f4ead6");
-        private static readonly Vector2 Field = new Vector2(PongGame.FieldW, PongGame.FieldH) / Unit;
-        private const float Unit = 1000f;
+        private static readonly float[] Paddle = Waves.Knock(330f), Wall = Waves.Knock(210f, 0.12f), Point = Waves.Chime(659f);
+        private static readonly Tune Song = new Tune(Mood.Calm, 1);
+        private const float Six = 6f, Unit = PongGame.FieldW / W;
 
-        public SimRunner Runner;
+        private PongGame _pong;
+        private int _hits, _points, _way;
 
-        private Art _art;
+        protected override void Begin() { Sounds.Sing(Song, 0.35f); }
 
-        public override void _Ready()
+        protected override void Live()
         {
-            _art = new Art(this);
+            _pong = Runner.World.Sim as PongGame;
+            if (_pong == null) return;
+            int points = _pong.Score1 + _pong.Score2, way = Mathf.Sign(_pong.BallVy);
+            if (points > _points) Sounds.Play(Point);
+            else if (_pong.Hits > _hits) Sounds.Play(Paddle, 1f + 0.02f * Mathf.Min(_pong.Hits, 12));
+            else if (way == -_way && way != 0) Sounds.Play(Wall, 1f, 0.3f);
+            _points = points; _hits = _pong.Hits; _way = way;
         }
 
-        public override void _Process(double delta)
+        protected override void Paint()
         {
-            QueueRedraw();
-        }
+            if (_pong == null) return;
+            DrawRect(new Rect2(0f, 0f, W, H), FieldColor);
+            for (float y = 18f; y < H; y += 42f) DrawLine(new Vector2(W * 0.5f, y), new Vector2(W * 0.5f, y + 24f), LineColor, 3f);
 
-        public override void _Draw()
-        {
-            PongGame pong = Runner == null || Runner.World == null ? null : Runner.World.Sim as PongGame;
-            if (pong == null) return;
+            Art.Write(_pong.Score1.ToString(), new Vector2(W * 0.5f - 36f, 66f), 54, WordColor, HorizontalAlignment.Right);
+            Art.Write(_pong.Score2.ToString(), new Vector2(W * 0.5f + 36f, 66f), 54, WordColor);
 
-            _art.Begin(Field);
-            DrawRect(new Rect2(Vector2.Zero, Field), FieldColor);
-            for (float y = 3f; y < Field.Y; y += 7f) DrawLine(new Vector2(Field.X * 0.5f, y), new Vector2(Field.X * 0.5f, y + 4f), LineColor, 0.5f);
-
-            _art.Write(pong.Score1.ToString(), new Vector2(Field.X * 0.5f - 6f, 11f), 9, WordColor, HorizontalAlignment.Right);
-            _art.Write(pong.Score2.ToString(), new Vector2(Field.X * 0.5f + 6f, 11f), 9, WordColor);
-
-            _art.Draw("paddle", new Vector2(PongGame.Paddle1X, pong.Paddle1Y) / Unit);
-            _art.Draw("paddle", new Vector2(PongGame.Paddle2X, pong.Paddle2Y) / Unit, 0f, new Vector2(-1f, 1f)); // the same, seen in a mirror
+            Art.Draw("paddle", new Vector2(PongGame.Paddle1X, _pong.Paddle1Y) / Unit, 0f, new Vector2(Six, Six));
+            Art.Draw("paddle", new Vector2(PongGame.Paddle2X, _pong.Paddle2Y) / Unit, 0f, new Vector2(-Six, Six)); // the same, seen in a mirror
             // The ball rolls and the game does not know it: how far it has turned comes from where it is.
-            _art.Draw("ball", new Vector2(pong.BallX, pong.BallY) / Unit, pong.BallX / Unit * 0.3f);
+            Art.Draw("ball", new Vector2(_pong.BallX, _pong.BallY) / Unit, _pong.BallX / 1000f * 0.3f, new Vector2(Six, Six));
         }
+
+        protected override void Write() { }
     }
 }

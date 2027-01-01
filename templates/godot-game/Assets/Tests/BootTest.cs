@@ -17,6 +17,7 @@ namespace Game.Tests
         public static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =
         {
             Test("held keys move the paddle", t => t.KeysMoveThePaddle()),
+            Test("the ball is heard where it touches something", t => t.BallIsHeard()),
         };
 
         protected override void Play(bool on)
@@ -54,6 +55,16 @@ namespace Game.Tests
             int stood = pong.Paddle1Y, tick = _runner.World.Tick;
             await Tap(Key.W);
             Check(pong.Paddle1Y < stood && _runner.World.Tick == tick + 2, "a short press did not reach a game that stands still");
+        }
+
+        private async Task BallIsHeard()
+        {
+            await Replay(Recorded("sample.json"));
+            await Until(() => Pong().Hits > 0, "nobody hits the ball in the recorded game");
+            await Step(2); // the view sees a tick in the frame behind it
+            Check(Played("Paddle") == 1, "a paddle has hit the ball, and the sound of it was played " + Played("Paddle") + " times");
+            await Until(() => Played("Wall") > 0, "the ball comes to the edge and nobody hears it");
+            await Until(() => Played("Point") > 0, "a point and no sound");
         }
 
         private async Task Moves(PongGame pong, Key key, int direction)

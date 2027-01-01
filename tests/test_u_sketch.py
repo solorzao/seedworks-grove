@@ -33,7 +33,7 @@ import worktree  # noqa: E402
 
 CONCEPT = "# Concept\n\n## Hook\n%s\n\n## Core loop\nFly and gather.\n"
 KIT = {"AWAY.txt": "Assets/Game/View.cs\r\n\r\nAssets/Tests\r\nAssets/not-there.cs\r\n",
-       "Assets/Sim/World.cs": "class World { }  // of the sketch\n", "Assets/Game/Kit/Words.cs": "class Words { }\n"}
+       "Assets/Sim/World.cs": "class World { }  // of the sketch\n"}
 # The smallest rules that the runner can play: each hand is done after a number of ticks of its own, and the clumsy one loses.
 RULES = {name: (REPO / "templates/godot-game/Assets/Sim" / name).read_text(encoding="utf-8") for name in (
     "Command.cs", "ISimulation.cs", "Rng.cs", "StateWriter.cs", "Tape.cs", "Tuning.cs", "World.cs")}
@@ -324,7 +324,6 @@ class CopyTests(Repos):
         self.yes("create", "T-0003")
         copy = self.copy_of("T-0003")
         self.assertIn("of the sketch", (copy / "Assets/Sim/World.cs").read_text(encoding="utf-8"))
-        self.assertTrue((copy / "Assets/Game/Kit/Words.cs").is_file())
         for gone in ("Assets/Game/View.cs", "Assets/Game/View.cs.uid", "Assets/Tests"):
             self.assertFalse((copy / gone).exists(), gone)
         self.assertTrue((copy / "Assets/ball.png").is_file())
@@ -337,12 +336,17 @@ class CopyTests(Repos):
         project = "<Project Sdk=\"Godot.NET.Sdk/4.8.0\">\n</Project>\n"
         write(self.root / "templates" / "godot-game", {name: (REPO / "templates/godot-game" / name).read_text(encoding="utf-8") for name in (
             "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid")})
-        write(self.game, {"Game.csproj": project})
+        write(self.root / "templates" / "godot-game", {"Assets/Game/View.cs": "goes away\n", "Assets/Game/Boot.cs": "of the template\n",
+                                                       "Assets/Game/Kit/Words.cs": "of the template\n", "Assets/Game/Kit/Words.cs.uid": "uid://a\n"})
+        write(self.game, {"Game.csproj": project, "Assets/Game/Boot.cs": "its own\n", "Assets/Game/Kit/Words.cs": "an older one\n"})
         self.commit()
         self.yes("create", "T-0003")
         copy = self.copy_of("T-0003")
         self.assertTrue((copy / "Assets/Game/Art.cs").is_file(), "the helpers of a sketch draw with it")
         self.assertIn("Assets/Art/*.svg", (copy / "Game.csproj").read_text(encoding="utf-8"))
+        its = {name: (copy / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("Boot.cs", "Kit/Words.cs", "Kit/Words.cs.uid")}
+        self.assertEqual({"Boot.cs": "its own\n", "Kit/Words.cs": "of the template\n", "Kit/Words.cs.uid": "uid://a\n"}, its)
+        self.assertFalse((copy / "Assets/Game/View.cs").exists(), "what AWAY.txt names comes back from the template")
         self.assertEqual("", self.git("status", "--porcelain", at=copy))
         self.assertEqual((project, False), ((self.game / "Game.csproj").read_text(encoding="utf-8"), (self.game / "Assets/Game/Art.cs").exists()))
 

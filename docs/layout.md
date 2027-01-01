@@ -77,11 +77,11 @@ log/
   events.jsonl               what was decided and done. In git (C16)
 templates/
   docs/                      the blank documents of a new game, a ticket, a gate brief
-  godot-game/                the game every new game starts as: a small Pong
+  godot-game/                the game every new game starts as: a small Pong, and the kit for words, dots, sounds, a tune and three dimensions
+                             (Assets/Game/Kit). The head of its Stage.cs names every helper
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
-                             with a stand-in that plays it (Assets/Sim) and with helpers for words, dots, sounds and three dimensions
-                             (Assets/Game/Kit). The head of Assets/Game/SketchView.cs names them all. Nothing of it is in a game that lands
+                             with a stand-in that plays it (Assets/Sim). It stands on the kit of the game. Nothing of it is in a game that lands
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
                              seen_program.py opens a finished program in its window, on GitHub's Windows and Mac
@@ -101,6 +101,7 @@ tools/
   godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
+  godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
@@ -189,6 +190,7 @@ A tool adds these when they are needed:
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
+| `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |

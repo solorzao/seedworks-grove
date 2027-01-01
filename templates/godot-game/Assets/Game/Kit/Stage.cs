@@ -1,5 +1,39 @@
-// What SketchView stands on: a picture of 960 x 540 in the middle of any window, a camera, and what lives between two ticks.
-// All that moves goes by the ticks of the rules and never by the clock, so a recorded game looks the same each time.
+// What the view of a game stands on: a picture of 960 x 540 in the middle of any window, a camera, and what lives between two ticks.
+// Everything is in units of that picture, with 0,0 at its top left. All that moves goes by the ticks of the rules and never by the clock, so a
+// recorded game looks the same each time. PongView.cs is a small view on it. In this folder are the helpers, each a small file with a line about
+// every method, and this page names them all:
+//
+// Stage (what the view is: public sealed partial class OwlView : Stage)
+//   Begin, Live, Paint, Write  once; after each tick of the rules; the world in each frame; the words above it. Tick and Time count on for ever
+//   Glide(place) Look Zoom     the camera, only if the world is larger than the picture          Shake(8f)   the picture shakes
+//   Fill(above, below)         the whole window in a colour; Art.Fill("sky") does it with a picture     Edges(color)   beside a picture that ends at 960 x 540
+// Art (the pictures of Assets/Art/*.svg, cut out of the chosen draft; their 0,0 is where they are put and turned; more at the head of Art.cs)
+//   Art.Draw("bee", at, turn, stretch, tint)   Art.DrawLong(...)       Art.Place(at); then Godot's own DrawLine, DrawPolyline ... around that place
+//   Art.Place(at, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 30f, color); Art.Place(Vector2.Zero);   a flat shadow: Place stretches, too
+// Words (Words.Open, Shade, Board, Ink, Gold are its colours: take them from the draft)
+//   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
+//   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump;
+//                                                 Words.Boards = true puts a board under each: over a bright or restless picture
+//   Every language, but no emoji: these lie over each other or are missing. Draw an SVG
+//   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
+//   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
+// Dots (in the world; from Live, but Dot, Arrow and Under from Paint)
+//   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)
+//   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it
+// Sounds (Waves makes them of a formula, quiet, once and for all: private static readonly float[] Pick = Waves.Chime(880f);)
+//   Sounds.Play(Pick, pitch, loud)   Waves.Chime(hz)  Tone(hz, to)  Knock(hz)  Noise(seconds, low)  Tune(each, hz, hz, ...)  Step(hz)  Whoosh()  Splash()  Sparkle()
+//   Sounds.Loop(Wind, loud)          in each tick; left out it goes silent.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
+//   and                              Waves.Heart(beats)  Crickets()  Birds()   Loop(seconds, formula): one of your own
+//   Sounds.Sing(Night, loud, lively) a tune under it all, once in Begin or in every tick.   static readonly Tune Night = new Tune(Mood.Calm, 7): Merry, Mysterious, Tense, Sad
+// Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
+// Space (three dimensions, behind all of that)
+//   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
+//   then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
+//   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
+//   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
+//   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+//
+// The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
 
 using Godot;
 
@@ -75,12 +109,10 @@ namespace Game.Runtime
             Begin();
         }
 
-        public override void _Input(InputEvent what) { InputSource.Hear(what); }
-
         public override void _Process(double delta)
         {
             if (Runner == null || Runner.World == null) return;
-            Sounds.Still(Runner.Paused);
+            Sounds.Held = Runner.Paused;
             if (Runner.World.Tick < _seen) _seen = 0; // it was started anew
             for (; _seen < Runner.World.Tick; _seen++)
             {

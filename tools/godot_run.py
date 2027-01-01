@@ -32,8 +32,13 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  one picture. Without a file that is .studio/looks.png, and the moment on
                                                  which most is to be seen alone .studio/look.png, and when --ticks is not given
                                                  either, the last ten seconds .studio/film.png, which the page shows as a film.
+  python tools/godot_run.py sounds <game_dir> [--waves <folder>]
+                                                 For somebody who cannot hear: every sound of the game with its name in the code,
+                                                 how long, how loud and how high it is, and what would be heard as a fault, such
+                                                 as a click. With a picture of them all, .studio/sounds.png in the game. --waves
+                                                 also saves each as a .wav file, for somebody who can.
 
-All of them work on a fresh copy of the game in a temporary folder. `boot` and `picture` import and build again only
+All of them work on a fresh copy of the game in a temporary folder. `boot`, `picture` and `sounds` import and build again only
 what has changed. `setup`, `edit` and `sync` put the files that Godot wrote back into the game, all of them or none, and
 only when every step went well. One of them at a time works on a game; another one waits. They take the Godot that
 game.json names and no other. The builder can use them only in the copy of its ticket, and that is where its pictures
@@ -155,8 +160,12 @@ FILM_RATE = 10  # moments of it in a second
 FILM_MOST = 100  # moments: of a longer recording the last ones, for tests lead up to what is new
 FILM_ACROSS = 10  # so many of them beside each other
 TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
+SOUNDS = Path(__file__).resolve().parent / "godot_sounds.cs"
+SOUNDS_SCRIPT, EAR, KIT = "Assets/Tests/StudioSounds.cs", "Assets/Tests/Ear.cs", "Assets/Game/Kit"  # where it lies in the copy, and what it needs there
+HEARD = ".studio/sounds.png"  # where the picture of a game's sounds lies
+SOUNDS_LIMIT = 120  # seconds, which takes about 3
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
@@ -200,6 +209,7 @@ _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how ma
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
 _FILMED = re.compile(r"^@ film (\d+)\n", re.M)  # and how many lie in the film
+_SOUND = re.compile(r"^@ (sound|wrong) (.*)", re.M)  # godot_sounds.cs says one of a sound, and the other of what is wrong with it
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 # The list of the tests, and the one place that goes through it: in EveryGame.cs, or in BootTest.cs in a game from before there was one. In a
 # copy `prepare` gives the list another name, and its own name to a part of it, all in the one line, so that .NET names the right lines of
@@ -763,14 +773,14 @@ def _once(shelf, slot, goes_by, to, make):
     return problem
 
 
-def prepare(godot, game, to, keep=False, tape=False):
+def prepare(godot, game, to, keep=False, tape=False, sounds=False):
     """Make a copy of the game in the folder `to`, imported and built, ready to start. Returns what is wrong, or None.
 
     A copy, so that nothing an earlier import or build left in the game counts, and nothing in the game is changed.
     With `keep` what Godot and .NET make is kept in the game (SHELF), and the next time the import is taken from there when nothing that
     it goes by has changed, and the build likewise. What has changed is made from nothing: neither goes on from half of an older one
     (docs/engine-seams.md). That is for an agent at work. What lets a ticket into the game does without `keep`.
-    With `tape` the copy can play a recorded game, where that is possible.
+    With `tape` the copy can play a recorded game, where that is possible. With `sounds` it can list its sounds.
     """
     if not (Path(game) / PROJECT).is_file():
         return f"{PROJECT} is missing"
@@ -789,7 +799,15 @@ def prepare(godot, game, to, keep=False, tape=False):
                 for file, text in _with_tape(to).items():
                     (Path(to) / file).write_bytes(text.encode("utf-8", "surrogateescape"))
                 shutil.copyfile(TAPE, Path(to) / "Assets/Sim/StudioTape.cs")
-        return problem or _once(shelf, "taped" if tape else "game", lambda: _built_from(to), to, lambda: build(to))
+        if sounds and not problem:
+            (Path(to) / EAR).parent.mkdir(exist_ok=True)
+            if not (Path(to) / EAR).exists():  # a sketch has no tests, and neither has a game that began before there was this one
+                shutil.copyfile(TEMPLATE / EAR, Path(to) / EAR)
+            if not (Path(to) / KIT / "Tune.cs").exists():  # an older kit: it makes the same sounds, and cannot be asked for them
+                for name in ("Tune.cs", "Waves.cs"):
+                    shutil.copyfile(TEMPLATE / KIT / name, Path(to) / KIT / name)
+            shutil.copyfile(SOUNDS, Path(to) / SOUNDS_SCRIPT)
+        return problem or _once(shelf, "taped" if tape else "heard" if sounds else "game", lambda: _built_from(to), to, lambda: build(to))
     if keep:
         try:
             return go(Path(game) / SHELF)
@@ -1949,6 +1967,37 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     return Problem(problem, _said(ran)) if problem else None
 
 
+def sounds(game_dir, waves=None, report=_say):
+    """Say of every sound of a game what it is like and what is wrong with it, and save a picture of them. With `waves` also each as a file there."""
+    game, godot = _game(game_dir), _godot()
+    if not (game / KIT / "Waves.cs").is_file():
+        raise Problem(f"this game makes its sounds in a way of its own, and this can only look at those of {KIT}/Waves.cs")
+    _its_own_copy(game)
+    with _Work() as work:
+        (work / "waves").mkdir()
+        _must(prepare(godot, game, work / "game", keep=True, sounds=True))
+        ran = windowless(godot, work / "game", "--script", "res://" + SOUNDS_SCRIPT, "--", f"--picture={work / 'sounds.png'}",
+                         *([f"--waves={work / 'waves'}"] if waves else []), timeout=SOUNDS_LIMIT, log=work / "godot.log", also=_apart(work / "home"))
+        said = _SOUND.findall(ran.out)
+        for kind, line in said:
+            report(line if kind == "sound" else "  WRONG " + line)
+        ran.out = _SOUND.sub("", ran.out)
+        problem = verdict(ran, "the game")
+        if problem:
+            raise Problem(problem, _said(ran))
+        if not said:
+            report("The game has no sound: none of its classes has a static readonly float[] or a Tune.")
+            return
+        (game / HEARD).parent.mkdir(exist_ok=True)
+        shutil.copyfile(work / "sounds.png", game / HEARD)
+        report(f"Saved: {game / HEARD} (of each sound on the left how loud it is from its beginning to its end, on the right how high: the two marks are 100 and 1000 Hz)")
+        if waves:
+            Path(waves).mkdir(parents=True, exist_ok=True)
+            for file in sorted((work / "waves").iterdir()):
+                shutil.copyfile(file, Path(waves) / file.name)
+            report(f"Saved: each as a .wav file in {Path(waves).resolve()}")
+
+
 def _tell(written, gone, nothing=""):
     if written:
         print("Godot wrote: " + ", ".join(written))
@@ -1970,7 +2019,8 @@ def main(argv=None):
                        ("sync", "after files were added or taken away: the .uid and .import files that belong to them"),
                        ("play", "open the game in a window"),
                        ("boot", "run the boot test alone"),
-                       ("picture", "save what the game looks like, with nobody at the keys or in a recorded game")):
+                       ("picture", "save what the game looks like, with nobody at the keys or in a recorded game"),
+                       ("sounds", "list the game's sounds, what would be heard as a fault in them, and draw them")):
         p = sub.add_parser(name, help=text)
         p.add_argument("game_dir")
         if name == "edit":
@@ -1982,6 +2032,8 @@ def main(argv=None):
             p.add_argument("--ticks", type=_moments, help="how long the game plays before that; 60 are a second (default 60). Several, such as "
                            "120,300,480, come into one picture")
             p.add_argument("--tape", help=f"a recorded game to play, such as one of tests/tapes/ (without --ticks: {MOMENTS} moments of it)")
+        if name == "sounds":
+            p.add_argument("--waves", help="a folder outside the game for each sound as a .wav file")
         if name in ("play", "picture"):
             p.add_argument("--tuning", help="a file with the values of one variant of an experiment")
             p.add_argument("--variant", help="what that variant is called, such as E-0001/a")
@@ -2002,6 +2054,8 @@ def main(argv=None):
         elif args.command == "boot":
             count, crashed, note = boot(args.game_dir, only=args.only).partition("; ")
             print(f"The boot test: {count} passed" + (", and the others were not played: C8 plays them all" if args.only else "") + crashed + note)
+        elif args.command == "sounds":
+            sounds(args.game_dir, args.waves)
         else:
             _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape))
         return 0

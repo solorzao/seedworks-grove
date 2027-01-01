@@ -18,6 +18,7 @@ A Godot 4.8 game in C#, made in Seedworks Grove. Studio version `__STUDIO_VERSIO
 ```
 Assets/Sim/      pure C#, nothing of Godot. The whole game: rules, state, RNG, replay tapes.
 Assets/Game/     thin Godot layer: input -> Commands, a 60 Hz loop, views that draw state.
+Assets/Game/Kit/ what every game needs to look and sound like one (see "The kit").
 Assets/Art/      the pictures, as SVG. They become a part of the program, and Art.cs draws them. Godot imports none.
 Assets/Scenes/   the boot scene: one node with Boot.cs on it, which builds everything else.
 Assets/Editor/   scripts that let Godot change its own files (see "Written by Godot").
@@ -78,6 +79,26 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 2. A view only reads the world. Devices live only in `InputSource.cs`.
 3. The boot scene holds one node. What the game needs is made in code, beginning in `Boot.cs`.
 4. Nothing is given to Godot before `Boot` runs. A `[ModuleInitializer]` that calls Godot stops the start for good.
+
+## The kit: words, dots, sounds and a tune
+
+A view stands on `Assets/Game/Kit/Stage.cs`. The head of that file is one page that names every helper: words and numbers, dots that fly,
+springs, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
+game as it is. Sounds and music are made of a formula, without a file:
+
+```csharp
+private static readonly float[] Pick = Waves.Chime(880f);
+private static readonly Tune Night = new Tune(Mood.Calm, 7);   // in Begin: Sounds.Sing(Night);
+```
+
+Nobody who builds here can hear, so this lists every sound, draws it, and says what somebody would hear as a fault, such as a click:
+
+```powershell
+python tools/godot_run.py sounds <this game dir>
+```
+
+The boot test fails at a fault that is certain. A game's own test asks in one line whether something was heard: `Played("Pick")`.
+How a tune feels, only a person can say: no one has listened to them yet.
 
 ## Running the checks
 

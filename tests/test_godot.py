@@ -2590,7 +2590,7 @@ class GodotRunTests(TempFolder):
 
     def test_an_exception_on_every_frame(self):
         # Godot prints it and goes on, and exits 0.
-        self.change("Assets/Game/PongView.cs", "            QueueRedraw();\n",
+        self.change("Assets/Game/Kit/Stage.cs", "            QueueRedraw();\n",
                     '            QueueRedraw();\n            throw new System.InvalidOperationException("boom");\n')
         self.caught("printed errors: ERROR: System.InvalidOperationException: boom")
 
@@ -2604,13 +2604,43 @@ class GodotRunTests(TempFolder):
         self.caught("held keys move the paddle (W moved the paddle from 45000 to 45000)", "the rules are told nothing of what the test does")
 
     def test_nothing_is_drawn(self):
-        self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
+        self.change("Assets/Game/Kit/Stage.cs", "QueueRedraw();", "")
         self.caught("the picture is drawn (the view was drawn")
 
     def test_nothing_but_a_light_is_there_in_three_dimensions(self):
-        self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
-        self.change("Assets/Game/PongView.cs", "_art = new Art(this);", "_art = new Art(this); AddChild(new Camera3D()); AddChild(new OmniLight3D());")
+        self.change("Assets/Game/Kit/Stage.cs", "QueueRedraw();", "")
+        self.change("Assets/Game/Kit/Stage.cs", "Art = new Art(this);", "Art = new Art(this); AddChild(new Camera3D()); AddChild(new OmniLight3D());")
         self.caught("the picture is drawn (the view was drawn")
+
+    def test_a_sound_that_somebody_would_hear_as_a_fault(self):
+        """The command says it, and so does the game's own test. What is listed is what the code makes, under the names that it has there."""
+        self.change("Assets/Game/PongView.cs", "Waves.Knock(210f, 0.12f)", "Waves.Hum(300f)[30..9000]")
+        said = []
+        godot_run.sounds(self.game, self.tmp / "waves", report=said.append)
+        whole = "\n".join(said)
+        for words in ("Paddle: 0.16 s, ", ", at 330 Hz\n", "  WRONG Wall: it begins with a click", "  WRONG Wall: it ends with a click", "a loop, a tune: Calm, "):
+            self.assertIn(words, whole)
+        self.assertEqual(whole.count("WRONG"), 2, whole)
+        self.assertEqual((self.game / godot_run.HEARD).read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(sorted(path.name for path in (self.tmp / "waves").iterdir()), ["Paddle.wav", "Point.wav", "Song.wav", "Wall.wav"])
+        self.caught("no sound has a fault that somebody would hear (Wall: it begins with a click")
+
+    def test_the_sounds_of_a_game_with_an_older_kit_or_with_none(self):
+        (self.game / "Assets/Tests/Ear.cs").unlink()
+        shutil.rmtree(self.game / "Assets/Tests")
+        (self.game / "Assets/Game/PongView.cs").write_text("namespace Game.Runtime { public sealed partial class PongView : Godot.Node2D { public SimRunner Runner; "
+                                                           "private static readonly float[] Pick = Waves.Chime(880f); } }\n", encoding="utf-8")
+        waves = (self.game / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8")
+        for path in (self.game / "Assets/Game/Kit").iterdir():
+            path.unlink()
+        (self.game / "Assets/Game/Kit/Waves.cs").write_text(waves.replace("HashSet<float[]> Loops", "HashSet<float[]> Older").replace("Loops.Add", "Older.Add"), encoding="utf-8")
+        said = []
+        godot_run.sounds(self.game, report=said.append)
+        self.assertRegex(said[0], r"^Pick: 0\.9 s, -\d+ dB, at 880 Hz$")
+        self.assertEqual(len(said), 2)
+        (self.game / "Assets/Game/Kit/Waves.cs").unlink()
+        with self.assertRaisesRegex(godot_run.Problem, "in a way of its own"):
+            godot_run.sounds(self.game)
 
     def test_what_is_done_stands_a_tick_late_on_the_tape(self):
         self.change("Assets/Game/SimRunner.cs", "Tape.Add(World.Tick, ", "Tape.Add(World.Tick + 1, ")
@@ -2626,10 +2656,10 @@ class GodotRunTests(TempFolder):
 
     def test_what_the_game_makes_while_its_pictures_are_tried_is_no_fault(self):
         """On a busy computer a ship came into sight meanwhile, and its picture was taken for one that is not drawn any more."""
-        self.change("Assets/Game/PongView.cs", "            QueueRedraw();\n", "            QueueRedraw();\n            AddChild(new Node());\n")
+        self.change("Assets/Game/Kit/Stage.cs", "            QueueRedraw();\n", "            QueueRedraw();\n            AddChild(new Node());\n")
         ok, detail = self.tier()
         self.assertTrue(ok, detail)
-        self.change("Assets/Game/PongView.cs", "            AddChild(new Node());\n", "")
+        self.change("Assets/Game/Kit/Stage.cs", "            AddChild(new Node());\n", "")
         self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); };", "")
         self.caught("every picture in Assets/Art can be drawn (pictures that are not drawn any more leave objects of Godot's behind)")
 
@@ -3079,7 +3109,7 @@ func _initialize() -> void:
         self.assertEqual(godot_run.film_in(film), {"moments": 100, "across": 10, "rate": 10})
         self.assertEqual(struct.unpack(">2I", film.read_bytes()[16:24]), (3200, 1800), "ten rows of ten, each 320 wide")
         # When nothing but a page is there at the end, the page of the dashboard shows the game all the same.
-        self.change("Assets/Game/PongView.cs", "_art.Begin(", "if (Runner.World.Tick >= 250) return; _art.Begin(")
+        self.change("Assets/Game/PongView.cs", "if (_pong == null) return;\n            DrawRect(", "if (_pong == null || Runner.World.Tick >= 250) return;\n            DrawRect(")
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))
         self.assertEqual(said[-1], f"Saved: {look.resolve()} (after tick 90 alone)")
 
