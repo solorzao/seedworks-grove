@@ -105,7 +105,8 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                 m.Pebble(leaves, new Vector3(0f, 0.92f, -0.02f), new Vector3(0.26f, 0.42f, 0.62f), 0.2f, number + 3, 2);
                 m.Pebble(leaves.Lightened(0.12f), new Vector3(Any(1, -0.1f, 0.1f), 1.34f, Any(2, -0.3f, 0.3f)), new Vector3(0.16f, 0.2f, 0.28f), 0.2f, number + 5, 1);
                 m.Sway = 0f;
-                for (int side = -1; side <= 1; side += 2) m.Pebble(color ?? new Color("5b3a74"), new Vector3(0.21f * side, 0.74f, Any(4 + side, -0.3f, 0.3f)), new Vector3(0.06f, 0.11f, 0.06f), 0.1f, number, 1);
+                for (int i = 0; i < 6; i++) // on each side a bunch of grapes
+                    m.Pebble((color ?? new Color("5b3a74")).Lightened(0.06f * (i / 2)), new Vector3((i % 2 * 2 - 1) * (0.2f + 0.02f * (i / 2)), 0.62f + 0.07f * (i / 2), Any(4 + i % 2, -0.3f, 0.3f) + 0.05f * (i / 2 % 2)), Vector3.One * (0.045f + 0.008f * (i / 2)), 0f, 0, 0);
             }
             else if (kind == Crops.Corn)
             {
@@ -139,7 +140,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                             m.Leaf(new Color("6f9a55"), 0.035f, foot, foot + way * 0.08f + Vector3.Up * 0.16f, foot + way * 0.16f + Vector3.Up * 0.24f);
                         }
                         m.Leaf(new Color("7ba650"), 0.01f, foot, foot + Vector3.Up * high * 0.5f, foot + Vector3.Up * high);
-                        m.Pebble((color ?? new Color("e0483e")).Lightened(0.14f * Model.Part(number, i + 30)), foot + Vector3.Up * high, new Vector3(0.055f, 0.075f, 0.055f), 0f, 0, 1);
+                        m.Pebble((color ?? new Color("e0483e")).Lightened(0.14f * Model.Part(number, i + 30)), foot + Vector3.Up * high, new Vector3(0.078f, 0.1f, 0.078f), 0f, 0, 1);
                     }
                     else
                     {
@@ -188,8 +189,8 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
             int side = _land.Cells + 1;
             foreach (Spot place in places.All)
             {
-                int i = Math.Clamp((place.X + _land.Wide / 2 + _land.Cell / 2) / _land.Cell, 0, _land.Cells), j = Math.Clamp((place.Z + _land.Wide / 2 + _land.Cell / 2) / _land.Cell, 0, _land.Cells);
-                BitConverter.TryWriteBytes(_places.AsSpan((j * side + i) * 8 + 6), (Half)1f);
+                int i = Math.Clamp((place.X + _land.Wide / 2) / _land.Cell, 0, _land.Cells - 1), j = Math.Clamp((place.Z + _land.Wide / 2) / _land.Cell, 0, _land.Cells - 1);
+                for (int k = 0; k < 4; k++) BitConverter.TryWriteBytes(_places.AsSpan(((j + k / 2) * side + i + k % 2) * 8 + 6), (Half)1f);
             }
             using Image image = Image.CreateFromData(side, side, false, Image.Format.Rgbah, _places);
             _map.Update(image);
