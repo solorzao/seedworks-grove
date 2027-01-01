@@ -222,6 +222,14 @@ class KeeperTests(Base):
         self.keeper.end()
         self.assertEqual((self.keeper.is_alive(), self.system.on, self.keeper.state, self.system.by), (False, False, "", {self.keeper.ident}))
 
+    def test_it_lets_go_when_nobody_can_tell_any_more_how_the_studio_stands(self):
+        self.look()
+        self.keeper.goes, looks = mock.Mock(side_effect=ValueError("a broken file")), []
+        self.keeper.again = mock.Mock(wait=lambda _: looks.append(self.system.on), clear=lambda: setattr(self.keeper, "over", len(looks) == awake.WRONG))
+        self.keeper.held.let_go = mock.Mock(side_effect=self.system.let_go)
+        self.keeper.run()
+        self.assertEqual(looks, [True] * (awake.WRONG - 1) + [False], "one that is only half written changes nothing")
+
     def test_a_sleep_is_noted_only_when_the_clocks_say_so_and_the_studio_lost_time_by_it(self):
         with a_run():
             self.look()
