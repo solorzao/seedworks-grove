@@ -138,7 +138,7 @@ class RealRounds(RoundCase):
 
     def test_the_stand_in_of_an_older_game_plays_too_and_every_command_of_it_is_written_down(self):
         (self.game / "SimTests/Measure.cs").write_text(OLDER, encoding="utf-8")
-        for name in ("Program.cs", "EveryGame.cs", "Tests.cs"):
+        for name in ("Program.cs", "EveryGame.cs", "Tests.cs", "ForestTests.cs"):
             (self.game / "SimTests" / name).write_text("this is never built", encoding="utf-8")
         its = json.loads(self.round().read_text(encoding="utf-8"))
         self.assertEqual((its["ticks"], len(its["commands"])), (7200, 7200))

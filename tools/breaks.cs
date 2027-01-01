@@ -8,13 +8,16 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using Game.Sim;
 
 public static class Break
 {
     private static readonly Dictionary<int, string> Names = new Dictionary<int, string> { /* each place of a number, and its name */ };
-    private static readonly List<KeyValuePair<string, Action>> Tests = new List<KeyValuePair<string, Action>>(SimTests.Tests.All);
+    private static readonly List<KeyValuePair<string, Action>> Tests = typeof(SimTests.Tests).Assembly.GetTypes().OrderBy(one => one.FullName, StringComparer.Ordinal)
+        .Select(one => one.GetField("All", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)).Where(all => all != null && all.FieldType == typeof(KeyValuePair<string, Action>[]))
+        .SelectMany(all => (KeyValuePair<string, Action>[])all.GetValue(null)).ToList(); // in Tests.cs and ForestTests.cs, and not those of every game
     private static int _at, _other; // the place that is broken, 0: none. What its number is then
     private static bool _asks;
 

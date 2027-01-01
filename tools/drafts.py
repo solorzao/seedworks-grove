@@ -435,7 +435,10 @@ def show(game_dir, names=()):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="The pictures of how a game may look")
     sub = ap.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("show", help="let Godot draw them beside each other, and say what is wrong with them")
+    p = sub.add_parser("show", help="let Godot draw them beside each other, and say what is wrong with them", formatter_class=argparse.RawDescriptionHelpFormatter,
+                       epilog="For example:\n  python tools/drafts.py show games/owl a b c\nLooks at docs/drafts/a.svg and so on and draws them into %s of the game. Each is "
+                       "one SVG file of at most %d KB\nwith viewBox=\"%s\" and at most %d shapes, without <%s>.\n`show games/owl place-2` is the second of several places."
+                       % (PICTURE, MOST_BYTES // 1024, VIEW, MOST_DRAWN, ">, <".join(NOT_DRAWN)))
     p.add_argument("game_dir")
     p.add_argument("names", nargs="*", help="such as a b c (without: the newest set)")
     p = sub.add_parser("chosen", help="say which picture the person has clicked")

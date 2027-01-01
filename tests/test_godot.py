@@ -588,6 +588,17 @@ class PartsTests(TempFolder):
             self.assertEqual(self.boot(processors=64), (True, "1/1"))
         self.assertEqual(len(self.told), 1)
 
+    def test_a_file_with_tests_that_nobody_has_played_is_red_and_is_named(self):
+        place = self.made / "Assets/Tests/ForestTest.cs"
+        place.write_text('            Test("c", t => t.X()),\n            Test("deer", t => t.X()),\n', encoding="utf-8")
+        ok, text = self.boot()
+        self.assertFalse(ok)
+        self.assertRegex(text, "^the boot test: 1 tests were never run, such as 'deer' in ForestTest.cs: ")
+        self.assertTrue(self.boot(only="c")[0], "with --only nobody has asked for it")
+        with mock.patch.object(self, "NAMES", [*self.NAMES, "deer"]):
+            self.assertEqual(self.boot(), (True, "8/8"))
+            self.assertEqual(godot_run._named(self.made), self.NAMES[:-1] + ["c", "deer"])
+
     def test_a_part_that_fails_is_named_with_what_was_said_there(self):
         self.assertEqual(self.boot(b=dict(why="it did not"), e=dict(why="nor this")), (
             False, "the boot test: 2 of 7 failed: b (it did not) | e (nor this); 6 Godots share the list, so a test may not count on one before it"))
@@ -2790,10 +2801,24 @@ class GodotRunTests(TempFolder):
     # ---- with Godot
     @unittest.skipUnless(sys.platform.startswith("linux"), "a crash made on purpose ends in another way each time there (docs/engine-seams.md, fault 3)")
     def test_a_test_that_crashes_godot(self):
-        """Once, as Godot does by itself now and then, and each time: what the game does is no accident."""
-        self.change("Assets/Tests/BootTest.cs", '            Test("held keys move the paddle"', '            Test("crash at first", t => t.Crash(true)),\n'
-                    '            Test("crash each time", t => t.Crash(false)),\n            Test("held keys move the paddle"')
-        self.change("Assets/Tests/BootTest.cs", "        private PongGame Pong()", """        [System.Runtime.InteropServices.DllImport("libc")] private static extern int raise(int signal);
+        """Once, as Godot does by itself now and then, and each time: what the game does is no accident. Both stand in a file that nobody
+        has named anywhere, as the tests of a place do."""
+        (self.game / "Assets/Tests/ForestTest.cs").write_text("""using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Game.Tests
+{
+    public sealed partial class BootTest
+    {
+        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] ForestTests =
+        {
+            Test("crash at first", t => t.Crash(true)),
+            Test("crash each time", t => t.Crash(false)),
+        };
+
+        [System.Runtime.InteropServices.DllImport("libc")] private static extern int raise(int signal);
 
         private async Task Crash(bool once)
         {
@@ -2803,8 +2828,9 @@ class GodotRunTests(TempFolder):
             await Frames(1);
             raise(11); // as when Godot's own code goes wrong
         }
-
-        private PongGame Pong()""")
+    }
+}
+""", encoding="utf-8")
         self.assertIsNone(godot_run.prepare(GODOT, self.game, self.tmp / "made"))
         for words, ok, said in ("at first", True, "1/1; Godot itself crashed once, "), ("each time", False, "Godot itself crashed twice: "):
             with tempfile.TemporaryDirectory() as work:

@@ -2,6 +2,16 @@
 // This game's own tests. What holds for every game is tested in EveryGame.cs, with the helpers that the tests here use:
 // no ticket has to touch or read it. A new game writes this file and Measure.cs anew, and keeps EveryNumberChangesTheGame.
 // Add a test = one line in All, and one method.
+// What a place or a part of the game brings is tested in a file of its own, such as ForestTests.cs, which nobody lists:
+//   using static SimTests.EveryGame;   and   using static SimTests.Tests;   for what stands here as `internal static`
+//   public static class ForestTests
+//   {
+//       public static readonly KeyValuePair<string, Action>[] All =
+//       {
+//           T("Forest: the deer comes when one calls", DeerComes),
+//       };
+//       private static void DeerComes() { ... }
+//   }
 //
 // Protected by control C5: the builder role may not edit this file.
 

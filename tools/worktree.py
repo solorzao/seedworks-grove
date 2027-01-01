@@ -39,7 +39,7 @@ update  brings the main branch into the copy. Into one that was begun with --aft
         they could be run. So as long as no builder has saved for it, `update` runs those of the rules, and says which pass already
         (`told_red`). Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
-        what was brought in and is not saved. In the two lists of tests (LISTS below) whole tests that one side has added stay
+        what was brought in and is not saved. In the lists of tests (LISTS below) whole tests that one side has added stay
         beside what the other one has added or changed at the same place, and so do whole moments in what is said in the game, and how the
         recorded games end that each has added. Then there is nothing to solve there.
         A review holds for the commit that was read, and the reviewer writes that into the log. So for a ticket that is handed over it
@@ -133,7 +133,8 @@ DRAFTS = "docs/drafts/"  # how the game may look (tools/drafts.py): nothing wait
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
 HASHES, TALK = "tests/expected.json", "Assets/Talk.txt"
-LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs", HASHES, TALK)  # things that stand side by side: what two tickets add at one place can both stay
+OF_THE_RULES = r"SimTests/\w*Tests\.cs"  # the tests of the game's own: all of them, or those of one place or part, as in SimTests/ForestTests.cs
+LISTS = re.compile(r"(?:Assets/Tests/\w+Test\.cs|%s|%s|%s)" % (OF_THE_RULES, re.escape(HASHES), re.escape(TALK)))  # things that stand side by side: what two tickets add at one place can both stay
 APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json")  # what `experiment.py apply` writes of these
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
@@ -899,7 +900,7 @@ def _three(place, begun, ours, theirs, names=(), marks=False):
     for which in {_kind(place, path) for path in both}:
         alone = sorted(path for path in known if _kind(place, path) == which and path not in files)
         ids, made, found = _by_themselves(place.top, *(tuple((path, side[path]) for path in alone if side.get(path) and side[path][0])
-                                                       for side in (begun, ours, theirs)), _lists(place))
+                                                       for side in (begun, ours, theirs)), _lists(place, alone))
         now = {path: one for path, one in now.items() if path not in alone}
         found = dict(found)
         now.update(_named(place.top, dict(made), found, dict(zip(ids, names)), now, marks))
@@ -933,8 +934,9 @@ def _by_themselves(folder, begun, ours, theirs, lists=()):
     return ids[1:], made, found
 
 
-def _lists(place):
-    return tuple(place.prefix + path for path in LISTS)
+def _lists(place, paths):
+    """Those of them in which things stand side by side."""
+    return tuple(path for path in paths if path.startswith(place.prefix) and LISTS.fullmatch(path[len(place.prefix):]))
 
 
 def _both_hashes(begun, ours, theirs):
@@ -995,7 +997,7 @@ def _stands_alone(block):
 
 def both_stayed(place, ours, theirs):
     """A line about the files in which both sides have written something at the same place and `merged` has kept both, else ""."""
-    kept = sorted(set(merged(place, ours, theirs, of_a_ticket=False)[1]).intersection(_lists(place)).difference(merged(place, ours, theirs)[1]))
+    kept = sorted(set(_lists(place, merged(place, ours, theirs, of_a_ticket=False)[1])).difference(merged(place, ours, theirs)[1]))
     return kept and "Both had written something at the same place in %s. Both stay, one after the other." % " and ".join(
         in_game(place, path) for path in kept) or ""
 
@@ -2526,13 +2528,14 @@ def told_red(place, copy, tip, main):
     waits = [commit_of(place.top, "refs/heads/" + copy_for(place, one).branch) for one in waits_for(place, tid)]
     others = [main, *filter(None, waits[:1])]
     entry = r'T(?:est)?\(\s*"((?:[^"\\\n]|\\.)*)"\s*,'  # one whose name is put together cannot be told by it
-    before, now = ["\n".join(text_in(place.top, one, place.prefix + LISTS[1]) or "" for one in commits) for commits in (others, [tip])]
+    before, now = ["\n".join(text_in(place.top, one, path) or "" for one in commits for path in sorted(files_at(place.top, one))
+                             if path.startswith(place.prefix) and re.fullmatch(OF_THE_RULES, path[len(place.prefix):])) for commits in (others, [tip])]
     old, names = [{re.sub(r"\\(.)", r"\1", name) for name in re.findall(r"(?m)^[ \t]*" + entry, text)} for text in (before, now)]
     new = sorted(names - old)
     odd = [one[0].strip(" \t,") for one in re.finditer(r"(?m)^[ \t]*(?!%s)T(?:est)?\(.*" % entry, now) if one[0] not in before]
     files = {str(path) for commit in own_commits(place, tip, main) if commit.id in saved and ticket_for(commit, saved) == tid
              for path in data_of(saved[commit.id]).get("files") or ()}
-    rest = [path for path in sorted(files) if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!Tests\.cs$)", path) and not path.endswith(BESIDE)]
+    rest = [path for path in sorted(files) if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!\w*Tests\.cs$)", path) and not path.endswith(BESIDE)]
     unseen = "Nobody has looked at this: %sany test that it has changed under its old name." % "".join("%s, and " % one for one in rest + odd)
     qa = "a qa agent looks at them, before the builder begins."
     ran = tests_run(copy.game) if new or any(path.startswith("SimTests/") for path in files) else (True, "")

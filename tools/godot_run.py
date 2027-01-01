@@ -914,9 +914,24 @@ def _at_once(made):
 
 
 def _named(made):
-    """The names of the tests in the boot test's two files: the game's own first."""
-    files = [Path(made) / name for name in (BOOT_TEST.removeprefix("res://"), EVERY_GAME)]
+    """The names of the tests in the files of the boot test: the game's own first."""
+    first, last = (Path(made) / name for name in (BOOT_TEST.removeprefix("res://"), EVERY_GAME))
+    files = [first, *_by_part(made), last]
     return [name for file in files if file.is_file() for name in re.findall(r'^[ \t]*Test\("([^"\n]+)"', file.read_text(encoding="utf-8", errors="replace"), re.M)]
+
+
+def _by_part(made):
+    """The files of the boot test that hold the tests of one place or part of the game: Assets/Tests/ForestTest.cs."""
+    its = (BOOT_TEST.rpartition("/")[2], EVERY_GAME.rpartition("/")[2])
+    return [path for path in sorted((Path(made) / EVERY_GAME).parent.glob("*.cs")) if path.name not in its]
+
+
+def not_run(files, form, ran):
+    """What to say of tests that stand in these files, each in a line such as `T("its name", ...)`, and that nobody has run, or ""."""
+    missing = [(path.name, name) for path in files for name in re.findall(r'(?m)^[ \t]*' + form + r'\("([^"\\\n]+)"', path.read_text(encoding="utf-8", errors="replace"))
+               if name not in ran]
+    return missing and (f"{len(missing)} tests were never run, such as {missing[0][1]!r} in {missing[0][0]}: its list has to be a static field, "
+                        f"and EveryGame.cs has to look for it (Own in that of the template), else they belong into the file with all tests") or ""
 
 
 def _tests(path, run_id):
@@ -1188,6 +1203,9 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
     if not said and (len(tests) != count or any(part.names != names for part in parts)):
         said.append(f"the boot test: {len(tests)} tests ran, and its list has {count}")
+    lost = "" if only or said else not_run(_by_part(project_dir), "Test", {name for name, _, _ in tests})
+    if lost:
+        said.append(f"the boot test: {lost}")
     return not said, "; ".join(dict.fromkeys([*(said or [f"{count}/{count}"]), *notes]))
 
 
@@ -1818,7 +1836,7 @@ def _walker(game, home):
 def _player(game, home):
     """Build the program that lets the game's own stand-in play, in the folder `home`, or take it from the last time. Returns its file. The
     game's tests stay out of it, and its own Program.cs, too: an older one cannot do it."""
-    its = [path for path in sorted((game / "SimTests").glob("*.cs")) if path.name not in ("Program.cs", "Tests.cs", "EveryGame.cs", "Walk.cs")]
+    its = [path for path in sorted((game / "SimTests").glob("*.cs")) if not path.name.endswith("Tests.cs") and path.name not in ("Program.cs", "EveryGame.cs", "Walk.cs")]
     text = "\n".join(path.read_text(encoding="utf-8-sig") for path in its)
     asked, whole = (shape.search(text) for shape in _ROUND_BY_ITSELF)
     if not asked and not whole:
@@ -2459,11 +2477,48 @@ def _tell(written, gone, nothing=""):
         print(f"Nothing to do: {nothing}.")
 
 
+# What `--help` says below the options of each command, so that nobody reads this file for it.
+MORE = {
+    "setup": """  python tools/godot_run.py setup games/owl
+Once for a new game, and again when game.json has another title. The scenes stay as they are.""",
+    "edit": f"""  python tools/godot_run.py edit <copy> Assets/Editor/add_menu.gd
+It works on a fresh copy of the game and has {EDIT_LIMIT} seconds. What Godot wrote there comes back into the game, all of it or nothing.
+
+""" + __doc__[__doc__.index("A script for `edit`"):__doc__.index("A script may change what Godot owns")],
+    "sync": """  python tools/godot_run.py sync <copy>
+After every C# file, picture or sound that was added, renamed or removed. Nothing else has to be written by hand for it.""",
+    "play": """  python tools/godot_run.py play games/owl
+Opens a window, so it is for a person. Whoever has none looks with `picture`.""",
+    "boot": f"""  python tools/godot_run.py boot <copy> --only "the lamp"
+plays the tests with these words in their names, in any case. Without --only all of them: several Godots share them, so no test may count on
+one before it. It ends when no test has come to its end for {BOOT_LIMIT} seconds. A new game takes about 12, a large one a minute or two, and a
+busy computer longer, so give it ten minutes. A test that only a slow computer makes red waits for a time, and not for the rules.""",
+    "picture": f"""  python tools/godot_run.py picture <copy> --ticks 300
+      with nobody at the keys: {LOOK}
+  python tools/godot_run.py picture <copy> --played
+      a round of the stand-in, nine moments of it: {LOOKS}, and the film on the person's page. With --seed 2 another round
+  python tools/godot_run.py picture <copy> <your folder>/a.png --played --ticks 300,312
+      these moments of the same round, in a file of your own
+  python tools/godot_run.py picture <copy> --walk <your folder>/a.txt
+      what stands in that file, in lines such as `x to 560000`, `again each 50 until talk = 0`, `mark the lamp burns`: every mark with the
+      state at it, in .studio/walk.png, and each large in .studio/walk/. The head of templates/godot-game/SimTests/Walk.cs has all such lines
+  python tools/godot_run.py picture <copy> --tape <copy>/tests/tapes/sample.json
+      a recorded game, nine moments of it
+  python tools/godot_run.py picture <copy> --along 2
+      the whole place with that number: .studio/along.png, with its number in the name
+The files lie in the game unless you name one. Godot is stopped after {PICTURE_LIMIT} seconds, and some more for each moment.""",
+    "land": """  python tools/godot_run.py land <copy> --to -15 6
+Needs no Godot. Without --to it speaks of every place that the rules have a name for, and draws the land (.studio/land.png in the game).""",
+    "sounds": """  python tools/godot_run.py sounds <copy>
+One line for each sound, with WRONG where somebody would hear a fault, and a picture of them all (.studio/sounds.png in the game).""",
+}
+
+
 @_stoppable()
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if "--" in argv else len(argv)  # by hand: argparse does it differently from one Python to the next
-    ap = argparse.ArgumentParser(description="Start Godot for a game of this studio.")
+    ap = argparse.ArgumentParser(description="Start Godot for a game of this studio.", epilog="Each of them shows an example: python tools/godot_run.py picture --help")
     sub = ap.add_subparsers(dest="command", required=True)
     for name, text in (("setup", "let Godot write its own files of a new game, or the title of game.json into project.godot"),
                        ("edit", "let Godot run a script of the game that changes its scenes, its resources or its settings; what "
@@ -2474,8 +2529,9 @@ def main(argv=None):
                        ("picture", "save what the game looks like, with nobody at the keys or in a recorded game"),
                        ("land", "a land that one walks on, from above and in words: can one get there, how far is it, from where is it seen"),
                        ("sounds", "list the game's sounds, what would be heard as a fault in them, and draw them")):
-        p = sub.add_parser(name, help=text)
-        p.add_argument("game_dir")
+        p = sub.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", epilog="For example:\n" + MORE[name],
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
+        p.add_argument("game_dir", help="the game, or a ticket's copy of it (<copy>)")
         if name == "edit":
             p.add_argument("script", help=f"a .gd file in the game's {EDITS}/")
         if name == "boot":

@@ -1,6 +1,16 @@
 // Controls: C8 (boot smoke, Godot tier).
 // This game's own tests in the window, and what EveryGame.cs asks of it. What holds for every game is tested there, with the
 // helpers that the tests here use; no ticket has to touch or read it. Add a test = one line in All, and one method.
+// What a place or a part of the game brings is tested in a file of its own, such as ForestTest.cs, which nobody lists. It is a part
+// of this class, so it has all that stands here, and the name of each thing in it says where it belongs (ForestDeerComes):
+//   public sealed partial class BootTest
+//   {
+//       private static readonly KeyValuePair<string, Func<BootTest, Task>>[] ForestTests =
+//       {
+//           Test("the deer comes", t => t.ForestDeerComes()),
+//       };
+//       private async Task ForestDeerComes() { ... }
+//   }
 // Run by checks.py --godot, which also fails on any error Godot prints:
 //   godot --headless --path . --script res://Assets/Tests/BootTest.cs -- --results=<file> --run=<id>
 
