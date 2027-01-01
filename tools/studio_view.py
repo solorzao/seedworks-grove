@@ -1192,9 +1192,17 @@ _SOUND = {}  # a chosen picture -> its time and size when nothing was wrong with
 
 
 def _chosen(dir_):
-    """The picture that the person has chosen for a game: {"name": "b", "at": when it was drawn}, or None. The page shows it until
-    the game has a picture of its own."""
+    """The picture that the person has chosen for a game: {"name": "b", "at": when it was drawn}, or None. With a north star it is the star's own picture, for that is
+    the one which they saw, and `name` is "". The page shows it until the game has a picture of its own."""
+    its_star = styles.star(dir_)
+    if its_star:
+        try:
+            return {"name": "", "at": _log_time(datetime.fromtimestamp(its_star[0].stat().st_mtime, timezone.utc))}
+        except (OSError, ValueError, OverflowError):  # it is being exchanged
+            return None
     file = drafts.chosen(dir_)
+    if file and file.suffix != ".svg":  # a scene is no picture before it is drawn in a style
+        return None
     try:
         its = file and file.stat()
         if not file or _SOUND.get(file) != (its.st_mtime_ns, its.st_size) and drafts.problems(file):
@@ -1222,7 +1230,7 @@ def seen_on(dir_, which, at, second=None):
         return "the moment %s of the story (docs/story.txt)%s" % (moment, ", a good second after tick %d, at which one comes to it" % tick if tick else "") if reached.picture_of(dir_, moment) else None
     if which == "draft":
         chosen = _chosen(dir_)
-        return "the picture that they chose for how the game is to look, docs/drafts/%s.svg" % chosen["name"] if chosen else None
+        return "the picture that they chose for how the game is to look, %s" % ("docs/drafts/%s.svg" % chosen["name"] if chosen["name"] else "docs/star/whole.webp") if chosen else None
     there = sketch.of(dir_) if which != "now" and which not in held else None
     if which == "now":
         look, film = dir_ / godot_run.LOOK, godot_run.film_of(dir_)
