@@ -21,6 +21,9 @@ import shelf  # noqa: E402
 PICTURES, SHEETS = REPO / "dashboard/static" / shelf.PICTURES, REPO / "docs/kit"
 MOST, ALL = 30 * 1024, 1024 * 1024  # bytes: of a picture, and of all of them
 PONG = ("Assets/Sim/Pong/PongGame.cs", "Assets/Game/PongView.cs")
+# These pictures show a thing with a call that is not one by which it is seen: what the line below each of them says
+OTHERWISE = {"hills": ["_space.Hour(17f)"], "places": ["_space.Land(Isle.Cove", "_space.Town(Isle.Harbour)", "_space.SnowAbove"], "animals": ["_dog.Go(place)"], "railway": ["_space.Along(Isle.Line"],
+             "tune": ["Plays.Guitar"], "sounds": ["_space.Gull"], "kept": ["_space.House(at"], "points": ["Words.End("]}
 
 
 class TheList(unittest.TestCase):
@@ -68,14 +71,20 @@ class TheList(unittest.TestCase):
         self.assertLessEqual(sum(sizes.values()), ALL)
         self.assertEqual({file.name for file in PICTURES.iterdir()}, {name + ".webp" for name in sizes})
 
-    def test_each_is_cut_from_a_place_on_a_sheet_that_is_there(self):
-        sheets = {name: lines.count("\n") for name, lines in re.findall(r"(?ms)^## (\w+)\n.*?```csharp\n(.*?)```", (SHEETS / "README.md").read_text(encoding="utf-8"))}
+    def test_each_is_cut_from_the_picture_on_a_sheet_that_shows_it(self):
+        """Somebody puts a new picture into the middle of a sheet: those behind it move on, and the numbers here name others from then on."""
+        sheets = {name: lines.splitlines() for name, lines in re.findall(r"(?ms)^## (\w+)\n.*?```csharp\n(.*?)```", (SHEETS / "README.md").read_text(encoding="utf-8"))}
         for thing in self.things:
             with self.subTest(thing["id"]):
                 self.assertRegex(thing["picture"], r"\A(\w+( \d+)+( |\Z))*\Z")
+                lines = []
                 for sheet, places in re.findall(r"([a-z]+)((?: \d+)+)", thing["picture"]):
                     self.assertTrue((SHEETS / (sheet + ".webp")).is_file(), sheet)
-                    self.assertTrue(all(0 < int(at) <= sheets[sheet] for at in places.split()), thing["picture"])
+                    self.assertTrue(all(0 < int(at) <= len(sheets[sheet]) for at in places.split()), thing["picture"])
+                    lines += [sheets[sheet][int(at) - 1] for at in places.split()]
+                for n, line in enumerate(lines):
+                    its = OTHERWISE[thing["id"]][n] in line if thing["id"] in OTHERWISE else shelf.has(thing, line, "")
+                    self.assertTrue(its, "the line below this picture makes something else. Has it moved on the sheet? " + line)
 
     def test_every_file_of_the_kit_that_it_names_is_there_and_has_the_calls_by_which_it_is_seen(self):
         for thing in self.things:
@@ -237,6 +246,13 @@ class ThePage(PageCase):
         self.assertEqual((rows, pictures), (len(whole["groups"]), len(shelf.of())))
         self.assertEqual(len(marked), 1)
         self.assertIn("A railway", marked[0])
+
+    def test_from_the_box_for_a_wish_a_link_leads_to_it(self):
+        code = """const link = () => find(drawn("tell"), "tell/shelf"), got = [!!link()]; let went = 0; focusOn = () => { went += 1; };
+            link().on.click({}); got.push(opened.has(key), went); toWhom = "studio"; got.push(!!link()); toWhom = "demo"; got.push(!!link()); canHave.demo.things = []; got.push(!!link()); return got;"""
+        there, unfolded, went, studio, game, none = self.shelf(code)
+        self.assertEqual((there, unfolded, went), (True, True, 1))
+        self.assertEqual((studio, game, none), (False, True, False), "only for the game that the shelf is about, and only when there is something to look at")
 
     def test_a_click_makes_a_wish_and_it_goes_the_way_of_every_wish(self):
         code = """let body = null, where = null; openPanel = (from, title, under, ...rest) => { where = [title, under]; body = rest; };
