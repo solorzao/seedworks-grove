@@ -62,7 +62,7 @@ RUNS = "SimTests/Program.cs"  # nothing in it is a game's any more: what an olde
 PLAYER = "SimTests/Measure.cs"
 KEPT = ("All", "Play", "EveryNumberChangesTheGame", "Counters", "StandIn", "Script")  # of what the template has in SPLIT, this is no test of Pong: a game needs it too
 ROWS = re.compile(r'^ +(?:T|Test)\("')  # a line in a list of tests
-NO_PIECE = ("tuning", "playtest", "sketch")  # kinds of tickets that build nothing of the real game
+NO_PIECE = ("tuning", "playtest", "sketch", "look")  # kinds of tickets that build nothing of the real game
 ALIKE = 0.5  # as many of its lines an older version has to share with a file, or it is not what the file was made from
 
 

@@ -78,15 +78,17 @@ import running  # noqa: E402
 import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_view  # noqa: E402
+import versions  # noqa: E402
 import wish  # noqa: E402
 import worktree  # noqa: E402
 
-KINDS = ("newer", "save", "answered", "wish", "story", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
+KINDS = ("newer", "save", "answered", "wish", "story", "bug", "drafts", "sketch", "carry-on", "versions", "pick", "try", "build", "sort", "blocked", "request", "experiment",
          "concept", "plan", "sent-back", "parts", "start", "finished", "play", "look", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 OFFER = "what-new-games-have"  # tools/older.py
 SKETCH = "sketch"  # the kind of a ticket that is thrown away: it counts nowhere as work on the game
-NO_WORK = ("tuning", "playtest", SKETCH)  # tickets that build nothing of the plan
+MODEL = "look"  # the kind of a ticket that makes new versions of a model (tools/versions.py). It has items of its own, and nothing waits for it
+NO_WORK = ("tuning", "playtest", SKETCH, MODEL)  # tickets that build nothing of the plan
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
 
@@ -121,6 +123,10 @@ SET_IT = "%s   (in the background: run_in_background, timeout 7200000)" % BELL
 def _item(kind, project, title, ids, text, how):
     return {"key": " ".join([kind, project, *ids]).strip() if project else kind, "kind": kind, "project": project, "title": title, "ids": list(ids),
             "text": text, "how": "%s\nThe rest: run-studio, %s" % (how, kind)}
+
+
+BY_BUILDER = (" writes the ticket, makes the copy and answers them. Then the builder agent in the background, with <game>, <copy>, the ticket and \"New versions of a model\" in its "
+              "page. Only how something looks changes, so no tests come first, and everything else goes on beside it")
 
 
 def _short(text, most=80):
@@ -200,7 +206,7 @@ def items(view):
             now.append(_item("newer", "", "", [], "Read the rules of the newer studio",
                              "Read .claude/skills/run-studio/SKILL.md again, whole, and go by what it says now"))
         for build in (_answered, _wishes):
-            now += _guarded(lambda: build(view, titles))
+            now += _guarded(lambda: build(view, titles, dirs))
         asked = _guarded(lambda: _asked(view)) or view.get("questions", [])
         for slug, state in view.get("game", {}).items():
             if not state.get("stopped"):
@@ -235,7 +241,7 @@ def _guarded(build):
         return []
 
 
-def _answered(view, titles):
+def _answered(view, titles, dirs):
     """The questions that the person has answered, and the open ones that take no answer any more, for a text that they show has changed."""
     whole, begun = question.read(studio_view.sound_events()), \
         ". It was begun without their yes, so leave out what `then` says about `ready` and beginning: this list names what is next. After a change begin nothing of it " \
@@ -248,10 +254,11 @@ def _answered(view, titles):
             and not (question.ways(whole[q["id"]]) and (_draws(view, q["project"]) or not _still(q["project"])))]
 
 
-def _wishes(view, titles):
+def _wishes(view, titles, dirs):
     in_hand = _in_hand(view)
     said = {"new-game": lambda w: "Begin your new game%s" % (" " + _short(w["title"]) if w["title"] else ': "%s"' % _short(w["text"])),
-            "played": lambda w: 'Take up what you said after playing: "%s"' % _short(w["text"])}
+            "played": lambda w: 'Take up what you said after playing: "%s"' % _short(w["text"]),
+            "model": lambda w: 'Make new versions of what you wrote about: "%s"' % _short(w["text"])}
     asked = _guarded(lambda: _asked(view))
     lines = {g["slug"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0]) if g["dir"] and story.of(g["dir"])}  # _story names these
 
@@ -261,13 +268,23 @@ def _wishes(view, titles):
         tickets = view.get("game", {}).get(w["project"], {}).get("tickets", {}).get("list", [])
         return bool(last) and is_yes(last, w["project"]) and w["made"] < last["answered"] and w["kind"] != "new-game" \
             and not any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets)
+
+    def of_model(w):
+        """(the command that begins a round for these words, whether it has to wait): one round of a model at a time."""
+        home, model = dirs.get(w["project"]), w["about"].partition(" ")[2].partition("/")[0]
+        if w["kind"] != "model" or not home or not model:
+            return "", False
+        one = versions.of(w["project"], studio_view.sound_events()).get(model)
+        busy = versions._open(home, one) in ("review", "qa") or any(a["ticket"] == (one or {}).get("ticket") and not a["quiet"] for a in view.get("working", []) if a["project"] == w["project"])
+        return "python tools/models.py begin %s %s --wish %s" % (fc.typed(home, fc.TOOLS_DIR.parent), model, w["id"]), busy
     return [_item("wish", w["project"], titles.get(w["project"], ""), [w["id"]],
-                  said.get(w["kind"], lambda w: 'Take up what you said: "%s"' % _short(w["text"]))(w), "python tools/wish.py show %s" % w["id"] + (
+                  said.get(w["kind"], lambda w: 'Take up what you said: "%s"' % _short(w["text"]))(w), of_model(w)[0] + BY_BUILDER if of_model(w)[0] else "python tools/wish.py show %s" % w["id"] + (
                       ". They said it before their yes to the plan, so it belongs into the plan, and that yes holds for it: no request and no question. Before anything more of "
                       "it is begun the tech-lead agent puts it into docs/spec.md and into the tickets that are not begun, and you commit. Only what a ticket in work would "
                       "have to do differently becomes a draft" if of_plan(w) else ""))
             for w in sorted(view.get("wishes", []), key=lambda w: w["made"])
-            if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand and not (w["kind"] == "story" and w["project"] in lines)]
+            if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand and not (w["kind"] == "story" and w["project"] in lines)
+            and not of_model(w)[1]]
 
 
 def has_yes(asked, slug, tickets):
@@ -457,6 +474,22 @@ def _of_game(view, asked, slug, title, state, folder):
     before, tested, green = _line(slug, tickets["list"])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and not _waits(t, before, tested, green)], "Go on with %s",
                 "The skill build with %(place)s %(ids)s" + _after(work, before, tested, green))
+    models = versions.of(slug, studio_view.sound_events())
+    for t in can:
+        model, one = next(((name, one) for name, one in models.items() if one["ticket"] == t["id"]), ("", None))
+        if t["kind"] != MODEL or not one or t["stage"] not in BEGUN or begins:
+            continue
+        name, page = versions.name_of(folder, model), "the builder agent in the background, with %s, its copy, %s and \"New versions of a model\" in its page" % (place, t["id"])
+        if t["stage"] != "building":
+            add("carry-on", [t["id"]], "Look whether %s can go into your game as you took it" % name, "The skill build with %s %s, from its step 5: the reviewer and the qa agent" % (place, t["id"]))
+        elif one["taken"]:
+            add("carry-on", [t["id"]], "Make the %s that you took once more, for your game has changed since" % name, (
+                "%s/%s did not fit onto the game as it is now. First %s: git show %s has what it was, and .studio/models/%s/%s of the game's folder how it looked. It saves it as "
+                "every ticket, and moves it to review") % (model, one["taken"], page, versions.version_of(slug, "%s/%s" % (model, one["taken"]))["commit"][:12], model, one["taken"]))
+        elif versions.newest(one):
+            add("versions", [t["id"]], "Show you the new versions of %s" % name, "python tools/models.py ask %s %s" % (place, model))
+        else:
+            add("carry-on", [t["id"]], "Make new versions of %s" % name, page[:1].upper() + page[1:])
     # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
     leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}

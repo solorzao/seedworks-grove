@@ -133,7 +133,7 @@ def take(wid, answer):
 
 def tell(wish):
     """A wish as the conversation reads it."""
-    lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing", "story": "another way for the story", "model": "a new version of a model"}[wish["kind"]], wish["project"], wish["state"])]
+    lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing", "story": "another way for the story", "model": "new versions of a model"}[wish["kind"]], wish["project"], wish["state"])]
     lines += ["name of the game: " + wish["title"]] if wish["title"] else []
     lines += ["said with their no to %s, which is closed for good. If it says what they want instead, that is a new draft for the same part of the map. "
               "If it only says why, or not now, your answer is enough" % wish["about"] if wish["about"].startswith("R-")

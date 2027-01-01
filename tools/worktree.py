@@ -711,6 +711,9 @@ def _judge(place, copy, role, old, new, change):
     if said:
         return said
     inside = in_game(place, change.path)
+    if not inside.startswith((*ticket_tool.LOOKS, "tickets/")) and is_look(place, copy.ticket):  # also for qa: it has no tests that could be new
+        return "C3", ("C3 spec change control (P1): %s changes only how something looks, so nothing outside of %s changes with it. When it needs more "
+                      "than that, it is no new version of a model: say so in your answer." % (copy.ticket, " and ".join(one.rstrip("/") for one in ticket_tool.LOOKS)))
     if role == "builder" and inside.lower().startswith("tickets/"):
         then, now = [text_in(copy.folder, tree, change.path) for tree in (old, new)]
         mine = inside == "tickets/%s.md" % copy.ticket and None not in (then, now)
@@ -1676,6 +1679,13 @@ def _never_lands(place, tid):
 def is_sketch(place, tid):
     with contextlib.suppress(Stop):  # there is no such ticket
         return read_ticket(place, tid)[0].get("kind") == ticket_tool.SKETCH_KIND
+    return False
+
+
+def is_look(place, tid):
+    """Whether a ticket makes new versions of a model (tools/versions.py)."""
+    with contextlib.suppress(Stop):  # there is no such ticket
+        return read_ticket(place, tid)[0].get("kind") == ticket_tool.LOOK_KIND
     return False
 
 

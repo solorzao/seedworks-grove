@@ -96,6 +96,8 @@ A choice may say itself what the click does, so that no agent writes down for th
   give-up                                   and a ticket, the draft of a request, or an experiment that is not in the game
   more-steps                                and a ticket that somebody builds: as many tool calls again for it (C14), and no limit of the studio changes
   take-story                                and a draft, story-1a, which the same choice names in `story`
+  take-model                                and a version of a model, such as hanne/1a: it is laid into the copy of its ticket, which goes on to review
+                                            (tools/versions.py). Words beside it want something else still, so then nothing is taken
 That is all there is, and only for the game that is asked about. `ask` puts the things into `about`, and a sentence below the field about what is hard to
 take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. For the rest the page says once, beside
 Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
@@ -135,6 +137,7 @@ PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:a
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+A_MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,59}/[0-9]{1,3}[a-z]")  # a version of a model (tools/versions.py)
 KINDS = ("question.asked", "question.answered", "question.left_out", "question.closed")
 EMPTY = records.fingerprint("")
 OPEN, ANSWERED, CLOSED = "open", "answered", "closed"
@@ -161,7 +164,7 @@ DECIDES = 'This is the first of your four decisions about a game. With "%s" the 
 DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TRE", "the studio gives up %s"), ("more-steps", "T", "the studio may take as many steps again as each piece gets for %s"),
          ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
-         ("done", "P", "this is done for this stage: %s"))
+         ("done", "P", "this is done for this stage: %s"), ("take-model", "V", "%s comes into your game"))
 HARD = ("give-up", "more-steps", "not-needed", "done")
 KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
 
@@ -284,6 +287,8 @@ def problems_of(spec, game_dir=None):
                 out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'. In another one it is a list "
                             "such as [\"done first-minute\"]: one of "
                             "%s, and a part of the map or an id, each of them once" % (name, c["id"], YES, KNOWN))
+            if c.get("model", "") != "" and not (isinstance(c["model"], str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
+                out.append("%s: 'model' of the choice %r is a version such as \"hanne/1a\", and the same choice has \"decides\": [\"take-model hanne/1a\"]" % (name, c["id"]))
             if not _is_text(c.get("outcome", ""), MOST["outcome"], empty=True):
                 out.append("%s: 'outcome' of the choice %r must be a sentence for the person" % (name, c["id"]))
             if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish") and field.get("into") != STORY:
@@ -324,8 +329,10 @@ def problems_of(spec, game_dir=None):
 
 
 def _kind(thing):
-    """"T", "R", "E" for an id, "S" for another way for the story, "P" for a part of the map."""
-    return "S" if WAY.fullmatch("%s/%s.txt" % (drafts.FOLDER, thing)) else thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
+    """"T", "R", "E" for an id, "S" for another way for the story, "V" for a version of a model, "P" for a part of the map."""
+    if WAY.fullmatch("%s/%s.txt" % (drafts.FOLDER, thing)):
+        return "S"
+    return "V" if A_MODEL.fullmatch(thing) else thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
 
 
 def _deed(text):
@@ -337,7 +344,7 @@ def _deed(text):
 
 def _topic(verb, thing):
     """Of what goes by the same name here only one can be true: a part is needed or not, and done or not."""
-    return "mark" if verb in ("needed", "not-needed", "later") else "steps" if verb == "more-steps" else "done", thing
+    return "mark" if verb in ("needed", "not-needed", "later") else {"more-steps": "steps", "take-model": "take"}.get(verb, "done"), thing
 
 
 def _are_deeds(value):
@@ -477,7 +484,7 @@ def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "story", "decides", "outcome")}, id=c["id"], label=c["label"])
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "story", "model", "decides", "outcome")}, id=c["id"], label=c["label"])
                    for c in f.get("choices", [])]
         yes = next((c["label"] for c in choices if c["decides"] == YES or f.get("into") == PLACES and c["id"] == "yes"), "")
         fields.append({"id": f["id"], "label": f["label"], "help": (WORLD if f.get("into") == PLACES else DECIDES) % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
@@ -756,6 +763,10 @@ def _name_for(verb, thing, home):
         import map_schema  # here, as those below: they import this file
         part = map_schema.part_by_id(map_schema.load_map(), thing)
         wrong, name = (None, part["title"]) if part else ("is no part of the map (python tools/game_map.py show --project-dir <game>)", "")
+    elif kind == "V":
+        import versions
+        wrong = None if versions.version_of(fc.game_slug(home), thing) else "is no version that was kept (python tools/models.py versions <game>)"
+        name = "%s, version %s" % (versions.name_of(home, thing.partition("/")[0]), thing.partition("/")[2])
     elif kind == "T":
         import ticket
         file = home / "tickets" / (thing + ".md")
@@ -852,9 +863,11 @@ def passed_over(question, thing):
 
 
 def _clicked(question):
-    """What the answer's choices do, in the order in which it is done: what several fields have must be chosen in each of them."""
+    """What the answer's choices do, in the order in which it is done: what several fields have must be chosen in each of them. Words beside a
+    version of a model want something else still, so it is not taken, and the click says which one the next round begins at."""
     has = [{one for c in f["choices"] for one in _deeds_of(c)} for f in question["fields"]]
-    said = [{one for c in f["choices"] if c["id"] == question["answers"].get(f["id"], {}).get("choice") for one in _deeds_of(c)}
+    said = [{one for c in f["choices"] if c["id"] == question["answers"].get(f["id"], {}).get("choice") for one in _deeds_of(c)
+             if one[0] != "take-model" or not question["answers"][f["id"]].get("words", "").strip()}
             for f in question["fields"]]
     return _in_order(one for one in sorted(set().union(*said)) if all(one in s for h, s in zip(has, said) if one in h))
 
@@ -888,6 +901,9 @@ def _not_yet(question):
 
     def stands(verb, thing):
         kind = _kind(thing)
+        if kind == "V":
+            import versions
+            return thing in versions.taken_by(question["project"], question["id"])
         if kind == "P":
             one = (((map_schema.read_game_map(home)[0] or {}).get("parts")) or {}).get(thing) or {}
             return bool(one.get("done")) == (verb == "done") if verb in ("done", "reopen") else one.get("needed", "later") == game_map.CHOICES[verb]
@@ -918,6 +934,7 @@ def _act(question):
     import game_map
     import request
     import ticket
+    import versions
     qid, home, began = question["id"], _home(question["project"]), time.monotonic()
     for f in question["fields"]:
         for thing in sorted({thing for c in f["choices"] for verb, thing in _deeds_of(c) if verb == "done" and _kind(thing) == "T"}):
@@ -930,8 +947,12 @@ def _act(question):
             _safely(lambda: _take_story(question, home, thing))
         elif verb == "more-steps":
             _safely(lambda: ticket.more_steps(home, thing, answer=qid))
+        elif verb == "take-model":
+            _safely(lambda: versions.take(home, thing, qid))
         elif kind == "T":
             _safely(lambda: ticket.move_ticket(home, thing, "done" if verb == "done" else "blocked", give_up=verb == "give-up", answer=qid))
+            if verb == "give-up":
+                _safely(lambda: versions.given_up(home, thing))
         elif kind == "R":
             def no():
                 with ticket.request_held(home, thing):
