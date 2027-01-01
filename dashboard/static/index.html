@@ -2388,7 +2388,7 @@ function largeOf(g, one) {
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "as it looked " + atTime(one.at) + ". " + plural(one.behind, "piece") + " went into the game after it." : when(one.ts)), film && film.again, film && film.save));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "This is how it looked " + atTime(one.at) + ", and " + plural(one.behind, "piece") + " went into the game after that." : when(one.ts)), film && film.again, film && film.save));
 }
 /* When a picture was made that is not old: "half an hour ago". */
 const agoOf = (ts) => { const m = (Date.now() - Date.parse(ts)) / 6e4; return !(m >= 0) ? "" : m < 2 ? "just now" : m < 720 ? about(m) + " ago" : atTime(ts); };
@@ -2427,7 +2427,7 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map((one) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);

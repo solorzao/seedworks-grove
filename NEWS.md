@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Your page shows each new piece while it is still being made, and the game as it is now. It names what comes next, and says when there should be something new to play.
 - Your page shows what your game is made of: every person, animal, building, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - The story of your game stands on its page as a line with branches: where it parts, how strong each moment feels, what is in the game already. A click opens a moment, and there you change it or ask for other ways it could go.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.

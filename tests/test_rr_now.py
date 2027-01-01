@@ -27,6 +27,7 @@ import whats_next  # noqa: E402
 import worktree  # noqa: E402
 
 WIDE, HIGH = 64, 36
+LOOK_ANEW = worktree.look_anew  # no landing of Repos starts it
 
 
 def png(point, kind=2):
@@ -202,13 +203,13 @@ class ALandingLooksAtTheGame(Repos):
     def test_nobody_waits_for_it_and_a_game_that_draws_nothing_is_left_alone(self):
         write(self.game, {"Assets/Game/View.cs": "class View { }\n"})
         with mock.patch.object(subprocess, "Popen") as popen, mock.patch.dict(os.environ, CLAUDECODE="1"):
-            worktree.look_anew(self.game)
+            LOOK_ANEW(self.game)
             self.assertEqual(popen.call_args[0][0][1:], [str(Path(godot_run.__file__).resolve()), "picture", str(self.game), "--played"])
             self.assertNotIn("CLAUDECODE", popen.call_args[1]["env"])
             popen.return_value.wait.assert_not_called()
             popen.reset_mock()
             shutil.rmtree(self.game / "Assets" / "Game")
-            worktree.look_anew(self.game)
+            LOOK_ANEW(self.game)
             popen.assert_not_called()
 
 
@@ -275,8 +276,8 @@ class WhatThePageSays(PageCase):
         self.assertIn("The real look ", fresh)
         self.assertNotIn("golden", fresh)
         self.assertNotIn("of 2)", fresh + older + stopped + made)
-        self.assertNotIn("went into the game after it", fresh)
-        self.assertRegex(older, r"The real look as it looked .*\. 2 pieces went into the game after it\.")
+        self.assertNotIn("went into the game after", fresh)
+        self.assertRegex(older, r"The real look This is how it looked .*, and 2 pieces went into the game after that\.")
         self.assertIn(": not in your game yet", stopped)
         self.assertIn("The mill Built as far as you see here, and not in your game yet: it needs more work than a piece may take.", stopped)
         self.assertIn(": being made now, not checked yet", made)

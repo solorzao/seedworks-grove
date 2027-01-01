@@ -105,12 +105,12 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_how_long_a_piece_takes_is_what_was_measured_here(self):
         """The page said 10 to 30 minutes, and the first pieces took 93 and 122."""
         if shutil.which("node"):
-            script = self.page.split("\nconst howLong")[1].split("\n/* ")[0]
-            said = subprocess.run(["node", "-e", 'const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");\nconst howLong' + script
-                                   + "\nfor (const took of [[], [93], [5, 9], [14, 36, 15], [7, 7, 7]]) console.log(howLong(took));"], capture_output=True, text=True, encoding="utf-8", timeout=60)
-            self.assertEqual((said.stdout.splitlines(), said.stderr), (["The first piece of a game can take an hour or two.", "The last piece took 93 minutes here.",
-                                                                        "On this computer the last 2 pieces took 5 to 9 minutes each.", "On this computer the last 3 pieces took 14 to 36 minutes each.",
-                                                                        "On this computer the last 3 pieces took 7 minutes each."], ""))
+            script = "const about = " + self.page.split("\nconst about = ")[1].split("\n/* Why a piece has stopped")[0]
+            said = subprocess.run(["node", "-e", script + "\nfor (const took of [[], [93], [5, 9], [14, 36, 15], [7, 7, 7], [39, 40, 63, 90, 206], [300, 290]]) console.log(somethingNew({ took }, true).split(\", so\")[0]);"],
+                                  capture_output=True, text=True, encoding="utf-8", timeout=60)
+            takes = "A piece of this game takes "
+            self.assertEqual((said.stdout.splitlines(), said.stderr), (["The first piece of a game can take an hour or two."] + [takes + one for one in (
+                "about two hours", "a few minutes", "about a quarter of an hour", "a few minutes", "about an hour", "about 5 hours")], ""))
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())

@@ -140,9 +140,10 @@ class Repos(Base):
         os.environ.update(env)
         fake = self.tmp / "fake_checks.py"
         fake.write_text(FAKE, encoding="utf-8")
-        patch = mock.patch.object(worktree, "CHECKS", fake)
-        patch.start()
-        self.addCleanup(patch.stop)
+        for name, its in (("CHECKS", fake), ("look_anew", mock.Mock())):  # no landing here starts Godot for a picture (tests/test_rr_now.py)
+            patch = mock.patch.object(worktree, name, its)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     # ---------------------------------------------------------------- what a test says
     def git(self, *words, at=None):

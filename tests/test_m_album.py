@@ -226,10 +226,11 @@ class TestWhatThePageHears(ViewBase):
                   event("ticket.moved", "T-0003", "10:50", to="building"), event("ticket.landed", "T-0003", "20:05"),
                   event("ticket.moved", "T-0004", "12:00", to="building"), event("ticket.landed", "T-0004", "13:00"),  # on another computer
                   event("ticket.landed", "T-0005", "20:30")]
-        self.assertEqual(studio_view._took(events, worked), [20, 15])
-        self.assertEqual(studio_view._took(events, []), [])
+        self.assertEqual(studio_view._took(events, worked, "demo"), [20, 15])
+        self.assertEqual(studio_view._took(events, worked, "another"), [], "each game has its own pace")
+        self.assertEqual(studio_view._took(events, [], "demo"), [])
         many = [e for n in range(10, 20) for e in (event("ticket.moved", "T-%04d" % n, "21:%d" % n, to="building"), event("ticket.landed", "T-%04d" % n, "21:%d" % (n + n)))]
-        self.assertEqual(studio_view._took(many, worked), [15, 16, 17, 18, 19])
+        self.assertEqual(studio_view._took(many, worked, "demo"), [15, 16, 17, 18, 19])
 
 
 if __name__ == "__main__":
