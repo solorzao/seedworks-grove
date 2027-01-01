@@ -144,13 +144,15 @@ void fragment() {
         private void Moves()
         {
             if (_stale && _hour >= 0f) Hour(_hour); // something was made since
+            Vector3 eye = Camera.GlobalPosition;
+            Vector3 ahead = eye - Camera.GlobalBasis.Z * Meadow * 0.3f; // most of the meadow lies where it is seen
+            foreach (ShaderMaterial one in _meadows) one.SetShaderParameter(EyeName, ahead);
             int tick = (GetParent() as Stage)?.Tick ?? 0;
             if (tick == _seen) return;
             _seen = tick;
             foreach (ShaderMaterial one in _goes) one.SetShaderParameter(NowName, tick / 60f);
             if (_sea == null || _lamps.Count == 0) return;
             _lamps.RemoveAll(one => !IsInstanceValid(one.Lamp));
-            Vector3 eye = Camera.GlobalPosition;
             if (_lamps.Count > MostOnWater) _lamps.Sort((a, b) => a.Lamp.GlobalPosition.DistanceSquaredTo(eye).CompareTo(b.Lamp.GlobalPosition.DistanceSquaredTo(eye)));
             int many = Dark > 0.02f ? Mathf.Min(MostOnWater, _lamps.Count) : 0;
             Vector3[] places = new Vector3[MostOnWater], colors = new Vector3[MostOnWater];
