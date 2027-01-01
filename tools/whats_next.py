@@ -56,6 +56,7 @@ import catalog_schema  # noqa: E402
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import map_schema  # noqa: E402
+import older  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
@@ -67,6 +68,7 @@ import worktree  # noqa: E402
 KINDS = ("newer", "save", "answered", "wish", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
          "concept", "plan", "sent-back", "parts", "start", "finished", "play", "look", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
+OFFER = "what-new-games-have"  # tools/older.py
 SKETCH = "sketch"  # the kind of a ticket that is thrown away: it counts nowhere as work on the game
 NO_WORK = ("tuning", "playtest", SKETCH)  # tickets that build nothing of the plan
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
@@ -461,6 +463,10 @@ def _of_game(view, asked, slug, title, state, folder):
                         _listed(r["waited_for"]), _ask(slug, [r["id"]])) if r.get("waited_for") else "") + (
                     ". They have picked %s for it: when nothing is left to build then, ask whether it is answered: %s" % (
                         _listed(picks), _ask(slug, [r["id"]])) if picks else ""))
+    offers = older.to_offer(folder) if folder and free(OFFER) and any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]) else []
+    if offers:  # a game without a real piece gets it with its first one (tools/worktree.py create)
+        add("request", [OFFER], "Ask you whether your game shall get what every new game has: %s" % _listed([offer[2] for offer in offers]),
+            "python tools/older.py ask --project-dir %s writes the request, with every word of it. Commit that with log/events.jsonl. The page asks" % place)
 
     # ---- what the person plays
     def new_since(i):

@@ -50,6 +50,7 @@ import factory_common as fc  # noqa: E402
 import game_schema  # noqa: E402
 import godot_run  # noqa: E402
 import map_schema  # noqa: E402
+import older  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
@@ -703,7 +704,7 @@ def _requests(dir_, requests, problems, stage_of, events):
                            name=names.get(_text(choice.get("technique")), "")),
             "ruled_out": [dict(x, name=names.get(x["technique"], "")) for x in _pairs(req.get("ruled_out"), "technique", "reason")],
             "done_when": _pairs(req.get("done_when"), "outcome", "check", "evidence"),
-            "answers": _pairs(req.get("answers"), "question", "answer"),
+            "answers": _pairs(req.get("answers"), "question", "answer"), "offer": older.is_offer(req),
             "tickets": own, "tickets_done": sum(1 for t in own if stage_of.get(t) in ticket.FINISHED_STAGES),
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],

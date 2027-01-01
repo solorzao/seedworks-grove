@@ -56,6 +56,7 @@ RUNS = "SimTests/Program.cs"  # nothing in it is a game's any more: what an olde
 PLAYER = "SimTests/Measure.cs"
 KEPT = ("All", "Play", "EveryNumberChangesTheGame", "Counters", "StandIn", "Script")  # of what the template has in SPLIT, this is no test of Pong: a game needs it too
 ROWS = re.compile(r'^ +(?:T|Test)\("')  # a line in a list of tests
+NO_PIECE = ("tuning", "playtest", "sketch")  # kinds of tickets that build nothing of the real game
 ALIKE = 0.5  # as many of its lines an older version has to share with a file, or it is not what the file was made from
 
 
@@ -147,9 +148,17 @@ def _merged(mine, base, new, union=False):
     return said.stdout, said.returncode > 0
 
 
+# A type beside others in a file, with the comment above it
+_TYPE = re.compile(rb"(?ms)^(?:    (?://|\[)[^\n]*\n)*    (?:\w+ )*(?:class|struct|enum|interface) (\w+)[^\n{;]*(?:\{[^\n]*\}\n|\n    \{\n.*?^    \}\n)\n?")
+
+
 def _together(mine, base, new, its_own=False):
     """(the two as one, whether places stand there twice). What the game has added is put in again behind what stood above it, and a member that both
     have changed stands there twice as a whole. So nobody has to sort lines. its_own: what the game has changed is the game's, and stays alone."""
+    known = {one[1] for text in (base, new) for one in _TYPE.finditer(text)}
+    beside = [one[0] for one in _TYPE.finditer(mine) if one[1] not in known]  # whole types that the game has put beside the file's own
+    for one in beside:
+        mine = mine.replace(one, b"", 1)
     parts = [_members(text) for text in (mine, base, new)]
     here, was, there = map(_once, parts)
     names = [{name for name, _ in pieces} for pieces in parts]
@@ -183,6 +192,11 @@ def _together(mine, base, new, its_own=False):
         return ["<<<<<<< this game", *here[name], "=======", *there[name], ">>>>>>> every new game"]
     left = [(name, twice(name) if name in both else lines) for name, lines in _members(text)]
     last = next((at for at in reversed(range(len(left))) if left[at][0]), len(left) - 1)
+    if its_own:  # what the game's own tests use, they go on using
+        uses = [[line for _, lines in side for line in lines if re.match(r"using [\w. =]+;", line)] for side in (parts[0], left)]
+        at, line = next(((at, line) for at, (_, lines) in enumerate(left) for line in lines if line.startswith("using ")), (0, None))
+        more = [one for one in uses[0] if one not in uses[1]]
+        left[at] = (None, [one for each in left[at][1] for one in ([*more, each] if each == line else [each])])
     above = None
     for name, lines in parts[0]:
         if name in own:
@@ -191,6 +205,9 @@ def _together(mine, base, new, its_own=False):
             last += 1
         above = name or above
     text = _joined(left)
+    if beside:
+        head, end, rest = text.rpartition(b"\n}")
+        text = b"\n\n".join([head, *(one.rstrip() for one in beside)]) + end + rest
     return text, bool(re.search(rb"(?m)^<{7} ", text))
 
 
@@ -210,13 +227,19 @@ def _without(text, names):
     return "\n".join(left).encode("utf-8", "surrogateescape")
 
 
-def _only_its_own(mine, base, new, general):
-    """(the three versions of a file of SPLIT with nothing in them but what is the game's own, which of the general tests the game had changed)"""
+def _only_its_own(mine, base, new, every):
+    """(the three versions of a file of SPLIT with nothing in them but what is the game's own, which of the general tests the game had changed).
+    every: the members of EveryGame.cs. One that is hidden in there and that the game's own tests call stays with them, too."""
     was, here, there = _names(base), _names(mine), _names(new)
-    gone = (was & general) - there
+    gone, before = (was & set(every)) - there, None
+    while gone != before:
+        before, rest = gone, _without(mine, gone).decode("utf-8", "surrogateescape")
+        gone = {name for name in gone if not (re.search(r"(?m)^        private (?!protected)", "\n".join(every[name])) and re.search(r"\b%s\b" % re.escape(name), rest))}
     then = {name: lines for name, lines in _members(base) if name}
     changed = sorted({name for name, lines in _members(mine) if name in gone and [x for x in lines if x] != [x for x in then[name] if x]})
     mine = _without(mine, gone).replace(b"Measure.Run(", b"Program.Measured(")  # where it stands now
+    for words in re.findall(rb"(?m)^        .* All =$", new):
+        mine = re.sub(rb"(?m)^        .* All =$", lambda _: words, mine)
     return mine, _without(base, gone | (was - here)), _without(new, there - here - set(KEPT)), changed
 
 
@@ -289,7 +312,7 @@ def ask(game):
     if not offers:
         print("Nothing to ask: the game has it all, or the person was asked about it already.")
         return None
-    title = fc.load_json(Path(game) / "game.json", {}).get("title") or Path(game).name
+    title = (records.read_json(Path(game) / "game.json")[0] or {}).get("title") or Path(game).name
     what = _listed([offer[2] for offer in offers])
     rid = request.new_request(game, "%s began before every game had these things: %s. Shall it get them? The rules and the look stay as they are." % (title, what))
     if rid is None:
@@ -373,14 +396,57 @@ def lay(game):
             base, new = base.replace(pongs, its_name), new.replace(pongs, its_name)
         old = mine
         if name in SPLIT:
-            general = {"Run"} if name == PLAYER else _names(_text(root / TEMPLATE / name.rsplit("/", 1)[0] / "EveryGame.cs"))
-            old, base, new, changed = _only_its_own(mine, base, new, general)
-            told["tests"] += ["%s in %s" % (one, name) for one in changed]
+            every = {"Run": []} if name == PLAYER else {one: lines for one, lines in _members(
+                _text(root / TEMPLATE / name.rsplit("/", 1)[0] / "EveryGame.cs")) if one}
+            old, base, new, changed = _only_its_own(mine, base, new, every)
+            told["tests"] += ["`%s`: %s" % (name, ", ".join(changed))] if changed else []
         text, twice = _together(old, base, new, name in SPLIT)
         if text != mine:
             put(name, text)
             told["marks" if twice else "together"].append(name)
     return told
+
+
+def comes_with(game, fields):
+    """Does the copy of the ticket with these fields begin with what every new game has? The ticket of a request that the person has said yes to,
+    or the first real piece of a game: nobody has to be asked about a game that is still the template's own."""
+    import request_schema
+    import ticket
+    game, rid = Path(game), fields.get("request_ref", "")
+    if rid:
+        req = request_schema.load_all(game)[0].get(rid)
+        if is_offer(req):
+            return req.get("status") == "approved"
+    if not is_pong(game) or fields.get("kind") in NO_PIECE or not lacks(game):
+        return False
+    others = [ticket.split_front_matter(text)[0] for tid, text in request_schema.read_tickets(game).items() if isinstance(text, str) and tid != fields.get("id")]
+    return not any(one.get("kind") not in NO_PIECE and one.get("stage") in ("building", "review", "qa", "done") for one in others)
+
+
+def for_ticket(told, asked, whose, before):
+    """The lines for the ticket's Evidence: what the tool has done, and what is left to whom. asked: a game that had much of its own already.
+    whose: gives the role that may write a file. before: the commit that the copy was made from."""
+    lines = ["The studio has laid into this copy what every new game has: %d files are new, %d are the newest now, %d are brought together with the game's own." % (
+        len(told["new"]), len(told["newer"]), len(told["together"]) + len(told["marks"])),
+        "What the game had before is seen with `git show %s:./<file>`." % before[:12]]
+    for name in told["marks"]:
+        lines.append("- `%s` has places between `<<<<<<< this game` and `>>>>>>> every new game`, for the %s: make one of the two. What the game does stays, and "
+                     "what every game can do comes with it." % (name, whose(name)))
+    for name in told["own"]:
+        lines.append("- `%s` is wholly the game's own. The %s puts in by hand what `templates/godot-game/%s` has more." % (name, whose(name), name))
+    if not asked:
+        return lines
+    return lines + [
+        "- qa, first, and it cannot build before the builder has solved the marks: in `%s` the methods `Counters`, `StandIn`, `Script` and `Over`, and `Play` in "
+        "`Assets/Tests/BootTest.cs`, speak of this game now. Its old player and its old tape stood in `SimTests/Measure.cs` and `%s`. What holds for every game is "
+        "tested in the two `EveryGame.cs`, so no second test of it is written. `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
+        "- builder: the marks; the pause in the colours of the game (`Frame.Wear`); the sounds and the tune of the game through `Kit/Sounds.cs`, so that the volumes "
+        "of the pause hold for them, and no second player of sounds; one best score, `Best`, and when the game kept one in a file of its own, the value reached goes "
+        "over once; a pause or a key for the sound that the game had is taken out, for `Frame.cs` has both; the game's keys go through `InputSource` with a gamepad beside them; `Assets/ABOUT.txt` from the person's page, with the keys of this game. "
+        "The rules (`Assets/Sim`) and the look stay as they are.",
+        "- at the end: Escape opens the pause and the game stands still, a gamepad steers, the best score is there after the next start, and every recorded game ends "
+        "with its old hash."] + (["- the game had changed these general tests, and now has them as every game. qa looks whether something of the game's own is lost. %s." % (
+            "; ".join(told["tests"]))] if told["tests"] else [])
 
 
 def main(argv=None):

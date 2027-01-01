@@ -2649,7 +2649,7 @@ function decideRequest(slug, r, find, shown, again, where) {
       next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
-    meaning(writer("btn", "request/reject", "Reject", () => {
+    r.offer ? meaning(writer("btn", "request/reject", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
       const key = "wait/request/" + slug + "/" + id, note = noteBox(key, drafts[key] || "");
       if (where === onCard) note.id = "note";  // in the panel it is not: the note of an open gate has that name then
       note.addEventListener("input", () => { if (find()) keepNote(key, note.value); });
@@ -2665,13 +2665,13 @@ const replaces = (r, draft) => r.supersedes && r.status !== "rejected" && (draft
 const change = (slug, id) => byRun(() => byItself() ? el("p", "", "Say it in your own words under \u201cTell the studio\u201d, and leave this open meanwhile.") : command("/request " + id, pasteIt() + " " + nameIt(slug)));
 function requestStop(w) {
   const r = requestOf(w.game, w.id);
-  return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: "Shall this be built?", text: w.text, go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
+  return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: r.offer ? "Shall " + w.title + " get what every new game has?" : "Shall this be built?", text: w.text, go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
 }
 /* All that there is to read about a request: on its own card, and behind "Read it all" on a card of several. */
 function requestBody(slug, r, ...first) {
   const p = requestParts(slug, r), compared = r.topic !== "uncatalogued";  // only a choice out of the catalog is held to the game's facts (tools/request_schema.py)
   return el("div", "now-body",
-    el("div", "col", first, part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, p.answers),
+    el("div", "col", first, r.offer ? part("What the studio asks", longText("p", "", r.ask, "ask/now/" + r.id)) : part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, p.answers),
     el("div", "col",
       seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
         [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
@@ -2700,7 +2700,9 @@ function requestsStop(all) {
 /* One that is being read alone stays alone while there was a hand on the page lately, or words are typed in it. What is left of a
    card of several stays on that card as long. Else they come together, or the last one gets its own card. */
 function requestStops(w) {
-  const mine = onPath().filter((x) => x.kind === "request" && x.game === w.game), inUse = (key) => key === open && !fresh && !just && (sending || (!!(drawnLine(key) || {}).read && (!!drafts[key] || Date.now() - Date.parse(lastLook) < 3e5)));
+  const offer = (x) => (requestOf(x.game, x.id) || {}).offer;
+  if (offer(w)) return requestStop(w);  // what the studio asks is no wish of the person's
+  const mine = onPath().filter((x) => x.kind === "request" && x.game === w.game && !offer(x)), inUse = (key) => key === open && !fresh && !just && (sending || (!!(drawnLine(key) || {}).read && (!!drafts[key] || Date.now() - Date.parse(lastLook) < 3e5)));
   const alone = mine.find((x) => inUse(keyOf(x))), rest = mine.filter((x) => x !== alone);
   return w === alone || (mine.length < 2 && !inUse(keyOfAll(w.game))) ? requestStop(w) : rest[0] === w ? requestsStop(rest) : [];
 }
