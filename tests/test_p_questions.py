@@ -438,6 +438,22 @@ class PictureTests(TalkBase):
         question.write(qid)
         self.assertEqual("Bright.\n\n" + self.LINE % "a", self.stands())
 
+    def test_the_first_form_and_the_pictures_can_wait_side_by_side_and_neither_answer_is_lost(self):
+        for first in ("form", "pictures"):
+            with self.subTest(first=first):
+                page = self.game / "docs/direction.md"
+                before = page.read_bytes()
+                form = self.ask(field("look", "docs/direction.md#Look", must=False), title="What is it? " + first)
+                look = self.ask(self.looks("abc"), title="Which one? " + first)
+                question.answer(form, {"look": {"words": "Nothing pink."}})
+                question.answer(look, {"look": {"choice": "b", "words": "But darker."}})
+                for qid in ((form, look) if first == "form" else (look, form)) * 2:
+                    question.write(qid)
+                words = ["But darker.", "Nothing pink."]
+                self.assertEqual("\n\n".join(["Look B", *words, self.LINE % "b"]), self.stands())
+                question.close(form, "done"), question.close(look, "done")
+                page.write_bytes(before)
+
     def test_what_they_changed_on_the_page_meanwhile_stays(self):
         self.click("abc", "a", "Dark.")
         qid, page = self.ask(self.looks("def")), self.game / "docs/direction.md"

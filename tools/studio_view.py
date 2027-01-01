@@ -1127,16 +1127,17 @@ def _chosen(dir_):
         return None
 
 
-def _sketch(dir_):
+def _sketch(dir_, asked):
     """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
-    those of the picture in its copy, as the game itself has them."""
+    those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is."""
     try:
         there = sketch.of(dir_)
         if there:
             return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
-                    "film": godot_run.film_in(there["copy"] / godot_run.FILM)}
+                    "film": godot_run.film_in(there["copy"] / godot_run.FILM), "alone": sketch.made_alone(asked, dir_, there["ticket"])}
         making = sketch.making(dir_)
-        return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None}
+        return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None,
+                           "alone": sketch.made_alone(asked, dir_, making["ticket"])}
     except (OSError, ValueError):  # the game says itself what is damaged in it
         return None
 
@@ -1168,7 +1169,7 @@ def build():
     stages = [{"id": s["id"], "title": s["title"], "leaves_out": s["leaves_out"]} for s in studio_map["stages"]] \
         if studio_map else [{"id": s, "title": s.capitalize(), "leaves_out": ""} for s in map_schema.STAGES]
     agents = _crew(events)
-    sketches = {g["slug"]: _sketch(g["dir"]) for g in games if g["dir"] and not g["problem"]}
+    sketches = {g["slug"]: _sketch(g["dir"], asked) for g in games if g["dir"] and not g["problem"]}
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands

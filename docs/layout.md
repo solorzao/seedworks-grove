@@ -91,7 +91,7 @@ tools/
   new_game.py                makes a game from the template; `art` lets one that began before draw pictures
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
-  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, and which one is there (C1, C12)
+  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)
   sketch_runner/             the small C# program with which these play, without Godot
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game

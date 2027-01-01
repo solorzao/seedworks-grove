@@ -21,6 +21,7 @@ import map_schema
 import question
 import records
 import running
+import sketch
 import studio_events
 import studio_view
 import ticket
@@ -1442,6 +1443,90 @@ class RunBase(NextBase):
             return wish.make("demo", "a red ball")
         finally:
             os.environ["CLAUDE_CODE_SESSION_ID"] = ME
+
+
+class IdeaTests(RunBase, PagesBase):
+    """Somebody types an idea and goes away. The first form stands open, and pictures and sketch are made from the idea alone."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("concept.md", "Hook", "")
+        self.real_age = running.age
+        ages = mock.patch.object(running, "age", lambda ts: self.real_age(ts) + self.clock)  # the clock goes on with that of the bell
+        ages.start()
+        self.addCleanup(ages.stop)
+        self.qid = question.ask("demo", {"title": "What kind of game is it?", "about": ["demo concept"], "then": "write it down", "fields": [
+            {"id": h, "label": h, "into": "docs/concept.md#" + {"hook": "Hook", "loop": "Core loop"}[h], "suggest": "x", "words": "may",
+             "choices": [{"id": "x", "label": "A frog hops"}, {"id": "y", "label": "A bear sleeps"}]} for h in ("hook", "loop")]}, self.game)
+
+    def answered(self):
+        on_the_page(lambda: question.answer(self.qid, {"hook": {"choice": "x"}, "loop": {"words": "It swims."}}))
+
+    BOTH = ["drafts demo look", "sketch demo sketch"]
+
+    def test_with_nobody_there_the_bell_rings_after_five_minutes_for_the_pictures_and_the_sketch(self):
+        pages = {p: p.read_bytes() for p in (self.game / "docs").rglob("*") if p.is_file()}
+        said, after = self.bell(minutes=30)
+        self.assertEqual(said.splitlines()[0], "There is something to go on with.")
+        self.assertTrue(sketch.WAITED <= after <= sketch.WAITED + whats_next.AGAIN + whats_next.LOOK, after)
+        self.assertEqual(self.now(), self.BOTH)
+        for kind in ("drafts", "sketch"):
+            item = self.one(kind)
+            self.assertIn("from your idea alone", item["text"])
+            for piece in ("the person's exact words", "python tools/sketch.py idea --project-dir", "the form stays open"):
+                self.assertIn(piece, item["how"])
+        self.assertEqual((pages, question.OPEN), ({p: p.read_bytes() for p in pages}, question.everything()[self.qid]["state"]))
+
+    def test_the_bell_rings_for_them_also_while_another_agent_is_at_work(self):
+        self.run_is(state="resting", helpers=1, left=[])
+        self.assertLess(self.bell(minutes=30)[1], 400)
+
+    def test_who_answers_within_five_minutes_sees_what_they_have_always_seen(self):
+        self.clock = sketch.WAITED - 5
+        self.assertEqual(self.now(), [])
+        self.answered()
+        self.clock = sketch.WAITED + 5
+        self.assertEqual(self.now(), ["answered " + "demo " + self.qid], "an answer that is not written down yet goes first")
+        question.write(self.qid)
+        question.close(self.qid, "done")
+        self.assertEqual(self.now(), self.BOTH)
+        for kind in ("drafts", "sketch"):
+            self.assertNotIn("alone", self.one(kind)["text"] + self.one(kind)["how"])
+        self.draw("a", "b", "c")
+        self.emit("ticket.created", ticket="T-0001")
+        self.sketch("building")
+        self.assertNotIn("alone", self.one("drafts")["how"] + self.one("sketch")["how"])
+
+    def test_beside_the_pictures_it_is_said_that_the_answers_are_not_in_them_also_when_these_came_meanwhile(self):
+        self.clock = sketch.WAITED
+        self.draw("a", "b", "c")
+        self.assertIn(sketch.ALONE, self.one("drafts")["how"])
+        self.answered()
+        question.write(self.qid)
+        question.close(self.qid, "done")
+        self.assertIn(sketch.ALONE, self.one("drafts")["how"])
+        self.show("a", "b", "c")
+        self.assertEqual(self.now(), self.BOTH[1:])
+
+    def test_where_the_answers_say_something_else_than_the_sketch_the_plan_goes_by_them_and_no_second_one_is_made(self):
+        self.clock = sketch.WAITED
+        self.emit("ticket.created", ticket="T-0001")
+        self.sketch("building")
+        self.assertIn("python tools/sketch.py idea", self.one("sketch")["how"])
+        self.answered()
+        question.write(self.qid)
+        question.close(self.qid, "done")
+        self.gate("concept", "approve")
+        self.emit("ticket.tried", ticket="T-0001", actor="builder")
+        early = self.one("plan")["how"]
+        inside = SketchTests.copied(self)
+        self.sketch("done")
+        for how in (early, self.one("plan")["how"]):
+            self.assertIn("the pages hold", how)
+            self.assertIn("no second sketch", how)
+        self.assertNotIn("sketch", [i["kind"] for i in self.items()["now"]])
+        self.assertTrue(inside.is_dir())
+        self.assertIs(studio_view.build()["games"][0]["sketch"]["alone"], True)
 
 
 class BellTests(RunBase):

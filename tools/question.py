@@ -80,6 +80,7 @@ import records  # noqa: E402
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KINDS = ("question.asked", "question.answered", "question.left_out", "question.closed")
+EMPTY = records.fingerprint("")
 OPEN, ANSWERED, CLOSED = "open", "answered", "closed"
 WORDS = ("no", "may", "must")
 FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now")
@@ -565,6 +566,15 @@ def short(text):
     return text if len(text) <= 300 else text[:297] + "..."
 
 
+def _same_places(spec, other):
+    """The headings that both of these questions write under. The first form and the pictures may both ask about the look while nothing
+    stands there: the pictures do not wait for the form, and `_pages_with` keeps both answers."""
+    mine, theirs = ({f["into"]: f for f in q["fields"] if f["into"]} for q in (spec, other))
+    both = mine.keys() & theirs.keys()
+    beside = LOOK in both and _has_pictures(mine[LOOK]) != _has_pictures(theirs[LOOK]) and not mine[LOOK]["now"] and not theirs[LOOK]["now"]
+    return both - {LOOK} if beside else both
+
+
 def ask(project, spec, game_dir=None):
     """Write a question into the log. Returns its id. Raises Refused."""
     role = fc.current_role()
@@ -590,8 +600,7 @@ def ask(project, spec, game_dir=None):
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:
             raise Refused("%s asks this already and is still open. When it is out of date, first: %s" % (same, TAKE_BACK % same))
-        places = {f["into"] for f in spec["fields"] if f["into"]}
-        other = next((q for q in known.values() if q["project"] == project and places & {f["into"] for f in q["fields"]}
+        other = next((q for q in known.values() if q["project"] == project and _same_places(spec, q)
                       and (q["state"] == OPEN or q["state"] == ANSWERED and _still_to_write(q))), None)
         if other:
             raise Refused("%s asks for the same place on their page, and %s" % (other["id"], "is still open" if other["state"] == OPEN else
@@ -711,6 +720,13 @@ def _pages_with(question):
         elif f["into"] == LOOK:
             before, line = _apart(here)
             same = _stands(before) == _stands(asked)
+        if f["into"] == LOOK and not same and not _stands(asked) and question["texts"].get(LOOK, EMPTY) == EMPTY:
+            # The first form and the pictures can wait for them at the same time. What came from the other one stays beside this
+            there, named = _apart(here)
+            if line in ("", named) and all("\n%s\n" % t in "\n%s\n" % there for t in (chosen, words) if t):
+                continue  # it stands there already
+            chosen, words, same = (chosen, "\n\n".join(t for t in (words, there) if t), True) if _has_pictures(f) else \
+                ("", "\n\n".join(t for t in (there, chosen, words) if t), True)
         said = "\n\n".join(t for t in (chosen, words, line) if t)
         if said or here:
             pages[name][2] = _put(text, heading, said)

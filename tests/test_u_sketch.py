@@ -1,11 +1,13 @@
 """Tests for the first sketch of a game: its ticket, its copy, the stand-ins that try it (tools/sketch.py; C1, C12)."""
 import contextlib
 import io
+import json
 import os
 import re
 import shutil
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -13,12 +15,16 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from studio_case import Base, a_run  # noqa: E402
+from studio_case import Base, a_run, on_the_page  # noqa: E402
 from test_a_worktree import Repos, write  # noqa: E402
+import factory_common as fc  # noqa: E402
+import question  # noqa: E402
 import records  # noqa: E402
+import running  # noqa: E402
 import sketch  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
+import wish  # noqa: E402
 import worktree  # noqa: E402
 
 CONCEPT = "# Concept\n\n## Hook\n%s\n\n## Core loop\nFly and gather.\n"
@@ -135,6 +141,51 @@ class TicketTests(Sketches):
         self.assertIn("worktree.py create", said)
         self.assertEqual("T-0001", sketch.making(self.game)["ticket"])
         self.assertTrue(sketch.making(self.game)["since"])
+
+    def form(self, age, **words):
+        """The first questions about the game, asked so many seconds ago."""
+        long_ago = (datetime.now(timezone.utc) - timedelta(seconds=age)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "demo", "path": str(self.game), "title": "Demo"}]}), encoding="utf-8")
+        with mock.patch.object(fc, "_now", lambda: long_ago):
+            shutil.copytree(REPO / "templates" / "docs", self.game / "docs", dirs_exist_ok=True)
+            yours = {"id": "yours", "label": "Your own words", "wish": wish.make("studio", "a bee that goes home\nbefore the <rain>", "new-game")}
+            return question.ask("demo", {"title": "What is it? %d" % age, "about": ["demo concept"], "then": "write it down", "fields": [
+                {"id": "hook", "label": "What is the game?", "into": "docs/concept.md#Hook", "suggest": "yours", "words": "may",
+                 "choices": [yours, {"id": "other", "label": "A wasp"}]},
+                {"id": "loop", "label": "What does one do?", "into": "docs/concept.md#Core loop", "suggest": "fly", "words": "may", "choices": [
+                    {"id": "fly", "label": "Fly and gather"}, {"id": "sting", "label": "Sting a bear"}]},
+                {"id": "sign", "label": "When is it no fun?", "into": "docs/kill-criteria.md#Fun test", "suggest": "x", "choices": [
+                    {"id": "x", "label": "I yawn"}, {"id": "y", "label": "I sleep"}]}]},
+                self.game)
+
+    def test_nobody_answers_the_first_form_and_after_five_minutes_the_idea_alone_will_do(self):
+        self.form(sketch.WAITED - 20)
+        self.refused("docs/concept.md does not say yet")
+        pages, age = {p: p.read_bytes() for p in (self.game / "docs").rglob("*") if p.is_file()}, running.age
+        with mock.patch.object(running, "age", lambda ts: age(ts) + 40):
+            code, said = self.new()
+        self.assertEqual(0, code, said)
+        self.assertEqual(pages, {p: p.read_bytes() for p in (self.game / "docs").rglob("*") if p.is_file()}, "nothing of it is theirs")
+        self.assertEqual({question.OPEN}, {q["state"] for q in question.everything().values()})
+        self.assertTrue(sketch.made_alone(question.everything().values(), self.game, "T-0001"))
+
+    def test_an_answer_that_nobody_has_written_down_yet_goes_first(self):
+        qid = self.form(sketch.WAITED + 20)
+        on_the_page(lambda: question.answer(qid, {"hook": {"choice": "yours"}, "loop": {"choice": "sting"}, "sign": {"choice": "x"}}))
+        self.refused("docs/concept.md does not say yet")
+        self.assertIn("Sting a bear", said_by(sketch.main, "idea", "--project-dir", self.game)[1])
+        question.write(qid)
+        self.assertEqual(0, self.new()[0])
+        self.assertFalse(sketch.made_alone(question.everything().values(), self.game, "T-0001"), "it was made with their answers")
+
+    def test_who_makes_something_of_the_idea_gets_their_words_and_what_is_suggested_and_says_what_it_has_assumed(self):
+        self.form(sketch.WAITED + 20)
+        code, said = said_by(sketch.main, "idea", "--project-dir", self.game)
+        self.assertEqual(0, code)
+        for piece in ("| a bee that goes home\n| before the <rain>", "- What does one do? Fly and gather", "what you have assumed", sketch.ALONE):
+            self.assertIn(piece, said)
+        for other in ("Sting a bear", "I yawn", "Your own words\n"):
+            self.assertNotIn(other, said)
 
     def test_only_one_is_made_at_a_time_and_another_one_when_that_is_done(self):
         self.ticket(1, stage="building")

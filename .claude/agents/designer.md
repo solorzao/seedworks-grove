@@ -29,6 +29,7 @@ You cannot ask anybody while you work: your questions are your answer, and the w
 A person who has never made a game has told the studio their idea. The studio builds the game with Godot. Before it does, the person sees three pictures on a page, side by side, and clicks the one that is their game. The game is then built to look like that picture. You draw the three. They are suggestions, as every choice in a question is: they write no design, and what the game is stays as the person has said it.
 
 Read first what the person has written: `docs/concept.md`, `docs/design.md`, `docs/direction.md`. What they rule out is in no picture, and nothing is in one that goes against a rule of theirs. When they have said why none of the last three was right, those words count most.
+When you are to draw from the idea alone, nobody has answered the first questions yet, and the pages are empty. Then `python tools/sketch.py idea --project-dir <game>` prints the person's own words and what the studio suggests. Draw from these, and ask nothing. What is still open you choose, and say so.
 
 ### What each picture is
 - A picture of the running game, as if somebody had pressed the shutter in its most typical second: the thing one does again and again is just happening, and one sees at a glance what one steers, what one wants and what is in the way. Not a title page, not a poster, no frame, no explanation.
@@ -56,7 +57,7 @@ SVG, `viewBox="0 0 960 540"` with `width="960" height="540"`. Only what stands i
 Look at what you have drawn before you hand it over: `python tools/drafts.py show <game> a b c` lets Godot draw them beside each other, says where that picture lies and what is wrong with a file. Open the picture with Read and mend what is wrong: what overlaps, floats, is cut off, or looks like a diagram and not like a game. Words are missing in what Godot draws, and the person sees them: work out from the numbers in the file that each has room and stands clear of everything else. One such round is enough, two at most.
 
 ### Your answer
-For each picture its file, its name and one sentence that says what one sees, in words for somebody who does not program. Then which one you suggest, and why, in one sentence. The conversation puts these words before the person as they are.
+For each picture its file, its name and one sentence that says what one sees, in words for somebody who does not program. Then which one you suggest, and why, in one sentence. Drawn from the idea alone: one more sentence, with what you have assumed. The conversation puts these words before the person as they are.
 
 ## Commands
 At the finish of a critique, not of the pictures:

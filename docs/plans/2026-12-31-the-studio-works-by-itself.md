@@ -40,6 +40,7 @@ anywhere but on the dashboard, so the tool takes them from there, sign by sign, 
   stands under that heading at the moment, "" while it is only the template's comment (one below their words is not in it either, and stays on the page). The page puts it into the box, so the person changes their own words instead of writing them again.
 - A choice may name a wish of theirs (`"wish": "W-..."`), for a text that is too long for a label, such as the idea of a new game. `ask` keeps its words in the choice as `text`, sign by sign, and refuses
   a wish that is not there or is about another game. The page shows `text` below the label, `write` takes it in place of the label, and the answer in plain words says the label.
+- No two questions wait for the same heading, but for "Look": the first form and the pictures may both ask about it while nothing stands there, and both answers stay on the page, in whichever order they are written.
 - A choice may be a picture of how the game may look (`"picture": "docs/drafts/a.svg"`), of that game and one in which `drafts.problems` finds nothing. All choices of the field have one then, but for a last one with the id
   `none`, and the field has `"into": "docs/direction.md#Look"`. An answer counts for the pictures as they were, as for the texts in `show`. `write` refuses when the chosen one was drawn anew after the answer. `write` puts the label, the words and a line `The picture: docs/drafts/a.svg` there, in place
   of what an earlier click has put there; without a picture chosen, only the words. That line is never in `now`, and an answer to another question about "Look" leaves it there. `drafts.chosen(game_dir)` finds the picture by it.
@@ -60,11 +61,15 @@ names the newest set), and says what is wrong with a file and what Godot leaves 
 
 The first sketch of a game: small, whole from its beginning to its end, made before there is a plan, and never a part of the game.
 
-- `new --project-dir <game>` writes its ticket, in stage `ready`. Refused before the person's pages say what the game is, while one is being made, and once a ticket of another kind was begun. No other tool makes a ticket of this kind.
+- `new --project-dir <game>` writes its ticket, in stage `ready`. Refused before the person's pages say what the game is or the first form about it has stood open for five minutes, while one is being made, and once a ticket of another kind was begun. No other tool makes a ticket of this kind.
 - `worktree.py create` lays `templates/sketch/Assets` over the game in its copy, takes out what `AWAY.txt` names, and saves that with the role `system`. `update`, `verify` and `land` refuse it, `remove` takes the copy of one that is done without `--force`.
 - `carry.py push` and `fetch` take it along: a sketch in `review` or `done` gets its copy and its pictures (the branch `look/<slug>-T-0001`) on the other computer too, one before that is taken up with `create`. A copy that was taken away stays gone everywhere.
 - `try <the game in the copy>` builds `Assets/Sim` alone and lets `Game.Sim.StandIn` play 20 rounds with each of its three hands. It prints how many ended, how long they took, how many were won and the points, and what is odd about that. It writes one round of the fair one, the moments after it and the beginning of the next into `.studio/round.json`, and refuses when that does not play again the same way.
 - `ticket.py move ... done` is refused while something in the copy is not saved, or `.studio/look.png` or `film.png` is missing there or older than a file of `Assets/` (`.cs`, `.svg`). It needs no yes to the plan, and is no sign of one.
+- **From the idea alone.** Pictures and sketch decide nothing. So who types an idea and goes away finds both all the same: once the first form (the question with a field into Hook or Core loop) has stood open for five minutes (`WAITED`), both are made from the
+  person's exact words and what the form suggests. `idea --project-dir <game>` prints that for who makes them. The form stays open, nothing of it counts as answered, and nothing comes onto the person's pages. Beside both the person reads
+  `ALONE`: "Made from your idea alone. Your answers are not in it yet.", and beside the pictures in one sentence what was assumed. `waits(questions, slug)` is that form, or None; `alone(questions, slug, made)` says whether something was begun before the first answer.
+  Where the answers say something else later, the plan goes by the answers, and no second sketch is made by itself.
 - `of(game_dir)`: `{"ticket", "copy", "done"}` of the newest that is done and whose copy is there, or None. `making(game_dir)`: `{"ticket", "stage", "since"}` of the one that is being made, or None. `show` says both in words.
 
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
@@ -112,8 +117,8 @@ Kinds in `now`, in this order:
 | `answered` | Q-... | a question is answered and not closed, or it is open and a text that it shows has changed: it takes no answer any more, and has to be asked anew |
 | `wish` | W-... | a wish was not taken up yet |
 | `bug` | the bundle's folder name | `<game>/bugs/<name>/meta.json` is there, and no `bug.reported` names it |
-| `drafts` | `look` | the person's pages say what the game is (Hook and Core loop), no picture of how it is to look is chosen, none was asked about, and nothing of the game is built: the designer draws three into `docs/drafts/`, or, when they are there, the person is asked which one it is. After "none of these" three others. It goes on beside the first gate and the plan, and nothing waits for the click: `build` names the picture that was suggested |
-| `sketch` | `sketch` | the same pages say what the game is, there is no plan yet, no ticket of another kind was begun, there never was a sketch, and the person has answered no question about `<game> sketch`: its ticket, its copy, and the builder in the background. The same item again when it was cut off, and in `review`, for the look that says `done`, or sends it back once. It waits for no gate and no picture. One in `blocked` stands in `blocked`, and holds nothing up. Neither does an open question about it |
+| `drafts` | `look` | the person's pages say what the game is (Hook and Core loop), or the first form that asks for it has stood open for five minutes (`sketch.waits`, and `how` says that only the idea is there to go by), no picture of how it is to look is chosen, none was asked about, and nothing of the game is built: the designer draws three into `docs/drafts/`, or, when they are there, the person is asked which one it is. After "none of these" three others. It goes on beside the first gate and the plan, and nothing waits for the click: `build` names the picture that was suggested |
+| `sketch` | `sketch` | the same pages say what the game is, or the same form has stood open for five minutes, there is no plan yet, no ticket of another kind was begun, there never was a sketch, and the person has answered no question about `<game> sketch`: its ticket, its copy, and the builder in the background. The same item again when it was cut off, and in `review`, for the look that says `done`, or sends it back once. It waits for no gate and no picture. One in `blocked` stands in `blocked`, and holds nothing up. Neither does an open question about it |
 | `carry-on` | T-... | tickets in building, review or qa, and no agent at work on them |
 | `pick` | E-... | a version was picked and is not in the game yet |
 | `try` | E-... | an experiment has its yes and has not run |
@@ -141,7 +146,7 @@ The output without `--json` is for the conversation: the items with their `how`,
 step when `now` is empty. A conversation that does not run the studio is told instead to set no bell and to ask the person there.
 
 `--bell` waits until: the run is resting and there is an item to ring for; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere; where nobody sits at the computer, Claude Code ends it after two hours and wakes the conversation as well). Then it
-prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits
+prints the list and that a new bell has to be set first. It works the list out anew when a file has changed, and every minute, for what comes with time alone (`drafts` and `sketch` from the idea alone). With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits
 longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RINGS`: then `status()["stuck"]` is true until the list changes. It ends quietly when the run ended or belongs to another conversation, and when the Claude Code that started it is gone (`running.window()`).
 
 ### `tools/studio_view.py`: what `build()` gives in addition
@@ -158,7 +163,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
   (`tools/godot_run.py film_in`), or null. The film ends in the picture that was made with it. A later picture of the very same game leaves it there, one of a changed game takes it away.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
-  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film"}`, its first sketch (`tools/sketch.py`). `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
+  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
   its copy. `news` has the kind `sketch.there` while it can be played.
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
@@ -211,6 +216,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
   that landed (`tools/worktree.py land` keeps it), with its time. Without one the picture that they have chosen stands there, "This is how it is to look", and without that nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.
+- Beside a sketch that is `alone`: "Made from your idea alone. Your answers are not in it yet."
 - The first sketch of a game. While it is made, the picture that they have chosen or a quiet place, "A first sketch of your game is being made", and since when. When it is there, its film stands in that place, with "Play the sketch" and
   room for what they would like to be different, which goes the way of every wish (`played`, about its ticket). The sky and the news say it first of all: "You can play your game for the first time". After its window was closed the page asks once,
   there where the window stood. When the game has a picture of its own, one quiet line with the button is left, until the copy is gone.

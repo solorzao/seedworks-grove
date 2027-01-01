@@ -6,12 +6,17 @@ Principles: P4 (small steps), P5 (evidence: it is seen and measured before anybo
   python tools/sketch.py new  --project-dir <game>     writes its ticket, in stage ready, with what is wanted. Commit it, then worktree.py create
   python tools/sketch.py try  <the game in its copy>   lets three stand-ins play the rules, and records a round
   python tools/sketch.py show --project-dir <game>     says which sketch is there to be played, and which one is being made
+  python tools/sketch.py idea --project-dir <game>     says what there is to go by while nobody has answered the first form about the game
 
 A sketch is a small game that is whole from its beginning to its end and looks like the picture that the person has clicked. It only
 shows what the game is to be: it has no tests, and the real game is built anew, piece by piece.
 
 `new` is refused while the person's pages do not say yet what the game is, while a sketch is being made, and once a ticket of another kind
 was begun: then the game itself is there to be played.
+
+Who types an idea and goes away finds something all the same. Once the first form about a game has stood open for WAITED seconds, `new` makes
+the sketch from the idea alone, and the designer draws the three pictures from it. That decides nothing: the form stays open, and nothing of
+it comes onto the person's pages. `idea` prints their own words and what the form suggests, and ALONE is what they read beside both.
 
 `try` builds the rules alone (Assets/Sim) with tools/sketch_runner, in .studio/sketch/ of the studio, and without Godot. When nothing in them has
 changed it builds nothing. The stand-ins are the game's own, Assets/Sim/StandIn.cs, one class with three hands: 0 clumsy, 1 fair, 2 good. More
@@ -38,6 +43,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import godot_run  # noqa: E402
+import question  # noqa: E402
+import running  # noqa: E402
 import ticket as ticket_tool  # noqa: E402
 
 BEGUN = ("building", "review", "qa")
@@ -50,6 +57,9 @@ ROUND = ".studio/round.json"  # in the copy
 HANDS = ("clumsy", "fair", "good")
 BUILD_LIMIT, PLAY_LIMIT = 180, 60  # seconds, on a computer that is busy. They take about ten and two, and an agent's command ends after 120
 SHOWN = 8  # errors of the compiler
+WHAT = ("Hook", "Core loop")  # the headings of docs/concept.md that say what the game is
+WAITED = 300  # seconds that the first form stands open before the idea alone has to do
+ALONE = "Made from your idea alone. Your answers are not in it yet."
 STAND_IN = """Assets/Sim/StandIn.cs has to hold this, in the namespace Game.Sim:
   public static class StandIn
       void Play(ISimulation game, int tick, int hand, Rng chance, List<Command> doing)   puts into `doing` what this hand does now
@@ -102,6 +112,55 @@ def making(game_dir):
                  for tid, stage in _sketches(game_dir) if stage in ("ready", *BEGUN)), None)
 
 
+# --------------------------------------------------------------------------- the idea alone
+def _forms(questions, slug):
+    """The questions that ask what this game is, the oldest first."""
+    places = ["docs/concept.md#" + heading for heading in WHAT]
+    return sorted((q for q in questions if q["project"] == slug and any(f["into"] in places for f in q["fields"])), key=lambda q: q["asked"])
+
+
+def waits(questions, slug):
+    """The form about what this game is that has stood open for so long that nobody seems to be there, or None."""
+    return next((q for q in _forms(questions, slug) if q["state"] == question.OPEN and running.age(q["asked"]) >= WAITED), None)
+
+
+def alone(questions, slug, made):
+    """Was what was begun at this time made before the person had answered what their game is?"""
+    forms = _forms(questions, slug)
+    return bool(made) and any(q["asked"] <= made for q in forms) and not any(q["answered"] and q["answered"] <= made for q in forms)
+
+
+def made_alone(questions, game_dir, tid):
+    """The same for the sketch with this ticket."""
+    return alone(questions, ticket_tool.slug_of(game_dir), _when(game_dir, tid, "ticket.created"))
+
+
+def idea(game_dir):
+    """Print the person's own words and what the first form suggests, for who draws or builds before there is an answer."""
+    form = next(reversed(_forms(question.everything().values(), ticket_tool.slug_of(game_dir))), None)
+    if form is None:
+        print("There is no form about what this game is. What the person has said stands in docs/ of the game.")
+        return 0
+    if form["answered"]:
+        print("The person has answered. This goes before everything that was assumed:")
+        print("\n".join(question._said(form, form["answers"])))
+        return 0
+    asked = [f for f in form["fields"] if f["into"] and not f["into"].startswith("docs/kill-criteria.md")]
+    words = list(dict.fromkeys(c["text"] for f in asked for c in f["choices"] if c["text"]))
+    print("Nobody has answered yet what this game is to be. Go by the idea alone.")
+    print("\n".join(["Their own words, which go before everything else:", *("| " + line for text in words for line in text.splitlines())]) if words else
+          "The form does not hold their own words: python tools/wish.py list --all")
+    print("What the studio suggests where it has asked. It is no answer of theirs:")
+    for f in asked:
+        label = question._chosen(f, {"choice": f["suggest"]})
+        stands = f["now"] or (label if label and not question._chosen(f, {"choice": f["suggest"]}, "text") else "")
+        if stands:
+            print("- %s %s" % (f["label"], records.one_line(stands)))
+    print("What is still open then you choose, the plainest thing that fits their words. Write nothing of it on their pages. Say in your answer, in one "
+          "sentence, what you have assumed. The person reads beside it: \"%s\"" % ALONE)
+    return 0
+
+
 # --------------------------------------------------------------------------- its ticket
 def _said_what_it_is(game_dir):
     """Whether the person's pages say what the game is: the first pictures of it wait for the same (tools/whats_next.py)."""
@@ -109,7 +168,7 @@ def _said_what_it_is(game_dir):
         page = records.read_text(Path(game_dir) / "docs" / "concept.md")
     except (OSError, ValueError):
         return False
-    return all(records.section_text(page, heading) for heading in ("Hook", "Core loop"))
+    return all(records.section_text(page, heading) for heading in WHAT)
 
 
 def new(game_dir):
@@ -128,7 +187,9 @@ def _new(game_dir):
     now, further = making(game_dir), [tid for tid, meta in _tickets(game_dir) if meta.get("kind") != ticket_tool.SKETCH_KIND
                                       and meta.get("stage", "").strip().lower() in (*BEGUN, "done")]
     wrong = (
-        "docs/concept.md does not say yet what the game is (Hook and Core loop). The answers to the first questions go there first." if not _said_what_it_is(game_dir) else
+        "docs/concept.md does not say yet what the game is (Hook and Core loop). The answers to the first questions go there first. Without an answer "
+        "the idea alone will do once the form has stood open for five minutes." if not _said_what_it_is(game_dir) and not waits(
+            question.everything().values(), ticket_tool.slug_of(game_dir)) else
         "%s is being made already, and there is one at a time." % now["ticket"] if now else
         "%s was begun already, so the game itself is further than a sketch of it." % further[-1] if further else None)
     if wrong:
@@ -305,7 +366,8 @@ def odd(rounds):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="A first sketch of a game, to play before there is a plan.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, about in (("new", "write its ticket"), ("show", "say which one is there, and which one is being made")):
+    for name, about in (("new", "write its ticket"), ("show", "say which one is there, and which one is being made"),
+                        ("idea", "say what there is to go by while nobody has answered what the game is")):
         sub.add_parser(name, help=about).add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
     sub.add_parser("try", help="let three stand-ins play its rules, and record a round").add_argument("game_dir", metavar="copy", help="the game in the ticket's copy")
     a = ap.parse_args(argv)
@@ -315,7 +377,7 @@ def main(argv=None):
     if wrong:
         sys.stderr.write("STOP %s\n" % wrong)
         return 1
-    return {"new": new, "show": show}[a.cmd](a.project_dir)
+    return {"new": new, "show": show, "idea": idea}[a.cmd](a.project_dir)
 
 
 if __name__ == "__main__":

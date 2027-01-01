@@ -261,7 +261,9 @@ choose one, and the game is built to look like it." On their yes:
    On "none of these" write only their words, and draw three others after them, if they want.
 
 For `real-look` their choice and what they said with it are the request's words: go on with step 5
-above. In a run (`/run-studio`) all of this is on the page: its item `drafts` says how.
+above. In a run (`/run-studio`) all of this is on the page: its item `drafts` says how. There the
+pictures of a new game are drawn from the idea alone when nobody has answered its first form for
+five minutes: that writes no concept.
 
 ## Asking which parts the game needs
 
