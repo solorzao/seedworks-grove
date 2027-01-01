@@ -33,7 +33,7 @@ background that ends as soon as there is something new to do.
   left       what of that it could have gone on with when it rested last
   asked      what Claude Code asks in its window, the oldest first: {"agent": for whom, "" for the conversation itself, "call": the fingerprint
              of the call, "why": what it wants to do, "until": when the answer is no if nobody has given one (hooks/keep_going.py), "" when
-             it stands there until the person comes}; was: how the run stood before
+             it stands there until the person comes, "tool": what it wants to do it with, "at": since when}; was: how the run stood before
   noes       {"times": how many such answers there were since the person was last there, "at": when the last one was given}
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
@@ -42,6 +42,8 @@ background that ends as soon as there is something new to do.
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
   newer      a newer studio was brought in since it read its rules (tools/newer.py), and whats_next.py has not told it yet
   failing    since when its turns end with an error, one after the other, "" since one ended well
+  stops      why the last turn ended with an error: {"kind": "limit" (what their plan allows for is used up), "login", "pay" or "error", "until": when
+             the limit is over, "" when nobody knows, "again": when the next try is made by itself}. {} when none is made
   nudged     how often in a row the hook has sent it back to set a bell
   said       the last words of its last turns for the person, the newest last: [{"at", "text"}]. The page shows them (hooks/keep_going.py)
   asleep     {"from", "to"}: when this computer slept last while the studio would have gone on (tools/awake.py)
@@ -53,6 +55,7 @@ Whether the studio waits for the person's yes to a plan stands in the kept log a
 counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first. `wishes.set` says the
 same of what they wish in their own words (tools/request.py `begin`). Neither says anything about the other.
 Whether the computer is kept awake stands there as `awake.set` with `how`, and without one it is (tools/awake.py).
+Whether the person is called stands there as `calls.set` with `on`, and whether not at night as `quiet.set` with `on` (tools/calls.py).
 Whether the numbers are shown while they play stands there as `numbers.set` with `on`, and without one they are not.
 
 Python stdlib only.
@@ -74,6 +77,7 @@ import records  # noqa: E402
 
 WORKING, RESTING, ASKING, FAILED, ENDED = "working", "resting", "asking", "failed", "ended"
 ON = (WORKING, RESTING, ASKING, FAILED, "silent")  # a run is on
+CLOSED = "The conversation was closed."  # so an end reads that nobody has asked for
 SIGN = 60           # seconds without a sign after which a bell that waited is gone
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
@@ -359,9 +363,9 @@ def name_of(call):
     return records.fingerprint([call.get("tool_name"), call.get("tool_input")])
 
 
-def asks(who, agent, call, why, until):
+def asks(who, agent, call, why, until, tool=""):
     """Claude Code asks for this agent of the conversation `who` in its window. Raises OSError."""
-    one = {"agent": agent, "call": call, "why": why, "until": until}
+    one = {"agent": agent, "call": call, "why": why, "until": until, "tool": tool, "at": fc._now()}
     _change(lambda run: dict(run, asked=[*asked(run), one][-20:]) if mine(run, who) else None)
 
 
@@ -383,26 +387,29 @@ def went_on(who, agent, call=None, yes=False):
 
 
 def status():
-    """How the studio stands, for the page: {"state", "since", "at", "why", "until", "paused", "stuck", "gone", "said"}. Never raises.
+    """How the studio stands, for the page: {"state", "since", "at", "why", "until", "kind", "tool", "paused", "stuck", "gone", "said"}. Never raises.
 
     state: "none" (it has never worked by itself here), "ended", "failed", "working", "asking" (Claude Code shows a question in its
     own window), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
     that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
     person wants nothing new begun, or "". stuck: it was woken again and again for the same things and does not get on with them.
-    gone: it is silent, for its Claude Code is not there any more. until: when the question in the window gets a no if nobody
-    answers, "" when it stands there until the person comes. said: as in run.json.
+    gone: it is silent, for its Claude Code is not there any more, or its conversation was closed. until: when the question in the window gets a no
+    if nobody answers, "" when it stands there until the person comes. When it failed: when the limit is over, or when it is tried again.
+    kind: as in `stops` when it failed, "" when nothing tries it again. tool: what the question is about. said: as in run.json.
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
     open = asked(run) if state == ASKING else []
     one = next((q for q in open if not q.get("until")), open[-1] if open else {})  # first what does not end by itself
-    why, gone = run.get("why") if state in (FAILED, ENDED) else one.get("why"), _gone(run)
+    why, gone = run.get("why") if state in (FAILED, ENDED) else one.get("why"), _gone(run) or state == ENDED and run.get("why") == CLOSED
+    stops = run["stops"] if state == FAILED and isinstance(run.get("stops"), dict) else {}
     if gone or state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
     return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
-            "why": str(why or ""), "until": one.get("until") or "" if state == ASKING else "",
+            "why": str(why or ""), "until": str((one if state == ASKING else stops).get("again" if stops.get("kind") == "error" else "until") or ""),
+            "kind": str(stops.get("kind") or ""), "tool": str(one.get("tool") or "") if state == ASKING else "",
             "paused": paused(), "gone": gone, "said": said(run),
             "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 
@@ -484,6 +491,16 @@ def numbers(events=None):
     return bool(_said_last("numbers.set", events, "on"))
 
 
+def calls_them(events=None):
+    """Does the person want to be called when something is worth it (tools/calls.py)? None when they never said anything."""
+    return _said_last("calls.set", events, "on")
+
+
+def quiet_at_night(events=None):
+    """Do they want none of that at night?"""
+    return bool(_said_last("quiet.set", events, "on"))
+
+
 def _said_last(kind, events, key="at_once", sound=lambda value: isinstance(value, bool)):
     """What the person has said last in an event of this kind, None when they never did."""
     return next((e["data"][key] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
@@ -511,6 +528,18 @@ def set_numbers(on):
     """Write down whether they want to see how a game runs while they play it. Returns why not, or None."""
     return _set("numbers.set", "Whether a game shows its numbers while the person plays", numbers, on,
                 "the numbers of a game are %s while you play it from the page" % ("shown" if on else "not shown"), "on")
+
+
+def set_calls(on):
+    """Write down whether they want to be called. Returns why not, or None."""
+    return _set("calls.set", "Whether the studio calls the person", lambda: calls_them() is not False, on,
+                "the studio %s when there is something to play or to answer" % ("tells you" if on else "does not tell you"), "on")
+
+
+def set_quiet(on):
+    """Write down whether they are left alone at night. Returns why not, or None."""
+    return _set("quiet.set", "Whether the studio calls the person at night", quiet_at_night, on,
+                "the studio calls you %s" % ("at no time between 10 pm and 8 am" if on else "at any hour"), "on")
 
 
 def _set(kind, what, now, value, words, key="at_once"):
@@ -561,6 +590,10 @@ def begin():
             mark.unlink()
         except OSError:
             pass
+    if not busy:
+        with contextlib.suppress(OSError):
+            import calls  # here: it imports this file
+            calls.begins()
     return busy and ("another conversation of Claude Code runs the studio already; its last sign was at %s UTC. Two at once are in each other's way. "
                      "End that one, or type this in a terminal of your own when it is gone: python tools/running.py end"
                      % busy[0][11:16]) or None

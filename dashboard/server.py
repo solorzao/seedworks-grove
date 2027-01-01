@@ -61,7 +61,8 @@ Routes:
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
-                      "awake-on", "awake-off", "awake-on-battery", "numbers-on" or "numbers-off"} -> tools/running.py
+                      "awake-on", "awake-off", "awake-on-battery", "numbers-on", "numbers-off",
+                      "calls-on", "calls-off", "quiet-on" or "quiet-off"} -> tools/running.py
   POST /api/play      {project, variant, numbers} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first
                       sketch, and with numbers: true it shows what it measures of itself from the beginning
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
@@ -1228,8 +1229,9 @@ class Handler(BaseHTTPRequestHandler):
             if _keeper:
                 _keeper.again.set()
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
-        if do in ("numbers-on", "numbers-off"):
-            refused = running.set_numbers(do == "numbers-on")
+        switch = {"numbers": running.set_numbers, "calls": running.set_calls, "quiet": running.set_quiet}.get(str(do).rpartition("-")[0])
+        if switch and do.endswith(("-on", "-off")):
+            refused = switch(do.endswith("-on"))
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
