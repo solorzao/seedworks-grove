@@ -6,6 +6,7 @@
 //       .Has("Jory", "9 behind the stall: serves", "18 in the tavern", "23 home")
 //       .Knows("Hanne got the letter", "you rang the bell");   // all that can happen and is talked of later. The game refuses what does not stand here
 // "the fountain" is before it, "behind the stall" behind it, "in the bakery" goes in at the door and is seen no more, "home" is in the house with their name.
+// A town on the land (Streets.cs) is known with its houses and squares: new Lives(Isle.Island), and "12 the market" is around its fountain.
 // What they do is any word; Kit/Lives.cs shows sits, sweeps, fishes, serves, reads, talks, works, and "looks at the sea" as standing there.
 //
 //   class MyGame : ISimulation, ILives                       so that the tests of every game look after their day, too
@@ -82,8 +83,15 @@ namespace Game.Sim
         private Lives(Land land, int wide, Spots[] standing)
         {
             _land = land; _wide = wide; _standing = standing;
-            foreach (Spots all in standing)
-                if (all.All.Length < 1000) foreach (Spot one in all.All) if (one.Name != null) _places[one.Name] = new Named { X = one.X, Z = one.Z, Built = one };
+            void Names(Spots all) { foreach (Spot one in all.All) if (one.Name != null) _places[one.Name] = new Named { X = one.X, Z = one.Z, Built = one }; }
+            foreach (Spots all in standing) if (all.All.Length < 1000) Names(all);
+            foreach (Streets town in land?.Towns ?? new List<Streets>()) // its houses, and its squares: one meets around the fountain, if there is one
+            {
+                Names(town.Houses); Names(town.Things);
+                foreach (Streets.Way one in town.Ways)
+                    if (one.Square && one.Name != null && !_places.ContainsKey(one.Name))
+                        _places[one.Name] = _places.TryGetValue(one.Name + ", the fountain", out Named fountain) ? fountain : new Named { X = one.X[0], Z = one.Z[0] };
+            }
         }
 
         // ---- the page ----
@@ -104,6 +112,7 @@ namespace Game.Sim
                 if (place == "home") { place = name; side = By.In; }
                 else if (place.StartsWith("in ", StringComparison.Ordinal)) { place = place.Substring(3); side = By.In; }
                 else if (place.StartsWith("behind ", StringComparison.Ordinal)) { place = place.Substring(7); side = By.Behind; }
+                else if (place.StartsWith("before ", StringComparison.Ordinal)) place = place.Substring(7);
                 life.Day.Add(new Time { From = from * 60, Place = place, Side = side, Does = colon < 0 ? "" : each.Substring(colon + 1).Trim() });
             }
             if (day.Length == 0) throw new ArgumentException(name + " has no day: say at least \"0 the gate\"");
