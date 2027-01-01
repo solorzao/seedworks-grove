@@ -470,6 +470,11 @@ class TestPort(RouteBase):
                 server.main(["--port", port])
             self.assertRegex(str(stop.exception), r"^Port %s cannot be used: [^\n]+\.$" % port)
 
+    def test_it_opens_its_port_without_asking_the_network_what_this_computer_is_called(self):
+        """On a Mac the page was not there after half a minute, for the answer had not come."""
+        with mock.patch.object(socket, "getfqdn", side_effect=AssertionError("it asked")):
+            server.make_server("127.0.0.1", 0).server_close()
+
     def test_an_address_that_it_would_not_answer_is_refused_at_the_start(self):
         """It said "Dashboard on http://192.0.2.2:8788/", and nothing ever came from there: it answers this computer alone."""
         with mock.patch.object(server, "make_server", side_effect=OSError("in use")) as made:
