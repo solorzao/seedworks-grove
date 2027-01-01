@@ -267,7 +267,7 @@ def _of_game(view, asked, slug, title, state, folder):
     differs = ". The sketch was made before they had answered what the game is to be. Where their pages say something else, the pages hold: that is one more thing that " \
         "is to be different, like their words about the sketch, and no second sketch is made for it" if by_idea else ""
     first = folder and drawn and drawn["stage"] == "blocked" and not drawn["given_up"] and sketch.of(folder)
-    lacks = _second(slug, drawn["id"], first) if first else ""
+    unmade = _second(slug, drawn["id"], first) if first else ""
     if begun or not free(SKETCH) or drawn and drawn["stage"] != "blocked" and not free(drawn["id"]):
         making = False  # the plan does not wait for the answer to a question about it either
     elif drawn is None:
@@ -285,7 +285,7 @@ def _of_game(view, asked, slug, title, state, folder):
             add(SKETCH, [SKETCH], text, how + (". It was begun from the idea alone, so the builder gets what python tools/sketch.py idea --project-dir %s says too" % place
                                                if by_idea and drawn["stage"] != "review" else ""))
         elif drawn["stage"] == "blocked" and not drawn["given_up"] and free(drawn["id"]) and said(drawn["id"]) <= newest("ticket." + "blocked", of=drawn["id"]):
-            add("blocked", [drawn["id"]], "See what stands in the way of the %ssketch of your game" % ("second " if lacks else "") + lacks, (
+            add("blocked", [drawn["id"]], "See what stands in the way of the %ssketch of your game" % ("second " if unmade else "") + unmade, (
                 "The plan does not wait for it. %sAsk whether you leave it out: %s") % (
                     "" if _times_in(slug, drawn["id"], "blocked") > 1 else
                     "When a fresh builder agent can get past what is in the way, it goes on (/build, \"A sketch\"), once. Else: ", _ask(slug, [drawn["id"]])))
@@ -473,10 +473,10 @@ def _of_game(view, asked, slug, title, state, folder):
             how += "%s." % wishes[1:].replace("%", "%%") if wishes else ""
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             shown = sketch.of(folder) if folder else None
-            if lacks:
+            if unmade:
                 text += ". The second sketch did not come, so it goes by the first"
                 how += (" %s is blocked, the second sketch%s. So what they wanted to be different belongs into the plan, and the question says in "
-                        "its text that the second sketch did not come, and what of this is in the plan." % (drawn["id"], lacks)).replace("%", "%%")
+                        "its text that the second sketch did not come, and what of this is in the plan." % (drawn["id"], unmade)).replace("%", "%%")
             if shown:
                 how += (" What they have said about the sketch since then (python tools/wish.py list --all) belongs into it first. The sketch is %s." if written else
                         " It goes by the sketch, %s, and by what they have said about it (python tools/wish.py list --all).") % (
