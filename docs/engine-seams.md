@@ -215,6 +215,7 @@ A fault of the game's that ends Godot only now and then passes that way too. So 
 and from the second on it says to look for a fault of the game's.
 A part whose time ran out, with no red test and no error, is played once more too, alone, after the others: on 2027-01-01 five of eight Godots
 were only slow. If it stands still again it is red, and the rest that stood still is not tried again.
+A game that hangs only now and then passes that way too. So the line names the test that each stood at: when it is the same one another time, look for a fault of the game's.
 
 All conversations of the trials up to 2027-01-01 hold two such ends, both of the same frog game, one minute apart, in the
 middle of two tests that have nothing in common, and not at the end of Godot. Nine runs after them passed. Their traces were not kept, so

@@ -670,9 +670,9 @@ class PartsTests(TempFolder):
     def test_a_part_whose_time_ran_out_is_played_once_more_alone_and_the_line_says_that_the_computer_is_busy(self):
         """A mend of 44 seconds needed 25 minutes: five of eight Godots were only slow beside everything else."""
         slow = dict(code=None, first=True)
-        self.assertEqual(self.boot(b=slow), (True, "7/7; this computer is very busy: the time of 1 of the 6 Godots ran out, and alone it came to its end"))
+        self.assertEqual(self.boot(b=slow), (True, "7/7; this computer is very busy: the time of 1 of the 6 Godots ran out (at: b), and alone it came to its end"))
         self.assertEqual(self.boot(b=slow, c=slow, e=slow), (
-            True, "7/7; this computer is very busy: the time of 3 of the 6 Godots ran out, and alone each came to its end"))
+            True, "7/7; this computer is very busy: the time of 3 of the 6 Godots ran out (at: b | c | e), and alone each came to its end"))
         self.assertEqual((len(self.told), self.together[6:]), (9, [1, 1, 1]), "each after all the others, and alone")
         self.assertEqual(len({home for *_, home in self.told}), 9, "a second go finds nothing that the first has left")
 
@@ -687,6 +687,18 @@ class PartsTests(TempFolder):
         self.write('            Test("a", t => t.X()),\n')
         self.assertFalse(self.boot(a=dict(code=None))[0])
         self.assertEqual(len(self.told), 1, "one that was alone from the beginning")
+
+    def test_a_godot_that_never_ends_behind_its_last_test_is_not_said_to_have_come_to_its_end(self):
+        def hangs(*args, **more):
+            ended = self.godot(*args, **more)
+            return ran(None) if more["also"]["STUDIO_BOOT_PART"].startswith("1\n") else ended
+        shutil.rmtree(self.work)
+        self.work.mkdir()
+        self.told, self.dies, self.at_work, self.together = [], {}, [], []
+        godot_run._divisible(self.made)
+        with mock.patch.object(godot_run, "windowless", hangs), mock.patch.object(godot_run, "_at_once", self.at_once(3)):
+            self.assertEqual(godot_run.boot_test("godot", self.made, self.work), (
+                False, "the boot test did not end by itself within 1 seconds when it was played once more, alone: it hangs, or this computer is very busy"))
 
     def test_what_goes_wrong_at_the_second_go_is_told_and_that_there_was_a_first(self):
         second = dict(c=dict(code=-11, first=True), d=dict(why="no"))
