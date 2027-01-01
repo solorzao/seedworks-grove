@@ -138,7 +138,8 @@ namespace Game.Runtime
         public override void _Process(double delta)
         {
             if (Blocked) return; // not the values that were asked for: nothing is played
-            if (Paused || Coming || Waits && World.Tick > 0) return;
+            if (Paused) return;
+            if (Coming || Waits && World.Tick > 0) return;
             if (_failed) return; // a step that threw has left half a state; nothing that comes after it could be replayed
 
             _accumulator += delta * TimeScale;
