@@ -15,6 +15,7 @@ from test_pf_page import RAN, card, second  # noqa: E402
 import test_pf_page  # noqa: E402
 import older  # noqa: E402
 import pulse  # noqa: E402
+import running  # noqa: E402
 import weight  # noqa: E402
 
 FACTORY, EVERY = "Assets/Sim/GameFactory.cs", "Assets/Tests/EveryGame.cs"
@@ -100,6 +101,15 @@ class WhatThePersonPlaysTests(test_pf_page.WhatThePersonPlaysTests):
         with mock.patch.object(pulse, "_clock", side_effect=[(0, 0), (20, 100)]):
             self.assertNotIn("busy", self.play(*lines)[-1])
         self.assertIn("Too slow on this computer.", pulse.card(self.game)["sentence"])
+
+    def test_two_games_are_open_and_the_first_is_closed_so_somebody_still_plays(self):
+        first, second_window = running.plays(), running.plays()
+        first.__enter__()
+        second_window.__enter__()
+        first.__exit__(None, None, None)
+        self.assertTrue(running.somebody_plays(), "the studio would measure now, and take the computer from who plays")
+        second_window.__exit__(None, None, None)
+        self.assertFalse(running.somebody_plays())
 
 
 class TheCardTests(test_pf_page.PageTests):
