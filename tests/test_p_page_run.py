@@ -837,7 +837,7 @@ class TestPlaying(PageCase):
         self.assertEqual(self.ask([self.studio(dict(state="asked"))], code)[0], ["A sketch to play", "No tickets yet", "0 of 1 done"])
 
     def test_once_the_game_has_a_picture_of_its_own_the_sketch_is_one_quiet_line(self):
-        code = self.SKETCH + """g.sketch = there; g.picture = at; const quiet = see(), picture = img(drawn("games")); studio.screen = false; const cloud = see(); g.picture = ""; return [quiet, picture, cloud, see(), said([sketchWords()])];"""
+        code = self.SKETCH + """g.sketch = there; g.picture = at; const quiet = see(), picture = img(drawn("games")); studio.screen = false; const cloud = see(); g.picture = ""; g.built = false; return [quiet, picture, cloud, see(), said([sketchWords()])];"""
         quiet, picture, gone, cloud, sky = self.ask([self.studio(dict(state="working"))], code)[0]
         self.assertIn("Its first sketch is still here.Play the sketch", quiet["words"])
         self.assertEqual((quiet["play"], quiet["large"], quiet["room"], quiet["game"], "sketch=1" in picture), (True, False, False, True, False))
@@ -861,9 +861,25 @@ class TestPlaying(PageCase):
         self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [["/api/play", {"project": "demo", "sketch": True}]])
 
     def test_the_sky_speaks_of_the_first_time_until_the_window_of_the_sketch_was_open_wherever_it_was_opened(self):
-        code = self.SKETCH + """g.sketch = there; const sky = (state, since = now) => { studio.playing = state && { project: "demo", variant: "", sketch: true, state, since, until: "", said: [], bundles: 0 }; drawn("playing"); return !!sketchWords(); };
+        code = self.SKETCH + """g.sketch = there; g.built = false; const sky = (state, since = now) => { studio.playing = state && { project: "demo", variant: "", sketch: true, state, since, until: "", said: [], bundles: 0 }; drawn("playing"); return !!sketchWords(); };
           return [sky(null), sky("open", "2026-12-30T08:00:00Z"), sky("starting"), sky("failed"), sky("open"), sky(null)];"""
         self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [True, True, True, True, False, False])  # the second is the window of an older sketch
+
+    def test_the_first_time_is_over_once_there_is_something_of_the_game_itself(self):
+        code = self.SKETCH + """g.sketch = there; studio.news = [{ ts: now, project: "demo", kind: "sketch.there", id: "T-0001", text: "A first sketch to play" }]; since = "";
+          return [false, true].map((built) => { g.built = built; return [said(drawn("news")), !!sketchWords()]; });"""
+        (first, sky), (later, quiet) = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("You can play your game for the first time", first)
+        self.assertNotIn("first time", later)
+        self.assertIn("Its first sketch is there", later)
+        self.assertEqual((sky, quiet), (True, False))
+
+    def test_a_moment_that_was_marked_in_a_sketch_is_not_said_to_be_kept_with_the_game(self):
+        code = self.SKETCH + """g.sketch = there; return [1, 2].map((bundles) => { studio.playing = { project: "demo", variant: "", sketch: true, state: "closed", since: "a", until: "", said: [], bundles }; return said(drawn("playing")); });"""
+        (one, two), (runs, _) = self.ask([self.studio(), self.studio(dict(state="working"))], code)
+        self.assertIn("You marked 1 moment with F9. It is kept with the sketch, and thrown away with it. So say it in words too.", one)
+        self.assertIn("They are kept with the sketch", two)
+        self.assertIn("The studio looks at it.", runs)  # as a word about the sketch (tools/whats_next.py)
 
     def test_the_picture_of_the_game_stands_in_its_panel(self):
         code = "globalThis.encoded = lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }); return [encoded.kids[0].src, encoded.kids[0] === lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }).kids[0], lookOf({ slug: 'a', picture: '' })];"

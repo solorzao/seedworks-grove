@@ -1726,7 +1726,7 @@ function hours() {
 const SEEN = "sketch-seen/", canPlay = () => "You can " + (studio.screen ? "play" : "see") + " your game for the first time";
 const playable = (g) => g && g.sketch && g.sketch.state === "there" ? g.sketch : null;
 function sketchWords() {
-  const g = studio.games.find((x) => playable(x) && !x.picture && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket);
+  const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket);
   return g ? [el("p", "f new", canPlay(), studio.games.length > 1 ? [": ", own(g.title)] : "", "."),
     el("div", "sky-do", button("btn small first", "sky/sketch", () => { goTo(g.slug); focusOn(byKey("sketch/" + g.slug) || byKey("game/" + g.slug), true); }, "Look at it"))] : null;
 }
@@ -1881,7 +1881,7 @@ section("playing", () => {
   return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute. Then its window opens by itself."], open: [name, version, ". Click into its window, and play as long as you like. If you do not see it, look behind this one. When you close " + (p.sketch ? "it, you can say here what should be different." : "the game, you can say here how it was.")], failed: [name, version, ".", p.runs ? " Tell the studio that it could not be played." : ""] }[p.state]
       || ["You played ", p.sketch ? ["the sketch of ", own(short(p.title))] : name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
-    p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + " kept with the game.")) : null,
+    p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + (p.sketch ? " kept with the sketch, and thrown away with it. So say it in words too." : " kept with the game."))) : null,
     p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
@@ -3603,7 +3603,7 @@ section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(se
    (_news in tools/studio_view.py). The files of the games say so, and one that is damaged says nothing. Of a kind that happened
    more than once in a game there is one line. The many small steps between are only counted; the drawer has them all. */
 const NEWS = {
-  "sketch.there": () => ["good", canPlay()],
+  "sketch.there": (n, slug) => ["good", gameOf(slug).built ? "Its first sketch is there" : canPlay()],  // once there is something of the game itself, it is not the first time
   "ticket.done": (n) => ["good", plural(n, "piece") + " went into the game"],
   "ticket.blocked": (n) => ["bad", plural(n, "piece") + " got stuck"],
   "bug": (n) => ["bad", plural(n, "bug") + " found"],
@@ -3630,7 +3630,7 @@ section("news", () => {
   if (!studio.games.length || !studio.news) return null;  // a server from before this page tells of none, and there may be some
   const kinds = new Map(), list = [], line = (slug, some, told) => list.push({ slug, some, told, ts: some.map((x) => x.ts).sort().pop() });
   for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since && (n.kind !== "ticket.done" || isPiece(n))) { const key = n.project + "/" + n.kind; kinds.set(key, [...(kinds.get(key) || []), n]); }
-  for (const some of kinds.values()) line(some[0].project, some, [...NEWS[some[0].kind](some.length), some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")]);  // a title may hold commas, and a question ends by itself
+  for (const some of kinds.values()) line(some[0].project, some, [...NEWS[some[0].kind](some.length, some[0].project), some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")]);  // a title may hold commas, and a question ends by itself
   for (const [slug, s] of Object.entries(studio.game)) {
     const last = s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));
     if (last.length) line(slug, last, checkNews(last));
