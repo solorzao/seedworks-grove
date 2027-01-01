@@ -30,7 +30,9 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     itself within its time limit with exit code 0, prints no error, and leaves a
     results file that carries this run's own id and says that at least one test
     ran and every test passed: "godot 4.8.0: 4/4 boot tests". Several Godots share
-    the tests, and each of them has to end so. Before it is
+    the tests, and each of them has to end so. One that crashed by itself (a signal, no red
+    test and no error before it) is started once more, and the line says so, also of a pass,
+    and where its trace lies (.studio/crashes/ of the game). Nothing else is tried twice. Before it is
     started, its built code is read (tools/godot_names.py): it fails when a
     place in it makes one of Godot's names while the game runs, which in Godot
     4.8.0 can crash the game at random. Without --godot a pass ends in "not started in Godot".
@@ -505,10 +507,13 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         names = godot_names.verdict(work / "game")
         if names:
             return False, "godot: " + names
-        ok, text = godot_run.boot_test(godot, work / "game", work)
+        ok, text = godot_run.boot_test(godot, work / "game", work, game=r.game)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return ok, f"godot {found}: {text} boot tests{without_a_window(r.game)}" if ok else "godot: " + text
+    if not ok:
+        return False, "godot: " + text
+    count, crashed, note = text.partition("; ")  # a pass never hides that Godot crashed once
+    return True, f"godot {found}: {count} boot tests{without_a_window(r.game)}{crashed}{note}"
 
 
 def _not_once(times: int, line: str) -> str:

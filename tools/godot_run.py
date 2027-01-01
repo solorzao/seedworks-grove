@@ -118,6 +118,8 @@ BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
 BOOT_LIMIT = 120  # seconds without a new line, after which the boot test, or a part of it, is thought to hang: it names each test
 BOOT_MOST = 360  # seconds for all of it. That of a new game takes about 12, and a busy computer makes it ten times that
+CRASHES = ".studio/crashes"  # where the traces of a Godot lie that crashed in the boot test
+CRASHES_KEPT = 8  # the newest
 AT_ONCE = 8  # Godots at most, each with a part of the boot test, and two for each processor: they mostly wait (docs/engine-seams.md)
 IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
 STANDSTILL = 60  # seconds without a new line, after which an import is thought to hang: it names each file that it takes up
@@ -176,6 +178,13 @@ _THE_MACS = re.compile(r"\d{4}-\d\d-\d\d [\d:.]+ [^\[]+\[\w+:\w+\] (?:\+\[IMK\w+
 _NOT_FETCHED = re.compile(r"Could not resolve SDK|\bNU1(?:101|301)\b")  # .NET could not get a package: no internet, or an agent's sandbox
 # What the shell of xvfb-run says of a crash. Its exit code alone is not enough: it is 5 when it could not tidy up after itself.
 _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re.M)
+# What Godot's crash handler prints, to the end. It can crash itself on the way
+_TRACE = re.compile(r"^(?:={20,}\n)?(?:handle_crash|CrashHandlerException): Program crashed(?: with signal (\d+))?.*|^={20,}\n?\Z", re.M | re.S)
+# How a program ends that crashed by itself. SIGKILL and SIGTERM are not here, nor Windows' code for Ctrl+C: there somebody has ended it.
+CRASHED = {**{code: name for name in ("SIGILL", "SIGTRAP", "SIGABRT", "SIGBUS", "SIGFPE", "SIGSEGV") if hasattr(signal, name)
+              for code in (-getattr(signal, name), 128 + getattr(signal, name))},
+           0xC0000005: "access violation", 0xC000001D: "illegal instruction", 0xC0000094: "division by zero", 0xC00000FD: "stack overflow",
+           0xC0000374: "heap corruption", 0xC0000409: "abort"}
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
@@ -402,9 +411,9 @@ def completed(cmd, cwd, timeout):
 def errors(ran):
     """Every complaint in what Godot printed: a line that says ERROR anywhere, and whatever else stands on the error
     stream, except warnings. Lines that belong to the one above them are indented and are left out. What this computer
-    lacks is no fault of the game when Godot goes on without it."""
+    lacks is no fault of the game when Godot goes on without it. Of a Godot that crashed, what its crash handler prints is no complaint."""
     found = []
-    for text, all_of_it in (ran.out, False), (ran.err, True):
+    for text, all_of_it in (ran.out, False), (_TRACE.sub("", ran.err) if _crashed(ran.code) else ran.err, True):
         lines, lacks = text.split("\n"), []
         for line, below in zip(lines, [*lines[1:], ""]):
             if _ANOTHER_WAY.match(line):
@@ -432,12 +441,19 @@ def _shortened(text, most=60, longest=400):
 
 def _crashed(code):
     """A crash is a signal on Linux and Mac, and a code from 0xC0000000 on Windows."""
-    return code is not None and (code < 0 or code in (132, 134, 139) or code >= 0xC0000000)
+    return code is not None and (code < 0 or code in CRASHED or code >= 0xC0000000)
 
 
 def _ended(code):
     """How it ended, in words."""
     return f"crashed (exit code {code})" if _crashed(code) else f"exited {code}"
+
+
+def _signal(ran):
+    """Why a Godot crashed, in a word, and its exit code. Its crash handler ends with SIGABRT, whatever signal it was called for."""
+    said = _TRACE.search(ran.err)
+    names = {code - 128: name for code, name in CRASHED.items() if 128 < code < 256}
+    return f"{names.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED[ran.code]}, exit code {ran.code}"
 
 
 def verdict(ran, what):
@@ -740,8 +756,7 @@ class _Part:
         self.at, self.of, self.watch, self.stop, self.only = at, of, watch, stop, only
         self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
-        (self.work / "home").mkdir(exist_ok=True)
-        self.made, self.list, self.others, self.done = Path(made), self.work / "list.txt", [], 0
+        self.made, self.told, self.crashes = Path(made), set(), []
         if at:
             self.made = self.work / "g"
             shutil.copytree(made, self.made)
@@ -749,19 +764,38 @@ class _Part:
     def listen(self, line):
         if _TESTED.match(line):
             self.done += 1
-            if self.watch:
+            self.red = self.red or line.startswith("  FAIL  ")
+            if self.watch and line not in self.told:  # at a second go nobody reads the same line twice
                 self.watch(line)
+            self.told.add(line)
         else:
             self.others.append(line)
 
     def play(self, godot):
+        """Once, and a second time only when Godot crashed by itself: no test had failed, and no error was printed before."""
+        self._go(godot, self.work, BOOT_MOST)
+        if self.crashed():
+            (self.work / "b").mkdir(exist_ok=True)  # with new folders, for the first go has left things in its own
+            self._go(godot, self.work / "b", BOOT_MOST - self.ran.seconds)
+            self.crashed()
+
+    def crashed(self):
+        """Did Godot crash by itself? Then it is noted how and where."""
+        itself = self.ran.code in CRASHED and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
+        if itself:
+            self.crashes.append((self.ran, self.where()))
+        return itself
+
+    def _go(self, godot, folder, most):
+        (folder / "home").mkdir(exist_ok=True)
+        self.others, self.done, self.red, its_list = [], 0, False, folder / "list.txt"
         run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
-        results, also = self.work / "results.json", dict.fromkeys(PERSONS, str(self.work / "home"))
-        also["STUDIO_BOOT_PART"] = f"{self.at}\n{self.of}\n{self.list}\n{self.only}" if self.of else ""
-        self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=BOOT_MOST,
-                              log=self.work / "godot.log", watch=self.listen, quiet=BOOT_LIMIT, also=also, stop=self.stop)
+        results, also = folder / "results.json", dict.fromkeys(PERSONS, str(folder / "home"))
+        also["STUDIO_BOOT_PART"] = f"{self.at}\n{self.of}\n{its_list}\n{self.only}" if self.of else ""
+        self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=most,
+                              log=folder / "godot.log", watch=self.listen, quiet=BOOT_LIMIT, also=also, stop=self.stop)
         try:
-            self.names = self.list.read_bytes().decode("utf-8").split("\0") if self.of else None
+            self.names = its_list.read_bytes().decode("utf-8").split("\0") if self.of else None
         except FileNotFoundError:
             self.names = None
         self.problem, self.tests, self.lost = verdict(self.ran, "the boot test"), [], None
@@ -779,6 +813,12 @@ class _Part:
         """At which test a part stood that has left no results."""
         left = self.names[self.at::self.of][self.done:] if self.names else []
         return f" (it stood at: {left[0]})" if left else ""
+
+    def where(self):
+        """What a Godot did when it crashed."""
+        left = self.names[self.at::self.of][self.done:] if self.names else []
+        return f'while it played "{left[0]}"' if left else "after its last test" if self.names or self.tests else \
+            f"after {self.done} of its tests" if self.done else "before its first test"
 
 
 def _side_by_side(godot, project_dir, work, watch, only):
@@ -806,7 +846,33 @@ def _side_by_side(godot, project_dir, work, watch, only):
     return parts
 
 
-def boot_test(godot, project_dir, work, watch=None, only=""):
+def _home(game):
+    """The game's folder that stays. A ticket's copy is gone when it has landed."""
+    game = Path(game).resolve()
+    above, copies, _ = game.as_posix().partition("/.worktrees/")
+    home = Path(above) / game.name
+    return home if copies and (home / PROJECT).is_file() else game
+
+
+def _keep_trace(game, part, ends):
+    """Write down all that a Godot printed that crashed, each time that it did. Returns where that lies, in words for the line of the check."""
+    if not game:
+        return ""
+    folder, now = _home(game) / CRASHES, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    file = folder / f"{now}-{part.at + 1}-{os.getpid()}.txt"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        file.write_text("\n".join(f"Godot {_ended(ran.code)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
+                                  f"{_shortened(ran.out, 2000, 2000)}\n" for ran, where in ends), encoding="utf-8")
+        for old in sorted(folder.glob("*.txt"))[:-CRASHES_KEPT]:
+            old.unlink(missing_ok=True)
+    except OSError:  # a check says the same without it
+        if not file.is_file():
+            return ""
+    return f". Its trace: {factory_common.typed(file)}"
+
+
+def boot_test(godot, project_dir, work, watch=None, only="", game=None):
     """Run Assets/Tests/BootTest.cs in a prepared copy. Returns (ok, text).
 
     Nearly all of its tests only wait for frames. So several Godots play it side by side, each a part of the list.
@@ -814,6 +880,9 @@ def boot_test(godot, project_dir, work, watch=None, only=""):
     run in which every test passed. And together they played each test of the list once. `work` is a folder for what they
     write. `watch` gets the line of each test as soon as it is done, and at the end what else was printed, one Godot after the other.
     With `only` nothing but the tests that have these words in their names: no check may ask for that.
+
+    A part in which Godot crashed by itself is played once more (_Part.play). When all is well then, the text says so behind the count,
+    after a "; ". `game` is where the trace is kept.
     """
     parts = _side_by_side(godot, project_dir, work, watch, only)
     for part in parts if watch else ():
@@ -825,8 +894,18 @@ def boot_test(godot, project_dir, work, watch=None, only=""):
     tests = [test for part in parts for test in part.tests]
     count = len(names) if names else len(tests)
     failed = _failed_tests(sorted(tests, key=lambda test: names.index(test[0]) if names and test[0] in names else 0), count)
-    said, known = [f"the boot test: {failed}"] if failed else [], set()
+    said, known, notes, twice = [f"the boot test: {failed}"] if failed else [], set(), [], [part for part in parts if len(part.crashes) > 1]
+    for part in twice[:1]:
+        (first, where), (second, there) = part.crashes
+        others = f" {len(twice) - 1} more of the {len(parts)} Godots did the same" if twice[1:] else ""
+        said.append(f"Godot itself crashed twice: {where} ({_signal(first)}), and when it was started again, "
+                    f"{there} ({_signal(second)}){_keep_trace(game, part, part.crashes)}" + (f".{others}" if others else ""))
     for part in parts:
+        if part in twice:
+            continue
+        for ran, where in part.crashes:
+            notes.append(f"Godot itself crashed once, {where} ({_signal(ran)}), and was started again"
+                         f"{_keep_trace(game, part, part.crashes)}")
         complaints = errors(part.ran)
         again = bool(complaints) and complaints[0] in known  # a fault of the game's is printed by every Godot, and to read it once is enough
         known.update(complaints[:1])
@@ -834,16 +913,15 @@ def boot_test(godot, project_dir, work, watch=None, only=""):
             said.append(part.problem + part.stood())
         elif part.lost:
             said.append(f"the boot test: {part.lost}{part.stood()}" + (
-                f"; {part.problem}" if (complaints or _crashed(part.ran.code)) and not again else ""))
+                f"; {part.problem}" + (_keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code) else "")
+                if (complaints or _crashed(part.ran.code)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
             said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}"))
     if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
         said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
-    if said:
-        return False, "; ".join(dict.fromkeys(said))
-    if len(tests) != count or any(part.names != names for part in parts):
-        return False, f"the boot test: {len(tests)} tests ran, and its list has {count}"
-    return True, f"{count}/{count}"
+    if not said and (len(tests) != count or any(part.names != names for part in parts)):
+        said.append(f"the boot test: {len(tests)} tests ran, and its list has {count}")
+    return not said, "; ".join(dict.fromkeys([*(said or [f"{count}/{count}"]), *notes]))
 
 
 # --------------------------------------------------------------------------- the files that Godot writes
@@ -1551,7 +1629,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
 
 def boot(game_dir, report=_say, only=""):
     """Run the boot test in a copy of the game, or `only` some of it. Returns how many of its tests passed, such as 15/15. `report` gets a line for
-    each test as soon as it is done. What else was printed only matters when one failed, so it comes with the Problem."""
+    each test as soon as it is done. What else was printed only matters when one failed, so it comes with the Problem.
+    Behind the count stands whether Godot crashed once (boot_test)."""
     game, godot, others = _game(game_dir), _godot(), []
 
     def listen(line):
@@ -1562,7 +1641,7 @@ def boot(game_dir, report=_say, only=""):
 
     with _Work() as work:
         _must(prepare(godot, game, work / "game"))
-        ok, text = boot_test(godot, work / "game", work, listen, only)
+        ok, text = boot_test(godot, work / "game", work, listen, only, game)
     if not ok:
         raise Problem(text, "\n".join(others).strip())
     return text
@@ -1804,7 +1883,8 @@ def main(argv=None):
         elif args.command == "play":
             _must(play(args.game_dir, args.tuning, args.variant))
         elif args.command == "boot":
-            print(f"The boot test: {boot(args.game_dir, only=args.only)} passed" + (", and the others were not played: C8 plays them all" if args.only else ""))
+            count, crashed, note = boot(args.game_dir, only=args.only).partition("; ")
+            print(f"The boot test: {count} passed" + (", and the others were not played: C8 plays them all" if args.only else "") + crashed + note)
         else:
             _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape))
         return 0

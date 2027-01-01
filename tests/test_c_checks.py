@@ -504,6 +504,19 @@ class C8AndGodotTests(unittest.TestCase):
             self.assertEqual(self.c8(tier=(False, "godot: the boot test: 1 of 4 failed: a"), **stub),
                              ("fail", red + "; godot: the boot test: 1 of 4 failed: a"))
 
+    def test_a_pass_after_a_crash_of_godot_says_so_in_the_table_and_in_the_event(self):
+        said = 'godot 4.8.0: 4/4 boot tests; Godot itself crashed once, while it played "a" (SIGSEGV, exit code -6), and was started again'
+        r, emitted, out = stub_runner(self.tmp), [], io.StringIO()
+        r.build = lambda: (True, "")
+        with mock.patch.object(checks, "Runner", return_value=r), mock.patch.object(checks, "make_emitter", lambda slug: lambda *a: emitted.append(a)), \
+                mock.patch.object(checks.godot_run, "binary", return_value="godot"), mock.patch.object(checks, "godot_tier", return_value=(True, said)), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(checks.main([str(TEMPLATE), "--controls", "C8", "--godot"]), 0)
+        self.assertIn(said, out.getvalue())
+        (cid, status, summary, _), = emitted
+        self.assertEqual((cid, status), ("C8", "pass"))
+        self.assertIn(said, summary)
+
     def test_without_godot_a_red_test_is_a_fail_and_not_a_check_that_was_left_out(self):
         red = dict(tests_out="1 of 15 TESTS FAILED\n", tests_code=1)
         self.assertEqual(self.c8(binary=None, **red), ("fail", "unit tests failed: 1 of 15 TESTS FAILED"))

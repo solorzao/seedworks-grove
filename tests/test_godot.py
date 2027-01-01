@@ -35,6 +35,14 @@ from studio_case import GODOT  # noqa: E402
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
 
 
+# What Godot 4.8 prints when it crashes
+TRACE = ("\n================================================================\nhandle_crash: Program crashed with signal 11\n"
+         "Engine version: Godot Engine v4.8.stable.mono.official (6b1d9928daae3867beddb1110a99468b4b09cf34)\n"
+         "Dumping the backtrace. Please include this when reporting the bug on: https://github.com/godotengine/godot/issues\n"
+         "Load address: 7fbfdd800000\n\n[1] 7efbfec3384c (libcoreclr.so+63384c) - libcoreclr.so(+0x63384c) [0x7efbfec3384c]\n"
+         "-- END OF C++ BACKTRACE --\n================================================================\n")
+
+
 def ran(code=0, out=HEADER, err="", seconds=1.0):
     return godot_run.Ran(code, out, err, seconds)
 
@@ -121,6 +129,12 @@ class VerdictTests(unittest.TestCase):
 
     def test_exit_code_0_does_not_make_up_for_an_error(self):
         self.assertEqual(godot_run.verdict(ran(err="ERROR: a\nERROR: b\n"), "the import"), "the import printed errors: ERROR: a (+1 more)")
+
+    def test_what_the_crash_handler_prints_is_no_error_of_the_games(self):
+        for out in (TRACE, "=" * 64 + "\n", TRACE.replace("handle_crash", "CrashHandlerException")):
+            self.assertEqual(godot_run.verdict(ran(-6, err=out), "the import"), "the import crashed (exit code -6)")
+            self.assertEqual(godot_run.errors(ran(-6, err="ERROR: a\n" + out)), ["ERROR: a"])
+            self.assertNotEqual(godot_run.errors(ran(0, err=out)), [], "one that goes on after such words is not sound")
 
     def test_an_exit_code_other_than_0(self):
         self.assertEqual(godot_run.verdict(ran(1), "the import"), "the import exited 1")
@@ -428,7 +442,9 @@ class BootTestTests(TempFolder):
         self.assertEqual(self.boot(err="ERROR: x\n"), (False, "the boot test printed errors: ERROR: x, although its results say 1/1"))
 
     def test_an_exit_code_other_than_0_while_every_test_passed_is_a_fail(self):
-        self.assertEqual(self.boot(code=139), (False, "the boot test crashed (exit code 139), although its results say 1/1"))
+        self.assertEqual(self.boot(code=1), (False, "the boot test exited 1, although its results say 1/1"))
+        self.assertEqual(self.boot(code=139), (False, "Godot itself crashed twice: after its last test (SIGSEGV, exit code 139), and when it was started "
+                                                      "again, after its last test (SIGSEGV, exit code 139)"))
 
     def test_a_run_that_was_cut_off_is_a_fail_whatever_it_left(self):
         self.assertEqual(self.boot(code=None), (False, "the boot test did not end by itself within 1 seconds"))
@@ -443,7 +459,7 @@ class BootTestTests(TempFolder):
         self.assertEqual(self.boot(passed=(False,), code=1), (False, "the boot test: 1 of 1 failed: t"))
 
     def test_the_command_names_each_test_and_shows_the_rest_only_when_one_failed(self):
-        def boot_test(godot, made, work, watch, only):
+        def boot_test(godot, made, work, watch, only, game):
             for line in (HEADER + "tuning:  (defaults)\n  PASS  the game starts\n  FAIL  the ball moves: it did not\nERROR: x\n").split("\n"):
                 self.assertIsNone(watch(line))  # a number would end the run
             return result
@@ -465,6 +481,7 @@ class PartsTests(TempFolder):
     def setUp(self):
         super().setUp()
         self.made, self.work, self.told, self.dies = self.tmp / "game", self.tmp / "work", [], {}
+        self.game = None
         self.work.mkdir()
         self.write("".join(f'            Test("{name}", t => t.X()),\n' for name in self.NAMES))
 
@@ -488,6 +505,8 @@ class PartsTests(TempFolder):
         tests, err, code = [], "", 0
         for name in names[int(at)::int(of)]:
             how = self.dies.get(name, {})
+            if how.get("first") and not str(given["results"]).startswith(str(self.work / str(int(at) + 1) / "results")):
+                how = {}  # only at the first go
             if "code" in how:
                 return ran(how["code"], err=how.get("err", ""))
             err += how.get("err", "")
@@ -508,7 +527,7 @@ class PartsTests(TempFolder):
         self.told, self.dies = [], dies
         godot_run._divisible(self.made)
         with mock.patch.object(godot_run, "windowless", self.godot), mock.patch.object(godot_run, "_at_once", self.at_once(processors)):
-            return godot_run.boot_test("godot", self.made, self.work, watch, only)
+            return godot_run.boot_test("godot", self.made, self.work, watch, only, self.game)
 
     def at_once(self, processors):
         really = godot_run._at_once
@@ -560,6 +579,73 @@ class PartsTests(TempFolder):
         ok, text = self.boot(b=dict(err="ERROR: x\n"))
         self.assertFalse(ok)
         self.assertRegex(text, r"^the boot test printed errors: ERROR: x, although its results say \d/\d$")
+
+    def test_a_godot_that_crashes_by_itself_is_started_once_more_and_the_line_says_so(self):
+        """A frog game's boot test ended so once in nine, and an agent looked for ten minutes for a fault of the game's."""
+        self.game, said = self.tmp / "its home", []
+        for code, err, name in ((-6, TRACE, "SIGSEGV"), (139, "", "SIGSEGV"), (0xC0000005, "", "access violation")):
+            ok, text = self.boot(watch=said.append, c=dict(code=code, err=err, first=True))
+            self.assertTrue(ok, text)
+            count, trace = re.fullmatch(r'(7/7); Godot itself crashed once, while it played "c" \(%s, exit code %d\), and was started again\. Its trace: (.*)'
+                                        % (name, code), text).groups()
+            file = next((self.game / godot_run.CRASHES).iterdir())
+            self.assertEqual(trace, godot_run.factory_common.typed(file.resolve()))
+            self.assertIn(err, file.read_text(encoding="utf-8"))
+            file.unlink()
+            self.assertEqual(len(self.told), 7, "only its own part is played again")
+            for of_each in zip(*self.told):
+                self.assertIn(len(set(map(str, of_each))), (6, 7), "a second go finds nothing that the first has left")
+            self.assertEqual(len({home for *_, home in self.told}), 7)
+            self.assertEqual(sorted(line for line in said if line.startswith("  PASS")), ["  PASS  " + name for name in self.NAMES], "no line comes twice")
+            said.clear()
+
+    def test_a_game_that_crashes_godot_each_time_stays_red(self):
+        self.game = self.tmp / "its home"
+        ok, text = self.boot(c=dict(code=-11, err=TRACE))
+        self.assertFalse(ok)
+        self.assertRegex(text, r'^Godot itself crashed twice: while it played "c" \(SIGSEGV, exit code -11\), and when it was started again, '
+                               r'while it played "c" \(SIGSEGV, exit code -11\)\. Its trace: \S*')
+        self.assertEqual(len(self.told), 7)
+        self.assertEqual(next((self.game / godot_run.CRASHES).iterdir()).read_text(encoding="utf-8").count("handle_crash"), 2)
+        ok, text = self.boot(**{name: dict(code=-11) for name in self.NAMES})
+        self.assertFalse(ok)
+        self.assertEqual(text.count("crashed twice"), 1)
+        self.assertRegex(text, r"5 more of the 6 Godots did the same$")
+
+    def test_nothing_else_is_tried_twice(self):
+        for why, dies in {"a red test": dict(c=dict(why="no")), "a red test before the crash": dict(a=dict(why="no"), g=dict(code=-11, err=TRACE)),
+                          "an error": dict(c=dict(err="ERROR: x\n")), "an error before the crash": dict(c=dict(code=-11, err="ERROR: x\n" + TRACE)),
+                          "C# that ends the program": dict(c=dict(code=-6, err="Fatal error.\nSystem.AccessViolationException: x\n" + TRACE)),
+                          "time that ran out": dict(c=dict(code=None, err=TRACE)), "another exit code": dict(c=dict(code=1)),
+                          "no results": dict(c=dict(code=0)), "somebody has ended it": dict(c=dict(code=-9))}.items():
+            with self.subTest(why):
+                for how in dies.values():
+                    how["first"] = True
+                ok, text = self.boot(**dies)
+                self.assertFalse(ok)
+                self.assertEqual(len(self.told), 6, text)
+                self.assertNotIn("Godot itself", text)
+
+    def test_what_goes_wrong_at_the_second_go_is_told_and_that_there_was_a_first(self):
+        second = dict(c=dict(code=-11, first=True), d=dict(why="no"))
+        ok, text = self.boot(**second)
+        self.assertFalse(ok)
+        self.assertRegex(text, '^the boot test: 1 of 7 failed: d .no.; .*Godot itself crashed once, while it played "c"')
+
+    def test_the_trace_lies_in_the_game_and_not_in_a_copy_that_goes_and_only_the_newest_stay(self):
+        home = self.tmp / "games/frog"
+        self.game = self.tmp / "games/.worktrees/frog-T-0001/.studio/landing/games/frog"
+        for folder in (home, self.game):
+            folder.mkdir(parents=True)
+            (folder / "Game.csproj").write_text("", encoding="utf-8")
+        (home / godot_run.CRASHES).mkdir(parents=True)
+        for n in range(12):
+            (home / godot_run.CRASHES / f"2026010{n // 10}T00000{n % 10}Z-1-1.txt").write_text("", encoding="utf-8")
+        self.assertTrue(self.boot(c=dict(code=-11, err=TRACE, first=True))[0])
+        kept = sorted((home / godot_run.CRASHES).iterdir())
+        self.assertEqual(len(kept), godot_run.CRASHES_KEPT)
+        self.assertIn("handle_crash", kept[-1].read_text(encoding="utf-8"))
+        self.assertFalse((self.game / ".studio").exists())
 
     def test_everything_that_a_red_test_says_comes_at_the_first_go(self):
         """Three tests were named, and 200 signs of each: so agents started it all once more to read the rest, two minutes each time."""
@@ -2004,6 +2090,8 @@ class GodotTierTests(TempFolder):
 
     def test_all_well_says_the_version_and_the_count(self):
         self.assertEqual(self.tier(), (True, "godot 4.8.0: 4/4 boot tests"))
+        self.assertEqual(self.boot.call_args.kwargs["game"], TEMPLATE, "a trace is kept in the game, not in the copy")
+        self.assertEqual(self.tier(boot=(True, "4/4; Godot itself crashed once, x")), (True, "godot 4.8.0: 4/4 boot tests; Godot itself crashed once, x"))
 
     def test_another_version_of_godot_is_a_fail(self):
         for found in ("4.7.2", "4.8.1", "4.8.0-rc1"):
