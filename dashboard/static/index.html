@@ -314,15 +314,16 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .wishes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .wishes > li { border: var(--line-calm); border-radius: var(--r-md); padding: 12px 16px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .wishes > li:is(.out, .over) { background: var(--quiet); border-style: dashed; }
-.wishes .ask-of { font-weight: 700; font-size: 1.125rem; line-height: 1.35; }
-.wishes .tied { font-weight: 600; }
+.wish-alone { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+:is(.wishes, .wish-alone) .ask-of { font-weight: 700; font-size: 1.125rem; line-height: 1.35; }
+:is(.wishes, .wish-alone) .tied { font-weight: 600; }
 .wishes [hidden] { display: none; }
 .wish-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 40px; margin: 2px 0 4px; }
-:is(.wishes, #newer) summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-:is(.wishes, #newer) summary::-webkit-details-marker { display: none; }
-:is(.wishes, #newer) summary:hover { text-decoration-thickness: 3px; }
-:is(.wishes, #newer) details[open] summary svg { transform: rotate(90deg); }
-.wishes .now-body { padding: 12px 0 2px; }
+:is(.wishes, .wish-alone, #newer, #tell) summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+:is(.wishes, .wish-alone, #newer, #tell) summary::-webkit-details-marker { display: none; }
+:is(.wishes, .wish-alone, #newer, #tell) summary:hover { text-decoration-thickness: 3px; }
+:is(.wishes, .wish-alone, #newer, #tell) details[open] summary svg { transform: rotate(90deg); }
+:is(.wishes, .wish-alone) .now-body { padding: 12px 0 2px; }
 .for-all { min-height: 62px; }  /* the button goes when all are taken out, and nothing moves for that */
 .spot.over .wish-do { display: none; }
 /* tickets that wait to be built, and what is damaged */
@@ -1722,7 +1723,7 @@ function partOfDay() {
 }
 const GREET = { morning: "Good morning.", day: "Good afternoon.", evening: "Good evening.", night: "Good evening." };
 /* What kinds of things wait, and in which games. */
-const KINDS = { gate: ["a gate", "gates"], question: ["a question", "questions"], request: ["a request", "requests"], trial: ["a plan of an experiment", "plans of experiments"], experiment: ["an experiment", "experiments"] };
+const KINDS = { gate: ["a decision", "decisions"], question: ["a question", "questions"], request: ["a request", "requests"], trial: ["a plan of an experiment", "plans of experiments"], experiment: ["an experiment", "experiments"] };
 const kindsIn = (list) => Object.entries(KINDS).map(([kind, words]) => [list.filter((w) => w.kind === kind).length, words]).filter(([n]) => n).map(([n, [one, many]]) => n === 1 ? one : n + " " + many);
 function whatWaits() {
   const titles = [...new Map(studio.waiting.map((w) => [w.game, w.game === "studio" ? "the studio" : w.title])).values()];
@@ -1925,6 +1926,15 @@ function aim() {
   return toWhom;
 }
 const MOST_WISHES = 2;
+/* What the studio had said to it earlier (tools/wish.py, `take`). */
+function beforeThat(w) {
+  if (!(w.before || []).length) return null;
+  const key = "wish-before/" + w.id, summary = el("summary", "", "What it said before", icon("i-chev", 16)), fold = el("details", "", summary, el("ul", "", w.before.map((b) => el("li", "f", own(b.answer), " ", el("small", "num", when(b.ts))))));
+  summary.dataset.key = key;
+  fold.open = opened.has(key);
+  fold.addEventListener("toggle", () => { fold.open ? opened.add(key) : opened.delete(key); });
+  return fold;
+}
 section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title, asks: (studio.questions || []).some((q) => q.state === "open" && q.about.includes(w.project + " " + w.id)) })) }), (d) => {
   const where = () => byId("tell");
   tellBox = tellBox || typing("tell", "A wish, a question, anything you notice");
@@ -1939,7 +1949,7 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
   const [shown, more] = upTo(MOST_WISHES, d.wishes, "wishes", "tell", (w) => el("li", "",
     el("p", "f clamp", w.kind === "new-game" ? ["A new game", w.title ? [": ", own(w.title)] : "", ". "] : w.kind === "played" ? "After playing: " : w.about.startsWith("R-") ? "With your no to " + w.about + ": " : "", own(w.text)),
     el("small", "f", w.of ? [own(short(w.of)), ", "] : "", when(w.made)),
-    w.state === "waits" ? el("small", "", w.asks ? "The studio asks you about it on this page." : d.soon) : el("p", "became f", w.answer || "The studio has taken it up.")));
+    w.state === "waits" ? el("small", "", w.asks ? "The studio asks you about it on this page." : d.soon) : [el("p", "became f", w.answer || "The studio has taken it up.", when(w.answered) ? el("small", "num", " ", when(w.answered)) : null), beforeThat(w)]));
   return [heading("tell", "Tell the studio"), whom, tellBox,
     el("div", "acts", tellSend),
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
@@ -2461,7 +2471,7 @@ const COMMANDS = {
   carry: (slug, title) => ["Carry on with: " + title, "Work on this part is still open. It shows what is open and asks how to go on.", withFolder("/map", slug, title)],
   change: (slug, title) => ["Change: " + title, "Say it in your own words: needed, not needed and why, decide later, done, or not done after all.", withFolder("/map", slug, title)],
   tailor: (slug) => ["Go through the parts", "You get one list with a suggestion for every part. Say yes to it, or what to change. Nothing is recorded before you answer.", withFolder("/map", slug, "tailor")],
-  gate: (slug, stage) => ["Ask for the gate", "It shows what is done and what is still open in stage " + stageNumber(stage) + ", and then asks you whether the game goes on.", ["/gate " + stage + " " + slug, null]],
+  gate: (slug, stage) => ["Ask for the decision", "It shows what is done and what is still open in stage " + stageNumber(stage) + ", and then asks you whether the game goes on.", ["/gate " + stage + " " + slug, null]],
   plan: (slug) => ["Ask for the plan", "The tech lead writes down the rules of your game and the first tickets. You read them, and say yes or what to change. Nothing is built before that.",
     ["Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/skills/gate/SKILL.md.", null]],
   mend: (slug, stage) => ["Go through it", "Claude Code suggests what to do about each point. You choose where to begin, and nothing is built before your yes.",
@@ -2678,9 +2688,14 @@ function openBugs(s) {
 
 const whatGame = (slug) => { const g = gameOf(slug); return g && [g.title, g.folder, g.problem]; };  // what a card says of its game
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;  // what the gate route takes for a game. Keep in step with SLUG_RE in tools/studio_events.py
+/* What is asked at the end of a stage, in the words of the brief ("Is the village good enough to go on?"), or else with the name of the game. */
+function goodEnough(w) {
+  const s = stateOf(w.game), last = s && s.gates.stages[w.id], n = stageNumber(w.id);
+  return cut((/^# +(.+\?)\s*$/m.exec(last && last.brief || "") || [])[1] || "Is " + (n === 1 ? "the idea of " : "") + w.title + (n === studio.stages.length ? " finished?" : " good enough to go on?"), 120);
+}
 function gateStop(w) {
   const s = stateOf(w.game), n = stageNumber(w.id), known = listed(w.game);
-  return { key: keyOf(w), w, icon: "i-flag", kind: "Gate of stage " + n, game: w.title, slug: w.game, title: "Is stage " + n + " done?", text: known ? stageTitle(w.id) : "The studio has no game with this short name.", go: "Decide",
+  return { key: keyOf(w), w, icon: "i-flag", kind: "Decision " + n + " of " + studio.stages.length, game: w.title, slug: w.game, title: goodEnough(w), text: known ? stageTitle(w.id) : "The studio has no game with this short name.", go: "Decide",
     shows: [w, known, whatGame(w.game), s && s.gates.stages[w.id], s && s.map.problems, s && s.map.rows.filter((r) => r.stage === w.id).map((r) => [r.title, r.needed, r.state]),
       s && s.checks.controls.map((c) => [c.id, c.status, c.summary, outOfDate(s, c)]), s && s.checks.problems, s && s.checks.bugs, s && halfKnown(s)], card: gateCard };
 }
@@ -2705,7 +2720,7 @@ const byItself = () => { const { state = "none", paused = "" } = studio.run || {
 const goesOn = (other = "") => !byItself() ? other
   : !["working", "resting"].includes(studio.run.state) ? "The studio goes on with it as soon as it is at work again" + (studio.run.paused ? " and you let it go on" : "") + ". How it stands is said at the top of this page."
   : studio.run.paused ? "You hold the studio. It goes on with this when you let it go on." : "The studio goes on with it by itself.";
-const SENT_BACK = "Go through what should be different with Claude Code, and ask for this gate again after that.";
+const SENT_BACK = "Go through what should be different with Claude Code, and ask for this decision again after that.";
 /* The lines of a brief, still only text, but without the signs that Markdown is written with: a row of a table becomes "first cell: the others".
    The line under a table's head and the marks round a block go. A mark without a partner in its line is meant as it stands, and so are two stars before a blank or a slash. */
 function briefLines(brief) {
@@ -2723,15 +2738,19 @@ function gateCard({ w, shows }) {
   const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate];
   const find = () => { const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);
   const yes = w.parts || [];
-  /* The brief holds what was so when it was written. What their yes does is said once, beside the note, as it is now. */
-  const brief = last ? last.brief.replace(/^With your yes th(?:is is|ese are) good enough for this stage:.*$/m, "") : "";
+  /* The brief holds what was so when it was written. What their yes does is said once, beside the note, as it is now.
+     Its first three parts are for the person, and the whole record below them is folded. An older brief is all record: it stays open. */
+  const text = last ? last.brief.replace(/^With your yes th(?:is is|ese are) good enough for this stage:.*$/m, "") : "", [its, record] = text.split(/^## The whole record\s*$/m), folds = record !== undefined, brief = folds ? record : text;
   const rows = (s ? s.map.rows : []).filter((r) => r.stage === gate && !yes.some((p) => p.id === r.id));  // those of the yes stand beside the note
   /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
   const paper = el("div", "paper f", briefLines(brief).map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));
   paper.tabIndex = 0;
   paper.setAttribute("role", "region");
-  paper.setAttribute("aria-label", "The gate brief");
+  paper.setAttribute("aria-label", "The whole record");
   fromItsTop(paper);
+  const summary = el("summary", "", el("span", "f", "The whole record"), icon("i-chev")), fold = el("details", "", summary, paper);
+  summary.dataset.key = "brief/" + slug + "/" + gate;
+  fold.open = !folds;
   let first = true;
   const note = el("textarea"), full = el("small", "", "It is full."), filled = () => { full.hidden = note.value.length < note.maxLength; };  // the browser cuts what is longer, and says nothing
   note.id = "note";
@@ -2755,8 +2774,8 @@ function gateCard({ w, shows }) {
     { title: SAID[decision][0], text: () => SAID[decision][1] + " It is written down." + after(decision), where: onCard });
   const facts = weigh(s, gate, yes), clear = facts.every(([ok]) => ok), row = el("div", "decide");
   const ask = () => row.replaceChildren(
-    meaning(writer("btn" + (clear ? " yes" : ""), "gate/approve", "Approve", () => decide("approve")), "Stage " + n + " is done" + (yes.length ? ", and " + (yes.length === 1 ? "one part is" : yes.length + " parts are") + " good enough" : "")),
-    meaning(writer("btn", "gate/reject", "Reject", () => decide("reject")), "It is not done yet"),
+    meaning(writer("btn" + (clear ? " yes" : ""), "gate/approve", "Approve", () => decide("approve")), (n < studio.stages.length ? "It goes on" : "It is finished") + (yes.length ? ", and " + (yes.length === 1 ? "one part is" : yes.length + " parts are") + " good enough" : "")),
+    meaning(writer("btn", "gate/reject", "Reject", () => decide("reject")), "Not good enough yet"),
     writer("link alone", "gate/kill", "Stop the game", () => {
       askTwice(row, "Are you sure? This stops the whole game. It goes no further, and nothing is deleted.",
         writer("btn stop", "gate/sure", "Yes, stop the game", () => decide("kill")),
@@ -2768,15 +2787,17 @@ function gateCard({ w, shows }) {
   const controls = s ? s.checks.controls : [], name = asks, old = controls.filter((c) => outOfDate(s, c)), ran = controls.filter((c) => c.status === "pass" && !old.includes(c)), bad = controls.filter((c) => c.status === "fail"), not = controls.filter((c) => !ran.includes(c) && !bad.includes(c) && !old.includes(c));
   const at = controls.map((c) => c.ts).filter(Boolean).sort()[0], needed = rows.filter((r) => r.needed === "yes"), bugs = s ? s.checks.bugs : 0;
   return [
-    band(gateStop(w), w.ts ? () => "waiting since " + when(w.ts) : "", el("p", "sub", listed(slug) ? stageTitle(gate) + "." : "")),
+    band(gateStop(w), w.ts ? () => "waiting since " + when(w.ts) : ""),
     el("div", "now-body",
       el("div", "col",
         listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."),
-        w.text && w.text !== gate + " gate requested" ? el("p", "f", w.text) : null,  // that is what /gate always writes
-        play ? part("Play it before you decide", byRun(() => byItself() ? playRow(slug, "", "Play the game") : command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
+        play ? byRun(() => byItself() ? playRow(slug, "", "Play the game") : part("Play it before you decide", command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
         lookOnCard(slug, "gate"),  // below the button: on a low screen it would hide it
-        listed(slug) ? part("The brief", brief ? paper : el("p", "soft", s ? "There is no brief at docs/gates/" + gate + "-brief.md in the game's folder." :
-          "The files of this game cannot be read, so its brief and the parts of this stage cannot be shown.")) : null),
+        listed(slug) ? el("p", "", "This stage is about: " + stageTitle(gate) + ".") : null,
+        w.text && w.text !== gate + " gate requested" ? el("p", "f", w.text) : null,  // that is what /gate always writes
+        folds ? el("div", "prose", prose(its.replace(/^# .+$/m, ""))) : null,
+        listed(slug) ? el("div", "texts", brief ? fold : el("p", "soft", s ? "Nothing was written down for this decision (docs/gates/" + gate + "-brief.md in the game's folder)." :
+          "The files of this game cannot be read, so what was written down for this decision and the parts of this stage cannot be shown.")) : null),
       s ? el("div", "col",
         seenBox("Checked", at ? timed("", () => "last run " + atTime(at)) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
           ran.length > 2 ? tick(true, (ran.length === controls.length ? "All " : "") + ran.length + " checks passed", el("small", "", ran.map(name).join(". ") + ".")) : ran.map((c) => tick(true, name(c)))],
@@ -2784,7 +2805,7 @@ function gateCard({ w, shows }) {
             not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
         s.map.problems.length ? part("The parts of this stage", damage("card/" + slug, slug, "They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
-            el("ul", "parts-of", rows.map((r) => el("li", r.needed === "yes" ? "" : "off", el("span", "", r.title), stateChip(r)))), halfKnown(s) ? damage("card/" + slug, slug, MAY_BE_FURTHER) : null, el("p", "soft small", "Unfinished parts do not stop the gate.")) : null) : null,
+            el("ul", "parts-of", rows.map((r) => el("li", r.needed === "yes" ? "" : "off", el("span", "", r.title), stateChip(r)))), halfKnown(s) ? damage("card/" + slug, slug, MAY_BE_FURTHER) : null, el("p", "soft small", "You can also say yes while some are unfinished.")) : null) : null,
       SLUG.test(slug) ? el("div", "note", named, label, note) : null),
     foot(SLUG.test(slug) ? row : null, SLUG.test(slug) ? against : null)];  // no button that is always refused
 }
@@ -2850,7 +2871,7 @@ function decideRequest(slug, r, find, shown, again, where) {
     { title: r.offer && decision === "reject" ? "Not now: " + id : "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(built(madeOf(a)).length).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, " + (byItself() ? "tell the studio." : "ask for it again with /request.")] : [goesOn()].filter(Boolean))].join("\n"),
       next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
-    r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
+    r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It is built") : null,
     r.offer ? meaning(writer("btn", "request/later", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
       const key = "wait/request/" + slug + "/" + id, note = noteBox(key, drafts[key] || "");
       if (where === onCard) note.id = "note";  // in the panel it is not: the note of an open gate has that name then
@@ -2885,9 +2906,9 @@ function requestCard({ w, shows }) {
   const slug = w.game, r = requestOf(slug, w.id), about = partOfMap(slug, r);
   const find = () => { const now = waits("request", slug, w.id); return now && requestStop(now).shows; }, shown = JSON.stringify(shows);
   return [
-    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.goal, "goal/now/" + r.id)), about ? el("p", "about small", about) : null),
-    requestBody(slug, r),
-    foot(decideRequest(slug, r, find, shown, () => drawAnew(w), onCard), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
+    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", about ? el("p", "about small", about) : null),
+    el("div", "now-body", el("div", "wide wish-alone", wishWords(slug, r), requestFold(slug, r, "wish/" + slug + "/" + r.id))),
+    foot(decideRequest(slug, r, find, shown, () => drawAnew(w), onCard), el("p", "soft small", "Nothing in the game changes until it is built."))];
 }
 /* Two requests or more of one game that wait together are one stop and one card: each can be taken out, and one click says yes
    to the others. all: the items of studio.waiting that it stands for. */
@@ -2911,9 +2932,18 @@ function requestStops(w) {
 /* What is always seen of a request among others: the person's words, what it brings, and what it has to do with something older. */
 function wishWords(slug, r) {
   const s = stateOf(slug), old = r.supersedes && requestOf(slug, r.supersedes), tries = s.experiments.list.filter((x) => x.request_ref === r.id && x.status !== "abandoned");
-  return [el("p", "ask-of f", quoted(r.ask, 240)), el("p", "f", cut(opening(r.goal, 240), 280)),
+  return [el("p", "ask-of f", r.offer ? cut(r.ask, 240) : quoted(r.ask, 240)), el("p", "f", cut(opening(r.goal, 240), 280)),
     r.supersedes ? el("p", "small f tied", "It takes the place of " + r.supersedes + (old ? ", " + quoted(old.ask, 90) : "") + ". What is not finished of that one is put aside.") : null,
     tries.map((x) => el("p", "small f tied", "It belongs to the experiment " + quoted(x.question, 120) + "."))];
+}
+/* All the rest of it. What somebody has unfolded stays so. */
+function requestFold(slug, r, key) {
+  const summary = el("summary", "", "Read it all", icon("i-chev", 16)), fold = el("details", "", summary, requestBody(slug, r, part("What it should give you", el("p", "f", r.goal))));
+  summary.dataset.key = key;
+  summary.setAttribute("aria-label", "Read it all: " + r.ask.slice(0, 40));
+  fold.open = opened.has(key);
+  fold.addEventListener("toggle", () => { fold.open ? opened.add(key) : opened.delete(key); });
+  return fold;
 }
 /* What was taken out is kept in the browser, as the notes are. Each yes takes along what this card has shown of its request, and the
    tool refuses one that says something else by now. */
@@ -2927,12 +2957,7 @@ function requestsCard({ w, all }) {
     const no = button("link small", key + "/no", (e) => requestPanel(e.currentTarget, slug, r.id), "Say no to it"), left = el("p", "small soft", "It stays open."), over = el("p", "small f");
     no.setAttribute("aria-label", "Say no to it" + name);
     over.setAttribute("role", "status");
-    const summary = el("summary", "", "Read it all", icon("i-chev", 16)), fold = el("details", "", summary, requestBody(slug, r, part("What it should give you", el("p", "f", r.goal))));
-    summary.dataset.key = key;
-    summary.setAttribute("aria-label", "Read it all" + name);
-    fold.open = opened.has(key);
-    fold.addEventListener("toggle", () => { fold.open ? opened.add(key) : opened.delete(key); });
-    const acts = el("div", "wish-do", take, no, left), node = el("li", "", el("p", "small soft", idBox(r.id), x.ts ? [", ", timed("num", () => "written " + atTime(x.ts))] : null, about ? ". " + about : ""), wishWords(slug, r), acts, over, fold);
+    const fold = requestFold(slug, r, key), acts = el("div", "wish-do", take, no, left), node = el("li", "", el("p", "small soft", idBox(r.id), x.ts ? [", ", timed("num", () => "written " + atTime(x.ts))] : null, about ? ". " + about : ""), wishWords(slug, r), acts, over, fold);
     const row = { x, r, node, as: JSON.stringify(requestStop(x).shows), gone: false };
     row.tell = () => {
       const isOut = out.has(r.id);
@@ -2953,7 +2978,7 @@ function requestsCard({ w, all }) {
     for (const row of rows) row.tell();
     const n = chosen().length, every = n === rows.length;
     label.textContent = "Yes, build " + (n === 1 ? "this one" : every ? (n === 2 ? "both" : "all " + inWord(n)) : "these " + inWord(n));
-    small.textContent = n === 1 ? "It becomes tickets" : "They become tickets";
+    small.textContent = n === 1 ? "It is built" : "They are built";
     yes.hidden = !n;
     nothing.hidden = !!n;
   };
@@ -2966,7 +2991,7 @@ function requestsCard({ w, all }) {
     return now.all.every((x) => rows.some((row) => row.r.id === x.id && row.as === JSON.stringify(requestStop(x).shows)));
   };
   return [band(requestsStop(all), "", el("p", "sub", "Look through them, and take out what you do not want, or not yet. One click says yes to the others.")), el("div", "now-body", list),
-    foot(el("div", "decide for-all", yes, nothing), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
+    foot(el("div", "decide for-all", yes, nothing), el("p", "soft small", "Nothing in the game changes until it is built."))];
 }
 /* One yes after the other, each for itself. After an answer that is not clear nothing more goes out. */
 async function yesToAll(slug, rows, left) {
@@ -3183,7 +3208,7 @@ function playRow(slug, variant, label = "Play it") {
   const now = timed("small", () => onWay ? "It is starting. That can take a moment." : howPlayed(slug, variant)), tell = timed("said bad f", () => then === JSON.stringify(studio.playing) ? why : "");  // until another window opens, or that one closes
   tell.setAttribute("role", "alert");
   now.setAttribute("role", "status");
-  const play = writer("btn small", "play-it/" + slug + "/" + variant, label, async () => {
+  const play = writer("btn small" + (variant.includes("/") ? "" : " first"), "play-it/" + slug + "/" + variant, label, async () => {
     if (onWay) return;  // a double click opens one window, and is told of no other
     onWay = true;
     now.textContent = now.say();
@@ -3307,7 +3332,7 @@ function form(key, fields, waiting, slug) {
     take.hidden = !free().length;
     also.textContent = (yesToo() ? "Your yes is among them: when you send it, the studio begins with this game. " : "") + "You can still change each one.";
     took.textContent = words;
-    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
+    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it." + (marksMap(fields) ? ONTO_MAP : "");
   };
   const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
   const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
@@ -3375,6 +3400,14 @@ function carryOver(q, key) {
     if (typed.length) return keepNote(key, JSON.stringify(Object.fromEntries(typed)));
   }
 }
+/* Whoever looks in has two minutes. So the game comes first, then the first lines of the text, what is asked, and the rest of the text last. */
+function apart(text) {
+  const [, first = text, rest = ""] = /^(\s*(?:#.*\n\s*)*.+(?:\n.+)*)\n\s*\n([^]+)$/.exec(text) || [];
+  return [first, rest];
+}
+/* What a click in this form does with the map. What is hard to take back stands below its field (_with_deeds in tools/question.py). */
+const ONTO_MAP = " What you click here goes onto the map of your game, and you can change it.";
+const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ [TRE]-\d+$/.test(one))));
 function questionCard({ w, shows }) {
   const q = questionOf(w.id);
   if (q.changed) return [
@@ -3387,16 +3420,19 @@ function questionCard({ w, shows }) {
   const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
+  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null;  // a plan is read before the yes to it
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
     el("div", "now-body",
-      tick && begun,
-      asked.taking,  // above all that there is to read: the foot would hide it when the card opens
-      q.text.trim() ? el("div", "wide prose", prose(q.text)) : null,
-      q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null,
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
-      el("div", "wide", asked.node), tick),
+      tick && begun,
+      asked.taking,  // above all that there is to read: the foot would hide it when the card opens
+      first.trim() ? el("div", "wide prose", prose(first)) : null,
+      tick && texts,
+      el("div", "wide", asked.node), tick,
+      rest ? el("div", "wide prose", el("h3", "", "More about it"), prose(rest)) : null,
+      tick ? null : texts),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
       { title: "You answered", text: (a) => a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides === "approve" && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
 }
@@ -3647,7 +3683,7 @@ function became({ key, slug, w, id = w && w.id, tickets, all }) {
   }
   if (w && w.kind === "gate") {
     const g = s && s.gates.stages[w.id], n = stageNumber(w.id), did = g && { approved: "approved stage " + n, rejected: "sent back stage " + n, killed: "stopped the game" }[g.state];
-    return did ? { by: g.by, did, ts: g.ts, note: g.note } : listed(slug) ? away("The gate of stage " + n, (x) => x.gates.problems) : { head: "This gate does not wait for you any more" };
+    return did ? { by: g.by, did, ts: g.ts, note: g.note } : listed(slug) ? away("The decision about stage " + n, (x) => x.gates.problems) : { head: "This decision does not wait for you any more" };
   }
   if (w && w.kind === "requests") {
     const each = all.map((x) => became({ key: keyOf(x), slug, w: x }));
@@ -3836,16 +3872,17 @@ section("waiting", () => {
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  const older = d.past.filter(Boolean).length - 1, last = d.past.findLastIndex(Boolean);  // what waits must be seen without scrolling, so of what was settled only the newest stands above it. Where nothing waits, a wall of old answers would be the first thing that they see
-  put(trail, [older > 0 ? line("past", "more", String(d.told) + older, icon("i-dots", 24), button("link", "all/past", () => { d.told ? opened.delete("past") : opened.add("past"); redraw("waiting"); },
-      d.told ? "Show only the last thing that you decided" : "Show " + (older > 1 ? older + " earlier decisions" : "an earlier decision"))) : null,
-    ...d.past.map((p, i) => p && (older < 1 || d.told || i === last) && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
-    p.outcome ? el("p", "f", el("b", "", "What became of it:"), " ", own(p.outcome)) : null)), ...lines,
+  const older = d.past.filter(Boolean).length - 1, last = d.past.findLastIndex(Boolean);  // what waits must be seen without scrolling, so what was settled stands below it, and only the newest. Where nothing waits, a wall of old answers would be the first thing that they see
+  put(trail, [...lines,
     hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", (e) => {
       d.all ? opened.delete("waiting") : opened.add("waiting");
       redraw("waiting");
       if (d.all) backInView(byKey("all/waiting")); else focusOn(byKey(hidden[0].key), !e.detail);  // as in upTo: in a small window what came in stands above it
     }, d.all ? "Show fewer" : "Show all " + list.length)) : null,
+    older > 0 ? line("past", "more", String(d.told) + older, icon("i-dots", 24), button("link", "all/past", () => { d.told ? opened.delete("past") : opened.add("past"); redraw("waiting"); },
+      d.told ? "Show only the last thing that you decided" : "Show " + (older > 1 ? older + " earlier decisions" : "an earlier decision"))) : null,
+    ...d.past.map((p, i) => p && (older < 1 || d.told || i === last) && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
+    p.outcome ? el("p", "f", el("b", "", "What became of it:"), " ", own(p.outcome)) : null)),
     unsaved ? line("unsaved", "past save", d.unsaved + "/" + d.out, icon("i-note", 24), el("p", "", el("b", "", unsaved[0]), " ", unsaved[1], " ", unsaved[2])) : null,
     d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", "end", JSON.stringify([d.end, list.length]), icon("i-check", 26), el("p", "", el("b", "", d.end[0]), d.end[1], d.end[2] ? el("span", "", d.end[2]) : null),
       el("span", "rest", list.some((s) => !s.quiet) ? null : drawing("bird", 34, 28), drawing("bench", 120, 80))) : null]);
@@ -3886,18 +3923,18 @@ function nextStep() {
   const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s;
   const busy = mayBeOn(slug), go = busy || lost ? "btn" : "btn go";
   const whole = button("link", "next/whole", (e) => showWholeMap(e.currentTarget), "See the whole map");
-  if (s.stopped) return say("Stopped", stoppedBy() === "human" ? "You stopped this game" : "This game is stopped", "The gate of stage " + n + " was decided with a stop. Everything is kept.", "Look",
-    el("p", "", "If you change your mind, ask for this gate again."), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
+  if (s.stopped) return say("Stopped", stoppedBy() === "human" ? "You stopped this game" : "This game is stopped", "The decision about stage " + n + " was to stop. Everything is kept.", "Look",
+    el("p", "", "If you change your mind, ask for this decision again."), commandButton("btn", "next/again", "Ask for the decision again", "gate", slug, stage));
   if (!stage) return say("Finished", "Play it, or show it to somebody", "All four stages are approved. You can still ask for something new.", "Look", null, commandButton(go, "next/play", "Play the game", "play", slug), commandButton("btn", "next/ask", "Ask for something", "ask", slug));
   if (halfKnown(s)) return null;
   const { state: gate, by, note, ts } = s.gates.stages[stage] || {}, since = s.recent.filter((e) => e.ts > ts), part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
   const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\.created$/.test(e.type) && !ofYes(s, e));  // nothing came of it yet: then what the person has just said goes before a part of the map. The tickets of an older request are nothing of it, and a newer one counts itself
-  if (gate === "rejected" && (untold || !(part && part.stage === stage))) return busy ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
-    note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
+  if (gate === "rejected" && (untold || !(part && part.stage === stage))) return busy ? null : say("The decision about stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
+    note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), commandButton("btn", "next/again", "Ask for the decision again", "gate", slug, stage));
   if (stage === "slice" && !s.requests.list.length && s.tickets.list.every((t) => t.kind === "sketch")) return busy ? null : say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
     null, commandButton(go, "next/plan", "Ask for the plan", "plan", slug));
-  if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,
-    "You look at the game as a whole, and say whether it " + (n < studio.stages.length ? "goes on to the next stage." : "is finished."), "Ask for it", null, commandButton(go, "next/gate", "Ask for the gate", "gate", slug, stage), whole);
+  if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", "Ask for the decision about stage " + n,
+    "You look at the game as a whole, and say whether it " + (n < studio.stages.length ? "goes on to the next stage." : "is finished."), "Ask for it", null, commandButton(go, "next/gate", "Ask for the decision", "gate", slug, stage), whole);
   const [label, name] = NEXT_BUTTON[part.state] || ["Start that", "start"];
   return Object.assign(say(untouched(s) ? "To begin with" : "Suggested next", part.title, untouched(s) ? "You are asked about it, and answer in your own words." : map.why, "Look", [el("p", "f", opening(map.what, 360)), saysHas(part) ? el("p", "", "In the game already: ", part.has) : null, map.has_file ? null : el("p", "soft small", "This game has no map of its own yet. The first mark makes it.")],
     commandButton(go, "next/start", label, name, slug, part.title), name === "finished" ? commandButton("btn", "next/play", "Play the game", "play", slug) : untouched(s) ? commandButton("btn", "next/tailor", "Go through all parts", "tailor", slug) : null, whole), { on: part.id });
@@ -3925,7 +3962,7 @@ section("next", () => {
     return line("next", "small", null, icon("i-chev", 18), b);
   };
   return [top, el("ol", "trail", open || !g ? card() : fold(),
-    later ? line("later", "small later", null, icon("i-chev", 18), button("fold", "wait/later", (e) => commandPanel("gate", e.currentTarget, slug, later), icon("i-flag", 28), el("b", "", "The gate of stage " + stageNumber(later)),
+    later ? line("later", "small later", null, icon("i-chev", 18), button("fold", "wait/later", (e) => commandPanel("gate", e.currentTarget, slug, later), icon("i-flag", 28), el("b", "", "The decision about stage " + stageNumber(later)),
       el("span", "f clamp", own(short(title)), " Yours to decide. Ask for it when you are ready."), el("i", "", "Ask for it"))) : null),
     /* Before the first game there is room to show what becomes of one. */
     stages ? el("div", "grows", el("h3", "", "This is how a game grows here"), el("p", "soft", "In four stages. At the end of each one you say whether it goes on."),
@@ -3959,7 +3996,7 @@ function fronts(slug) {
   const front = (id, yours, words, cls) => all.push(broken.has(id) ? [id, "bad", "Damaged"] : yours ? [id, "yours", yours] : [id, cls || "", words]);
   const needed = s.map.rows.filter((r) => r.needed === "yes"), busy = working().filter((a) => a.project === slug);
   const real = s.tickets.list.filter((t) => t.kind !== "sketch"), aside = putAside(s), tickets = real.filter((t) => !aside.includes(t)).length, blocked = blockedIn(slug).length, plans = plansIn(slug).length, left = leftIn(slug).length, v = s.checks.verdict === "PASS" && s.checks.controls.some((c) => outOfDate(s, c)) ? "OLD" : s.checks.verdict, bugs = s.checks.bugs ? plural(s.checks.bugs, "open bug").replaceAll(" ", "\u00a0") : "";  // stays in one piece at the end of a line
-  front("stages", mine("gate") ? "Gate for you" : "", s.stopped ? "Stopped" : s.stage_now ? stageNumber(s.stage_now) + " of 4" : "All approved");
+  front("stages", mine("gate") ? "Yours to decide" : "", s.stopped ? "Stopped" : s.stage_now ? stageNumber(s.stage_now) + " of 4" : "All approved");
   front("map", "", needed.length ? needed.filter(settled).length + " of " + plural(needed.length, "needed part") + " done" : "Nothing decided yet");
   front("work", "", busy.length ? (busy.length > 1 ? busy.length + " " + callEach(busy) + "s" : roleOf(busy[0]) ? nameOf(busy[0].role) : "An agent") + " at work" : goingOn(slug) ? "Claude Code at work" : tickets ? real.filter((t) => t.stage === "done").length + " of " + tickets + " done" + (blocked ? ", " + blocked + " blocked" : "") : real.length ? "All put aside" : playable(g) && !g.picture ? "A sketch to play" : "No tickets yet", underWay(slug) ? "on" : "");
   front("requests", mine("request") ? mine("request") + " for you" : "", s.requests.list.length ? String(s.requests.list.length) : "None yet");
@@ -4171,7 +4208,7 @@ function gateWords(stage, s) {  // [column class, chip class, icon, words, a lin
   if (g.state === "approved") return ["", "done", "i-check", "Approved", [...whose(g.by, "said yes", g.ts), "."]];
   if (g.state === "killed") return ["at", "bad", "i-cross", "Stopped", [...whose(g.by, "stopped the game", g.ts), "."]];
   if (g.state === "rejected") return [now ? "at" : "ahead", "bad", "i-cross", "Rejected", [...whose(g.by, "sent it back", g.ts), "."]];
-  if (g.state === "waiting") return [now ? "at" : "ahead", "yours", "i-flag", "Waiting for you", "The gate is asked for. You decide."];
+  if (g.state === "waiting") return [now ? "at" : "ahead", "yours", "i-flag", "Waiting for you", "The studio has asked. You decide."];
   return now ? ["at", "now", "i-half", "Now", ""] : ["ahead", "later", "i-dots", "Ahead", ""];
 }
 /* One stage: its number, its title, what there is to say about it, and the tree as high as it is then. */
@@ -4182,7 +4219,7 @@ section("stages", () => {
 }, (s) => {
   const kind = kindOf(s.slug);
   return [
-    el("div", "top", heading("stages", "The four stages", "h3"), el("span", "aside", "You decide at each gate whether the game moves on")),
+    el("div", "top", heading("stages", "The four stages", "h3"), el("span", "aside", "At the end of each you decide whether the game moves on")),
     s.gates.problems.length ? faults(s.gates.problems, s.slug) : null,
     el("ol", "stages", s.stages.map((stage, i) => {
       const [cls, chipCls, sign, words, line] = gateWords(stage.id, s);
@@ -4418,7 +4455,7 @@ const DECIDED = { approve: "Approved stage ", reject: "Sent back stage ", kill: 
 const MARKED = { yes: "needed", no: "not needed", later: "decide later" };
 const because = (text) => text ? ": " + text : "";
 const TELL = {
-  "gate.requested": (e, f) => stageNumber(f.gate) && "Asked for the gate of stage " + stageNumber(f.gate),
+  "gate.requested": (e, f) => stageNumber(f.gate) && "Asked for your decision about stage " + stageNumber(f.gate),
   "gate.decided": (e, f) => stageNumber(f.gate) && has(DECIDED, f.decision) && DECIDED[f.decision] + stageNumber(f.gate) + because(f.note),
   "ticket.moved": (e, f) => has(LANES, f.to) && e.ticket + (gaveUp(e) ? " was given up" : " moved to " + LANES[f.to]) + because(f.title),
   "bug.reported": (e) => "Bug: " + bugWords(e),

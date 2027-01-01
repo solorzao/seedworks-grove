@@ -214,8 +214,8 @@ def _finish(proc, args):
         _deciding.release()
 
 
-GATE_CHANGED = "Nothing was decided. What this gate shows has changed since you read it. Look at it again, then decide."
-GATE_GONE = "Nothing was decided. This gate is not waiting for a decision any more."
+GATE_CHANGED = "Nothing was decided. What you were shown for this decision has changed since you read it. Look at it again, then decide."
+GATE_GONE = "Nothing was decided. This decision does not wait for you any more."
 
 
 def _one_gate_at_a_time():

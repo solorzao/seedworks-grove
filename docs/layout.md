@@ -321,7 +321,7 @@ One JSON object per line:
 | `question.left_out` | `tools/question.py` | `write --leave-out`: words that answer nothing stay off the person's page | `question`, `fields` (their ids) |
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome` |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`), `text`, `title`, `about` |
-| `wish.taken` | `tools/wish.py` | `take`: what becomes of it | `wish`, `answer` |
+| `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
 | `wishes.set` | `tools/running.py` | the same for what they wish in their own words: whether it goes into work without a second yes | `at_once` (true or false) |
 | `awake.set` | `tools/running.py` | the person decided whether a run keeps the computer awake (C19). The last one counts, and without one it does | `how` (`on`, `off`, `on-battery`) |

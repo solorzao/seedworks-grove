@@ -129,6 +129,18 @@ class TestCards(unittest.TestCase):
         self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const row = find(draw(questionStop(studio.waiting[0])), "answer/take").up;
             for (const detail of [1, 2]) { let kept = false; row.on.mousedown({ detail, preventDefault: () => { kept = true; } }); say(kept); }"""), [False, True])
 
+    def test_the_game_comes_first_then_what_is_asked_and_the_rest_of_the_text_last(self):
+        code = """globalThis.STILL_ASKED = ""; const order = (c, ...words) => words.map((w) => [c.textContent.indexOf(w), w]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+            ask({ play: "game", text: "The village is there.\\n\\nThe sounds are new.\\n\\nTell it all.", fields: [FIELDS[0]] }); say(order(draw(questionStop(studio.waiting[0])), "Tell it all.", "What is it about?", "The village is there.", "Play the game"));
+            ask({ play: "game", about: ["frog plan"], text: "The plan is this.\\n\\nThe frog hops.", fields: [{ ...FIELDS[0], id: "plan", label: "Yes or no?", choices: [{ id: "yes", label: "Yes, build it", means: "" }] }] });
+            say(order(draw(questionStop(studio.waiting[0])), "The frog hops.", "Yes or no?", "Play the game"));"""
+        self.assertEqual(self.run_page(code), [["Play the game", "The village is there.", "What is it about?", "Tell it all."], ["Play the game", "The frog hops.", "Yes or no?"]])  # a plan is read before the yes
+
+    def test_that_a_click_goes_onto_the_map_is_said_once_beside_send(self):
+        with_, without = self.run_page("""for (const decides of [["needed levels", "later saving"], ["give-up T-0004"]]) { ask({ fields: [1, 2].map((n) => ({ ...FIELDS[0], id: "f" + n, choices: [{ id: "yes", label: "Yes", means: "", decides }] })) });
+            say(draw(questionStop(studio.waiting[0])).textContent.split("What you click here goes onto the map of your game, and you can change it.").length - 1); }""")
+        self.assertEqual((with_, without), (1, 0))
+
     def test_the_button_for_all_suggestions_is_there_only_where_there_are_two(self):
         self.assertEqual(self.run_page("""for (const some of [FIELDS, [FIELDS[0], { ...FIELDS[0], id: "two" }]]) { ask({ fields: some }); say(!!find(draw(questionStop(studio.waiting[0])), "answer/take")); }"""), [False, True])
 

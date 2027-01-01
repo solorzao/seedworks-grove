@@ -448,6 +448,17 @@ class TestWhatItSends(PageCase):
             self.assertIn("It is louder now.", words)
         self.assertEqual(["comes to it by itself" in words for words in got], [True, False, False])
 
+    def test_the_newest_answer_to_a_wish_stands_there_with_its_time_and_the_older_ones_behind_it(self):
+        one = {"id": "W-000001", "project": "demo", "kind": "wish", "text": "Louder", "title": "", "about": "", "state": "taken", "made": RUN["at"], "answer": "Both are in the game now.", "answered": RUN["at"],
+               "taken": RUN["since"], "before": [{"answer": "You see them in the plan shortly.", "ts": RUN["since"]}]}
+        code = """const go = (x) => x && typeof x === "object" && (x.tag === "details" ? x : (Array.isArray(x) ? x.flat(Infinity) : x.kids || []).map(go).find(Boolean)), all = drawn('tell'), fold = go(all);
+          return [said(all), fold ? said([fold]) : ""];"""
+        (now, before), (_, none) = self.ask([self.studio(dict(state="resting"), wishes=[w]) for w in (one, dict(one, before=[]))], code)
+        self.assertLess(now.index("Both are in the game now."), now.index("You see them in the plan shortly."))
+        self.assertTrue(before.startswith("What it said beforeYou see them in the plan shortly."), before)
+        self.assertNotIn("Both", before)
+        self.assertEqual(none, "")
+
     def test_a_wish_that_the_studio_asks_about_does_not_say_that_it_comes_to_it(self):
         one = {"id": "W-000001", "project": "demo", "kind": "wish", "text": "Louder", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
         asks = [dict(id="Q-000001", project="demo", state=state, about=["demo W-000001"]) for state in ("open", "answered")]
@@ -564,6 +575,16 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(head, "4 things wait for you")
         self.assertIn("3 requests", line)
 
+    def test_one_alone_is_folded_as_several_are(self):
+        code = """reqs[0].choice = { ...reqs[0].choice, technique: "x", reason: "GodotSharp.xml: CanvasItem._Draw" };
+            const all = requestCard({ w: waits("request", "demo", "R-0001"), shows: [] }), seen = [], go = (n) => { if (Array.isArray(n)) return n.forEach(go);
+            if (!n || typeof n !== "object") return seen.push(n); for (const k of n.kids || []) if (n.tag !== "details" || k.tag === "summary") go(k); }; go(all); return [seen.join("|"), said(all), reqs[0].ask, reqs[0].goal];"""
+        seen, all_, ask, goal = self.look(self.wishes(1), code)
+        for words in (ask, goal, "Read it all", "It is built"):
+            self.assertIn(words, seen)
+        self.assertNotIn("CanvasItem", seen)
+        self.assertIn("CanvasItem", all_)
+
     def test_what_the_studio_offers_is_no_wish_and_stands_alone(self):
         (one, other), words = self.look(self.wishes(3, r2={"offer": True, "answers": [{"question": "Who asks?", "answer": "The studio"}]}), """return [stops().map((x) => [x.title, x.id || ""]), said(opens("wait/request/demo/R-0002"))];""")
         self.assertEqual(sorted([one, other]), [["Shall Demo get what every new game has?", "R-0002"], ["Shall these two wishes be built?", ""]])
@@ -592,7 +613,7 @@ class TestSeveralWishesOneYes(PageCase):
             replies = [done("R-0001", "T-0001"), done("R-0003", "T-0002")]; await yes(); const ids = posts.map((p) => p[1].request);
             press(card, "wish/demo/R-0001/out"); names.push(words("requests/approve")); press(card, "wish/demo/R-0003/out");
             return [names, ids, settled[1], [no, find([card], "wish/demo/R-0003/no").hidden], find([card], "requests/approve").up === undefined && list() !== null];""")
-        self.assertEqual(names, ["Yes, build all threeThey become tickets", "Yes, build these twoThey become tickets", "Yes, build these twoThey become tickets", "Put it back", "Yes, build this oneIt becomes tickets"])
+        self.assertEqual(names, ["Yes, build all threeThey are built", "Yes, build these twoThey are built", "Yes, build these twoThey are built", "Put it back", "Yes, build this oneIt is built"])
         self.assertEqual(ids, ["R-0001", "R-0003"])
         self.assertIn("What you took out stays open, and waits for you.", text)
         self.assertEqual((no, none), ([False, False], True))
@@ -603,7 +624,7 @@ class TestSeveralWishesOneYes(PageCase):
             opens(KEY); const one = card; opens(KEY); press(one, "wish/demo/R-0001/out"); press(card, "wish/demo/R-0002/out"); opens(KEY); const both = words("requests/approve");
             press(one, "wish/demo/R-0001/out"); opens(KEY); const back = words("wish/demo/R-0001/out") + ", " + words("wish/demo/R-0002/out");
             for (let i = 0; i < 30; i++) keepNote("wait/gate/demo/" + i, "a note"); opens(KEY); return [both, back, [words("wish/demo/R-0002/out"), Object.keys(drafts).length]];""")
-        self.assertEqual(both, "Yes, build this oneIt becomes tickets")
+        self.assertEqual(both, "Yes, build this oneIt is built")
         self.assertEqual(back, "Take it out, Put it back")
         self.assertEqual(many, ["Put it back", 21])
 
@@ -673,7 +694,7 @@ class TestSeveralWishesOneYes(PageCase):
             gone("R-0002", { status: "rejected", by: "human", ready: false }); const after = l.still(stops()[0]), over = l.kids[1].textContent, name = words("requests/approve");
             gone("R-0003", { status: "approved", ready: false }); const one = [stops()[0].key, l.still(stops()[0]), words("requests/approve")];
             reqs[0].goal = "Something else."; return [first, [after, name], over, one, l.still(stops()[0])];""")
-        self.assertEqual((first, after, more, other), (True, [True, "Yes, build these twoThey become tickets"], ["wait/requests/demo", True, "Yes, build this oneIt becomes tickets"], False))
+        self.assertEqual((first, after, more, other), (True, [True, "Yes, build these twoThey are built"], ["wait/requests/demo", True, "Yes, build this oneIt is built"], False))
         self.assertIn("You rejected R-0002.", over)
 
     def test_one_that_is_being_read_stays_alone_and_comes_together_with_the_others_once_nobody_is_there(self):
@@ -946,6 +967,23 @@ class TestPlaying(PageCase):
           walk(gateCard({ w: s.gate, shows: [] })); walk(questionCard({ w: { game: "demo", id: "Q-000001", kind: "question", title: "Demo" }, shows: [] })); return seen;"""
         shown = self.ask([self.studio(dict(state="resting"), questions=[ask], gate=GATE, look="2026-12-31T08:00:00Z")], order)[0]
         self.assertEqual(shown, ["Play the game", "img"] * 2)  # a picture above it would hide the button on a low screen
+
+    def test_the_card_of_a_stage_shows_three_parts_for_the_person_and_folds_the_record(self):
+        brief = "# Is the village good enough to go on?\n\n## What is new since your last yes\n- A lamp\n\n## The whole record\nWritten by the producer (C19).\n\n## Evidence\nT-0002"
+        code = """const g = stateOf("demo").gates.stages; g.slice = { ...g.slice, state: "waiting", ts: "", note: "", by: "", brief: s.brief };
+          const seen = [], go = (n) => { if (Array.isArray(n)) return n.forEach(go); if (!n || typeof n !== "object") return seen.push(n); for (const k of n.kids || []) if (n.tag !== "details" || n.open || k.tag === "summary") go(k); };
+          go(gateCard({ w: s.gate, shows: [] })); return [gateStop(s.gate).title, gateStop(s.gate).kind, seen.join("|")];"""
+        (title, kind, seen), (plain, _, older) = self.ask([self.studio(dict(state="resting"), gate=GATE, brief=text) for text in (brief, "# Gate brief: slice gate, Demo\n\nT-0002 is in.")], code)
+        self.assertEqual((title, kind, plain), ("Is the village good enough to go on?", "Decision 2 of 4", "Is Demo good enough to go on?"))
+        for words in ("What is new since your last yes|A lamp", "The whole record"):
+            self.assertIn(words, seen)
+        for words in ("C19", "T-0002"):
+            self.assertNotIn(words, seen)
+        self.assertIn("T-0002 is in.", older)  # one that was written before has nothing for the person alone, so nothing of it is hidden
+
+    def test_nowhere_does_the_person_read_of_a_gate(self):
+        said_ = [text for line in self.script.split("\n") if not line.lstrip().startswith(("/*", "//")) for text in re.findall(r'"((?:[^"\\\n]|\\.)*)"', line)]
+        self.assertEqual({text for text in said_ if " " in text and re.search(r"(?i)(?<![/\w])gates?\b", text)}, {" gate requested", " gate, in the answer to Q-"})  # these two are looked for in the log
 
     def test_a_card_that_stays_open_shows_the_newest_picture(self):
         """The card itself stays as it was read. An old picture on it would be judged for the game as it is now."""

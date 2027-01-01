@@ -406,6 +406,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         Where nothing waited they stood there still, above all that was new."""
         path = self.section("waiting")
         self.assertIn("older = d.past.filter(Boolean).length - 1,", path)
+        self.assertLess(path.index("put(trail, [...lines,"), path.index('line("past/" + i, "past"'))  # also the newest one: two screens of a phone stood above the card
         self.assertIn("p && (older < 1 || d.told || i === last) && line(", path)
         self.assertIn('told: opened.has("past")', path)  # else the button would change nothing: a section is drawn when what it shows has changed
 
@@ -1054,12 +1055,12 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("since = s.recent.filter((e) => e.ts > ts)", step)
         self.assertIn("const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\\.created$/.test(e.type) && !ofYes(s, e));", step)
         self.assertIn('commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), '
-                      'commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage)', step)
+                      'commandButton("btn", "next/again", "Ask for the decision again", "gate", slug, stage)', step)
         # An agent that has touched no file of a game yet may be at this one: that is how the brief for a gate and the plan begin
         self.assertIn("\nconst mayBeOn = (slug) => underWay(slug) || working().some((a) => !gameOf(a.project));\n", self.page)
         self.assertIn("busy = mayBeOn(slug), ", step)
         self.assertNotIn("underWay(slug) ?", step)
-        self.assertIn('part.stage === stage))) return busy ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
+        self.assertIn('part.stage === stage))) return busy ? null : say("The decision about stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
         self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
         self.assertIn('t.kind === "sketch")) return busy ? null : say(', step)  # not a second time while it is being written
@@ -1067,7 +1068,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn('return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then, or its brief is being written
         self.assertIn('(n < studio.stages.length ? "goes on to the next stage." : "is finished.")', step)
         # what to do after a no is said in one place, for the answer to the click and for every day after it
-        self.assertEqual(self.page.count("Go through what should be different with Claude Code, and ask for this gate again after that."), 1)
+        self.assertEqual(self.page.count("Go through what should be different with Claude Code, and ask for this decision again after that."), 1)
         self.assertIn('decision === "reject" ? "\\nNothing changes by itself. " + SENT_BACK', self.made("gateCard"))
         self.assertEqual(step.count("SENT_BACK"), 2)  # with a note and without one
         # the line for the gate stands beside a part of the map, and beside nothing that is about a gate itself. The map marks that part, and no other

@@ -19,6 +19,8 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - The great moment of your game is staged: the camera goes there and opens wide, and words and numbers step aside. When two talk you see both faces, and a story begins with what it is about.
 - Less waiting while your game is built: a finished piece is looked at at once, also while the one before it is still being mended.
 - People in your game show what they feel: they look away when they lie, whisper, point, wave or hang their heads. It stands behind the name, as in Hanne (looks away), and you can change it.
+- What asks you something is made for two minutes: your game and its button come first, then what is asked, in plain words. Whoever wants to read it all unfolds the rest.
+- Under what you told the studio stands what became of it, also later, when it is in your game.
 - Try other numbers while you play: press F2, move a slider, play on. What feels right you keep, and your game gets it after one yes on the page.
 - The real game grows out of the quick sketch that you have played. Its rules, its look and its words are there from the first piece on, and nothing is made twice.
 - Your game can have letters of its own, as in a picture book, a comic or an old console. They come with the picture of the look that you choose.
