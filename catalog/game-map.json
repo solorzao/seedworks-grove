@@ -421,12 +421,12 @@
       "often_not_needed_when": "Your game has no best score, no levels to unlock and no settings the player can change.",
       "brought": {
         "proof": ["Assets/Game/Frame.cs", "Assets/Game/Best.cs"],
-        "has": "What was set in the pause is there again the next time, and so is the best score when the game counts one.",
+        "has": "What was set in the pause is there again the next time, and so is the best score when the game counts one. A game that takes longer than a few minutes can also go on exactly where it was closed: the studio switches that on with one line.",
         "unless": ["Frame.Escape"],
         "whole": true,
         "ask": [
           "What else should still be there tomorrow, such as finished levels or things collected?",
-          "Should the player be able to close the game in the middle of a round and pick up at the same spot tomorrow? That is a big job. Most small games only remember things between rounds.",
+          "Should the player be able to close the game in the middle and go on at the same spot tomorrow? That is there already and only has to be switched on. A game whose rounds take a minute or two does not need it.",
           "Will several people share one computer and each want their own best score? Most first games say no. Saying yes adds a \"who is playing?\" screen.",
           "Should the player be able to wipe everything and start again?"
         ]

@@ -49,6 +49,7 @@ namespace Game.Runtime
                 if (words[0] == "whole_screen") Whole = value == 1;
             }
             Best.Load();
+            Kept.Load();
         }
 
         /// <summary>After each change at once: a window can be closed at any time.</summary>

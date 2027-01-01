@@ -4,7 +4,9 @@
 // Command on a Tape so any session can be replayed without Godot. When the values asked for cannot
 // be used (TuningSource) it does not tick at all.
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Game.Sim;
 using Godot;
 
@@ -41,6 +43,9 @@ namespace Game.Runtime
         /// <summary>Everything fed to the world since Restart. Tape.Ticks is kept equal to World.Tick, and one more once a step has failed.</summary>
         public Tape Tape { get; private set; }
 
+        /// <summary>The view looks at the world: in Take it is called in each tick, for no frame is drawn meanwhile.</summary>
+        public Action Seen;
+
         private double _accumulator;
         private bool _failed;
         private readonly List<Command> _commands = new List<Command>();
@@ -64,6 +69,24 @@ namespace Game.Runtime
             Tape.Ticks = 0;
             _accumulator = 0.0;
             _failed = false;
+        }
+
+        /// <summary>Goes on at the end of a recording (Kept.cs). The view sees each tick of it as it once did, so afterwards it knows all that it knew then,
+        /// and its picture is the same. Nobody hears any of it.</summary>
+        public void Take(Tape tape)
+        {
+            Seed = tape.Seed;
+            Tape = tape;
+            _accumulator = 0.0;
+            _failed = false;
+            Sounds.Silent = true;
+            World = tape.Replay(world =>
+            {
+                World = world;
+                try { Seen?.Invoke(); } catch (Exception) { /* Godot has printed it when the game was played, and the game went on */ }
+            });
+            Sounds.Silent = false;
+            InputSource.Forget(tape.Entries.Where(entry => entry.Command.Action == "click").OrderBy(entry => entry.Tick).LastOrDefault().Command.Value == 1);
         }
 
         public override void _Process(double delta)

@@ -151,10 +151,12 @@ namespace Game.Runtime
             return pad == _pad;
         }
 
-        /// <summary>A game that begins anew has not been told where the mouse is.</summary>
-        public static void Forget()
+        /// <summary>A game that begins anew, or goes on from a recording, has not been told where the mouse is. down: the last that it has heard of
+        /// its button is that it went down.</summary>
+        public static void Forget(bool down = false)
         {
             _point = Nowhere;
+            _down |= down;
         }
 
         /// <summary>
