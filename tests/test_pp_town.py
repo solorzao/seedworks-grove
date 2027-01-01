@@ -76,6 +76,18 @@ static class Program
         Console.WriteLine($"named {homes[town.Houses.All.ToList().FindIndex(one => one.Name == "the clock tower")].Floors} {town.Fronts[town.Houses.All.ToList().FindIndex(one => one.Name == "the bakery")]}");
         Spots wood = land.Strew(5, 200, 0, 0, 160);
         Console.WriteLine($"wood {wood.All.Length > 40} {wood.All.Count(one => homes.Any(home => home.From(one.X, one.Z) < 500) || town.On(one.X, one.Z, out _))}");
+        Lives lives = new Lives(land).Has("Hanne", "6 the market", "9 in the bakery", "12 before the bakery: sweeps", "18 the quay").Has("Jory", "0 behind the clock tower").Has("Lise", "0 the market");
+        int Off(Person one, int x, int z) { return (int)Math.Sqrt(Math.Pow(one.X - x, 2) + Math.Pow(one.Z - z, 2)); }
+        Spot fountain = town.Things.All.First(one => one.Name == "the market, the fountain"), tower = homes.First(one => one.Name == "the clock tower");
+        town.Houses.Before("the bakery", out int doorX, out int doorZ); string day = "";
+        foreach (int hour in new[] { 7, 10, 13, 19 })
+        {
+            lives.Start(hour); Person who = lives["Hanne"]; int near = Off(who, fountain.X, fountain.Z);
+            day += who.In ? "in, " : near < fountain.Wide / 2 ? "in the water, " : near < fountain.Wide / 2 + 1500 ? "around the fountain, " : Off(who, doorX, doorZ) < 1500 ? who.Does + " at the door, " : Off(who, 0, 66 * M) < 1500 ? "on the quay" : "nowhere, ";
+        }
+        Person jory = lives["Jory"]; tower.Beside(0, tower.Deep / 2, out int frontX, out int frontZ); tower.Beside(0, -tower.Deep / 2, out int backX, out int backZ);
+        Console.WriteLine($"people {day}; {tower.From(jory.X, jory.Z) > 0 && Off(jory, backX, backZ) < Off(jory, frontX, frontZ)}");
+        Console.WriteLine($"unknown {Wrong(() => new Lives(land).Has("Ole", "0 the baths").Start())}");
         Console.WriteLine($"early {Wrong(() => { Spots all = Made().Houses; })}");
         Console.WriteLine($"steep {Wrong(() => On(Made(Streets.Square("the top", -14, -14, 8, 8, 25), Streets.Street(3, -14, -14, -10, 0))))}");
         Console.WriteLine($"lost {Wrong(() => On(Made(Streets.Shop("the inn", 90, 90))))}");
@@ -91,7 +103,7 @@ class TownTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in ("Land.cs", "Rng.cs", "Valley.cs", "Streets.cs"):
+        for name in ("Land.cs", "Rng.cs", "Valley.cs", "Streets.cs", "Track.cs", "Lives.cs", "Crowd.cs", "Ways.cs", "Talk.cs", "Command.cs", "StateWriter.cs"):
             shutil.copy(SIM / name, folder)
         (folder / "town.csproj").write_text(PROJECT, encoding="utf-8")
         (folder / "Program.cs").write_text(PROGRAM, encoding="utf-8")
@@ -119,6 +131,10 @@ class TownTests(unittest.TestCase):
 
     def test_no_tree_grows_in_a_street_or_a_house(self):
         self.assertEqual(self.said["wood"], "True 0")
+
+    def test_whoever_lives_there_knows_its_squares_and_its_houses_by_name(self):
+        self.assertEqual(self.said["people"], "around the fountain, in, sweeps at the door, on the quay; True", "a day from the market to the quay, and somebody behind the tower")
+        self.assertRegex(self.said["unknown"], '^Ole goes to "the baths", and there is no such place, only .*the bakery.*the market.*the quay')
 
     def test_what_cannot_be_says_why(self):
         self.assertRegex(self.said["early"], "^the houses of a town are there when its land is made")
