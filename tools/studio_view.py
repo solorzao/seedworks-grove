@@ -64,6 +64,7 @@ import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
+import versions  # noqa: E402
 import wish  # noqa: E402
 
 SLUG_RE = studio_events.SLUG_RE  # what a route accepts as a game
@@ -669,7 +670,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", "")), "in_copy": "", **({"model": _text(meta["model"], 60)} if meta.get("model") else {}),
+                    "part": _text(meta.get("part", "")), "in_copy": "",
                     "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
@@ -1335,7 +1336,7 @@ def models_of(dir_):
                 continue
             own = {k: v for k, v in _parts_of_model(about).items() if v}
             versions.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
-        out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60),
+        out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60), print=_text(one.get("print"), 60),
                         count=one["count"] if isinstance(one.get("count"), int) else 1, versions=versions, **{"from": _text(one.get("from"), 300)})
     return {"made": _text(whole.get("made"), 60), "models": list(out.values())}
 
@@ -1347,30 +1348,19 @@ def model_file(mid, version, what):
     return Path(".studio", "models", mid, version, MODEL_FILES[what])
 
 
-def _versions_in(question_, mid):
-    """The versions of a model that a question puts to the person, out of what its choices would do."""
-    return [line.split("/", 1)[1] for f in question_["fields"] for c in f["choices"] for line in _list(c.get("decides"))
-            if isinstance(line, str) and line.startswith("take-model %s/" % mid)]
-
-
-def _models(dir_, slug, asked, told, tickets):
-    """For the shelf on the page: what the game is made of, and how each stands. `state`: "choose" while new versions wait for the person, "making"
-    while the studio is at them, "asked" from their words until the studio has taken them up. `taken`: the version that they took last."""
-    whole = models_of(dir_)
+def _models(dir_, slug, asked, told, events, tickets):
+    """For the shelf on the page: what the game is made of, and how each stands. `state`: "choose" while new versions wait for the person, "asked" from
+    their words until the studio has taken them up, "making" while it is at them, also at the one that they took. `taken`: that one."""
+    whole, begun = models_of(dir_), versions.of(slug, events)
+    stages = {t["id"]: t["stage"] for t in tickets if not t["given_up"]}
+    shown = {c.get("model", "").partition("/")[0] for q in asked if q["project"] == slug and q["state"] == question.OPEN for f in q["fields"] for c in f["choices"]}
+    said = {w["about"].partition(" ")[2].partition("/")[0] for w in told if w["project"] == slug and w["kind"] == "model" and w["state"] == wish.WAITS}
     out = []
     for one in whole["models"]:
-        mid = one["id"]
-        said = [w for w in told if w["project"] == slug and w["kind"] == "model" and re.split("[ /]", w["about"])[1:2] == [mid]]
-        mine = [q for q in asked if q["project"] == slug and _versions_in(q, mid)]
-        taken = [c for q in mine if q["state"] != question.OPEN for f in q["fields"] for c in f["choices"]
-                 if _dict(_dict(q["answers"]).get(f["id"])).get("choice") == c["id"] for line in _list(c.get("decides")) if line.startswith("take-model %s/" % mid)]
-        last = max((w["made"] for w in said), default="")
-        state = "choose" if any(q["state"] == question.OPEN for q in mine) else "asked" if any(w["state"] == wish.WAITS for w in said) else ""
-        if not state and any(_in_hand(t) and t["kind"] == "look" and t.get("model") == mid for t in tickets):
-            state = "making"
-        out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "versions": [v["id"] for v in one["versions"]],
-                    "taken": [line.split("/", 1)[1] for line in taken[-1]["decides"] if line.startswith("take-model %s/" % mid)][-1] if taken else "",
-                    "state": state, "asked": last})
+        mid, its = one["id"], begun.get(one["id"], {})
+        out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "print": one["print"], "versions": [v["id"] for v in one["versions"]],
+                    "taken": _text(its.get("taken"), 10),
+                    "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
     return {"made": whole["made"], "making": False, "models": out}
 
 
@@ -1446,7 +1436,7 @@ def build():
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
-                   "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
+                   "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],

@@ -1056,7 +1056,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .of-it[aria-pressed="true"] i { background: var(--yours); }
 .of-it[aria-pressed="true"] svg { visibility: visible; }
 .of-it b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
-.one:has(> [aria-pressed="true"]) .turns, .one:has(> [aria-pressed="true"]) .heard { box-shadow: 0 0 0 3px var(--yours); }
+.turning:not(.alone) > .one:has(> [aria-pressed="true"]) :is(.turns, .heard) { box-shadow: 0 0 0 3px var(--yours); }
 .turning.alone .of-it { display: none; }
 .turn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .round { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: #fff; }
@@ -2276,22 +2276,22 @@ section("show", () => {
 const MODEL_KINDS = { people: "People", animals: "Animals", buildings: "Buildings", things: "Things", drawings: "Drawings", sounds: "Sounds", music: "Music" };
 const SIDES = ["the front", "the front, a little turned", "one side", "the back, a little turned", "the back", "the back, a little turned", "the other side", "the front, a little turned"];
 const sideName = (side, steps) => typeof side === "string" ? side : "from " + SIDES[Math.round(side / steps * 8) % 8];
-const versionName = (id, newest) => !id ? "In the game" : "Version " + id.slice(-1).toUpperCase() + (newest && parseInt(id, 10) !== newest ? " of round " + parseInt(id, 10) : "");
+const ORDER = ["first", "second", "third", "fourth", "fifth"], versionName = (id) => !id ? "In the game" : "The " + (ORDER[id.charCodeAt(id.length - 1) - 97] || "one " + id.slice(-1).toUpperCase());  // as the card that asks calls them (tools/versions.py)
 const roomOf = (g) => g && !g.problem && g.models ? g : null;
 const roomGame = () => roomOf(game()) || roomOf(largeGame());  // the same as the story's above it
 const madeOfIt = {};  // for each game what GET /api/models says, and for which state of the page it was asked
 function partsOf(slug) {
-  const g = roomOf(gameOf(slug)), had = madeOfIt[slug] = madeOfIt[slug] || { sign: "", made: "", models: [] };
-  const sign = g && g.models.made ? JSON.stringify([g.models.made, g.models.models.map((m) => [m.id, m.versions])]) : "";
+  const g = roomOf(gameOf(slug)), had = madeOfIt[slug] = madeOfIt[slug] || { sign: "", models: [] };
+  const sign = g && g.models.made ? JSON.stringify([g.models.made, g.models.models.map((m) => [m.id, m.print, m.versions])]) : "";
   if (sign && sign !== had.sign && !had.asking) {
     had.asking = true;
     fetch("/api/models?project=" + encodeURIComponent(slug), { cache: "no-store" }).then((r) => r.json()).then((all) => {
-      if (Array.isArray(all.models)) Object.assign(had, { sign, made: all.made, models: all.models });
+      if (Array.isArray(all.models)) Object.assign(had, { sign, models: all.models });
     }).catch(() => {}).finally(() => { had.asking = false; for (const then of had.then || []) then(); had.then = []; render(); });  // without an answer it is asked again with the next look at the server
   }
   return had;
 }
-const filePart = (slug, id, version, what) => "/api/model?project=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id) + "&version=" + encodeURIComponent(version) + "&what=" + what + "&at=" + encodeURIComponent(madeOfIt[slug].made);
+const filePart = (slug, id, version, what) => "/api/model?project=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id) + "&version=" + encodeURIComponent(version) + "&what=" + what + "&at=" + encodeURIComponent((madeOfIt[slug].models.find((m) => m.id === id) || {}).print || "");
 const pictureAt = (address) => { const it = new Image(); it.src = address; return it.decode().then(() => it, () => null); };
 const sheets = new Map();
 function sheetOf(address) {  // the last twelve stay: unpacked, each takes some megabytes
@@ -2433,12 +2433,12 @@ let faces = Promise.resolve();
 const faceSeen = new IntersectionObserver((seen) => {
   for (const { target, isIntersecting } of seen) if (isIntersecting) { faceSeen.unobserve(target); faces = faces.then(() => target.isConnected ? target.show() : faceSeen.observe(target)); }
 }, { rootMargin: "300px" });
-function faceOf(slug, m) {
+function faceOf(slug, m, making) {
   const face = el("span", "face"), sheet = m.turn || m.poses;
   face.show = async () => {
     if (m.sound) { const wave = waveShape(filePart(slug, m.id, "", "sound")); face.append(wave); return waveOf(filePart(slug, m.id, "", "sound")); }
     const img = sheet && await pictureAt(filePart(slug, m.id, "", m.turn ? "turn" : "poses"));
-    if (!img) return face.append(el("small", "soft", "No picture"));
+    if (!img) return face.append(el("small", "soft", making ? "\u2026" : "No picture"));
     const canvas = el("canvas"), on = canvas.getContext("2d"), times = Math.min(1, 300 / Math.max(sheet.wide, sheet.high));
     canvas.width = sheet.wide * times; canvas.height = sheet.high * times;
     on.imageSmoothingQuality = "high";
@@ -2496,6 +2496,7 @@ function benchOf(slug, m, was) {
   };
   const remove = (n) => { now.pins.splice(n, 1); keepIt(); showPins(); showList(); focusOn(byKey("pin-says/" + Math.min(n, now.pins.length - 1)) || area); };
   const showList = () => {
+    line.textContent = now.pins.length ? "And all that is not about one spot" : m.turn || m.poses ? "Click the spot that bothers you, or say it in your own words" : "Say it in your own words";
     list.hidden = !now.pins.length;
     list.replaceChildren(...now.pins.map((pin, n) => {
       const input = el("input"), to = () => { turn.stop(); if (turn.side() !== pin.side) turn.to(pin.side); };
@@ -2515,8 +2516,7 @@ function benchOf(slug, m, was) {
     now = read();
     area.value = now.words;
     lack.replaceChildren();
-    title.textContent = m.versions.length ? "What should be different about " + (version ? "version " + versionName(version, newest).slice(8) : "the one in the game") + "?" : "What should be different?";
-    line.textContent = m.sound ? "Say it in your own words" : "All that is not about one spot";
+    title.textContent = m.versions.length ? "What should be different about " + (version ? versionName(version).replace("T", "t") : "the one in the game") + "?" : "What should be different?";
     for (const one of ones) one.pick.setAttribute("aria-pressed", String(one.version === about));
     showPins(); showList();
   };
@@ -2574,18 +2574,17 @@ function benchOf(slug, m, was) {
     b.addEventListener("click", () => { turn.stop(); turn.to(turn.at + by * TURNS * Math.max(1, Math.round(steps / 12))); });  // here a second quick press is meant
     turnRow.append(b);
   }
-  if (rounds.length > 1) its.append(...rounds.toReversed().map((n, i) => Object.assign(button("", "round/" + n, () => { round = n; showRound(); }, i ? "Round " + n : "The newest"), { round: n })));
+  if (rounds.length > 1) its.append(...rounds.toReversed().map((n, i) => Object.assign(button("", "round/" + n, () => { round = n; showRound(); }, i ? ["From the " + (ORDER[n - 1] || n + "th") + " round"] : "The newest"), { round: n })));
   if (m.poses && poses.children.length > 1) turnRow.append(poses);
   const facts = [m.size, m.count > 1 ? "there are " + m.count + " of them in the game" : ""].filter(Boolean).join(", ");
   seen.append(row);
   if (turnRow.children.length) seen.append(turnRow);
-  if (m.turn || m.poses) seen.append(el("p", "soft small", (steps > 1 ? "Drag it to turn it. " : "") + "Click the spot that bothers you."));
   talk.append(title, list, words, lack, el("div", "acts", writer("btn first", "bench/send", "Make new versions", sendAll), status), el("div", "answer"));
   node.append(el("header", "", h, el("small", "", facts ? capital(facts) : ""), button("btn small", "bench/close", () => { const id = m.id; takeInHand(slug, ""); focusOn(byKey("model/" + id), true); }, "Put it back")), ...(rounds.length > 1 ? [its] : []), seen, talk);
   node.classList.toggle("single", !m.versions.length);
   node.say = (one) => {
     const w = one.state === "choose" && asksAbout(slug, m.id);
-    status.replaceChildren(...(w ? [button("link", "bench/choose", () => openCard(keyOf(w)), "New versions wait for your choice")] : one.state ? [one.state === "asked" ? "The studio has your words. " + comesToIt() : "New versions are being made."] : []));
+    status.replaceChildren(...(w ? [button("link", "bench/choose", () => openCard(keyOf(w)), "New versions wait for your choice")] : one.state ? [one.state === "asked" ? "The studio has your words. " + comesToIt() : one.taken ? "The one that you took goes into your game as soon as it is checked." : "New versions are being made. They come to you on this page."] : []));
     status.hidden = !one.state;
   };
   showRound();
@@ -2629,18 +2628,18 @@ section("models", () => {
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
   const top = el("header", "", heading("models", d.many ? "What " + d.title + " is made of" : "What it is made of"),
-    v.making ? el("p", "small", "Its pictures are being made\u2026") : v.made ? el("p", "soft small num", "As it was " + atTime(v.made) + " ", look("Look again", "link small")) : null);
+    v.making && v.made ? el("p", "small num", "Its pictures are being made: " + known.filter((m) => m.turn || m.poses || m.sound).length + " of " + v.models.length) : v.making ? null : v.made ? el("p", "soft small num", "As it was " + atTime(v.made) + " ", look("Look again", "link small")) : null);
   const trouble = v.trouble ? el("div", "faults", el("b", "", "The pictures could not be made."), el("p", "", "You can try it again. If it says the same, tell the studio."), el("ul", "small", el("li", "f", v.trouble.replace(/^PROBLEM:? */, "")))) : null;
   if (!v.made) return [el("div", "room", top, trouble, modelsSaid, v.making ? el("p", "", "The game is opened, and each of its people, animals, buildings and things is turned around once for its picture. That takes a few minutes. They come here by themselves.")
     : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
-  const open = d.inHand && known.find((m) => m.id === d.inHand.id), sign = open && JSON.stringify([d.slug, d.known, open.id, v.models.find((m) => m.id === open.id).taken]);
+  const open = d.inHand && known.find((m) => m.id === d.inHand.id), now = open && v.models.find((m) => m.id === open.id), sign = open && JSON.stringify([d.slug, open, now && [now.taken, now.state === "choose"]]);
   if (!open) bench = null;
   else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
-  if (bench) bench.say(v.models.find((m) => m.id === open.id) || {});
+  if (bench) bench.say(now || {});
   const tile = (one) => {
-    const m = known.find((x) => x.id === one.id), key = d.slug + "/" + d.known + "/" + one.id, [cls, sign, word] = MARKS[one.state] || [];
+    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, v.making && m && !m.turn && !m.poses && !m.sound].join("/"), [cls, sign, word] = MARKS[one.state] || [];
     if (!m) return null;
-    const face = modelTiles[key] = modelTiles[key] || faceOf(d.slug, m), isOpen = m === open;
+    const face = modelTiles[key] = modelTiles[key] || faceOf(d.slug, m, v.making), isOpen = m === open;
     const b = button("model", "model/" + m.id, () => takeInHand(d.slug, isOpen ? "" : m.id), face, el("b", "f clamp", m.name), word ? chip(cls, sign, word) : null);
     b.setAttribute("aria-expanded", String(isOpen));
     return [el("li", "", b), isOpen ? bench : null];

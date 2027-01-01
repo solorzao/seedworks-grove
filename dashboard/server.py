@@ -45,8 +45,8 @@ Routes:
                       what becomes of the numbers that the person found with the sliders in the game's window
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
-  POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, and
-                      what they saw with the numbers on it. Both are laid beside the model, under the id of the wish
+  POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
+                      words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show)
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
                       "awake-on", "awake-off" or "awake-on-battery"} -> tools/running.py
@@ -153,7 +153,7 @@ TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
 MAX_ANSWER = question.MOST_FIELDS * MAX_BODY  # the same for each field of a question
 MAX_SEEN = 400 * 1024  # bytes of the picture that comes with what they say about a model
 MAX_WISH = MAX_BODY + MAX_SEEN * 4 // 3 + 64
-MOST_PINS, MOST_PIN = 20, 300
+MOST_PINS, MOST_PIN = 12, 200
 _deciding = threading.Lock()  # one request or experiment is decided at a time
 _at_work = None  # what the tool was started with that `_deciding` is held for
 _refused_late = {}  # the same of a tool that refused after its answer was given -> what it said, for the next click
@@ -559,20 +559,19 @@ def _with_models(games):
     now = _models
     for game in games:
         if now and game["models"] and game["slug"] == now["project"]:
-            until, trouble = now["until"], ""
-            if until and (not game["models"]["made"] or game["models"]["made"] < now["since"]):  # it ended, and nothing new is there
+            until, trouble = now["until"], []
+            if until:
                 try:
                     lines = [line for line in now["said"].read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
                 except OSError:
                     lines = []
-                said = [line for line in lines if line.startswith("PROBLEM")] or lines[-1:]
-                trouble = said[0][:600] if said and not lines[-1].startswith("DONE") else ""
-            game["models"].update(making=not until, trouble=trouble)
+                trouble = [line for line in lines if line.startswith("PROBLEM")] or ([] if game["models"]["made"] else lines[-1:] or ["no message"])
+            game["models"].update(making=not until, trouble=trouble[0][:600] if trouble else "")
     return games
 
 
 def _pins(value):
-    """The pins as they are kept, or None when they are none: each belongs to one side of the model (`step`), or to one of its poses."""
+    """The pins that came with their words, or None when they are none: each belongs to one side of the model (`step`), or to one of its poses."""
     if not isinstance(value, list) or len(value) > MOST_PINS:
         return None
     out = []
@@ -1004,8 +1003,6 @@ class Handler(BaseHTTPRequestHandler):
             return 404, {"error": "no such game"}
         if kind == "model":
             return self._about_model(studio_view.game_dir(project), project, body)
-        if len(text) > MAX_BODY:
-            return 400, {"error": "invalid text"}
         return 200, {"ok": True, "wish": wish.make(project, text, kind, title, about)}
 
     def _about_model(self, game_dir, project, body):
@@ -1018,16 +1015,15 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid " + ("pins" if pins is None else "picture")}
         if one is None or version and version not in [v["id"] for v in one["versions"]]:
             return 409, {"ok": False, "reason": "This is not there any more. Look at what the game is made of once more."}
-        text = body["text"].strip()
-        wid = wish.make(project, "\n".join([*([text] if text else []), *("%d: %s" % (n, pin["says"]) for n, pin in enumerate(pins, 1))]), "model", "", body["about"])
-        notes, kept = game_dir / ".studio" / "models" / mid / "notes", {"wish": wid, "about": body["about"], "text": text, "pins": pins, "picture": wid + picture[1] if picture else ""}
+        text = "\n".join([body["text"].strip(), *("Pin %d: %s" % (n, pin["says"]) for n, pin in enumerate(pins, 1))]).strip()
+        wid = wish.make(project, text, "model", "", body["about"])
         try:
-            notes.mkdir(parents=True, exist_ok=True)
             if picture:
-                records.write_atomic(notes / kept["picture"], picture[0])
-            records.write_atomic(notes / (wid + ".json"), (json.dumps(kept, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-        except OSError as e:  # what they have said is written down all the same
-            return 200, {"ok": True, "wish": wid, "lost": type(e).__name__}
+                notes = game_dir / ".studio" / "models" / mid / "notes"
+                notes.mkdir(parents=True, exist_ok=True)
+                records.write_atomic(notes / (wid + picture[1]), picture[0])
+        except OSError:  # what they have said is written down all the same
+            pass
         return 200, {"ok": True, "wish": wid}
 
     def _look_at_models(self, body):
