@@ -112,7 +112,7 @@ MESSAGES = {
     "Permission to use Bash with command ... has been denied": ("tests/test_n_settings.py", "Permission to use Bash with command ... has been denied"),
     **{line: ("templates/godot-game/SimTests/Walk.cs", *pieces) for line, pieces in {  # lines of a walk, and where its head shows such
         "x to 560000": ("x to 560000",), "again each 50 until talk = 0": ("again each 50 until talk = 0",), "again": ("again",),
-        "x 1 until found grows": ("x 1 until ", " grows"), "wait 25": ("wait ",), "mark the lamp burns": ("mark the lamp burns",),
+        "x 1 until found grows": ("x 1 until ", " grows"), "wait 25": ("wait ",), "mark the lamp burns": ("mark the lamp burns",), "mark film": ("mark film",),
         "mark at the bridge": ("mark ",)}.items()},
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
