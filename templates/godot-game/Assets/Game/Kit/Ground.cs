@@ -437,8 +437,6 @@ void vertex() {
   c *= mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * sun.y); NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * vec3(0.0, 1.0, 0.0)); }
 void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" };
 
-        private static readonly StringName TuftName = "color", BlossomName = "flower";
-
         /// <summary>One tuft of grass for Strew, as games have it that were begun before there was Grass, which costs less and covers all the land.</summary>
         public Mesh Tuft(Color grass, Color? flower = null)
         {
@@ -460,7 +458,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
             }
             ArrayMesh made = Shape(points, normals, colors, corners);
             ShaderMaterial material = new ShaderMaterial { Shader = TuftShader };
-            material.SetShaderParameter(TuftName, grass); material.SetShaderParameter(BlossomName, flower ?? grass);
+            material.SetShaderParameter(ColorName, grass); material.SetShaderParameter(FlowerName, flower ?? grass);
             made.SurfaceSetMaterial(0, material);
             Goes(material);
             return made;
