@@ -34,9 +34,9 @@
 //   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)  Dots.Fill(at, ...) fills while one holds the key (Sim/Doings.cs)
 //   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it      Dots.Key(at, "sit down") in Paint: what the key does there now (Sim/Touch.cs)
 // Sounds (Waves makes them of a formula, quiet, once and for all: private static readonly float[] Pick = Waves.Chime(880f);)
-//   Sounds.Play(Pick, pitch, loud)   Waves.Chime(hz)  Tone(hz, to)  Knock(hz)  Noise(seconds, low)  Tune(each, hz, hz, ...)  Step(hz)  Whoosh()  Splash()  Sparkle()
+//   Sounds.Play(Pick, pitch, loud)   Waves.Chime(hz)  Tone(hz, to)  Knock(hz)  Noise(seconds, low)  Tune(each, hz, hz, ...)  Step(hz)  Whoosh()  Splash()  Sparkle()  Clack()  Whistle()
 //   Sounds.Loop(Wind, loud)          in each tick; left out it goes silent.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
-//   and                              Waves.Heart(beats)  Crickets()  Birds()   Loop(seconds, formula): one of your own
+//   and                              Waves.Heart(beats)  Crickets()  Birds()  Squeal()   Loop(seconds, formula): one of your own
 //   Sounds.Sing(Song, loud, lively)  a tune under it all, once in Begin or in every tick.   static readonly Tune Song = new Tune(Mood.Calm, 7): Merry, Mysterious, Tense, Sad
 //   Sounds.Moment(Fox)               something great: the game's own melody once, whole and bright.   static readonly Melody Fox = new Melody(4), above the tunes, and in each
 //                                    place the same melody in another mood: new Tune(Mood.Sad, 2, theme: Fox). The next tune is sung by one line, too: Sing lets the last one go

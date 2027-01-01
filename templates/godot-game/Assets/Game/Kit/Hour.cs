@@ -93,7 +93,7 @@ void fragment() {
             from = new Vector3(from.X, Mathf.Max(from.Y, 0.09f), from.Z).Normalized();
             Sun.LookAtFromPosition(from * 50f, Vector3.Zero, Vector3.Up);
             Sun.LightColor = light; Sun.LightEnergy = strong; Sun.Visible = strong > 0.005f;
-            Air.AmbientLightColor = all; Air.AmbientLightEnergy = much; Air.FogLightColor = edge; Air.BackgroundColor = edge;
+            Air.AmbientLightColor = all; Air.AmbientLightEnergy = _airy = much; Air.FogLightColor = edge; Air.BackgroundColor = edge;
 
             Color lit = light.SrgbToLinear() * strong * 0.62f + all.SrgbToLinear() * much;
             Vector3 painted = (from + Vector3.Up * 0.5f).Normalized();

@@ -11,7 +11,7 @@ using Godot;
 
 namespace Game.Runtime
 {
-    public sealed class Model
+    public sealed partial class Model
     {
         /// <summary>Where what follows stands and how it is turned: m.Place = Model.Turn(at, 90f).</summary>
         public Transform3D Place = Transform3D.Identity;
@@ -364,6 +364,7 @@ void fragment() {
             for (int i = _alive.Count - 1; i >= 0; i--)
                 if (_alive[i] is GodotObject there && !IsInstanceValid(there)) _alive.RemoveAt(i);
                 else _alive[i].Step(tick);
+            Leaves(tick);
         }
     }
 }

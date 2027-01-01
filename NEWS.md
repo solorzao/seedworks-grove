@@ -7,6 +7,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 - The first questions about your game read back what you have said, and ask only once how big it may get and when you stop. Your page is shorter: what a switch means unfolds beside it.
 - Less waiting on a busy computer: a check goes on as long as something comes of it, and work on the first piece begins while you still read the plan.
+- A game in three dimensions can have a railway: a line through the hills with bridges, tunnels and stops, and a train in which people sit and walk about.
 - Less waiting: what was only slow because your computer is busy is tried once more and not taken for broken, and what was found wrong with a piece is still known after a break.
 - The film of your game on the page shows the moment that matters, such as the lamp that burns at last, and no longer any ten seconds.
 - The film of your game on the page is twice as sharp, and when it ends it goes over into the picture of its fullest moment.
