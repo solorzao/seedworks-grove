@@ -124,7 +124,8 @@ PERSONS = {
     "question": (("answer",), "C19", "C19 human gates (P6): only the person answers what the studio asks them"),
     "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
     "running": (("begin", "end", "pause", "go-on", "plans", "wishes", "awake", "numbers"), "C19",
-                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan or a wish, whether it keeps the computer awake, and whether a game shows its numbers"),
+                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits "
+                "for their yes to a plan or a wish, whether it keeps the computer awake, and whether a game shows its numbers"),
     "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
     "styles": (("take",), "C19", "C19 human gates (P6): only the person chooses how their game looks, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),

@@ -2200,15 +2200,18 @@ def _measured(game, counts):
         for old in folder.glob("play-*"):  # the computer went off meanwhile. When that was nobody knows, so it is not put into the record
             if time.time() - old.stat().st_mtime > 60:
                 old.unlink()
+    began = pulse._clock()
     yield {"STUDIO_PULSE": str(file)}
+    ended = pulse._clock()  # the studio builds on while somebody plays, and for that no game is called slow
     tape = file.with_suffix(".tape.json")  # the game lays it there when its window is closed, and one that was ended from outside does not
     try:
         its = pulse.read(file) if counts else None
         if its and its["seconds"] >= 5:
+            beside = pulse.beside(began, ended, pulse.its_own_share(file))
             (game / PLAYED).unlink(missing_ok=True)  # it is of the play before
             if tape.is_file():
                 os.replace(tape, game / PLAYED)
-            pulse.keep(game, its, "play")
+            pulse.keep(game, {**its, **beside}, "play")
         for done in (file, tape):
             done.unlink(missing_ok=True)
     except (OSError, records.Busy):  # nobody loses more by it than these numbers

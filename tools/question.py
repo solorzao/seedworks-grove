@@ -1568,6 +1568,9 @@ def _then(qid):
     if _clicked(question):
         _act(question)
     outcome = _nothing_left(question)
+    if outcome and any(one[0] == "take-model" for one in _clicked(question)):
+        import versions  # here, for it needs this file
+        outcome = versions.once_more(question["project"], qid) or outcome
     if outcome:
         with _turn():
             if _asked(qid)["state"] == ANSWERED:

@@ -225,7 +225,7 @@ THROUGH = [
     # the person's own conversation
     ("person", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("person", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary 'yes'"),
-    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/running.py plans at-once; python tools/running.py wishes at-once; python tools/running.py awake off; python tools/newer.py bring"),
+    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/running.py plans at-once; python tools/running.py wishes at-once; python tools/running.py awake off; python tools/running.py numbers on; python tools/newer.py bring"),
     ("person", "studio", "curl -d '{{}}' http://127.0.0.1:8737/api/answer; echo '# more' >> games/pong/docs/concept.md"),
     ("person", "studio", "python tools/styles.py take games/pong water b"), ("person", "studio", "echo pixel > {out}/STYLE.txt; echo x > games/pong/docs/start.md"),
     ("designer", "studio", "python tools/styles.py --as designer show games/pong a b c --in water,pixel && python tools/styles.py --as designer list"),
@@ -558,7 +558,7 @@ BLOCKED = [
     ("C3", "qa", "copy", "python -c \"open('Assets/STYLE.txt', 'w').write('toy')\""),
     *(("C19", who, "studio", "python tools/styles.py take games/pong water b" + more) for who in ("designer", "builder", "helper") for more in ("", " --answer Q-3fa1c2")),
     ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/styles"),
-    *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "$X at-once")),
+    *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "numbers on", "numbers off", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("C25", "qa", "studio", "echo one; python \"tools/request.py\" reject R-0001 --reason x"),
@@ -1729,7 +1729,8 @@ class HookTests(ShellCase):
         """They refuse it themselves, but `unset CLAUDECODE` in the same command hides from them that it comes out of Claude Code at all, and with
         another STUDIO_TRACE they do not find the run. The end of the run changes nothing."""
         asked = [("C19", "python tools/question.py answer Q-3fa1c2 a.json"), ("C19", "unset CLAUDECODE; python tools/wish.py say 'a frog'"),
-                 ("C19", "STUDIO_TRACE=/x/t python tools/running.py go-on"), ("C25", "env -u CLAUDECODE python tools/request.py approve R-0001"),
+                 ("C19", "STUDIO_TRACE=/x/t python tools/running.py go-on"), ("C19", "python tools/running.py numbers on"),
+                 ("C25", "env -u CLAUDECODE python tools/request.py approve R-0001"),
                  ("C19", "python tools/studio_events.py emit --type gate.decided --project pong --summary yes"),
                  ("C27", "python tools/experiment.py decide E-0001 a"), ("C28", "python tools/game_map.py done --project-dir games/pong sound")]
         for more in ({}, {"state": "ended"}):
