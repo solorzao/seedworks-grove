@@ -615,7 +615,7 @@ class SketchTests(PagesBase):
         self.ticket("T-0002", "ready")
         self.ticket("T-0003", "backlog")
         with mock.patch("grow.comes_from", lambda game, fields: {"ticket": "T-0001"} if fields["id"] == "T-0002" else None):
-            self.assertNotIn("build demo T-0002", self.now(), "the plan stands on the page first")
+            self.assertNotIn("build demo T-0002", self.now(), "no plan was written yet")
             qid = self.ask("demo plan", "demo T-0002", "demo T-0003")
             self.assertEqual(self.now(), ["drafts demo look", "build demo T-0002"])
             item = self.one("build")
@@ -635,6 +635,42 @@ class SketchTests(PagesBase):
             self.assertIn("The tests of T-0002 are written already: to building, and then step 4", self.one("build")["how"])
             with mock.patch.object(whats_next, "_other_by_now", lambda folder, tid: True):
                 self.assertIn("the plan has changed since, so first python tools/worktree.py update", self.one("build")["how"])
+
+    def test_the_tests_of_the_first_ticket_begin_as_soon_as_it_is_ready_and_do_not_wait_for_the_question(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.moved("building")
+        self.emit("ticket.tried", ticket="T-0001", actor="builder")
+        self.copied()
+        self.ticket("T-0002", "backlog")
+        self.ticket("T-0003", "backlog")
+        lead = {"agent_id": "a2", "session_id": "s"}
+        with mock.patch("grow.comes_from", lambda game, fields: {"ticket": "T-0001"} if fields["id"] == "T-0002" else None), \
+                mock.patch.object(whats_next, "_spec_begun", lambda folder: True), mock.patch.object(whats_next, "BEGINS", 0):
+            self.emit("agent.started", actor="tech-lead", data=lead)
+            self.ticket("T-0002", "ready")
+            self.emit("ticket.moved", ticket="T-0002", actor="tech-lead", data={"from": "backlog", "to": "ready"})
+            self.assertNotIn("build demo T-0002", self.now(), "the sketch is still being drawn, so there is nothing yet out of which it could grow")
+            self.moved("done")
+            self.assertEqual(self.now(), ["drafts demo look", "build demo T-0002"], "the tech lead writes the next ones, and nobody has been asked yet")
+            how = self.one("build")["how"]
+            for piece in ("Commit what the tech-lead agent has written until now", "worktree.py create", "qa agent in the background", "no stage building, and no builder"):
+                self.assertIn(piece, how)
+            self.emit("agent.stopped", actor="tech-lead", data=lead)
+            self.assertEqual(self.now(), ["drafts demo look", "build demo T-0002", "plan demo plan"])
+            self.assertIn("first do the item plan", self.one("build")["how"])
+            self.emit("agent.started", actor="tech-lead", data=dict(lead, agent_id="a3"))
+            self.assertNotIn("build demo T-0002", self.now(), "it changes the plan")
+            self.emit("agent.stopped", actor="tech-lead", data=dict(lead, agent_id="a3"))
+            self.emit("ticket.tried", ticket="T-0001", actor="builder")
+            self.assertNotIn("build demo T-0002", self.now(), "the sketch is newer than the plan")
+            self.emit("agent.stopped", actor="tech-lead", data=dict(lead, agent_id="a4"))
+            qid = self.ask("demo plan", "demo T-0002", "demo T-0003")
+            self.assertIn("while you read the plan", self.one("build")["text"])
+            self.answer(qid, "no")
+            question.close(qid, "done")
+            self.assertNotIn("build demo T-0002", self.now(), "they want another plan")
 
     def test_one_that_was_cut_off_goes_on_and_is_no_work_on_the_game(self):
         self.told()
