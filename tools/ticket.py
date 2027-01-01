@@ -562,15 +562,20 @@ def _give_up_problem(project_dir, meta):
 
 def _no_plan_yet(project_dir, slug, meta):
     """Why a studio that works by itself may not begin this ticket, or None: nothing is built before the person's yes to the plan, or before
-    the plan stands on the dashboard when they have decided that this is enough. What is begun goes on. The pick of an experiment is a yes of its own."""
+    the plan stands on the dashboard when they have decided that this is enough. And the first piece not while words of theirs lie unread, such as those
+    about the sketch: they change the plan. What is begun goes on. The pick of an experiment is a yes of its own."""
     import question  # here, as the next two: they import this file
     import running
     import whats_next
     if meta.get("kind") in NOT_BUILT or meta.get("stage") in whats_next.BEGUN or not running.alone():
         return None
     metas = [split_front_matter(records.read_text(path))[0] for path in (Path(project_dir) / "tickets").glob("T-*.md")]
-    if whats_next.may_begin(question.everything().values(), slug, [(m.get("kind"), m.get("stage")) for m in metas if m.get("kind") not in NOT_BUILT]):
-        return None
+    asked, stages = list(question.everything().values()), [(m.get("kind"), m.get("stage")) for m in metas if m.get("kind") not in NOT_BUILT]
+    if whats_next.may_begin(asked, slug, stages):
+        import wish
+        unread = [] if any(stage in (*whats_next.BEGUN, "done") for _, stage in stages) else whats_next.unheard(asked, wish.everything().values(), slug)
+        return ("C19 human gates (P6): nothing of %s is built yet, and the person has said something that nobody has taken up: %s. The plan is changed by it first: "
+                "run-studio, answered and wish (.claude/skills/run-studio/SKILL.md)" % (slug, ", ".join(unread))) if unread else None
     return ("C19 human gates (P6): nothing of %s is built yet, for the person has not said yes to its plan, and here the studio works by itself. "
             "Show it to them first: run-studio, plan (.claude/skills/run-studio/SKILL.md)" % slug)
 

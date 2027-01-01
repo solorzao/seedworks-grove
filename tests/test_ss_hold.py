@@ -56,7 +56,8 @@ class Stars(test_a_worktree.Repos):
     def beside(self, copy):
         """As if `styles.py beside` had just laid both into one picture."""
         (copy / ".studio").mkdir(exist_ok=True)
-        (copy / styles.BESIDE).write_bytes(b"both")
+        for name in (".studio/look.png", styles.BESIDE):
+            (copy / name).write_bytes(b"seen")
 
     def ask(self):
         return question.ask("pong", {"title": "How shall your game look?", "then": "Build it.", "fields": [{
@@ -297,8 +298,10 @@ class HowCloseItIs(Stars):
         self.beside(copy)
         self.no("verify", "T-0001", role="qa", says="Say it behind --star")
         self.no("verify", "T-0001", "--star", "paler", role="qa", says="one sentence for the person")
-        os.utime(copy / styles.BESIDE, (1, 1))
-        self.no("verify", "T-0001", "--star", "close", role="qa", says="as it is saved now")
+        for name in (styles.BESIDE, ".studio/look.png"):
+            self.beside(copy)
+            os.utime(copy / name, (1, 1))
+            self.no("verify", "T-0001", "--star", "close", role="qa", says="as it is saved now")
 
     def test_the_person_reads_it_when_the_piece_is_in_their_game(self):
         self.assertIsNone(self.said())

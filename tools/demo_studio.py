@@ -222,15 +222,13 @@ def _questions(game, blocked):
                    {"id": "where", "label": "Where do the points stand?", "suggest": "beside", "words": "may",
                     "choices": _choices(("beside", "Beside the pile", ""), ("above", "Above the pile", ""),
                                         ("end", "Only at the end of a round", "Nothing distracts you"))},
-                   {"id": "name", "label": "What shall the points be called?", "help": "The word in front of the number.", "suggest": "rows", "words": "may",
-                    "choices": _choices(("rows", "Rows", "They count what you filled"), ("points", "Points", ""))},
                    {"id": "more", "label": "Anything else about it?", "must": False, "words": "may"}],
         "show": ["docs/concept.md", "tickets/%s.md" % blocked], "play": "game", "about": ["%s %s" % (slug, blocked)],
         "then": "Write the answers into the acceptance of %s, then build it." % blocked}, game)
 
 
 def _first_questions(game):
-    """What a new game begins with: the wish that it was made of, and many fields, most of them in the person's own words."""
+    """What a new game begins with: the wish that it was made of, and the first three questions, one of them only in the person's own words."""
     told = wish.make("studio", RALLY, "new-game", "Rally")
     wish.take(told, "Your game is there. The first questions about it wait for you.")
     slug, choices = game.name, _choices(("yours", "Your own words, as you sent them", "They stand on the page of your game exactly like this"),
@@ -242,14 +240,6 @@ def _first_questions(game):
                     "into": "docs/concept.md#Hook", "choices": choices},
                    {"id": "loop", "label": "What do you do again and again?", "help": "Three to five steps, each something that you do or see.",
                     "into": "docs/concept.md#Core loop"},
-                   {"id": "end", "label": "How does a round end?", "suggest": "lose", "words": "may", "into": "docs/design.md#Mechanics",
-                    "choices": _choices(("lose", "You lose at some point", "The next round is the chance to do better"),
-                                        ("win", "You can win", "There is a last thing to reach"), ("time", "The time is up", ""))},
-                   {"id": "keys", "label": "What do you play it with?", "suggest": "keys",
-                    "choices": _choices(("keys", "Keyboard", ""), ("mouse", "Mouse", ""), ("pad", "Controller", "You need one at hand to try it"))},
-                   {"id": "size", "label": "How big may it get, and when do you stop?", "words": "must", "into": "docs/concept.md#Scope",
-                    "help": "How much of your own time it gets, how you notice that it is no fun, and what you do then."},
-                   {"id": "not", "label": "What will it not have?", "must": False, "words": "may"},
                    {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "suggest": "yes",
                     "choices": [{"id": "yes", "label": "Yes, begin", "decides": "approve"}, {"id": "no", "label": "Not yet"}]}],
         "about": [slug + " concept"], "then": "python tools/question.py write puts them on the pages of the game. Then comes the plan."}, game)

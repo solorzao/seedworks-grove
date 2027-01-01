@@ -4,6 +4,7 @@ Controls: C9 (a recording goes the same way every time), C12 (the landing). Prin
 Python stdlib only.
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -133,7 +134,7 @@ class TheStudioDoesItByItself(Repos):
         for text, begins in (("", False), ("A\n\n## One\n", False), ("A\n\n## One\nReached: x = 1\n", True)):
             if text:
                 (self.game / story.FILE).write_text(text, encoding="utf-8")
-            with self.subTest(text), mock.patch.object(reached.subprocess, "Popen") as popen, mock.patch.object(reached.os, "setpriority", create=True), mock.patch.dict(reached.os.environ, CLAUDECODE="1"):
+            with self.subTest(text), mock.patch.object(subprocess, "Popen") as popen, mock.patch.object(os, "setpriority", create=True), mock.patch.dict(os.environ, CLAUDECODE="1"):
                 self.assertEqual((reached.begin(self.game), popen.called), (begins, begins))
             if begins:
                 self.assertEqual(popen.call_args[0][0][1:], [str(Path(reached.__file__).with_name("story.py")), "play", str(self.game.resolve())])

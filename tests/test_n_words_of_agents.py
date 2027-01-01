@@ -28,6 +28,7 @@ from studio_case import REPO, Base
 sys.path.insert(0, str(REPO / "hooks"))
 import factory_common  # noqa: E402
 import protect_tests  # noqa: E402
+import records  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import request_schema  # noqa: E402
@@ -89,6 +90,8 @@ ELSEWHERE = {
     'git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl',  # test_the_log_says_which_reviews_and_yeses_there_are runs it
     'git log -1 --grep "^<slug>: T-0001 is blocked"',  # test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up runs it
     'git log -1 --grep "^<slug>: T-0001, the sketch"',
+    "mktemp -d", 'D=$(mktemp -d) && cp -r <copy> "$D/game" && echo "$D/game"',  # test_rr_guard.py runs them
+    'D=$(mktemp -d) && cp -r <game> "$D/game" && echo "$D/game"',
     'git clone -q . "<temp>/studio"', "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     "git remote -v", "https://github.com/solorzao/seedworks-grove",  # test_a_place_of_ones_own does what README.md says about them
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
@@ -1220,14 +1223,19 @@ class RunTests(Words):
     def setUp(self):
         super().setUp()
         text = read(".claude/skills/run-studio/examples.md")
-        self.first, self.look, self.story, self.world, self.way, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.first, self.missing, self.look, self.story, self.world, self.way, self.plan, self.stuck, self.good = self.examples
+        self.about_a_new_game = self.first["fields"] + self.missing["fields"]
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
         (self.root / "studio.json").write_text('{"projects": [{"slug": "frog", "path": "games/frog"}]}', encoding="utf-8")
         shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
         for name in self.plan["show"]:
-            (self.frog / name).write_text("x\n", encoding="utf-8")
+            (self.frog / name).write_text("---\nstage: backlog\n---\n" if name.startswith("tickets/") else "x\n", encoding="utf-8")
+        for n, point in enumerate(self.good["fields"][:-1], 1):  # the click is the yes to a draft, so there is one
+            (self.frog / "requests").mkdir(exist_ok=True)
+            (self.frog / "requests" / ("R-000%d.json" % n)).write_bytes(records.request_bytes({"id": "R-000%d" % n, "status": "draft", "ask": point["label"], "tickets": []}))
         (self.frog / "docs" / "drafts").mkdir()
         for name in "abc":
             (self.frog / "docs" / "drafts" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")
@@ -1282,10 +1290,11 @@ class RunTests(Words):
             self.assertIn(rule, said)
 
     def test_the_building_begins_at_the_yes_to_the_plan_whatever_else_they_wish_then(self):
-        """Two wishes came half a minute after the yes. They were asked about, the plan was changed by them, a second yes was asked for, and
-        the first test of the game was begun thirteen minutes late."""
-        self.assertIn("After the yes the building does not wait for it: each point is a draft", self.item("wish"))
-        self.assertIn("a yes that came since holds, and building begins without asking again", self.item("wish"), "nine seconds lay between the two")
+        """Two wishes came half a minute after the yes. They were asked about, the plan was changed by them, a second yes was asked for, and the first
+        test of the game was begun thirteen minutes late. In another game what they said of the sketch was built as it had been, and then built again."""
+        self.assertIn("Said before the first builder began, as of the sketch: the `tech-lead` agent changes the plan by it first", self.item("wish"))
+        self.assertIn("Later the building does not wait for it: each point is a draft", self.item("wish"))
+        self.assertIn("a yes that came holds, and building begins without asking again", self.item("wish"), "nine seconds lay between the two")
         self.assertIn("Meanwhile `build` names the tests of its first ticket. After a yes without new words `build` that", self.item("plan"))
         self.assertIn("On plan=yes without words: T-0002 is in ready already", self.plan["then"])
 
@@ -1294,7 +1303,7 @@ class RunTests(Words):
 
     def test_only_one_choice_is_the_yes_to_a_plan(self):
         """The tools tell the yes by it (tools/whats_next.py). Any other answer, closed or not, lets nobody build."""
-        self.assertEqual([(f["id"], [c["id"] for c in f["choices"]]) for f in self.plan["fields"]], [("plan", ["yes", "change"])])
+        self.assertEqual([(f["id"], [c["id"] for c in f.get("choices", [])]) for f in self.plan["fields"]], [("sketch", []), ("plan", ["yes", "change"])])
         self.assertIn("only the choice `yes` of its field `plan`", self.item("plan"))
         self.assertNotIn("counts as the yes", self.RUN + self.plan["then"])
         self.assertIn('question.py answer <Q-id> drafts/yes.json` with {"plan": {"choice": "yes", ', TEXTS["/gate"], "typed without a run, it would be asked for again")
@@ -1311,8 +1320,8 @@ class RunTests(Words):
     def test_the_first_form_marks_the_parts_with_the_clicks_and_no_agent_does(self):
         """Claude Code stopped the command that wrote a part down as done for the person, and the stage could not end."""
         parts = {p["id"]: p["stage"] for p in json.loads(read("catalog/game-map.json"))["parts"]}
-        does = {one for f in self.first["fields"] if "gate" not in f for c in f.get("choices", []) for one in c.get("decides", [])}
-        named = {one.split()[1] for one in self.first["about"]} - {"concept"}
+        does = {one for f in self.about_a_new_game for c in f.get("choices", []) for one in c.get("decides", []) if one != "approve"}
+        named = {one.split()[1] for one in self.first["about"] + self.missing["about"]} - {"concept"}
         self.assertEqual({one for one in does if one.startswith("needed ")}, {"needed " + p for p in named})
         self.assertEqual({one for one in does if one.startswith("done ")}, {"done " + p for p in named if parts[p] == "concept"})
         for kind in ("request", "experiment"):
@@ -1367,7 +1376,7 @@ class RunTests(Words):
     def test_the_studio_says_itself_what_would_do_a_game_good_and_the_person_clicks(self):
         """They have never made a game, and sat before an empty field when all that was planned was built."""
         task = TEXTS["designer"].split("\n## A look with fresh eyes\n")[1].split("\n## ")[0]
-        for rule in ("at most three points", "What could be said of any game", "Always name the file", "so that somebody else can check it in the picture",
+        for rule in ("at most two points", "What could be said of any game", "Always name the file", "so that somebody else can check it in the picture",
                      '"nothing that is worth their time" is a good answer too', "Never say that the game is fun", "You write nothing into the game's folder",
                      "`python tools/godot_run.py picture <game> <your folder>/a.png --played`"):
             self.assertIn(rule, task)
@@ -1377,14 +1386,14 @@ class RunTests(Words):
         self.assertIn("also beside a gate's card", self.item("look"), "else the one who holds to \"no question beside a card\" asks nothing, and the list names it for ever")
         self.assertIn("what its line says holds the game back", self.item("next"), "the line also names what was put off, and that is asked about")
         *points, own = self.good["fields"]
-        self.assertLessEqual(len(points), 3)
-        for field in points:
+        self.assertLessEqual(len(points), 2)
+        for n, field in enumerate(points, 1):
             self.assertEqual(([c["id"] for c in field["choices"]], field["suggest"], field["words"]), (["yes", "leave"], "yes", "may"))
             self.assertTrue(field["help"].startswith("Now: "), "what one sees in the picture")
-            self.assertIn("part of %s" % field["id"], self.good["then"])
+            self.assertEqual([c["decides"] for c in field["choices"]], [["approve R-000%d" % n], ["give-up R-000%d" % n]], "the click is the yes, and nobody asks again")
         self.assertEqual((own.get("choices"), own["must"], own["words"]), (None, False, "may"), "one click takes all, also when they have noticed nothing")
         self.assertEqual((self.good["play"], self.good["about"]), ("game", ["frog suggestions"]))
-        self.assertIn("This answer is no yes to any of them", self.good["then"])
+        self.assertIn("without a second yes", self.good["then"])
 
     def test_a_sketch_is_made_quickly_played_and_thrown_away(self):
         """Its builder has a quarter of an hour, so its order is short and says first what tells whether the game can be played."""
@@ -1430,11 +1439,11 @@ class RunTests(Words):
         self.assertIn('T-0001, the sketch" -m "<the builder', TEXTS["/build"])  # what it says would be gone with the conversation that heard it
         self.assertIn('git log -1 --grep "^<slug>: T-0001, the sketch"', lead)
         self.assertEqual(self.plan["play"], "sketch")
-        self.assertIn("`play` when there is a sketch", self.item("plan"))
+        self.assertIn("after a sketch `play` and the field `sketch`", self.item("plan"))
 
     def test_a_story_has_something_to_do_and_a_moment_that_counts(self):
         """Two test games were beautiful, and one walked and pressed the same key. The moment that their people loved was asked about after three hours."""
-        into = {f.get("into"): f for f in self.first["fields"]}
+        into = {f.get("into"): f for f in self.about_a_new_game}
         self.assertIn("one moment", into["docs/design.md#Feel notes"]["label"])
         self.assertIn('under "Feel notes" in docs/design.md', read("catalog/game-map.json").replace('\\"', '"'))
         self.assertNotIn("docs/kill-criteria.md#Time and effort", into, "the same as the size: both people gave the same answer twice")
@@ -1457,7 +1466,7 @@ class RunTests(Words):
             for piece in pieces:
                 self.assertIn(piece, TEXTS[text], text)
         self.assertNotIn("neighbours look different", TEXTS["a sketch"])
-        self.assertLessEqual(len(self.first["fields"]), 9, "the first form asks no more than it did before it asked for the moment")
+        self.assertLessEqual(max(len(example["fields"]) for example in self.examples if example is not self.world), 3)
 
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
@@ -1487,27 +1496,29 @@ class RunTests(Words):
         """Each part of it, and each of them in the place where the map looks for the answer."""
         parts = json.loads(read("catalog/game-map.json"))["parts"]
         first = [p for p in parts if p["stage"] == "concept"]
-        self.assertLessEqual({"frog " + p["id"] for p in first}, set(self.first["about"]))
-        self.assertLessEqual(set(self.first["about"]) - {"frog concept"}, {"frog " + p["id"] for p in parts})
-        into = [field["into"] for field in self.first["fields"] if "into" in field]
+        about = self.first["about"] + self.missing["about"]
+        self.assertLessEqual({"frog " + p["id"] for p in first}, set(about))
+        self.assertLessEqual(set(about) - {"frog concept"}, {"frog " + p["id"] for p in parts})
+        into = [field["into"] for field in self.about_a_new_game if "into" in field]
         self.assertEqual(len(into), len(set(into)), "two answers under one heading")
         for part in first:
             self.assertTrue([place for place in into if place.split("#")[0] in part["answered_in"] and '"%s"' % place.split("#")[1] in part["answered_in"]], part["id"])
         for place in into:
             page, heading = place.split("#")
             self.assertIn("\n## %s\n" % heading, (self.frog / page).read_text(encoding="utf-8"))
-        asked, = [f for f in self.first["fields"] if f["id"] == "parts"]  # the list stood five questions above it
-        for one in self.first["about"][6:]:
-            self.assertIn(next(p["title"] for p in parts if "frog " + p["id"] == one), asked["help"], "marked, and not named to the person where they are asked")
+        yes = self.first["fields"][-1]["choices"][0]  # nobody can tell from a list what a first version needs, so the yes marks it, and says what that is
+        self.assertEqual({"frog " + one.split()[1] for one in yes["decides"][1:]}, set(self.first["about"]) - {"frog concept"} - {"frog " + p["id"] for p in first})
+        for said in ("one whole round", "good controls", "read while playing", "a first look", "sounds"):
+            self.assertIn(said, yes["means"], "marked, and not said where they click")
 
     def test_the_first_form_reads_back_what_was_said_and_asks_once_when_to_stop(self):
         """Three of twelve questions were about giving up, before there was anything, and the first one asked for what they had just written."""
         first, = [f for f in self.first["fields"][:1]]
         self.assertEqual((first["label"], first["suggest"]), ("This is your game, as you have said", "yours"))
         self.assertNotIn("Nothing to do", first["help"], "the page takes no form in which it is not clicked")
-        about = lambda part: [f["id"] for f in self.first["fields"] if any("done " + part in c.get("decides", ()) for c in f.get("choices", ()))]  # noqa: E731
+        about = lambda part: [f["id"] for f in self.about_a_new_game if any("done " + part in c.get("decides", ()) for c in f.get("choices", ()))]  # noqa: E731
         self.assertEqual((about("size-and-platform"), about("kill-criteria")), (["scope"], ["scope"]))
-        self.assertNotIn("Who is it for", json.dumps(self.first), "their sentence says it: my kid should be able to play it")
+        self.assertNotIn("Who is it for", json.dumps(self.about_a_new_game), "their sentence says it: my kid should be able to play it")
         self.assertIn("What their first sentence answers is read back, not asked", self.item("concept"))
 
     def test_the_message_to_the_phone_says_what_the_card_says(self):
@@ -1518,7 +1529,7 @@ class RunTests(Words):
         """A card about the same words came two minutes later, and whoever had gone away found it after hours."""
         last = self.first["fields"][-1]
         self.assertEqual((last["gate"], last["label"], last["suggest"]), ("concept", "Shall the studio begin with this game?", "yes"))
-        self.assertEqual([(c["label"], c.get("decides", "")) for c in last["choices"]], [("Yes, begin", "approve"), ("Not yet", "")])
+        self.assertEqual([(c["label"], c.get("decides", [""])[0]) for c in last["choices"]], [("Yes, begin", "approve"), ("Not yet", "")])
         self.assertEqual([f["id"] for f in self.first["fields"] if "gate" in f], [last["id"]])
         self.assertIn("last the decision about the stage (`gate`)", self.item("concept"))
         self.assertIn("without `gate`", self.first["then"])

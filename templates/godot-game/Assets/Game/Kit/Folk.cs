@@ -334,6 +334,8 @@ namespace Game.Runtime
                 Build.Stout => (0.60f, 0.60f, 0.30f, 0.215f, -0.04f),
                 _ => (0.74f, 0.54f, 0.20f, 0.20f, 0.02f),
             };
+            bool grown = Style.Now.Real && !Style.Now.Small; // no toy: a head as people have it, and no painted cheeks
+            if (grown) _size *= 0.74f;
             _hip = _wide * 0.5f;
             _high = Legs + _torso + 2.9f * _size;
             _flat = build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f;
@@ -341,6 +343,7 @@ namespace Game.Runtime
             T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
             Color skinned = skin ?? Next(Skins, 2), cloth = coat ?? Next(Coats, 3), leg = trousers ?? Any(Trousers, 3);
             Color haired = hairs ?? (build == Build.Old ? Grey : Any(Hairs, 4)), head = hats ?? (hat == Hat.Straw ? new Color("e2c27a") : cloth.Darkened(0.35f));
+            Model.Who = (skinned, haired);
             Hair style = hair ?? (skirt != null ? (build == Build.Child ? Hair.Braids : Hair.Bun) : Hair.Short);
 
             Feet = new Foot[2];
@@ -352,7 +355,7 @@ namespace Game.Runtime
             Model eyes = new Model(), mouth = new Model();
             for (int side = -1; side <= 1; side += 2)
             {
-                eyes.Pebble(Dark, new Vector3(side * 0.37f, 0f, 0f) * _size, new Vector3(0.095f, 0.15f, 0.05f) * _size);
+                eyes.Pebble(Dark, new Vector3(side * 0.37f, 0f, 0f) * _size, new Vector3(0.095f, grown ? 0.085f : 0.15f, 0.05f) * _size);
                 eyes.Glow = -0.6f; eyes.Pebble(Colors.White, new Vector3(side * 0.37f + 0.035f, 0.06f, 0.045f) * _size, new Vector3(0.032f, 0.04f, 0.015f) * _size, 0f, 0, 1); eyes.Glow = 0f;
             }
             mouth.Pebble(new Color("8c3b3b"), Vector3.Zero, new Vector3(0.14f, 0.11f, 0.04f) * _size, 0f, 0, 1);
@@ -381,6 +384,7 @@ namespace Game.Runtime
             }
             _elbow[1].AddChild(Hand); _elbow[0].AddChild(_left);
             Hand.Position = _left.Position = Vector3.Down * arm * 0.54f;
+            Model.Who = null;
             if (holds != Holds.Nothing) Part(Held(holds), Vector3.Zero, Hand);
         }
 
@@ -421,11 +425,11 @@ namespace Game.Runtime
             float r = _size;
             Vector3 At(float x, float y, float z) { return new Vector3(x, y, z) * r; }
             m.Pebble(skin, Vector3.Zero, At(0.96f, 1f, 0.93f), 0f, 0, 3);
-            m.Pebble(skin.Lerp(new Color("e07a5f"), 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
+            m.Pebble(skin.Lerp(new Color("e07a5f"), Style.Now.Real ? 0.08f : 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Pebble(skin, At(side * 0.95f, -0.04f, 0f), At(0.12f, 0.2f, 0.15f), 0f, 0, 1);
-                m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
+                if (!Style.Now.Real || Style.Now.Small) m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
                 m.Tube(hair.Darkened(0.15f), 0.028f * r, 0.022f * r, At(side * 0.26f, 0.3f, 0.895f), At(side * 0.38f, 0.335f, 0.855f), At(side * 0.5f, 0.29f, 0.795f));
                 if (style == Hair.Braids)
                 {
@@ -684,6 +688,7 @@ namespace Game.Runtime
             (Legs, _long, _thick) = kind switch { Beast.Fox => (0.28f, 0.44f, 0.105f), Beast.Cat => (0.2f, 0.34f, 0.08f), _ => (0.36f, 0.5f, 0.135f) };
             float w = _thick, l = _long;
             Color light = color.Lerp(new Color("fff6e8"), 0.75f), dark = new Color("2c2430"), feet = kind == Beast.Fox ? new Color("4a3230") : color;
+            Model.Who = (Colors.Transparent, color); // fur
             AddChild(_body);
             Model m = new Model();
             float all = l * 0.68f + 2.5f * w; // from the rump to the chest in one piece, turned on a lathe that lies
@@ -732,6 +737,7 @@ namespace Game.Runtime
                 AddChild(_upper[i] = new MeshInstance3D { Mesh = a });
                 AddChild(_lower[i] = new MeshInstance3D { Mesh = b });
             }
+            Model.Who = null;
         }
 
         private protected override void Counts() { for (int i = 2; i < 4; i++) Feet[i].Home.Z = Sits ? -_long * 0.1f : -_long * 0.38f; }
