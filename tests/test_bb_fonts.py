@@ -69,6 +69,14 @@ class ShelfTests(unittest.TestCase):
 
 
 class PictureTests(DraftsBase):
+    def test_each_font_is_called_as_it_calls_itself_for_a_test_may_know_it_by_that(self):
+        for name in letters.shelf():
+            data = (letters.SHELF / (name + ".ttf")).read_bytes()
+            at = Font(data).tables["name"][0]
+            many, texts = struct.unpack_from(">2H", data, at + 2)
+            said = [struct.unpack_from(">6H", data, at + 6 + 12 * n) for n in range(many)]
+            self.assertIn(letters.family(name), [data[at + texts + where:at + texts + where + long].decode("utf-16-be") for which, _, _, what, long, where in said if which == 3 and what in (1, 16)])
+
     def test_the_browser_gets_the_letters_with_the_picture_and_the_file_stays(self):
         plain = svg().encode("utf-8")
         self.assertEqual(letters.dressed(plain), plain)

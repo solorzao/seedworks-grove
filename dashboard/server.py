@@ -61,7 +61,8 @@ Routes:
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish.
                       About a picture of the game (`about`: "picture now") the same, with {at, second}: when it was made, and how far its film had come
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show). With {id, name} the person calls one of them so
-  POST /api/styles    {project, do: "show"} -> draws the moments of the game itself in other styles (tools/styles.py again);
+  POST /api/styles    {project, do: "ask"} -> asks whether a game that began before there were styles shall get them (tools/older.py ask);
+                      {project, do: "show"} -> draws the moments of the game itself in other styles (tools/styles.py again);
                       {project, do: "take", style} -> the person takes one of those that they have seen
   POST /api/pulse     {project, for: "laptop", "computer" or "gaming"} -> what the game shall run well on (tools/weight.py)
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
@@ -152,6 +153,7 @@ import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import letters  # noqa: E402
 import newer  # noqa: E402
+import older  # noqa: E402
 import pulse  # noqa: E402
 import question  # noqa: E402
 import reached  # noqa: E402
@@ -1251,16 +1253,23 @@ class Handler(BaseHTTPRequestHandler):
         return make_models(project, game_dir)
 
     def _other_styles(self, body):
-        """The game in other styles, and the one of them that the person takes."""
+        """The game in other styles, and the one of them that the person takes. An older game has to get them first."""
         project, style, do = body.get("project"), body.get("style", ""), body.get("do")
         if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
             return 400, {"error": "invalid project"}
-        if do not in ("show", "take"):
+        if do not in ("ask", "show", "take"):
             return 400, {"error": "invalid do"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
         its = studio_view.in_styles(game_dir, project)
+        if do == "ask":
+            if its is not None:
+                return 409, {"ok": False, "reason": "Your game can be drawn in other styles already."}
+            code, answer = _decide("older.py", "ask", "--project-dir", str(game_dir), "--again")  # also when they have said no to it once
+            if code == 200 and not older.how_far(game_dir)[0]:
+                return 409, {"ok": False, "reason": "The studio has nothing to ask here. Say in your own words under \u201cTell the studio\u201d how your game shall look."}
+            return code, answer
         if its is None:
             return 409, {"ok": False, "reason": "This game was begun before there were styles, and cannot be drawn in another one yet."}
         if do == "show":

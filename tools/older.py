@@ -42,8 +42,11 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 
 GIVES = "what every new game has"  # the choice of such a request, by which it is known
+LOOKS = "Assets/Game/Kit/Style.cs"  # a game that has it can be drawn in every style, and nothing of a scene in docs/drafts is built into it (Game.csproj)
 # file, a word in it that older ones lack, what the person reads, what has to be seen in the end
-OFFERS = (
+OFFERS = (  # the card on the page cuts a long list, so what they ask for most stands first
+    (LOOKS, "", "a look of your choice (from pixel art to as real as it gets)",
+     "the game looks as it did until you choose another look for it, and drawn in another one all of it changes, and every word is as easy to read"),
     ("Assets/Game/Frame.cs", "", "a pause with settings", "Escape opens the pause in the game's own colours, the game stands still, and it goes on from there"),
     ("Assets/Game/InputSource.cs", "Joy", "a gamepad", "a gamepad steers the game and opens the pause"),
     ("Assets/Game/Kit/Tune.cs", "", "a tune of its own", "a tune of the game's own plays, and the pause turns it down"),
@@ -68,6 +71,19 @@ FACTORY = "Assets/Sim/GameFactory.cs"  # the one file that names the game. What 
 KEPT = ("All", "Play", "EveryNumberChangesTheGame", "Counters", "StandIn", "Script")  # of what the template has in SPLIT, this is no test of Pong: a game needs it too
 ROWS = re.compile(r'^ +(?:T|Test)\("')  # a line in a list of tests
 NO_PIECE = ("tuning", "playtest", "sketch", "look")  # kinds of tickets that build nothing of the real game
+# What a game's own lines may still say to the kit as it was once: a file, a word that it has since then, how such a line looks, and what the newest kit wants to hear
+# there. The first does not build, the second stops the picture, and the third is seen in one look only: there every shape that is made like this is missing. Whoever
+# changes the kit under the games that there are adds a line here, and nobody has to find it out again
+ONCE = (
+    ("Assets/Sim/Talk.cs", "struct Line", re.compile(r"\(\s*string\s+Who\s*,\s*string\s+Says\s*\)"),
+     "a line of a talk is a `Talk.Line` now, so a list of them is a `List<Talk.Line>`"),
+    ("Assets/Game/Kit/Ground.cs", "Follow is told parts", re.compile(r"\.\s*Follow\((?=[^;]*,[^;]*,)"),
+     "`Follow` is told parts of the picture now and no metres: how tall she stands in it, such as 0.23, and how far from the top the horizon lies, such as 0.36. "
+     "From 11 m behind she is 0.15 tall. A test that holds the camera to metres goes by the picture, too"),
+    ("Assets/Game/Kit/Shapes.cs", "WithMade", re.compile(r"\bAddSurfaceFromArrays\((?![^;]*(?:Format|Flags|WithMade))[^;]*;"),
+     "a shape that is made anew out of one of the kit is missing in the game as real as it gets, unless it says how its parts are written down: "
+     "`AddSurfaceFromArrays(..., arrays, null, null, <the shape of the kit>.SurfaceGetFormat(0))`"),
+)
 ALIKE = 0.5  # as many of its lines an older version has to share with a file, or it is not what the file was made from
 
 
@@ -317,17 +333,33 @@ def is_offer(req):
     return isinstance(choice, dict) and choice.get("technique") == GIVES
 
 
+def on_its_way(requests, tickets):
+    """The offer that has not become part of the game yet: ("waits", its id) for the person's yes, ("comes", the ticket that builds it), or ("", "").
+    requests: {id: what is in it}. tickets: {id: (its stage, has the person given it up)}. What they have given up is over."""
+    for rid, req in sorted(requests.items()):
+        if is_offer(req) and req.get("status") == "draft":
+            return "waits", rid
+        for tid in (req.get("tickets") or []) if is_offer(req) and req.get("status") == "approved" else ():
+            if tid in tickets and tickets[tid][0] != "done" and not tickets[tid][1]:
+                return "comes", tid
+    return "", ""
+
+
+def how_far(game):
+    """`on_its_way`, out of the files of a game."""
+    import request_schema
+    import ticket
+    heads = {tid: ticket.split_front_matter(text)[0] for tid, text in request_schema.read_tickets(game).items() if isinstance(text, str)}
+    return on_its_way(request_schema.load_all(game)[0], {tid: (head.get("stage"), ticket.given_up(head)) for tid, head in heads.items()})
+
+
 def to_offer(game, again=False):
     """What to ask the person about now: nothing while they have not answered the last time, or its ticket is not done.
     again: they want after all what they have said no to."""
     import request_schema
-    import ticket
-    offered = {rid: req for rid, req in request_schema.load_all(game)[0].items() if is_offer(req)}
-    texts = request_schema.read_tickets(game)
-    if any(req.get("status") == "draft" or req.get("status") == "approved" and any(
-            ticket.split_front_matter(text)[0].get("stage") != "done" for tid, text in texts.items()
-            if isinstance(text, str) and tid in (req.get("tickets") or [])) for req in offered.values()):
+    if how_far(game)[0]:
         return []
+    offered = {rid: req for rid, req in request_schema.load_all(game)[0].items() if is_offer(req)}
     known = set() if again else {name for req in offered.values() for name in req.get("gives") or []}
     return [offer for offer in lacks(game) if offer[0] not in known]
 
@@ -345,7 +377,9 @@ def ask(game, again=False):
         return None
     title = (records.read_json(Path(game) / "game.json")[0] or {}).get("title") or Path(game).name
     what = _listed([offer[2] for offer in offers])
-    rid = request.new_request(game, "%s began before every game had these things: %s. Shall it get them? The rules and the look stay as they are." % (title, what))
+    looks = any(offer[0] == LOOKS for offer in offers)
+    rid = request.new_request(game, "%s began before every game had these things: %s. Shall it get them? %s" % (
+        title, what, "Its rules stay, and its look until you choose another." if looks else "The rules and the look stay as they are."))
     if rid is None:
         return None
     path = Path(game) / "requests" / (rid + ".json")
@@ -359,7 +393,8 @@ def ask(game, again=False):
                    "reason": "Every new game begins with these. The studio puts them into yours and fits them to its colours and keys. It costs you nothing but the time "
                              "that the studio works on it, and you can play on meanwhile"},
         "needs_yes": "nothing",
-        "ruled_out": [{"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
+        "ruled_out": [{"technique": "other rules, or another look that nobody has chosen", "reason": "how the game plays stays as it is, and what is drawn waits for your choice"}
+                      if looks else {"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
                       {"technique": "a second pause, or a second file for the best score", "reason": "what the game has of its own becomes one with this"}],
         "done_when": [{"outcome": "; ".join(some), "check": "godot-test", "evidence": "the boot tests of every game and of this one, and a picture"}
                       for some in (seen[:half], seen[half:]) if some] + [
@@ -391,10 +426,11 @@ def _places(root, game, pong):
 
 def lay(game):
     """Put into a game what every new game has. Returns {"new", "newer", "together", "marks", "own": [path in the game]},
-    and as "tests" the general tests that the game had changed: EveryGame.cs has them now as every game has them."""
+    as "tests" the general tests that the game had changed: EveryGame.cs has them now as every game has them, and as "once" the lines of the game's own that
+    speak to the kit as it was (ONCE)."""
     game, root = Path(game), fc.studio_root()
-    versions, pong, told = _versions(root), is_pong(game), {key: [] for key in ("new", "newer", "together", "marks", "own", "tests")}
-    called = _called(game)
+    versions, pong, told = _versions(root), is_pong(game), {key: [] for key in ("new", "newer", "together", "marks", "own", "tests", "once")}
+    called, once = _called(game), [one for one in ONCE if _has(root / TEMPLATE, *one[:2]) and not _has(game, *one[:2])]
 
     def put(name, data):
         (game / name).parent.mkdir(parents=True, exist_ok=True)
@@ -445,7 +481,28 @@ def lay(game):
         if text != mine:
             put(name, text)
             told["marks" if twice else "together"].append(name)
+    ours = {name for name, _ in _places(root, game, pong)} - set(SPLIT)
+    told["once"] = _said_as_once(game, once, ours)
     return told
+
+
+def _has(top, name, word):
+    return (top / name).is_file() and word in _text(top / name).decode("utf-8", "replace")
+
+
+def _said_as_once(game, once, ours):
+    """["`file`, line 87: what the newest kit wants to hear there"] of the game's own files. once: the lines of ONCE that are news for this game; ours: the files that every
+    game has, which say it right."""
+    found = []
+    for file in sorted(one for top in ("Assets", "SimTests") for one in (game / top).rglob("*.cs")):
+        name = file.relative_to(game).as_posix()
+        if name in ours or {"bin", "obj"} & set(name.split("/")):
+            continue
+        text = _text(file).decode("utf-8", "replace")
+        for _, _, says, now in once:
+            at = [str(text.count("\n", 0, one.start()) + 1) for one in says.finditer(text)]
+            found += ["`%s`, line %s: %s" % (name, _listed(at), now)] if at else []
+    return found
 
 
 def comes_with(game, fields):
@@ -484,6 +541,7 @@ def for_ticket(told, asked, whose, before):
                      "what every game can do comes with it." % (name, whose(name)))
     for name in told["own"]:
         lines.append("- `%s` is wholly the game's own. The %s puts in by hand what `templates/godot-game/%s` has more." % (name, whose(name), name))
+    lines += ["- %s. The %s changes it." % (one, whose(one.split("`")[1])) for one in told["once"]]
     if not asked:
         return lines
     return lines + [

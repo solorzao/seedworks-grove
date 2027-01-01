@@ -2821,7 +2821,7 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles, toStyles: g.to_styles, real: realNow(g) };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);
@@ -5704,16 +5704,40 @@ function galleryBox() {
 const starSaid = el("div", "answer"), MOMENTS = [["1", "Early on"], ["2", "Later"], ["3", "Near the end"]];
 function starBox(g) {
   const { star, styles } = g;
-  if (!star && !styles) return null;
+  if (!star && !styles && !g.to_styles) return null;
   const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), onShow(el("img"), star.views[0])), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."),
     star.said === "" ? el("p", "soft small", "The studio has held the newest piece beside it: close to your north star.") : star.said ? el("p", "soft small", "The studio has held the newest piece beside it. What is different: ", el("span", "f", star.said)) : null)] : null;
   if (seen) seen[0].setAttribute("aria-label", "Your north star, " + star.name + ". See it beside the game");
   const ask = (label, cls) => writer(cls, "styles/look", label, () => send("/api/styles", { project: g.slug, do: "show" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} }));
-  return el("div", "star-box", seen && el("div", "star", ...seen), !styles ? null
+  return el("div", "star-box", seen && el("div", "star", ...seen), !styles ? stylesFirst(g)
     : styles.making ? el("p", "small", "Your game is being drawn in other styles. That takes a few minutes, and they come here by themselves.")
     : styles.shown.length ? null : el("div", "star-ask", ask("See your game in other styles", "btn small"), el("p", "soft small", "It draws moments of your own game in each of them. That takes a few minutes, and changes nothing.")),
     styles && styles.trouble ? el("div", "faults", el("b", "", "The pictures could not be made."), el("p", "", "You can try it again. If it says the same, tell the studio."), el("ul", "small", el("li", "f", styles.trouble.replace(/^PROBLEM:? */, "")))) : null,
-    styles && styles.shown.length && !styles.making ? unfolds("styles/shown", star ? "Your game in other styles" : "Your game in several styles", otherStyles(g), el("p", "", ask("Draw them again", "link small"))) : null, starSaid);
+    styles && styles.shown.length && !styles.making ? unfolds("styles/shown", star ? "Your game in other styles" : "Your game in several styles", otherStyles(g), el("p", "", ask("Draw them again", "link small"))) : null, realBox(g), starSaid);
+}
+/* A game that began before there were styles gets them with the rest of what every new game has, and that needs the person's yes: the card says what it is. */
+function stylesFirst(g) {
+  const first = g.to_styles, w = first && waits("request", g.slug, first.id);
+  if (!first) return null;
+  if (first.state === "comes") return el("p", "small", "You have said yes to what every new game has, and the styles come with it. When the studio has built that, you see your game here in several of them, and choose.");
+  if (first.state === "waits") return el("p", "small", "Your game can get another look, from pixel art to as real as it gets, and needs your yes to one thing first: ",
+    w ? button("link", "styles/first", () => openCard(keyOf(w)), requestStop(w).title) : "it waits on this page.");
+  return el("div", "star-ask", writer("btn small", "styles/ask", "Give it another look", () => send("/api/styles", { project: g.slug, do: "ask" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} })),
+    el("p", "soft small", "From pixel art to as real as it gets. Your game began before there were styles, so they have to come into it first, and the studio asks for your yes to that. Nothing looks different until you choose a look."));
+}
+/* What is drawn flat cannot be shown as it would really look: one scene of it has to be built. So this click is a wish, and they decide when they see the scene.
+   "ask": they can wish for it. "asked": the studio has the wish. "": there is no need, or the scene waits for their word already. */
+function realNow(g) {
+  if (!g.styles || !g.styles.flat || (g.star && g.star.style === "real")) return "";
+  if (studio.questions.some((q) => q.project === g.slug && q.state === "open" && q.fields.some((f) => (f.choices || []).some((c) => c.picture === "docs/drafts/scene.cs")))) return "";
+  return studio.wishes.some((w) => w.project === g.slug && w.about === "style real" && w.state === "waits") ? "asked" : "ask";
+}
+function realBox(g) {
+  const now = realNow(g);
+  return !now ? null : now === "asked" ? el("p", "small", "You want to see your game as real as it gets. The studio builds one scene of it in three dimensions and shows it to you on this page. " + comesToIt())
+    : el("div", "star-ask", writer("btn small", "styles/real", "See it as real as it gets", () => send("/api/wish", { project: g.slug, kind: "wish", title: "", about: "style real", text: "I want to see my game as real as it gets." },
+      { where: () => byId("show"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => {} })),
+      el("p", "soft small", "Your game is drawn flat, and this look has to be built in three dimensions. So the studio builds one scene of your game first and shows it to you. Nothing is decided before you see it."));
 }
 /* The moments of the game itself. What is taken changes all that is built, so it is asked once more. */
 const wardrobe = {};
