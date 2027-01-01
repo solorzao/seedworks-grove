@@ -2300,11 +2300,13 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         also = values.put_into(work / "game", work / "home") if tape else _apart(work / "home")
         ran = run(cmd, work / "game", limit, values.listen, also=also)
         # Mesa calls the processor llvmpipe when it draws in place of a graphics card
-        if "llvmpipe" in ran.out and (_crashed(ran.code) or ran.code and _CRASH.search(ran.out + "\n" + ran.err)):
+        filming = film and (work / "picture.png").is_file()  # the pictures are saved before the film, and only that was too much for the computer
+        if "llvmpipe" in ran.out and not filming and (_crashed(ran.code) or ran.code and _CRASH.search(ran.out + "\n" + ran.err)):
             ran = run(cmd, work / "game", limit, values.listen, also={**also, **AFRESH})
             if ran.code == 0:
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         missing = [int(n) for found in _MISSING.findall(ran.out) for n in found.split(",")]
+        filming = filming and ran.code is not None and not (work / "film.webp").is_file()
         came, ticks = max(ticks), [tick for tick in ticks if tick not in missing]
         there, late_film = (work / "picture.png").is_file(), ""
         if there:
@@ -2349,6 +2351,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             (", and the end of the film" if film and there else late_film) if missing else "") + (". What was there by then is saved" if there else "")
         problem = f"{problem}; {less}" if problem else less
     problem = f"{problem}; {late}" if late else problem
+    if problem and filming:
+        problem += "; that was while the film was saved, and the pictures are there. It takes much memory for a moment: the same command again when less is running"
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem
     return Problem(problem, _said(ran)) if problem else None
 

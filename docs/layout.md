@@ -61,6 +61,7 @@ docs/
   engine-seams.md            what was copied from Seedworks Studio, what differs, what we learned about Godot
   plans/                     what was planned, and decided on the way
   pictures/                  what README.md shows. No game has a part in them
+  kit/                       all that the kit of a game can draw, in pictures, each with the line that makes it: for agents, and for whoever looks
 games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
   session_facts.py           when a session begins: tells Claude whether this is the cloud, whether .NET and Godot are there, and
@@ -106,7 +107,7 @@ tools/
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   mixture.py                 which files two tickets have both changed, and which helpers of the one the other calls: what `worktree.py land` lets a reviewer read (C6)
   goes_on.py                 lets a check that an agent has started go on in the background before its shell ends the command, and shows the same one to whoever asks again
-  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files
+  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files. `show` makes docs/kit
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load a game's files, to find those that are broken
@@ -114,6 +115,7 @@ tools/
   godot_tape.cs              plays the recorded game there, in a copy of the game
   godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
   godot_land.cs              draws a land of a game from above, and says how one gets to a place in it, for an agent. Without Godot
+  godot_show.cs              the sheets of docs/kit: a line for each call of the kit, and how it is looked at
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
