@@ -123,7 +123,6 @@ import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import letters  # noqa: E402
-import map_schema  # noqa: E402
 import newer  # noqa: E402
 import question  # noqa: E402
 import reached  # noqa: E402
@@ -708,9 +707,7 @@ class Handler(BaseHTTPRequestHandler):
     def _story(self, project, draft):
         """A way the story of a listed game could go, with what is new, changed, moved and gone in it."""
         game_dir = studio_view.game_dir(project)
-        tickets = map_schema.read_work(game_dir)[1].values() if game_dir else ()
-        stages = [records.split_front_matter(text)[0] for text in tickets if not isinstance(text, OSError)]
-        found = story.seen(game_dir, [one for one in stages if one.get("id")], draft) if game_dir and draft else None
+        found = story.seen(game_dir, story.tickets_of(game_dir), draft) if game_dir and draft else None
         return (404, _as_json({"error": "no such story"})) if found is None else (200, _as_json(found))
 
     def _draft(self, project, name):

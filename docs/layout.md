@@ -137,6 +137,7 @@ tools/
   letters.py                 the letters of a game: the shelf of fonts, and how one gets into a picture, a sketch and a game (C3, C7)
   drafts.py                  the three pictures of how a game may look, and one of each further place: what may stand in one, which were chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
+  story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan, and to a wish (C19)
   awake.py                   keeps the computer from falling asleep while the studio works by itself, and notes when it slept all the same (C19)
@@ -233,6 +234,8 @@ A tool adds these when they are needed:
 | `<game>/Assets/Talk.txt` | the agent `builder`, after the story on the person's own page and their wishes | what the figures say: a heading for each moment, and below it "Name: words", or "Name (sad): words" where one shall see how it is said, and the answers to choose from as "> words" below it. The rules read it (`Assets/Sim/Talk.cs`), and the page shows it. Most games have none |
 | `<game>/Assets/Art/icon.svg` | the agent `builder` | the game's icon, when somebody has drawn one. Without it `tools/program.py` makes one from the game's pictures |
 | `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
+| `<game>/docs/story.txt` | the agent `tech-lead`, until the person has said yes to the plan; then `tools/story.py` alone (`change`, `take`, `add`, and the clicks on the page) | the story as a line of moments with branches, in plain words. The head of `tools/story.py` says how it is written. A game without a story has none |
+| `<game>/docs/drafts/story-1a.txt` | the agent `designer` | a way the story could go, a whole story in the same form: the number of the round and a letter |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
 | `<game>/docs/drafts/place-2.svg` | the agent `designer` | the second place of a game that has several, drawn before it is built, with its name and its sentences in it; `place-2b.svg` is the same drawn again. Which places there are says "The places" of `docs/spec.md`, and the person's yes stands under "Places" of `docs/design.md` (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
@@ -348,6 +351,9 @@ One JSON object per line:
 | `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`) |
 | `question.left_out` | `tools/question.py` | `write --leave-out`: words that answer nothing stay off the person's page | `question`, `fields` (their ids) |
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome` |
+| `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences) |
+| `story.taken` | `tools/story.py` | the person took another way for the story (C3) | `draft`, `differs` (each moment that is `new`, `changed`, `moved` or `gone`) |
+| `story.drawn` | `tools/story.py` | `add`: the studio filled in what it knows of a moment | `moment`, `added` |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`), `text`, `title`, `about` |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
@@ -393,6 +399,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` those of a piece that is being made. With `&moment=<id>` the picture of a moment of its story |
+| `GET /api/story` | with `?project=<slug>&draft=story-1a`: a way the story could go, in the shape of `games[].story` of `GET /api/studio`, and of each moment what is new in it (`mark`) |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |

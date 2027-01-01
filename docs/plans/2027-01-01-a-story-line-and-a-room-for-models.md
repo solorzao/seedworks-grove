@@ -48,8 +48,11 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
 - `read(text)` gives the story laid out; `of(game_dir)` the one of a game; `seen(game_dir, tickets)` what the page shows (1.4).
 - `changed(text, what)` gives the file with one change and every other line sign by sign as it was. `what["do"]` is one of
   `say` (moment, name, text, feels, strong: those that are given), `after` (moment, name, text: a new one behind it), `way` (moment, says, name, text:
-  a way of its own from here; where the line did not part before, the way that was there stays the other one), `out` (moment; its ways go with it, and
+  a way of its own from here; where the line did not part before, the way that was there stays the other one, and `other` says what one does to take it, "Simply go on" without it), `out` (moment; its ways go with it, and
   the line closes), `earlier` and `later` (moment: changes places with its neighbour on its line).
+- `change(game_dir, what, sign)` does it in the file of a game, in the person's name, with its event; `sign` is the one that they saw. It raises `story.Refused` with a
+  sentence for the person, also when the story has changed since, and gives None when nothing is different. `take(game_dir, "story-1a", answer)` is the same for a draft.
+- `may_write(game_dir)` says why the `tech-lead` may not write the file by hand any more. None: it may, until the yes to the plan or the person's first change.
 - `differs(old, new)` gives `{id: "new" | "changed" | "gone" | "moved"}`.
 - `notices(story)` gives `[{"says": one sentence, "about": [ids]}]`, the weightiest first, seven at most.
 - On the command line: `show <game> [<draft>]` (the line in words, with what is noticed), `check <game> [<draft>]` (exit 1 and the lines that are
@@ -57,7 +60,7 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
   `change <game> <file.json> [--answer Q-...]`, `play <game>` (1.6).
 - A draft is a whole story of its own, `docs/drafts/story-1a.txt`, `story-1b.txt`: the number of the round and a letter.
 - Events: `story.changed` (the person: `data` = {"what": the change, "moment": its name, "before", "after": the sentences}), `story.taken` (the person:
-  {"draft", "differs"}), `story.drawn` (the studio wrote the first one, or added to it).
+  {"draft", "differs"}), `story.drawn` (the studio added to it: {"moment", "added"}).
 
 ### 1.4 What the page is given
 
@@ -77,7 +80,7 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
      "sign":    a fingerprint of the file, "wrong": [[line, sentence]]}
 
 `GET /api/story?project=<slug>&draft=story-1a` gives a draft in the same shape, and each of its moments has `mark`: "", "new", "changed" or "moved". What is gone
-stands there too, with `mark` "gone", at the place where it was. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
+stands there too, with `mark` "gone", in the column where it was and on a row that is free. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
 
 ### 1.5 What a click does
 

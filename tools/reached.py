@@ -142,14 +142,14 @@ def play(game_dir, report=print):
     import godot_run
     import story
     game = Path(game_dir).resolve()
-    found = story.of(game)
+    found = story.of(factory_common.own_game(game) or game)  # in the copy of a ticket: the story is the game's own (story.add)
     if not found or not found["moments"]:
         raise godot_run.Problem("this game has no story yet (%s)" % story.FILE)
     godot_run._its_own_copy(game)
     (game / FOLDER).mkdir(parents=True, exist_ok=True)
     try:
         with records.locked(game / FOLDER / "play", TURN):  # another piece may land while this one is being looked at
-            return _play(game, story.of(game), report)
+            return _play(game, found, report)
     except records.Busy:
         raise godot_run.Problem("the studio is playing this game already, and that takes longer than %d minutes" % (TURN // 60))
 
