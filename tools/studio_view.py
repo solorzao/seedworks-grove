@@ -64,6 +64,7 @@ import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import speed  # noqa: E402
 import star  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
@@ -1029,6 +1030,14 @@ def _coming(asked, dirs):
     return {qid: {Path(name).stem: why for name, why in some.items()} for qid, some in lacks.items() if some}
 
 
+def _speeds(asked, dirs):
+    """How quickly each look on the open cards runs on this computer, as far as it was measured: {question: {"scene-real": {"fps", "tone", "says"}}} (tools/speed.py). It
+    stands beside the questions for the same reason: a look is timed behind its picture, when its card can be open."""
+    known = {q["id"]: speed.looks(dirs[q["project"]], [(Path(c["picture"]).stem, style) for f in q["fields"] for c in f["choices"] for style in c["styles"]])
+             for q in asked if q["state"] == question.OPEN and dirs.get(q["project"])}
+    return {qid: {"-".join(pair): one for pair, one in some.items()} for qid, some in known.items() if some}
+
+
 # --------------------------------------------------------------------------- waiting for the person
 def _waiting(games, states, board, asked):
     """Every item whose next move is the person's: gates, questions, requests, plans of experiments (`trial`), then experiments
@@ -1554,8 +1563,8 @@ NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
 
 
 def in_styles(dir_, slug):
-    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}}]}, in the order of all styles. None for a game
-    whose files know no styles."""
+    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}, "speed": how quickly the game runs in it on
+    this computer, None when nobody has measured that}]}, in the order of all styles. None for a game whose files know no styles."""
     if not (dir_ / KNOWS_STYLES).is_file():
         return None
     found = {}
@@ -1563,7 +1572,8 @@ def in_styles(dir_, slug):
         about = NOW.fullmatch(file.stem)
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
-    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
+    runs = speed.looks(dir_, [(speed.GAME, name) for name in found])
+    return {"shown": [{"id": name, "views": found[name], "speed": runs.get((speed.GAME, name))} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
 
 
 KNOWS_STYLES = older.LOOKS
@@ -1688,6 +1698,6 @@ def build():
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         # what waits because of the studio itself. Nobody is asked about it, and it goes away with a newer studio
         "faults": [dict(one, text=_text(one["text"], 300)) for one in studio_events.faults(events)[0]],
-        "questions": _questions(asked, dirs), "coming": _piece({}, lambda: _coming(asked, dirs)),
+        "questions": _questions(asked, dirs), "coming": _piece({}, lambda: _coming(asked, dirs)), "speeds": _piece({}, lambda: _speeds(asked, dirs)),
         "wishes": sorted((dict(w, seen=bool(dirs.get(w["project"]) and wish.seen_by_them(dirs[w["project"]], w))) for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
         "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}
