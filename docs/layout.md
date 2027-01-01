@@ -226,6 +226,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/moments/` | `tools/godot_run.py` (`picture`) | only when a picture had too little time: the moments that were there by then, for the next go, which takes the others. They count for the very same game and recording. Not in git |
 | `<game>/.studio/along.png`, `<game>/.studio/along-<number>.png` | `tools/godot_run.py` (`picture --along`) | a place that is wider than the window from end to end in one picture, for the agent who asked, and the one with that number of several. Not in git |
+| `<game>/.studio/land.png` | `tools/godot_run.py` (`land`) | a land that one walks on, from above, with a line every ten metres, for the agent who asked. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |

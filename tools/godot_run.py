@@ -64,7 +64,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  a name for, with a line every 10 or 20 metres. In words, of each place: how high and steep it is there,
                                                  how far on foot from the start, and from how much of the path it is seen. With --from or --to only
                                                  of these two, and the way between them: by a name that the other answer gave, or in metres, as in
-                                                 `--to -15 6`. --place is the second of several places. Without a file it is .studio/land.png.
+                                                 `--to -15 6`. --place is the second of several places. Without a file it is
+                                                 .studio/land.png in the game.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
                                                  how long, how loud and how high it is, and what would be heard as a fault, such
