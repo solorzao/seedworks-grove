@@ -69,11 +69,7 @@ def main(argv=None):
         return 1
     with tempfile.TemporaryDirectory(prefix="breaks-", ignore_cleanup_errors=True) as folder:
         work, places = Path(folder) / "game", []
-        for name in ("SimTests", "Assets/Sim", "tests", "Assets/Talk.txt", "game.json"):
-            if (game / name).is_dir():
-                shutil.copytree(game / name, work / name, ignore=shutil.ignore_patterns("bin", "obj"))
-            elif (game / name).is_file():
-                shutil.copy2(game / name, work / name)
+        godot_run.copy(game, work)  # all of it: a test may read a file of the view, or what the player is told
         for path in its:
             text, found = broken(path.read_text(encoding="utf-8"), len(places) + 1)
             (work / path.relative_to(game)).write_text(text, encoding="utf-8")

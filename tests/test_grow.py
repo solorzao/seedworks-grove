@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -207,6 +208,23 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(["const int U = 1000;", "case 1:", 'if (Y < 30 * U) { Y = 5; Say("7"); }',
                           "if (Break.Turn(2, Near(a, Break.Number(1, 3)))) Found++; // 9", 'w.Int("x", 4);', "X = 0;", ""], text.split("\n"))
         self.assertEqual([(4, "3 larger"), (4, "the `if` turned round")], places)
+
+
+    def test_a_test_finds_every_file_of_the_game_that_it_reads_and_nothing_that_was_made(self):
+        """QA took three tests out of the real file because they were red in the tool's own copy alone."""
+        game, seen = Path(tempfile.mkdtemp()) / "pong", []
+        self.addCleanup(shutil.rmtree, game.parent, True)
+        write(game, {name: "x\n" for name in ("SimTests/Tests.cs", "SimTests/obj/a.cs", "Assets/Sim/Hop.cs", "Assets/Game/View.cs", "Assets/ABOUT.txt", "docs/spec.md",
+                                              "game.json", ".studio/look.png", ".godot/a", "bin/a.dll")})
+
+        def run(cmd, folder, limit):
+            if "build" in cmd:
+                seen.extend(path.relative_to(folder).as_posix() for path in Path(folder).rglob("*") if path.is_file())
+                write(Path(folder).parent, {"out/bin/SimTests/debug/SimTests.dll": ""})
+            return godot_run.Ran(0, "0 60\n", "", 1)
+        with mock.patch.object(breaks.shutil, "which", return_value="dotnet"), mock.patch.object(godot_run, "run", run), mock.patch("builtins.print"):
+            self.assertEqual(0, breaks.main([str(game)]))
+        self.assertEqual(["Assets/ABOUT.txt", "Assets/Game/View.cs", "Assets/Sim/Hop.cs", "SimTests/Break.cs", "SimTests/Tests.cs", "docs/spec.md", "game.json"], sorted(seen))
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "needs .NET")
