@@ -42,6 +42,9 @@ jobs:
         run: |
           rm dashboard/static/styles/*.webp
           python tools/styles.py samples
+      - name: Who works on this machine when nobody draws  # a time in the table counts only when other programs took less than a quarter of the processor
+        if: ${{ !cancelled() }}
+        run: top -l 2 -s 5 -n 12 -o cpu -stats pid,command,cpu,time
       - name: The pictures as text  # a session in the cloud can read this log, but may not fetch the files from GitHub's store
         if: ${{ !cancelled() }}
         run: python -c "import base64, glob; [print(name, base64.encodebytes(open(name, 'rb').read()).decode(), sep='\n') for name in sorted(glob.glob('dashboard/static/styles/*.webp'))]"

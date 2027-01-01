@@ -276,7 +276,8 @@ def draw(wanted, scene=None, tell=None, runs=None):
             left.difference_update([name or line.partition("@ cannot ")[2]])
             return None if left else CLOSES + ear.lasts
         for some in starts.values():
-            file.write_text(json.dumps(some + speed.jobs(some)), encoding="utf-8")
+            some.sort(key=lambda one: "timed" in one)  # what somebody waits for comes first
+            file.write_text(json.dumps(some + speed.jobs(some, ear.longest)), encoding="utf-8")
             left.update([one["to"] for one in some if one in pictures] or [None])  # None: it is only timed, and that has to come to its end
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
@@ -568,7 +569,7 @@ def samples(only=()):
             return SAMPLES / ("%s-%s.webp" % (style, view))
         if style in fits(False):
             flat += jobs(data, style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
-            deep += [speed.job(one) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
+            deep += [speed.job(one, speed.PATIENT) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
         else:
             deep += scene_jobs(style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
     wrong = draw(flat, runs=runs[0]) if flat else []
