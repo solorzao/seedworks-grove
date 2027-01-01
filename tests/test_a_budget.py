@@ -237,14 +237,14 @@ class ClockTests(AgentBase):
     ENDS = ('python tools/worktree.py save --project-dir games/pong T-0001 -m "as it is"', "python tools/worktree.py --as qa/T-0001 verify T-0001",
             "python tools/ticket.py move --project-dir games/pong T-0001 building", "python tools/studio_events.py emit --type bug.reproduced")
 
-    def lines(self, *ago, agent="a1", actor="qa", type="tool.used"):
+    def lines(self, *ago, agent="a1", actor="qa", type="tool.used", tool="Bash"):
         """One line of the agent's for each of these, so many minutes ago."""
         now = datetime.datetime.now(datetime.timezone.utc)
         with open(self.events, "a", encoding="utf-8") as fh:
             for minutes in ago:
                 when = (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
                 fh.write(json.dumps({"ts": when, "project": "pong", "actor": actor, "type": type, "ticket": "T-0002",
-                                     "data": {"agent_id": agent, "agent_type": actor}}) + "\n")
+                                     "data": {"agent_id": agent, "agent_type": actor, "tool_name": tool}}) + "\n")
 
     def told(self, r):
         self.assertEqual((r.returncode, r.stderr), (0, ""))
@@ -291,6 +291,20 @@ class ClockTests(AgentBase):
         r = self.ask("qa", command=self.ENDS[1])
         self.assertEqual(r.returncode, 2)
         self.assertIn("No command and no edit of yours goes through any more", r.stderr)
+
+    def test_what_it_reads_after_its_time_takes_none_of_the_calls_with_which_it_ends(self):
+        """This hook is not asked before a Read. Whoever reads once more what to answer could not save any more."""
+        self.lines(97, *range(88, 0, -8))
+        self.lines(*[1] * (budget_guard.LAST_CALLS + 5), tool="Read")
+        self.assertEqual(self.ask("qa", command="ls").returncode, 2)
+        self.assertEqual(self.ask("qa", command=self.ENDS[0]).returncode, 0)
+
+    def test_an_agent_that_had_ended_and_is_begun_again_was_not_at_work_between(self):
+        """The conversation goes on with the same tech-lead or producer again and again: eleven times here, for a minute each."""
+        for ago in range(130, 0, -12):
+            self.lines(ago, type="agent.started")
+            self.lines(ago - 1, type="agent.stopped")
+        self.assertIsNone(self.told(self.ask("qa")))
 
     def test_a_night_in_which_nothing_went_on_counts_as_ten_minutes(self):
         self.lines(620, 615, 5)  # 5 + 10 + 5: the computer slept, or Claude Code waited

@@ -28,7 +28,8 @@ The clock. Every agent of the studio, and never the conversation with the person
 each call goes through with a word beside it that says how long it has been and that it is time to end. After
 budgets.minutes_until_stopped only the commands that END_IN_TIME names go through, LAST_CALLS of them.
 - The time is the agent's own, from its first line in the trace to now. Between two lines LONGEST_TOOL counts at most: behind
-  a longer gap the computer slept, or Claude Code waited for the limit of the account or for the person.
+  a longer gap the computer slept, or Claude Code waited for the limit of the account or for the person. Before a line that
+  it was begun again nothing counts: it had ended, and the conversation goes on with the same one hours later.
 - No time passes while the trace holds lines from a clock that was ahead: whatever is written then stands close behind them.
 """
 import datetime
@@ -43,6 +44,7 @@ DEFAULT_BUDGET = 150
 # Minutes. Of 337 agents, most of them on a computer with ten times too much to do, half were done after 4 and the longest good one after 43
 UNTIL_TOLD, UNTIL_STOPPED = 45, 90
 LONGEST_TOOL = 10 * 60  # seconds: Claude Code gives no command more
+ASKED_BEFORE = ("Edit", "Write", "NotebookEdit", "Bash", "PowerShell", "Monitor")  # as .claude/settings.json has it
 LAST_CALLS = 10  # after a limit, for the commands with which an agent ends
 ENDS = re.compile(r"\bworktree\.py\b.*\bsave\b|\bticket\.py\b.*\bblocked\b", re.S)
 END_IN_TIME = re.compile(r"\bworktree\.py\b.*\b(save|verify)\b|\bticket\.py\b.*\bmove\b|\bstudio_events\.py\b.*\bemit\b", re.S)
@@ -95,19 +97,20 @@ def calls_used(ticket, project):
 
 
 def at_work(agent_id, cap):
-    """(the seconds that this agent has been at work, the calls that it has made since they were `cap`)."""
+    """(the seconds that this agent has been at work, the calls that it has made since they were `cap`, without those that only read)."""
     import factory_common as fc
     worked, late, before = 0, 0, None
-    own = [(fc._time_of(event), event.get("type")) for event in events_about(fc.trace_path(), agent_id)
+    own = [(fc._time_of(event), event.get("type"), event["data"].get("tool_name")) for event in events_about(fc.trace_path(), agent_id)
            if isinstance(event.get("data"), dict) and event["data"].get("agent_id") == agent_id]
-    for when, type in [*sorted(own, key=lambda one: one[0]), (fc._now()[:-1], None)]:
+    for when, type, tool in [*sorted(own, key=lambda one: one[0]), (fc._now()[:-1], None, None)]:
         try:
             when = datetime.datetime.fromisoformat(when)
         except ValueError:  # no time, or no day of any calendar
             continue
-        worked += min(max((when - (before or when)).total_seconds(), 0), LONGEST_TOOL)
+        if type != "agent.started":
+            worked += min(max((when - (before or when)).total_seconds(), 0), LONGEST_TOOL)
         before = when
-        late += type == "tool.used" and worked >= cap
+        late += type == "tool.used" and tool in ASKED_BEFORE and worked >= cap
     return worked, late
 
 

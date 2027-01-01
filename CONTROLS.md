@@ -132,7 +132,8 @@ somebody who sets out to deceive.
   cannot see.
 - **C14** counts calls and minutes, not money. The calls are those of the builder alone, also those that failed or were
   refused. The minutes are each agent's own, and never yours or those of the conversation with you. Between two calls ten
-  minutes count at most, so a night in which the computer slept stops nobody. C14 is asked before an edit and a command:
+  minutes count at most, so a night in which the computer slept stops nobody, and nothing counts between the end of an
+  agent and the moment when the conversation goes on with it. C14 is asked before an edit and a command:
   an agent that only reads is not stopped, nor is a command that runs already. Both are counted on this machine: on
   another one they begin at 0. After a limit ten calls more go through, for saving the work and handing it back. The
   builder goes on when the number in `studio.json` is higher than the calls used by then: a stop names them, and saving
