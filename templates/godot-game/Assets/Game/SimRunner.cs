@@ -151,7 +151,10 @@ namespace Game.Runtime
                 for (int i = 0; i < _commands.Count; i++) Tape.Add(World.Tick, _commands[i]);
                 Tape.Ticks = World.Tick + 1; // before the step: if it throws, the replay of a bug report has to come to it too
                 _failed = true;
+                long began = Stopwatch.GetTimestamp();
                 World.Step(_commands);
+                Pulse.RulesTook += Stopwatch.GetTimestamp() - began;
+                Pulse.RulesSteps++;
                 _failed = false;
                 _accumulator -= StepSeconds;
                 steps++;

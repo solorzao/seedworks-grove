@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next", "newer", "story", "models")
+         "question", "wish", "running", "whats_next", "newer", "story", "models", "weight")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -536,7 +536,7 @@ BLOCKED = [
     ("C19", "qa", "studio", "cmd.exe /c \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     ("C19", "qa", "studio", "powershell -Command \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     *(("C19", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/%s -d '{{}}'" % name) for name in (
-        "answer", "wish", "experiment", "run", "play", "models")),
+        "answer", "wish", "experiment", "run", "play", "models", "pulse")),
     ("C3", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/story -d '{{}}'"),
     ("C3", "tech-lead", "studio", "python tools/story.py take games/pong story-1a"),
     ("C3", "designer", "studio", "python tools/story.py change games/pong a.json --answer Q-3fa1c2"),
@@ -547,6 +547,7 @@ BLOCKED = [
     ("C19", "helper", "studio", "python tools/newer.py bring"),
     ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a"),
     ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a --answer Q-3fa1c2"),
+    ("C19", "tech-lead", "studio", "python tools/weight.py runs-on games/pong laptop"),
     ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/newer"),
     *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),

@@ -284,7 +284,7 @@ class TestEveryRoute(TellBase):
     GOOD = {"answer": {"question": "Q-000000", "answers": {}, "seen": TellBase.NOTHING}, "wish": {"project": "demo", "text": "Faster frogs"},
             "experiment": {"project": "demo", "experiment": "E-0001", "decision": "decide", "choice": "a", "reason": "r",
                            "seen": TellBase.NOTHING},
-            "run": {"do": "pause"}, "play": {"project": "demo", "variant": ""}, "story": {"project": "demo", "sign": "0" * 64, "do": "out", "moment": "the-storm"}}
+            "run": {"do": "pause"}, "play": {"project": "demo", "variant": ""}, "pulse": {"project": "demo", "for": "laptop"}, "story": {"project": "demo", "sign": "0" * 64, "do": "out", "moment": "the-storm"}}
 
     def test_no_other_page_and_no_other_name_of_this_computer_gets_in(self):
         with mock.patch.object(server, "_start", side_effect=AssertionError("a tool was started")):
@@ -314,6 +314,7 @@ class TestEveryRoute(TellBase):
                                 "reason": (None, 5, "", "  ", "a\0b", "\ud83d", "x" * (studio_view.MAX_NOTE + 1)), "seen": (None, "", "--help", 5)},
                  "run": {"do": (None, "begin", "end", ["pause"])},
                  "story": {"project": (None, 5, "../x", "studio"), "sign": (None, 5, "", ["x"]), "do": (None, 5), "moment": (None, 5, "a\0b"), "name": (5, "\ud83d"), "text": (5,), "says": (["a"],)},
+                 "pulse": {"project": (None, 5, "../x", "studio"), "for": (None, 5, "phone", ["laptop"])},
                  "play": {"project": (None, 5, "../x", "studio"),
                           "variant": (None, 5, "a", "E-0001", "E-0001/a b", "--help", "E-0001/..", ["E-0001/a"]),
                           "sketch": (None, 1, "yes", [])}}
@@ -324,7 +325,7 @@ class TestEveryRoute(TellBase):
                         got = self.tell(route, dict(self.GOOD[route], **{name: value}))
                         self.assertEqual(got, (400, {"error": "invalid " + name}), (route, value))
             self.assertEqual(self.tell("play", {"project": "demo", "sketch": True, "variant": "E-0001/a"}), (400, {"error": "invalid sketch"}))
-            for route in ("wish", "experiment", "play", "story"):
+            for route in ("wish", "experiment", "play", "story", "pulse"):
                 self.assertEqual(self.tell(route, dict(self.GOOD[route], project="other")), (404, {"error": "no such game"}))
         self.assertEqual((self.log(), running.paused()), ([], ""))
 
