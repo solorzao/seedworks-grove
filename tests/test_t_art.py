@@ -65,7 +65,7 @@ class OlderGameTests(Base):
         for name in ("Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid"):
             (self.old / name).unlink()
         project = (self.old / "Game.csproj").read_text(encoding="utf-8")
-        self.put("Game.csproj", project.replace("    " + LINE + "\n", ""))
+        self.put("Game.csproj", re.sub(r"    <EmbeddedResource .*\n", "", project))
 
     def put(self, name, text):
         (self.old / name).parent.mkdir(parents=True, exist_ok=True)
