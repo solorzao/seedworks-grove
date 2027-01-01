@@ -27,7 +27,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Bandstand.cs", "Folk.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Town.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Bandstand.cs", "Folk.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Lives.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Town.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -81,14 +81,14 @@ class LaidTests(unittest.TestCase):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
-                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step"), ("Folk.cs", "Past"), ("Village.cs", "Past")}:
+                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step"), ("Folk.cs", "Past"), ("Village.cs", "Past"), ("Lives.cs", "Step"), ("Lives.cs", "Past")}:
                         self.assertRegex(space if file.name in DEEP else page, rf"\b{name}\(")
         self.assertLess(max(len(page.splitlines()), len(space.splitlines())), 50)
 
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Band", "Bandstand", "Book", "Chart", "Choices", "Dots", "Ease", "Folk", "Gauge", "Ground", "Hour", "Ink", "Instruments", "Light", "Marks", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Town", "Tune", "Valley", "Village", "Waves", "Weather", "Words"})
+                         {"Band", "Bandstand", "Book", "Chart", "Choices", "Dots", "Ease", "Folk", "Gauge", "Ground", "Hour", "Ink", "Instruments", "Light", "Lives", "Marks", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Town", "Tune", "Valley", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""

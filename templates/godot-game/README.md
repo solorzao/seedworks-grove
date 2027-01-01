@@ -122,6 +122,7 @@ that file looks and how the rules turn its pages, and `Words.Talk(...)` is the b
 line, and the rules and the file itself know later which one was chosen. Without that file there is nothing of it.
 
 A journal with a map (`Assets/Sim/Journal.cs` for the rules, `Kit/Book.cs` for the view) is there in a game that calls it, and J opens it.
+Who lives in a game can have a day of their own and remember what was done and said: the head of `Assets/Sim/Lives.cs` is such a page.
 
 ## Running the checks
 

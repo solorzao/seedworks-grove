@@ -70,6 +70,8 @@ namespace SimTests
             T("Talk: a line comes letter by letter, and the key shows all of it, then the next", TalkIsTurned),
             T("Talk: whatever one answers, it goes on, and a wrong answer in the file is named with its line", TalkIsAnswered),
             T("Journal: what is written once stands there once, it is new until it was seen, and nothing goes on while one reads", JournalIsKept),
+            T("Lives: everybody finds a way to where they are at each hour, and what they say is meant for something that can happen", LivesAreWritten),
+            T("Lives: a whole day goes by, and nobody stands in a wall, in somebody else or waits for ever", LivesGoOn),
             T("Places: in each of them the stand-in comes to its end, into the next one and back again", NobodyGetsStuck),
             T("Places: each has a recorded game of its own, that no place beside it can change", EachPlaceHasATape),
             T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
@@ -933,7 +935,8 @@ namespace SimTests
         private static void TalkIsReached()
         {
             HashSet<string> heard = new HashSet<string>(), open = new HashSet<string>();
-            foreach (Talk.Moment one in Talk.Moments) if (one.Yet) open.Add(one.Name);
+            Lives lives = (GameFactory.CreateWorld(1).Sim as ILives)?.Lives; // what somebody says by themselves is not for every round: Lives.Faults looks after it
+            foreach (Talk.Moment one in Talk.Moments) if (one.Yet && !(lives != null && lives.Means(one.Name))) open.Add(one.Name);
             if (Talk.Moments.Count == 0) return;
             foreach (string file in Directory.GetFiles(Path.Combine(FindProjectRoot(), "tests", "tapes"), "*.json")) Hear(Tape.Load(file), heard);
             string round = Path.Combine(Path.GetTempPath(), "talk-" + Guid.NewGuid().ToString("N") + ".json");
@@ -961,7 +964,7 @@ namespace SimTests
                     1, "the stand-in does not come to the end of \"" + place.Name + "\"");
             }
             foreach (Talk.Moment one in Talk.Moments)
-                Check(one.Yet == heard.Contains(one.Name), one.Yet ? "nobody ever hears \"" + one.Name + "\": neither a tape nor a round of the stand-in comes to it. What the rules do not know yet has the line "
+                if (!(one.Yet && lives != null && lives.Means(one.Name))) Check(one.Yet == heard.Contains(one.Name), one.Yet ? "nobody ever hears \"" + one.Name + "\": neither a tape nor a round of the stand-in comes to it. What the rules do not know yet has the line "
                     + Talk.NotYet + " below its heading in Assets/Talk.txt. (Does the game's Write call Talk.Write?)" : "\"" + one.Name + "\" is in the game by now: take the line " + Talk.NotYet + " out of Assets/Talk.txt");
         }
 
@@ -1065,6 +1068,26 @@ namespace SimTests
             Check(book.New == 7, "what was seen is still new, or what was not is no longer: " + book.New);
             book.Step(new[] { new Command(1, "page", 4) });
             Check(book.Page == 3 && book.Step(left) && book.Page == 2 && book.Step(key) && !book.Open && !book.Step(none), "the map is not where its sign leads, or the key does not close the book");
+        }
+
+        // ---------------------------------------------------------------- people with a day of their own (Assets/Sim/Lives.cs). A game without them passes this
+        private static void LivesAreWritten()
+        {
+            if (GameFactory.CreateWorld(1).Sim is ILives game) Check(game.Lives.Faults().Count == 0, string.Join("; ", game.Lives.Faults()));
+        }
+
+        private static void LivesGoOn()
+        {
+            if (!(GameFactory.CreateWorld(1).Sim is ILives game)) return;
+            Lives lives = game.Lives;
+            lives.Start(5);
+            for (int t = 0; t < 24 * 60 * lives.Pace; t++)
+            {
+                lives.Step(1000000000, 1000000000);
+                string wrong = lives.Validate();
+                Check(wrong == null, "at " + lives.Hour / 1000 + " o'clock " + wrong);
+                foreach (Person one in lives.All) Check(one.Waiting < 1200, "at " + lives.Hour / 1000 + " o'clock " + one.Name + " cannot go on at " + one.X + ", " + one.Z);
+            }
         }
 
         // ---------------------------------------------------------------- places (Assets/Sim/Places.cs). A game with one place passes all of this

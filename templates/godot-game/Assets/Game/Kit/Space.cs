@@ -26,8 +26,9 @@
 //   _space.Town(Isle.Harbour)   after Land: cobbles, steps, houses, shops, lamps, a market. Follow finds its way through the alleys     Stall(at, turn, 3)  Well(at)  one of them alone
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
 //   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Sits, Eyes, Wants, Take(), Reach()
-//   _girl.Says(g.Talk, "Girl")   in Live: she talks while it is her line, and her body shows how: "Girl (looks away): ..."   Feels = "sad", PointsAt, Gives(thing, _man)
+//   _girl.Says(g.Talk, "Girl")   in Live: she talks while it is her line, and her body shows how: "Girl (looks away): ..."   Feels = "sad", PointsAt, Gives(thing, _man), Does = "sweeps"
 //   _otto.Plays(Song, Plays.Tuba)   in Begin: it holds its instrument and plays its part in a Band (Bandstand.cs)   Model.Instrument(Plays.Fiddle): that alone
+//   _space.People(g.Lives, 24)   all who have a day of their own (Assets/Sim/Lives.cs), and 24 others in the streets. Nothing in Live
 //   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
 //   _lise.Called = "Lise"   in Begin: her name stands over her when one is near     _steam = _space.Gauge(at, 0.2f, turn, _engine)  Thermometer(at, 0.8f)  Clock(at, 0.4f)   in Live: _steam.Shows = 0.7f (Gauge.cs)

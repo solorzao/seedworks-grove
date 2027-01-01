@@ -76,6 +76,7 @@ namespace Game.Runtime
 
         public void Step(int tick)
         {
+            if (!Visible) { _past = true; return; }
             if (!_there) { _to = Position; Yaw = Rotation.Y; Settle(); _there = false; } // nobody gives it a Go: it stands where it was put
             if (Others != null && (tick + Number * 7) % 15 == 0) LookUp();
             Vector3 moved = new Vector3(_to.X - Position.X, 0f, _to.Z - Position.Z);
@@ -537,6 +538,7 @@ namespace Game.Runtime
             Performs();
             if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
+            Works(own);
             bool upright = carries || _given < Hands;
             if (_upright && !upright) Palm.Basis = Basis.Identity;
             _upright = upright;
