@@ -1,4 +1,4 @@
-"""What a sketch begins with: templates/sketch, which is laid over the copy of a new game.
+"""What a sketch begins with: templates/sketch, which is laid over the copy of a new game. And the kit that every game has, on which it stands.
 
 The first class only reads. The second lets .NET play the rules and listens to the sounds as numbers, without Godot. The last one
 plays the small game in the real Godot, with keys and clicks as a person gives them. Each is left out where its program is not there.
@@ -63,20 +63,26 @@ class LaidTests(unittest.TestCase):
         before = (SKETCH / "Assets/Sim/StandIn.cs").read_text(encoding="utf-8").partition("// HERE")[0]
         self.assertIn("if (g.Phase == Phase.Waiting) { doing.Add(new Command(1, ", before)
 
-    def test_the_page_at_the_head_of_the_view_names_every_helper(self):
-        view = (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8")
-        page = view[:view.index("using ")]
-        for file in sorted((SKETCH / "Assets/Game/Kit").glob("*.cs")):
+    def test_the_page_at_the_head_of_the_stage_names_every_helper_and_the_view_names_the_page(self):
+        stage = (GAME / "Assets/Game/Kit/Stage.cs").read_text(encoding="utf-8")
+        page = stage[:stage.index("using ")]
+        self.assertIn("Kit/Stage.cs", (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8").partition("using ")[0])
+        for file in sorted((GAME / "Assets/Game/Kit").glob("*.cs")):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
-                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Still"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once")}:
+                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once")}:
                         self.assertRegex(page, rf"\b{name}\(")
         self.assertLess(len(page.splitlines()), 50)
 
+    def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
+        self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
+        self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
+                         {"Dots", "Ease", "Sounds", "Space", "Stage", "Tune", "Waves", "Words"})
+
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
-        space = (SKETCH / "Assets/Game/Kit/Space.cs").read_text(encoding="utf-8")
+        space = (GAME / "Assets/Game/Kit/Space.cs").read_text(encoding="utf-8")
         for words in ("private const int Behind = -10;", "BackgroundCanvasMaxLayer = Behind,", "new CanvasLayer { Layer = Behind }"):
             self.assertIn(words, space)
 
@@ -88,7 +94,7 @@ class LaidTests(unittest.TestCase):
         self.assertRegex(view, rf'DrawRect\(.*\b{top + high - 10}f.*"{re.findall("stop-color=.#(.{6})", hills)[-1]}"')
 
     def test_nothing_in_the_panel_at_the_end_is_wider_than_the_panel(self):
-        words = (SKETCH / "Assets/Game/Kit/Words.cs").read_text(encoding="utf-8")
+        words = (GAME / "Assets/Game/Kit/Words.cs").read_text(encoding="utf-8")
         panel = words[words.index("public void End("):words.index("public void Rounded(")]
         self.assertEqual(re.findall(r"Say\((\w+), x, [^,]+, \d", panel), [], "a size of its own, whatever stands there")
         self.assertEqual(len(re.findall(r"= Fits\(", panel)), 5)
@@ -133,7 +139,34 @@ static class Program
             }
         Say("once", Waves.Tone(330, 520)); Say("once", Waves.Chime()); Say("once", Waves.Knock()); Say("once", Waves.Knock(70, 0.3f));
         Say("once", Waves.Noise()); Say("once", Waves.Noise(2.4f, 0.02f)); Say("once", Waves.Noise(0.2f, 0.8f)); Say("once", Waves.Tune(0.14f, 523, 659, 784));
+        Say("once", Waves.Whoosh()); Say("once", Waves.Splash()); Say("once", Waves.Step()); Say("once", Waves.Sparkle());
+        Say("loop", Waves.Heart()); Say("loop", Waves.Heart(133)); Say("loop", Waves.Crickets()); Say("loop", Waves.Birds());
+        foreach (Mood mood in Enum.GetValues<Mood>()) for (int number = 1; number <= 30; number++) Tell(new Tune(mood, number), number);
+        Console.WriteLine("same " + (new Tune(Mood.Sad, 4).ToString() == new Tune(Mood.Sad, 4).ToString() && new Tune(Mood.Sad, 4, 100, 2).ToString().Contains("D minor, 100 beats")));
         Say("loop", Waves.Rush()); Say("loop", Waves.Rush(900, 6000)); Say("loop", Waves.Rush(60, 420, 1.3f)); Say("loop", Waves.Hum()); Say("loop", Waves.Hum(113.7f, 7.3f));
+    }
+
+    // What can be known of a tune without hearing it: how long, its highest note, how many of its steps are small, how many leaps are larger than an octave,
+    // how often two notes half a step apart are held against each other, whether its chords are soft ones, and how even it is from bar to bar
+    static void Tell(Tune tune, int number)
+    {
+        List<Tune.Note> song = tune.Notes.Where(n => n.Voice == Tune.Voice.Song).OrderBy(n => n.At).ToList(), under = tune.Notes.Where(n => n.Voice == Tune.Voice.Chord).ToList();
+        int small = 0, wide = 0, rubs = 0, harsh = 0;
+        for (int i = 1; i < song.Count; i++) { int step = Math.Abs(song[i].Pitch - song[i - 1].Pitch); if (step <= 4) small++; if (step > 14) wide++; }
+        bool Rubs(Tune.Note a, Tune.Note b) { int step = Math.Abs(a.Pitch - b.Pitch) % 12; return step == 1 || step == 11; }
+        foreach (Tune.Note n in song) if (n.Long >= 1f) rubs += under.Count(c => c.At <= n.At && n.At < c.At + c.Long && Rubs(n, c));
+        foreach (Tune.Note n in under) harsh += under.Count(c => c.At == n.At && (Rubs(n, c) || Math.Abs(n.Pitch - c.Pitch) % 12 == 6));
+        float uneven = 0;
+        if (number <= 2)
+        {
+            float[] wave = tune.Wave();
+            int bar = wave.Length / 16;
+            double[] loud = Enumerable.Range(0, 16).Select(b => 10 * Math.Log10(wave.Skip(b * bar).Take(bar).Average(v => (double)v * v))).ToArray();
+            uneven = (float)(loud.Max() - loud.Min());
+            Say("tune", wave); Say("tune", tune.Wave(true));
+        }
+        string notes = string.Join(",", song.Select(n => n.At + ":" + n.Pitch));
+        Console.WriteLine($"song {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {notes}");
     }
 
     static void Say(string kind, float[] w)
@@ -154,7 +187,9 @@ class PlayedTests(unittest.TestCase):
         cls.folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         shutil.copytree(lay(cls.folder / "game") / "Assets/Sim", cls.folder / "try/Sim")
-        for name, text in (("Try.csproj", PROJECT), ("Program.cs", PROGRAM), ("Waves.cs", (SKETCH / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8"))):
+        for name in ("Waves.cs", "Tune.cs"):
+            shutil.copyfile(GAME / "Assets/Game/Kit" / name, cls.folder / "try" / name)
+        for name, text in (("Try.csproj", PROJECT), ("Program.cs", PROGRAM)):
             (cls.folder / "try" / name).write_text(text, encoding="utf-8")
         ran = godot_run.completed([shutil.which("dotnet"), "build", "Try.csproj", "-o", "out", *ALSO], cls.folder / "try", 300)
         if ran.returncode == 0:
@@ -179,15 +214,32 @@ class PlayedTests(unittest.TestCase):
 
     def test_no_sound_is_louder_than_the_others_and_none_clicks(self):
         sounds = [(line[0], *map(float, line[1:])) for line in self.said if line[0] in ("once", "loop")]
-        self.assertEqual(len(sounds), 13)
+        self.assertEqual(len(sounds), 21)
         for kind, seconds, loudest, first, end, step, seam in sounds:
             with self.subTest(kind=kind, seconds=seconds):
-                self.assertTrue(0.1 < seconds < 3)
+                self.assertTrue(0.1 < seconds <= 7)
                 self.assertAlmostEqual(loudest, 0.8, 2)
                 if kind == "once":
                     self.assertLess(max(first, end), 0.02)
                 else:
                     self.assertLessEqual(seam, step, "from its end to its beginning it jumps further than ever in between")
+
+    def test_a_tune_keeps_to_what_somebody_who_knows_music_would_do(self):
+        songs = [line[1:] for line in self.said if line[0] == "song"]
+        self.assertEqual((len(songs), len({song[-1] for song in songs})), (150, 150), "two of them are the same")
+        for mood, seconds, highest, small, wide, rubs, harsh, uneven, _ in songs:
+            with self.subTest(mood):
+                self.assertTrue(30 <= float(seconds) <= 60, seconds)
+                self.assertLessEqual(int(highest), 86)  # 1175 Hz
+                self.assertGreater(float(small), 0.6, "it leaps about")
+                self.assertEqual((wide, rubs, harsh), ("0", "0", "0"))
+                self.assertLess(float(uneven), 6)
+        self.assertIn(["same", "True"], self.said)
+        waves = [list(map(float, line[1:])) for line in self.said if line[0] == "tune"]
+        self.assertEqual(len(waves), 20)
+        for seconds, loudest, first, end, step, seam in waves:
+            self.assertTrue(0.2 < loudest < 1, loudest)
+            self.assertLessEqual(seam, step, "the loop has a seam")
 
 
 KEYS = """using System;
@@ -239,7 +291,7 @@ public sealed partial class KeysTest : SceneTree
             Look("its sounds stand still with the game", voices.Any(voice => voice.StreamPaused));
             _runner.Paused = false; await Frames(2);
             Look("and go on with it", voices.All(voice => !voice.StreamPaused));
-            Look("many sounds at once are no louder than one", AudioServer.GetBusEffectCount(0) == 1 && AudioServer.GetBusEffect(0, 0) is AudioEffectHardLimiter);
+            Look("many sounds at once are no louder than one", AudioServer.GetBusEffectCount(0) == 1 && AudioServer.BusCount == 3 && AudioServer.GetBusEffect(0, 0) is AudioEffectHardLimiter);
             Sounds sounds = new Sounds(); Root.AddChild(sounds);
             float[] hum = Waves.Hum();
             for (int i = 0; i < 60; i++) { sounds.Loop(hum, 0.5f); sounds.Step(); }
