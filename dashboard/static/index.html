@@ -1051,6 +1051,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .hold:active { cursor: grabbing; }
 .hold.still { cursor: default; }
 .hold:focus-visible { outline-offset: -4px; border-radius: var(--r-md); }
+.turns .hold > p { position: absolute; inset: auto 12px; top: 50%; translate: 0 -50%; text-align: center; font-size: var(--t-sm); }
 .turns .fits { position: relative; height: 100%; min-height: 0; }
 .turns canvas { display: block; width: 100%; height: 100%; }
 .spots { pointer-events: none; }
@@ -2526,7 +2527,7 @@ function turner(steps) {
 }
 /* One of them, to turn with the mouse, a finger or the keys. onSpot(x, y): somebody has clicked there without turning it. */
 function figure(slug, m, version, turn, label, onSpot) {
-  const canvas = el("canvas"), hold = el("div", "hold", el("div", "fits", canvas)), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
+  const canvas = el("canvas"), none = el("p", "soft", "Its picture cannot be shown."), lost = new Set(), hold = el("div", "hold", el("div", "fits", canvas), none), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
   const its = (side) => typeof side === "string" ? [m.poses, "poses", m.poses.names.indexOf(side)] : [m.turn, "turn", side];
   let drawn = "";
   const draw = async () => {
@@ -2534,8 +2535,11 @@ function figure(slug, m, version, turn, label, onSpot) {
     if (!sheet || n < 0) return;
     hold.setAttribute("aria-valuenow", typeof side === "string" ? 0 : side);
     hold.setAttribute("aria-valuetext", sideName(side, turn.steps));
-    const img = await sheetOf(filePart(slug, m.id, version, what));
-    if (side !== turn.side() || !img) return;
+    const img = lost.has(what) ? null : await sheetOf(filePart(slug, m.id, version, what));
+    if (!img) lost.add(what);  // one that is gone or broken is asked for once, and not anew for each side
+    if (side !== turn.side()) return;
+    none.hidden = !!img; canvas.hidden = !img;
+    if (!img) return;
     if (drawn !== what) {
       canvas.width = sheet.wide; canvas.height = sheet.high;
       hold.firstChild.style.aspectRatio = spots.style.aspectRatio = sheet.wide + " / " + sheet.high;
@@ -2544,9 +2548,12 @@ function figure(slug, m, version, turn, label, onSpot) {
     const on = canvas.getContext("2d");
     on.clearRect(0, 0, sheet.wide, sheet.high);
     on.drawImage(img, ...cell(sheet, n), 0, 0, sheet.wide, sheet.high);
-    node.style.backgroundColor = "rgb(" + on.getImageData(0, sheet.high >> 1, 1, 1).data.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
+    const ground = on.getImageData(0, sheet.high >> 1, 1, 1).data;
+    if (!ground[3]) { lost.add(what); return draw(); }  // half a file: a browser draws what it has of it, and the rest is empty
+    node.style.backgroundColor = "rgb(" + ground.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
   };
-  const box = m.turn || m.poses;
+  const box = m.turn || m.poses, here = (x, y) => none.hidden && x >= 0 && x <= 1 && y >= 0 && y <= 1;
+  none.hidden = true;
   node.style.aspectRatio = box.wide + " / " + box.high;
   hold.tabIndex = 0;
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
@@ -2570,13 +2577,13 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.addEventListener("pointerup", (e) => {
     const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
     from = null;
-    if (was && !was.moved && onSpot && x >= 0 && x <= 1 && y >= 0 && y <= 1) onSpot(x, y);
+    if (was && !was.moved && onSpot && here(x, y)) onSpot(x, y);
   });
   hold.addEventListener("pointercancel", () => { from = null; });
   hold.addEventListener("keydown", (e) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (by || e.key === "Home") { e.preventDefault(); turn.stop(); turn.to(by ? turn.at + by * TURNS : 0); }
-    else if (e.key === "Enter" && onSpot && !e.repeat) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
+    else if (e.key === "Enter" && onSpot && !e.repeat && here(.5, .5)) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
   });
   turn.seen.push(draw);
   draw();
@@ -2666,6 +2673,7 @@ const viewOfModel = (slug, id) => { const g = roomOf(gameOf(slug)); return g && 
 const asksAbout = (slug, id) => studio.waiting.find((w) => w.kind === "question" && w.game === slug && (questionOf(w.id) || { fields: [] }).fields.some((f) => f.choices.some((c) => c.model && c.model.split("/")[0] === id)));
 function takeInHand(slug, id) {
   hush();
+  modelsSaid.replaceChildren();
   inHand = id && { slug, id };
   if (id && (roomGame() || {}).slug !== slug) goTo(slug);
   redraw("models");
@@ -2690,7 +2698,7 @@ function pinning(its) {
   const showPins = () => its.spots(() => now.pins.flatMap((pin, n) => pin.side !== its.side() ? [] : [pinOn(pin, n)]));
   const pinOn = (pin, n) => {
     const b = button("pin", its.name + "pin/" + n, () => focusOn(byKey(its.name + "pin-says/" + n), true), String(n + 1));
-    const place = () => { b.style.left = pin.x * 100 + "%"; b.style.top = pin.y * 100 + "%"; };
+    const place = () => { for (const [way, at] of [["left", pin.x], ["top", pin.y]]) b.style[way] = "clamp(16px, " + at * 100 + "%, calc(100% - 16px))"; };
     const moveTo = (x, y) => { pin.x = Math.min(1, Math.max(0, x)); pin.y = Math.min(1, Math.max(0, y)); place(); };
     b.setAttribute("aria-label", "Pin " + (n + 1) + (pin.says ? ": " + pin.says : "") + ". The arrow keys move it, Delete takes it away, and Enter goes to its words.");
     b.addEventListener("keydown", (e) => {
@@ -2931,7 +2939,10 @@ const shelfRows = (wide) => 2 * Math.max(3, Math.floor((wide - 26) / 124));  // 
 const MOST_MODELS = 12, modelsSaid = el("div", "answer"), modelTiles = {};
 section("models", () => {
   const g = roomGame(), known = g && partsOf(g.slug);
-  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) inHand = null;
+  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) {
+    if (inHand.slug === g.slug && bench) modelsSaid.replaceChildren(el("p", "", bench.named + " is not in your game any more. All that is there now stands here."));
+    inHand = null;
+  }
   return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live, most: shelfRows(byId("models").parentElement.clientWidth) };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
@@ -2943,7 +2954,7 @@ section("models", () => {
     : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
   const open = d.inHand && known.find((m) => m.id === d.inHand.id), now = open && v.models.find((m) => m.id === open.id), sign = open && JSON.stringify([d.slug, open, now && [now.taken, now.state === "choose"], v.making && !hasFace(open)]);
   if (!open) bench = null;
-  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
+  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id, named: open.name });
   if (bench) bench.say(now || {});
   const tile = (one) => {
     const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, m && (hasFace(m) ? "there" : v.making ? "making" : "none")].join("/"), [cls, sign, word] = has(STANDS, one.state) ? STANDS[one.state] : [];
