@@ -925,7 +925,7 @@ def _by_themselves(folder, begun, ours, theirs, lists=()):
     if clashed:
         shown = git(folder, "merge-tree", "--write-tree", "--no-messages", *ids[1:], fine=(0, 1), marks="diff3").out.split("\n")[0]
     for path in clashed:
-        if set(found[path]) == {"1", "2", "3"} and len({side[path][0] for side in sides if path in side}) == 1:  # no other name, no other mode
+        if set(found[path]) == {"1", "2", "3"} and all(path in side for side in sides) and len({side[path][0] for side in sides}) == 1:  # no other name or mode
             marked, *texts = [git(folder, "cat-file", "blob", one).out for one in (shown + ":" + path, *[side[path][1] for side in sides])]
             both = _both_hashes(*texts) if path.endswith("/" + HASHES) or path == HASHES else _both_stay(marked, *texts[1:])
             if both is not None:

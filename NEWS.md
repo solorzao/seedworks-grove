@@ -7,7 +7,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 - What costs money, takes something away or changes what your game is always waits for your yes, and the card says what it is. It also names what the studio has thought of itself.
 - A game that grows large is still built quickly: each place and each part has files of its own, and whoever works on one thing need not read all the others.
-- How full, how hot and how far can be read at a glance in your game: bars, dials with a needle, a clock whose hands go, and names over heads that make room for each other. The studio notices words that are hard to read before you do.
+- How full, how hot and how far can be read at a glance: bars, dials with a needle, a clock whose hands go, and names over heads that make room for each other. The studio notices words nobody can read.
 - The music of your game can tell how far one has come: fiddle, tuba, accordion and seven more join in one by one, or one plays wrong until all is well. In three dimensions you see them play.
 - In your game one can decide what to say, and it counts later: you write the answers below the question. A journal keeps what one knows, wants and has said, and its map shows where one has been.
 - A game in three dimensions can have a whole town: alleys with steps, a market with a fountain, shops with signs, a clock tower that shows the hour, and windows that light up in the evening.
