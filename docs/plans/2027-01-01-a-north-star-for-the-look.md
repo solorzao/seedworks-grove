@@ -85,7 +85,8 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 - The question about the pictures has the field `look` as it has now, and each of its choices may have `"styles": ["water", "pixel", "book"]`, the suggested one
   first. The card shows each picture in its styles and views; the answer holds both in the field `look`: `{"choice": "b", "style": "water", "words": ""}`. Both are taken with the one click.
 - `POST /api/styles` `{"project", "do": "show"}`: the game itself in other styles, made in the background. `{"do": "take", "style"}`: the person takes one.
-- The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>}` or null.
+- The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>, "said": <what QA said of the newest piece beside
+  the star: "" for close, a sentence, or null>}` or null.
 
 ## 7. The way of a new game
 
