@@ -20,6 +20,7 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "tools"), str(Path(__file__).resolve().parent)]
 import carry  # noqa: E402
 import factory_common  # noqa: E402
+import sketch  # noqa: E402
 import studio_view  # noqa: E402
 import worktree  # noqa: E402
 from studio_case import REPO  # noqa: E402
@@ -1407,6 +1408,168 @@ class RefusedTests(Carrying):
         self.git("commit", "-q", "-m", "first", at=begun)
         self.git("remote", "set-url", "origin", begun.as_uri())
         self.stopped("push", says="It has to be empty in the beginning.")
+
+
+class SketchTests(Carrying):
+    """The sketch of a game never lands, and can be played only in its copy."""
+    FILM = b"\x89PNG\r\n\x1a\n" + b"\r\0\xff\n" * 7 + b"\xfftEXtstudio-film\x0042 10 10\r\n"
+
+    def setUp(self):
+        super().setUp()
+        write(self.root / "templates" / "sketch", {"AWAY.txt": "Assets/Game/View.cs\n", "Assets/Game/Kit.cs": "class Kit { }\n"})
+        self.commit({"tickets/T-0003.md": (TICKET % ("T-0003", "A first sketch to play", "ready", "T-0003")).replace("kind: code", "kind: sketch")})
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "What a sketch begins with")
+        self.git("push", "-q", "origin", "HEAD:main")
+
+    def looks(self, at, word=b"one"):
+        """Its picture and film, as they were made at this time."""
+        folder = self.copy_of("T-0003") / ".studio"
+        folder.mkdir(exist_ok=True)
+        for name, now in (("look.png", word), ("looks.png", word * 3), ("film.png", self.FILM + word)):
+            (folder / name).write_bytes(now)
+            os.utime(folder / name, (at, at))
+
+    def sketched(self, stage="done", at=1_700_000_000):
+        self.yes("create", "T-0003")
+        self.move("T-0003", "building")
+        write(self.copy_of("T-0003"), {"Assets/Game/Bee.cs": "class Bee { }\n"})
+        self.yes("save", "T-0003", "-m", "A bee", role="builder")
+        if stage != "building":
+            self.looks(at)
+            self.move("T-0003", "review")
+        if stage == "done":
+            self.move("T-0003", "done")
+
+    def its_look(self):
+        return (self.copy_of("T-0003") / ".studio" / "look.png").read_bytes()
+
+    def test_what_was_made_on_one_computer_can_be_played_on_the_other(self):
+        self.sketched()
+        made = studio_view._sketch(self.game)
+        self.carried("push")
+        self.git("-c", "core.autocrlf=true", "clone", "-q", "-c", "core.autocrlf=true", "--depth", "1", self.hub.as_uri(), self.tmp / "a cloud", at=self.tmp)
+        self.cloud("a cloud")
+        said = self.carried("fetch")
+        self.assertIn("T-0003 is the sketch of pong. Its copy is here now: games/.worktrees/pong-T-0003/games/pong\n", said)
+        self.assertNotIn("NOTE", said)
+        self.assertEqual((sketch.of(self.game)["copy"], studio_view._sketch(self.game)), (self.copy_of("T-0003"), made))
+        self.assertEqual((made["at"][:10], made["film"]["moments"]), ("2023-11-14", 42))
+        copy = self.copy_of("T-0003")
+        self.assertEqual((copy / ".studio" / "film.png").read_bytes(), self.FILM + b"one")
+        self.assertTrue((copy / "Assets/Game/Bee.cs").is_file() and not (copy / "Assets/Game/View.cs").exists())
+        self.assertEqual((self.git("status", "--porcelain", at=copy), self.not_committed()), ("", ""))
+        self.assertEqual(self.carried("fetch"), "Everything that GitHub has is here.\n")
+        before = self.there()
+        self.assertEqual((self.carried("push").count("\n"), self.there()), (1, before))  # the same pictures do not go twice
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", "origin/look/pong-T-0003").split(), ["film.png", "look.png", "looks.png"])
+        self.assertNotIn(".png", self.git("ls-tree", "-r", "--name-only", "HEAD", "--", "games/pong/.studio"))
+
+    def test_the_newer_pictures_go_on_and_older_ones_never_take_their_place(self):
+        self.sketched()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.looks(1_700_000_100, b"two")
+        (self.copy_of("T-0003") / ".studio" / "film.png").unlink()  # the film of one that went on is made later than its picture, or never
+        self.carried("push")
+        self.home()
+        self.looks(1_700_000_050, b"older")
+        self.carried("push")
+        self.carried("fetch")
+        self.assertEqual((self.its_look(), studio_view._sketch(self.game)["film"]), (b"two", None))
+        self.looks(1_700_000_200, b"three")
+        self.carried("fetch")
+        self.assertEqual(self.its_look(), b"three")
+        self.cloud()
+        self.carried("fetch")
+        self.assertEqual(self.its_look(), b"two")
+        self.home()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.assertEqual(self.its_look(), b"three")
+
+    def test_one_that_is_still_being_made_is_taken_up_where_it_stood(self):
+        self.sketched("building")
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.assertFalse(self.copy_of("T-0003").exists())
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            sketch.show(self.game)
+        self.printed(said.getvalue(), "create")
+        self.assertTrue((self.copy_of("T-0003") / "Assets/Game/Bee.cs").is_file())
+        self.looks(1_700_000_000)
+        self.move("T-0003", "review")
+        self.carried("push")
+        self.cloud("another")  # somebody has to look at it there, and then it is done
+        self.carried("fetch")
+        self.assertEqual((sketch.making(self.game)["stage"], self.its_look()), ("review", b"one"))
+        self.move("T-0003", "done")
+        self.assertEqual(sketch.of(self.game)["ticket"], "T-0003")
+
+    def test_a_copy_that_was_taken_away_stays_gone_and_the_other_computer_is_told(self):
+        self.sketched()
+        self.carried("push")
+        self.yes("remove", "T-0003")
+        self.cloud()  # which does not know of it yet
+        self.carried("fetch")
+        self.assertIsNotNone(sketch.of(self.game))
+        self.move("T-0001", "building")
+        self.carried("push")
+        self.home()
+        for what in ("fetch", "push", "fetch"):
+            self.assertNotIn("sketch", self.carried(what))
+            self.assertIsNone(sketch.of(self.game))
+        self.cloud()
+        said = self.carried("fetch")
+        self.assertIn("NOTE the sketch T-0003 has done its work, and its copy was taken away on another computer.", said)
+        self.printed(said, "remove")
+        self.assertEqual((self.carried("fetch"), sketch.of(self.game)), ("Everything that GitHub has is here.\n", None))
+        self.cloud("another")
+        self.assertNotIn("sketch", self.carried("fetch"))
+        self.assertIsNone(sketch.of(self.game))
+
+    def test_the_making_of_its_copy_was_cut_off(self):
+        self.sketched()
+        self.carried("push")
+        self.cloud()
+        with mock.patch.object(worktree, "_make", side_effect=worktree.Stop("the disk is full")):
+            self.stopped("fetch", says=("not everything has come:\n", "The sketch T-0003 of pong could not be laid out here: the disk is full"))
+        place = worktree.find_place(self.game)
+        write(self.copy_of("T-0003"), {"half.cs": "x\n"})
+        worktree.being_made(place, worktree.copy_for(place, "T-0003")).write_bytes(b"")
+        self.carried("fetch")
+        self.assertEqual(((self.copy_of("T-0003") / "half.cs").exists(), self.its_look()), (False, b"one"))
+
+    def test_both_computers_have_changed_it(self):
+        """Nothing is lost, and the game itself does not come into the sketch: what the sketch took away would be in the way."""
+        for wanted, left in (("both", {"Home.cs", "Cloud.cs"}), ("here", {"Home.cs"}), ("there", {"Cloud.cs"})):
+            with self.subTest(wanted):
+                if wanted == "both":
+                    self.sketched()
+                    self.carried("push")
+                    self.cloud()
+                    self.carried("fetch")
+                for place in (self.cloud, self.home):
+                    place()
+                    write(self.copy_of("T-0003"), {"Assets/Game/%s.cs" % place.__name__.title(): "%s\n" % wanted})
+                    self.yes("save", "T-0003", "-m", "Made at %s" % place.__name__)
+                    if place == self.cloud:
+                        self.commit({"Assets/Game/View.cs": "class View { }  // %s\n" % wanted, "Assets/Game/Kit.cs": "of the game\n"})
+                        self.carried("push")
+                tip = self.git("rev-parse", "HEAD", at=self.copy_of("T-0003"))
+                said = self.stopped("fetch", says="T-0003 went on here and on another computer, each without the other")
+                self.assertEqual(self.git("rev-parse", "HEAD", at=self.copy_of("T-0003")), tip)
+                self.printed(self.settled(said, wanted), "save")
+                self.carried("push")
+                here = {path.name: path.read_text(encoding="utf-8") for path in (self.copy_of("T-0003") / "Assets" / "Game").glob("*.cs")}
+                self.assertEqual(({name for name in ("Home.cs", "Cloud.cs") if here.get(name) == wanted + "\n"}, "View.cs" in here, here["Kit.cs"]),
+                                 (left, False, "class Kit { }\n"))
+                self.cloud()
+                self.carried("fetch")
+                self.assertEqual(self.git("rev-parse", "HEAD", at=self.copy_of("T-0003")), self.there()["ticket/pong-T-0003"])
 
 
 class LeftTests(Carrying):

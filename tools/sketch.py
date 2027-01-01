@@ -147,7 +147,8 @@ def show(game_dir):
         print("%s is there to be played: %s" % (there["ticket"], fc.typed(there["copy"])))
     if now:
         copy = copy_of(game_dir, now["ticket"])
-        print("%s is being made, in stage %s%s" % (now["ticket"], now["stage"], ": " + fc.typed(copy) if copy else ". It has no copy yet"))
+        print("%s is being made, in stage %s%s" % (now["ticket"], now["stage"], ": " + fc.typed(copy) if copy else
+                                                ". It has no copy here:  python tools/worktree.py create --project-dir %s %s" % (fc.typed(Path(game_dir).resolve()), now["ticket"])))
     if not there and not now:
         print("There is no sketch of this game.")
     return 0

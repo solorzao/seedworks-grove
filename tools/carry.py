@@ -17,16 +17,18 @@ fetch  brings what is there and not here. main is merged into the branch here. A
        Then it says what is new, and of a ticket that waits for the person also why; which games both sides have changed, for no
        check has seen the two together; which tickets' copies are here though they have landed elsewhere; and which branches
        there hold work that none here has, such as aside/... In a clone that has only the newest commits, as in the cloud, the
-       older ones come too, for `worktree.py` goes by them.
+       older ones come too, for `worktree.py` goes by them. The sketch of a game (tools/sketch.py) gets its copy here too, once it
+       was handed over, for it can be played only there, and its pictures with it. Where the copy was taken away it stays gone.
 push   commits the event log and the stages of the tickets, does what fetch does, and gives GitHub main and the tickets'
        branches. What GitHub holds other work on goes there beside it, as aside/<name>-<commit>, so nothing is on this computer
-       alone; from the cloud also what `git stash` has put aside there. Then it says what stays here all the same. Refused
+       alone; from the cloud also what `git stash` has put aside there. The pictures of a sketch, which no commit of the game
+       holds, go there as look/<slug>-T-0001. Then it says what stays here all the same. Refused
        while `origin` is the studio that everybody begins with, while a decision of the person's is not committed, and at home
        from a folder that is on another branch than main.
 settle for a ticket that went on on both computers, each without the other: puts into its copy what the person wants of it,
        both, what was made here alone, or what was made there alone. What has landed in the main version meanwhile stays in it
-       in each case. Nothing is saved yet. The save after it has the work of both behind it, so nothing is lost and the ticket's
-       branch goes to its place again.
+       in each case. Into a sketch nothing of the main version comes. Nothing is saved yet. The save after it has the work of both
+       behind it, so nothing is lost and the ticket's branch goes to its place again.
 
 Nothing is ever deleted or pushed with force. Only the person and the conversation with them carry: an agent keeps to its
 ticket. Ends with exit code 1 when something could not be carried to its place, and says what helps.
@@ -49,6 +51,8 @@ THERE = "refs/remotes/origin/"
 ROUNDS = 3  # somebody may push between the look and the push
 NEWS = 40  # commits that are named
 WHERE_THINGS_STAND = "The event log, and where the tickets stand"
+LOOK = "look/"  # and the name of a ticket: the branch on GitHub with the pictures of a sketch. It holds nothing else, and nobody merges it
+PICTURES = ("look.png", "film.png", "looks.png")  # in .studio of its copy
 _TICKET = re.compile(r"(?:.+/)?tickets/T-[0-9]+\.md")
 _BUILT = re.compile(r"((?:.+/)?)(?:Assets|SimTests|tests)/.+")  # what the checks of a game look at
 _BESIDE = re.compile(r"aside/(.+-T-[0-9]+)-[0-9a-f]+")  # work on a ticket that could not go to its place
@@ -153,6 +157,70 @@ def bring(place):
         except Stop as e:
             stuck["ticket/" + name] = str(e)
     return stuck
+
+
+def sketches(place):
+    """[(the Place of its game, its Copy)] of the sketches that have a branch here (tools/sketch.py)."""
+    found = []
+    for name, _ in refs(place, "refs/heads/ticket/"):
+        slug, tid = its_game(place, "ticket/" + name).slug, ticket_of(name)
+        for game in (place.top / "games" / slug, place.top):
+            if (game / "game.json").is_file() and wt.slug_of(game) == slug:
+                own = wt.find_place(game)
+                found += [(own, wt.copy_for(own, tid))] if wt.is_sketch(own, tid) else []
+                break
+    return found
+
+
+def pictures(place, copy):
+    """(the commit on GitHub with the pictures of a sketch or None, when they were made, when those here were made). 0 stands for none."""
+    there, here = commit_of(place.top, THERE + LOOK + copy.branch[len("ticket/"):]), copy.game / ".studio" / PICTURES[0]
+    made = git(place.top, "log", "-1", "--format=%b", there).out.strip() if there else ""
+    return there, int(made) if made.isdecimal() else 0, int(here.stat().st_mtime) if here.is_file() else 0
+
+
+def lay_out(place):
+    """Each sketch that was handed over gets its copy here, and its pictures: only there it can be looked at and played. Returns what went wrong."""
+    wrong = []
+    for own, copy in sketches(place):
+        try:
+            if wt.stage_of(own, copy.ticket) in ("review", "done") and not given_up(place, copy.branch, commit_of(place.top, "refs/heads/" + copy.branch)):
+                if wt.copy_of_sketch(own, copy.ticket):
+                    print("%s is the sketch of %s. Its copy is here now: %s" % (copy.ticket, own.slug, wt.as_typed(copy.game)))
+                bring_pictures(place, copy)
+        except (Stop, OSError) as e:
+            wrong.append("The sketch %s of %s could not be laid out here: %s" % (copy.ticket, own.slug, e))
+    return wrong
+
+
+def bring_pictures(place, copy):
+    """Lay the pictures of a sketch into its copy, with the time at which they were made, unless those here are as new."""
+    there, made, here = pictures(place, copy)
+    if made <= here:
+        return
+    folder = copy.game / ".studio"
+    folder.mkdir(exist_ok=True)
+    for name in reversed(PICTURES):  # the one that the page goes by comes last, and no older film stands beside it
+        said = git(place.top, "cat-file", "blob", "%s:%s" % (there, name), fine=(0, 128))
+        if said.code:
+            records._past_a_meeting(lambda: (folder / name).unlink(missing_ok=True))
+        else:
+            records.write_atomic(folder / name, said.out.encode("utf-8", "surrogateescape"), own_temp=True)
+            os.utime(folder / name, (made, made))
+
+
+def pictures_to_push(place):
+    """[(commit, branch there)] of the pictures of sketches that GitHub lacks."""
+    found = []
+    for _, copy in sketches(place):
+        there, made, here = pictures(place, copy)
+        if here > made and copy.folder.is_dir():
+            files = [copy.game / ".studio" / name for name in PICTURES if (copy.game / ".studio" / name).is_file()]
+            held = [(git(place.top, "hash-object", "-w", "--no-filters", "--", file).out.strip(), file.name) for file in files]
+            tree = git(place.top, "mktree", given="".join("100644 blob %s\t%s\n" % one for one in held)).out.strip()
+            found.append((git(place.top, "commit-tree", tree, *(("-p", there) if there else ()), "-F", "-", given="%s: how its sketch looks\n\n%d\n" % (
+                copy.ticket, here)).out.strip(), LOOK + copy.branch[len("ticket/"):]))
+    return found
 
 
 def bring_main(place):
@@ -350,6 +418,10 @@ def told_landed(place):
             print("NOTE %s is in the game now, and its copy is still here%s:  python tools/worktree.py remove --project-dir %s %s" % (
                 ticket_of(branch), ", with something in it that nobody has saved" if wt.changes(folder) else ", with something in it that did not "
                 "land" if more else "", game_of(place, branch, folder), ticket_of(branch)))
+    for own, copy in sketches(place):
+        if copy.folder.is_dir() and given_up(place, copy.branch, commit_of(place.top, "refs/heads/" + copy.branch)):
+            print("NOTE the sketch %s has done its work, and its copy was taken away on another computer. Here it is still there:  %s" % (
+                copy.ticket, wt.command(own, "remove", copy.ticket)))
 
 
 def told_beside(place, stuck):
@@ -357,6 +429,7 @@ def told_beside(place, stuck):
     sent its own, claude/..., and a ticket may have landed here without what was saved for it there. Returns whether there are any.
     stuck: those of which more is said."""
     beside = {name: commit for name, commit in refs(place, THERE) if name not in ("main", "HEAD", *stuck) and not everybodys(place)
+              and not name.startswith(LOOK)
               and not (name.startswith("ticket/") and given_up(place, name, commit))
               and not git(place.top, "for-each-ref", "--contains", commit, "refs/heads/").out}
     beside = [name for name, commit in beside.items() if not any(more != commit and holds(place.top, more, commit) for more in beside.values())]
@@ -380,10 +453,11 @@ def fetch(place):
     before = commit_of(place.top, "HEAD")
     stuck = bring(place)
     told_new(place, before)
+    wrong = lay_out(place)
     told_landed(place)
     beside = told_beside(place, stuck)
-    if stuck:
-        raise Stop("not everything has come:\n" + "\n".join(stuck.values()))
+    if stuck or wrong:
+        raise Stop("not everything has come:\n" + "\n".join([*stuck.values(), *wrong]))
     print("Everything %sthat GitHub has is here." % ("else " if beside else ""))
     if everybodys(place):
         print("NOTE that was the studio that everybody begins with, for `origin` is still its address, and no work of the person's own can be "
@@ -427,6 +501,7 @@ def to_push(place, stuck):
         there = commit_of(place.top, THERE + "ticket/" + name)
         if not holds(place.top, head, here) and not (there and holds(place.top, there, here)):  # not landed, and not there
             found.append((here, "aside/%s-%s" % (name, here[:7]) if "ticket/" + name in stuck else "ticket/" + name))
+    found += pictures_to_push(place)
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         kept = git(place.top, "log", "-g", "--format=%H", "refs/stash", "--", fine=None).out.split()
         found += [(commit, "aside/stash-" + commit[:7]) for commit in kept]
@@ -530,12 +605,16 @@ def settle(place, tid, wanted, beside):
         if base and not holds(place.top, newest, base):
             raise Stop("%s: what was made of it on the other computer goes on from a main version that is not here yet, for it could not go to its "
                        "place on GitHub. That one comes first.\n%s" % (otherwise, told_merge(place, "aside/" + lies)))
-    before, here = here, wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
+    before, sketch = here, wt.is_sketch(place, tid)  # the game itself has no place in a sketch
+    if not sketch:
+        here = wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
     if here != before:
         otherwise = "%s is in the copy of %s now, and nothing else was brought in" % (place.branch, tid)
     ours, theirs, (tree, both) = ("this computer", here), ("the other computer", there), wt.merged_or_stop(place, copy.branch, name, otherwise)
     if wanted == "here":
         tree, both = wt.tree_of(place.top, here), {}
+    elif wanted == "there" and sketch:
+        tree, both = wt.tree_of(place.top, there), {}
     elif wanted == "there":
         ours, theirs, (tree, both) = theirs, (place.branch, newest), wt.merged_or_stop(place, name, place.branch, otherwise)
     if both:  # with one side alone goes what qa or the person has saved on the other

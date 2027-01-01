@@ -360,7 +360,8 @@ once you have typed this in the studio's folder there, or have told Claude there
 python tools/carry.py fetch
 ```
 
-It says what is new. A ticket that is only half built comes along. When both computers have changed the same thing it
+It says what is new. A ticket that is only half built comes along, and so does the first sketch of a game, with its picture and
+film: you can play it at home. When both computers have changed the same thing it
 stops: then start Claude Code in that folder and tell it what the line said. When it says `can't open file`, the studio there
 is older than this page: get what is new in it first ("A place of your own"). When the studio is not there yet, get it
 running as at the top of this page, but with the address of your own repository.

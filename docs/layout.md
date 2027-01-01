@@ -394,7 +394,8 @@ A `sketch` is something to play before there is a plan. `create` lays `templates
 `AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
 builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
 saved, or no picture and film of it lie there. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
-copy of one that is done, and its branch stays.
+copy of one that is done, and its branch stays. On another computer `python tools/carry.py fetch` makes the copy of one that is in `review` or
+`done`, until it was taken away somewhere. Its pictures, which no commit of the game holds, go along on a branch of their own.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
 `playtest` ticket is the person's own work: it is done when they have played and say so.
@@ -409,6 +410,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `Q-` and six signs | a question on the dashboard |
 | `W-` and six signs | what the person told the studio unasked |
 | `ticket/<slug>-T-0001` | the git branch of a ticket's copy |
+| `look/<slug>-T-0001` | a branch on GitHub alone, with the picture and the film of a sketch. `tools/carry.py` makes it, and nobody merges it |
 
 ## The environment variables
 

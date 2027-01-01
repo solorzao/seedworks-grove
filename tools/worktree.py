@@ -52,6 +52,7 @@ remove  takes the copy away. Refused while it holds something that is not saved 
 The first sketch of a game (a ticket of the kind `sketch`, tools/sketch.py) gets a copy as every ticket does. `create` lays
 templates/sketch/ over the game in it, takes away what AWAY.txt names there, and saves that as the studio's own (role system). It never
 lands: `update`, `verify` and `land` say so, and no other ticket begins on it. `remove` takes the copy of one that is done, and its branch stays.
+On another computer `carry.py fetch` makes the copy.
 
 All that a ticket's branch has and the main branch has not lands with the ticket. So `verify` and `land` work out what would
 land, and what ought to: in every file that is not the builder's, such as a test, what the main branch has, together with what
@@ -1733,6 +1734,18 @@ def _make(place, copy, head, old, go_on, a_sketch):
         raise
     being_made(place, copy).unlink()
     return laid
+
+
+def copy_of_sketch(place, tid):
+    """Make the copy of a sketch that was made on another computer, on its branch as that came. Returns it, or None when it is there already.
+    The log does not hear of it: nobody has gone on with the sketch, and where its copy was taken away it stays gone."""
+    copy = copy_for(place, tid)
+    with one_at_a_time(place, "studio-copies", 60, "%s got no copy: another command is making or removing one." % tid):
+        if copy.folder.is_dir() and any(copy.folder.iterdir()) and not being_made(place, copy).exists():
+            return None
+        _drop(place, copy)
+        _make(place, copy, None, commit_of(place.top, "refs/heads/" + copy.branch), True, True)
+    return copy
 
 
 # --------------------------------------------------------------------------- save
