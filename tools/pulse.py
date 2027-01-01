@@ -47,7 +47,6 @@ import shutil
 import statistics
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -484,21 +483,19 @@ def _wait_for_them(report):
     return True
 
 
-def _undisturbed(cmd, work, limit, listen, also):
-    """Let Godot run, until it ends or somebody begins to play: then it is ended, and this is None."""
+def _no_to_it(game):
+    """For whoever looks at a ticket in its copy: a function that says whether somebody has said no to it already. None for everybody else: a builder
+    measures what it mends, and the studio what is in the game."""
+    import worktree
+    return (lambda: worktree.refused(game)) if fc.current_role() in ("qa", "reviewer") and worktree.copied(game) else None
+
+
+def _undisturbed(cmd, work, limit, listen, also, gone=None):
+    """Let Godot run, until it ends or somebody begins to play: then it is ended, and this is None. So it is when nobody waits for it any more."""
     import godot_run
     import running
-    stop, over = threading.Event(), threading.Event()
-
-    def look():
-        while not over.wait(1):
-            if running.somebody_plays():
-                return stop.set()
-    threading.Thread(target=look, daemon=True).start()
-    try:
+    with godot_run.ended_when(lambda: running.somebody_plays() or bool(gone and gone()), 1 if gone is None else 3) as stop:
         ran = godot_run.run(cmd, work / "game", limit, listen, also=also, stop=stop)
-    finally:
-        over.set()
     return None if stop.is_set() else ran
 
 
@@ -569,7 +566,7 @@ def ready(game, into, report=print, grows=False):
                 **({"grows": _over_and_over(godot, work, values, also, report)} if grows else {})}
 
 
-def _timed(game, work, its, seconds, report):
+def _timed(game, work, its, seconds, report, gone=None):
     """The second step: the recording in real time, where most is drawn. Returns the measuring, or None when somebody began to play meanwhile."""
     import godot_run
     godot, tape, clocks, begins = godot_run._godot(), work / "tape.json", [], []
@@ -584,7 +581,7 @@ def _timed(game, work, its, seconds, report):
 
     since = max(0, min(its["tick"] - BEFORE * 60, its["ticks"] - (seconds + 1) * 60))
     ran = _undisturbed(_godot_line(godot, work, [f"--from={since}", f"--seconds={seconds}"]), work, 300 + 2 * seconds, listen,
-                       {**values.put_into(work / "game", work / "home"), "STUDIO_PULSE": str(file)})
+                       {**values.put_into(work / "game", work / "home"), "STUDIO_PULSE": str(file)}, gone)
     if not ran:
         return None
     ran.out = re.sub(r"^@ .*\n", "", ran.out, flags=re.M)
@@ -596,6 +593,9 @@ def _timed(game, work, its, seconds, report):
     return {**made, **its["most"], "played": its["by"], **beside(*clocks[:2], own)}
 
 
+NOT_NOW = "somebody has said no to this ticket already, so nobody weighs it now: that is done once all else is good, last before the yes (python tools/worktree.py points)"
+
+
 def take(game_dir, seconds=20, piece=None, report=print, grows=False):
     """Measure a game, and add it to its record. Returns the line, or None when another piece has come into the game since `piece` did: then the numbers
     would stand at the wrong one, and the newer one has a measuring of its own. grows: see also whether it needs more with every minute. With a piece it does
@@ -604,6 +604,9 @@ def take(game_dir, seconds=20, piece=None, report=print, grows=False):
     import running
     game = godot_run._game(game_dir, True)
     godot_run._its_own_copy(game)
+    gone = _no_to_it(game)
+    if gone and gone():
+        raise godot_run.Problem(NOT_NOW)
     (game / FOLDER).mkdir(parents=True, exist_ok=True)
     try:
         with running.in_line(WAITS), godot_run._Work() as work:
@@ -611,19 +614,24 @@ def take(game_dir, seconds=20, piece=None, report=print, grows=False):
             if piece and _last_piece(game) not in (None, piece):
                 report("Another piece has come into the game since %s, and it has a measuring of its own" % piece)
                 return None
-            ran = godot_run.run([sys.executable, str(Path(__file__).resolve()), "ready", str(game), "--into", str(work), *(["--grows"] if grows or piece and time_to_look(all_of(game), weight.kind_of(game)) else [])],
-                                str(fc.studio_root()), 3600, also={"PYTHONIOENCODING": "utf-8"})
+            with godot_run.ended_when(gone) as stop:
+                ran = godot_run.run([sys.executable, str(Path(__file__).resolve()), "ready", str(game), "--into", str(work), *(["--grows"] if grows or piece and time_to_look(all_of(game), weight.kind_of(game)) else [])],
+                                    str(fc.studio_root()), 3600, also={"PYTHONIOENCODING": "utf-8"}, stop=stop)
+            if stop and stop.is_set():
+                raise godot_run.Problem(NOT_NOW)
             if ran.code != 0 or not (work / "ready.json").is_file():
                 raise godot_run.Problem((ran.err or ran.out).strip().removeprefix("PROBLEM: ")[-1500:] or "it ended without a word")
             report(ran.out.strip())
             its, made = json.loads((work / "ready.json").read_text(encoding="utf-8")), None
             while not made:
+                if gone and gone():
+                    raise godot_run.Problem(NOT_NOW)
                 if not _wait_for_them(report):
                     raise godot_run.Problem("somebody played for hours, and nothing was measured meanwhile")
                 shutil.rmtree(work / "game", ignore_errors=True)
                 with contextlib.suppress(FileNotFoundError):
                     (work / "pulse.jsonl").unlink()
-                made = _timed(game, work, its, seconds, report)
+                made = _timed(game, work, its, seconds, report, gone)
             shutil.copyfile(work / "tape.json", game / TAPE)
     except records.Busy as e:
         raise godot_run.Problem("other work of the studio took too long: %s" % e)

@@ -294,7 +294,7 @@ def set_front_matter(text, key, value):
 
     Only the front matter changes, never a line of the body that happens to look the same.
     The first line holding the key is rewritten and any later one is dropped; with no such
-    line, one is added at the end of the block.
+    line, one is added at the end of the block. With the value None every such line goes.
     """
     m = _FRONT_MATTER.match(text)
     if not m:
@@ -304,10 +304,10 @@ def set_front_matter(text, key, value):
     for line in _LINE_BREAK.split(m.group(2)):
         if _key_of(line) != key:
             out.append(line)
-        elif not done:
+        elif not done and value is not None:
             out.append("%s: %s" % (key, value))
             done = True
-    if not done:
+    if not done and value is not None:
         out.append("%s: %s" % (key, value))
     return m.group(1) + eol.join(out) + m.group(3) + m.group(4)
 

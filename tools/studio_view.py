@@ -334,6 +334,12 @@ def _working(events, cut=(), known=""):
     return out
 
 
+def at_work(silent=timedelta(hours=1)):
+    """Who is at work now, as `build` has it (_working), for a tool that leaves their files alone. One that is `quiet` counts as well, for a long
+    command can take longer than that, and after so much silence nobody waits for it any more."""
+    return [one for one in _working(_log()["events"], running.cut_off(), running.knows_of()) if one["last"] >= _ago(silent)]
+
+
 def _worked(events):
     """[[from, until]]: when somebody was at work in the studio, the oldest first, as far back as KNOWN_WORK.
 
@@ -677,7 +683,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", "")), "in_copy": "",
+                    "part": _text(meta.get("part", "")), "in_copy": "", "whole": _text(meta.get("whole", ""), 300),
                     "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
@@ -914,7 +920,7 @@ def _history(events):
     if any(e.get("type") == "project.created" for e in events):
         return []
     return ["The event log does not say when this game was made, so a part of its history is missing: a stage you "
-            "approved, a gate that waits or a check may not be shown here. The log is %s. If no older copy of it is left, "
+            "approved, a decision that waits or a check may not be shown here. The log is %s. If no older copy of it is left, "
             "this game needs a project.created line, with a time (ts) before that of all its other lines."
             % _text(str(studio_events.log_path()), 400)]
 
@@ -1386,7 +1392,7 @@ def _making(dir_, slug, events, state, asked, worked):
     """The pieces that are being made now, the one that was begun first in front: [{"id", "what": its title, "stage", "since": when its building began, "moved":
     when it came into this stage, "back": who has sent it back to its builder, "review" or "qa", or "", "at": when the picture in its copy was made, "" while
     there is none that looks different from the game, "film", "same": is only its film another one?, "minutes": how long the studio has been at it (`_worked_on`), None
-    when nobody knows, "stopped": why it does not go on, "asked", "steps" or "other", or ""}]. What one sees there nobody has checked, and nobody can play it yet."""
+    when nobody knows, "stopped": why it does not go on, "asked", "steps" or "other", or "", "whole": why it is a large one, or ""}]. What one sees there nobody has checked, and nobody can play it yet."""
     begun, last, steps = {}, {}, set()
     open_ = {records.one_line(a) for q in asked if q["state"] == question.OPEN for a in q["about"]}
     for e in events:
@@ -1421,7 +1427,7 @@ def _making(dir_, slug, events, state, asked, worked):
         out.append({"id": t["id"], "what": _text(t["title"], 300), "stage": t["stage"], "since": since, "moved": moved if to == t["stage"] else "",
                     "back": came if to == t["stage"] == "building" and came in ("review", "qa") else "",
                     "at": at, "film": film, "same": same, "minutes": _worked_on(worked, since, _log_time(datetime.now(timezone.utc))) if since else None,
-                    "stopped": "" if not stopped else "asked" if "%s %s" % (slug, t["id"]) in open_ else "steps" if t["id"] in steps else "other"})
+                    "stopped": "" if not stopped else "asked" if "%s %s" % (slug, t["id"]) in open_ else "steps" if t["id"] in steps else "other", "whole": t["whole"]})
     return sorted(out, key=lambda one: (one["since"], one["id"]))
 
 
