@@ -136,6 +136,13 @@ class TestCards(unittest.TestCase):
             say(order(draw(questionStop(studio.waiting[0])), "The frog hops.", "Yes or no?", "Play the game"));"""
         self.assertEqual(self.run_page(code), [["Play the game", "The village is there.", "What is it about?", "Tell it all."], ["Play the game", "The frog hops.", "Yes or no?"]])  # a plan is read before the yes
 
+    def test_above_what_is_asked_a_press_leads_to_the_rest_of_the_text(self):
+        """There it may stand that nobody has heard the sounds yet, or what "good enough" means, and nobody scrolls past the last field to look for it."""
+        there, at, none = self.run_page("""globalThis.STILL_ASKED = ""; let c; const open = (text) => { ask({ play: "game", text, fields: [FIELDS[0]] }); c = draw(questionStop(studio.waiting[0])); };
+            open("The village is there.\\n\\nNobody has heard the sounds."); const all = c.textContent; say(all.indexOf("Read more about it") > 0 && all.indexOf("Read more about it") < all.indexOf("What is it about?"));
+            press(c, "answer/more"); say(focus.textContent); open("The village is there."); say(!!find(c, "answer/more"));""")
+        self.assertEqual((there, at, none), (True, "More about it", False))
+
     def test_that_a_click_goes_onto_the_map_is_said_once_beside_send(self):
         with_, without = self.run_page("""for (const decides of [["needed levels", "later saving"], ["give-up T-0004"]]) { ask({ fields: [1, 2].map((n) => ({ ...FIELDS[0], id: "f" + n, choices: [{ id: "yes", label: "Yes", means: "", decides }] })) });
             say(draw(questionStop(studio.waiting[0])).textContent.split("What you click here goes onto the map of your game, and you can change it.").length - 1); }""")

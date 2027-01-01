@@ -2793,7 +2793,7 @@ function decideRequest(slug, r, find, shown, again, where) {
     { title: r.offer && decision === "reject" ? "Not now: " + id : "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(built(madeOf(a)).length).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, " + (byItself() ? "tell the studio." : "ask for it again with /request.")] : [goesOn()].filter(Boolean))].join("\n"),
       next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
-    r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It is built") : null,
+    r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "The studio builds it") : null,
     r.offer ? meaning(writer("btn", "request/later", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
       const key = "wait/request/" + slug + "/" + id, note = noteBox(key, drafts[key] || "");
       if (where === onCard) note.id = "note";  // in the panel it is not: the note of an open gate has that name then
@@ -2900,7 +2900,7 @@ function requestsCard({ w, all }) {
     for (const row of rows) row.tell();
     const n = chosen().length, every = n === rows.length;
     label.textContent = "Yes, build " + (n === 1 ? "this one" : every ? (n === 2 ? "both" : "all " + inWord(n)) : "these " + inWord(n));
-    small.textContent = n === 1 ? "It is built" : "They are built";
+    small.textContent = "The studio builds " + (n === 1 ? "it" : "them");
     yes.hidden = !n;
     nothing.hidden = !!n;
   };
@@ -3343,6 +3343,8 @@ function questionCard({ w, shows }) {
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
   const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null;  // a plan is read before the yes to it
+  const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
+  if (more) more.tabIndex = -1;
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
     el("div", "now-body",
@@ -3350,10 +3352,10 @@ function questionCard({ w, shows }) {
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
       tick && begun,
       asked.taking,  // above all that there is to read: the foot would hide it when the card opens
-      first.trim() ? el("div", "wide prose", prose(first)) : null,
+      first.trim() ? el("div", "wide prose", prose(first), more && el("p", "", button("link small", "answer/more", () => { focusOn(more); more.scrollIntoView({ block: "start", behavior: "instant" }); }, "Read more about it"))) : null,
       tick && texts,
       el("div", "wide", asked.node), tick,
-      rest ? el("div", "wide prose", el("h3", "", "More about it"), prose(rest)) : null,
+      rest ? el("div", "wide prose", more, prose(rest)) : null,
       tick ? null : texts),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
       { title: "You answered", text: (a) => a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides === "approve" && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];

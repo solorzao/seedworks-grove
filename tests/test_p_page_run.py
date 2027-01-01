@@ -552,7 +552,7 @@ class TestSeveralWishesOneYes(PageCase):
             const all = requestCard({ w: waits("request", "demo", "R-0001"), shows: [] }), seen = [], go = (n) => { if (Array.isArray(n)) return n.forEach(go);
             if (!n || typeof n !== "object") return seen.push(n); for (const k of n.kids || []) if (n.tag !== "details" || k.tag === "summary") go(k); }; go(all); return [seen.join("|"), said(all), reqs[0].ask, reqs[0].goal];"""
         seen, all_, ask, goal = self.look(self.wishes(1), code)
-        for words in (ask, goal, "Read it all", "It is built"):
+        for words in (ask, goal, "Read it all", "The studio builds it"):
             self.assertIn(words, seen)
         self.assertNotIn("CanvasItem", seen)
         self.assertIn("CanvasItem", all_)
@@ -584,7 +584,7 @@ class TestSeveralWishesOneYes(PageCase):
             replies = [done("R-0001", "T-0001"), done("R-0003", "T-0002")]; await yes(); const ids = posts.map((p) => p[1].request);
             press(card, "wish/demo/R-0001/out"); names.push(words("requests/approve")); press(card, "wish/demo/R-0003/out");
             return [names, ids, settled[1], [no, find([card], "wish/demo/R-0003/no").hidden], find([card], "requests/approve").up === undefined && list() !== null];""")
-        self.assertEqual(names, ["Yes, build all threeThey are built", "Yes, build these twoThey are built", "Yes, build these twoThey are built", "Put it back", "Yes, build this oneIt is built"])
+        self.assertEqual(names, ["Yes, build all threeThe studio builds them", "Yes, build these twoThe studio builds them", "Yes, build these twoThe studio builds them", "Put it back", "Yes, build this oneThe studio builds it"])
         self.assertEqual(ids, ["R-0001", "R-0003"])
         self.assertIn("What you took out stays open, and waits for you.", text)
         self.assertEqual((no, none), ([False, False], True))
@@ -595,7 +595,7 @@ class TestSeveralWishesOneYes(PageCase):
             opens(KEY); const one = card; opens(KEY); press(one, "wish/demo/R-0001/out"); press(card, "wish/demo/R-0002/out"); opens(KEY); const both = words("requests/approve");
             press(one, "wish/demo/R-0001/out"); opens(KEY); const back = words("wish/demo/R-0001/out") + ", " + words("wish/demo/R-0002/out");
             for (let i = 0; i < 30; i++) keepNote("wait/gate/demo/" + i, "a note"); opens(KEY); return [both, back, [words("wish/demo/R-0002/out"), Object.keys(drafts).length]];""")
-        self.assertEqual(both, "Yes, build this oneIt is built")
+        self.assertEqual(both, "Yes, build this oneThe studio builds it")
         self.assertEqual(back, "Take it out, Put it back")
         self.assertEqual(many, ["Put it back", 21])
 
@@ -665,7 +665,7 @@ class TestSeveralWishesOneYes(PageCase):
             gone("R-0002", { status: "rejected", by: "human", ready: false }); const after = l.still(stops()[0]), over = l.kids[1].textContent, name = words("requests/approve");
             gone("R-0003", { status: "approved", ready: false }); const one = [stops()[0].key, l.still(stops()[0]), words("requests/approve")];
             reqs[0].goal = "Something else."; return [first, [after, name], over, one, l.still(stops()[0])];""")
-        self.assertEqual((first, after, more, other), (True, [True, "Yes, build these twoThey are built"], ["wait/requests/demo", True, "Yes, build this oneIt is built"], False))
+        self.assertEqual((first, after, more, other), (True, [True, "Yes, build these twoThe studio builds them"], ["wait/requests/demo", True, "Yes, build this oneThe studio builds it"], False))
         self.assertIn("You rejected R-0002.", over)
 
     def test_one_that_is_being_read_stays_alone_and_comes_together_with_the_others_once_nobody_is_there(self):

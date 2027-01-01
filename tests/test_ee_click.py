@@ -95,6 +95,7 @@ class WhatAClickDoes(ClickBase):
         self.assertIn('With "No" your game does not need ', says(need, {"id": "c", "label": "No", "decides": ["not-needed " + PART]}))
         tid = self.to_play()
         self.assertIn("With each of these choices the studio gives up ", says(*({"id": i, "label": i, "decides": ["give-up " + tid]} for i in "ab")))
+        self.assertIn("With each of these choices this is done: ", says(*({"id": i, "label": i, "decides": ["done " + tid]} for i in "ab")))  # a ticket does not come back
 
     def test_every_other_choice_and_words_alone_do_nothing(self):
         for how, words in (("no", ""), ("no", "It drags."), ("", "Good enough, I think.")):
