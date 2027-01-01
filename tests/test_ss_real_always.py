@@ -412,6 +412,14 @@ class TheWay(test_p_whats_next.PagesBase):
                 self.assertIn(says, self.way())
                 self.assertNotIn("older.py ask", self.way())
 
+    def test_a_question_that_holds_the_piece_with_the_styles_is_named(self):
+        (self.game / older.LOOKS).unlink(missing_ok=True)
+        with mock.patch.object(older, "how_far", return_value=("comes", "T-0009")):
+            self.assertNotIn("as soon as they have answered", self.way())
+            qid = question.ask("demo", {"title": "Well?", "about": ["demo T-0009"], "then": "do it", "fields": [
+                {"id": "go", "label": "Well?", "choices": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]}]})
+            self.assertIn("as soon as they have answered %s on the page" % qid, self.way())
+
     def test_a_flat_game_sees_itself_in_flat_styles_and_a_scene_for_the_others(self):
         test_a_worktree.write(self.game, {older.LOOKS: "class Style { }\n"})
         way = self.way()

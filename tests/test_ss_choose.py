@@ -436,6 +436,21 @@ class ThePage(PageCase):
         self.assertIn("the styles come with it", comes[0])
         self.assertEqual(comes[1], [])
 
+    def test_an_older_game_says_when_its_looks_wait_for_an_answer_to_something_else(self):
+        """A question about a number held the piece that brings them, and beside the picture it looked as if the studio were building it."""
+        view = self.studio()
+        view["games"][0].update(star=None, styles=None, to_styles={"state": "comes", "id": "T-0009"})
+        view["questions"] = [{"id": "Q-1", "project": "demo", "state": "open", "title": "Shall it take longer?", "about": ["demo T-0005", "demo T-0009"], "fields": []}]
+        view["waiting"] = [{"kind": "question", "game": "demo", "id": "Q-1", "title": "Demo", "text": "", "ts": ""}]
+        over = json.loads(json.dumps(view))
+        over["questions"][0]["state"] = "closed"
+        over["waiting"] = []
+        (words, opened), (after, _) = self.ask([view, over], """const box = starBox(studio.games[0]), b = find([box], "styles/first"), opened = []; openCard = (key) => opened.push(key);
+            if (b) b.on.click({ timeStamp: 1e9 }); return [said([box]), opened];""")
+        self.assertIn("It waits for your answer to one question first: Shall it take longer?", words)
+        self.assertEqual(opened, ["wait/question/demo/Q-1"])
+        self.assertNotIn("It waits for", after)
+
     def test_the_click_shows_at_once_what_it_has_done(self):
         """On a busy computer the card came ten seconds after it, and until then the same button stood there as if nothing had been pressed."""
         view = self.studio()

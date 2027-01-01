@@ -5719,7 +5719,11 @@ function starBox(g) {
 function stylesFirst(g) {
   const first = g.to_styles, w = first && waits("request", g.slug, first.id);
   if (!first) return null;
-  if (first.state === "comes") return el("p", "small", "You have said yes to what every new game has, and the styles come with it. When the studio has built that, you see your game here in several of them, and choose.");
+  if (first.state === "comes") {
+    const stops = studio.questions.find((q) => q.state === "open" && q.about.includes(g.slug + " " + first.id)), card = stops && waits("question", g.slug, stops.id);
+    return el("p", "small", "You have said yes to what every new game has, and the styles come with it. When the studio has built that, you see your game here in several of them, and choose.",
+      ...(card ? [" It waits for your answer to one question first: ", button("link", "styles/first", () => openCard(keyOf(card)), titleOf(stops))] : []));
+  }
   if (first.state === "waits") return el("p", "small", "Your game can get another look, from pixel art to as real as it gets, and needs your yes to one thing first: ",
     w ? button("link", "styles/first", () => openCard(keyOf(w)), requestStop(w).title) : "it waits on this page.");
   return el("div", "star-ask", writer("btn small", "styles/ask", "Give it another look", () => send("/api/styles", { project: g.slug, do: "ask" }, { where: () => byId("show"), lost: "Look here again when the page is connected.",
