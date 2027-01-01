@@ -51,6 +51,8 @@ OFFERS = (
      "a game that takes longer than a few minutes stands where it was closed, in the pause, and a short one begins anew as before"),
     ("Assets/Game/Trying.cs", "", "sliders for its numbers, to try out while you play",
      "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does"),
+    ("Assets/Game/Pulse.cs", "", "a small board that shows how it runs",
+     "F1 shows at the lower left how many pictures a second the game shows and what it takes of the computer, and hides it again"),
 )
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"

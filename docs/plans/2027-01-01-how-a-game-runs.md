@@ -16,7 +16,8 @@ was slow, the card shows that moment with its picture.
 
 The studio measures anew with every piece that lands. When the person plays from the page, the game itself measures while they play. Beside the button
 "Play" one can switch on "Show the numbers while I play". Then the page shows them moving, second by second, and so does a small board in the corner of the
-game. The key F2 shows and hides that board at any time. When they stop playing, the card keeps what was measured: "On this computer, while you played for
+game. The key F1 shows and hides that board at any time (F2 opens the sliders with
+the numbers of the game). When they stop playing, the card keeps what was measured: "On this computer, while you played for
 six minutes."
 
 When a piece makes the game much heavier, nobody has to notice it. The studio finds it at the landing, finds out why, and mends it.
@@ -38,21 +39,24 @@ works all the same. The first line says where it ran:
 
 `{"pulse": 1, "computer": "AMD Ryzen 5 5600X 6-Core Processor", "cores": 12, "card": "NVIDIA GeForce RTX 3060", "real_card": true, "window": [1920, 1080], "screen": 144, "sync": true, "debug": true, "opened": 3.2}`
 
-`real_card` is false when the processor does the drawing (`RenderingServer.GetVideoAdapterType()` says `Cpu`). `opened` is how many seconds it took until
-one could play. Every other line:
+`real_card` is false when the processor does the drawing (`RenderingServer.GetVideoAdapterType()` says `Cpu`, or the card is called llvmpipe or such). `screen` is
+`null` when the computer does not say it. `opened` is how many seconds it took until one could play, and only then this line is written. Every other line:
 
 `{"at": 12, "tick": 720, "fps": 59.9, "slow": 21.3, "cpu_ms": 3.1, "gpu_ms": 5.0, "rules_ms": 0.4, "cpu": 11, "gpu": 30, "memory": 312, "graphics": 120, "draws": 234, "triangles": 560404, "nodes": 210, "garbage": 4, "where": "The harbour"}`
 
 - `at`: seconds since the window opened. `tick`: the tick of the rules, so the moment can be found again in the recording.
 - `fps`: the average of this second. `slow`: its longest frame, in milliseconds by the clock.
-- `cpu_ms`, `gpu_ms`: what one frame takes the processor and the graphics card, the middle one of the second (`ViewportSetMeasureRenderTime`). `rules_ms`: the rules alone.
+- `cpu_ms`, `gpu_ms`: what one frame takes the processor and the graphics card, the middle one of the second (`ViewportSetMeasureRenderTime`). `rules_ms`: one step of
+  the rules alone, the average one. There are sixty a second on every computer, so a slow one with few frames does not make it look heavier.
 - `cpu`: percent of the whole computer's processor that this game takes, as the Task Manager says it. `gpu`: percent of the time in which the graphics card works for
   this game: `gpu_ms` times the frames of the second. `null` when `real_card` is false.
 - `memory`, `graphics`: megabytes of the computer's memory and of the graphics card's. `garbage`: kilobytes a second that the code throws away.
 - `draws`, `triangles`, `nodes`: what is drawn in one frame. They are the same on every computer.
 - `where`: the place, when the game has several or a land with names. Otherwise it is left out.
 
-A game that is paused, or whose window lies under others, says `"idle": true`, and such a second counts for nothing.
+A second in which the game was paused, waited behind its curtain or had its window made small says `"idle": true` and counts for nothing. Only a Mac says that a
+window lies wholly under others. A person who goes to another window pauses the game by that. The last line, when the window is closed, says `"last": true`.
+Beside `how.jsonl` lies then `how.tape.json`, the recording of the round in which the slowest second was: a tick is one of a round, and a person may begin several.
 
 ## 4. `tools/pulse.py`
 

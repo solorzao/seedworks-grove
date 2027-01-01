@@ -195,7 +195,7 @@ Assets/
                              Lives.cs is people with a day of their own, who remember what was done and said, Crowd.cs others in the
                              streets, and Ways.cs how all of them walk round what is solid and round each other
                              Chamber.cs is a room that one goes into, with its furniture and the way in and out.
-  Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
+  Game/                      the thin layer that Godot runs: input, picture, F1, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
                              Kit/Marks.cs is bars, dials, names over heads and who makes room for whom, Kit/Gauge.cs the same on a wall or an engine,
@@ -208,6 +208,7 @@ Assets/
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
+                             Pulse.cs measures once a second how the game runs, and F1 shows it on a small board
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
   ORIGINS.txt                where each picture, sound and font comes from
@@ -266,7 +267,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
-| `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
+| `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `pulse.jsonl` (how it ran in the last half minute), `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 
 The folders that are not the game, and `Assets/Art`, hold an empty `.gdignore`, so that Godot leaves them alone.
@@ -526,6 +527,8 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `STUDIO_GOES_ON` | `tools/goes_on.py` | the folder of the run that this program belongs to |
+| `STUDIO_PULSE` | `tools/godot_run.py` (`play`), `tools/pulse.py` | the file into which the game writes each second how it runs (`Assets/Game/Pulse.cs`), and beside it, when its window is closed, `<the same name>.tape.json`, the recording with the slowest moment |
+| `STUDIO_BOARD` | the dashboard, for a game that it starts | `1`: the board that F1 shows is there from the beginning |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_PID` | Claude Code | its process: what waits in the background for a conversation ends when that is gone |

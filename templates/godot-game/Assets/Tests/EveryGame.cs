@@ -46,6 +46,7 @@ namespace Game.Tests
             Test("the recorded tape ends in the same state", t => t.TapeReplays()),
             Test("F3 shows the debug line and hides it again", t => t.F3ShowsTheLine()),
             Test("F4 is slow motion", t => t.F4IsSlowMotion()),
+            Test("F1 shows how the game runs and hides it again", t => t.F1ShowsHowItRuns()),
             Test("the game plays its own numbers when it is told nothing", t => t.PlaysItsOwnNumbers()),
             Test("a variant is played under its name", t => t.PlaysAVariant()),
             Test("numbers that cannot be used are not played", t => t.DoesNotPlayBadNumbers()),
@@ -315,6 +316,32 @@ namespace Game.Tests
             Check(left == (expected == OverlayDraw.LineOnly || expected == OverlayDraw.TagAndLine || expected == OverlayDraw.Blocked), where + ", so the left side is wrong");
             Check(right == (expected == OverlayDraw.TagOnly || expected == OverlayDraw.TagAndLine || expected == OverlayDraw.Blocked), where + ", so the right side is wrong");
             if (expected == OverlayDraw.Blocked) Check(drawn.Encloses(window), where + ", and that is not the whole window");
+        }
+
+        private async Task F1ShowsHowItRuns()
+        {
+            Pulse pulse = Only<Pulse>(CurrentScene);
+            Check(!pulse.Shown && Pulse.Lately() == "", "where nobody asked for it the game measures itself, or shows it");
+            await Tap(Key.F1);
+            Check(pulse.Shown && DrawnBy(Only<Node2D>(pulse)).HasArea(), "F1 shows nothing");
+            await Until(() => Pulse.Lately().Split('\n').Length > 3, "no second is measured");
+            string line = Pulse.Lately().Split('\n')[2];
+            Check(new[] { "at", "tick", "fps", "slow", "cpu_ms", "gpu_ms", "rules_ms", "cpu", "gpu", "memory", "graphics", "draws", "triangles", "nodes", "garbage" }.All(name => line.Contains("\"" + name + "\": ")), "a second reads " + line);
+            Check(!line.Contains("idle"), "the game runs, and a second of it reads " + line);
+            _runner.Resting = true;
+            await Until(() => Pulse.Lately().Contains("\"idle\": true"), "a second in which the game stands still is not marked");
+            _runner.Resting = false;
+            await Tap(Key.F1);
+            Check(!pulse.Shown && !Only<Node2D>(pulse).Visible, "F1 does not hide it again");
+
+            string bugs = Path.Combine(_dir, "it stutters");
+            _reporter.Arguments = new[] { BugReporter.BugsArg + bugs };
+            await Tap(Key.F9);
+            await Frames(4);
+            await Type("it stutters");
+            await Tap(Key.Enter);
+            string kept = File.ReadAllText(Path.Combine(Directory.GetDirectories(bugs).Single(), "pulse.jsonl"));
+            Check(kept.StartsWith("{\"pulse\": 1") && kept.Contains(line), "a bug report does not say how the game ran: " + kept);
         }
 
         private async Task F4IsSlowMotion()
