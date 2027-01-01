@@ -21,12 +21,16 @@ namespace Game.Runtime
 {
     public enum Kind { Oil, Star } // what burns in it
     public readonly struct Wick { public readonly int Long; public Wick(int l) { Long = l; } }
+    public struct Oil { public static bool operator ==(Oil a, Oil b) { return true; } }
 
     /// <summary>A lantern, as <see cref="Hang"/> makes it, and not {this} or "that;</summary>
     public abstract partial class Lantern : Node3D, ILive
     {
         private static readonly string Text = "public int No() { // \\"{";
         public const int Most = 7;
+        public const string From = "res://oil.txt", Between = ", "; // where it lies
+        public static readonly int[] Sizes = { 1, 2 }, Ages = { 3 };
+        public bool Dry { get { bool set = Burnt == 0; return set; } }
         public Color Warm = Colors.Gold, Cold = new Color("0c2238").Lerp(Colors.White, 0.5f); // by night, by day
         public List<(float At, float Long)> Line = new List<(float At, float Long)>();
         public Func<int, float> Bend = x => { return x < 3 ? 1f : 2f; };
@@ -58,10 +62,15 @@ Lanterns. In Begin: _space.Hang(at);
 
 enum Kind { Oil, Star }   // what burns in it
 struct Wick
-  int Long
+  int Long {get}
   new Wick(int l)
+struct Oil
+  static bool operator ==(Oil a, Oil b)
 class Lantern : Node3D, ILive   // A lantern, as Hang makes it, and not {this} or "that;
   const int Most = 7
+  const string From = "res://oil.txt", Between = ", "   // where it lies
+  static int[] Sizes = { 1, 2 }, Ages = { 3 } {get}
+  bool Dry {get}
   Color Warm = Colors.Gold, Cold   // by night, by day
   List<(float At, float Long)> Line
   Func<int, float> Bend
@@ -115,9 +124,21 @@ class TemplateTests(unittest.TestCase):
                     for one in kit.parts(line.split(" { ")[0]):
                         self.assertIn(one, text)
 
-    def test_six_of_them_come_back_in_one_piece(self):
-        """Claude Code cuts an answer off behind 30,000 characters."""
-        self.assertLess(len(said("stage", "space", "land", "folk", "village", "words")[1]), 30000)
+    def test_an_answer_is_never_so_long_that_it_is_cut_off(self):
+        """Claude Code cuts it off behind 30,000 characters. What QA asks for first in a game with a land and a story was longer."""
+        names = ["everygame", "land", "talk", "words", "space", "stage", "art", "program"]
+        whole = "".join(said(name)[1] for name in names)
+        self.assertGreater(len(whole), 30000)
+        seen = ""
+        while names:
+            code, out, err = said(kit.TEMPLATE, *names)
+            self.assertEqual((code, err), (0, ""))
+            self.assertLess(len(out), 30000)
+            seen += out
+            rest = re.search(r'There was no room for the rest: python tools/kit.py "[^"]+" (.*)\n$', out)
+            self.assertLess(len(rest.group(1).split()) if rest else 0, len(names))
+            names = rest.group(1).split() if rest else []
+        self.assertEqual(re.findall("^== .*", seen, flags=re.M), re.findall("^== .*", whole, flags=re.M))
 
 
 class KitTests(unittest.TestCase):
@@ -138,16 +159,21 @@ class KitTests(unittest.TestCase):
     def test_it_reads_the_files_of_the_game_that_is_named(self):
         (self.game / "Assets/Game/Kit/Words.cs").write_text("// Words, as this game has them\npublic class Words { public void Whisper(string words) { } }\n",
                                                             encoding="utf-8")
-        self.assertEqual(said(self.game)[1], "%-29s Words, as this game has them\n" % "Assets/Game/Kit/Words.cs")
+        self.assertEqual(said(self.game)[1], "%-29s Lanterns\n%-29s Words, as this game has them\n" % ("Assets/Game/Kit/Lantern.cs", "Assets/Game/Kit/Words.cs"))
         code, out, _ = said(self.game, "Words.cs")
         self.assertEqual((code, out.splitlines()[-1]), (0, "  void Whisper(string words)"))
 
     def test_what_is_not_there_is_named_and_the_rest_comes_all_the_same(self):
         code, out, err = said("best", "lantern")
-        self.assertEqual((code, out.splitlines()[0]), (1, "== Assets/Game/Best.cs"))
+        self.assertEqual((code, out.splitlines()[:2]), (1, ["No game was named: this is what a new one has.", "== Assets/Game/Best.cs"]))
         self.assertRegex(err, "^Not in the kit of this game: lantern. It has: .*stage")
-        code, _, err = said(self.game / "not there", "best")
-        self.assertEqual((code, err), (1, "There is no game in %s.\n" % (self.game / "not there")))
+        self.assertEqual(said(self.game, "lantern")[::2], (0, ""))  # a file that this game has added to its own kit
+
+    def test_a_game_that_is_not_there_is_never_answered_out_of_the_template(self):
+        for game in (self.game / "not there", "owl-game", "."):
+            code, out, err = said(game, "best")
+            self.assertEqual((code, out), (1, ""))
+            self.assertIn("There is no game in %s" % game, err)
 
     def test_two_files_of_one_name_come_together(self):
         self.assertEqual(re.findall("^== (.*)", said("everygame")[1], flags=re.M), ["Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs"])
