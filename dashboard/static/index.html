@@ -2588,7 +2588,7 @@ function fieldOf(m) {
   const n = [...m.id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 7), at = 22 + n % 56, up = 46 - (m.strong || 1) * 7;
   const land = (d, set) => shape("path", { d, class: set }), sun = shape("circle", { cx: at, cy: up, r: 6 + (m.strong || 1) * 1.1, fill: "#fff", "fill-opacity": .85 });
   return shape("svg", { class: "field", viewBox: "0 0 100 64", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" }, sun,
-    land(`M0 ${40 + n % 7}C22 ${30 + n % 9} 38 ${46 - n % 5} 60 ${40 - n % 6}S88 ${34 + n % 8} 100 ${38 + n % 5}V64H0Z`, "behind"), land(`M0 ${54 - n % 5}C30 ${44 + n % 8} 55 ${60 - n % 6} 100 ${48 + n % 7}V64H0Z`, "before"));
+    land(`M0 ${40 + n % 7}C22 ${30 + n % 9} 38 ${46 - n % 5} 60 ${40 - n % 6}S88 ${34 + n % 8} 100 ${38 + n % 5}V64H0Z`, "behind"), land(`M0 ${54 - n % 5}C 30 ${44 + n % 8} 55 ${60 - n % 6} 100 ${48 + n % 7}V64H0Z`, "before"));
 }
 function pictureOf(g, m) {
   const pic = el("span", "pic");
