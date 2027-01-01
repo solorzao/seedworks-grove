@@ -215,12 +215,12 @@ func _save_film() -> Error:
 	var sheet := Image.create_empty(_film_across * cell.x, ceili(float(_shot.size()) / _film_across) * cell.y, false, Image.FORMAT_RGB8)
 	for n in _shot.size():
 		sheet.blit_rect(_shot[n], Rect2i(Vector2i.ZERO, cell), Vector2i(n % _film_across, n / _film_across) * cell)
-	return _save_both(sheet, _film)
+	return _save_both(sheet, _film, 0.45)  # a hundred pictures: with 0.8 those of a game with much snow came to 885 KB
 
 
 # Beside it lies a small copy for the album of the game (tools/album.py). When that cannot be made, there is none.
-func _save_both(picture: Image, file: String) -> Error:
-	picture.save_webp(file.get_basename() + ".webp", true, 0.8)
+func _save_both(picture: Image, file: String, quality := 0.8) -> Error:
+	picture.save_webp(file.get_basename() + ".webp", true, quality)
 	return picture.save_png(file)
 
 
