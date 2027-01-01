@@ -139,6 +139,20 @@ namespace Game.Runtime
             for (int i = 1; i < rings; i++) Strip(first + (i - 1) * (around + 1), first + i * (around + 1), around);
         }
 
+        /// <summary>A leaf or a blade from its foot over its middle to its tip, widest in the middle, seen from both sides: for hundreds of them.</summary>
+        public void Leaf(Color color, float wide, Vector3 foot, Vector3 middle, Vector3 tip)
+        {
+            Vector3 way = (tip - foot).Normalized(), side = (Mathf.Abs(way.Y) > 0.95f ? Vector3.Right : way.Cross(Vector3.Up)).Normalized() * wide;
+            int first = _points.Count;
+            for (int k = 0; k < 2; k++)
+                foreach (Vector3 at in new[] { foot, middle - side, middle + side, tip }) Point(at, k == 0 ? Vector3.Up : Vector3.Up * 0.2f - side.Cross(way), color);
+            for (int k = 0; k < 2; k++)
+            {
+                int a = first + 4 * k;
+                if (k == 0) _corners.AddRange(new[] { a, a + 1, a + 2, a + 1, a + 3, a + 2 }); else _corners.AddRange(new[] { a, a + 2, a + 1, a + 1, a + 2, a + 3 });
+            }
+        }
+
         /// <summary>A cloth between four corners that the wind fills by so much: a sail, a flag, an awning.</summary>
         public void Cloth(Color color, float belly, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
@@ -315,32 +329,43 @@ namespace Game.Runtime
         // As Soft is, but with the colours of each point, so that a whole house is one object. What sways goes by the tick (now).
         private static readonly Shader PaintedShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform float night = 0.0; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
-varying vec3 n;
-" + Clears + @"
+uniform float stands = 0.0; varying vec3 n; varying vec3 there; varying flat vec2 root;
+" + Clears + Noise + Looks + @"
 vec3 linear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }
 void vertex() {
   n = normalize(mat3(MODEL_MATRIX) * NORMAL);
-  vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+  vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; there = at; root = MODEL_MATRIX[3].xz;
   float by = UV.y * (0.6 * sin(now * 1.3 + at.x * 0.35 + at.z * 0.2) + 0.4 * sin(now * 2.9 + at.x * 1.1 + at.y * 0.9));
   VERTEX += (vec4(by, 0.0, 0.4 * by, 0.0) * MODEL_MATRIX).xyz / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 }
 void fragment() {
   " + Clear + @"
   float t = 0.5 + 0.5 * dot(normalize(n), sun);
-  vec3 c = COLOR.rgb, dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);
+  vec3 c = COLOR.rgb;
+  if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);
+  vec3 dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);
   ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3));
   EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.47, 0.12) * 1.15 * UV.x * night;
   ROUGHNESS = 1.0; }" };
-        private static readonly StringName NightName = "night", NowPart = "now";
+        private static readonly StringName NightName = "night", NowPart = "now", StandsName = "stands";
 
         /// <summary>The one material of all that a Model gathers.</summary>
         public static readonly ShaderMaterial Painted = new ShaderMaterial { Shader = PaintedShader };
+        /// <summary>The same for what stays where it is, such as a tree or a house: the snow lies on it, and its leaves turn (Valley.cs).</summary>
+        public static readonly ShaderMaterial Standing = Stands();
+
+        private static ShaderMaterial Stands()
+        {
+            ShaderMaterial made = new ShaderMaterial { Shader = PaintedShader };
+            made.SetShaderParameter(StandsName, 1f);
+            return made;
+        }
 
         /// <summary>0 is day and 1 is night: how much windows and lanterns shine.</summary>
         public float Night
         {
             get { return _night; }
-            set { if (_night != value) { _night = value; Painted.SetShaderParameter(NightName, value); } }
+            set { if (_night != value) { _night = value; Painted.SetShaderParameter(NightName, value); Standing.SetShaderParameter(NightName, value); } }
         }
         private float _night;
         partial void Dusk(float dark) { Night = dark; } // with an Hour it comes by itself
@@ -365,7 +390,11 @@ void fragment() {
         private void Lives(int tick)
         {
             float seconds = tick / 60f;
-            if (!Ease.Ago) { Painted.SetShaderParameter(NowPart, seconds); Smokes.SetShaderParameter(NowPart, seconds); Glints.SetShaderParameter(NowPart, seconds); }
+            if (!Ease.Ago)
+            {
+                Painted.SetShaderParameter(NowPart, seconds); Standing.SetShaderParameter(NowPart, seconds);
+                Smokes.SetShaderParameter(NowPart, seconds); Glints.SetShaderParameter(NowPart, seconds);
+            }
             for (int i = _alive.Count - 1; i >= 0; i--)
                 if (_alive[i] is GodotObject there && !IsInstanceValid(there)) _alive.RemoveAt(i);
                 else if (Ease.Ago) _alive[i].Past(tick);

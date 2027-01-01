@@ -23,19 +23,25 @@ float bumps(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 sun = vec3(0.6, 0.9, 0.4);
 uniform vec3 grass : source_color; uniform vec3 sand : source_color; uniform vec3 rock : source_color; uniform vec3 path : source_color;
 varying vec3 at; varying vec3 n;
-" + Noise + @"
+" + Noise + Looks + @"
 void vertex() { at = VERTEX; n = NORMAL; }
 void fragment() {
   float wide = bumps(at.xz * 0.045), patch_ = bumps(at.xz * 0.19 + 7.0), fine = bumps(at.xz * 1.7), level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.25;
+  vec4 place = texture(map, at.xz * fit.x + fit.y); float over = min(at.y, (at.y - place.b) * 1.4); // above the sea, or above the river here
+  level = min(level, over + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.25);
   vec3 up = normalize(n);
   vec3 c = mix(grass, grass * vec3(1.28, 1.12, 0.62), smoothstep(0.45, 0.8, wide) * 0.75);
   c = mix(c, grass * vec3(0.62, 0.82, 0.86), smoothstep(0.52, 0.78, patch_) * 0.55);
+  c = worn(c, at);
+  c = mix(c, c * vec3(0.34, 0.5, 0.55) * (0.75 + 0.5 * bumps(at.xz * 0.22)), 1.0 - COLOR.r); // far woods, as one sees them from here
   c = mix(c, sand, smoothstep(1.3, 0.95, level) * smoothstep(0.75, 0.95, up.y));
   float ledge = bumps(vec2((at.x + at.z) * 0.35, at.y * 1.9)), crack = bumps(vec2((at.x - at.z) * 1.1, at.y * 0.7)); // layers, and cracks through them
   vec3 stone = rock * (0.66 + 0.34 * smoothstep(0.3, 0.55, ledge) + 0.22 * smoothstep(0.6, 0.7, ledge) - 0.16 * smoothstep(0.68, 0.76, crack));
   c = mix(c, stone, smoothstep(0.82, 0.79, up.y + (patch_ - 0.5) * 0.06 + (fine - 0.5) * 0.07));
-  c = mix(c, path * (0.94 + 0.12 * patch_), smoothstep(0.35, -0.15, texture(map, at.xz * fit.x + fit.y).g + (fine - 0.5) * 0.9) * smoothstep(0.05, 0.3, at.y));
-  c *= mix(0.68, 1.0, smoothstep(0.05, 0.4, at.y + (fine - 0.5) * 0.12)); // wet
+  c = mix(c, vec3(0.28, 0.17, 0.09) * (0.8 + 0.4 * fine), place.a * 0.85);
+  c = mix(c, path * (0.94 + 0.12 * patch_), smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 0.9) * smoothstep(0.05, 0.3, over));
+  c = mix(c, vec3(0.86, 0.91, 1.0), white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g)));
+  c *= mix(0.68, 1.0, smoothstep(0.05, 0.4, over + (fine - 0.5) * 0.12)); // wet
   c *= 0.95 + 0.1 * fine;
   ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(up, sun)); ROUGHNESS = 1.0; }" };
 
@@ -46,14 +52,21 @@ uniform vec3 sun = vec3(0.49, 0.74, 0.33); uniform vec3 shine : source_color = v
 uniform vec3 lamp_at[12]; uniform vec3 lamp_color[12]; uniform int lamps = 0;
 varying vec3 at;
 " + Noise + @"
+float ripples(vec2 p) { return bumps(p * vec2(0.8, 0.32)) * 1.1 + bumps(p * vec2(2.1, 0.8) + 9.0) * 0.5 + bumps(p * vec2(4.6, 2.0)) * 0.2; }
 float swell(vec2 p) { return bumps(p * 0.16 + vec2(now * 0.10, now * 0.07)) * 1.6 + bumps(p * 0.55 - vec2(now * 0.22, -now * 0.16)) * 0.55 + bumps(p * vec2(1.5, 1.9) + vec2(now * 0.5, now * 0.35)) * 0.16; }
 void vertex() { VERTEX.y += 0.07 * sin(now * 0.8); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
   vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5);
-  float depth = mix(9.0, -texture(map, m).r, inside);
+  float depth = mix(9.0, at.y - 0.07 * sin(now * 0.8) - texture(map, m).r, inside), runs = 1.0 - COLOR.a; // runs: 1 in a river, 0 in a lake and the sea
   vec3 to = at - CAMERA_POSITION_WORLD; float far = length(to); to /= far;
   float calm = 1.0 / (1.0 + far * 0.02), h = swell(at.xz);
-  vec3 n = normalize(vec3((h - swell(at.xz + vec2(0.35, 0.0))) * calm, 0.9, (h - swell(at.xz + vec2(0.0, 0.35))) * calm));
+  vec2 lean = vec2(h - swell(at.xz + vec2(0.35, 0.0)), h - swell(at.xz + vec2(0.0, 0.35))), flow = vec2(UV.x, UV.y - now * 1.7);
+  if (runs > 0.01) { // the waves go along with the river, and lie longer where it is fast
+    vec2 down = COLOR.gb * 2.0 - 1.0; float here = ripples(flow);
+    vec2 by = vec2(here - ripples(flow + vec2(0.25, 0.0)), here - ripples(flow + vec2(0.0, 0.25)));
+    lean = mix(lean, (vec2(-down.y, down.x) * by.x + down * by.y) * 0.8, runs); h = mix(h, here * 1.25, runs);
+  }
+  vec3 n = normalize(vec3(lean.x * calm, 0.9, lean.y * calm));
   vec3 r = reflect(to, n); r.y = abs(r.y);
   float wide = bumps(at.xz * 0.03 + 3.0);
   vec3 c = mix(shallow, deep, smoothstep(0.1, 5.5, depth + (wide - 0.5) * 2.0));
@@ -64,7 +77,9 @@ void fragment() {
   float ragged = bumps(at.xz * 1.1 + now * 0.15), slow = bumps(at.xz * 0.12);
   float seam = smoothstep(0.34, 0.1, depth + 0.16 * sin(now * 0.8 + slow * 7.0) + (ragged - 0.5) * 0.35);
   float comes = fract(depth * 0.75 + now * 0.11 + slow * 1.3), line = smoothstep(0.84, 0.97, comes) * smoothstep(1.0, 0.985, comes);
-  seam = max(seam, line * smoothstep(0.35, 0.6, ragged) * smoothstep(1.9, 0.4, depth) * 0.8);
+  seam = max(seam, line * smoothstep(0.35, 0.6, ragged) * smoothstep(1.9, 0.4, depth) * 0.8 * (1.0 - runs));
+  seam *= 1.0 - 0.55 * runs;
+  seam = max(seam, runs * max(smoothstep(0.1, 0.5, COLOR.r), smoothstep(0.7, 0.4, depth) * 0.6) * smoothstep(0.5, 0.78, bumps(flow * vec2(1.7, 0.45)) + (ragged - 0.5) * 0.35)); // where it falls
   c = mix(c, vec3(0.97, 0.985, 1.0) * lit, clamp(seam, 0.0, 1.0) * 0.92);
   // The glitter: many small mirrors under sun and moon
   float mirror = max(0.0, dot(normalize(vec3(r.x, r.y * 0.55 + sun.y * 0.45, r.z)), sun)), spark = bumps(at.xz * vec2(1.3, 2.6) + vec2(now * 0.9, -now * 0.6));
@@ -76,7 +91,7 @@ void fragment() {
   ALBEDO = c; }" };
 
         private Game.Sim.Land _land;
-        private static readonly StringName GrassName = "grass", SandName = "sand", RockName = "rock", PathName = "path", MapName = "map",
+        private static readonly StringName WhiteName = "snow", GrassName = "grass", SandName = "sand", RockName = "rock", PathName = "path", MapName = "map",
             FitName = "fit", ShallowName = "shallow", DeepName = "deep", ColorName = "color", FlowerName = "flower", SquareName = "square", FlowersName = "flowers", EyeName = "eye";
         private ImageTexture _map;
         private ShaderMaterial _sea;
@@ -89,15 +104,17 @@ void fragment() {
         {
             _land = land;
             int side = land.Cells + 1, n = 0;
-            byte[] map = new byte[side * side * 4];
+            _places = new byte[side * side * 8];
+            float[] level = Levels();
             for (int j = 0; j < side; j++)
                 for (int i = 0; i < side; i++)
                 {
-                    BitConverter.TryWriteBytes(map.AsSpan(n), (Half)(land.Corner(i, j) / 1000f));
-                    BitConverter.TryWriteBytes(map.AsSpan(n + 2), (Half)(land.PathAt(i, j) / 1000f));
-                    n += 4;
+                    BitConverter.TryWriteBytes(_places.AsSpan(n), (Half)(land.Corner(i, j) / 1000f));
+                    BitConverter.TryWriteBytes(_places.AsSpan(n + 2), (Half)(land.PathAt(i, j) / 1000f));
+                    BitConverter.TryWriteBytes(_places.AsSpan(n + 4), (Half)level[n / 8]);
+                    n += 8; // and the last is for what is tilled
                 }
-            using (Image image = Image.CreateFromData(side, side, false, Image.Format.Rgh, map)) _map = ImageTexture.CreateFromImage(image);
+            using (Image image = Image.CreateFromData(side, side, false, Image.Format.Rgbah, _places)) _map = ImageTexture.CreateFromImage(image);
             ShaderMaterial made = new ShaderMaterial { Shader = GroundShader };
             made.SetShaderParameter(GrassName, grass); made.SetShaderParameter(SandName, sand); made.SetShaderParameter(RockName, rock);
             made.SetShaderParameter(PathName, path ?? new Color("c9a878"));
@@ -108,6 +125,8 @@ void fragment() {
             Camera.Far = Mathf.Max(Camera.Far, land.Wide / 1000f * 3f);
             Sun.DirectionalShadowMaxDistance = 130f;
             Air.FogDepthBegin = 60f; Air.FogDepthEnd = Camera.Far * 0.8f; Air.FogDensity = 1f; // the sea ends in the sky
+            Beyond(made);
+            foreach (Game.Sim.Land.Course one in land.Bridges) Bridge(one);
         }
 
         private void Fit(ShaderMaterial made)
@@ -115,7 +134,7 @@ void fragment() {
             float side = _land.Cells + 1f;
             made.SetShaderParameter(MapName, _map);
             made.SetShaderParameter(FitName, new Vector2(_land.Cells / side * 1000f / _land.Wide, 0.5f)); // from metres to the map
-            Goes(made);
+            Goes(made); Dress(made);
         }
 
         private void Field(ShaderMaterial material, int left, int top, int right, int bottom)
@@ -124,8 +143,8 @@ void fragment() {
             List<int> corners = new List<int>();
             Dictionary<int, int> made = new Dictionary<int, int>();
             float cell = _land.Cell / 1000f, half = _land.Wide / 2000f;
-            float High(int i, int j) { return _land.Corner(Math.Clamp(i, 0, _land.Cells), Math.Clamp(j, 0, _land.Cells)) / 1000f; }
-            int Corner(int i, int j)
+            float High(int i, int j) { return Corner(i, j); }
+            int Made(int i, int j)
             {
                 int key = j * (_land.Cells + 1) + i;
                 if (made.TryGetValue(key, out int there)) return there;
@@ -137,7 +156,7 @@ void fragment() {
                 for (int i = left; i < right; i++)
                 {
                     if (Mathf.Max(Mathf.Max(High(i, j), High(i + 1, j)), Mathf.Max(High(i, j + 1), High(i + 1, j + 1))) < -0.4f) continue; // nobody sees it below the sea
-                    int a = Corner(i, j), b = Corner(i + 1, j), c = Corner(i, j + 1), d = Corner(i + 1, j + 1);
+                    int a = Made(i, j), b = Made(i + 1, j), c = Made(i, j + 1), d = Made(i + 1, j + 1);
                     corners.AddRange(new[] { a, b, d, a, d, c }); // as Height in the rules goes, so that feet stand on it
                 }
             if (corners.Count > 0) Put(Shape(points, normals, null, corners), Pierced(material, new Rect2(left * cell - half, top * cell - half, (right - left) * cell, (bottom - top) * cell)), Vector3.Zero);
@@ -155,7 +174,7 @@ void fragment() {
             return made;
         }
 
-        /// <summary>The sea at height 0 as far as one sees, with foam at the shore of the land that was drawn before it.</summary>
+        /// <summary>The sea at height 0 as far as one sees, with foam at the shore of the land that was drawn before it, and the rivers and lakes of that land.</summary>
         public void Sea(Color shallow, Color deep)
         {
             _sea = new ShaderMaterial { Shader = SeaShader };
@@ -163,16 +182,26 @@ void fragment() {
             if (_land != null) Fit(_sea); else { _sea.SetShaderParameter(FitName, new Vector2(0f, 9f)); Goes(_sea); }
             Camera.Far = Mathf.Max(Camera.Far, 1200f);
             float wide = Camera.Far * 1.9f;
-            Put(new PlaneMesh { Size = new Vector2(wide, wide), SubdivideWidth = 15, SubdivideDepth = 15 }, _sea, Vector3.Zero, null, false);
+            if (_land != null) Streams();
+            if (_land == null || Lowest() < 0f) Put(new PlaneMesh { Size = new Vector2(wide, wide), SubdivideWidth = 15, SubdivideDepth = 15 }, _sea, Vector3.Zero, null, false);
         }
 
-        /// <summary>A place of the rules (thousandths of a metre) on the ground, or so far above it. On the water it is 0.</summary>
-        public Vector3 At(int x, int z, float above = 0f) { return new Vector3(x / 1000f, Mathf.Max(0f, High(x / 1000f, z / 1000f)) + above, z / 1000f); }
+        /// <summary>A place of the rules (thousandths of a metre) on the ground, a bridge or the step before a door, or so far above it. Who wades through a ford
+        /// is in the water; else it is on it.</summary>
+        public Vector3 At(int x, int z, float above = 0f)
+        {
+            if (_land == null) return new Vector3(x / 1000f, above, z / 1000f);
+            if (Outside(x / 1000f, z / 1000f) > 0f) return new Vector3(x / 1000f, Mathf.Max(0f, Hills(x / 1000f, z / 1000f)) + above, z / 1000f);
+            int high = _land.Height(x, z), water = _land.Water(x, z);
+            bool floats = water > high && (water == 0 || water - high > 600);
+            return new Vector3(x / 1000f, (floats ? water / 1000f : High(x / 1000f, z / 1000f)) + above, z / 1000f);
+        }
 
         /// <summary>How high the ground is, or the step before a door, in metres, as everything here.</summary>
         public float High(float x, float z)
         {
             if (_land == null) return 0f;
+            if (Outside(x, z) > 0f) return Hills(x, z);
             int ax = Mathf.RoundToInt(x * 1000f), az = Mathf.RoundToInt(z * 1000f);
             foreach (Spot home in _homes) if (home.OnStep(ax, az)) return _land.Height(home.X, home.Z) / 1000f + 0.25f;
             return _land.Height(ax, az) / 1000f;
@@ -183,14 +212,16 @@ void fragment() {
         /// What is small is left out far away. sink: so far it stands in the ground, for slopes.</summary>
         public void Strew(Spots places, Mesh mesh, Material material = null, float sink = 0.05f)
         {
-            float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, 60f, 2000f), piece = seen < 200f ? 24f : 60f;
+            float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, places.Every > 0 ? 260f : 60f, 2000f), piece = seen < 200f ? 24f : 60f;
+            if (material == null && mesh.SurfaceGetMaterial(0) == Painted) material = Standing;
+            if (places.Every > 0) Till(places);
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
             foreach (Spot place in places.All)
             {
                 Vector3 at = At(place.X, place.Z, -sink);
                 (int, int) key = (Mathf.FloorToInt(at.X / piece), Mathf.FloorToInt(at.Z / piece));
                 if (!pieces.TryGetValue(key, out List<Transform3D> there)) pieces[key] = there = new List<Transform3D>();
-                there.Add(new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(place.Turn)).Scaled(Vector3.One * place.Size * 0.01f), at));
+                there.Add(new Transform3D(places.Every > 0 ? Row(place, places.Every) : new Basis(Vector3.Up, Mathf.DegToRad(place.Turn)).Scaled(Vector3.One * place.Size * 0.01f), at));
             }
             foreach (KeyValuePair<(int, int), List<Transform3D>> one in pieces)
             {
@@ -208,7 +239,7 @@ void fragment() {
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 eye; uniform float square; uniform float flowers = 0.0;
 uniform vec3 color : source_color; uniform vec3 flower : source_color; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
 varying vec3 c;
-" + Noise + @"
+" + Noise + Looks + @"
 float high(vec2 p) { return textureLod(map, p * fit.x + fit.y, 0.0).r; }
 void vertex() {
   vec2 foot = MODEL_MATRIX[3].xz; foot += square * floor((eye.xz - foot) / square + 0.5);
@@ -216,12 +247,15 @@ void vertex() {
   float steep = length(vec2(high(foot + vec2(1.5, 0.0)) - h, high(foot + vec2(0.0, 1.5)) - h)) / 1.5;
   float size = smoothstep(0.5, 0.36, distance(foot, eye.xz) / square) * smoothstep(1.2, 1.7, h) * smoothstep(0.75, 0.5, steep)
     * smoothstep(0.1, 0.7, textureLod(map, foot * fit.x + fit.y, 0.0).g) * (0.55 + 0.9 * patch_) * (0.75 + 0.5 * any);
+  vec4 place = textureLod(map, foot * fit.x + fit.y, 0.0);
+  size *= smoothstep(0.35, 0.8, h - place.b) * (1.0 - place.a) * (1.0 - white(vec3(foot.x, h, foot.y)));
   size *= mix(1.0, smoothstep(0.52, 0.66, bumps(foot * 0.09 + 40.0)), flowers); // flowers stand together
   vec3 at = vec3(foot.x, h, foot.y) + mat3(MODEL_MATRIX) * VERTEX * size;
   float by = COLOR.r * COLOR.r * 0.13 * size * (0.5 + sin(now * 1.7 + at.x * 0.3 + at.z * 0.22) * 0.7 + sin(now * 3.9 + at.x * 1.3) * 0.25);
   VERTEX = (inverse(MODEL_MATRIX) * vec4(at + vec3(by, 0.0, by * 0.4), 1.0)).xyz;
   c = mix(color, color * vec3(1.28, 1.12, 0.62), smoothstep(0.45, 0.8, wide) * 0.75); // the colour of the ground there, and lighter at the tips
   c = mix(c, color * vec3(0.62, 0.82, 0.86), smoothstep(0.52, 0.78, patch_) * 0.55) * (0.84 + 0.36 * COLOR.r);
+  c = mix(c, vec3(0.62, 0.36, 0.1), 0.5 * autumn(foot) * any);
   c = mix(c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * sun.y), flower, COLOR.g); }
 void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" };
 

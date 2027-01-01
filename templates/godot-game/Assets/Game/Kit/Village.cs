@@ -25,6 +25,7 @@ namespace Game.Runtime
             Model m = new Model();
             Vector3 chimney = HouseModel(m, number, wide, floors, wall, roof, deep, door);
             MeshInstance3D made = Put(m, at, turn);
+            made.MaterialOverride = Standing;
             Smoke(chimney, made);
             return made;
         }
@@ -140,7 +141,7 @@ namespace Game.Runtime
         /// <summary>A tree that moves in the wind. The number: which one of its kind, how large, how turned.</summary>
         public MeshInstance3D Tree(Vector3 at, Trees kind, int number)
         {
-            MeshInstance3D made = Put(TreeMesh(kind, number % 4), null, at);
+            MeshInstance3D made = Put(TreeMesh(kind, number % 4), Standing, at);
             made.RotationDegrees = new Vector3(0f, 360f * Model.Part(number, 41), 0f);
             made.Scale = Vector3.One * Mathf.Lerp(0.8f, 1.25f, Model.Part(number, 42));
             return made;
@@ -230,7 +231,7 @@ namespace Game.Runtime
                     foreach (float y in new[] { 0.32f, 0.64f }) m.Tube(wood.Lightened(0.08f), 0.035f, 0.035f, at + Vector3.Up * (y + 0.05f * Model.Part(number, post + 7)), next + Vector3.Up * (y + 0.05f * Model.Part(number, post + 8)));
                 }
             }
-            return Put(m, Vector3.Zero);
+            return Put(m.Mesh(), Standing, Vector3.Zero);
         }
 
         /// <summary>Planks on posts, from the land out into the water. The y of both is the height of the planks.</summary>

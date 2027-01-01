@@ -11,6 +11,8 @@
 // A world   Assets/Sim/Land.cs is hills, bays, paths and woods on a page that the rules walk on
 //   _space.Land(Isle.Island, grass, sand, rock)   Sea(shallow, deep)   At(g.X, g.Z): that place on the ground   High(x, z)
 //   _space.Grass(grass, flowers)   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them   Build(Isle.Village)   their houses, lanterns, benches. Bench(at, turn) alone
+//   Sea draws the rivers and lakes of the land, too, and Land its bridges; a land without a sea goes on in hills as far as one sees.   Afloat(x, z): on the water there
+//   _space.SnowAbove(35f)  Autumn(x, z, wide)  Flowers(x, z, wide, colors)   how the land and its trees look there   Strew(Isle.Vines, _space.CropMesh(Crops.Vine))   a field in rows (Valley.cs)
 //   Follow as the chosen picture has it: _space.Follow(her, g.Turn, 0.33f, 0.4f)   she is a third of its height, and the horizon is 0.4 from its top. What hides her is seen through
 //   in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
 //   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill. In place of it, for as long as it lasts (Scene.cs):
@@ -27,7 +29,7 @@
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
 //   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
 //   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
-//   m.Pebble(...)  Tube(...)  Swept(...) an outline along a way  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
+//   m.Pebble(...)  Leaf(...)  Tube(...)  Swept(...) an outline along a way  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
 //   _space.Put(m, at, turn) puts it there; m.Mesh() for more of it     Model.Part(number, what)  0 to 1, always the same: what makes one differ from the next
 
 using System.Collections.Generic;
@@ -86,7 +88,8 @@ void fragment() {
             AddChild(Sun);
             Sun.LookAtFromPosition(new Vector3(6f, 12f, 5f), Vector3.Zero, Vector3.Up);
             AddChild(Camera);
-            Goes(Painted); // what is made of Models takes the light of the hour, too
+            Goes(Painted); Goes(Standing); // what is made of Models takes the light of the hour, too
+            Dress();
             if (GetParent() is Stage stage) { stage.Ticked += Stages; stage.Ticked += Lives; stage.Ticked += Rests; } // the camera of a great moment; what walks, rocks and flies by itself
             _Process(0.0);
         }

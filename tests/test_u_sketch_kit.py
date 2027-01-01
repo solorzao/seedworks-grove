@@ -26,7 +26,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Valley", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -452,9 +452,9 @@ public sealed partial class KeysTest : SceneTree
                 Vector3 her = isle.At(2000, -50000);
                 for (int i = 0; i < 400; i++) isle.Follow(her, 0f, tall, horizon);
                 await Frames(2);
-                float high = (isle.On(her).Y - isle.On(her + Vector3.Up * 1.5f).Y) / 540f, sky = isle.On(isle.Camera.Position + new Vector3(0f, 0f, -5000f)).Y / 540f;
-                GD.Print("she is ", high, " of the picture high and the horizon is at ", sky);
-                told &= Mathf.Abs(high - tall) < 0.03f && Mathf.Abs(sky - horizon) < 0.02f && isle.On(her).Y < 540f;
+                float stature = (isle.On(her).Y - isle.On(her + Vector3.Up * 1.5f).Y) / 540f, sky = isle.On(isle.Camera.Position + new Vector3(0f, 0f, -5000f)).Y / 540f;
+                GD.Print("she is ", stature, " of the picture high and the horizon is at ", sky);
+                told &= Mathf.Abs(stature - tall) < 0.03f && Mathf.Abs(sky - horizon) < 0.02f && isle.On(her).Y < 540f;
             }
             Look("she stands as tall in the picture and the horizon lies where Follow was told", told);
             Spots village = new Spots(0, Spot.House("Hanne", 20000, -20000, 90, 4, 5000), Spot.Bench("the bench", 10000, -20000), Spot.Post("the lamp", 12000, -20000), Spot.Boat("the boat", 0, 95000));
@@ -468,6 +468,27 @@ public sealed partial class KeysTest : SceneTree
                 && walls.Size.Z > 5f && walls.Size.Z < 6.2f && walls.Size.X > home.Deep / 1000f && walls.Size.X < home.Deep / 1000f + 1.4f);
             Look("and who goes to the door stands on the step before it", Mathf.Abs(isle.At(stepX, stepZ).Y - isle.At(20000, -20000).Y - 0.25f) < 0.01f);
             isle.Free();
+
+            Land valley = new Land(200, 3, Land.Isle(0, 0, 500, 4), Land.Hill(0, -60, 90, 14), Land.Lake(0, -60, 26, 11), Land.River(8, 0, -60, 10, 0, 0, 120), Land.Path(3, -50, 40, 50, 40));
+            Space vale = new Space(); Root.AddChild(vale);
+            vale.Land(valley, Colors.Green, Colors.Wheat, Colors.Gray); vale.Sea(Colors.Aqua, Colors.Blue); vale.SnowAbove(12f); vale.Autumn(-40f, 0f, 60f); vale.Flowers(40f, 0f, 40f, Colors.Gold, Colors.White);
+            vale.Strew(valley.Rows(-50, 70, 30, 30, Land.Downhill, 2000, 1000), vale.CropMesh(Crops.Vine));
+            await Frames(3);
+            Land.Course river = valley.Rivers[0], bridge = valley.Bridges[0];
+            int mid = bridge.X.Length / 2, seen = 0;
+            for (int i = 0; i < river.X.Length; i += 10) // each place of the river lies in a ribbon or a lake that is drawn
+                if (vale.GetChildren().OfType<MeshInstance3D>().Any(one => one.Mesh is ArrayMesh && one.MaterialOverride is ShaderMaterial && one.Mesh.SurfaceGetArrays(0)[0].AsVector3Array()
+                    .Any(at => Mathf.Abs(at.Y - river.High[i] / 1000f) < 0.3f && new Vector2(at.X - river.X[i] / 1000f, at.Z - river.Z[i] / 1000f).Length() < 2f))) seen++;
+            Look("a river is drawn where the rules have it", seen >= river.X.Length / 10);
+            Look("who crosses the bridge is above the one in the boat", vale.At(bridge.X[mid], bridge.Z[mid]).Y > vale.Afloat(bridge.X[mid], bridge.Z[mid]).Y + 1.2f);
+            float step = 0f, high = 0f;
+            for (float at = -99f; at < 99f; at += 0.7f) foreach (Vector3 way in new[] { new Vector3(1f, 0f, at / 100f), new Vector3(-1f, 0f, at / 100f), new Vector3(at / 100f, 0f, 1f), new Vector3(at / 100f, 0f, -1f) })
+            {
+                float inside = vale.High(way.X * 99.9f, way.Z * 99.9f), outside = vale.High(way.X * 100.1f, way.Z * 100.1f);
+                step = Mathf.Max(step, Mathf.Abs(inside - outside)); high = Mathf.Max(high, vale.High(way.X * 500f, way.Z * 500f));
+            }
+            Look("a land without a sea goes on in hills, without a step at its end", step < 0.5f && high > 15f);
+            vale.Free();
 
             Space space = new Space(); Root.AddChild(space);
             space.Glide(Vector3.Zero, new Vector3(0f, 4f, 8f));

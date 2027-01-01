@@ -11,6 +11,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - What you still try out in the sketch while the real game is being built already is no longer lost: the page asks you whether your game shall have those numbers, too.
 - A long game is there again quickly where you closed it, also after hours and in three dimensions. Until then you see its name, and no empty window.
 - What somebody says no longer lies over what counts just now, such as the lamp that lights up: the board glides out of the way and comes back.
+- Worlds in three dimensions have rivers that flow, lakes in the hills, bridges, vineyards and fields, autumn woods and snow on the heights, and they go on in hills as far as you can see.
 - Less waiting: what was only slow because your computer is busy is tried once more and not taken for broken, and what was found wrong with a piece is still known after a break.
 - The film of your game on the page shows the moment that matters, such as the lamp that burns at last, and no longer any ten seconds.
 - The film of your game on the page is twice as sharp, and when it ends it goes over into the picture of its fullest moment.
