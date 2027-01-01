@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- A game that was begun earlier goes on under the newest studio: its first piece begins although its picture has letters of its own, and films of a played round work again.
 - What costs money, takes something away or changes what your game is always waits for your yes, and the card says what it is. It also names what the studio has thought of itself.
 - A game that grows large is still built quickly: each place and each part has files of its own, and whoever works on one thing need not read all the others.
 - How full, how hot and how far can be read at a glance: bars, dials with a needle, a clock whose hands go, and names over heads that make room for each other. The studio notices words nobody can read.

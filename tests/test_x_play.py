@@ -8,6 +8,7 @@ Python stdlib only.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -143,6 +144,17 @@ class RealRounds(RoundCase):
         its = json.loads(self.round().read_text(encoding="utf-8"))
         self.assertEqual((its["ticks"], len(its["commands"])), (7200, 7200))
         self.assertIn("The game does not say when a round is over", self.said[0])
+
+    def test_a_game_from_before_people_could_be_answered_or_could_talk_is_played_too(self):
+        """Its own Talk stays as it is, and the studio's newest player is built beside it: the fox and the island had no walk and no film for an hour."""
+        rules = self.game / "Assets/Sim"
+        for path in [path for path in rules.glob("*.cs") if re.search(r"\bTalk\b", re.sub(r"//.*", "", path.read_text(encoding="utf-8"))) or path.name == "Places.cs"]:
+            path.unlink()
+        for talk in ("namespace Game.Sim { public sealed class Talk { } }", ""):
+            with self.subTest(talk=talk):
+                (rules / "Talk.cs").write_text(talk, encoding="utf-8")
+                self.assertTrue(self.round(900).is_file())
+                shutil.rmtree(self.work / "play")
 
 
 class WhatIsShown(RoundCase):
