@@ -2574,24 +2574,29 @@ function heard(slug, m, version, label) {
     requestAnimationFrame(its.step);
   };
   its.say();
-  return el("div", "heard", b, wave, el("span", "num", length < 60 ? number(length, length < 10 ? 1 : 0) + " seconds" : Math.floor(length / 60) + ":" + String(Math.round(length % 60)).padStart(2, "0") + " minutes"));
+  return el("div", "heard", b, wave, el("span", "num", length < .1 ? "Very short" : length < 60 ? number(length, length < 10 ? 1 : 0) + " seconds" : Math.floor(length / 60) + ":" + String(Math.round(length % 60)).padStart(2, "0") + " minutes"));
 }
 
-/* The face of a model on the shelf: its front, small. One sheet after the other is opened for it, only when it comes into sight, and let go again. */
-let faces = Promise.resolve(), faceSeen = null;
+/* The face of a model on the shelf: its front, small. Only that is cut out of its sheet, which unpacked would take 20 megabytes: three at a time, when they come into sight. */
+const faces = [1, 2, 3].map(() => Promise.resolve());
+let faceSeen = null, faceNow = 0;
 const seeFaces = () => faceSeen = faceSeen || new IntersectionObserver((seen) => {
-  for (const { target, isIntersecting } of seen) if (isIntersecting) { faceSeen.unobserve(target); faces = faces.then(() => target.isConnected ? target.show() : faceSeen.observe(target)); }
+  for (const { target, isIntersecting } of seen) if (isIntersecting) { faceSeen.unobserve(target); const at = faceNow++ % faces.length; faces[at] = faces[at].then(() => target.isConnected ? target.show() : faceSeen.observe(target)).catch(() => {}); }
 }, { rootMargin: "300px" });
+const hasFace = (m) => !!(m.turn || m.poses || m.sound);
+const beingMade = (slug) => { const g = roomOf(gameOf(slug)); return !!g && !!g.models.making; };
 function faceOf(slug, m, making) {
   const face = el("span", "face"), sheet = m.turn || m.poses;
+  if (!hasFace(m)) { face.append(el("small", "soft", making ? "Being made" : m.kind === "sounds" || m.kind === "music" ? "No sound yet" : "No picture yet")); return face; }
   face.show = async () => {
     if (m.sound) { const wave = waveShape(filePart(slug, m.id, "", "sound")); face.append(wave); return waveOf(filePart(slug, m.id, "", "sound")); }
-    const img = sheet && await pictureAt(filePart(slug, m.id, "", m.turn ? "turn" : "poses"));
-    if (!img) return face.append(el("small", "soft", making ? "\u2026" : "No picture"));
+    const front = await readOnly(filePart(slug, m.id, "", m.turn ? "turn" : "poses")).then((r) => r.blob()).then((b) => createImageBitmap(b, 0, 0, sheet.wide, sheet.high)).catch(() => null);
+    if (!front) return face.append(el("small", "soft", "No picture"));
     const canvas = el("canvas"), on = canvas.getContext("2d"), times = Math.min(1, 300 / Math.max(sheet.wide, sheet.high));
     canvas.width = sheet.wide * times; canvas.height = sheet.high * times;
     on.imageSmoothingQuality = "high";
-    on.drawImage(img, ...cell(sheet, 0), 0, 0, canvas.width, canvas.height);
+    on.drawImage(front, 0, 0, canvas.width, canvas.height);
+    front.close();
     face.append(canvas);
   };
   seeFaces().observe(face);
@@ -2650,7 +2655,7 @@ function benchOf(slug, m, was) {
     list.replaceChildren(...now.pins.map((pin, n) => {
       const input = el("input"), to = () => { turn.stop(); if (turn.side() !== pin.side) turn.to(pin.side); };
       input.value = pin.says; input.maxLength = 200; input.dataset.key = "pin-says/" + n;
-      input.placeholder = "What should be different here?";
+      input.placeholder = "In a few words";  // the whole question is its name: here it would be cut off
       input.setAttribute("aria-label", "What should be different at pin " + (n + 1) + ", seen " + sideName(pin.side, steps) + "?");
       input.addEventListener("input", () => { pin.says = input.value; lack.replaceChildren(); keepIt(); });
       input.addEventListener("focus", to);
@@ -2683,7 +2688,7 @@ function benchOf(slug, m, was) {
     const shown = [{ id: "", says: "" }, ...m.versions.filter((v) => parseInt(v.id, 10) === round)];
     ones = shown.map((v) => {
       const label = versionName(v.id), its = v.id ? { ...m, ...v, id: m.id } : m;
-      const seen = m.sound ? heard(slug, its, v.id, m.name + ", " + label) : m.turn || m.poses ? figure(slug, its, v.id, turn, m.name + ", " + label, (x, y) => setPin(v.id, x, y)) : el("p", "soft", "There is no picture of it.");
+      const seen = m.sound ? heard(slug, its, v.id, m.name + ", " + label) : m.turn || m.poses ? figure(slug, its, v.id, turn, m.name + ", " + label, (x, y) => setPin(v.id, x, y)) : el("p", "soft", !v.id && beingMade(slug) ? "It is being made, and comes here by itself." : "There is no picture of it.");
       const pick = button("of-it", "about/" + v.id, () => talkAbout(v.id), el("i", "", icon("i-check", 12)), el("span", "", el("b", "", label), v.says ? el("span", "f", v.says) : null));
       return { version: v.id, spots: seen.spots, pick, node: el("div", "one", seen, pick, afterAll(v)) };
     });
@@ -2776,25 +2781,25 @@ section("models", () => {
   return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
-  const ready = known.filter((m) => m.turn || m.poses || m.sound).length, missing = known.length - ready;
+  const ready = known.filter(hasFace).length, missing = known.length - ready;
   const top = el("header", "", heading("models", d.many ? "What " + d.title + " is made of" : "What it is made of"),
     v.making && v.made ? el("p", "small num", "Its pictures are being made: " + ready + " of " + v.models.length) : v.making ? null : v.made ? el("p", "soft small num", missing ? plural(missing, "picture") + (missing === 1 ? " is" : " are") + " missing. " : "As it was " + atTime(v.made) + " ", look(missing ? "Make the rest" : "Look again", "link small")) : null);
   const trouble = v.trouble ? el("div", "faults", el("b", "", "The pictures could not be made."), el("p", "", "You can try it again. If it says the same, tell the studio."), el("ul", "small", el("li", "f", v.trouble.replace(/^PROBLEM:? */, "")))) : null;
   if (!v.made) return [el("div", "room", top, trouble, modelsSaid, v.making ? el("p", "", "The game is opened, and each of its people, animals, buildings and things is turned around once for its picture. That takes a few minutes. They come here by themselves.")
     : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
-  const open = d.inHand && known.find((m) => m.id === d.inHand.id), now = open && v.models.find((m) => m.id === open.id), sign = open && JSON.stringify([d.slug, open, now && [now.taken, now.state === "choose"]]);
+  const open = d.inHand && known.find((m) => m.id === d.inHand.id), now = open && v.models.find((m) => m.id === open.id), sign = open && JSON.stringify([d.slug, open, now && [now.taken, now.state === "choose"], v.making && !hasFace(open)]);
   if (!open) bench = null;
   else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
   if (bench) bench.say(now || {});
   const tile = (one) => {
-    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, v.making && m && !m.turn && !m.poses && !m.sound].join("/"), [cls, sign, word] = has(STANDS, one.state) ? STANDS[one.state] : [];
+    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, m && (hasFace(m) ? "there" : v.making ? "making" : "none")].join("/"), [cls, sign, word] = has(STANDS, one.state) ? STANDS[one.state] : [];
     if (!m) return null;
     const face = modelTiles[key] = modelTiles[key] || faceOf(d.slug, m, v.making), isOpen = m === open;
     const b = button("model", "model/" + m.id, () => takeInHand(d.slug, isOpen ? "" : m.id), face, el("b", "f clamp", m.name), word ? chip(cls, sign, word) : null);
     b.setAttribute("aria-expanded", String(isOpen));
     return [el("li", "", b), isOpen ? bench : null];
   };
-  return [el("div", "room", top, trouble, modelsSaid, v.models.length ? null : el("p", "", "Nothing was found in it that has a shape or a sound of its own."), Object.entries(MODEL_KINDS).map(([kind, label]) => {
+  return [el("div", "room", top, trouble, modelsSaid, v.models.length ? null : el("p", "", "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here. What should look different you can tell the studio in your own words."), Object.entries(MODEL_KINDS).map(([kind, label]) => {
     const its = v.models.filter((m) => m.kind === kind), at = its.findIndex((m) => d.inHand && m.id === d.inHand.id);
     if (!its.length) return null;
     const [shown, more] = upTo(at >= MOST_MODELS || its.length < MOST_MODELS + 4 ? its.length : MOST_MODELS, its, "models/" + d.slug + "/" + kind, "models", tile);
