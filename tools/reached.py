@@ -4,7 +4,7 @@ Controls: C9 (a recording goes the same way every time). Principles: P5 (what st
 
 `python tools/story.py play <game>` calls this, and the studio does it by itself after each landing (tools/worktree.py). The game is played by its own rules, without
 Godot: by its stand-in, and by every walk in tests/walks/. After each tick it looks whether the `Reached:` of a moment in docs/story.txt has become true. Then Godot
-starts once for each recording that came to something, and draws those moments, two seconds after they began.
+starts once for each recording that came to something, and draws those moments, a good second after they began.
 
 What it leaves in .studio/story/ of the game, and not in git:
   played.json    {the id of a moment: the tick at which one first came to it, or null when somebody looked and nobody came}. 3600 ticks are a minute
@@ -30,7 +30,7 @@ import records  # noqa: E402
 FOLDER = ".studio/story"
 PLAYED, MADE, SAID = FOLDER + "/played.json", FOLDER + "/made.json", FOLDER + "/said.txt"
 WALKS = "tests/walks"
-MINUTE, AFTER, LATER = 3600, 120, 180  # ticks: a moment is often only beginning when it is reached, what is said then is still being written, and the great one takes longest
+MINUTE, AFTER, LATER = 3600, 80, 180  # ticks: a moment is often only beginning when it is reached, and the great one takes longest. Much later somebody talks on
 TURN = 1200  # seconds to wait for another one that is at it
 NOBODY = ("nobody can play this game for the studio yet: it has no stand-in (SimTests/Measure.cs) and no walk (%s/<name>.txt). So nobody knows when one comes to a moment, and there "
           "are no pictures of them" % WALKS)
@@ -128,7 +128,7 @@ def _first(found):
 
 
 def _when(first, moments, ends):
-    """{(recording, condition): the tick of its picture}: two seconds after one came there, and before the next moment begins."""
+    """{(recording, condition): the tick of its picture}: a good second after one came there, and before the next moment begins."""
     at = {}
     for one, (n, tick) in first.items():
         after = min((other for where, other in first.values() if where == n and other > tick), default=ends[n] + 1)
