@@ -5588,7 +5588,7 @@ const firstOf = (set, s) => Math.max(0, set.styles.findIndex((one) => one.id ===
 function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const styles = () => sets[s.set].styles, big = el("div", "easel-big"), sides = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "pics"), about = el("p", "easel-says"), said = el("p", "sr");
   const shown = [0, 1].map((n) => {
-    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
+    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take && take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
     if (!isLargeNow) img.addEventListener("click", () => openLarge());
     return { node, mark, img, b, says, act };
   });
@@ -5629,7 +5629,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
     said.textContent = told(pics.length ? set.name : "", list[s.at].name);
-    if (isLargeNow) for (const b of [...small, ...pics]) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    if (isLargeNow) for (const b of [small[s.other], small[s.at], pics[s.set]]) if (b) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
   }
   for (const [box, label] of [[tabs, "The picture"], [sides, "What you look at"], [others, "The same in another style"]]) { box.setAttribute("role", "group"); box.setAttribute("aria-label", label); }
@@ -5653,8 +5653,7 @@ function showEasel(key, sets, s, take, then, views) {
   large.replaceChildren(h, node);
   over(large);
   h.focus({ preventScroll: true });
-  const on = node.querySelector(".pics [aria-pressed=true]");
-  if (on) on.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });  // the names stand in a row that one swipes on a phone
+  node.draw();  // now that it stands in the window, what is pressed comes into sight: on a phone the names stand in a row that one swipes
   large.addEventListener("close", () => then(), { once: true });
 }
 

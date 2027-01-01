@@ -314,7 +314,7 @@ class ThePage(PageCase):
         self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "real"}])
 
     def test_beside_pictures_without_styles_it_has_its_example_too(self):
-        words, shows, large = self.with_real("""const b = find(all, "answer/look/real"), words = said([b]); find(all, "larger/look/real").on.click({}); await wait(); return [words, b.kids[0].shows, said([large])];""",
+        words, shows, large = self.with_real("""for (const one of ["scrollIntoView", "focus"]) Object.defineProperty(Object.prototype, one, { value() {}, writable: true }); const b = find(all, "answer/look/real"), words = said([b]); find(all, "larger/look/real").on.click({}); await wait(); return [words, b.kids[0].shows, said([large])];""",
                                              styles=[])
         for one in ("As real as it gets", "An example of the studio\u2019s, not your game yet", "Not drawn, but built"):
             self.assertIn(one, words)
