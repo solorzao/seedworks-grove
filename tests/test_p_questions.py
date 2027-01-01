@@ -315,6 +315,7 @@ class PagesTests(TalkBase):
 
 
 IDEA = "A frog. " * 60 + "\r\n\r\n## It hops\n- over cars\nand it is never mean."
+OWN = ("A frog. " * 20)[:-2] + " ..."  # how it is told in one line
 
 
 class OwnTextTests(TalkBase):
@@ -328,13 +329,13 @@ class OwnTextTests(TalkBase):
     def text_of(self, qid):
         return [c["text"] for c in self.field_of(qid)["choices"]]
 
-    def test_the_whole_wish_goes_onto_the_page_and_the_answer_says_the_label(self):
+    def test_the_whole_wish_goes_onto_the_page_and_the_answer_says_how_it_begins(self):
         qid = self.ask(self.yours(wish.make("studio", IDEA, "new-game", "Frog")))
         self.assertEqual(self.text_of(qid), [IDEA, ""])
         self.assertIn("    | ## It hops\n    | - over cars", self.cli(question, "show", qid)[1])
         question.answer(qid, {"hook": {"choice": "yours", "words": "And flies."}})
-        self.assertEqual(question.in_words(question.everything()[qid]), [("The game", "Your own words. And flies.")])
-        self.assertTrue(self.log()[-1]["summary"].endswith("The game: Your own words. And flies."))
+        self.assertEqual(question.in_words(question.everything()[qid]), [("The game", OWN + " And flies.")])
+        self.assertTrue(self.log()[-1]["summary"].endswith("The game: %s And flies." % OWN))
         said = self.cli(question, "show", qid)[1]
         self.assertIn("choice=yours, Your own words\n", said)
         self.assertIn("    | ## It hops\n    | - over cars", said)
@@ -668,10 +669,18 @@ class AskAndAnswerTests(TalkBase):
     def test_no_choice_promises_that_nobody_will_ask(self):
         """"All four, one after the other, without asking in between", and each was asked about all the same."""
         for label, means in (("All four, without asking in between", ""), ("All four", "They are built without your yes"),
-                             ("All four, without waiting for my yes", ""), ("All four", "The studio goes on without waiting for you")):
+                             ("All four, without waiting for my yes", ""), ("All four", "The studio goes on without waiting for you"), ("All four without my OK", ""),
+                             ("All four", "They are built without another yes of yours"), ("Yes, and do not ask me again", ""), ("Yes, don\u2019t ask me", ""),
+                             ("All four", "No need to ask"), ("All four", "You are not asked again"), ("All four", "Nothing of it needs to wait: you will not be asked."),
+                             ("All four", "The studio will not ask about them again")):
             said = spec()
             said["fields"][0]["choices"][0].update(label=label, means=means)
-            self.assertIn("is asked for all the same", " ".join(question.problems_of(said)))
+            self.assertIn("is asked for all the same", " ".join(question.problems_of(said)), label + means)
+        for label, means in (("Ask me first", "Each of them waits for your yes"), ("All four", "One after the other, without music"), ("Without the snow", "Ok as it is"),
+                             ("A name", "The game does not ask for a name when it begins"), ("None", "I have no questions")):
+            said = spec()
+            said["fields"][0]["choices"][0].update(label=label, means=means)
+            self.assertEqual(question.problems_of(said), [], label)
 
     def test_a_story_may_tell_of_somebody_who_does_not_ask(self):
         """Such a choice goes onto the person's page and is about the game, not about what the studio may do."""

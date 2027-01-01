@@ -118,9 +118,14 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 
-UNASKED = re.compile(r"\bwithout (?:being asked|asking|(?:waiting for )?(?:my|your|a|any) yes|waiting for (?:me|you))\b", re.I)
+UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|checking\ with|waiting\ for)\b
+    |(?:my|your|an?|any|another|the)\ (?:\w+\ ){0,2}(?:yes|ok|okay|approval|permission|consent|agreement|go-ahead)\b)
+    |\b(?:do\ not|don['\u2019]t|never|no\ longer|need\ not|needn['\u2019]t|will\ not|won['\u2019]t|not)\ (?:have\ to\ |need\ to\ )?(?:ask|be\ asked|asked)
+        (?:\ (?:me|you|us|again|first|before|in\ between)\b|(?:\ \w+){1,4}\ again\b|[ ]*(?:[.,;:!?)]|$))
+    |\bno\ (?:more\ )?need\ to\ ask\b|\bno\ (?:more|further)\ questions\b|\bno\ questions\ asked\b""", re.I | re.X | re.M)
 PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:and|or|then|but)\b)\w+ ){1,5})?(?:here )?below\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
+OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KINDS = ("question.asked", "question.answered", "question.left_out", "question.closed")
 EMPTY = records.fingerprint("")
@@ -189,7 +194,7 @@ def _misleads(spec):
     ours = [f for f in fields if not f.get("into")]  # what goes onto their page is about the game: there a dog may follow "without being asked"
     choices = [c for f in ours if isinstance(f.get("choices", []), list) for c in f.get("choices", []) if isinstance(c, dict)]
     out = ["the choice %r offers something \"without asking\", and every yes that is theirs is asked for all the same. Say what it does to the game, and what "
-           "they still decide then" % c.get("id") for c in choices if UNASKED.search("%s %s" % (c.get("label"), c.get("means")))]
+           "they still decide then" % c.get("id") for c in choices if UNASKED.search("%s\n%s" % (c.get("label"), c.get("means")))]
     if spec.get("play") and any(PLAY_BELOW.search(str(one)) for one in (spec.get("text"), *(f.get(k) for f in fields for k in ("label", "help")))):
         out.append("the button that opens the game stands above the text, and the words say \"below\"")
     return out
@@ -993,11 +998,15 @@ def _chosen(field, one, key="label"):
 
 
 def in_words(question, answers=None):
-    """[(the field's label, what was said to it)] of an answer, the choice by its label and then the person's own words."""
+    """[(the field's label, what was said to it)] of an answer: the choice by its label, or by how the words of theirs begin for which it stands,
+    and then what they have written beside it."""
     answers, out = question["answers"] if answers is None else answers, []
     for f in question["fields"]:
         one = answers.get(f["id"], {})
         chosen = _chosen(f, one)
+        if _chosen(f, one, "wish") and _chosen(f, one, "text"):  # "Your own words, as you sent them" tells nobody what they are
+            own = records.one_line(_chosen(f, one, "text"))
+            chosen = own if len(own) <= OWN_SHOWN else own[:OWN_SHOWN].rsplit(" ", 1)[0].rstrip(",;:. ") + " ..."
         said = [t for t in (chosen, one.get("words", "").strip()) if t]
         if said:
             out.append((f["label"], ". ".join(said) if len(said) == 1 or chosen[-1:] not in ".!?" else " ".join(said)))
