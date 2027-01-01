@@ -1325,6 +1325,10 @@ namespace Game.Tests
                 }
             }
             Check(Words.Rows("One two").Count == 1 && Words.Rows(string.Concat(Enumerable.Repeat("seven words are in this long sentence ", 9))).Count > 3, "a long line is not broken into rows");
+            string one = string.Concat(Enumerable.Repeat("雪の谷はとても暗いです。", 4)); // no space in it
+            List<string> two = Words.Rows(one);
+            Check(two.Count == 2 || two.Count == 3, "a sentence without spaces is not broken into rows: " + two.Count);
+            Check(string.Concat(two) == one && two.All(row => Words.Wide(row, 25f) <= 590f), "a sign gets lost where a row is broken, or a row is too long");
             await Frames(1);
         }
 

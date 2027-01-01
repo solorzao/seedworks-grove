@@ -14,6 +14,8 @@
 //   if (Talk.Step(act)) return;                          in each tick: while somebody talks nothing else goes on. act: is the key down?
 //   Talk.Begin("The badger waits at the gate");          by its heading; which moment comes when, the rules decide and remember
 //   Talk.Write(w);                                       in Write, and in Start:  Talk.End();
+// What begins a talk, or anything else behind it, takes "again", which comes once for each press: "act" stays for as long as the key is down, so the
+// key that ends the talk would begin it anew.
 // The key shows the whole line when its letters are still coming, and else the next line. The view:  Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters);
 // A game without that file has nothing of all this.
 
@@ -65,11 +67,13 @@ namespace Game.Sim
                     if (found.Exists(one => one.Name == name)) faults.Add("two moments are called \"" + name + "\"");
                     found.Add(new Moment { Name = name });
                 }
+                else if (line.StartsWith("##", StringComparison.Ordinal)) faults.Add("this is no heading: \"" + line + "\". It has to be \"## The name of the moment\"");
                 else if (found.Count == 0 || line == "") continue;
                 else if (line == NotYet) found[found.Count - 1].Yet = false;
                 else if (colon < 1 || colon == line.Length - 1) faults.Add("nobody says this, or it says nothing: \"" + line + "\". It has to be \"Name: words\"");
                 else found[found.Count - 1].Lines.Add((line.Substring(0, colon).Trim(), line.Substring(colon + 1).Trim()));
             }
+            if (found.Count == 0 && text.Trim() != "") faults.Add("there is no moment in it. Each begins with a heading: \"## The name of the moment\"");
             foreach (Moment one in found) if (one.Lines.Count == 0) faults.Add("nothing is said below \"" + one.Name + "\"");
             return found;
         }

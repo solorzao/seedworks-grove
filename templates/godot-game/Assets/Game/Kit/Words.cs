@@ -71,8 +71,14 @@ namespace Game.Runtime
             Board = board;
             if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
             Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
-            for (int i = 0, left = letters; i < _rows.Count && left > 0; left -= _rows[i].Length + 1, i++)
-                Say(_rows[i].Substring(0, Mathf.Min(left, _rows[i].Length)), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);
+            for (int i = 0, at = 0; i < _rows.Count; at += _rows[i].Length, i++)
+            {
+                at = says.IndexOf(_rows[i], at, System.StringComparison.Ordinal); // no space stands between two rows of Chinese
+                int there = Mathf.Min(letters - at, _rows[i].Length);
+                if (there > 0 && char.IsHighSurrogate(_rows[i][there - 1])) there--; // half a sign cannot be drawn
+                if (there <= 0) break;
+                Say(_rows[i].Substring(0, there), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);
+            }
             if (letters < says.Length) return;
             float low = y + 134f + 3f * Mathf.Sin(Tick * 0.12f);
             Screen.Place(Vector2.Zero);
@@ -82,15 +88,22 @@ namespace Game.Runtime
         /// <summary>The name of the picture of who speaks: talk-old-badger.</summary>
         private static string Face(string who) { return "talk-" + who.Trim().ToLowerInvariant().Replace(' ', '-'); }
 
-        /// <summary>A line as the board of Talk breaks it. It has room for three rows of 590 units, and this holds for a line with a picture beside it.</summary>
+        /// <summary>A line as the board of Talk breaks it. It has room for three rows of 590 units, and this holds for a line with a picture beside it.
+        /// What has no space and is longer than a row, as a sentence in Japanese, is broken between two signs.</summary>
         public static List<string> Rows(string says)
         {
             List<string> rows = new List<string> { "" };
             foreach (string word in says.Split(' '))
             {
                 string more = rows[^1] == "" ? word : rows[^1] + " " + word;
-                if (rows[^1] == "" || Wide(more, 25f) <= 590f) rows[^1] = more;
-                else rows.Add(word);
+                if (Wide(more, 25f) <= 590f) { rows[^1] = more; continue; }
+                if (rows[^1] != "") rows.Add("");
+                if (Wide(word, 25f) <= 590f) { rows[^1] = word; continue; }
+                for (System.Globalization.TextElementEnumerator signs = System.Globalization.StringInfo.GetTextElementEnumerator(word); signs.MoveNext();)
+                {
+                    if (Wide(rows[^1] + signs.Current, 25f) > 590f) rows.Add("");
+                    rows[^1] += signs.Current;
+                }
             }
             return rows;
         }

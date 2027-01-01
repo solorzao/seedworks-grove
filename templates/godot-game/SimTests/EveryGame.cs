@@ -856,7 +856,8 @@ namespace SimTests
             Check(faults.Count == 0 && read.Count == 2 && read[0].Name == "At the gate" && read[0].Yet && !read[1].Yet, "the moments are not read as they stand there: " + string.Join("; ", faults));
             Equal("Old badger|Look: snow.", read[0].Lines[0].Who + "|" + read[0].Lines[0].Says, "the first line");
             Check(TwoNames(read) != null, "\"Old badger\" and \"old Badger\" are taken for two");
-            foreach (string wrong in new[] { "## A\nno colon", "## A\nFox:", "## A\n: nobody", "## A\n## B\nFox: Yes.", "## A\nFox: Yes.\n## A\nFox: No." })
+            Check(TwoNames(Talk.Read("## A\nFox: Yes.\n**Fox**: No.", out _)) != null && TwoNames(Talk.Read("## A\n???: Yes.\n...: No.\n狐: No.\n熊: No.", out _)) == null, "a sign beside a name hides that it is the same one, or two names are taken for one");
+            foreach (string wrong in new[] { "## A\nno colon", "## A\nFox:", "## A\n: nobody", "## A\n## B\nFox: Yes.", "## A\nFox: Yes.\n## A\nFox: No.", "Fox: Yes.", "##A\nFox: Yes.\n## B\nFox: No.", "## A\nFox: Yes.\n##" })
             {
                 Talk.Read(wrong, out faults);
                 Check(faults.Count > 0, "no fault is found in " + wrong.Replace("\n", " / "));
@@ -870,7 +871,8 @@ namespace SimTests
             {
                 foreach ((string who, string _) in moment.Lines)
                 {
-                    string plain = who.ToLowerInvariant().Replace("the ", "").Replace(" ", "").Replace("-", "").Replace(".", "");
+                    string plain = System.Text.RegularExpressions.Regex.Replace(who.ToLowerInvariant(), @"^the\s|[\s\p{P}\p{S}]", "");
+                    if (plain == "") plain = who; // "???"
                     if (!known.TryGetValue(plain, out string first)) known[plain] = first = who;
                     if (first != who) return "\"" + first + "\" and \"" + who + "\"";
                 }
