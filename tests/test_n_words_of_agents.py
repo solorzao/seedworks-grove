@@ -512,6 +512,12 @@ class WayTests(Words):
         left = next(line for line in TEXTS["/build"].splitlines() if line.startswith("- A ticket has its copy already"))
         self.assertRegex(left, r"in `review` or `qa` that is step 5, whose line of git", "a conversation that knows nothing comes in there")
 
+    def test_what_each_agent_found_out_by_itself_stands_in_one_place(self):
+        """19 commands went on in the background, and two agents slept on for minutes after the end. 23 files of theirs lay beside the two studios."""
+        for words, where in (("after three minutes", "CLAUDE.md"), ("the scratch folder that Claude Code names", "CLAUDE.md"),
+                             ("throws away what it is just writing", "/build"), ("do not move your things until it fits", "builder")):
+            self.assertEqual([name for name, text in TEXTS.items() if words in text], [where], words)
+
     def test_the_words_of_a_no_are_in_the_log_and_not_on_the_page(self):
         """The studio was stopped after two noes, and the log said no more than that: both looked at the same work a second time, ten minutes."""
         its, words = {text: [span for span, where in SPANS.items() if text in where] for text in ("reviewer", "qa")}, "Tests.cs line 12: the gate opens twice. " * 90

@@ -56,6 +56,7 @@ When a tool refuses because something is not committed: commit what the studio i
 
 ## The steps
 Hand each agent `<game>`, `<copy>`, the ticket's id and what you want from it now; for a bug also the path of its bundle in `<game>`; in a later round the exact output that sent the work back; never what another agent thinks of its own work.
+A message to an agent at work throws away what it is just writing, often a whole file. Send one only when the work in hand would be wrong without it: the rest goes into the ticket, or to the next agent.
 When it has ended, go by what is there, not only by its answer: `python tools/worktree.py list --project-dir <game>` shows the ticket's stage and whether all in its copy is saved.
 
 1. The ticket is in `ready` and committed, and Godot is there (the first lines of this session say it, and `python tools/setup_computer.py`): without Godot the checks end in `RESULT: INCOMPLETE`, and no ticket gets through. If it is missing, tell the person what that tool says, and get it with their yes.
