@@ -181,8 +181,8 @@ _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re
 # What Godot's crash handler prints, to the end. It can crash itself on the way
 _TRACE = re.compile(r"^(?:={20,}\n)?(?:handle_crash|CrashHandlerException): Program crashed(?: with signal (\d+))?.*|^={20,}\n?\Z", re.M | re.S)
 # How a program ends that crashed by itself. SIGKILL and SIGTERM are not here, nor Windows' code for Ctrl+C: there somebody has ended it.
-CRASHED = {**{code: name for name in ("SIGILL", "SIGTRAP", "SIGABRT", "SIGBUS", "SIGFPE", "SIGSEGV") if hasattr(signal, name)
-              for code in (-getattr(signal, name), 128 + getattr(signal, name))},
+SIGNALS = {4: "SIGILL", 5: "SIGTRAP", 6: "SIGABRT", getattr(signal, "SIGBUS", 7): "SIGBUS", 8: "SIGFPE", 11: "SIGSEGV"}
+CRASHED = {**{code: name for number, name in SIGNALS.items() for code in (-number, 128 + number)},
            0xC0000005: "access violation", 0xC000001D: "illegal instruction", 0xC0000094: "division by zero", 0xC00000FD: "stack overflow",
            0xC0000374: "heap corruption", 0xC0000409: "abort"}
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
@@ -452,8 +452,7 @@ def _ended(code):
 def _signal(ran):
     """Why a Godot crashed, in a word, and its exit code. Its crash handler ends with SIGABRT, whatever signal it was called for."""
     said = _TRACE.search(ran.err)
-    names = {code - 128: name for code, name in CRASHED.items() if 128 < code < 256}
-    return f"{names.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED[ran.code]}, exit code {ran.code}"
+    return f"{SIGNALS.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED[ran.code]}, exit code {ran.code}"
 
 
 def verdict(ran, what):
