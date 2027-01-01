@@ -51,8 +51,8 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 ## 4. In the game
 
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
-finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`), how a
-drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
+finished picture (`Pass`, and `Deep` where three dimensions need another one), whether shapes are made of few flat triangles (`Folded`), how painted
+things take the light (`Light`), what three dimensions get once (`Dress`), how a drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
 With `Outline` and `Ink` each drawing has a line around it, whatever lies behind it: it is made once, as the drawing's picture is (`Kit/Rim.cs`).
 `space.Lines(colour, width)` in `Dress` gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
 A pass that looks at the picture more softly asks `level_(how many units)` for the copy to read. Godot's two renderers blur these copies to
@@ -111,9 +111,3 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 dimensions, and `tools/styles.py show` says so.
 
 A game that was begun earlier has no star. Its page offers "See your game in other styles", when its files know styles. Otherwise `tools/older.py` brings them first.
-
-## 8. Who builds it
-
-`ss-pixel` (pixel art), `ss-ink` (comic, woodcut, lines around things with depth), `ss-water` (watercolour, paper cut-outs), `ss-real` (as real as it gets, and a
-photographed miniature), `ss-poly` (folded shapes, neon), `ss-show` (`tools/styles.py`, the views, the examples), `ss-choose` (the gallery, the card, the star on
-the page), `ss-start` (the way of a new game and the agents' pages, the scene in code), `ss-hold` (who may write it, what checks it, the picture beside the star).

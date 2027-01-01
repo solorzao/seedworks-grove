@@ -90,8 +90,9 @@ experiment_ref="E-0001")`): the command line offers neither the kind nor the ref
 out when there is no experiment.
 
 A sixth kind, `sketch`, is the first sketch of a game: something to play before there is a plan. Only tools/sketch.py makes it. Its
-`done` means that it is there to be played, and is refused while something in its copy is not saved, or no whole picture of it lies there,
-or something in it was changed after that. Its film may come later, or not at all: drawing one without a graphics card takes minutes.
+`done` means that it is there to be played, and is refused while something in its copy is not saved, or no whole picture of it lies there.
+When something was changed after that picture, it has to be known that the sketch builds and that its stand-in comes to its end, and a new picture is made behind
+the person's back: drawing one without a graphics card takes minutes, and nobody waits for it.
 
 A seventh kind, `look`, changes how one model looks or sounds and nothing else (LOOKS): new versions of it, of which the person takes one. Only
 tools/versions.py makes it. Nobody writes tests first, for no rule changes. What it has changed elsewhere, tools/worktree.py neither saves nor lands.
@@ -602,26 +603,42 @@ def _no_plan_yet(project_dir, slug, meta):
             "Show it to them first: run-studio, plan (.claude/skills/run-studio/SKILL.md)" % slug)
 
 
-def _nothing_to_play(project_dir, tid):
-    """Why the sketch in the copy of this ticket is not there to be played yet, or None."""
-    import godot_run  # here, as the next one: it imports this file
+def _sketch_to_play(project_dir, tid):
+    """(why the sketch in the copy of this ticket is not there to be played yet, or None; the game in its copy when its picture is an older one, else None; was it
+    changed after that picture?). Without a graphics card a picture takes minutes, and the person could be playing it. So any that shows something will do, when
+    it is known without one that the sketch builds, and that one comes to its end."""
+    import godot_names  # here, as the next ones: they import this file
+    import godot_run
+    import sketch
+    import studio_view
     import worktree
     try:
-        copy = worktree.settled_copy(worktree.find_place(project_dir), tid, "nobody can play it as it is")
+        game = worktree.settled_copy(worktree.find_place(project_dir), tid, "nobody can play it as it is").game
     except (worktree.Stop, OSError) as e:
-        return str(e)
-    seen = copy.game / godot_run.LOOK  # and not the film: without a graphics card it can take longer than all the rest, and nobody needs it to play
-    if not seen.is_file():
-        wrong = "no picture of it is there, so nobody has seen it yet"
-    else:
-        since = seen.stat().st_mtime
-        half = next((name for name in (godot_run.LOOK, godot_run.FILM, godot_run.OLD_FILM) if (copy.game / name).is_file() and not godot_run.whole(copy.game / name)), None)
-        changed = [path for path in (copy.game / "Assets").rglob("*") if path.suffix in DRAWN and path.stat().st_mtime > since]
-        if not changed and not half:
-            return None
-        wrong = ("%s was changed after its picture was made, so it shows an older one" % changed[0].relative_to(copy.game).as_posix() if changed else
-                 "%s was cut off in the middle, so it has to be made once more" % half)
-    return "%s:  python tools/sketch.py try %s\nand then the line that this gives." % (wrong, fc.typed(copy.game))
+        return str(e), None, False
+    look, seen = game / godot_run.LOOK, studio_view.seen_in(game)
+    half = next((name for name in (godot_run.LOOK, godot_run.FILM, godot_run.OLD_FILM) if (game / name).is_file() and not godot_run.whole(game / name)), None)
+    if half or not seen:
+        return "%s:  python tools/sketch.py try %s\nand then the line that this gives." % (
+            "%s was cut off in the middle, so it has to be made once more" % half if half else "there is nothing to see on its picture" if look.is_file() else
+            "no picture of it is there, so nobody has seen it yet", fc.typed(game)), None, False
+    moment = not studio_view._picture(game)  # one of a picture that never came to its end. The page shows it until there is a better one
+    if moment:
+        records.write_atomic(look, seen[0].read_bytes(), own_temp=True)
+        os.utime(look, (seen[0].stat().st_mtime,) * 2)
+    since, made = look.stat().st_mtime, {path: path.stat().st_mtime for path in (game / "Assets").rglob("*") if path.suffix in DRAWN}
+    later = [path for path in made if made[path] > since]
+    if not later:
+        return None, game if moment else None, False
+
+    def newest(files):
+        return max((path.stat().st_mtime for path in files if path.is_file()), default=0)
+    known = [("whether it builds:  dotnet build %s -v q" % fc.typed(game / godot_run.PROJECT), [game / godot_names.BUILT], [path for path in made if path.suffix == ".cs"]),
+             ("whether one comes to its end:  python tools/sketch.py try %s" % fc.typed(game), [game / sketch.ROUND], sketch._files(game / "Assets" / "Sim"))]
+    lacks, changed = [how for how, shown, of in known if newest(shown) < newest(of)], len(later) < len(made)  # else all of it was laid out here after that
+    return ("%s, and nobody knows\n  %s\nThen this once more. No new picture is needed for it." % (
+        "%s was changed after its picture was made" % later[0].relative_to(game).as_posix() if changed else "its copy is newer than its picture", "\n  ".join(lacks))
+        if lacks else None), game, changed
 
 
 def _only_its_test(project_dir, slug, tid):
@@ -779,7 +796,7 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
                 status="blocked", data={"to": stage})
         sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
         return 1
-    wrong = _nothing_to_play(project_dir, tid) if stage == "done" and old != "done" and meta.get("kind") == SKETCH_KIND else None
+    wrong, older, changed = _sketch_to_play(project_dir, tid) if stage == "done" and old != "done" and meta.get("kind") == SKETCH_KIND else (None, None, False)
     if wrong:
         sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1
@@ -819,9 +836,20 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
         data["given_up"] = True
     if answer:
         data["answer"] = answer
+    if changed:
+        data["older_picture"] = True
     said = "%s: %s -> %s%s" % (tid, old, stage, " (given up)" if give_up else " (not given up any more)" if was_given_up else "")
     _say_when_unlogged(fc.emit("ticket.moved", said, project=slug, actor=fc.current_role(), ticket=tid, data=data), tid, "moved")
     print(said)
+    if older:  # after the event: the page tells by the two times whether the new picture is there
+        import worktree
+        anew = fc.godot_bin()
+        try:
+            worktree.look_anew(older) if anew else None
+        except OSError:  # the sketch is there to be played all the same
+            anew = None
+        print("Its picture is %s%s" % ("from before its last change" if changed else "an older one, or only a moment of it",
+                                       ". A new one for the page is being made now, and nobody waits for it." if anew else ", and the page says from when it is."))
     return 0
 
 

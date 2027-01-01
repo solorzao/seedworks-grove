@@ -243,8 +243,8 @@ namespace Game.Runtime
             foreach ((string words, Vector2 at) in _said) Name(ink, words, at.X, at.Y, 13f);
             foreach (Journal.Entry one in journal.All)
             {
-                if (one.Chapter != Chapter.Wants || one.Done || one.X == Journal.Nowhere) continue;
-                Vector2 at = On(one.X / (float)M, one.Z / (float)M).Clamp(new Vector2(X + 20f, Y + 30f), new Vector2(X + W - 20f, Y + H - 6f));
+                if (!(journal.Waits(one) is (int, int) place)) continue;
+                Vector2 at = On(place.Item1 / (float)M, place.Item2 / (float)M).Clamp(new Vector2(X + 20f, Y + 30f), new Vector2(X + W - 20f, Y + H - 6f));
                 ink.Flag(at.X, at.Y, 1f, ink.Gold, tick);
                 if (one.Who != "" && !_said.Exists(other => other.Words == one.Who && other.At.DistanceTo(at) < 60f)) Name(ink, one.Who, at.X + 8f, at.Y - 31f, 14f);
             }

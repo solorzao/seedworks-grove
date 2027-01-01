@@ -4,6 +4,8 @@
 //   Turn      which way they look, in degrees: 0 away from the one who looks, 90 to the right
 //   Goes      they walk just now     In: they are in a house, and nobody sees them     Does: "sits", "sweeps", "talks" ..., or "" on the way
 //   Greets    they have just seen who plays, and greet for a moment
+//   Room      in a game where one meets people in their rooms (Rooms.cs): the one that they are in. Inside is where in it, and there X and Z count from its middle
+//   Late      so many minutes their own clock is behind that of the town, if the page gives them one, and Hour: what it shows, in thousandths of an hour
 
 using System;
 using System.Collections.Generic;
@@ -44,7 +46,20 @@ namespace Game.Sim
         public int Greets { get; internal set; }
         /// <summary>They have something to say that hangs on what was done: the view sets a mark above their head.</summary>
         public bool News { get; internal set; }
+        /// <summary>So many minutes their own clock is behind that of the town; less than 0: it is ahead.</summary>
+        public int Late { get; internal set; }
+        /// <summary>What their own clock shows, in thousandths of an hour.</summary>
+        public int Hour { get { return Lives == null ? 0 : Lives.HourOf(this); } }
 
+        /// <summary>The room that they are in, or null: outside, or in a house that has none. And they themselves as one meets them in there: X and Z count from the middle of the room (Rooms.cs).</summary>
+        public Chamber Room { get; internal set; }
+        public Person Inside { get; internal set; }
+
+        internal int Minute { get { return Lives == null ? 0 : Lives.MinuteOf(this); } }
+        internal Lives Lives; // whose day it is, or nobody's
+        internal bool Own; // the page gives them an hour of their own
+        internal string Home; // the house with which they came (House.cs), or null
+        internal bool Met; // who plays has been near them
         internal int Pace, DX, DZ, Waits, Side = 1, Ease, Lane; // the last step; ticks without coming nearer; on which side they pass; ticks in which they squeeze by
         internal int[] Route; // x, z, x, z to where they go
         internal int Along, AimX, AimZ, Least;
@@ -55,7 +70,7 @@ namespace Game.Sim
         internal readonly List<Person> Near = new List<Person>(); // for whoever reckons their step: who is around them
 
         /// <summary>For how many ticks they have not come nearer to where they go.</summary>
-        public int Waiting { get { return Is == Leg.There ? 0 : Waits; } }
+        public int Waiting { get { return Is == Leg.There ? Inside?.Waiting ?? 0 : Waits; } }
         /// <summary>They step into a door or onto a seat, or out of it.</summary>
         public bool Leaves { get { return Is == Leg.Out || Is == Leg.Into; } }
 
@@ -85,19 +100,23 @@ namespace Game.Sim
         public readonly Land Land;
         public readonly Spots[] Standing;
         public readonly int Wide, Left, Top, Cols, Rows; // Wide: as much room as one of them takes
-        private readonly int _grain;
+        private readonly int _grain, _room, _turns; // how fine the net is, how much room there has to be around a knot of it, and how far before a corner they turn
         private readonly byte[] _free; // 0: nobody has looked yet, 1 no, 2 a path, 3 free
         private readonly Dictionary<(int, int), int[]> _routes = new Dictionary<(int, int), int[]>();
         private readonly int[] _far, _stamp, _from;
         private int _now;
+        private Person _past; // while a way around somebody is looked for
 
-        private Ways(Land land, int wide, int left, int top, int right, int bottom, Spots[] standing)
+        private Ways(Land land, int wide, int left, int top, int right, int bottom, Spots[] standing, int grain = 0)
         {
             Land = land; Wide = wide; Standing = (Spots[])standing.Clone(); Left = left; Top = top;
-            _grain = wide * 5 / 6;
+            (_grain, _room, _turns) = grain == 0 ? (wide * 5 / 6, wide / 6, wide * 3 / 4) : (grain, 0, grain);
             Cols = (right - left) / _grain + 1; Rows = (bottom - top) / _grain + 1;
             _free = new byte[Cols * Rows]; _far = new int[_free.Length]; _stamp = new int[_free.Length]; _from = new int[_free.Length];
         }
+
+        /// <summary>Those through a room: a finer net, for there is less room between what stands in it.</summary>
+        internal static Ways In(Land floor, Spots solid, int wide, int deep) { return new Ways(floor, 600, -wide / 2, -deep / 2, wide / 2, deep / 2, new[] { solid }, 200); }
 
         /// <summary>Those of this land, once for all games on it.</summary>
         public static Ways Of(Land land, int wide, int left, int top, int right, int bottom, Spots[] standing)
@@ -147,10 +166,11 @@ namespace Game.Sim
         {
             if (i < 0 || j < 0 || i >= Cols || j >= Rows) return 1;
             int n = j * Cols + i;
+            if (_past != null && Far(X(n), Z(n), _past.X, _past.Z) < Wide) return 1;
             if (_free[n] == 0)
             {
                 int x = X(n), z = Z(n);
-                bool free = Land != null ? Land.Stands(x, z, Standing, Wide / 6) : Stands(x, z);
+                bool free = Land != null ? Land.Stands(x, z, Standing, _room) : Stands(x, z);
                 _free[n] = (byte)(!free ? 1 : Land != null && Land.FromPath(x, z) <= 0 ? 2 : 3);
             }
             return _free[n];
@@ -159,7 +179,8 @@ namespace Game.Sim
         /// <summary>One of its points, by a number, if one can be there, and on a path if it has to be.</summary>
         public (int X, int Z)? Any(int number, bool path)
         {
-            int n = number % _free.Length, kind = Kind(n % Cols, n / Cols);
+            int n = number % _free.Length, kind;
+            lock (_routes) kind = Kind(n % Cols, n / Cols);
             return kind == 1 || path && kind != 2 ? ((int, int)?)null : (X(n), Z(n));
         }
 
@@ -194,6 +215,23 @@ namespace Game.Sim
                 int[] route = (int[])found.Clone();
                 (route[route.Length - 2], route[route.Length - 1]) = (toX, toZ);
                 return route;
+            }
+        }
+
+        /// <summary>In a room, where there is not much space beside somebody: the way around the nearest one who stands there, or null.</summary>
+        private int[] Past(Person one)
+        {
+            Person who = null; int least = 2 * Wide;
+            if (_room == 0) foreach (Person other in one.Near) if (Far(one.X, one.Z, other.X, other.Z) < least) { least = Far(one.X, one.Z, other.X, other.Z); who = other; }
+            if (who == null) return null;
+            one.Rests++;
+            lock (_routes)
+            {
+                _past = who;
+                int from = Free(one.X, one.Z), to = Free(one.At.Value.X, one.At.Value.Z);
+                int[] found = from < 0 || to < 0 ? null : Search(from, to);
+                _past = null;
+                return found;
             }
         }
 
@@ -278,9 +316,9 @@ namespace Game.Sim
         /// <summary>They set out, from where they are.</summary>
         public bool Sets(Person one, Stand to)
         {
-            bool seat = one.Is == Leg.There && one.At is Stand from && (from.X != one.X || from.Z != one.Z);
+            bool seat = one.Is == Leg.Out || one.Is == Leg.Into || one.Is == Leg.There && one.At is Stand from && (from.X != one.X || from.Z != one.Z); // in a door, or on a bench
             int x = one.X, z = one.Z;
-            if (seat) { x = one.At.Value.X; z = one.At.Value.Z; }
+            if (one.Is == Leg.Out) { x = one.AimX; z = one.AimZ; } else if (seat) { x = one.At.Value.X; z = one.At.Value.Z; }
             int[] route = Route(x, z, to.X, to.Z);
             if (route == null) return false;
             one.Route = route; one.Along = 0; one.Waits = one.Ease = 0; one.Does = "";
@@ -325,7 +363,7 @@ namespace Game.Sim
             if (one.Is == Leg.Way)
             {
                 bool last = one.Along + 2 >= one.Route.Length;
-                if (!last && far < Wide * 3 / 4) { one.Along += 2; Aims(one); far = Far(one.X, one.Z, one.AimX, one.AimZ); last = one.Along + 2 >= one.Route.Length; }
+                if (!last && far < _turns) { one.Along += 2; Aims(one); far = Far(one.X, one.Z, one.AimX, one.AimZ); last = one.Along + 2 >= one.Route.Length; }
                 if (last && (far <= one.Pace || far < 2 * Wide && one.Waits > 150))
                 {
                     Stand there = one.At.Value;
@@ -334,15 +372,16 @@ namespace Game.Sim
                     far = Far(one.X, one.Z, one.AimX, one.AimZ);
                 }
             }
-            else if (far <= one.Pace)
+            else if (far <= one.Pace || one.Is == Leg.Out && one.Waits > 60 && Stands(one.X, one.Z)) // or somebody stands just where they get up: then on from here
             {
                 if (one.Is == Leg.Into) return Arrives(one, true);
                 one.Is = Leg.Way;
+                if (far > one.Pace && Route(one.X, one.Z, one.At.Value.X, one.At.Value.Z) is int[] other) (one.Route, one.Along) = (other, 0);
                 Aims(one);
                 far = Far(one.X, one.Z, one.AimX, one.AimZ);
             }
             if (far < one.Least - Wide / 6) { one.Least = far; one.Waits = 0; }
-            else if (++one.Waits % 240 == 0 && one.Is == Leg.Way && Route(one.X, one.Z, one.At.Value.X, one.At.Value.Z) is int[] anew) { one.Route = anew; one.Along = 0; (one.AimX, one.AimZ, one.Least) = (anew[0], anew[1], int.MaxValue); one.Ease = 180; }
+            else if (++one.Waits % (_room == 0 ? 60 : 240) == 0 && one.Is == Leg.Way && (Past(one) ?? Route(one.X, one.Z, one.At.Value.X, one.At.Value.Z)) is int[] anew) { one.Route = anew; one.Along = 0; (one.AimX, one.AimZ, one.Least) = (anew[0], anew[1], int.MaxValue); one.Ease = 180; }
             else if (one.Waits == 90) { one.Ease = 90; if (one.Is == Leg.Way) (one.AimX, one.AimZ) = (one.Route[one.Along], one.Route[one.Along + 1]); }
             Steps(one, one.AimX, one.AimZ, far, one.Is == Leg.Way, others, more, plays);
             return false;
@@ -360,11 +399,11 @@ namespace Game.Sim
         /// <summary>One step towards there, or beside it when somebody or something is in the way. False: they wait.</summary>
         public bool Steps(Person one, int toX, int toZ, int far, bool ground, IReadOnlyList<Person> others, IReadOnlyList<Person> more, Person plays)
         {
-            int pace = Math.Min(one.Pace, far), room = one.Waits > 300 ? Wide * 2 / 5 : one.Ease > 0 ? Wide * 2 / 3 : Wide + Wide / 20;
+            int pace = Math.Min(one.Pace, far), room = _room == 0 && one.Rests > 5 ? 0 : one.Waits > 300 ? Wide * 2 / 5 : one.Ease > 0 ? Wide * 2 / 3 : Wide + Wide / 20;
             if (pace <= 0) { one.Still(); return false; }
             one.Near.Clear();
             Gather(one, others); if (more != null) Gather(one, more);
-            if (plays != null && Close(one, plays)) one.Near.Add(plays);
+            if (plays != null && !plays.In && Close(one, plays)) one.Near.Add(plays);
             long fx = (long)(toX - one.X) * pace / far, fz = (long)(toZ - one.Z) * pace / far;
             int bestX = 0, bestZ = 0, best = 0, side = one.Side;
             bool was = !ground || Stands(one.X, one.Z);

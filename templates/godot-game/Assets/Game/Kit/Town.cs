@@ -525,7 +525,7 @@ void fragment() {
             for (int i = 0; i < 4; i++)
                 for (int k = 0; k < 13; k++) { Vector2 corner = new Vector2(i < 2 ? 1f : -1f, i % 2 == 0 ? 1f : -1f) * 0.5f * (wide - 0.3f); m.Block(Slab.Darkened(0.06f * (k % 3)), new Vector3(corner.X, 0.5f + 1.1f * k, corner.Y), new Vector3(k % 2 == 0 ? 0.62f : 0.42f, 0.5f, k % 2 == 0 ? 0.42f : 0.62f), 0.04f); }
             Door(m, new Vector3(0f, 0.02f, 0.5f * wide), Shutters[3], null, stone);
-            Clockwork clock = new Clockwork { Of = this, Position = at, RotationDegrees = new Vector3(0f, one.Turn, 0f) };
+            Clock clock = new Clock(this, Clocks.Tower) { Position = at, RotationDegrees = new Vector3(0f, one.Turn, 0f) };
             for (int i = 0; i < 4; i++)
             {
                 m.Place = stands * Model.Turn(Vector3.Zero, 90f * i);
@@ -538,12 +538,7 @@ void fragment() {
                 for (int k = 0; k < 17; k++) rim[k] = new Vector3(1.5f * Mathf.Cos(Mathf.Tau * k / 16f), 12f + 1.5f * Mathf.Sin(Mathf.Tau * k / 16f), 0.5f * wide + 0.08f);
                 m.Glow = 0.75f; m.Cut(new Color("fdf6e2"), new Vector3(0f, 12f, 0.5f * wide), 0.14f, 0.02f, face); m.Glow = 0f;
                 m.Tube(Gold, 0.1f, 0.1f, rim);
-                for (int k = 0; k < 12; k++)
-                {
-                    float turn = Mathf.Tau * k / 12f; Vector3 way = new Vector3(Mathf.Sin(turn), Mathf.Cos(turn), 0f), middle = new Vector3(0f, 12f, 0.5f * wide + 0.08f);
-                    m.Tube(Forged, 0.045f, 0.045f, middle + way * (k % 3 == 0 ? 1.05f : 1.15f), middle + way * 1.26f);
-                }
-                clock.Hands(0.5f * wide + 0.14f, 90f * i);
+                clock.Face(new Basis(Vector3.Up, 0.5f * Mathf.Pi * i) * new Vector3(0f, 12f, 0.5f * wide + 0.1f), 90f * i);
                 // above it the bell, between four pillars with arches
                 m.Cut(stone, new Vector3(0f, High + 0.2f, 0.5f * wide - 0.35f), 0.4f, 0.03f, Doorway(wide - 0.3f, 2.9f, wide - 1.7f, 2.4f));
             }
@@ -555,7 +550,8 @@ void fragment() {
             m.Tube(Forged, 0.05f, 0.03f, new Vector3(0f, High + 8f, 0f), new Vector3(0f, High + 9.8f, 0f));
             m.Pebble(Gold, new Vector3(0f, High + 8.7f, 0f), Vector3.One * 0.2f);
             m.Cut(Gold, new Vector3(0.3f, High + 9.3f, 0f), 0.05f, 0.01f, new Vector2(-0.3f, 0f), new Vector2(0.5f, 0.02f), new Vector2(0.3f, 0.2f), new Vector2(0.5f, 0.38f), new Vector2(-0.3f, 0.3f));
-            AddChild(clock); Alive(clock);
+            AddChild(clock); Hangs(clock);
+            if (one.Name != null) _overDoors[one.Name] = clock;
         }
 
         /// <summary>The outline of a wall with an arch in it, from the front.</summary>
@@ -672,35 +668,6 @@ void fragment() {
                     for (int i = 0; i < 9; i++) m.Bush(i % 2 == 0 ? Leaf : new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number / 4 % 3], new Vector3(0.19f * Mathf.Sin(i * 2.4f), 0.55f + 0.1f * (i % 3), 0.19f * Mathf.Cos(i * 2.4f)), Vector3.One * 0.15f, 0.12f, i, 1);
                     break;
             }
-        }
-    }
-
-    /// <summary>The hands of the clock on a tower: they show the hour that _space.Hour was told.</summary>
-    public sealed partial class Clockwork : Node3D, ILive
-    {
-        internal Space Of;
-        private readonly List<(Node3D Long, Node3D Short)> _hands = new List<(Node3D, Node3D)>();
-        private static Mesh _long, _short;
-
-        internal void Hands(float before, float turn)
-        {
-            if (_long == null)
-            {
-                Model one = new Model(), two = new Model(); Color iron = new Color("3a3f4a");
-                one.Tube(iron, 0.06f, 0.03f, new Vector3(0f, -0.25f, 0f), new Vector3(0f, 1.15f, 0f)); two.Tube(iron, 0.085f, 0.05f, new Vector3(0f, -0.2f, 0f), new Vector3(0f, 0.75f, 0f)); two.Pebble(iron, Vector3.Zero, Vector3.One * 0.12f, 0f, 0, 1);
-                _long = one.Mesh(); _short = two.Mesh();
-            }
-            Node3D side = new Node3D { RotationDegrees = new Vector3(0f, turn, 0f) };
-            MeshInstance3D a = new MeshInstance3D { Mesh = _long, Position = new Vector3(0f, 12f, before) }, b = new MeshInstance3D { Mesh = _short, Position = new Vector3(0f, 12f, before) };
-            side.AddChild(a); side.AddChild(b); AddChild(side);
-            _hands.Add((a, b));
-        }
-
-        void ILive.Past(int tick) { }
-        void ILive.Step(int tick)
-        {
-            float hour = Of.Now;
-            foreach ((Node3D long_, Node3D short_) in _hands) { long_.Rotation = new Vector3(0f, 0f, -Mathf.Tau * (hour % 1f)); short_.Rotation = new Vector3(0f, 0f, -Mathf.Tau * hour / 12f); }
         }
     }
 }

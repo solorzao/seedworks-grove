@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from studio_case import GODOT  # noqa: E402
 from test_t_drafts import DraftsBase, svg  # noqa: E402
 import drafts  # noqa: E402
+import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import letters  # noqa: E402
 import styles  # noqa: E402
@@ -99,6 +100,12 @@ class ViewsTests(unittest.TestCase):
         self.assertIn("storybook.ttf", styles.jobs(own, "book", ["whole"], str)[0]["words"]["font"])
 
 
+def here(words, said):
+    """Instead of a program of its own (factory_common.on_its_own): the same, here and now, and whoever asked reads what it said."""
+    with open(said, "w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        styles.main([str(one) for one in words[1:]])
+
+
 class GameCase(DraftsBase):
     def seen(self, picture, style):
         """The pictures of this style, as if they had been drawn."""
@@ -116,26 +123,28 @@ class ShowTests(GameCase):
         """What is asked of Godot, which draws whatever it is given."""
         self.asked = []
 
-        def draw(wanted, scene=None):
+        def draw(wanted, scene=None, tell=None):
             self.asked.append((wanted, scene))
             for one in wanted:
                 Path(one["to"]).parent.mkdir(parents=True, exist_ok=True)
                 Path(one["to"]).write_bytes(b"webp")
+                tell(Path(one["to"]))
             return []
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(styles, "draw", draw), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with mock.patch.object(styles, "draw", draw), mock.patch.object(factory_common, "on_its_own", here), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = styles.main(["show", str(self.game), *said])
         return code, out.getvalue(), err.getvalue()
 
-    def test_all_drawings_in_all_styles_and_views_are_one_start_of_godot(self):
+    def test_all_drawings_in_all_styles_are_one_start_of_godot_and_the_rest_of_their_views_another(self):
         for name in "abc":
             self.draw(name, svg(WORDS, LAMPS))
         code, _, wrong = self.show("--in", "pixel,water")
-        self.assertEqual((0, "", 1), (code, wrong, len(self.asked)))
-        *pictures, sheet = self.asked[0][0]
-        self.assertEqual({"%s-%s-%s.webp" % (name, style, view) for name in "abc" for style in ("pixel", "water") for view in styles.VIEWS}, {Path(one["to"]).name for one in pictures})
-        self.assertEqual([2, 2, 2], [len(row) for row in sheet["sheet"]])
-        self.assertEqual(self.game.resolve() / styles.SHEET, Path(sheet["to"]))
+        self.assertEqual((0, "", 2), (code, wrong, len(self.asked)))
+        for (wanted, _), views in zip(self.asked, (styles.VIEWS[:1], styles.VIEWS[1:])):
+            *pictures, sheet = wanted
+            self.assertEqual({"%s-%s-%s.webp" % (name, style, view) for name in "abc" for style in ("pixel", "water") for view in views}, {Path(one["to"]).name for one in pictures})
+            self.assertEqual([2, 2, 2], [len(row) for row in sheet["sheet"]])
+            self.assertEqual(self.game.resolve() / styles.SHEET, Path(sheet["to"]))
 
     def test_without_styles_it_takes_every_one_that_fits(self):
         self.draw("a", svg(WORDS, LAMPS))
@@ -161,8 +170,8 @@ class ShowTests(GameCase):
         self.draw("a")
         (self.game / styles.SCENE_FILE).write_bytes(b"class Scene")
         self.show("scene", "--in", "toy,pixel")
-        wanted, scene = self.asked[0]
-        self.assertEqual((b"class Scene", 10), (scene, len(wanted)), "three styles from three sides, and the sheet, in one project")
+        wanted = [one for some, _ in self.asked for one in some if "sheet" not in one]
+        self.assertEqual(({b"class Scene"}, 9), ({scene for _, scene in self.asked}, len(wanted)), "three styles from three sides, and the sheets, in one project")
         self.assertEqual({"scene-toy-near.webp", "scene-pixel-near.webp", "scene-real-near.webp"}, {Path(one["to"]).name for one in wanted if one.get("view") == "near"},
                          "what is real comes along, also when nobody has asked for it")
 
@@ -286,6 +295,8 @@ class GodotTests(GameCase):
         self.assertTrue(all(path.read_bytes()[:4] == b"RIFF" and path.stat().st_size <= styles.MOST for path in made))
         self.assertTrue((self.game / styles.SHEET).is_file())
         first = [path.read_bytes() for path in made]
+        for path in made:  # what is there is not drawn anew
+            path.unlink()
         with mock.patch.object(godot_run, "build", side_effect=AssertionError("it was built again")):
             made, wrong = styles.show(self.game, ["a"], ["book", "pixel"], ["whole", "evening"])
         self.assertEqual(([], first), (wrong, [path.read_bytes() for path in made]))  # the same drawing is the same picture
@@ -352,7 +363,7 @@ class AgainTests(GameCase):
         (kit / "Style.cs").write_text("", encoding="utf-8")
         tape.write_text('{"ticks": 1000}', encoding="utf-8")
 
-        def stills(game, wanted, also, wide, most):
+        def stills(game, wanted, also, wide, most, hears):
             asked.append((also["STUDIO_STYLE"], sorted(wanted[0][1])))
             for file in wanted[0][1].values():
                 file.parent.mkdir(parents=True, exist_ok=True)

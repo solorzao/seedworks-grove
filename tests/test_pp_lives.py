@@ -243,7 +243,7 @@ class LivesTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in ("Lives.cs", "Crowd.cs", "Ways.cs", "Land.cs", "Valley.cs", "Streets.cs", "Track.cs", "Talk.cs", "Command.cs", "StateWriter.cs", "Rng.cs"):
+        for name in ("Lives.cs", "Rooms.cs", "Chamber.cs", "Crowd.cs", "Ways.cs", "Land.cs", "Valley.cs", "Streets.cs", "Track.cs", "Talk.cs", "Command.cs", "StateWriter.cs", "Rng.cs"):
             shutil.copyfile(SIM / name, folder / name)
         for name, text in (("Try.csproj", PROJECT), ("Talk.txt", TALK), ("Program.cs", PROGRAM)):
             (folder / name).write_text(text, encoding="utf-8")
@@ -317,7 +317,7 @@ class LivesTests(unittest.TestCase):
         self.assertEqual(self.said["flat"], "- True fishes")
 
     def test_the_rules_know_no_float_and_the_page_shows_forms_that_are_understood(self):
-        for name in ("Lives.cs", "Crowd.cs", "Ways.cs"):
+        for name in ("Lives.cs", "Rooms.cs", "Crowd.cs", "Ways.cs", "Turn.cs"):
             code = re.sub(r'//.*|"(?:\\.|[^"\\])*"', "", (SIM / name).read_text(encoding="utf-8"))
             self.assertNotRegex(code, r"\b(float|double|decimal|Random|DateTime|Stopwatch|Godot)\b", name)
 

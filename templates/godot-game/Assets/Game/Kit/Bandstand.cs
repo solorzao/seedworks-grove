@@ -271,6 +271,7 @@ namespace Game.Runtime
         {
             float rests = 1f - _raised;
             _held.Position = new Vector3(0f, 0.47f - 0.9f * rests, 0.95f + 0.25f * rests) * _size;
+            if (Grown) _held.Position = _mouth.Position + new Vector3(0f, -0.13f * rests, 0.01f + 0.035f * rests);
             _held.Rotation = new Vector3(_what == Runtime.Plays.Clarinet ? -down * _raised - 0.25f * rests : down + lowered * 0.7f * rests, aside, 0f);
         }
 

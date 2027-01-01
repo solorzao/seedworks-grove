@@ -26,7 +26,7 @@ globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; 
 globalThis.fetch = () => new Promise(() => {});
 """
 PRETEND = """
-const really = send;
+const really = send, reallyFocus = focusOn;
 el = (tag, cls, ...kids) => {
   const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
     addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
@@ -106,7 +106,7 @@ class TestANewPerson(PageCase):
         self.assertEqual(self.ask([sent, held], code), [True, False], "the button leads to a switch that is not there")
 
     def test_what_a_switch_means_unfolds_beside_it_and_stays_open(self):
-        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const all = drawn('plans'), folds = all.filter((n) => n.tag === 'details');
+        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const lines = drawn('plans').filter((n) => n.tag === 'details'), folds = lines.map((line) => line.kids.find((n) => n.tag === 'details'));
             return [said(shut), folds.map((n) => [!!n.open, n.kids.some((k) => String(k.textContent).includes('some of the work was for nothing'))])];"""
         (title, folds), = self.ask([self.studio({}, plans=self.PLANS)], code)
         self.assertEqual((title, folds), ("What it means to begin without it", [[True, True], [False, False]]))
@@ -184,7 +184,7 @@ class TestTheSky(PageCase):
         self.assertIn("A builder is at work on ", line)  # who is at work stays
         stands = [dict(state="failed"), dict(state="silent"), dict(state="asking"), dict(paused=RUN["at"]), dict(state="ended"), dict(said=[])]
         self.assertEqual([got[0] for got in self.ask([self.studio(dict(dict(said=told), **run)) for run in stands], sky)], [""] * len(stands))  # "a builder is mending them now" would not be true
-        self.assertIn('studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)]', self.page)
+        self.assertIn('h1, el("p", "f", line), type, rest, sketchWords(), awayWords(), lookDown(), tell, saysWords())', self.page)  # below what somebody looks for who has half a minute
 
     def test_its_sentences_are_whole_also_without_a_time_or_a_full_stop(self):
         bare = [dict(NEXT[0], text="Go on with the ticket Jump")]
@@ -983,6 +983,16 @@ class TestPlaying(PageCase):
         self.assertIn("There is no button to play it, because there is no screen here", cloud["words"])
         self.assertIn("You can see your game for the first time.", sky)
 
+    def test_a_picture_from_before_the_last_change_of_the_sketch_says_so(self):
+        """It can be played before there is a new one: without a graphics card that takes minutes (tools/ticket.py)."""
+        code = self.SKETCH + """const one = { id: "T-0001", what: "", sketch: true, ts: at, at, film: null }, words = () => [lookOf(g), largeOf(g, one)].map((look) => said([look.kids.at(-1).kids[0]]));
+          g.sketch = { ...there }; const usual = words(); g.sketch.older = one.older = true; return [usual, words()];"""
+        (small, large), older = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertEqual(small, "The first sketch")
+        self.assertNotIn("changed", large)
+        self.assertRegex(older[0], r"^The first sketch, as it looked .*\d\d:\d\d.*\. It was changed after that\.$")
+        self.assertRegex(older[1], r"^The first sketch This is how it looked .*\d\d:\d\d.*, and it was changed after that\.$")
+
     def test_what_somebody_writes_about_the_sketch_stays_and_can_be_sent_when_the_sketch_goes(self):
         code = self.SKETCH + """g.sketch = there; const room = () => find(drawn("games"), "sketch/demo/words"), box = room(), same = []; box.value = "Less rain"; box.on.input();
           g.sketch = { ...there, ticket: "T-0002" }; same.push(room() === box); g.picture = at; same.push(room() === box); g.picture = ""; g.sketch = { ...there, state: "making" }; same.push(room() === box); g.sketch = null; same.push(room() === box); const gone = see().words;
@@ -1078,7 +1088,7 @@ class TestPlaying(PageCase):
     def test_who_writes_or_reads_below_the_picture_of_an_open_card_keeps_their_place_when_it_comes(self):
         """A first picture pushed the note that somebody was writing out of the window. And who stood on the button of the film stood nowhere."""
         code = "render = function render() {" + self.script.split("\nfunction render() {")[1].split("\n}")[0] + """};
-          CSS = { escape: String }; sections.length = 0; followPath = showDrawer = looked = syncWrites = reading = () => null; Object.assign(SHEET, { ...PAGE, by: () => null }); globalThis.innerHeight = 800;
+          CSS = { escape: String }; sections.length = 0; followPath = showDrawer = looked = syncWrites = reading = arrange = () => null; Object.assign(SHEET, { ...PAGE, by: () => null }); globalThis.innerHeight = 800;
           const out = [], at = (top) => ({ isConnected: true, dataset: {}, top, getBoundingClientRect() { return { top: this.top }; } });
           for (const [note, brief, writes, onFilm] of [[300, 200, true], [300, -50, false], [900, 200, false], [300, 200, false, true]]) {
             const a = at(note), b = at(brief), film = at(0), card = { contains: (n) => n === a || n === film }, focus = [];

@@ -144,8 +144,8 @@ say whether it builds what you wish in your own words at once. Then the page sho
 **What it needs from you:** the computer on, a laptop plugged in and not closed, and the window of Claude Code open. While the studio works by itself,
 it keeps the computer from falling asleep. The screen may go dark. On battery it does not do that, and the page says so. Under "Keep this computer awake"
 you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard".
-Leave it open in a tab and press "Tell me" on it, and your browser shows a message when there is something new to play, or when everything waits for
-your answer, at most once in an hour. When Claude Code has to ask you
+Leave it open in a tab, unfold "Tell me when there is something to play or to answer" on it and press "Tell me": then your browser shows a message when there
+is something new to play, or when everything waits for your answer, at most once in an hour. When Claude Code has to ask you
 something in its own window, the page says so. If nobody answers there within two minutes, the answer is no: the studio does
 without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is

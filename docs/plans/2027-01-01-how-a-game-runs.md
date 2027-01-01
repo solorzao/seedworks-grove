@@ -135,8 +135,3 @@ did nothing else, twice in a row too. A screen with 60 pictures a second shows 5
 
 `docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) `pulse.heavier`, `pulse.mending` (the ticket that makes
 it lighter) and `pulse.for` (what the person wants it to run on).
-
-## 7. Who builds it
-
-`pf-game` (Pulse.cs, the board, older games get both), `pf-tool` (`tools/pulse.py`, the disk, the landing, the record), `pf-page` (the card, the trend, the live view, the
-switch, the slowest moment), `pf-keep` (`catalog/pulse.json`, heavier and too heavy, the mending piece, the agents' pages, README).

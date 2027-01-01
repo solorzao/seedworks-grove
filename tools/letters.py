@@ -170,6 +170,31 @@ def lay(game, name):
     return True
 
 
+def there(game):
+    """Which font of the shelf a game has for its words, or None."""
+    file = Path(game) / FONT
+    its = file.read_bytes() if file.is_file() else None
+    return next((name for name in shelf() if its == (SHELF / (name + ".ttf")).read_bytes()), None)
+
+
+def family(name):
+    """What Godot calls a font of the shelf: as its makers do, without how heavy it is."""
+    return re.sub(r" (?:Semi)?Bold$", "", shelf()[name]["font"].partition(",")[0])
+
+
+def in_tests(game, was, now):
+    """A test of the game's own may hold all its words to its letters, and knows these by their name. When the person gives the game other letters with a click, it says
+    the name of those: else nothing that is built after that gets into the game. Returns the files that are new."""
+    out = []
+    for file in sorted((Path(game) / "Assets/Tests").rglob("*.cs")) if was and was != now else ():
+        text = file.read_bytes().decode("utf-8", "surrogateescape")
+        new = re.sub(r'"%s(?: (?:Semi)?Bold)?"' % re.escape(family(was)), lambda _: '"%s"' % family(now), text)
+        if new != text:
+            records.write_atomic(file, new.encode("utf-8", "surrogateescape"))
+            out.append(file)
+    return out
+
+
 def give_line(game):
     """Give the project of a game that began before games had letters of their own the line that puts them into the program. A sketch has it from
     the beginning (tools/worktree.py), for its builder may not change that file."""
