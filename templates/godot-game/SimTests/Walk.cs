@@ -14,6 +14,9 @@
 //   x 1, y -1 until found = 2 and y < 10    two at once
 //   again                                   presses it once. Another value: hop 3
 //   again each 50 until talk = 0            waits 50 ticks, presses, and so on. With `mark hello` behind it: a mark before each press
+//   choose 2                                the second answer, when somebody asks (Assets/Talk.txt). Before it: again each 50 until asks > 0
+//   choose It was the cat.                  the same by its words, or by the name that stands behind it there
+//   open the journal                        and: turn the page, turn the page back, close the journal (Assets/Sim/Journal.cs)
 //   hop so that row = 2 after 30            presses it at the first moment from which, 30 ticks later, that is true: onto what moves, over a gap
 //   wait 20                                 or: wait until shone = 25
 //   mark the lamp burns                     this moment, by a name
@@ -26,7 +29,8 @@
 //
 // An action is one of the game's commands, a name one that its Write gives to the state, and # begins a remark. = != < <= > >= compare a
 // name with a number or with another name; `grows`, `falls` and `changes` compare it with what it was when the line began. `talk` is 0 while
-// nobody talks, and not 0 while somebody does (Assets/Sim/Talk.cs).
+// nobody talks, and not 0 while somebody does (Assets/Sim/Talk.cs), and `asks` how many answers there are to choose from, 0 while nobody asks.
+// `again` chooses the first of them, so what is to be said stands in the walk.
 // After 3600 ticks, a minute, an `until` or a `to` has failed; `within 9000` behind it gives it longer. What has gone from the state, such as a ship
 // that has sunk, is not true of anything until it is back. A walk is at most 36000 ticks long and has at most 40 marks.
 
@@ -136,6 +140,8 @@ namespace SimTests
                 within = Whole(words[words.Length - 1]);
                 words = words.Take(words.Length - 2).ToArray();
             }
+            if (words[0] == "choose" && words.Length > 1) { Choose(line.Substring(6).Trim()); return; }
+            if (words.Contains("journal") && words.Length == 3 && words[1] == "the" || line.StartsWith("turn the page", StringComparison.Ordinal)) { Read(line); return; }
             int each = Array.IndexOf(words, "each"), ends = Array.FindIndex(words, word => word == "for" || word == "until");
             if (words[0] == "mark" && words.Length > 1) Mark(line.Substring(4).Trim());
             else if (words[0] == "wait" && words.Length == 2) Hold(new List<Command>(), new End(this, new[] { "for", words[1] }));
@@ -162,6 +168,37 @@ namespace SimTests
             }
             else if (ends > 0) Hold(Commands(words.Take(ends)), new End(this, words.Skip(ends).ToArray()));
             else Step(Commands(words));
+        }
+
+        /// <summary>An answer, by its number, its name or its words.</summary>
+        private void Choose(string what)
+        {
+            Talk talk = _world.Sim.GetType().GetFields().Where(field => field.FieldType == typeof(Talk)).Select(field => (Talk)field.GetValue(_world.Sim))
+                .Concat(_world.Sim.GetType().GetProperties().Where(its => its.PropertyType == typeof(Talk) && its.GetIndexParameters().Length == 0).Select(its => (Talk)its.GetValue(_world.Sim))).FirstOrDefault(its => its != null);
+            bool number = int.TryParse(what, NumberStyles.None, CultureInfo.InvariantCulture, out int pick);
+            int asks = (int)Number("asks");
+            if (asks == 0) throw new Stopped("nobody asks anything now. So this comes before it: `again each 50 until asks > 0`");
+            if (!number && talk != null) pick = 1 + talk.Choices.ToList().FindIndex(one => one.Name == what || one.Says == what);
+            if (pick < 1 || pick > asks) throw new Stopped("there are " + asks + " answers" + (talk == null ? "" : ": " + string.Join(" / ", talk.Choices.Select(one => one.Name))));
+            Step(new List<Command> { new Command(1, "choose", pick) });
+        }
+
+        private void Read(string line)
+        {
+            if (!_watch.Knows("journal.open")) throw new Stopped("this game has no journal: no `Journal.Write(w)` stands in its Write");
+            bool open = Number("journal.open") != 0;
+            if (line == "open the journal" || line == "close the journal")
+            {
+                if (open == (line[0] == 'o')) throw new Stopped(open ? "it is open already" : "it is not open");
+                Step(new List<Command> { new Command(1, "journal", 1) });
+                if (Number("journal.open") != 0 == open) throw new Stopped("it does not open" + (Talking(_watch.State) ? ", for somebody talks: `again each 50 until talk = 0` comes before it" : ""));
+                return;
+            }
+            if (line != "turn the page" && line != "turn the page back") throw NotAWalk();
+            if (!open) throw new Stopped("it is not open: `open the journal` comes before it");
+            long page = Number("journal.page");
+            Step(new List<Command> { new Command(1, "turn", line.EndsWith("back", StringComparison.Ordinal) ? -1 : 1) });
+            if (Number("journal.page") == page) throw new Stopped("there is no further page");
         }
 
         private static bool IsHead(string line) { return line.EndsWith(":", StringComparison.Ordinal) && Words(line)[0] != "mark"; }
@@ -736,13 +773,17 @@ namespace SimTests
                 List<KeyValuePair<string, string>> found = new List<KeyValuePair<string, string>>();
                 StateWriter writer = new StateWriter();
                 world.Sim.Write(writer);
+                bool talks = false, asks = false;
                 foreach (string line in writer.Canonical.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     int cut = line.IndexOf('=');
                     if (cut == 11 && line.StartsWith("talk.moment", StringComparison.Ordinal) && !("\n" + writer.Canonical).Contains("\ntalk=")) // the kit's Talk, in one number
                         found.Add(new KeyValuePair<string, string>("talk", line.Length == 12 ? "0" : "1"));
+                    talks |= line.StartsWith("talk.moment=", StringComparison.Ordinal);
+                    if (line.StartsWith("talk.asks=", StringComparison.Ordinal)) { asks = true; found.Add(new KeyValuePair<string, string>("asks", line.Substring(10))); }
                     found.Add(new KeyValuePair<string, string>(line.Substring(0, cut), line.Substring(cut + 1)));
                 }
+                if (talks && !asks && Game.Sim.Talk.Questions) found.Add(new KeyValuePair<string, string>("asks", "0"));
                 return found;
             }
 

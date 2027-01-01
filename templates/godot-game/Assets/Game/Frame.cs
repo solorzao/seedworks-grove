@@ -190,7 +190,7 @@ namespace Game.Runtime
             else if (key == Key.F2 && _rows.Length > Lines.Length) { if (Tries) GoOn(); else if (Open) Choose(Others); else TryOthers(); }
             else if (Tries) Turn(key, what);
             else if (Open) Choose(key, what as InputEventMouse, clicked);
-            else if (key == Key.Escape && Escape) Pause();
+            else if (key == Key.Escape && Escape && !InputSource.Offers(key)) Pause(); // it closes the journal first
             else return;
             GetViewport().SetInputAsHandled(); // the game hears nothing of it
         }

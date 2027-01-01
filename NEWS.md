@@ -9,6 +9,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - A game that grows large is still built quickly: each place and each part has files of its own, and whoever works on one thing need not read all the others.
 - How full, how hot and how far can be read at a glance in your game: bars, dials with a needle, a clock whose hands go, and names over heads that make room for each other. The studio notices words that are hard to read before you do.
 - The music of your game can tell how far one has come: fiddle, tuba, accordion and seven more join in one by one, or one plays wrong until all is well. In three dimensions you see them play.
+- In your game one can decide what to say, and it counts later: you write the answers below the question. A journal keeps what one knows, wants and has said, and its map shows where one has been.
 - The first questions about your game read back what you have said, and ask only once how big it may get and when you stop. Your page is shorter: what a switch means unfolds beside it.
 - Less waiting on a busy computer: a check goes on as long as something comes of it, and work on the first piece begins while you still read the plan.
 - A game in three dimensions can have a railway: a line through the hills with bridges, tunnels and stops, and a train in which people sit and walk about.

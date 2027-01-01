@@ -118,7 +118,10 @@ The boot test fails at a fault that is certain. A game's own test asks in one li
 How a tune feels, only a person can say: no one has listened to them yet.
 
 In a game that tells a story all that is said stands in `Assets/Talk.txt`, and no line of it in the code: the head of `Assets/Sim/Talk.cs` shows how
-that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Without that file there is nothing of it.
+that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Where somebody asks, two to four answers stand below the
+line, and the rules and the file itself know later which one was chosen. Without that file there is nothing of it.
+
+A journal with a map (`Assets/Sim/Journal.cs` for the rules, `Kit/Book.cs` for the view) is there in a game that calls it, and J opens it.
 
 ## Running the checks
 

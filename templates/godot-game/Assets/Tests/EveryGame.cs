@@ -1612,6 +1612,9 @@ namespace Game.Tests
                     Check(rows.Count <= 3 && rows.All(row => Words.Wide(row, 25f) <= 590f) && Words.Wide(who, 20f) <= 590f,
                         "the board has no room for this line: make two of it, each below the other. \"" + one.Name + "\", " + who + ": " + says);
                 }
+                foreach (Talk.Line line in one.Lines)
+                    foreach (Talk.Choice choice in line.Choices)
+                        Check(Words.Wide(choice.Says, 21f) <= 800f, "there is no room for this answer in one row, so say it in fewer words. \"" + one.Name + "\": " + choice.Says);
             }
             Check(Words.Rows("One two").Count == 1 && Words.Rows(string.Concat(Enumerable.Repeat("seven words are in this long sentence ", 9))).Count > 3, "a long line is not broken into rows");
             string whole = string.Concat(Enumerable.Repeat("雪の谷はとても暗いです。", 4)); // no space in it

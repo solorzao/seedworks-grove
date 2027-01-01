@@ -143,6 +143,7 @@ namespace Game.Runtime
             Vector2 aside = Aside(-1, new Rect2(84f, y, 792f, _high));
             y += aside.Y - 30f * (1f - Ease.Out(show));
             float x = seen ? 262f : 124f;
+            (_top, _foot) = (y, y + _high);
             Color board = Board;
             Board.A = 1f; // what lies behind would make the words hard to read
             Rounded(new Rect2(84f, y, 792f, _high), 26f, show);
@@ -157,7 +158,7 @@ namespace Game.Runtime
                 if (there <= 0) break;
                 Say(_rows[i].Substring(0, there), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);
             }
-            if (letters < says.Length) return;
+            if (letters < says.Length || _asks) return;
             float low = y + _high - 22f + 3f * Mathf.Sin(Tick * 0.12f);
             Screen.Place(Vector2.Zero);
             _on.DrawPolyline(new[] { new Vector2(832f, low - 5f), new Vector2(840f, low + 3f), new Vector2(848f, low - 5f) }, new Color(Gold, show), 4f, true);
@@ -172,18 +173,18 @@ namespace Game.Runtime
 
         /// <summary>A line as the board of Talk breaks it. It has room for three rows of 590 units, and this holds for a line with a picture beside it.
         /// What has no space and is longer than a row, as a sentence in Japanese, is broken between two signs.</summary>
-        public static List<string> Rows(string says)
+        public static List<string> Rows(string says, float size = 25f, float room = 590f)
         {
             List<string> rows = new List<string> { "" };
             foreach (string word in says.Split(' '))
             {
                 string more = rows[^1] == "" ? word : rows[^1] + " " + word;
-                if (Wide(more, 25f) <= 590f) { rows[^1] = more; continue; }
+                if (Wide(more, size) <= room) { rows[^1] = more; continue; }
                 if (rows[^1] != "") rows.Add("");
-                if (Wide(word, 25f) <= 590f) { rows[^1] = word; continue; }
+                if (Wide(word, size) <= room) { rows[^1] = word; continue; }
                 for (System.Globalization.TextElementEnumerator signs = System.Globalization.StringInfo.GetTextElementEnumerator(word); signs.MoveNext();)
                 {
-                    if (Wide(rows[^1] + signs.Current, 25f) > 590f) rows.Add("");
+                    if (Wide(rows[^1] + signs.Current, size) > room) rows.Add("");
                     rows[^1] += signs.Current;
                 }
             }

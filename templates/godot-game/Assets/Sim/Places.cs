@@ -73,6 +73,9 @@ namespace Game.Sim
         /// <summary>Is the place with this number done?</summary>
         public bool Done(int number) { return _been.TryGetValue(number, out Place one) && one.Done; }
 
+        /// <summary>Has one been there?</summary>
+        public bool Been(int number) { return _been.ContainsKey(number); }
+
         /// <summary>The place before (-1) or behind (1) this one, or null.</summary>
         public Place Beside(int way)
         {
