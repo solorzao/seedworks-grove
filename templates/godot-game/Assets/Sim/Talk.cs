@@ -101,9 +101,8 @@ namespace Game.Sim
             bool pressed = key && !_held;
             _held = key;
             int whole = Says.Length * Pace;
-            _since = Math.Min(_since + 1, whole);
-            if (!pressed) return true;
-            if (_since < whole) _since = whole;
+            if (!pressed) _since = Math.Min(_since + 1, whole);
+            else if (_since < whole) _since = whole;
             else if (_line + 1 < Moments[_moment - 1].Lines.Count) { _line++; _since = 0; }
             else End();
             return true;

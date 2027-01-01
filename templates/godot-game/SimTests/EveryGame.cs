@@ -933,9 +933,13 @@ namespace SimTests
                     Equal(one.Name, talk.Now, "the moment that is on");
                     for (int t = 0; t < 4; t++) Check(talk.Step(true) && talk.Says == says && talk.Letters < 4, "a key that is held down turns the page");
                     talk.Step(false);
-                    talk.Step(true);
-                    Equal(says.Length, talk.Letters, "letters after the key");
-                    Check(talk.On && talk.Step(false) && talk.Step(true), "the key after the last letter belongs to the talk");
+                    if (talk.Letters < says.Length) // a short one is whole by now
+                    {
+                        talk.Step(true);
+                        Equal(says.Length, talk.Letters, "letters after the key");
+                        Check(talk.On && talk.Step(false), "the key that shows the whole line turns the page, too");
+                    }
+                    Check(talk.Step(true), "the key after the last letter belongs to the talk");
                 }
                 Check(!talk.On && !talk.Step(false), "it does not end after its last line");
             }
