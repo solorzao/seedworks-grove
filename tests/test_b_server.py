@@ -32,6 +32,7 @@ import running  # noqa: E402
 import studio_events as se  # noqa: E402
 import server  # noqa: E402
 import studio_view  # noqa: E402
+import ticket  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
 
@@ -358,6 +359,17 @@ class TestAnswerAndWish(TellBase):
         self.assertEqual(self.tell("answer", body)[0], 409)
         self.assertEqual([(e["type"], e["actor"]) for e in self.log()[-2:]], [("gate.decided", "human"), ("question.answered", "human")])
         self.assertEqual(self.studio()["game"]["demo"]["stage_now"], "slice")
+
+    def test_a_click_that_did_all_there_was_to_do_brings_back_what_became_of_it(self):
+        tid = ticket.new_ticket(self.game, "Play it", kind="playtest", acceptance=["- it is clear"], out_of_scope=["- the rest"])
+        qid = question.ask("demo", {"title": "Is it clear?", "then": "Nothing.", "fields": [{"id": "ok", "label": "Is it clear?", "choices": [
+            {"id": "yes", "label": "Yes", "decides": ["done " + tid], "outcome": "It is done."}, {"id": "no", "label": "Not yet"}]}]}, self.game)
+        seen = next(q["seen"] for q in self.studio()["questions"] if q["id"] == qid)
+        body = {"question": qid, "answers": {"ok": {"choice": "yes", "words": ""}}, "seen": seen}
+        self.assertEqual(self.tell("answer", body, Origin=None)[0], 403)
+        self.assertEqual(self.events_of("ticket.moved"), [])
+        self.assertEqual(self.tell("answer", body), (200, {"ok": True, "outcome": "It is done."}))
+        self.assertEqual([e["actor"] for e in self.events_of("ticket.moved")], ["human"])
 
     def test_an_answer_counts_only_for_the_question_as_it_was_read(self):
         qid, seen = self.asked()

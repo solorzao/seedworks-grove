@@ -230,7 +230,8 @@ def problems_of(spec, game_dir=None):
             if c.get("wish", "") != "" and not (isinstance(c["wish"], str) and re.fullmatch(r"W-[0-9a-f]{6}", c["wish"])):
                 out.append("%s: 'wish' of the choice %r must be the id of a wish, such as \"W-1a2b3c\"" % (name, c["id"]))
             if c.get("decides", "") not in (("", YES) if field.get("gate") else ("",)) and (field.get("gate") or not _are_deeds(c["decides"])):
-                out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'. In another one it is a list such as [\"done first-minute\"]: one of "
+                out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'. In another one it is a list "
+                           "such as [\"done first-minute\"]: one of "
                            "%s, and a part of the map or an id, each of them once" % (name, c["id"], YES, KNOWN))
             if not _is_text(c.get("outcome", ""), MOST["outcome"], empty=True):
                 out.append("%s: 'outcome' of the choice %r must be a sentence for the person" % (name, c["id"]))
@@ -247,7 +248,8 @@ def problems_of(spec, game_dir=None):
             out.append("%s: a field with 'gate' has to be answered, and exactly one of its choices has \"decides\": %r" % (name, YES))
         elif field.get("gate") and field.get("into"):  # "Yes, begin" would stand on their page as what the game is
             out.append("%s: a field with 'gate' is a decision and goes to no page. Leave 'into' out" % name)
-        elif any(isinstance(c, dict) and c.get("decides") for c in choices) and len({" ".join(c["label"].split()).casefold() for c in choices if isinstance(c, dict) and isinstance(c.get("label"), str)}) != len(choices):
+        elif any(isinstance(c, dict) and c.get("decides") for c in choices) and len(
+                {" ".join(c["label"].split()).casefold() for c in choices if isinstance(c, dict) and isinstance(c.get("label"), str)}) != len(choices):
             out.append("%s: two of its choices read the same, so nobody could tell which one is the yes" % name)
         if not choices and words == "no":
             out.append("%s: it has neither choices nor room for words, so nobody can answer it" % name)
@@ -333,7 +335,8 @@ def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "decides", "outcome")}, id=c["id"], label=c["label"]) for c in f.get("choices", [])]
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "decides", "outcome")}, id=c["id"], label=c["label"])
+                   for c in f.get("choices", [])]
         yes = next((c["label"] for c in choices if c["decides"] == YES), "")
         fields.append({"id": f["id"], "label": f["label"], "help": DECIDES % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
                        "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", ""),
@@ -595,7 +598,7 @@ def _names_in(question, deeds):
 
 
 def _brief(text):
-    text = records.one_line(str(text))
+    text = records.one_line(str(text)).rstrip(".")
     return text if len(text) <= 100 else text[:97] + "..."
 
 
@@ -635,7 +638,8 @@ def _with_deeds(spec, home, project):
 def _clicked(question):
     """What the answer's choices do, in the order in which it is done: what several fields have must be chosen in each of them."""
     has = [{one for c in f["choices"] for one in _deeds_of(c)} for f in question["fields"]]
-    said = [{one for c in f["choices"] if c["id"] == question["answers"].get(f["id"], {}).get("choice") for one in _deeds_of(c)} for f in question["fields"]]
+    said = [{one for c in f["choices"] if c["id"] == question["answers"].get(f["id"], {}).get("choice") for one in _deeds_of(c)}
+            for f in question["fields"]]
     return _in_order(one for one in sorted(set().union(*said)) if all(one in s for h, s in zip(has, said) if one in h))
 
 
@@ -1036,7 +1040,8 @@ def close(qid, outcome, take_back=False, not_done=False):
             raise Refused("their words do not stand on their pages yet. First: python tools/question.py write %s" % qid)
         left = _not_yet(question)
         if left and not not_done:
-            raise Refused("their click says more than is done: %s. What is in the way stands above. Put that right, then close it. When it can never be "
+            raise Refused("their click says more than is done: %s. What is in the way stands above. Put that right, then "
+                          "close it. When it can never be "
                           "done: --not-done, and the outcome says why" % ", ".join("%s %s" % one for one in left))
         if left:
             outcome = "%s What your click was to do could not be done: %s." % (outcome.strip(), _as_read(left, _names_in(question, left)))
@@ -1183,7 +1188,8 @@ def _said(question, answers):
         out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
                                       "no choice" if f["choices"] else ""))
         out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
-        out += ["    with this they have said yes to the first stage, and that is written down"] if _chosen(f, one, "decides") == YES and question["answers"] else []
+        if _chosen(f, one, "decides") == YES and question["answers"]:
+            out.append("    with this they have said yes to the first stage, and that is written down")
         out += _in_full("the text of this choice", _chosen(f, one, "text")) + _in_full("in their own words", one.get("words", ""))
     return out
 

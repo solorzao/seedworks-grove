@@ -4,7 +4,7 @@ argument-hint: <game-dir> | <game-dir> experiment <E-0001> <variant>
 ---
 Launch a playtest. Arguments: $ARGUMENTS.
 
-Two forms: `<game-dir>`, and `<game-dir> experiment E-0001 a`, which plays one shortlisted variant of an experiment (step 3). In a session in the cloud there is no screen: go to "In the cloud" below. In a run (`/run-studio`) the page opens the window and asks how it was: nothing of step 5 is left: the click writes their words into the Evidence and ends the ticket (`decides`). Only to a question without that, `done` takes `--answer <Q-id>` there.
+Two forms: `<game-dir>`, and `<game-dir> experiment E-0001 a`, which plays one shortlisted variant of an experiment (step 3). In a session in the cloud there is no screen: go to "In the cloud" below. In a run (`/run-studio`) the page opens the window and asks how it was, and nothing of step 5 is left. The click writes their words into the Evidence and ends the ticket (`decides`). Only to a question without that, `done` takes `--answer <Q-id>` there.
 
 1. Run the fast checks first: `python tools/checks.py <game-dir>`. Report failures and skips (`RESULT: INCOMPLETE` is not a pass); do not playtest a red build unless the human insists.
 

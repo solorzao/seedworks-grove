@@ -196,7 +196,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 
 | route | body | does |
 |---|---|---|
-| `POST /api/answer` | `{question, answers, seen}`, and `at_once` true from the tick in the card of a plan | `question.answer`; with the yes to a plan also `running.set_plans(True)` |
+| `POST /api/answer` | `{question, answers, seen}`, and `at_once` true from the tick in the card of a plan | `question.answer`; with the yes to a plan also `running.set_plans(True)`. `outcome` comes back when the click did all there was to do and the question is closed |
 | `POST /api/wish` | `{project, text, kind, title, about}`, `project` "" or "studio" for none | `wish.make`, gives `wish` |
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
 | `POST /api/run` | `{do}`, `pause`, `go-on`, `plans-at-once` or `plans-ask-first` | `running.pause`, `running.go_on`, `running.set_plans` |
