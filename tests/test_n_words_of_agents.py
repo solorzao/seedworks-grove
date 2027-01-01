@@ -123,6 +123,7 @@ MESSAGES = {
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
+    "no recorded game stays in ...": ("templates/godot-game/SimTests/EveryGame.cs", "no recorded game stays in "),
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
     "godot 4.8.0: 15/15 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "git -C ... reset --soft ...": ("tools/worktree.py", "git -C ", " reset --soft "),

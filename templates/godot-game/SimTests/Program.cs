@@ -9,8 +9,9 @@
 //                                                          each thing in the state became another that seldom does
 //   dotnet run --project SimTests -- --record-sample=out.json   write the scripted sample tape
 //   dotnet run --project SimTests -- --record-sample=tests/tapes/forest.json --place=2
-//                                                          the same in the place with that number (Assets/Sim/Places.cs), until
-//                                                          somebody wants to leave it: so no place beside it ever changes the tape
+//                                                          the stand-in plays the place with that number (Assets/Sim/Places.cs) from its
+//                                                          beginning to its end and never leaves it: so the tape holds the rules of
+//                                                          that place, and no place beside it ever changes it
 //   dotnet run --project SimTests -- --tuning-defaults     one line of JSON: the game's tunable names with
 //                                                          their defaults, and its counter names
 //   dotnet run --project SimTests -- --measure --seeds=1,2,3 --ticks=3600
@@ -154,9 +155,9 @@ namespace SimTests
         // ------------------------------------------------------------ sample tape
         private static int RecordSample(string outPath, Tuning tuning, int place)
         {
-            Tape tape = ScriptedTape(12345, 600);
+            Tape tape = ScriptedTape(12345, place > 0 ? 0 : 600);
             tape.Tuning = tuning;
-            if (place > 0) tape = InPlace(place, tape);
+            if (place > 0) tape = InPlace(place, tape, true);
             GameFactory.CreateWorld(tape.Seed, tuning); // refuse values the game cannot run with before writing anything
             string dir = Path.GetDirectoryName(Path.GetFullPath(outPath));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -175,15 +176,17 @@ namespace SimTests
             return tape;
         }
 
-        /// <summary>The same tape in the place with this number, until somebody wants to leave that.</summary>
-        public static Tape InPlace(int place, Tape of)
+        /// <summary>The same tape in the place with this number, until somebody wants to leave that. played: by the stand-in, until the place is done.</summary>
+        public static Tape InPlace(int place, Tape of, bool played = false)
         {
             Tape tape = new Tape { Seed = of.Seed, Tuning = of.Tuning };
             World world = GameFactory.CreateWorld(of.Seed, of.Tuning);
             if (!(world.Sim is IPlaces game)) throw new ArgumentException("this game has no places (Assets/Sim/Places.cs)");
             List<Command> batch = new List<Command> { new Command(1, "place", place) };
-            for (int next = 0; world.Tick < of.Ticks; batch.Clear())
+            Rng chance = new Rng(of.Seed ^ 0x57A4D);
+            for (int next = 0; played ? !game.Places.Done(place) && world.Tick < 36000 : world.Tick < of.Ticks; batch.Clear())
             {
+                if (played && world.Tick > 0) Measure.StandIn(world.Sim, world.Tick, chance, batch);
                 while (next < of.Entries.Count && of.Entries[next].Tick <= world.Tick) batch.Add(of.Entries[next++].Command);
                 world.Step(batch);
                 if (game.Places.Left) break; // without this tick

@@ -930,6 +930,7 @@ namespace SimTests
             foreach (Place place in Places.All) // a round may end long before the last of them
             {
                 if (open.IsSubsetOf(heard)) break;
+                foreach (int seed in new[] { 101, 202, 303, 12345 }) Hear(Program.InPlace(place.Number, Scripted(seed, 4000)), heard); // who asks a second time
                 World world = GameFactory.CreateWorld(1);
                 Rng chance = new Rng(1 ^ 0x57A4D);
                 world.Step(new[] { new Command(1, "place", place.Number) });
@@ -1040,10 +1041,10 @@ namespace SimTests
             {
                 World world = Tape.Load(file).Replay();
                 Places places = ((IPlaces)world.Sim).Places;
-                if (!places.Left) has.Add(places.Here.Number);
+                if (!places.Left && places.Here.Done) has.Add(places.Here.Number);
             }
             foreach (Place place in Places.All)
-                Check(has.Contains(place.Number), "no recorded game stays in \"" + place.Name + "\". One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/"
+                Check(has.Contains(place.Number), "no recorded game stays in \"" + place.Name + "\" until it is done. One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/"
                     + place.GetType().Name.ToLowerInvariant() + ".json --place=" + place.Number + "  and its hash, which --replay=<file> says, goes into tests/expected.json");
         }
 
