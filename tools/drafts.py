@@ -139,8 +139,8 @@ def _drawn(root):
     """How many shapes the browser draws, more than MOST_DRAWN when a <use> leads to itself or through too many others."""
     parts, many = list(root.iter())[::-1], {}  # what stands inside a part comes before it
     ids = {part.get("id"): part for part in parts}
-    filters = {part.get("id"): len(list(part.iter())) - 1 for part in parts if part.tag == SVG + "filter"}
-    styles = any("filter" in "".join(part.itertext()).lower() for part in parts if part.tag == SVG + "style")
+    filters = {part.get("id"): len(part) for part in parts if part.tag == SVG + "filter"}  # what stands inside a step, as in feMerge, takes next to nothing
+    styles = _with_filters("".join("".join(part.itertext()) for part in parts if part.tag == SVG + "style"))
     for _ in range(12):
         before, many = many, {}
         for part in parts:
@@ -151,12 +151,31 @@ def _drawn(root):
     return MOST_DRAWN + 1
 
 
+def _with_filters(sheet):
+    """[(the parts that a rule is for, the filters in it)] of a <style>: for each of them the names that such a part has, or None when it can be any."""
+    sheet, found = re.sub(r"/\*.*?\*/", " ", sheet, flags=re.S), []
+    for front, inside in re.findall(r"([^{}]*)\{([^{}]*)\}", sheet):
+        ends = [re.split(r"[\s>+~]+", one.strip())[-1] for one in front.split(",")]  # "g .soft" is for what has the class
+        found.append((None if re.search(r"[*&:%\[]|^\s*(from|to)\s*$", front) else [set(re.findall(r"[.#]?[\w-]+", end)) for end in ends], _filters_in(inside)))
+    found.append((None, _filters_in(re.sub(r"\{[^{}]*\}", " ", sheet))))  # a rule that has others in it
+    return [rule for rule in found if rule[1]]
+
+
+def _filters_in(style):
+    return " ".join(re.findall(r"filter\s*:([^;{}]*)", re.sub(r"/\*.*?\*/", " ", style, flags=re.S), re.I))
+
+
 def _own(part, filters, styles):
     """A part counts as one shape, and as HEAVY more for each step of a filter that it goes through: the browser draws the whole picture anew for it."""
-    if "filter" not in part.attrib and "filter" not in part.get("style", "").lower() and not (styles and part.get("class")):
-        return 1
-    named = re.search(r"url\(\s*[\"']?#([^)\"']+)", part.get("filter", ""))
-    return 1 + HEAVY * (filters.get(named[1], 1) if named else max(filters.values(), default=1))
+    names = {part.tag.rpartition("}")[2], "#" + part.get("id", "")} | {"." + one for one in part.get("class", "").split()}
+    texts = [part.get("filter", ""), _filters_in(part.get("style", ""))] + [text for which, text in styles if which is None or any(one <= names for one in which)]
+    return 1 + HEAVY * sum(_steps(text, filters) for text in texts)
+
+
+def _steps(text, filters):
+    """How many steps these filters have: one for each of CSS, such as blur(4px), and for url(#soft) as many as stand in that one."""
+    most = max(filters.values(), default=1)
+    return sum(filters.get(name.strip(), most) if kind.lower() in ("url", "var") else 1 for kind, name in re.findall(r"([\w-]+)\(\s*[\"']?#?([^)\"']*)", text))
 
 
 def _wrong_style(where, text):

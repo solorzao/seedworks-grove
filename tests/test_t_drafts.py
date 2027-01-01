@@ -74,6 +74,20 @@ class SoundTests(DraftsBase):
         self.assertEqual([], drafts.problems(self.draw(text=svg('<path d="M1 1h9"/>' * 10000))))
         self.assertEqual([], drafts.problems(self.draw(text=svg("<g>" * 9000 + '<use href="#z"/>' + "</g>" * 9000))))
 
+    def test_a_filter_counts_for_the_shapes_that_it_is_on_and_however_it_is_written(self):
+        """500 blurs in one style took a browser over 40 seconds, and a <style> for every <rect> 22. Twelve shapes with a shadow took one."""
+        soft, rect = '<filter id="Soft"><feGaussianBlur stdDeviation="4"/></filter>', '<rect class="sky" width="9" height="9"/>'
+        shadow = '<filter id="s"><feGaussianBlur stdDeviation="4"/><feOffset dx="4"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+
+        def styled(sheet):
+            return svg(soft + "<style>%s</style>" % sheet + rect * 100)
+        for text in (svg(shadow + '<rect filter="url(#s)"/>' * 12), svg('<rect filter="none"/>' * 100), styled(".sky { fill: red } .glow, g.sky { filter: url(#Soft) }")):
+            self.assertEqual([], drafts.problems(self.draw(text=text)))
+        for text in (svg('<rect style="filter: %s"/>' % ("blur(4px) " * 100)), svg('<rect filter="%s"/>' % ("blur(4px) " * 100)), styled("rect { filter: url(#Soft) }"),
+                     styled("g, * { filter: url(#Soft) }"), styled("@media all { svg > .sky { filter: blur(4px) } }"), styled(".sky { filter: blur(4px); b { fill: red } }"),
+                     styled("@keyframes k { 0% { filter: blur(4px) } } .sky { animation: k 1s }")):
+            self.assertEqual(1, len(drafts.problems(self.draw(text=text))), text[:300])
+
     def test_a_picture_whose_filters_hold_up_the_browser_is_refused_with_what_to_do_instead(self):
         """A hundred blurs took a browser 5 seconds, and one large feMorphology more than 20."""
         def blurred(shapes, steps=1, how='filter="url(#soft)"', more=""):
