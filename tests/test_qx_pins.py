@@ -84,6 +84,19 @@ class TestWhatTheyPointAt(Pictures, RouteBase):
         old = studio_view._log_time(studio_view.datetime.fromtimestamp((self.game / ".studio/album/T-0001.webp").stat().st_mtime, studio_view.timezone.utc))
         self.assertEqual(self.shown(about="picture T-0001", at=old)["shows"], "the game as it was when T-0001 had come into it")
 
+    def test_how_the_game_was_before_and_its_sketch_are_named_as_what_they_are(self):
+        self.lay()
+        tickets, kept = self.game / "tickets", self.game / ".studio/album"
+        tickets.mkdir(exist_ok=True)
+        (tickets / "T-0001.md").write_text("---\nid: T-0001\ntitle: A first sketch\nkind: %s\n---\n" % studio_view.ticket.SKETCH_KIND, encoding="utf-8")
+        (kept / "before.webp").write_bytes(SEEN)
+        made = lambda name: studio_view._log_time(studio_view.datetime.fromtimestamp((kept / name).stat().st_mtime, studio_view.timezone.utc))
+        self.assertEqual(self.shown(about="picture T-0001", at=made("T-0001.webp"))["shows"], "the first sketch, T-0001")
+        self.assertEqual(self.shown(about="picture before", at=made("before.webp"))["shows"], "the game as it was before its pictures were kept")
+        (kept / "T-0001.webp").unlink()
+        (self.game / ".studio/look.webp").write_bytes(SEEN)
+        self.assertNotIn("before", self.shown()["shows"], "it is no piece of the game")
+
     def test_a_moment_of_the_story_is_named_with_its_tick(self):
         self.lay()
         folder = self.game / ".studio" / "story"

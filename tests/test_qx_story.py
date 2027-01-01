@@ -107,8 +107,11 @@ class ThePageAnswers(PageCase):
     def test_somebody_who_writes_while_the_story_changes_elsewhere_is_not_refused_for_ever(self):
         got = self.told("""const was = structuredClone(game()), m = momentOf(was.story, "the-storm"), now = game().story, all = [];
             now.sign = "new"; momentOf(now, "she-sets-out").text = "x"; all.push(signFor(was, m) === "new");
-            momentOf(now, "the-storm").text = "Somebody else wrote this."; all.push(signFor(was, m) === was.story.sign, signFor(was, m) === "new"); return all;""")
-        self.assertEqual(got, [True, True, True])
+            momentOf(now, "the-storm").text = "Somebody else wrote this."; now.sign = "newer";
+            const box = { replaceChildren: (...told) => all.push(said(told[0])) }; tale.moment = { querySelector: () => box };
+            intoView = () => 0; send = (route, body) => { all.push(body.sign); }; changeStory(was, m, { do: "change", text: "Mine." }); changeStory(was, m, { do: "change", text: "Mine." }); return all;""")
+        self.assertEqual((got[0], len(got), got[2]), (True, 3, "newer"))  # they see what it says now before their words take its place
+        self.assertIn("It says now: \u201cThe storm: Somebody else wrote this.\u201d. Press once more", got[1])
 
     def test_who_has_kept_a_change_has_the_focus_beside_the_words_that_say_so(self):
         """It went to the picture on the line, and on most screens that was out of sight by then."""

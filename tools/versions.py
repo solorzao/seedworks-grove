@@ -496,7 +496,7 @@ def landed(game, tid):
         about = records.read_json(top / model / one["taken"] / "version.json")[0]
         with contextlib.suppress(records.Busy), records.locked(top / "models.json", 1):
             whole = records.read_json(top / "models.json")[0]
-            there = next((m for m in whole["models"] if m.get("id") == model), None) if isinstance(whole, dict) and isinstance(whole.get("models"), list) else None
+            there = next((m for m in whole["models"] if isinstance(m, dict) and m.get("id") == model), None) if isinstance(whole, dict) and isinstance(whole.get("models"), list) else None
             if there is None or not isinstance(about, dict) or not any(about.get(key) for key in ("turn", "poses", "sound")):
                 continue
             for path in (top / model / one["taken"]).iterdir():

@@ -3591,15 +3591,27 @@ function doIt(what) {  // open one of the small forms below a moment, or shut it
   if (!first || !focusOn(first, true)) focusOn(byKey("story/change"), true);
   if (what) intoView(tale.moment.querySelector(".doing"));
 }
-/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere: what stands in this moment is the same, or they have been told once. */
+/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere. That is no matter as long as this moment is the same.
+   null: it was changed, and they have not been told yet what it says now. */
 function signFor(g, m) {
-  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id), old = g.story.sign || "";
-  if (its && (tale.told === old || CAN_CHANGE.every((key) => its[key] === m[key]))) return now.sign || "";
-  tale.told = old;
-  return old;
+  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id);
+  if (!its) return g.story.sign || "";
+  const says = JSON.stringify([m.id, ...CAN_CHANGE.map((key) => its[key])]);
+  if (tale.told === says || CAN_CHANGE.every((key) => its[key] === m[key])) return now.sign || "";
+  tale.told = says;
+  return null;
 }
 function changeStory(g, m, what, then, says) {
-  return send("/api/story", { project: g.slug, sign: signFor(g, m), moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
+  const sign = signFor(g, m);
+  if (sign === null) {
+    const its = momentOf(gameOf(g.slug).story, m.id);
+    const note = el("p", "said f bad", "This moment was changed elsewhere while you had it open. It says now: \u201c" + [its.name, its.text].filter(Boolean).join(": ") + "\u201d. Press once more to go on all the same.");
+    note.setAttribute("role", "alert");
+    inMoment().querySelector(".answer").replaceChildren(note);
+    intoView(note);
+    return;
+  }
+  return send("/api/story", { project: g.slug, sign, moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
     for (const key of Object.keys(drafts)) if (key.startsWith("story/" + g.slug + "/" + m.id + "/") && !key.endsWith("/ask")) keepNote(key, "");
     shutMore();
     Object.assign(tale, { open: then ? m.id : "", then: then ? answer.moment || m.id : "", doing: "", said: says });  // a new one opens as soon as the line has it

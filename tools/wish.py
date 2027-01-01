@@ -35,7 +35,7 @@ from question import HALF, NotThePerson, Refused, _project, _turn, _written, is_
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
 KINDS = ("wish", "new-game", "played", "story", "model", "picture")
-ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?|picture (?:now|draft|T-[0-9]{4,}|story/[a-z0-9][a-z0-9-]{0,59})")
+ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?|picture (?:now|before|draft|T-[0-9]{4,}|story/[a-z0-9][a-z0-9-]{0,59})")
 POINTED = ".studio/pointed"  # where the pictures of a game lie with the numbers on them
 WAITS, TAKEN = "waits", "taken"
 MOST_TEXT, MOST_TITLE, MOST_ANSWER = 5000, 80, 1000
