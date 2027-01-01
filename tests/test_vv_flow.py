@@ -5,6 +5,8 @@ The copies are real git repositories (test_a_worktree.Repos), and who is at work
 import contextlib
 import io
 import os
+import shutil
+import tempfile
 import threading
 import time
 import unittest
@@ -21,6 +23,7 @@ import factory_common as fc
 import godot_run
 import pulse
 import studio_view
+import tests_first
 import ticket
 import whats_next
 import worktree
@@ -488,6 +491,146 @@ class NoTests(Beside):
         with self.a_game(), mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}), mock.patch.object(godot_run, "run", run):
             with self.assertRaisesRegex(godot_run.Problem, "said no to this ticket already"):
                 pulse.take(copy, 5, report=lambda _: None)
+
+
+class TestsFirstTests(unittest.TestCase):
+    """Before the builder begins the tests do not build, so nobody could run them, and what was wrong in them came out an hour later. All of it is
+    read in one go here, for that takes some seconds."""
+    FILES = {
+        "SimTests/SimTests.csproj": "<Project />\n",
+        "Assets/Sim/World.cs": "namespace Game.Sim { public sealed class World { public int Here { get { return 0; } } public void Step(int by) { } } }\n",
+        "SimTests/EveryGame.cs": "namespace SimTests { public static class EveryGame { public static void Check(bool yes, string why) { if (!yes) throw new System.Exception(why); } } }\n",
+        "Assets/Tests/LampTest.cs": """using Godot;
+public partial class LampTest : Node
+{
+    private static readonly StringName Lamp = "Lamp";
+    private bool Is(Node node) { return node.Name == Lamp; }
+    private Node Found() { return GetNode("Lamp"); }
+    private bool Pressed() { return Input.IsActionPressed(Lamp); }
+}
+"""}
+    PIP = """using Game.Sim;
+namespace SimTests
+{
+    public sealed class %s
+    {
+        public World W = new World();
+        public int Here { get { return W.Here; } }
+        public void Into(int place)
+        {
+            string by = place == 0 ? "door" : "mill";
+            if (Here == place) return;
+            if (%s) Into(0);
+            if (Here == place) return;
+            W.Step(by.Length);
+        }
+        public void Down(int n) { if (n == 0) return; Down(n - 1); }
+    }
+}
+"""
+    BODIES = {"Asks": """Lamp lamp = w.LampAt(3, "mill");
+Check(w.Minute > 30, "");
+if (w.Night) w.Step(1, true);
+int lit = Lamps.Count(w);
+bool on = w.Set[0];
+if (w.Where("mill", out int x, out int y)) w.Step(x + y);
+string said = "it is " + w.Places.Here.Number;""",
+              "Helper": 'Chek(true, "");', "Text": "string s = 3;", "OfText": 'int n = "lamp".Lit();', "NoSharp": "int x = ;", "Number": 'Check(3, "");', "Twofold": "w.Lit(3);\nif (w.Lit > 2) w.Step(1);"}
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("dotnet"):
+            raise unittest.SkipTest("dotnet is not here")
+        at = Path(tempfile.mkdtemp(prefix="studio-test-"))
+        cls.addClassCleanup(shutil.rmtree, at, True)
+        game = at / "Grüne Spiele" / "pong"
+        write(game, {**cls.FILES, "SimTests/Pip.cs": cls.PIP % ("Pip", "Here != 0 && Here != place"), "SimTests/Pop.cs": cls.PIP % ("Pop", "place != 0 && Here != 0"), **{
+            "SimTests/%s.cs" % name: "using System.Linq; using Game.Sim; using static SimTests.EveryGame;\nnamespace SimTests { public static class %s { static void Burns() { World w = new World();\n%s\n} } }\n" % (
+                name, body) for name, body in cls.BODIES.items()}})
+        before = sorted(at.rglob("*"))
+        cls.asks, cls.wrong = tests_first.look(game)
+        cls.left = [path for path in at.rglob("*") if path not in before]
+
+    def of(self, name):
+        """What is wrong in one of the files."""
+        return [line[len(name) + 1:] for line in self.wrong if line.startswith(name + ":")]
+
+    def test_what_the_builder_has_to_write_is_listed_with_its_form_and_is_no_fault(self):
+        self.assertEqual(self.of("SimTests/Asks.cs"), [])
+        its = {name: int(at[0].split(":")[1]) for name, at in self.asks.items() if at[0].startswith("SimTests/Asks.cs")}
+        self.assertEqual(its, {
+            "Lamp": 3, "World.LampAt(int, string)": 3, "World.Minute gives int": 4, "World.Night gives bool": 5, "World.Step, as in w.Step(1, true)": 5, "Lamps.Count(World) gives int": 6,
+            "World.Set[int] gives bool": 7, "World.Where(string, out int, out int) gives bool": 8, "World.Places.Here.Number": 9})
+
+    def test_what_no_builder_can_mend_is_wrong(self):
+        for name, words in {"Helper": "'Chek' does not exist", "Text": "'int' to 'string'", "OfText": "'Lit'", "NoSharp": "CS1525", "Number": "'int' to 'bool'"}.items():
+            with self.subTest(name):
+                its = self.of("SimTests/%s.cs" % name)
+                self.assertEqual(len(its), 1, its)
+                self.assertRegex(its[0], "^3  .*" + words)
+        self.assertEqual(self.of("SimTests/Twofold.cs"), ["4  World.Lit is read here as a value and called in SimTests/Twofold.cs:3. No code can be both: take one of the two."])
+
+    def test_a_helper_that_calls_itself_for_ever_is_found(self):
+        """In a trial all tests of the first piece went through such a one. Its builder found it after 47 minutes, and waited 67 for the answer."""
+        self.assertEqual(self.of("SimTests/Pip.cs"), ["12  Pip.Into calls itself here for ever: all that leads to this line holds again in Into(0). Say what ends it."])
+        self.assertEqual(self.of("SimTests/Pop.cs"), [], "the way out of a place is through its door, and that one is no place")
+
+    def test_a_name_of_godots_that_is_made_while_a_test_runs_is_found(self):
+        if not tests_first._sharp():
+            self.skipTest("Godot is not here")
+        self.assertEqual([line.split(" makes one of")[0] for line in self.of("Assets/Tests/LampTest.cs")], ["5  node.Name", '6  "Lamp"'])
+
+    def test_it_writes_nothing_and_says_when_it_cannot_look(self):
+        self.assertEqual(self.left, [])
+        with self.assertRaisesRegex(godot_run.Problem, "no SimTests/SimTests.csproj"):
+            tests_first.look(tempfile.gettempdir())
+        said = io.StringIO()
+        with mock.patch.object(tests_first, "look", side_effect=godot_run.Problem("it is raining")), contextlib.redirect_stderr(said):
+            self.assertEqual(tests_first.main(["x"]), 2)
+        self.assertEqual(said.getvalue(), "PROBLEM: it is raining\n")
+
+
+class SavedFirstTests(Beside):
+    """`save` looks through the tests by itself when qa saves, for a rule that stands in a page alone is forgotten."""
+
+    def saves(self, found, *more, role="qa", words="T-0001: tests that fail"):
+        """(exit code, what was said, whether anybody has looked) of a save, where a look finds this."""
+        look = mock.Mock(side_effect=found) if isinstance(found, Exception) else mock.Mock(return_value=found)
+        with mock.patch.object(tests_first, "look", look):
+            code, said = self.tool("save", "T-0001", "-m", words, *more, role=role)
+        return code, said, look.called
+
+    def setUp(self):
+        super().setUp()
+        self.copy = self.begun(both=False)
+        write(self.copy, {"SimTests/SimTests.csproj": "<Project />\n", "SimTests/FirstTests.cs": "class FirstTests { int boat; }\n"})
+
+    def test_what_no_builder_can_mend_is_not_saved_and_what_he_has_to_write_is_said(self):
+        was = self.git("rev-parse", "HEAD", at=self.copy)
+        code, said, _ = self.saves(({"World.Minute gives int": ["SimTests/FirstTests.cs:3"]}, ["SimTests/Pip.cs:12  Pip.Into calls itself here for ever"]))
+        self.assertEqual((code, self.git("rev-parse", "HEAD", at=self.copy)), (1, was))
+        self.assertIn("no builder can mend it:\n  SimTests/Pip.cs:12  Pip.Into calls itself here for ever", said)
+        self.assertIn("the test is right", said)
+        code, said, _ = self.saves(({"World.Minute gives int": ["SimTests/FirstTests.cs:3"]}, []))
+        self.assertEqual(code, 0, said)
+        self.assertIn("The tests ask this of the builder:\n  World.Minute gives int   (SimTests/FirstTests.cs:3)", said)
+
+    def test_qa_can_say_that_it_is_right_all_the_same_and_nothing_else_holds_it_up(self):
+        code, said, _ = self.saves(({}, ["SimTests/Pip.cs:12  odd"]), words="T-0001: tests that fail. What is said of Pip: the test is right")
+        self.assertEqual((code, "NOTE" in said and "SimTests/Pip.cs:12  odd" in said), (0, True), said)
+        write(self.copy, {"SimTests/FirstTests.cs": "class FirstTests { int ship; }\n"})
+        code, said, _ = self.saves(godot_run.Problem("dotnet is not here"))
+        self.assertEqual((code, "nobody has looked through the tests: dotnet is not here" in said), (0, True), said)
+
+    def test_only_what_qa_saves_before_the_handover_is_looked_at(self):
+        self.assertTrue(self.saves(({}, []))[2])
+        self.assertFalse(self.saves(({}, []))[2], "nothing of the tests has changed since")
+        write(self.copy, {"Assets/Sim/Rules.cs": "class Rules { int more; }\n"})
+        self.assertFalse(self.saves(({}, []), role="builder", words="T-0001: built")[2])
+        self.move("T-0001", "review")
+        self.move("T-0001", "qa")
+        write(self.copy, {"SimTests/FirstTests.cs": "class FirstTests { int ferry; }\n"})
+        self.assertFalse(self.saves(({}, []))[2], "verify runs them all a moment later")
 
 
 class ItemTests(test_p_whats_next.NextBase):

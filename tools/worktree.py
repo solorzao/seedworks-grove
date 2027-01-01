@@ -38,6 +38,8 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         goes with that one. The ticket, where both write their Evidence, goes whole with whoever saves first. What is the other one's stays
         as it lies there, is not even opened, and is named. So qa mends a test that the builder has called wrong (WRONG) while the builder goes on.
         The builder hears there what qa has saved since its last save, and what anybody has said against the ticket since (`came_meanwhile`).
+        Before qa saves tests of the rules, a look goes through them (tools/tests_first.py): what no builder could make right is refused, and what they
+        ask of the builder is printed.
 points  prints what was said against a ticket when it was looked at last, by whom, and what has changed in it since: whoever mends it has all of it
         there, and whoever looks again reads these points and what has changed, and not everything once more. It only reads.
 update  brings the main branch into the copy. Into one that was begun with --after it brings first what the ticket before it has saved, from
@@ -124,6 +126,7 @@ MAY_HAVE_A_COPY = ("ready", "building", "review", "qa")  # C1 was checked on the
 MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 LINE = 3  # tickets that go on at the same time, each begun on the one before: one is judged, one is built, and one gets its tests
+RIGHT = "the test is right"  # and what qa says then, or to a look at its tests that finds fault with one (`_looked_through`)
 GREEN = "the rules are green"  # what a builder calls the save from which others may go on before it hands over
 WRONG = "a test is wrong"  # and the one with which it says so of a test: qa looks at it while the builder goes on with the rest
 BOTH = {"builder": "qa", "qa": "builder"}  # who can be at work in a copy at the same moment, each with files of its own
@@ -2401,9 +2404,33 @@ def points(place, tid):
     return 0
 
 
+def _looked_through(place, tid, text):
+    """What the tests of the rules that qa saves now ask of the builder, in words, or "". Raises Stop when something is wrong in them that no builder can mend: before
+    there is a builder nobody can run them, so that came out an hour later. Once the ticket is handed over `verify` runs them all."""
+    copy = copy_for(place, tid)
+    if place.role != "qa" or not (copy.game / "SimTests" / "SimTests.csproj").is_file() or stage_of(place, tid) not in ("ready", "building") or (
+            git_home(copy.folder) / "MERGE_HEAD").exists():
+        return ""
+    if not any(in_game(place, path).startswith("SimTests/") and path.endswith(".cs") for path in changes(copy.folder)):
+        return ""
+    import tests_first
+    try:
+        asks, wrong = tests_first.look(copy.game, godot=False)
+    except (tests_first.Problem, OSError, ValueError) as e:
+        print("NOTE nobody has looked through the tests: %s" % records.one_line(str(e)))
+        return ""
+    if wrong and RIGHT not in text.lower():
+        raise Stop("%s was not saved: this is wrong in its tests, and no builder can mend it:\n%s\nMend it, and save again. Only when it is right all the same, "
+                   "say so in the message, with the words \"%s\"." % (tid, some(wrong), RIGHT))
+    if wrong:
+        print("NOTE you say that this is right all the same:\n%s" % some(wrong))
+    return tests_first.in_words(asks)
+
+
 def save(place, tid, messages, back=False):
     role = place.role
     text = commit_text(messages, tid, role)
+    asks = _looked_through(place, tid, text)  # before the others have to wait for this one
     with one_at_a_time(place, "studio-saving", 60, "%s was not saved: another command is saving at this moment." % tid):
         copy, stage = open_copy(place, tid), stage_of(place, tid)
         if role == "builder" and stage in MAY_LAND:  # else a yes would take in what nobody has looked at
@@ -2544,6 +2571,8 @@ def save(place, tid, messages, back=False):
         print("NOTE qa has saved here since you saved last, so run the tests once more. What it says stands in the Evidence of the ticket:\n%s" % some(meanwhile))
     if against:
         print("NOTE this was said against the ticket since you saved last. What of it you have not mended yet comes next:\n%s" % some(against))
+    if asks:
+        print("The tests ask this of the builder:\n" + asks)
     told_left_out(place, copy)
     return 0
 
