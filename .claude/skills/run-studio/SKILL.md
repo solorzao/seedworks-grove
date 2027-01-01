@@ -22,7 +22,7 @@ An item is over when its work is committed, agents are at work on it, or an open
 **Several at once.** Start agents in the background and take the next item meanwhile. Tickets are built side by side as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before anything new.
 
 ## The items
-**newer**: the studio is a newer one: read this file again.
+**newer**: read this file again.
 
 **save**: `git add log/events.jsonl <the files it is about>` (`git status --short` shows them), then `git commit -m "What the person decided on the dashboard"`.
 
@@ -46,13 +46,13 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`. It also
 
 A wish that has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`, which comes as `request` when these tickets are done. The answer says why it waits and until when.
 
+**story**: as its line says: the ways for it, as in their example, with the designer's words as they are; or the `tech-lead` agent, and its note once you have committed.
+
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
 **drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as in its example, with the designer's names and sentences. Nothing waits for the click: until then all goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
 **sketch**: "A sketch" in `/build`, from where its line says. When it is `done`: a PushNotification that they can play it. The page takes their words: ask nothing.
-
-When the first form has no answer for five minutes, both come from the idea alone. It stays open, and their pages as they are.
 
 **carry-on**: `/build <game> T-0001`, "A ticket has its copy already" ("At a no").
 
@@ -91,7 +91,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 **next**: mend first what its line says holds the game back. Else one question with the choices: a part put off, one not good enough yet, the decision about this stage, which can also stop the game, or a rest. Then the marks, a draft or `gate`.
 
 ## Instead of asking
-Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. Before your first question read the beginning of `tools/question.py` and the seven in `.claude/skills/run-studio/examples.md`.
+Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. Before your first question read the beginning of `tools/question.py` and the eight in `.claude/skills/run-studio/examples.md`.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say so there.
 - No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards. Look at the list right before `ask`.
 - It stands on its own, for they have forgotten all: which game, how far it is, what hangs on it. Plain words, no ids.

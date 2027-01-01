@@ -3436,7 +3436,7 @@ function apart(text) {
 }
 /* What a click in this form does with the map. What is hard to take back stands below its field (_with_deeds in tools/question.py). */
 const ONTO_MAP = " What you click here goes onto the list of what your game needs, and you can change it.";
-const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ [TRE]-\d+$/.test(one))));
+const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ (?:[TRE]-\d+|story-\d+[a-z])$/.test(one))));
 function questionCard({ w, shows }) {
   const q = questionOf(w.id);
   if (q.changed) return [
