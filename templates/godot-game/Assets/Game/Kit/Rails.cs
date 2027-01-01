@@ -287,6 +287,18 @@ namespace Game.Runtime
                 for (int i = 0; i < way.Count; i++) way[i] = new Transform3D(way[i].Basis, way[i].Origin - origin);
                 Model m = new Model();
                 m.Swept(Inside, way, arch.ToArray());
+                for (int s = a + 3000; s < Math.Min(to, a + Piece); s += 6000) // ribs of stone that go by, and a lamp on every second
+                {
+                    List<Transform3D> rib = Between(line, s, s + 700, 700, Stands);
+                    for (int i = 0; i < rib.Count; i++) rib[i] = new Transform3D(rib[i].Basis.Scaled(new Vector3(0.95f, 0.97f, 1f)), rib[i].Origin - origin);
+                    m.Swept(Inside.Lightened(0.3f), rib, arch.GetRange(1, arch.Count - 2).ToArray());
+                    if ((s / 6000) % 2 != 0) continue;
+                    m.Place = rib[0];
+                    m.Glow = -1f;
+                    foreach (int side in new[] { -1, 1 }) m.Pebble(new Color("ffc46b"), new Vector3(side * (Arch1 - 0.22f), 1.9f, 0.35f), new Vector3(0.1f, 0.18f, 0.12f), 0f, 0, 1);
+                    m.Glow = 0f;
+                    m.Place = Transform3D.Identity;
+                }
                 Put(m, origin);
             }
             Mouth(line, from, 1, stone); Mouth(line, to, -1, stone);
@@ -310,6 +322,10 @@ namespace Game.Runtime
             m.Place = new Transform3D(stands.Basis, Vector3.Zero);
             for (int side = -1; side <= 1; side += 2) m.Block(stone.Lightened(0.14f), new Vector3(side * (Half - 0.3f), -1.2f, 0f), new Vector3(0.9f, High1 + 1f, Thick + 0.3f), 0.06f);
             m.Block(stone.Lightened(0.2f), new Vector3(0f, High1 - 0.1f, 0f), new Vector3(Half * 2f + 0.3f, 0.3f, Thick + 0.4f), 0.06f);
+            List<Transform3D> foot = Between(line, at - 3000, at + 3000, 1500, Stands); // the ground is cut open here, and so it has a floor of its own
+            for (int i = 0; i < foot.Count; i++) foot[i] = new Transform3D(foot[i].Basis, foot[i].Origin - stands.Origin);
+            m.Place = Transform3D.Identity;
+            m.Swept(stone.Darkened(0.2f), foot, new Vector2(3.1f, -0.74f), new Vector2(-3.1f, -0.74f));
             // the vault as far as it lies before the hill
             List<Transform3D> way = Between(line, inwards > 0 ? at : at - 12000, inwards > 0 ? at + 12000 : at, 3000, Stands);
             for (int i = 0; i < way.Count; i++) way[i] = new Transform3D(way[i].Basis, way[i].Origin - stands.Origin);
