@@ -51,7 +51,7 @@ namespace Game.Tests
         {
             if (all.Any(one => one.Sound == value)) return;
             if (value is float[] wave && wave.Length >= Few) all.Add(new Ear { Name = name, Sound = wave, Wave = wave, Loops = Waves.Loops.Contains(wave) });
-            if (value is Tune) all.Add(new Ear { Name = name, Sound = value, Loops = value.GetType() == typeof(Tune) }); // a Melody is played once
+            if (value is Tune) all.Add(new Ear { Name = name, Sound = value, Loops = value.GetType().Name != "Melody" }); // that one is played once
         }
 
         /// <summary>Listens to it. A tune is made here, and that takes a moment.</summary>

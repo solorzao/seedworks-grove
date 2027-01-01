@@ -2,7 +2,6 @@
 // Everything is in units of that picture, with 0,0 at its top left. All that moves goes by the ticks of the rules and never by the clock, so a
 // recorded game looks the same each time. PongView.cs is a small view on it. In this folder are the helpers, each a small file with a line about
 // every method, and this page names them all:
-//
 // Stage (what the view is: public sealed partial class OwlView : Stage)
 //   Begin, Live, Paint, Write  once; after each tick of the rules; the world in each frame; the words above it. Tick and Time count on for ever
 //   Glide(place) Look Zoom     the camera, only if the world is larger than the picture (Wide = 3000f in Begin: how wide)      Shake(8f)   the picture shakes
@@ -41,6 +40,7 @@
 //   Sounds.Sing(Song, loud, lively)  a tune under it all, once in Begin or in every tick.   static readonly Tune Song = new Tune(Mood.Calm, 7): Merry, Mysterious, Tense, Sad
 //   Sounds.Moment(Fox)               something great: the game's own melody once, whole and bright.   static readonly Melody Fox = new Melody(4), above the tunes, and in each
 //                                    place the same melody in another mood: new Tune(Mood.Sad, 2, theme: Fox). The next tune is sung by one line, too: Sing lets the last one go
+//   new Band(Mood.Merry, 7, Fox, Plays.Tuba, Plays.Fiddle)   in place of a Tune: single instruments. In Live: Song.Now(Plays.Fiddle, g.Friends > 2) comes in or goes; Wrong(who, 1f); Follows(beats); Hear(who): Band.cs
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
 // Space (three dimensions, behind all of that: a scene, or a whole island to walk on, with its sea, its sky, its hour, people, houses)
 //   in Begin: _space = new Space(); AddChild(_space);   All its helpers stand on a page of their own, at the head of Space.cs: for a game in three dimensions
