@@ -104,10 +104,10 @@ float seen(float size, float step_) { return smoothstep(size * 0.7, size * 0.2, 
 
         private static string TruePainted { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform float night = 0.0; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0;
-uniform float stands = 0.0; varying vec3 there; varying vec3 lies; varying vec3 n; varying flat vec2 root; varying flat float is;
+uniform float stands = 0.0; varying vec3 there; varying vec3 onto; varying vec3 n; varying flat vec2 root; varying flat float is;
 " + Clears + Noise + Breeze + Painting + Looks + Stuff + @"
 void vertex() {
-  n = normalize(mat3(MODEL_MATRIX) * NORMAL); lies = CUSTOM0.xyz; is = CUSTOM0.w;
+  n = normalize(mat3(MODEL_MATRIX) * NORMAL); onto = CUSTOM0.xyz; is = CUSTOM0.w;
   vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; there = at; root = MODEL_MATRIX[3].xz;
   float blows = gust(at.xz), by = max(0.0, UV.y) * blows * (0.35 + 0.6 * sin(now * 1.3 + at.x * 0.35 + at.z * 0.2) + 0.4 * sin(now * 2.9 + at.x * 1.1 + at.y * 0.9));
   vec3 go = wind * by;
@@ -123,16 +123,16 @@ void vertex() {
 void fragment() {
   " + Clear + @"
   float what = floor(is + 0.02), grown = floor(fract(is + 0.02) * 10.0);
-  vec3 c = COLOR.rgb, f = abs(normalize(cross(dFdx(lies), dFdy(lies)) + 1e-9)); vec3 own = lies * (1.0 + fract(root.x * 0.37) * 0.001);
+  vec3 c = COLOR.rgb, f = abs(normalize(cross(dFdx(onto), dFdy(onto)) + 1e-9));
   if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);
   c = dyed(linear(c));
-  vec2 q = f.y > max(f.x, f.z) ? own.xz : f.x > f.z ? own.zy : own.xy, far = vec2(there.x + there.z * 0.8, there.y + (there.z - there.x) * 0.1);
+  vec2 q = f.y > max(f.x, f.z) ? onto.xz : f.x > f.z ? onto.zy : onto.xy, far = vec2(there.x + there.z * 0.8, there.y + (there.z - there.x) * 0.1);
   float px = max(length(dFdx(q)), length(dFdy(q))), rough = 0.85, h = 0.0, glass = 0.0, iron = 0.0, up = normalize(n).y; vec3 through = vec3(0.0), face = NORMAL;
   float wide = lumps(far * 0.45), fine = seen(0.03, px);
   if (what == 1.0) { // plaster: clouds in it, streaks where the rain runs, hair cracks, damp at the foot, and here and there the bricks
     float runs = lumps(vec2(far.x * 3.1, far.y * 0.33)), grit = lumps(q * 16.0), soft = lumps(q * 2.3);
     c *= 0.78 + 0.34 * wide + 0.1 * (soft - 0.5); c = mix(c, c * vec3(0.55, 0.51, 0.45), smoothstep(0.5, 0.8, runs) * 0.55);
-    c *= mix(vec3(0.5, 0.49, 0.45), vec3(1.0), smoothstep(-0.1, 1.3, own.y + wide * 1.1 - 0.5 + up * 9.0));
+    c *= mix(vec3(0.5, 0.49, 0.45), vec3(1.0), smoothstep(-0.1, 1.3, onto.y + wide * 1.1 - 0.5 + up * 9.0));
     h = soft * 0.012 + grit * 0.0035 * fine;
     float crack = abs(hills(q * 0.9 + 0.5 * soft) - 0.5), thin = smoothstep(0.011, 0.002, crack) * seen(0.02, px) * step(0.5, wide); c *= 1.0 - 0.5 * thin; h -= 0.004 * thin;
     float bare = smoothstep(0.655, 0.67, lumps(far * 0.7 + 17.0) + 0.05 * (grit - 0.5));
@@ -146,15 +146,15 @@ void fragment() {
     c *= (0.72 + 0.42 * any) * (0.75 + 0.45 * grit) * mix(0.36, 1.0, joint); c *= mix(vec3(1.0), mix(vec3(1.06, 0.98, 0.88), vec3(0.94, 1.0, 1.06), fract(any * 7.0)), 0.8);
     h = (0.016 * joint + 0.013 * grit) * seen(0.06, px); c = mix(c, vec3(0.075, 0.1, 0.03) * (0.6 + 0.8 * grit), smoothstep(0.56, 0.72, wide + 0.25 * up * up * step(0.0, up) + 0.14 * (1.0 - joint)) * 0.75); rough = 0.88;
   } else if (what == 3.0) { // tiles of burnt clay, each over the one below it
-    float down = sign(-(dFdx(there.y) * dFdx(own.x) + dFdy(there.y) * dFdy(own.x)) + 1e-9);
-    vec2 s = vec2(own.z / 0.21, own.x * down / 0.3); float row = floor(s.y); s.x += 0.5 * mod(row, 2.0); vec2 i = vec2(floor(s.x), row), e = fract(s);
+    float down = sign(-(dFdx(there.y) * dFdx(onto.x) + dFdy(there.y) * dFdy(onto.x)) + 1e-9);
+    vec2 s = vec2(onto.z / 0.21, onto.x * down / 0.3); float row = floor(s.y); s.x += 0.5 * mod(row, 2.0); vec2 i = vec2(floor(s.x), row), e = fract(s);
     float any = chance(i + floor(far * 0.2)), close = seen(0.3, px), side = min(e.x, 1.0 - e.x);
     c *= mix(1.0, (0.62 + 0.66 * any) * mix(0.34, 1.0, smoothstep(0.0, 0.2, e.y)) * mix(0.5, 1.0, smoothstep(0.0, 0.1, side)), close);
     c = mix(c, c * vec3(0.62, 0.6, 0.62), step(0.8, fract(any * 13.0)) * close); c *= 0.7 + 0.5 * lumps(q * 8.0);
     c = mix(c, vec3(0.11, 0.12, 0.045), smoothstep(0.54, 0.74, wide + 0.1 * hills(q * 9.0)) * 0.6); // moss
     h = (0.026 * sin(3.1416 * e.x) + 0.03 * e.y * smoothstep(1.0, 0.94, e.y) + 0.004 * lumps(q * 20.0)) * close; rough = 0.8;
   } else if (what == 4.0) { // wood, its grain the long way
-    float along = grown == 1.0 ? own.x : grown == 3.0 ? own.z : own.y, across = own.x + own.y + own.z - along;
+    float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y, across = onto.x + onto.y + onto.z - along;
     float grain = lumps(vec2(across * 34.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), knot = lumps(vec2(across * 7.0, along * 0.9));
     c *= mix(0.86, 0.46 + 0.95 * grain, seen(0.05, px)) * (0.75 + 0.5 * knot); c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.0, 0.97, 0.92), 0.3 * wide); h = grain * 0.0045 * fine; rough = 0.78;
   } else if (what == 5.0) { // iron, painted long ago
@@ -164,20 +164,20 @@ void fragment() {
   } else if (what == 7.0) { // a bush from a little way off
     float leaf = lumps(q * 11.0); c *= 0.3 + 0.95 * leaf; h = leaf * 0.05 * seen(0.1, px); rough = 0.75; through = c * 0.5;
   } else if (what == 8.0) { // cloth
-    vec2 w = q * 420.0; float weave = sin(w.x) * sin(w.y) * seen(0.016, px), fold = hills(vec2(own.x * 9.0 + own.z * 9.0, own.y * 2.2)); c *= 0.84 + 0.1 * weave + 0.16 * fold; h = weave * 0.0006 + fold * 0.006; rough = 1.0; through = c * 0.35 * step(0.0005, abs(UV.y));
+    vec2 w = q * 420.0; float weave = sin(w.x) * sin(w.y) * seen(0.016, px), fold = hills(vec2(onto.x * 9.0 + onto.z * 9.0, onto.y * 2.2)); c *= 0.84 + 0.1 * weave + 0.16 * fold; h = weave * 0.0006 + fold * 0.006; rough = 1.0; through = c * 0.35 * step(0.0005, abs(UV.y));
   } else if (what == 9.0) { c *= 0.94 + 0.1 * lumps(q * 30.0); rough = 0.52; through = vec3(0.14, 0.03, 0.015); h = lumps(q * 130.0) * 0.0006 * fine;
-  } else if (what == 12.0) { float strand = hills(vec2((own.x + own.z) * 210.0, own.y * 14.0)); c *= 0.5 + 0.75 * mix(0.5, strand, seen(0.012, px)); rough = 0.5; h = strand * 0.0012 * fine;
+  } else if (what == 12.0) { float strand = hills(vec2((onto.x + onto.z) * 210.0, onto.y * 14.0)); c *= 0.5 + 0.75 * mix(0.5, strand, seen(0.012, px)); rough = 0.5; h = strand * 0.0012 * fine;
   } else if (what == 10.0) { // a twig with its leaves
-    float there_ = 0.0, tone_ = 0.0; vec2 v = lies.xy;
+    float there_ = 0.0, tone_ = 0.0; vec2 v = onto.xy;
     for (int i = 0; i < 9; i++) {
-      float k = float(i), a = k * 2.4 + lies.z * 1.7, r = 0.2 + 0.23 * sqrt(k); vec2 m = vec2(cos(a), sin(a)) * r, d = v - m; float t = a + 0.6 * sin(k * 5.0 + lies.z); vec2 l = vec2(dot(d, vec2(cos(t), sin(t))), dot(d, vec2(-sin(t), cos(t))));
-      if (small > 0.5) l *= vec2(1.0, 0.55 + 0.3 * hills(v * 9.0 + lies.z)); // crumbs of foam
-      float shape = 1.0 - abs(l.y) / max(0.001, 0.17 * (1.0 - l.x * l.x / 0.105)) ; if (abs(l.x) < 0.32 && shape > 0.0 && shape <= 1.0) { there_ = 1.0; tone_ = 0.72 + 0.5 * fract(k * 0.377 + lies.z * 0.13) - 0.22 * step(0.86, shape); face = normalize(NORMAL + 0.5 * (VIEW_MATRIX * vec4(sin(a * 3.0), 0.25, cos(a * 5.0), 0.0)).xyz); }
+      float k = float(i), a = k * 2.4 + onto.z * 1.7, r = 0.2 + 0.23 * sqrt(k); vec2 m = vec2(cos(a), sin(a)) * r, d = v - m; float t = a + 0.6 * sin(k * 5.0 + onto.z); vec2 l = vec2(dot(d, vec2(cos(t), sin(t))), dot(d, vec2(-sin(t), cos(t))));
+      if (small > 0.5) l *= vec2(1.0, 0.55 + 0.3 * hills(v * 9.0 + onto.z)); // crumbs of foam
+      float shape = 1.0 - abs(l.y) / max(0.001, 0.17 * (1.0 - l.x * l.x / 0.105)) ; if (abs(l.x) < 0.32 && shape > 0.0 && shape <= 1.0) { there_ = 1.0; tone_ = 0.72 + 0.5 * fract(k * 0.377 + onto.z * 0.13) - 0.22 * step(0.86, shape); face = normalize(NORMAL + 0.5 * (VIEW_MATRIX * vec4(sin(a * 3.0), 0.25, cos(a * 5.0), 0.0)).xyz); }
     }
     if (there_ < 0.5) discard;
     c *= tone_ * (0.62 + 0.7 * wide); rough = 0.52; through = c * vec3(1.25, 1.3, 0.5);
   } else if (what == 11.0) { // a twig of a fir
-    vec2 v = lies.xy; float stem = abs(v.x), long_ = 0.95 * (1.0 - 0.6 * (v.y * 0.5 + 0.5)) * smoothstep(-1.05, -0.5, v.y), comb = abs(fract(v.y * 5.5 - stem * 2.4 + lies.z * 0.37) - 0.5);
+    vec2 v = onto.xy; float stem = abs(v.x), long_ = 0.95 * (1.0 - 0.6 * (v.y * 0.5 + 0.5)) * smoothstep(-1.05, -0.5, v.y), comb = abs(fract(v.y * 5.5 - stem * 2.4 + onto.z * 0.37) - 0.5);
     if (stem > 0.05 && (stem > long_ || comb > mix(0.3, 0.12, stem / max(0.01, long_)))) discard;
     c *= (0.55 + 0.65 * stem) * (0.65 + 0.6 * wide); rough = 0.6; through = c * 0.4;
   } else { c *= 0.84 + 0.18 * lumps(q * 3.0) + 0.1 * wide; h = lumps(q * 14.0) * 0.0015 * fine; rough = 0.56; }
@@ -192,12 +192,12 @@ void fragment() {
 
         private static string TrueSoft { get { return @"shader_type spatial;
 uniform vec3 mid : source_color; uniform float glow = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0;" + Clears + @"
-varying vec3 lies;
+varying vec3 onto;
 " + Noise + Stuff + @"
-void vertex() { lies = VERTEX; }
+void vertex() { onto = VERTEX; }
 void fragment() {
   " + Clear + @"
-  vec2 q = lies.xy * 2.0 + lies.z; vec3 c = dyed(mid) * (0.84 + 0.3 * lumps(q * 3.0));
+  vec2 q = onto.xy * 2.0 + onto.z; vec3 c = dyed(mid) * (0.84 + 0.3 * lumps(q * 3.0));
   ALBEDO = c; ROUGHNESS = 0.5 + 0.3 * lumps(q * 5.0); EMISSION = c * glow * 2.5; NORMAL = bent(NORMAL, VERTEX, lumps(q * 9.0) * 0.002); }"; } }
 
         private static string TrueGround { get { return @"shader_type spatial; render_mode diffuse_burley;
