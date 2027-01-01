@@ -439,6 +439,7 @@ public sealed partial class KeysTest : SceneTree
                 for (int k = 1; k < 10; k++) { Vector3 way = (her + Vector3.Up * 1.3f).Lerp(eye, k / 10f); free &= way.Y > isle.High(way.X, way.Z) - 0.3f; }
             }
             Look("the camera never goes into a hill and sees her all the time", free);
+            bool told = true;
             foreach ((float tall, float horizon) in new[] { (0.23f, 0.3f), (0.33f, 0.42f) })
             {
                 Vector3 her = isle.At(2000, -50000);
@@ -446,8 +447,9 @@ public sealed partial class KeysTest : SceneTree
                 await Frames(2);
                 float high = (isle.On(her).Y - isle.On(her + Vector3.Up * 1.5f).Y) / 540f, sky = isle.On(isle.Camera.Position + new Vector3(0f, 0f, -5000f)).Y / 540f;
                 GD.Print("she is ", high, " of the picture high and the horizon is at ", sky);
-                Look("she stands as tall in the picture and the horizon lies where Follow was told", Mathf.Abs(high - tall) < 0.03f && Mathf.Abs(sky - horizon) < 0.02f && isle.On(her).Y < 540f);
+                told &= Mathf.Abs(high - tall) < 0.03f && Mathf.Abs(sky - horizon) < 0.02f && isle.On(her).Y < 540f;
             }
+            Look("she stands as tall in the picture and the horizon lies where Follow was told", told);
             Spots village = new Spots(0, Spot.House("Hanne", 20000, -20000, 90, 4, 5000), Spot.Bench("the bench", 10000, -20000), Spot.Post("the lamp", 12000, -20000), Spot.Boat("the boat", 0, 95000));
             int had = isle.GetChildCount();
             isle.Build(village);
