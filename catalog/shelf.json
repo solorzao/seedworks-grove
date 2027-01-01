@@ -1,0 +1,24 @@
+{
+  "groups": [
+    {"id": "moves", "name": "Things that move"}
+  ],
+  "things": [
+    {"id": "railway", "group": "moves", "name": "A railway", "says": "A train with an engine and coaches, over bridges and through tunnels, from one station to the next.",
+      "more": "You can drive it, ride along in it, or watch it from a hill. Each station has its name, and the land makes room for the line by itself.",
+      "wish": "I would like a railway with a small station.",
+      "picture": "camera 7", "for": "deep", "kit": ["Assets/Game/Kit/Rails.cs", "Assets/Sim/Track.cs"], "seen": ["Rails", "Engine"]},
+    {"id": "window", "group": "moves", "name": "A ride at the window", "says": "You sit in the coach, and the land goes by outside.",
+      "more": "One hears the wheels on the rails, hollow on a bridge and close in a tunnel. What stands near the line rushes past.",
+      "wish": "I would like to ride along in the train and look out of its window.",
+      "picture": "camera 8", "for": "deep", "kit": ["Assets/Game/Kit/Ride.cs", "Assets/Game/Kit/Rails.cs", "Assets/Sim/Track.cs"], "seen": ["Window", "Along"]},
+    {"id": "cable-car", "group": "moves", "name": "A cable car", "says": "A cabin on a rope floats up the mountain, high over the trees.",
+      "more": "The same works for a ride through the clouds, or through a dream.",
+      "wish": "I would like a cable car that goes up a mountain.",
+      "picture": "rails 8", "for": "deep", "kit": ["Assets/Game/Kit/Rails.cs", "Assets/Sim/Track.cs"], "seen": ["Cabin", "Rope"]},
+    {"id": "boat", "group": "moves", "name": "A sailing boat", "says": "A small boat that lies on the waves and leaves foam behind.",
+      "more": "It can lie at a jetty, sail by itself, or take you along to another shore.",
+      "wish": "I would like a small boat with which I can sail out.",
+      "picture": "land 20", "for": "deep", "kit": ["Assets/Game/Kit/Village.cs", "Assets/Game/Kit/Ground.cs"], "seen": ["Boat"]}
+  ],
+  "left_out": {}
+}

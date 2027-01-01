@@ -54,12 +54,14 @@ catalog/
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
   styles.json                the styles that a game can be drawn in: what one sees, and the rules for whoever draws in one (tools/styles.py)
   fonts.json                 the fonts that a game can have, and the mood of each (tools/letters.py)
+  shelf.json                 what a game can have, in pictures: of each thing its name, a sentence, the wish that it becomes, and the files of the kit it stands for (tools/shelf.py)
   pulse.json                 what a game may take of a small laptop, an ordinary computer and a computer for games, and why it is that much (C11)
   fonts/                     these fonts, each as its makers gave it out, with its licence
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
   static/styles/             the studio's own example in every style, three pictures each, as `tools/styles.py samples` has drawn it: the gallery where a new game begins
+  static/shelf/              the pictures of catalog/shelf.json, one for each thing, cut from the sheets in docs/kit: "What your game can have" on the page
 docs/
   layout.md                  this page
   engine-seams.md            what was copied from Seedworks Studio, what differs, what we learned about Godot
@@ -152,6 +154,7 @@ tools/
   versions.py                new versions of a model, from what the person says to their click: the ticket, each version, the question, and the one that they took (C12, C19). `models.py` calls it
   godot_drafts.gd            draws them for it, as Godot does
   godot_words.gd             writes the words of a drawing into it as shapes, for both tools that draw them
+  shelf.py                   what a game can have: what of catalog/shelf.json fits a game and its kit, and what it has already. The page shows it, and a picture there becomes a wish
   styles.py                  the styles a game can be drawn in: its pictures in each of them and three views, the one that the person has taken (its star), and the star beside the game (C3, C7)
   godot_styles.cs            draws them for it, with the kit that every game has
   story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
@@ -461,6 +464,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/models` | with `?project=<slug>`: what the game is made of, its `.studio/models/models.json` (`tools/models.py`), and with each model the `version.json` of its versions |
 | `GET /api/pointed` | with `?project=<slug>&wish=<W-id>`: the picture at which the person pointed, with their numbers on it |
 | `GET /api/model` | with `?project=<slug>&id=hanne&version=1a&what=turn`: one file of a model, the sheet with all its sides (`what=turn`), how it stands and moves (`what=poses`) or its sound (`what=sound`). Without a `version` it is the one in the game |
+| `GET /api/shelf` | what a game can have, in groups: of each thing its name, what one gets, a wish in plain words, and the address of its picture (`catalog/shelf.json`, `tools/shelf.py`). With `?project=<slug>` only what fits that game and its kit, and with each thing whether it is in the game already |
 | `GET /api/styles` | every style of which there is an example, with its name, what one sees in it, and the addresses of the studio's own example in it: the whole, the evening, near. Three that lie far apart come first, and the realistic one is among them |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
