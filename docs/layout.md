@@ -287,7 +287,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/album/` | `tools/worktree.py` (`land`, and `remove` of a sketch's copy), with `tools/album.py` | how the game has grown: of each piece its picture, `T-0002.webp`, and its film, `T-0002.film-100-10-10.webp`, which the dashboard shows. A piece without a picture is not there. Not in git |
 | `<game>/.studio/models/<id>/<version>/` | `tools/versions.py` (`keep`) | a version of a model, such as `1a`: its pictures, and `version.json` with what it says, what it began at, its ticket, and what `models.json` says of a model's pictures. The page shows them. What counts is the log and the commit. Not in git |
 | `<game>/.studio/walk.png`, `.studio/walk/`, `.studio/walk.json` | `tools/godot_run.py` (`picture --walk`) | the marks of a walk in words, together and each alone, and its recording, for the agent who asked. Not in git |
-| `<game>/.studio/looked.txt` | `tools/worktree.py` (`land`) | what was printed while the game was played for the new picture of it that a landing has begun. Not in git |
+| `<game>/.studio/looked.txt` | `tools/worktree.py` (`land`), `tools/ticket.py` (`move`) in a sketch's copy | what was printed while the game was played for the new picture of it that a landing has begun, or a sketch that was changed after its picture. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/moments/` | `tools/godot_run.py` (`picture`) | only when a picture had too little time: the moments that were there by then, for the next go, which takes the others. They count for the very same game and recording. Not in git |
 | `<game>/.studio/along.png`, `<game>/.studio/along-<number>.png` | `tools/godot_run.py` (`picture --along`) | a place that is wider than the window from end to end in one picture, for the agent who asked, and the one with that number of several. Not in git |
@@ -364,7 +364,7 @@ One JSON object per line:
 | `map.done` | `tools/game_map.py` | the person called a part done for a stage | `part`, `stage`, in a run `answer` |
 | `map.reopened` | `tools/game_map.py` | the person took that back | `part`, in a run `answer` |
 | `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
-| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up`, in a run `answer` |
+| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up`, in a run `answer`, and `older_picture` of a sketch that was changed after its picture |
 | `ticket.tried` | `tools/sketch.py` | `try`: the rules of a sketch stand, and the stand-ins have played them. The plan can be begun now | |
 | `ticket.more_steps` | `tools/ticket.py` | the person lets builders make as many tool calls again for this ticket (C14). Each one counts | in a run `answer` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it), `after` (the ticket that it was begun on, only with `--after`) |

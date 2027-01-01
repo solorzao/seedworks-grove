@@ -109,6 +109,7 @@ AS_SAID = 'The first field is "These belong to your game, as you have said", for
     'text names them in one sentence. A field for which there is nothing is left out'
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
+LOOKED_AT = 600                 # seconds that a sketch stands in review before it is handed over as it is: the person could be playing it
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 FROM_IDEA = ", from your idea alone"  # what the person reads of a picture or a sketch that does not wait for their answers
 IDEAS = "suggestions"  # what a question is about that says what would do a game good: "<game> suggestions". "look" are the three pictures
@@ -497,7 +498,7 @@ def _of_game(view, asked, slug, title, state, folder):
         elif drawn["stage"] == "blocked" and not drawn["given_up"] and free(drawn["id"]) and said(drawn["id"]) <= newest("ticket." + "blocked", of=drawn["id"]):
             add("blocked", [drawn["id"]], "See what stands in the way of the %ssketch of your game" % ("second " if unmade else "") + unmade, (
                 "The plan does not wait for it. %sAsk whether you leave it out: %s") % (
-                    "" if _times_in(slug, drawn["id"], "blocked") > 1 else
+                    "" if len(_came_into(slug, drawn["id"], "blocked")) > 1 else
                     "When a fresh builder agent can get past what is in the way, it goes on (/build, \"A sketch\"), once. Else: ", _ask(slug, [drawn["id"]])))
 
     tried = _tried(slug, drawn["id"]) if drawn else ""
@@ -1212,10 +1213,10 @@ def _decided_in(slug):
     return (last.get("data") or {}).get("question") or ""
 
 
-def _times_in(slug, tid, stage):
-    """How many times this ticket has come into this stage."""
-    return sum(e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.moved" and (e.get("data") or {}).get("to") == stage
-               for e in studio_view.sound_events())
+def _came_into(slug, tid, stage):
+    """When this ticket came into this stage, each time, the last one at the end."""
+    return [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.moved"
+            and (e.get("data") or {}).get("to") == stage]
 
 
 def _tried(slug, tid):
@@ -1236,11 +1237,15 @@ def _sketch(slug, place, t, copy):
     """(text, how) of a sketch that has its ticket already, and nobody is at work on it."""
     it, agent = {"place": place, "id": t["id"]}, "the builder agent in the background, with the ticket, its copy and .claude/skills/build/sketch.md"
     if t["stage"] == "review":
-        no = "It was sent back once already: a second time only when it cannot be played, and then to blocked" if _times_in(slug, t["id"], "review") > 1 else \
-            "When something is missing without which nobody can play it, or it does not look like the picture: once more " + agent + ", and what is missing"
-        return "Look at the sketch of your game, so that you can play it", (
-            "python tools/sketch.py show --project-dir %(place)s says where its copy lies. Open .studio/looks.png in there. Can it be played, read and liked: python "
-            "tools/ticket.py move --project-dir %(place)s %(id)s done, and commit that with the builder's answer (/build, \"A sketch\"). " % it + no)
+        came = _came_into(slug, t["id"], "review")
+        no = "It was sent back once already, and not a second time: when nobody can play it, it goes to blocked" if len(came) > 1 else \
+            "Only when something keeps somebody from playing it to the end or from reading it: once more " + agent + ", and what is in the way"
+        late = "Hand it over now, with what you have seen of it: it has stood in review for more than ten minutes, and they could be playing it. " if \
+            came and running.age(came[-1]) > LOOKED_AT else ""
+        return "Look at the sketch of your game, so that you can play it", late + (
+            "python tools/sketch.py show --project-dir %(place)s says where its copy lies. Open .studio/looks.png in there, or look.png: one picture that is there is "
+            "enough, also from before its last change, and none is made of a later moment. What one can play to the end and read is theirs at once: python tools/ticket.py move --project-dir %(place)s "
+            "%(id)s done, and commit that with the builder's answer and what is not beautiful yet, for the plan is written from it (/build, \"A sketch\"). " % it + no)
     if t["stage"] in ("backlog", "ready"):
         return "Make a quick sketch of your game that you can play", (
             "Its ticket %(id)s is there. When git status --short names it, commit it with log/events.jsonl. When python tools/worktree.py list --project-dir %(place)s "

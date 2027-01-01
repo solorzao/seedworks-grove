@@ -3319,11 +3319,13 @@ def keep_look(place, copy):
 
 def look_anew(game):
     """Let a program of its own play a round of the game as it is now, for its picture and its film on the person's page (tools/godot_run.py), and wait for
-    nothing. What it says lies in LOOKED."""
+    nothing. The stand-in of a sketch has played one already (tools/sketch.py). What the program says lies in LOOKED."""
     if not (game / "Assets" / "Game").is_dir():  # nothing is drawn in it
         return
     (game / LOOKED).parent.mkdir(exist_ok=True)
-    fc.on_its_own([fc.TOOLS_DIR / "godot_run.py", "picture", game, "--played"], game / LOOKED)
+    import godot_run
+    how = ["--tape", game / godot_run.ROUND] if (game / "Assets/Sim/Sketch.cs").is_file() else ["--played"]
+    fc.on_its_own([fc.TOOLS_DIR / "godot_run.py", "picture", game, *how], game / LOOKED)
 
 
 def _commit_the_end(place, tid, news):
