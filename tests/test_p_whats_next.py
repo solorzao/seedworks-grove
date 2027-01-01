@@ -1867,6 +1867,18 @@ class BellTests(RunBase):
         self.assertIn("python tools/whats_next.py --bell", lines[1])
         self.assertIn("a red ball", said)
 
+    def test_a_ticket_rings_when_the_one_that_it_was_begun_on_is_handed_over_and_not_before(self):
+        on_the_page(self.slice)
+        for tid, more in (("T-0001", {}), ("T-0002", {"after": "T-0001"})):
+            self.ticket(tid, "building")
+            self.emit("ticket.copied", ticket=tid, data={"goes_on": False, **more})
+        self.emit("ticket.saved", ticket="T-0002", actor="qa")
+        self.run_is(helpers=1, left=[i["key"] for i in self.items()["now"]])  # the builder of T-0001
+        self.at[61] = lambda: self.ticket("T-0001", "review")
+        said, after = self.bell()
+        self.assertTrue(61 <= after <= 61 + 2 * whats_next.LOOK, said)
+        self.assertIn("first `worktree.py update`, then its builder", said)
+
     def test_the_list_is_worked_out_only_when_something_has_changed_or_a_minute_is_over(self):
         self.bell(minutes=5)
         self.assertLessEqual(self.built.call_count, 5 + 2)
