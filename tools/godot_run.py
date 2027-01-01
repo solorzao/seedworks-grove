@@ -928,7 +928,7 @@ class _Part:
         self.at, self.of, self.watch, self.stop, self.only = at, of, watch, stop, only
         self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
-        self.made, self.told, self.crashes, self.trace = Path(made), set(), [], ""
+        self.made, self.told, self.crashes, self.trace, self.slow, self.why = Path(made), set(), [], "", False, ""
         if at:
             self.made = self.work / "g"
             shutil.copytree(made, self.made)
@@ -951,6 +951,19 @@ class _Part:
             self._go(godot, self.work / "b", BOOT_MOST - self.ran.seconds)
             self.crashed()
 
+    def out_of_time(self):
+        """Did its time run out, and nothing else is wrong as far as it came? A computer with much to do looks like that, too."""
+        return self.ran.code is None and not (self.red or self.crashes or errors(self.ran))
+
+    def alone(self, godot, most):
+        """Once more, when no other one is at work. Returns whether it came to its end."""
+        (self.work / "b").mkdir(exist_ok=True)
+        self._go(godot, self.work / "b", most, BOOT_LIMIT / 2)
+        self.slow = True
+        if self.ran.code is None:
+            self.why = " when it was played once more, alone: it hangs, or this computer is very busy"
+        return self.ran.code is not None
+
     def crashed(self):
         """Did Godot crash by itself? Then it is noted how and where."""
         known = self.ran.code in CRASHED or self.ran.code in _HANDLED and _crashed(self.ran.code, self.ran.err)
@@ -959,14 +972,14 @@ class _Part:
             self.crashes.append((self.ran, self.where()))
         return itself
 
-    def _go(self, godot, folder, most):
+    def _go(self, godot, folder, most, quiet=None):
         (folder / "home").mkdir(exist_ok=True)
         self.others, self.done, self.red, its_list = [], 0, False, folder / "list.txt"
         run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
         results, also = folder / "results.json", dict.fromkeys(PERSONS, str(folder / "home"))
         also["STUDIO_BOOT_PART"] = f"{self.at}\n{self.of}\n{its_list}\n{self.only}" if self.of else ""
         self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=most,
-                              log=folder / "godot.log", watch=self.listen, quiet=BOOT_LIMIT, also=also, stop=self.stop)
+                              log=folder / "godot.log", watch=self.listen, quiet=quiet or BOOT_LIMIT, also=also, stop=self.stop)
         try:
             self.names = its_list.read_bytes().decode("utf-8").split("\0") if self.of else None
         except FileNotFoundError:
@@ -1012,6 +1025,11 @@ def _side_by_side(godot, project_dir, work, watch, only):
             while concurrent.futures.wait(jobs, 0.2, concurrent.futures.FIRST_EXCEPTION).not_done and not any(
                     job.done() and job.exception() for job in jobs):
                 pass
+            if parts[1:] and not any(job.exception() for job in jobs if job.done()):
+                ends = time.monotonic() + BOOT_MOST / 2  # for all of them: a game that hangs is red soon after
+                for part in parts:
+                    if part.out_of_time() and not (time.monotonic() < ends and part.alone(godot, ends - time.monotonic())):
+                        break
         finally:
             stop.set()
     for job in jobs:
@@ -1061,8 +1079,8 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
     write. `watch` gets the line of each test as soon as it is done, and at the end what else was printed, one Godot after the other.
     With `only` nothing but the tests that have these words in their names: no check may ask for that.
 
-    A part in which Godot crashed by itself is played once more (_Part.play). When all is well then, the text says so behind the count,
-    after a "; ". `game` is where the trace is kept.
+    A part in which Godot crashed by itself is played once more (_Part.play), and one whose time ran out, after the others and alone
+    (_side_by_side). When all is well then, the text says so behind the count, after a "; ". `game` is where the trace is kept.
     """
     parts = _side_by_side(godot, project_dir, work, watch, only)
     for part in parts if watch else ():
@@ -1090,7 +1108,7 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         again = bool(complaints) and complaints[0] in known  # a fault of the game's is printed by every Godot, and to read it once is enough
         known.update(complaints[:1])
         if part.ran.code is None:
-            said.append(part.problem + part.stood())
+            said.append(part.problem + part.stood() + part.why)
             continue
         trace = _keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code, part.ran.err) and not again else ""
         if part.lost:
@@ -1098,6 +1116,9 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
                 f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code, part.ran.err)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
             said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}") + trace)
+    slow = sum(part.slow and not part.lost for part in parts)
+    if slow:
+        notes.append(f"this computer is very busy: the time of {slow} of the {len(parts)} Godots ran out, and alone {'each' if slow > 1 else 'it'} came to its end")
     if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
         said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
     if not said and (len(tests) != count or any(part.names != names for part in parts)):
