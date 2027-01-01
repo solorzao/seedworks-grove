@@ -118,8 +118,8 @@ def over_and_over(rounds=12, ticks=7200, memory=0.0, nodes=0.0, lost=0.0, object
 
 
 class TestPlayedOverAndOver(unittest.TestCase):
-    def looked(self, said):
-        return growth.of_rounds(said, LEAST, THINGS)
+    def looked(self, said, ticks=7200):
+        return growth.of_rounds(said, ticks, LEAST, THINGS)
 
     def test_what_every_round_leaves_behind_is_found_to_the_last_node(self):
         self.assertEqual(self.looked(over_and_over(nodes=60, objects=60, memory=15.4)),
@@ -137,12 +137,31 @@ class TestPlayedOverAndOver(unittest.TestCase):
 
     def test_a_computer_that_was_too_slow_says_nothing(self):
         self.assertIsNone(self.looked(over_and_over(rounds=7, memory=50)))
-        self.assertIsNone(self.looked(over_and_over(ticks=600, memory=50)), "that are two minutes")
+        self.assertIsNone(self.looked(over_and_over(ticks=600, memory=50), 600), "that are two minutes")
         self.assertIsNone(self.looked(""))
 
-    def test_a_round_that_was_cut_off_does_not_count(self):
-        said = over_and_over(memory=15).splitlines()
-        self.assertEqual(self.looked("\n".join(said[:-3]))["rounds"], 11)
+    def test_a_slow_computer_does_not_come_equally_far_in_each_round_and_that_is_no_growth(self):
+        lines = [[line for line in over_and_over().splitlines() if line.startswith("@ holds %d " % n)] for n in range(12)]
+        for more in (1, -1):  # within a round there are more and more things, or fewer and fewer, and a new round has as many as the one before
+            said = []
+            for n, its in enumerate(lines):
+                for m, line in enumerate(its[:1 + n // 2]):  # and each goes further than the last one
+                    words = line.split()
+                    words[5] = str(400 + more * 60 * m)
+                    said.append(" ".join(words))
+            self.assertEqual(self.looked("\n".join(said)), {"minutes": 23.7, "rounds": 12, "memory": 0.0}, more)
+
+    def test_what_each_new_round_leaves_behind_does_not_count_more_often_where_a_slow_computer_plays_only_a_piece_of_each(self):
+        def pieces(a_minute=0, a_round=0):
+            out, ticks = [], 0
+            for n in range(12):
+                for tick in range(1, (1000, 3000)[n % 2], 601):
+                    out.append("@ holds %d %d %d %d 0 1640 10 0 %d 2048" % (n, tick, ticks + tick, 30 + a_round * n + round(a_minute * (ticks + tick) / 3600), 404 * 1024))
+                ticks += (1000, 3000)[n % 2]
+            return self.looked("\n".join(out))["nodes"]
+        self.assertAlmostEqual(pieces(a_minute=60), 60, delta=2)
+        self.assertAlmostEqual(pieces(a_round=20), 10, delta=1, msg="20 in each round, and one of two minutes each time")
+        self.assertAlmostEqual(pieces(a_minute=60, a_round=20), 70, delta=4)
 
     def test_it_says_where_to_look(self):
         for which, words in (({"nodes": 60}, "AddChild"), ({"lost": 60}, "RemoveChild"), ({"objects": 60}, "pictures, sounds"), ({"memory": 20}, "a list that is only added to")):
@@ -369,7 +388,7 @@ class GodotTests(Base):
             self.assertIsNone(godot_run.prepare(GODOT, game, work / "game", keep=True, tape=True, pulse=pulse._lay))
             values = godot_run._Recorded(work / "tape.json", said.append)
             also = values.put_into(work / "game", work / "home")
-            with mock.patch.object(pulse, "GOES_ON", 5):
+            with mock.patch.multiple(pulse, GOES_ON=5, AT_MOST=200):
                 stays, leaks = (pulse._over_and_over(GODOT, work, values, {**also, "LEAKS": word}, said.append) for word in ("no", "yes"))
         if None in (stays["memory"], leaks["memory"]) and "too slow" in " ".join(said):
             self.skipTest("this computer has too much else to do: %s" % said)
