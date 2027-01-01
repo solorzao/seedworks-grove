@@ -2406,30 +2406,31 @@ class GodotRunTests(TempFolder):
         self.assertNotIn("every number changes the game", detail)
 
     # ---- with Godot
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a crash made on purpose ends in another way each time there (docs/engine-seams.md, fault 3)")
     def test_a_test_that_crashes_godot(self):
         """Once, as Godot does by itself now and then, and each time: what the game does is no accident."""
         self.change("Assets/Tests/BootTest.cs", '            Test("held keys move the paddle"', '            Test("crash at first", t => t.Crash(true)),\n'
                     '            Test("crash each time", t => t.Crash(false)),\n            Test("held keys move the paddle"')
-        self.change("Assets/Tests/BootTest.cs", "        private PongGame Pong()", """        private async Task Crash(bool once)
+        self.change("Assets/Tests/BootTest.cs", "        private PongGame Pong()", """        [System.Runtime.InteropServices.DllImport("libc")] private static extern int raise(int signal);
+
+        private async Task Crash(bool once)
         {
             string file = ProjectSettings.GlobalizePath("res://crashed");
             if (once && System.IO.File.Exists(file)) return;
             System.IO.File.WriteAllText(file, "");
             await Frames(1);
-            Root.Free(); // the window that it is in
-            await Frames(3);
+            raise(11); // as when Godot's own code goes wrong
         }
 
         private PongGame Pong()""")
         self.assertIsNone(godot_run.prepare(GODOT, self.game, self.tmp / "made"))
-        where = '(while it played "crash %s"|after its last test) '  # a busy computer comes to its end before the crash
-        for words, ok, said in (("at first", True, r'1/1; Godot itself crashed once, %s\(SIG\w+, exit code -\d+\), and was started again'),
-                                ("each time", False, r'Godot itself crashed twice: %s\(SIG\w+, .*')):
+        for words, ok, said in (
+                ("at first", True, r'1/1; Godot itself crashed once, while it played "crash at first" \(SIGSEGV, exit code -(6|11)\), and was started again\. Its trace: '),
+                ("each time", False, r'Godot itself crashed twice: while it played "crash each time" \(SIGSEGV, exit code -(6|11)\), and when it was started again, while it')):
             with tempfile.TemporaryDirectory() as work:
                 found = godot_run.boot_test(GODOT, self.tmp / "made", work, only="crash " + words, game=self.game)
             self.assertEqual(found[0], ok, found[1])
-            if os.name != "nt":  # there it is an access violation
-                self.assertRegex(found[1], "^" + said % (where % words))
+            self.assertRegex(found[1], "^" + said)
         self.assertEqual(len(list((self.game / godot_run.CRASHES).iterdir())), 2)
 
     def test_a_compile_error_in_the_game_layer(self):
