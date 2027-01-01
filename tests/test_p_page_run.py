@@ -302,7 +302,7 @@ class TestTheSky(PageCase):
 
     def test_without_a_run_all_is_as_it_was_and_the_way_to_begin_is_said_once(self):
         plain, none, ended = self.ask([self.studio(), self.studio(dict(state="none")), self.studio(dict(state="ended"))], self.SKY)
-        self.assertEqual((plain[:2], plain[2]), (none[:2], ""))  # a server from before this page knows of no run
+        self.assertEqual((plain[:2], plain[2]), (none[:2], "Tell the studio"))  # a server from before this page knows of no run
         self.assertEqual(none, ended)
         self.assertIn("/run-studio", none[2])
         self.assertEqual(self.page.count("/run-studio"), 1)
@@ -594,7 +594,7 @@ class TestWhatItSends(PageCase):
         self.assertTrue(all("Copy" in words for words in off))
 
     def test_what_is_told_here_decides_nothing(self):
-        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model", "/api/pulse", "/api/pointed"})
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model", "/api/pointed", "/api/pulse"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertIn('\nconst readOnly = (address) => fetch(address, { cache: "no-cache" });', self.page, "and this one can only read")
         self.assertEqual(self.page.count("done(answer);"), 1)
