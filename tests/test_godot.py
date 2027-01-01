@@ -1949,6 +1949,13 @@ class PlayTests(TempFolder):
             self.assertEqual(godot_run._commit(self.game), "unknown")
 
 
+def webp(held, wide=6400, high=3600):
+    """What Godot writes for a picture without glass, as far as anything here reads it."""
+    frame = b"\0\0\0\x9d\x01\x2a" + struct.pack("<2H", wide, high) + held
+    chunk = b"VP8 " + struct.pack("<I", len(frame)) + frame + b"\0" * (len(frame) % 2)
+    return b"RIFF" + struct.pack("<I", 4 + len(chunk)) + b"WEBP" + chunk
+
+
 class PictureTests(TempFolder):
     """godot_run.picture, with the window played by a function."""
 
@@ -1975,7 +1982,7 @@ class PictureTests(TempFolder):
             if takes and ends[0].code not in (5, 132, 134, 139, -4):
                 Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
                 if "film" in given:
-                    Path(given["film"]).write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 25 + b"moments " + given["film-ticks"].encode())
+                    Path(given["film"]).write_bytes(webp(b"moments " + given["film-ticks"].encode() + b","))
                 if "fullest" in given:
                     first = given["ticks"].split(",")[0]
                     Path(given["fullest"]).write_bytes(b"picture at " + first.encode())
@@ -2011,7 +2018,7 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture())
         self.assertEqual((its.read_bytes(), self.said), (b"picture at 60", [f"Saved: {its.resolve()}"]))
 
-    def test_a_small_copy_for_the_album_lies_beside_the_picture_and_the_film_of_the_dashboard(self):
+    def test_a_small_copy_for_the_album_lies_beside_the_picture_of_the_dashboard(self):
         """It counts while it is as old as the one beside it (tools/album.py)."""
         made, its = self.tmp / "fullest.png", self.game / ".studio"
         its.mkdir(exist_ok=True)
@@ -2164,7 +2171,7 @@ class PictureTests(TempFolder):
                 self.assertIsNone(self.picture(says=[f"tape: seed 7, {ticks} ticks"], tape=self.tape(ticks=ticks)))
                 self.assertEqual(godot_run.film_in(film), {"moments": moments, "across": 10, "rate": 10})
                 taken = film.read_bytes().split(b"moments ")[1].split(b",")
-                self.assertEqual((taken[0], taken[-1]), (b"%d" % first, b"%d" % ticks), "its last ten seconds")
+                self.assertEqual((taken[0], taken[-2]), (b"%d" % first, b"%d" % ticks), "its last ten seconds")
         self.assertIn("(from tick 3406 on, for the dashboard)", self.said[-1])
         kept = film.read_bytes()
         self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
@@ -2179,7 +2186,7 @@ class PictureTests(TempFolder):
             self.assertFalse(film.exists(), "an old film does not belong to a new game")
             film.write_bytes(kept)
             (self.game / "Assets/new.txt").unlink()
-        film.write_bytes(godot_run.as_film(b"\x89PNG\r\n\x1a\n" + b"x" * 60, 9))
+        film.write_bytes(godot_run.as_film(webp(b"x"), 9))
         with mock.patch.object(self, "file", None):
             self.assertIsNone(self.picture(ticks=60))
         self.assertFalse(film.exists(), "nobody knows which game this one shows")
@@ -2207,6 +2214,36 @@ class PictureTests(TempFolder):
                 self.assertEqual(len([line for line in self.said if line.startswith(kept)]), 1)
                 self.assertIn(f"Saved: {(self.game / godot_run.LOOKS).resolve()}", self.said[1])
                 self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")], "nobody waits for a film that is not kept")
+
+    def test_a_film_says_itself_what_lies_in_it_and_stays_a_picture_that_others_can_read(self):
+        """What is of the studio lies behind the picture, where a WebP has room for it: VP8X first, then the picture as Godot wrote it."""
+        file, of = self.tmp / "film.webp", "0123456789abcdef"
+        for held in (b"even", b"uneven."):
+            plain = webp(held, 6400, 3600)
+            film = godot_run.as_film(plain, 97, of=of)
+            file.write_bytes(film)
+            self.assertEqual((godot_run.film_in(file), godot_run.whole(file)), ({"moments": 97, "across": 10, "rate": 10}, True))
+            self.assertEqual((film[:4], int.from_bytes(film[4:8], "little"), film[8:12], len(film) % 2), (b"RIFF", len(film) - 8, b"WEBP", 0))
+            self.assertEqual(film[12:30], b"VP8X\x0a\0\0\0\0\0\0\0" + (6399).to_bytes(3, "little") + (3599).to_bytes(3, "little"))
+            self.assertEqual(film[30:30 + len(plain) - 12], plain[12:])
+            behind = film[30 + len(plain) - 12:]
+            self.assertEqual((behind[:4], behind[8:].rstrip(b"\0")), (b"FILM", b"studio-film\x0097 10 10 " + of.encode()))
+            file.write_bytes(film[:-4])
+            self.assertFalse(godot_run.whole(file), "it was cut off")
+            file.write_bytes(plain)
+            self.assertEqual((godot_run.film_in(file), godot_run.whole(file)), (None, True))
+
+    def test_the_film_of_an_older_studio_counts_until_there_is_a_newer_one(self):
+        """Beside that PNG lay a small copy of it with the name that the film has now."""
+        new, old = self.game / godot_run.FILM, self.game / godot_run.OLD_FILM
+        new.parent.mkdir(exist_ok=True)
+        self.assertEqual(godot_run.film_of(self.game), new)
+        old.write_bytes(godot_run.as_film(b"\x89PNG\r\n\x1a\n" + b"x" * 60, 9))
+        new.write_bytes(webp(b"small"))
+        self.assertEqual((godot_run.film_of(self.game), godot_run.film_in(old)["moments"]), (old, 9))
+        with mock.patch.object(self, "file", None):
+            self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
+        self.assertEqual((godot_run.film_of(self.game), old.exists()), (new, False))
 
     def test_a_picture_is_older_than_what_was_changed_while_it_was_taken(self):
         """With a film it may take eight minutes. Rules that were changed meanwhile are not in it, and a sketch would be done with it."""
@@ -2240,7 +2277,7 @@ class PictureTests(TempFolder):
         self.assertFalse(self.file.exists())
 
     def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
-        """Windows takes no file away that somebody reads, and a browser shows also the half of a PNG."""
+        """Windows takes no file away that somebody reads, and a browser shows also the half of a picture."""
         film, refused, written = self.game / godot_run.FILM, [], []
         film.parent.mkdir(exist_ok=True)
         film.write_bytes(b"old")
@@ -2256,7 +2293,15 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
         self.assertEqual((len(refused), godot_run.film_in(film)["moments"]), (1, 34))
         self.assertNotIn(film.resolve(), [path.resolve() for path in written])
-        self.assertEqual([path.name for path in film.parent.glob("film*")], ["film.png"])
+        self.assertEqual([path.name for path in film.parent.glob("film*")], ["film.webp"])
+
+    def test_a_film_that_godot_wrote_only_in_part_is_none(self):
+        """Its picture is there all the same. The tool itself fell over one of few bytes, and made a longer one look whole."""
+        film = self.game / godot_run.FILM
+        for raw in (webp(b"cut off in the middle")[:-9], webp(b"")[:20], b""):
+            with mock.patch.object(self, "file", None), mock.patch.object(sys.modules[__name__], "webp", return_value=raw):
+                self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
+            self.assertEqual(((self.game / godot_run.LOOK).is_file(), film.exists()), (True, False), raw)
 
     def test_a_round_of_the_stand_in_is_shown_and_the_end_of_it_is_not_the_picture_of_the_game(self):
         """The panel at the end of a round hid the game, and more was to be seen on it than anywhere else."""
@@ -3209,11 +3254,14 @@ func _initialize() -> void:
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, report=said.append))
         film = self.game / godot_run.FILM
         self.assertEqual(godot_run.film_in(film), {"moments": 100, "across": 10, "rate": 10})
-        self.assertEqual(struct.unpack(">2I", film.read_bytes()[16:24]), (3200, 1800), "ten rows of ten, each 320 wide")
-        for big in (look, film):  # the same once more, small, for the album of the game
-            small = big.with_suffix(".webp")
-            self.assertEqual((small.read_bytes()[8:12], small.stat().st_mtime_ns), (b"WEBP", big.stat().st_mtime_ns))
-            self.assertLess(small.stat().st_size, 800_000)
+        raw = film.read_bytes()
+        self.assertEqual([int.from_bytes(raw[at:at + 3], "little") + 1 for at in (24, 27)], [6400, 3600], "ten rows of ten, each 640 wide")
+        self.assertEqual([n & 0x3FFF for n in struct.unpack("<2H", raw[44:48])], [6400, 3600], "and so does the picture in it say")
+        self.assertTrue(godot_run.whole(film))
+        small = look.with_suffix(".webp")  # the same once more, small, for the album of the game
+        self.assertEqual((small.read_bytes()[8:12], small.stat().st_mtime_ns), (b"WEBP", look.stat().st_mtime_ns))
+        for file in (small, film):
+            self.assertLess(file.stat().st_size, 800_000)
         # When nothing but a page is there at the end, the page of the dashboard shows the game all the same.
         self.change("Assets/Game/PongView.cs", "if (_pong == null) return;\n            DrawRect(", "if (_pong == null || Runner.World.Tick >= 250) return;\n            DrawRect(")
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))
@@ -3355,14 +3403,14 @@ func _process(_delta: float) -> void:
 """, encoding="utf-8")
         slow = "\t_slow = ("
         self.assertEqual(script.count(slow), 1)
-        for tape, more in (("x", []), ("", [f"--film={self.tmp / 'film.png'}", "--film-ticks=6,12"])):
+        for tape, more in (("x", []), ("", [f"--film={self.tmp / 'film.webp'}", "--film-ticks=6,12"])):
             for how in ("false and ", "true or "):  # as with a graphics card, and without one
                 file, out = self.tmp / "picture.gd", self.tmp / "a.png"
                 file.write_text(script.replace(slow, f"\t_slow = {how}("), encoding="utf-8", newline="\n")
                 ran = godot_run.run([*godot_run._screen(), GODOT, "--path", made, "--audio-driver", "Dummy", "--fixed-fps", "60", "--script", file, "--",
                                      f"--picture={out}", "--ticks=20", *more], made, 450, also={**godot_run._apart(self.tmp / "home"), "STUDIO_TAPE": tape})
                 self.assertEqual(ran.code, 0, ran.out + ran.err)
-                pictures.append([out.read_bytes(), more and (self.tmp / "film.png").read_bytes()])
+                pictures.append([out.read_bytes(), more and (self.tmp / "film.webp").read_bytes()])
         self.assertEqual(pictures[0], pictures[1], "the picture is of another tick")
         self.assertEqual(pictures[2], pictures[3], "the light is another one")
 

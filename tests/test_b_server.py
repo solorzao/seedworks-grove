@@ -901,15 +901,21 @@ class TestWhatThePageGets(TellBase):
         self.assertEqual(self.ask("GET", "/api/draft?project=demo&name=a", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
 
     def test_the_picture_is_that_of_a_listed_game_and_no_other_file(self):
-        look, film = (self.game / ".studio" / name for name in ("look.png", "film.png"))
+        look, film, old = (self.game / ".studio" / name for name in ("look.png", "film.webp", "film.png"))
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.parent.mkdir(exist_ok=True)
         look.write_bytes(b"\x89PNG\r\n\x1a\npicture")
         status, headers, raw = self.ask("GET", "/api/picture?project=demo")
         self.assertEqual((status, headers["Content-Type"], raw), (200, "image/png", b"\x89PNG\r\n\x1a\npicture"))
         self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[0], 404)
-        film.write_bytes(b"\x89PNG\r\n\x1a\nfilm")
-        self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[2], b"\x89PNG\r\n\x1a\nfilm")
+        its = server.godot_run.as_film(b"\x89PNG\r\n\x1a\n" + b"x" * 60, 9)  # an older studio left it, and a small copy beside it
+        old.write_bytes(its)
+        film.write_bytes(b"RIFF\0\0\0\0WEBPsmall")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[2], its)
+        old.unlink()
+        film.write_bytes(b"RIFF\0\0\0\0WEBPfilm")
+        status, headers, raw = self.ask("GET", "/api/picture?project=demo&film=1")
+        self.assertEqual((status, headers["Content-Type"], raw), (200, "image/webp", b"RIFF\0\0\0\0WEBPfilm"))
         self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=../../game.json")[2], b"\x89PNG\r\n\x1a\npicture")
         film.write_bytes(b"<svg>no film of ours</svg>")
         self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[0], 404)
@@ -920,8 +926,8 @@ class TestWhatThePageGets(TellBase):
         self.assertEqual(self.ask("GET", "/api/picture?project=demo&sketch=1")[0], 404)  # that of the game is not that of its sketch
         copy = self.tmp / "copy"
         (copy / ".studio").mkdir(parents=True)
-        for name in ("look", "film"):
-            (copy / ".studio" / (name + ".png")).write_bytes(b"\x89PNG\r\n\x1a\nsketch " + name.encode())
+        for name in (look.name, film.name):
+            (copy / ".studio" / name).write_bytes(b"\x89PNG\r\n\x1a\nsketch " + name[:4].encode())
         with mock.patch.object(server.sketch, "of", return_value={"ticket": "T-0001", "copy": copy, "done": ""}):
             self.assertEqual([self.ask("GET", "/api/picture?project=demo&sketch=1" + more)[2][8:] for more in ("", "&film=1")], [b"sketch look", b"sketch film"])
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0001&film=1")[2][8:], b"sketch film")  # it is in the album, and still lies in its copy

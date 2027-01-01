@@ -21,6 +21,7 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "tools"), str(Path(__file__).resolve().parent)]
 import carry  # noqa: E402
 import factory_common  # noqa: E402
+import godot_run  # noqa: E402
 import sketch  # noqa: E402
 import studio_view  # noqa: E402
 import ticket  # noqa: E402
@@ -1430,7 +1431,6 @@ class RefusedTests(Carrying):
 
 class SketchTests(Carrying):
     """The sketch of a game never lands, and can be played only in its copy."""
-    FILM = b"\x89PNG\r\n\x1a\n" + b"\r\0\xff\n" * 7 + b"\xfftEXtstudio-film\x0042 10 10\r\n"
     PNG, END = b"\x89PNG\r\n\x1a\n", b"IEND\xaeB`\x82"
 
     def setUp(self):
@@ -1441,14 +1441,18 @@ class SketchTests(Carrying):
         self.git("commit", "-q", "-m", "What a sketch begins with")
         self.git("push", "-q", "origin", "HEAD:main")
 
+    def film(self, word):
+        held = b"\r\0\xff\n" * 4 + word
+        return godot_run.as_film(b"RIFF\0\0\0\0WEBPVP8 " + len(held).to_bytes(4, "little") + held + b"\0" * (len(held) % 2), 42)
+
     def looks(self, at, word=b"one"):
         """Its picture and film, as they were made at this time of a game that is a little older: else it is not done (tools/ticket.py)."""
         for file in (self.copy_of("T-0003") / "Assets").rglob("*.*"):
             os.utime(file, (at - 1, at - 1))
         folder = self.copy_of("T-0003") / ".studio"
         folder.mkdir(exist_ok=True)
-        for name, now in (("look.png", word), ("looks.png", word * 3), ("film.png", self.FILM + word)):
-            (folder / name).write_bytes((b"" if name == "film.png" else self.PNG) + now + self.END)
+        for name, now in (("look.png", word), ("looks.png", word * 3), ("film.webp", None)):
+            (folder / name).write_bytes(self.PNG + now + self.END if now else self.film(word))
             os.utime(folder / name, (at, at))
 
     def sketched(self, stage="done", at=1_700_000_000):
@@ -1477,13 +1481,13 @@ class SketchTests(Carrying):
         self.assertEqual((sketch.of(self.game)["copy"], studio_view._sketch(self.game, [])), (self.copy_of("T-0003"), made))
         self.assertEqual((made["at"][:10], made["film"]["moments"]), ("2023-11-14", 42))
         copy = self.copy_of("T-0003")
-        self.assertEqual((copy / ".studio" / "film.png").read_bytes(), self.FILM + b"one" + self.END)
+        self.assertEqual((copy / ".studio" / "film.webp").read_bytes(), self.film(b"one"))
         self.assertTrue((copy / "Assets/Game/Bee.cs").is_file() and not (copy / "Assets/Game/View.cs").exists())
         self.assertEqual((self.git("status", "--porcelain", at=copy), self.not_committed()), ("", ""))
         self.assertEqual(self.carried("fetch"), "Everything that GitHub has is here.\n")
         before = self.there()
         self.assertEqual((self.carried("push").count("\n"), self.there()), (1, before))  # the same pictures do not go twice
-        self.assertEqual(self.git("ls-tree", "-r", "--name-only", "origin/look/pong-T-0003").split(), ["film.png", "look.png", "looks.png"])
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", "origin/look/pong-T-0003").split(), ["film.webp", "look.png", "looks.png"])
         self.assertNotIn(".png", self.git("ls-tree", "-r", "--name-only", "HEAD", "--", "games/pong/.studio"))
 
     def test_the_newer_pictures_go_on_and_older_ones_never_take_their_place(self):
@@ -1492,7 +1496,7 @@ class SketchTests(Carrying):
         self.cloud()
         self.carried("fetch")
         self.looks(1_700_000_100, b"two")
-        (self.copy_of("T-0003") / ".studio" / "film.png").unlink()  # the film of one that went on is made later than its picture, or never
+        (self.copy_of("T-0003") / ".studio" / "film.webp").unlink()  # the film of one that went on is made later than its picture, or never
         self.carried("push")
         self.home()
         self.looks(1_700_000_050, b"older")

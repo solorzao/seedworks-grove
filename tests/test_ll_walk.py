@@ -172,7 +172,7 @@ class WhatIsShown(WalkCase):
         self.assertTrue(str(problem).startswith("the walk stopped in line 3"), problem)
 
     def test_the_mark_film_begins_the_film_of_the_page_and_the_fullest_mark_in_it_is_its_picture(self):
-        engine, png = self.tmp / "godot", b"\x89PNG\r\n\x1a\n" + b"x" * 60
+        engine, png = self.tmp / "godot", b"\x89PNG\r\n\x1a\n" + b"x" * 60 + b"IEND\xaeB`\x82"
         engine.write_text("", encoding="utf-8")
         look, film = (self.game / name for name in (godot_run.LOOK, godot_run.FILM))
         self.addCleanup(shutil.rmtree, look.parent, True)

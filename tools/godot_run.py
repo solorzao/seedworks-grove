@@ -31,7 +31,7 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  the beginning to the end. Several moments, also without a tape, come into
                                                  one picture. Without a file that is .studio/looks.png, and the moment on
                                                  which most is to be seen alone .studio/look.png, and when --ticks is not given
-                                                 either, the last ten seconds .studio/film.png, which the page shows as a film.
+                                                 either, the last ten seconds .studio/film.webp, which the page shows as a film.
                                                  The recording of the tests, tests/tapes/sample.json, never takes the place of a played
                                                  round or a walk there: then only .studio/looks.png is written.
   python tools/godot_run.py picture <game_dir> [<file.png>] --played [--seed 2] [--ticks 120,300,480]
@@ -183,7 +183,8 @@ ALONG_SCRIPT = Path(__file__).resolve().parent / "godot_along.gd"
 ALONG_TICKS, ALONG_LIMIT = 90, 180  # so long a place is there before it is looked at, and seconds for all of it
 LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard shows
 LOOKS = ".studio/looks.png"  # and where several moments lie together
-FILM = ".studio/film.png"  # and the moments that the dashboard shows one after the other: it shows the same game as the look.png beside it, or is not there
+FILM = ".studio/film.webp"  # and the moments that the dashboard shows one after the other: it shows the same game as the look.png beside it, or is not there
+OLD_FILM = ".studio/film.png"  # that of an older studio, half as sharp. A film.webp beside it is its small copy and does not say that it is a film
 FILM_RATE = 10  # moments of it in a second
 FILM_MOST = 100  # moments: of a longer recording the last ones, for tests lead up to what is new
 FILM_ACROSS = 10  # so many of them beside each other
@@ -2015,19 +2016,35 @@ def _joined(words):
 
 
 def as_film(raw, moments, across=FILM_ACROSS, rate=FILM_RATE, of=""):
-    """A PNG that also says how many moments lie in it, how many beside each other, and how many go by in a second. So this cannot be out of
-    step with the picture. `film_in` reads it. of: the game that it shows (_print_of)."""
-    said = b"tEXtstudio-film\0%d %d %d %s" % (moments, across, rate, of.encode())
-    return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
+    """A picture that also says how many moments lie in it, how many beside each other, and how many go by in a second. So this cannot be out of
+    step with the picture. `film_in` reads it. of: the game that it shows (_print_of). Into a PNG it goes as a text, and into a WebP as Godot
+    writes one, lossy and without glass, behind the picture, where the format has room for what others do not know."""
+    said = b"studio-film\0%d %d %d %s" % (moments, across, rate, of.encode())
+    if raw.startswith(b"\x89PNG"):
+        said = b"tEXt" + said
+        return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
+    wide, high = (n & 0x3FFF for n in struct.unpack("<2H", raw[26:30]))
+    chunks = (b"VP8X" + struct.pack("<2I", 10, 0) + (wide - 1).to_bytes(3, "little") + (high - 1).to_bytes(3, "little")
+              + raw[12:] + b"FILM" + struct.pack("<I", len(said)) + said + b"\0" * (len(said) % 2))
+    return b"RIFF" + struct.pack("<I", 4 + len(chunks)) + b"WEBP" + chunks
+
+
+def _says(path):
+    """What `as_film` has written into the file, or nothing. Only as much of it is read as that takes."""
+    with contextlib.suppress(OSError), open(path, "rb") as f:
+        head, start = f.read(150), 37
+        if head.startswith(b"RIFF") and head[8:16] == b"WEBPVP8X" and head[30:34] == b"VP8 ":
+            size = int.from_bytes(head[34:38], "little")
+            f.seek(38 + size + size % 2)
+            head, start = f.read(150), 0
+        if head[start:].startswith((b"tEXtstudio-film\0", b"FILM")):
+            return head[start:].partition(b"studio-film\0")[2]
+    return b""
 
 
 def film_in(path):
     """What `as_film` has written into the file: {"moments", "across", "rate"}. None when this is no film."""
-    try:
-        with open(path, "rb") as f:
-            found = re.match(rb"\x89PNG\r\n\x1a\n.{25}.{4}tEXtstudio-film\0([1-9]\d{0,3}) ([1-9]\d?) ([1-9]\d?)(?!\d)", f.read(100), re.S)
-    except OSError:
-        return None
+    found = re.match(rb"([1-9]\d{0,3}) ([1-9]\d?) ([1-9]\d?)(?!\d)", _says(path))
     return dict(zip(("moments", "across", "rate"), map(int, found.groups()))) if found else None
 
 
@@ -2044,13 +2061,20 @@ def shows_play(path):
     return False
 
 
+def film_of(game):
+    """Where the film of a game lies: that of an older studio counts as long as there is no newer one."""
+    new, old = (Path(game) / name for name in (FILM, OLD_FILM))
+    return old if film_in(old) and not film_in(new) else new
+
+
 def whole(path):
-    """Is this a PNG from its first sign to its last? One that was cut off in the middle has no end."""
+    """Is this a picture from its first sign to its last? One that was cut off in the middle has no end."""
     try:
         raw = Path(path).read_bytes()
     except OSError:
         return False
-    return raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB`\x82")
+    return (raw.startswith(b"RIFF") and raw[8:12] == b"WEBP" and len(raw) >= 8 + int.from_bytes(raw[4:8], "little")
+            or raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB`\x82"))
 
 
 def _lay(raw, file, began):
@@ -2062,16 +2086,10 @@ def _lay(raw, file, began):
 
 
 def _lay_both(made, file, began, small=True):
-    """A picture or a film that the dashboard shows, and before it its small copy for the album, which counts while it is as old (tools/album.py)."""
+    """A picture that the dashboard shows, and before it its small copy for the album, which counts while it is as old (tools/album.py)."""
     if small and made.with_suffix(".webp").is_file():
         _lay(made.with_suffix(".webp").read_bytes(), file.with_suffix(".webp"), began)
     _lay(made.read_bytes(), file, began)
-
-
-def _is_film_of(path, of):
-    with contextlib.suppress(OSError), open(path, "rb") as f:
-        return bool(of) and b" " + of.encode() in f.read(100)
-    return False
 
 
 def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say, played=False, seed=None, walk=None):
@@ -2156,7 +2174,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
                *([f"--each={work / 'each'}"] if marks else []),
                *([f"--ended={','.join(str(n) for n in ticks if any(n in end for end in ends))}"] if alone and ends else []),
-               *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
+               *([f"--film={work / 'film.webp'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
                *values.given]
         also = values.put_into(work / "game", work / "home") if tape else _apart(work / "home")
         ran = run(cmd, work / "game", limit, values.listen, also=also)
@@ -2170,13 +2188,15 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         there, late_film = (work / "picture.png").is_file(), ""
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
-            if walk and film and not (work / "film.png").is_file():
-                alone, film, late_film = None, [], ", and the film, so the page stays as it is"  # the page keeps what it has: these marks are not what it is to show
-            stays, shown = not film and _is_film_of(game / FILM, of), work / ("fullest.png" if alone else "picture.png")  # a film of the very same game
+            if walk and film and not whole(work / "film.webp"):
+                alone, film, late_film = None, [], ", and the film, so the page stays as it is"  # these marks are not what it is to show
+            stays = not film and bool(of) and b" " + of.encode() in _says(film_of(game))  # a film of the very same game
             if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
+                shown = work / ("fullest.png" if alone else "picture.png")
                 shown.write_bytes(_played(shown.read_bytes()))
             if (alone or file == game / LOOK) and not stays:
-                records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
+                for old in (FILM, OLD_FILM):
+                    records._past_a_meeting(lambda: (game / old).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
             _lay_both(work / "picture.png", file, began, small=file == game / LOOK)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
@@ -2186,9 +2206,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             if alone:
                 _lay_both(work / "fullest.png", alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
-            if film and (work / "film.png").is_file():
-                (work / "film.png").write_bytes(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of))
-                _lay_both(work / "film.png", game / FILM, began)
+            if film and whole(work / "film.webp"):  # as_film would give the half of one a right length, and nobody could tell any more
+                _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, came) if ran.code is None or missing else None

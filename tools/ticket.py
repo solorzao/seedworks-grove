@@ -574,7 +574,7 @@ def _nothing_to_play(project_dir, tid):
         wrong = "no picture of it is there, so nobody has seen it yet"
     else:
         since = seen.stat().st_mtime
-        half = next((name for name in (godot_run.LOOK, godot_run.FILM) if (copy.game / name).is_file() and not godot_run.whole(copy.game / name)), None)
+        half = next((name for name in (godot_run.LOOK, godot_run.FILM, godot_run.OLD_FILM) if (copy.game / name).is_file() and not godot_run.whole(copy.game / name)), None)
         changed = [path for path in (copy.game / "Assets").rglob("*") if path.suffix in DRAWN and path.stat().st_mtime > since]
         if not changed and not half:
             return None
