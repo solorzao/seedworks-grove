@@ -14,8 +14,9 @@
 //   int s = Line.Near(X, Z, out int off);      the nearest place on it, and how far beside it, to the right more than 0
 //   Spots posts = Line.Beside(20, 3, 0, Line.Long);     every 20 metres one, 3 to the right of the middle (-3: to the left), its front to the way, none where there is no ground
 // What runs there is a Train: g.Train = new Train(Line, 16000); it is so long, and At is its front.
-//   in each Tick: g.Train.Step(pull, brake);   both in thousandths of a metre per second, in each second. 300 pulls well uphill, 900 brakes hard. Uphill and downhill come by themselves
+//   in each Tick: g.Train.Step(pull, brake);   both in thousandths of a metre per second, in each second. 600 pulls well up 40 on a thousand (10 for each, and a little more), 900 brakes hard. Uphill and downhill come by themselves
 //   Line.Where("the vineyard") - (g.Train.At - 6000)     how far a door that is 6 metres behind the front still is from the middle of the platform
+//   g.Train.Needs(900)                                   how far it still goes when it is braked like that from now on, uphill and downhill
 //   Track.Place car = g.Train.Car(8000, 5000);           the carriage whose middle is 8 metres behind the front, on two axles 5 apart
 //   car.Beside(right, ahead, out x, out z);              where somebody is who stands there in it. In the rules keep right and ahead: then they go along
 
@@ -189,7 +190,7 @@ namespace Game.Sim
             for (int i = 0; i + 1 < n; i++)
             {
                 where[i] = steps.Count - 1;
-                long many = far[i] / 100 + 1, all = many * many * many;
+                long many = Math.Min(far[i] / 100 + 1, 6000), all = many * many * many;
                 for (long t = 1; t <= many; t++)
                 {
                     long b = t * t * (3 * many - 2 * t), a = all - b, c = t * (many - t) * (many - t), d = t * t * (many - t);
@@ -314,8 +315,7 @@ namespace Game.Sim
         public void Step(int pull, int brake)
         {
             const int Ticks = 60;
-            int steep = (Line.At(At - Long / 4).Steep + Line.At(At - Long * 3 / 4).Steep) / 2;
-            int goes = pull - steep * 981 / 100, holds = Math.Max(0, brake) + Drag;
+            int goes = pull - Falls(At), holds = Math.Max(0, brake) + Drag;
             Bump = 0;
             if (Speed == 0 && Math.Abs(goes) <= holds) { _gain = 0; return; }
             int way = Speed != 0 ? Math.Sign(Speed) : Math.Sign(goes), before = Speed;
@@ -328,8 +328,22 @@ namespace Game.Sim
             At = Math.Clamp(At, Long, Line.Long); Bump = Math.Abs(Speed); Speed = 0; _way = _gain = 0;
         }
 
-        /// <summary>So far it goes on even ground until it stands, when it is braked like that from now on.</summary>
-        public int Needs(int brake) { return (int)((long)Speed * Speed / (2 * Math.Max(1, brake + Drag))); }
+        /// <summary>What a hill takes from it in each second, with its front there. Less than 0: it pushes.</summary>
+        private int Falls(int at) { return (Line.At(at - Long / 4).Steep + Line.At(at - Long * 3 / 4).Steep) / 2 * 981 / 100; }
+
+        /// <summary>So far it still goes until it stands, when it is braked like that from now on, uphill and downhill. What does not hold on a slope goes to the end of the way.</summary>
+        public int Needs(int brake)
+        {
+            int way = Math.Sign(Speed), end = way < 0 ? At - Long : Line.Long - At;
+            long fast = (long)Speed * Speed;
+            for (int gone = 0; gone < end; gone += Land.M)
+            {
+                long slows = 2L * (brake + Drag + way * Falls(At + way * (gone + Land.M / 2)));
+                if (slows > 0 && fast <= slows * Land.M) return Math.Min(end, gone + (int)(fast / slows));
+                fast -= slows * Land.M;
+            }
+            return end;
+        }
 
         /// <summary>A carriage whose middle is so far behind the front, on two axles so far apart.</summary>
         public Track.Place Car(int behind, int axles) { return Line.Car(At - behind, axles); }
@@ -365,7 +379,7 @@ namespace Game.Sim
             {
                 if (from[n] > (long)reach * reach) continue;
                 int s = near[n], far = (int)Root(from[n]), beside = far - wide / 2, off = Math.Max(0, beside - Cell * 3 / 4);
-                if (runs[s] == Runs.Tunnel) continue;
+                if (runs[s] == Runs.Tunnel) { _high[n] = Math.Max(_high[n], high[s] + 6800 - Math.Max(0, far - 4 * M) * 13 / 20); continue; } // the hill covers it, on a slope too
                 if (runs[s] == Runs.Bridge) { if (beside < Cell) _high[n] = Math.Min(_high[n], high[s] - 2 * M); }
                 else
                 {
