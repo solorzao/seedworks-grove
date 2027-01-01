@@ -122,7 +122,7 @@ class ToolBase(Base):
                    answers=[{"question": "During play, do any lights move?", "answer": "No"}],
                    choice=dict(REALTIME),
                    ruled_out=[{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
-                   done_when=[dict(d) for d in DONE_WHEN])
+                   done_when=[dict(d) for d in DONE_WHEN], needs_yes="nothing")
         req.update(over)
         self.put(rid, req)
         return req
@@ -2364,8 +2364,8 @@ class CheckTests(ToolBase):
         self.new("nicer camera")
         rc, out, err = self.check()
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(out, "DRAFT R-0001: not ready to approve (5 things missing); run check R-0001 for details\n"
-                              "DRAFT R-0002: not ready to approve (5 things missing); run check R-0002 for details\n"
+        self.assertEqual(out, "DRAFT R-0001: not ready to approve (6 things missing); run check R-0001 for details\n"
+                              "DRAFT R-0002: not ready to approve (6 things missing); run check R-0002 for details\n"
                               "requests ok\n")
         self.assertEqual(self.c25()[0], "pass")
 
@@ -2391,7 +2391,7 @@ class CheckTests(ToolBase):
         rc, out, err = self.check()
         self.assertEqual((rc, err), (1, ""))
         self.assertEqual(out, "PROBLEM R-0001: ticket T-0001 does not exist; run `request.py tickets R-0001` to put its list right\n"
-                              "DRAFT R-0002: not ready to approve (5 things missing); run check R-0002 for details\n")
+                              "DRAFT R-0002: not ready to approve (6 things missing); run check R-0002 for details\n")
 
     def test_check_reports_exactly_what_c25_reports(self):
         def same():
@@ -2434,7 +2434,7 @@ class CheckTests(ToolBase):
         rc, out, err = self.check(rid)
         self.assertEqual((rc, err), (1, ""))
         lines = out.splitlines()
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 6)
         self.assertIn("PROBLEM R-0001: 'goal' must be a non-empty string", lines)
         self.assertTrue(all(line.startswith("PROBLEM R-0001: ") for line in lines), lines)
         self.fill(rid, choice=dict(BAKED), ruled_out=[])

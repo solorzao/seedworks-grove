@@ -40,6 +40,12 @@ note at a gate (words_of). Everything else waits for the click: what the studio 
 and words to which they have said no once. The log says `system` began it, and out of which words. Until its tickets are done the person can
 stop it with a no (`reject`): its open tickets are put aside then, and what is in the game stays.
 
+`needs_yes` is theirs to fill in who write the request out: what of it costs money, takes something away that is there, changes what the game is,
+or stores or sends something outside of the game, in one plain sentence, or "nothing". Only what says "nothing" is begun without their click.
+
+What the goal and the outcomes name and neither their words nor the game's pages do (request_schema.added) is refused by nobody. `check`, the card and
+the event of the yes say it.
+
 `--waits-for` names tickets that have to be in the game first. The draft remembers them (`waits_for`), and until they are done or given
 up tools/whats_next.py does not name it.
 
@@ -285,7 +291,7 @@ def new_request(project_dir, ask, part=None, waits_for=()):
         draft = {
             "id": rid, "status": "draft", "ask": ask, "goal": "", "topic": "",
             "engine": {"name": facts["engine"], "editor_version": facts["editor_version"]},
-            "facts": facts, "answers": [], "choice": {}, "ruled_out": [], "done_when": [], "tickets": [],
+            "facts": facts, "answers": [], "choice": {}, "ruled_out": [], "done_when": [], "needs_yes": "", "tickets": [],
         }
         data = {"request": rid, "ask": ask}
         if part is not None:  # an unlabelled draft has no 'part' key at all
@@ -474,6 +480,15 @@ def words_of(req, events):
     return next((i for ts, i in found if ts >= no), "")  # what they have said again after their no counts again
 
 
+def added(project_dir, req):
+    """request_schema.added, by the pages of this game."""
+    pages = []
+    for name in ("concept", "design", "direction", "spec"):
+        with contextlib.suppress(OSError):
+            pages.append(records.read_text(Path(project_dir) / "docs" / (name + ".md"), errors="replace"))
+    return request_schema.added(req, "\n".join(pages))
+
+
 def begun_by(rid, events):
     """The words out of which the studio began this request by itself (words_of), "" when the person has said yes to it."""
     last = next((e for e in reversed(events) if e.get("type") == "request.approved" and (e.get("data") or {}).get("request") == rid), {})
@@ -503,6 +518,9 @@ def begin(project_dir, rid):
     if not words:
         return _refuse(project_dir, rid, "%s waits for the person's yes on the dashboard: %s" % (
             rid, why or "what it asks for does not stand like that in what they have said, or they have said no to it once"))
+    first = request_schema.needs_yes(req)
+    if first:
+        return _refuse(project_dir, rid, "%s waits for the person's yes on the dashboard, also where their own words need no second one: %s" % (rid, first))
     return _approve(project_dir, rid, path, req, raw, words)
 
 
@@ -537,6 +555,9 @@ def _approve(project_dir, rid, path, req, raw, words=None):
         data["part"] = candidate["part"]
     if words:
         data["words"] = words
+    more = added(project_dir, req)
+    if more:
+        data["added"] = more
     unlogged = _log("request.approved", "%s %s: %s" % (rid, "begun at once, out of their own words" if words else "approved", choice["technique"]),
                     project_dir, data, actor="system" if words else None)
     sys.stdout.write("%s: %s\n%s: created %s\n%s" % (rid, "begun" if words else "approved", rid, ", ".join(created), unlogged))
@@ -984,6 +1005,9 @@ def check(project_dir, rid=None, fingerprint=False):
             print("%s: ready to approve" % rid)
             if fingerprint:
                 print("%s: fingerprint %s" % (rid, records.fingerprint(req)))
+            more = added(project_dir, req)
+            if more:
+                print("%s: their words do not name: %s. The page tells them so beside the yes" % (rid, _shown(", ".join(more))))
         return 1 if problems else 0
     problems = request_schema.contract_problems(project_dir)[1]
     for p in problems:

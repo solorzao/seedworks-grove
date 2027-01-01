@@ -642,6 +642,25 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None
         return 1
 
 
+def _ask_for_the_moment(project_dir, meta, stage):
+    """A NOTE while the great moment of the plan stands in the criteria of no ticket, or a plan that tells a story has no line for it."""
+    if stage != "ready" or meta.get("kind") in NOT_BUILT:
+        return
+    moment, folder = records.great_moment(project_dir), Path(project_dir)
+    if moment:
+        for path in folder.glob("tickets/T-*.md"):
+            with contextlib.suppress(OSError):
+                if "great moment" in records.section_text(split_front_matter(records.read_text(path))[1], "Acceptance criteria").lower():
+                    return
+        print('NOTE The great moment of the plan stands in no ticket: "%s". The one that builds it, mostly the first, needs a criterion for it: '
+              '"The great moment: %s."' % (moment, records.GREAT))
+        return
+    with contextlib.suppress(OSError):
+        if records.section_text(records.read_text(folder / "docs" / "design.md"), "Story"):
+            print('NOTE This game tells a story, and docs/spec.md has no line "The great moment: ..." yet: what one sees in the one picture that everything '
+                  "leads to, from where, in which light, and who is in it. The first ticket, each picture and the film are held to it.")
+
+
 def _move(project_dir, path, tid, stage, reason, give_up, answer):
     """The move itself, for move_ticket, which holds the ticket's lock."""
     try:
@@ -703,6 +722,7 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
     except OSError as e:
         sys.stderr.write("%s was not moved: cannot write %s: %s\n" % (tid, path, e))
         return 1
+    _ask_for_the_moment(project_dir, meta, stage)
     title = meta.get("title", "")
     data = {"title": title, "from": old, "to": stage}
     if reason:

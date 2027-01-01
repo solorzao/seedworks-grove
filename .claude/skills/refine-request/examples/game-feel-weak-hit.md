@@ -75,7 +75,7 @@ python tools/request.py check --project-dir games/feel-test R-0003 --fingerprint
 
 ```
 R-0003: ready to approve
-R-0003: fingerprint 3b10575cde8f9df92e9d5de027f958b8e772418f7d9cdd01bf7444c1101d2da5
+R-0003: fingerprint 56b22bd348dc0dc8e8d5143ab3059b4c2514635cb4bc6e76e10f16fe7b94b2d5
 ```
 
 **Skill:** Here is what I recommend.
@@ -119,7 +119,7 @@ undone on its own. I can start a sound request right after this one. For this on
 **Person:** ok approve
 
 ```
-python tools/request.py approve --project-dir games/feel-test R-0003 --expect 3b10575cde8f9df92e9d5de027f958b8e772418f7d9cdd01bf7444c1101d2da5
+python tools/request.py approve --project-dir games/feel-test R-0003 --expect 56b22bd348dc0dc8e8d5143ab3059b4c2514635cb4bc6e76e10f16fe7b94b2d5
 ```
 
 ```
@@ -169,6 +169,7 @@ The tech lead reviews both before work starts. Shall I start the request for the
     "reason": "The moment is a hit (from the ask) and the strength is Clear. docs/direction.md rules out anything that shakes the whole screen, and the person confirmed that. A particle burst makes the impact visible without moving the view.",
     "cost": "low"
   },
+  "needs_yes": "nothing",
   "ruled_out": [
     {"technique": "screen-shake", "reason": "docs/direction.md says to avoid anything that shakes the whole screen, and the person chose to keep that."},
     {"technique": "hit-pause", "reason": "Paddle hits happen every couple of seconds; frequent pauses would make the game feel like it is stuttering."},

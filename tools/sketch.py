@@ -52,7 +52,8 @@ import ticket as ticket_tool  # noqa: E402
 BEGUN = ("building", "review", "qa")
 TITLE = "A first sketch to play"
 WANTED = ("- [ ] One can begin, win or lose, and begin again", "- [ ] It looks like the picture that the person has chosen",
-          "- [ ] The keys are said on the screen", "- [ ] A round of the stand-in runs to its end")
+          "- [ ] The keys are said on the screen", "- [ ] A round of the stand-in runs to its end",
+          "- [ ] In a story: the great moment is its finest picture, with " + records.GREAT + " (Show, Sounds.Moment)")
 NOT_WANTED = ("- Tests, saving and menus", "- More to see and to do than one round needs")
 RUNNER = Path(__file__).resolve().parent / "sketch_runner"
 ROUND = ".studio/round.json"  # in the copy

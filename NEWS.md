@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- What costs money, takes something away or changes what your game is always waits for your yes, and the card says what it is. It also names what the studio has thought of itself.
 - The first questions about your game read back what you have said, and ask only once how big it may get and when you stop. Your page is shorter: what a switch means unfolds beside it.
 - Less waiting on a busy computer: a check goes on as long as something comes of it, and work on the first piece begins while you still read the plan.
 - A game in three dimensions can have a railway: a line through the hills with bridges, tunnels and stops, and a train in which people sit and walk about.

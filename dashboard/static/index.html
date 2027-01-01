@@ -2841,7 +2841,7 @@ function gateCard({ w, shows }) {
 const LOOK_AGAIN = "a fresh look, because the game's Godot setup has changed since this was written";
 const LACKS = {
   goal: "what it should give you", topic: "what kind of change it is", answers: "your answers to its questions",
-  choice: "what was chosen and why", done_when: "how we will know that it is done, by at least one test", ruled_out: "what was ruled out and why",
+  choice: "what was chosen and why", done_when: "how we will know that it is done, by at least one test", ruled_out: "what was ruled out and why", needs_yes: "whether it costs or gives up something",
   technique: "a choice that fits this game", supersedes: "which request it replaces", facts: LOOK_AGAIN, engine: LOOK_AGAIN,
 };
 function missing(r) {
@@ -2959,6 +2959,8 @@ function requestStops(w) {
 function wishWords(slug, r) {
   const s = stateOf(slug), old = r.supersedes && requestOf(slug, r.supersedes), tries = s.experiments.list.filter((x) => x.request_ref === r.id && x.status !== "abandoned");
   return [el("p", "ask-of f", r.offer ? cut(r.ask, 240) : quoted(r.ask, 240)), el("p", "f", cut(opening(r.goal, 240), 280)),
+    r.needs_yes ? el("p", "small f tied", el("b", "", "Before you say yes: "), capital(r.needs_yes).replace(/[.!?]?$/, ".")) : null,
+    (r.added || []).length ? el("p", "small f tied", "Not in your words, and added by the studio: " + r.added.join(", ") + ".") : null,
     r.supersedes ? el("p", "small f tied", "It takes the place of " + r.supersedes + (old ? ", " + quoted(old.ask, 90) : "") + ". What is not finished of that one is put aside.") : null,
     tries.map((x) => el("p", "small f tied", "It belongs to the experiment " + quoted(x.question, 120) + "."))];
 }

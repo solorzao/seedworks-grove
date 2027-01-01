@@ -2312,6 +2312,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             if film and whole(work / "film.webp"):  # as_film would give the half of one a right length, and nobody could tell any more
                 _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
+            _ask_for_the_moment(game, bool(film), report)
     _another_way(ran, report)
     cut = film and there and int((_FILMED.findall(ran.out) or [len(film)])[0]) < len(film)
     late = _too_long(ran, came) if ran.code is None or missing or cut else None
@@ -2332,6 +2333,14 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     problem = f"{problem}; {late}" if late else problem
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem
     return Problem(problem, _said(ran)) if problem else None
+
+
+def _ask_for_the_moment(game, film, report):
+    """Under each picture of a game that leads to one great moment: whoever opens it looks for that first."""
+    moment = records.great_moment(game)
+    if moment or (game / "Assets" / "Game" / "SketchView.cs").is_file() and (game / "Assets" / "Talk.txt").is_file():
+        report("Look for the great moment%s. It is the finest picture of the game: %s. When it is not in %s: `--ticks` with its tick, or `mark film` in a "
+               "walk, a second before it." % (": " + moment.rstrip(".") if moment else "", records.GREAT, "this picture and the film" if film else "this picture"))
 
 
 def along(game_dir, file=None, place=0, report=_say):

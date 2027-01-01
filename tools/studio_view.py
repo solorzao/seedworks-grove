@@ -715,7 +715,10 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
-            "goes": bool(at_once and status == "draft" and not not_ready and request_tool.words_of(req, events)),
+            "goes": bool(at_once and status == "draft" and not not_ready and request_tool.words_of(req, events)
+                         and not request_schema.needs_yes(req)),
+            "needs_yes": _text(request_schema.needs_yes(req)) if status == "draft" and "needs_yes" in req else "",
+            "added": request_tool.added(dir_, req) if status == "draft" and not older.is_offer(req) else [],
             "begun": bool(request_tool.begun_by(rid, events)) if status == "approved" else False,
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60),
             "reason": _text(req.get("reject_reason"), MAX_NOTE) if status == "rejected" else ""})

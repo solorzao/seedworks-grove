@@ -127,6 +127,7 @@ def _lighting(goal):
                  {"question": "Should it feel bright or gloomy?", "answer": "Bright, like a toy shop."}],
         choice={"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
                 "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"},
+        needs_yes="nothing",
         ruled_out=[{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
         done_when=[{"outcome": "The falling piece stands out from the pile behind it.", "check": "human",
                     "evidence": "Playtest note with screenshots."},

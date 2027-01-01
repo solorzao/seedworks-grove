@@ -270,6 +270,31 @@ class MoveTests(ToolCase):
                 self.assertEqual(self.move("ready")[0], 0)
                 self.assertEqual(self.path.read_bytes(), text.replace(b"\nstage: backlog", b"\nstage: ready", 1).removeprefix(b"\xef\xbb\xbf"))
 
+    def test_the_great_moment_of_the_plan_is_asked_for_until_a_ticket_has_it(self):
+        """It stood in the plan as a sentence among others, and was the dullest picture of the game."""
+        (self.game / "docs").mkdir(exist_ok=True)
+        write = lambda name, text: (self.game / "docs" / name).write_text(text, encoding="utf-8")  # noqa: E731
+        ready = lambda: (self.move("backlog"), self.move("ready"))[1][1]  # noqa: E731
+        write("design.md", "## Story\n<!-- how it begins -->\n")
+        write("spec.md", "### 3.3 The one picture\n<!-- such as\nThe great moment: the valley plays. -->\n")
+        self.assertNotIn("NOTE", ready(), "a game without a story has none")
+        write("design.md", "## Story\nThe last ride.\n")
+        self.assertIn('docs/spec.md has no line "The great moment: ..." yet', ready())
+        write("spec.md", "- **The great moment**: the valley plays for him, in the light of their lanterns.\n")
+        self.assertIn('stands in no ticket: "the valley plays for him, in the light of their lanterns."', ready())
+        ticket_tool.new_ticket(self.game, "The end", acceptance=["- [ ] The great moment: its own camera."], out_of_scope=["- x"])
+        self.assertNotIn("NOTE", ready())
+
+    def test_under_each_picture_stands_what_to_look_for_in_the_great_moment(self):
+        import godot_run
+        out = []
+        godot_run._ask_for_the_moment(self.game, True, out.append)
+        self.assertEqual(out, [], "a game without one is not asked")
+        (self.game / "docs").mkdir(exist_ok=True)
+        (self.game / "docs" / "spec.md").write_text("The great moment: the valley plays for him.\n", encoding="utf-8")
+        godot_run._ask_for_the_moment(self.game, True, out.append)
+        self.assertRegex(out[0], "great moment: the valley plays for him. .*its own camera, its own light, everybody in it.*this picture and the film: `--ticks`.*`mark film`")
+
     def test_a_ticket_that_is_there_already_is_not_moved(self):
         self.move("blocked")
         told = len(self.log())
