@@ -99,6 +99,7 @@ import hashlib
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -583,7 +584,7 @@ def _decision(question, answers):
 
 def _name_for(verb, thing, home):
     """What the person knows a thing by. Raises Refused when it is not there, or when no click can do this to it."""
-    kind, wrong, name = _kind(thing), None, ""
+    kind, wrong, name, too = _kind(thing), None, "", []
     if kind == "P":
         import map_schema  # here, as those below: they import this file
         part = map_schema.part_by_id(map_schema.load_map(), thing)
@@ -601,9 +602,13 @@ def _name_for(verb, thing, home):
         if one.get("status") not in (("draft",) if kind == "R" else ("draft", "approved", "ran", "decided")) or one.get("applied") is not None:
             wrong = "cannot be given up: its status is %s" % one.get("status")
         name = one.get("ask" if kind == "R" else "question")
+        if kind == "R":  # as experiment.abandon_with does it
+            import experiment_schema
+            too = [e.get("question") or eid for eid, e in sorted(experiment_schema.load_all(home).items())
+                   if isinstance(e, dict) and (e.get("status"), e.get("request_ref")) == ("draft", thing)]
     if wrong:
         raise Refused("'decides' names %s, and that cannot be: %s" % (thing, wrong))
-    return '"%s"' % _brief(name or thing)
+    return '"%s"' % _brief(name or thing) + "".join(' (with its experiment "%s")' % _brief(one) for one in too)
 
 
 def _names_in(question, deeds):
@@ -650,8 +655,28 @@ def _with_deeds(spec, home, project):
             "each of these choices" if len(labels) == len(f["choices"]) else " or ".join(labels),
             " here and at the other questions about it" if both else "", _as_read(some, names)) for (some, both), labels in alike.items()]))
     there = set(map(records.one_line, spec["about"]))
+    _can_be_done(spec, home)
     spec["about"] += [one for one in ("%s %s" % (project, thing) for thing in names) if one not in there]
     return spec
+
+
+def _can_be_done(spec, home):
+    """Raises Refused when a click would say that a part is done which the game does not need: no command does that, so the click would do nothing."""
+    import map_schema
+    choices = [_deeds_of(c) for f in spec["fields"] for c in f["choices"]]
+    done = sorted({thing for deeds in choices for verb, thing in deeds if verb == "done" and _kind(thing) == "P"})
+    parts = (map_schema.read_game_map(home)[0] or {}).get("parts") or {} if done else {}  # a question about the studio has no game
+    for thing in done:
+        both = any(("done", thing) in deeds and (("not-needed", thing) in deeds or ("later", thing) in deeds) for deeds in choices)
+        if both or (parts.get(thing) or {}).get("needed") != "yes" and not any(("needed", thing) in deeds for deeds in choices):
+            raise Refused("'decides' says \"done %s\", and only what the game needs can be done. Put \"needed %s\" before it" % (thing, thing))
+
+
+def passed_over(question, thing):
+    """Could a click in this form decide about the thing, and did the person click something else and write nothing? Then no --answer makes it
+    their word: a "Not yet" is no yes."""
+    return any(thing == one for f in question["fields"] for _, one in _by_thing(f)) and not any(thing == one for _, one in _clicked(question)) \
+        and not any(one["words"].strip() for one in question["answers"].values())
 
 
 def _clicked(question):
@@ -663,15 +688,17 @@ def _clicked(question):
 
 
 def _not_yet(question):
-    """What the person's click was to do and has not done. What they have said about a part since then counts more."""
+    """What the person's click was to do and has not done. What they have said since then counts more: with a mark of their own, or in a later form."""
     left = _clicked(question) if question["state"] == ANSWERED else []
     if not left:
         return []
     import game_map
     import map_schema
     home, since = _home(question["project"]), False
-    own = set()
-    for e in fc.read_log(tool_calls=False, quietly=True)[0]:
+    events = fc.read_log(tool_calls=False, quietly=True)[0]
+    own = {topic for q in read(events).values() if q["project"] == question["project"] and q["answered"] > question["answered"]
+           for f in q["fields"] if any(q["answers"].get(f["id"], {}).values()) for topic in _by_thing(f)}
+    for e in events:
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         since = since or e.get("type") == "question.answered" and data.get("question") == question["id"]
         if since and e.get("project") == question["project"] and e.get("actor") == "human":
@@ -709,16 +736,19 @@ def _safely(do, *args):
 
 def _act(question):
     """Do what the person's click says and what is not done yet, with the tools that do the same for a button of the page. Each of them asks
-    whether the person has said so, holds the file, and writes its own line. Returns what could not be done."""
+    whether the person has said so, holds the file, and writes its own line. When another program holds a file, the person waits for it once
+    and not for each mark again. Returns what could not be done."""
     import experiment
     import game_map
     import request
     import ticket
-    qid, home = question["id"], _home(question["project"])
+    qid, home, began = question["id"], _home(question["project"]), time.monotonic()
     for f in question["fields"]:
         for thing in sorted({thing for c in f["choices"] for verb, thing in _deeds_of(c) if verb == "done" and _kind(thing) == "T"}):
             _safely(_evidence, question, home, thing)
     for verb, thing in _not_yet(question):
+        if time.monotonic() - began >= records.LOCK_WAIT:
+            break
         kind = _kind(thing)
         if kind == "T":
             _safely(lambda: ticket.move_ticket(home, thing, "done" if verb == "done" else "blocked", give_up=verb == "give-up", answer=qid))
@@ -1233,7 +1263,7 @@ def tell(question):
         lines += _said(question, question["unheard"])
     if question["state"] == ANSWERED:
         does, left = _clicked(question), _not_yet(question)
-        for some, says in (([one for one in does if one not in left], "Their click has done this already, so nobody writes it down again: %s"),
+        for some, says in (([one for one in does if one not in left], "Their click has done this already, or they have said something else about it since, so nobody writes it down again: %s"),
                            (left, "Their click was to do this, and it is not done yet: %s. `close` does it, or says what is in the way")):
             lines += [says % ", ".join("%s %s" % one for one in some)] if some else []
         if any(f["into"] for f in question["fields"]):
