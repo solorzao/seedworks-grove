@@ -59,8 +59,8 @@ last one that may stand beside them, {"id": "none", "label": "None of these"}, a
 answer counts for the pictures as they were, as it does for the texts in `show`. `write` puts the label, the words, and in a line of
 its own "The picture: docs/drafts/b.svg" there, in place of what an earlier click has put there. Without a picture chosen only the
 words stand there then. That line is the studio's: `now` leaves it out, and an answer to another question about "Look" keeps it.
-Two questions never ask for the same heading at once, but for this one: the first form and the pictures may, while nothing stands there, and
-both answers stay.
+Two questions never ask for the same heading at once, but for this one: the first form and the pictures may, when nothing stood there for the
+form, and both answers stay.
 
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
@@ -569,11 +569,11 @@ def short(text):
 
 
 def _same_places(spec, other):
-    """The headings that both of these questions write under. The first form and the pictures may both ask about the look while nothing
-    stands there: the pictures do not wait for the form, and `_pages_with` keeps both answers."""
+    """The headings that both of these questions write under. The first form and the pictures may both ask about the look, when nothing
+    stood there for the form: the pictures do not wait for it, also not the next three after a no, and `_pages_with` keeps both answers."""
     mine, theirs = ({f["into"]: f for f in q["fields"] if f["into"]} for q in (spec, other))
     both = mine.keys() & theirs.keys()
-    beside = LOOK in both and _has_pictures(mine[LOOK]) != _has_pictures(theirs[LOOK]) and not mine[LOOK]["now"] and not theirs[LOOK]["now"]
+    beside = LOOK in both and [f["now"] for f in (mine[LOOK], theirs[LOOK]) if not _has_pictures(f)] == [""]
     return both - {LOOK} if beside else both
 
 
@@ -722,13 +722,16 @@ def _pages_with(question):
         elif f["into"] == LOOK:
             before, line = _apart(here)
             same = _stands(before) == _stands(asked)
-        if f["into"] == LOOK and not same and not _stands(asked) and question["texts"].get(LOOK, EMPTY) == EMPTY:
+        was = _lines(_stands(asked))
+        if f["into"] == LOOK and not same and (_has_pictures(f) or not was) and question["texts"].get(LOOK, EMPTY) == records.fingerprint(was):
             # The first form and the pictures can wait for them at the same time. What came from the other one stays beside this
             there, named = _apart(here)
             if line in ("", named) and all("\n%s\n" % t in "\n%s\n" % there for t in (chosen, words) if t):
                 continue  # it stands there already
-            chosen, words, same = (chosen, "\n\n".join(t for t in (words, there) if t), True) if _has_pictures(f) else \
-                ("", "\n\n".join(t for t in (there, chosen, words) if t), True)
+            if "\n%s\n" % was in "\n%s\n" % there or not was:  # what they were shown gives way to what they say now
+                there = ("\n%s\n" % there).replace("\n%s\n" % was, "\n", 1).strip() if was else there
+                chosen, words, same = (chosen, "\n\n".join(t for t in (words, there) if t), True) if _has_pictures(f) else \
+                    ("", "\n\n".join(t for t in (there, chosen, words) if t), True)
         said = "\n\n".join(t for t in (chosen, words, line) if t)
         if said or here:
             pages[name][2] = _put(text, heading, said)

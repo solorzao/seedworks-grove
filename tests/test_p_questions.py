@@ -438,6 +438,24 @@ class PictureTests(TalkBase):
         question.write(qid)
         self.assertEqual("Bright.\n\n" + self.LINE % "a", self.stands())
 
+    def test_after_a_no_the_next_pictures_do_not_wait_for_the_first_form_either(self):
+        for first in ("form", "pictures"):
+            with self.subTest(first=first):
+                page = self.game / "docs/direction.md"
+                before = page.read_bytes()
+                form = self.ask(field("look", "docs/direction.md#Look", must=False), title="What is it? " + first)
+                no = self.ask(self.looks("abc"), title="Which one? " + first)
+                question.answer(no, {"look": {"choice": "none", "words": "Too dark."}})
+                question.write(no), question.close(no, "done")
+                look = self.ask(self.looks("def"), title="Which of these? " + first)
+                question.answer(form, {"look": {"words": "Nothing pink."}})
+                question.answer(look, {"look": {"choice": "e", "words": "Brighter."}})
+                for qid in (form, look) if first == "form" else (look, form):
+                    question.write(qid)
+                self.assertEqual("\n\n".join(["Look E", "Brighter.", "Nothing pink.", self.LINE % "e"]), self.stands(), "the new words take the place of the old ones")
+                question.close(form, "done"), question.close(look, "done")
+                page.write_bytes(before)
+
     def test_the_first_form_and_the_pictures_can_wait_side_by_side_and_neither_answer_is_lost(self):
         for first in ("form", "pictures"):
             with self.subTest(first=first):
