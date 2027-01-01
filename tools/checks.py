@@ -427,7 +427,7 @@ class Runner:
     def csproj(self) -> Path:
         return self.game / "SimTests" / "SimTests.csproj"
 
-    def run(self, cmd: list[str], timeout: int = 600, **how) -> subprocess.CompletedProcess:
+    def run(self, cmd: list[str], timeout: int = godot_run.BUILD_LIMIT, **how) -> subprocess.CompletedProcess:
         return godot_run.completed(cmd, self.game, timeout, **how)
 
     def build(self) -> tuple[bool, str]:

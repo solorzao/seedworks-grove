@@ -158,6 +158,7 @@ SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 TALK = "Assets/Talk.txt"  # what is said in the game: its rules read it (Assets/Sim/Talk.cs)
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
+BUILD_LIMIT = 1800  # seconds for a build, which takes about ten and says nothing on its way. On a very busy computer 600 were too few
 BOOT_LIMIT = 120  # seconds in which no test of the boot test ends, in none of its Godots: then those that are still at work stand still
 BOOT_SLOW = 4  # or so many times as long as a test has taken until now, when that is more: on a busy computer all of them are slow
 BOOT_MOST = 3600  # seconds for all of it, whatever it says. That of a new game takes about 12. As long as its tests end, it goes on
@@ -665,7 +666,7 @@ def build_errors(text, folder, kinds="error", most=12):
     return " | ".join(said[:most]) + (f" | and {len(said) - most} others" if len(said) > most else "")
 
 
-def build(project_dir, timeout=600, more=()):
+def build(project_dir, timeout=BUILD_LIMIT, more=()):
     """Build the game's C#. Returns None when it is built, else what is wrong.
 
     dotnet does it and not `godot --build-solutions`: that one says that a build failed but not why, and it exits 0

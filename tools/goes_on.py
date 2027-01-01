@@ -225,7 +225,7 @@ def _show(its, line, leaves):
             stands = _text(its / "at")
             print("Not done yet%s. It goes on in the background, for a command of yours would be ended after ten minutes. "
                   "Nothing hangs: what stands still is stopped and named. The same line, with the same files, says again where it stands, and waits for the end:  python tools/%s\n%s" % (
-                      ": " + stands if stands else "", " ".join(map(fc._quoted, line)), LAST_LINE), flush=True)
+                      ": " + stands if stands else "", " ".join(word if word.startswith("--") else fc._quoted(word) for word in line), LAST_LINE), flush=True)
             return GOES_ON
         time.sleep(0.1)
 

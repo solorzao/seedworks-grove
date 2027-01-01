@@ -124,6 +124,7 @@ MESSAGES = {
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "the rules are green": ("tools/worktree.py", "the rules are green"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
+    "RESULT: STILL RUNNING": ("tools/goes_on.py", "RESULT: STILL RUNNING"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
     "no recorded game stays in ...": ("templates/godot-game/SimTests/EveryGame.cs", "no recorded game stays in "),
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
