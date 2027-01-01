@@ -567,7 +567,7 @@ def _of_game(view, asked, slug, title, state, folder):
                                              and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)], default="")
         whole, by_place = [min(done.values())], {}
         for t in real:
-            for n in _named_places(folder, [t]):
+            for n in _named_places(folder, [] if t["request_ref"] else [t]):  # what they wish there later on makes no new place of it
                 by_place.setdefault(n, []).append(t["id"])
         whole += [max(done[i] for i in its) for its in by_place.values() if done.keys() >= set(its)]
         nothing_open = at_rest and when <= fresh and not (

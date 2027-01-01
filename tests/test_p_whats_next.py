@@ -1843,6 +1843,27 @@ class LookTests(NextBase):
         self.landed("T-0003")
         self.assertIn(self.LOOK, self.now())
 
+    def test_a_wish_about_a_place_that_was_looked_at_brings_no_second_look_while_the_game_grows(self):
+        """Else each small thing that they wish there holds the card of the next decision back, and brings them one more form."""
+        self.built()
+        self.suggest()
+
+        def place(tid):
+            file = self.game / "tickets" / (tid + ".md")
+            file.write_text(re.sub("(?m)^stage: .*", "stage: done", file.read_text(encoding="utf-8")) + "Its picture: docs/drafts/place-2.svg\n", encoding="utf-8")
+            self.landed(tid)
+        self.ticket("T-0002", "ready")
+        self.ticket("T-0003", "ready")
+        place("T-0003")
+        self.assertIn(self.LOOK, self.now())
+        self.suggest()
+        self.approved()
+        place("T-0004")
+        self.assertNotIn(self.LOOK, self.now())
+        self.ticket("T-0006", "ready")
+        place("T-0006")
+        self.assertIn(self.LOOK, self.now(), "what was planned for the place is")
+
     def test_its_points_stand_on_the_card_of_the_decision(self):
         self.built()
         self.assertEqual(self.now(), [self.LOOK], "the card waits for it")
