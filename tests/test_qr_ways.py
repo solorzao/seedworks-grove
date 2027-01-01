@@ -225,12 +225,12 @@ class NobodyElseTakesItTests(WaysBase):
 
 class NobodyMakesItUpTests(unittest.TestCase):
     def test_a_change_of_theirs_cannot_be_written_down_as_a_mere_event(self):
-        """The tech-lead goes by it, and asks for no second yes."""
-        for kind in ("story.changed", "story.taken", "story.drawn"):
+        """The tech-lead goes by it, and asks for no second yes. The same holds for the version of a model that they took."""
+        for kind, tool in (("story.changed", "story"), ("story.taken", "story"), ("story.drawn", "story"), ("model.taken", "versions")):
             with mock.patch.object(studio_events, "emit") as emit, contextlib.redirect_stderr(io.StringIO()) as said:
                 self.assertEqual(studio_events._cli(["emit", "--type", kind, "--actor", "human", "--project", "demo", "--summary", "x"]), 2)
             emit.assert_not_called()
-            self.assertIn("Only tools/story.py writes", said.getvalue())
+            self.assertIn("Only tools/%s.py writes %s" % (tool, kind), said.getvalue())
 
 
 class TheWishTests(WaysBase):
