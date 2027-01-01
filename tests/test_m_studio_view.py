@@ -206,7 +206,7 @@ class TestGames(ViewBase):
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
                                          "stage_now": "concept", "stopped": False, "unsure": False, "built": True, "picture": "", "film": None, "chosen": None,
-                                         "sketch": None, "tried": {"numbers": [], "at": "", "seen": ""}, "talk": "", "album": [], "to_come": None, "waiting": 0}])
+                                         "sketch": None, "tried": {"numbers": [], "at": "", "seen": ""}, "talk": "", "album": [], "making": [], "to_come": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -1778,7 +1778,7 @@ class TestQuestionsAndWishes(ViewBase):
         running.note(session="s1", since=now, at=now, state="asking", asked=[{"agent": "", "why": "May I run this? " + "x" * 9000}])
         running.pause()
         run = self.build()["run"]
-        self.assertEqual(sorted(run), ["at", "gone", "paused", "since", "state", "stuck", "until", "why"])
+        self.assertEqual(sorted(run), ["at", "gone", "paused", "said", "since", "state", "stuck", "until", "why"])
         self.assertEqual((run["state"], run["since"], bool(run["paused"]), run["why"][:15], len(run["why"]) < 4100),
                          ("asking", now, True, "May I run this?", True))
 
