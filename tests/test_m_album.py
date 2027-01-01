@@ -70,9 +70,8 @@ class TestAlbum(unittest.TestCase):
         self.assertFalse(album.keep(self.game, "T-0002", self.copy))
         self.assertEqual((self.names(), album.of(self.game)), ([], {}))
         shoot(self.copy, 1000)
-        for what in ("copy2", "copyfile"):
-            with mock.patch.object(album.shutil, what, side_effect=OSError(28, "the disk is full")):
-                self.assertFalse(album.keep(self.game, "T-0002", self.copy))
+        with mock.patch.object(album.shutil, "copy2", side_effect=OSError(28, "the disk is full")):  # on Windows it copies without copyfile
+            self.assertFalse(album.keep(self.game, "T-0002", self.copy))
         self.assertEqual(album.of(self.game), {})
 
     def test_an_older_game_begins_with_the_picture_that_it_has(self):
