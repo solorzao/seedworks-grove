@@ -112,7 +112,8 @@ class RealRounds(RoundCase):
     def told(self, text, *more):
         """How long the stand-in plays a game whose rounds are over when this says so."""
         measure = self.game / "SimTests/Measure.cs"
-        measure.write_text((TEMPLATE / "SimTests/Measure.cs").read_text(encoding="utf-8").replace("        /// <summary>\n        /// Fill the tape", f"        public static bool Over(ISimulation game) {{ {text} }}\n\n        /// <summary>\n        /// Fill the tape"), encoding="utf-8")
+        measure.write_text((TEMPLATE / "SimTests/Measure.cs").read_text(encoding="utf-8").replace(
+            "return ((PongGame)game).Counters();", "int at = ((PongGame)game).StudioTicks; return new[] { new KeyValuePair<string, long>(\"stars\", at >= 14000 && at < 14500 ? 4 : 0) };").replace("        /// <summary>\n        /// Fill the tape", f"        public static bool Over(ISimulation game) {{ {text} }}\n\n        /// <summary>\n        /// Fill the tape"), encoding="utf-8")
         tape = self.round(1)
         return json.loads(tape.read_text(encoding="utf-8"))["ticks"]
 
@@ -128,6 +129,7 @@ class RealRounds(RoundCase):
             "public int StudioTicks;\n        public void Step(IReadOnlyList<Command> commands, Rng rng)\n        {\n            StudioTicks++;\n"), encoding="utf-8")
         ticks = self.told("return ((PongGame)game).StudioTicks >= 14400;")
         self.assertEqual((ticks, self.ends, self.begins), (14850, [range(14400, 14851)], 13860), "the story goes on at 14000, and what comes of it is in the film")
+        self.assertIn("At the end: stars=4. ", self.said[0], "what was counted when it was over: on the island a new round began with nothing, and the sample was shown")
         shutil.rmtree(self.work / "play")
         ticks = self.told("return false;")
         self.assertTrue(17600 <= ticks < 36000, ticks)
