@@ -102,6 +102,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
+import goes_on  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 import ticket as ticket_tool  # noqa: E402
@@ -3348,8 +3349,18 @@ def main(argv=None):
         return ended(e, "worktree.py " + a.cmd, place, tid)
 
 
+def _newest_saved():
+    """For goes_on: what a `verify` goes by. A landing brings the main branch into the ticket's itself, so nothing may stop it for that."""
+    words = sys.argv[2:]
+    if sys.argv[1] == "verify" and "--project-dir" in words[:-1]:
+        with contextlib.suppress(Stop, OSError):
+            said = git(words[words.index("--project-dir") + 1], "for-each-ref", "refs/heads/ticket/", fine=None).out
+            return "\n".join(line for line in said.splitlines() if line.endswith(tuple("-" + word for word in words if records.is_ticket_id(word))))
+    return ""
+
+
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(goes_on.run(main, "worktree.py", _newest_saved) if sys.argv[1:2] in (["verify"], ["land"]) else main())
     except KeyboardInterrupt:
         sys.exit("STOP it was ended with Ctrl+C. The same command goes on where this one was.")

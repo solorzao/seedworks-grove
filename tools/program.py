@@ -49,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
+import goes_on  # noqa: E402
 import letters  # noqa: E402
 import setup_computer  # noqa: E402
 
@@ -91,7 +92,7 @@ ICO = (16, 32, 48, 64, 128, 256)  # the sizes that Godot takes for Windows, and 
 ICNS = {"ic11": 32, "ic12": 64, "ic07": 128, "ic13": 256, "ic08": 256, "ic14": 512, "ic09": 512, "ic10": 1024}
 EXPORT_LIMIT = 1800  # seconds: .NET may have to fetch its parts first. Without that it takes half a minute, for a Mac longer
 FRAMES = 600  # so many the program plays by itself. Without a window Godot rests after each, so they take more than 4 seconds
-START_LIMIT = 90
+START_LIMIT, START_MOST = 90, 900  # seconds without a word, and for all of them: it says every second how many it has drawn, also on a busy computer
 SIGN = re.compile(r"^tuning: (?!.*\(not playing\))", re.M)  # Assets/Game/SimRunner.cs prints it when the game begins to play
 LEFT_OUT = {  # what is in Godot's part for this kind of computer and not in Godot's own list. The words of both licences stand in that list
     "windows": "\n\nAlso in it:\n\nMesa 25.3.1, the part that translates shaders, https://mesa3d.org\n  (c) 2014, Connor Abbott\n"
@@ -340,7 +341,7 @@ def start(zipped, kind, work):
     bare = {name: "" for name in os.environ if name.upper().startswith(("PATH", "DOTNET", "NUGET", "GODOT", "STUDIO", "MSBUILD"))}
     bare |= dict.fromkeys(godot_run.PERSONS, str(home))
     log = work / "program.log"
-    ran = godot_run.run([found[0], "--headless", "--log-file", log, "--quit-after", str(FRAMES)], found[0].parent, START_LIMIT, also=bare)
+    ran = godot_run.run([found[0], "--headless", "--log-file", log, "--print-fps", "--quit-after", str(FRAMES)], found[0].parent, START_MOST, quiet=START_LIMIT, also=bare)
     if not godot_run.HEADER.search(ran.out) and log.is_file():  # on Windows a finished program may print nowhere else
         ran.out = log.read_text(encoding="utf-8", errors="replace")
     problem = godot_run.verdict(ran, "the finished program") or (
@@ -422,4 +423,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(goes_on.run(main, "program.py", lambda: goes_on.files(*filter(os.path.isdir, sys.argv[1:]), fc.TOOLS_DIR)))
