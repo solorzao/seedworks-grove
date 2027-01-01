@@ -36,7 +36,7 @@ namespace Game.Tests
         public static List<Ear> All()
         {
             List<Ear> all = new List<Ear>();
-            foreach (Type type in typeof(Sounds).Assembly.GetTypes().Where(one => !one.ContainsGenericParameters && one.Namespace != typeof(Ear).Namespace && one != typeof(Tune)))
+            foreach (Type type in typeof(Ear).Assembly.GetTypes().Where(one => !one.ContainsGenericParameters && one.Namespace != typeof(Ear).Namespace && one != typeof(Tune)))
                 foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {
                     if (field.IsLiteral || !(typeof(Tune).IsAssignableFrom(field.FieldType) || field.FieldType.IsArray && !field.FieldType.GetElementType().IsPrimitive || field.FieldType == typeof(float[]))) continue;
@@ -159,7 +159,7 @@ namespace Game.Tests
         {
             string high = First <= 0f || Sound is Tune ? "from " + Round(Low) + " to " + Round(High) + " Hz"
                 : Math.Abs(First - Last) < 0.06f * First ? "at " + Round(First) + " Hz" : "from " + Round(First) + " Hz to " + Round(Last) + " Hz";
-            return Said(Seconds) + " s, " + Said(Loud) + " dB, " + high + (Loops ? ", a loop" : "") + (Sound is Tune tune ? ", a tune: " + tune : "");
+            return Said(Seconds) + " s, " + (int)Math.Round(Loud) + " dB, " + high + (Loops ? ", a loop" : "") + (Sound is Tune tune ? ", a tune: " + tune : "");
         }
 
         private static int Round(float hz) { return hz < 200f ? (int)Math.Round(hz) : (int)Math.Round(hz / 10f) * 10; }

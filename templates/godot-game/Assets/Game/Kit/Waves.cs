@@ -43,13 +43,14 @@ namespace Game.Runtime
         public static float[] Whoosh(float seconds = 0.35f, float low = 250f, float high = 1600f)
         {
             Random chance = new Random(4);
-            float deep = 0f, middle = 0f;
+            float deep = 0f, middle = 0f, soft = 0f;
             return Once(seconds, t =>
             {
                 float hump = Sin(0.5f * t / seconds), by = 2f * MathF.Sin(MathF.PI * (low + (high - low) * hump) / Rate);
                 deep += by * middle;
-                middle += by * ((float)chance.NextDouble() * 2f - 1f - deep - 0.6f * middle);
-                return middle * hump * hump;
+                middle += by * ((float)chance.NextDouble() * 2f - 1f - deep - 0.5f * middle);
+                soft += (middle - soft) * by; // else it hisses
+                return soft * hump * hump;
             });
         }
 
@@ -62,7 +63,7 @@ namespace Game.Runtime
             for (int i = 0; i < at.Length; i++) { at[i] = seconds * (0.12f + 0.6f * (float)chance.NextDouble()); hz[i] = 500f + 600f * (float)chance.NextDouble(); }
             return Once(seconds, t =>
             {
-                now += ((float)chance.NextDouble() * 2f - 1f - now) * (0.06f + 0.34f * MathF.Exp(-9f * t / seconds));
+                now += ((float)chance.NextDouble() * 2f - 1f - now) * (0.06f + 0.24f * MathF.Exp(-9f * t / seconds));
                 float sum = now * MathF.Exp(-6f * t / seconds);
                 for (int i = 0; i < at.Length; i++) if (t > at[i]) { float s = t - at[i]; sum += 0.13f * Sin(hz[i] * s * (1f + 4f * s)) * MathF.Exp(-45f * s) * MathF.Min(1f, s * 300f); }
                 return sum;

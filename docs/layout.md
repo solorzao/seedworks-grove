@@ -77,11 +77,11 @@ log/
   events.jsonl               what was decided and done. In git (C16)
 templates/
   docs/                      the blank documents of a new game, a ticket, a gate brief
-  godot-game/                the game every new game starts as: a small Pong
+  godot-game/                the game every new game starts as: a small Pong, and the kit for words, dots, sounds, a tune and three dimensions
+                             (Assets/Game/Kit). The head of its Stage.cs names every helper
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
-                             with a stand-in that plays it (Assets/Sim) and with helpers for words, dots, sounds and three dimensions
-                             (Assets/Game/Kit). The head of Assets/Game/SketchView.cs names them all. Nothing of it is in a game that lands
+                             with a stand-in that plays it (Assets/Sim). It stands on the kit of the game. Nothing of it is in a game that lands
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
 tools/
@@ -100,6 +100,7 @@ tools/
   godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
+  godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)

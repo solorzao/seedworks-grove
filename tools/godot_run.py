@@ -161,7 +161,7 @@ FILM_MOST = 100  # moments: of a longer recording the last ones, for tests lead 
 FILM_ACROSS = 10  # so many of them beside each other
 TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
 SOUNDS = Path(__file__).resolve().parent / "godot_sounds.cs"
-SOUNDS_SCRIPT, EAR = "Assets/Tests/StudioSounds.cs", "Assets/Tests/Ear.cs"  # where it lies in the copy, and what it needs there
+SOUNDS_SCRIPT, EAR, KIT = "Assets/Tests/StudioSounds.cs", "Assets/Tests/Ear.cs", "Assets/Game/Kit"  # where it lies in the copy, and what it needs there
 HEARD = ".studio/sounds.png"  # where the picture of a game's sounds lies
 SOUNDS_LIMIT = 120  # seconds, which takes about 3
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
@@ -803,6 +803,9 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False):
             (Path(to) / EAR).parent.mkdir(exist_ok=True)
             if not (Path(to) / EAR).exists():  # a sketch has no tests, and neither has a game that began before there was this one
                 shutil.copyfile(TEMPLATE / EAR, Path(to) / EAR)
+            if not (Path(to) / KIT / "Tune.cs").exists():  # an older kit: it makes the same sounds, and cannot be asked for them
+                for name in ("Tune.cs", "Waves.cs"):
+                    shutil.copyfile(TEMPLATE / KIT / name, Path(to) / KIT / name)
             shutil.copyfile(SOUNDS, Path(to) / SOUNDS_SCRIPT)
         return problem or _once(shelf, "taped" if tape else "heard" if sounds else "game", lambda: _built_from(to), to, lambda: build(to))
     if keep:
@@ -1955,8 +1958,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
 def sounds(game_dir, waves=None, report=_say):
     """Say of every sound of a game what it is like and what is wrong with it, and save a picture of them. With `waves` also each as a file there."""
     game, godot = _game(game_dir), _godot()
-    if not any((game / "Assets/Game").rglob("Waves.cs")):
-        raise Problem("the game makes its sounds in a way of its own: it has no Waves.cs, as templates/godot-game/Assets/Game/Kit has")
+    if not (game / KIT / "Waves.cs").is_file():
+        raise Problem(f"this game makes its sounds in a way of its own, and this can only look at those of {KIT}/Waves.cs")
     _its_own_copy(game)
     with _Work() as work:
         (work / "waves").mkdir()
