@@ -48,8 +48,8 @@ HELP = SAY % "Bring in what is new in the studio, and tell me what is in the way
 class Refused(Exception):
     """Nothing was brought in. The message is for the person, `more` for the conversation with them."""
 
-    def __init__(self, message, more=""):
-        super().__init__("Nothing was changed. " + message)
+    def __init__(self, message, more="", so="Nothing was changed. "):
+        super().__init__(so + message)
         self.more = more
 
 
@@ -144,11 +144,21 @@ def bring(seen=None):
     except records.Busy as e:
         raise Refused("A piece of a game is just being put into its game. Try it again in a minute or two.", str(e))
     except (OSError, wt.Stop) as e:
+        if _half_written():
+            raise Refused("Not all of it could be written, perhaps because the disk is full. Nothing of yours is lost. Make some room, and press it again. "
+                          "Does that not help?" + HELP, str(e), so="")
         raise Refused("It did not work just now." + HELP, str(e))
     fc.emit("studio.updated", "Human brought in a newer studio (%s to %s)" % (here[:7], now[:7]), actor="human", control="C19",
             data={"from": here, "to": now, "newest": new["id"]})
     with contextlib.suppress(OSError):  # the page and the tools are the new ones all the same
         running.note(only=running.read().get("session") or "none", newer=True)
+
+
+def _half_written():
+    """Whether git was cut off here and what it had written is still there. The next try puts that in order first (worktree.py, mend)."""
+    with contextlib.suppress(OSError, wt.Stop):
+        return (wt.git_home(fc.TOOLS_DIR.parent) / wt._BEGUN).exists()
+    return False
 
 
 def _merged(place, there):
