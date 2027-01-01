@@ -93,6 +93,13 @@ class StoryInTheListTests(PagesBase):
         question.close(qid, "done")
         self.assertNotIn("Three ways", self.one("drafts")["how"])
 
+    def test_a_run_that_ended_before_the_story_was_asked_hears_of_it_with_the_pictures(self):
+        self.told()
+        self.draw("a", "b", "c")
+        self.assertIn("Three ways the story could go", self.one("drafts")["how"])
+        self.ask()
+        self.assertNotIn("Three ways", self.one("drafts")["how"])
+
     def test_the_plan_waits_for_the_story_and_the_sketch_does_not(self):
         self.told()
         self.mark("concept")

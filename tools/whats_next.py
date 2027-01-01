@@ -78,9 +78,9 @@ BEGINS = 120                    # seconds within which an agent that was started
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 FROM_IDEA = ", from your idea alone"  # what the person reads of a picture or a sketch that does not wait for their answers
 IDEAS = "suggestions"  # what a question is about that says what would do a game good: "<game> suggestions". "look" are the three pictures
-STORY = (". When the idea tells of somebody who finds out, looks for or brings back something: once more the designer agent, beside it, for its task \"Three ways the story "
-         "could go\". What it gives becomes a question of its own at once: %s, a field with \"into\": \"docs/design.md#Story\" and its stories as choices, each with its `text`. "
-         "Nothing but the plan waits for the answer")
+STORY = (". When the idea tells of somebody who finds out, looks for or brings back something, and no stories were told yet: once more the designer agent, "
+         "beside it, for its task \"Three ways the story could go\". What it gives becomes a question of its own at once: %s, a field with "
+         "\"into\": \"docs/design.md#Story\" and its stories as choices, each with its `text`. Nothing but the plan waits for the answer")
 LOOKED = "looked at the game"  # so begins the note of a look that found nothing to ask about
 LATER_ID = "later"  # the choice in a question about a draft that leaves it as it is for now
 BELL = "python tools/whats_next.py --bell"
@@ -266,11 +266,11 @@ def _of_game(view, asked, slug, title, state, folder):
             "Commit that, before you ask about the plan. " if "tech-lead" not in roles and _no_look_planned(folder) else ""
         late = ". The game is there in part. So `then` says too: when they have chosen, the tech-lead agent writes a ticket that gives what is there this look" if any(
             t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]) else ""  # they wanted none of those that were there before it
-        add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") + (
-            "" if any("%s story" % slug in map(records.one_line, q["about"]) for q in asked) else STORY % _ask(slug, ["story"])) if look[1] else
+        story = "" if any("%s story" % slug in map(records.one_line, q["about"]) for q in asked) else STORY % _ask(slug, ["story"])
+        add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") + story if look[1] else
             "The three are there: python tools/drafts.py show %s. Commit them. %sThen %s%s" % (place, first, _ask(slug, ["look"]), late) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
-                if sketch.alone(asked, slug, _drawn(folder)) else ""))
+                if sketch.alone(asked, slug, _drawn(folder)) else "") + story)  # the conversation that had them drawn may have ended before the stories were told
 
     # ---- the sketch, and whether the plan has its yes
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
