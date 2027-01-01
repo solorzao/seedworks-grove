@@ -182,11 +182,10 @@ A tool adds these when they are needed:
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
-| `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows. Not in git |
+| `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
-| `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that ends in `look.png`, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
+| `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that `look.png` shows, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
-| `<game>/docs/drafts/<a>.svg` | the agent `designer` | how the game may look, three pictures at a time. The one that the person has chosen stands under Look in `docs/direction.md` |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |

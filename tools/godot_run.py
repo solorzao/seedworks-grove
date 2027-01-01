@@ -27,9 +27,9 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  The same while the game plays a recorded game, such as one of tests/tapes/
                                                  or the tape.json of a bug report. Without --ticks: nine moments, from
                                                  the beginning to the end. Several moments, also without a tape, come into
-                                                 one picture. Without a file that is .studio/looks.png, and the last moment
-                                                 alone .studio/look.png, and when --ticks is not given either, the last ten
-                                                 seconds of it .studio/film.png, which the page shows as a film.
+                                                 one picture. Without a file that is .studio/looks.png, and the moment on
+                                                 which most is to be seen alone .studio/look.png, and when --ticks is not given
+                                                 either, the last ten seconds .studio/film.png, which the page shows as a film.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
@@ -143,7 +143,7 @@ LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard
 LOOKS = ".studio/looks.png"  # and where several moments lie together
 FILM = ".studio/film.png"  # and the moments that the dashboard shows one after the other: it belongs to the look.png beside it, or is not there
 FILM_RATE = 10  # moments of it in a second
-FILM_MOST = 100  # moments: of a longer recording the last ones, for they end in the moment that look.png shows, and tests lead up to what is new
+FILM_MOST = 100  # moments: of a longer recording the last ones, for tests lead up to what is new
 FILM_ACROSS = 10  # so many of them beside each other
 TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
@@ -174,6 +174,7 @@ _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
+_FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 # The list of the tests, and the one place that goes through it: in EveryGame.cs, or in BootTest.cs in a game from before there was one. In a
 # copy `prepare` gives the list another name, and its own name to a part of it, all in the one line, so that .NET names the right lines of
@@ -1552,7 +1553,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             film = list(range(values.ticks, 0, -60 // FILM_RATE))[FILM_MOST - 1::-1]
         ticks = ticks or sorted({max(1, values.ticks * n // MOMENTS) for n in range(1, MOMENTS + 1)})
     ticks = ticks if isinstance(ticks, list) else [60 if ticks is None else ticks]
-    alone = game / LOOK if len(ticks) > 1 and not file else None  # the last moment, for the dashboard
+    alone = game / LOOK if len(ticks) > 1 and not file else None  # for the dashboard. A round ends with a panel, and that is not what a game looks like
     file = Path(file or game / (LOOKS if alone else LOOK)).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
@@ -1571,7 +1572,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         _must(_made_before(godot, game, work / "game"))
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
-               *([f"--last={work / 'last.png'}"] if alone else []),
+               *([f"--fullest={work / 'fullest.png'}"] if alone else []),
                *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
                *values.given]
         also = values.put_into(work / "game", work / "home") if tape else _apart(work / "home")
@@ -1591,8 +1592,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
             report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
             if alone:
-                shutil.copyfile(work / "last.png", alone)
-                report(f"Saved: {alone} (after tick {ticks[-1]} alone)")
+                shutil.copyfile(work / "fullest.png", alone)
+                report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
                 new = (game / FILM).with_suffix(".new")  # the page would show also the half of it, and never ask again
                 new.write_bytes(as_film((work / "film.png").read_bytes(), len(film)))
@@ -1600,7 +1601,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, max(ticks)) if ran.code is None else None
-    ran.out = _ACROSS.sub("", _CAME_TO.sub("", ran.out))
+    for line in (_CAME_TO, _ACROSS, _FULLEST):
+        ran.out = line.sub("", ran.out)
     problem = values.verdict(ran) or (None if there else "the game ended before the picture was taken")
     problem = f"{problem}; {late}" if late else problem
     return Problem(problem, _said(ran)) if problem else None

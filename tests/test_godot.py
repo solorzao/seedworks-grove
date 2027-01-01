@@ -1526,8 +1526,10 @@ class PictureTests(TempFolder):
                 Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
                 if "film" in given:
                     Path(given["film"]).write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 25 + b"moments " + given["film-ticks"].encode())
-                if "last" in given:
-                    Path(given["last"]).write_bytes(b"picture at " + given["ticks"].split(",")[-1].encode())
+                if "fullest" in given:
+                    first = given["ticks"].split(",")[0]
+                    Path(given["fullest"]).write_bytes(b"picture at " + first.encode())
+                    ends[0].out += f"@ fullest {first}\n"
             return ends.pop(0)
         self.said = []
         with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", return_value=None), \
@@ -1686,13 +1688,13 @@ class PictureTests(TempFolder):
             with self.assertRaisesRegex(godot_run.Problem, said):
                 self.picture(file, ticks=ticks)
 
-    def test_several_moments_come_into_one_picture_and_the_last_alone_is_the_one_for_the_dashboard(self):
+    def test_several_moments_come_into_one_picture_and_the_fullest_alone_is_the_one_for_the_dashboard(self):
         look, looks = (self.game / ".studio" / name for name in ("look.png", "looks.png"))
         with mock.patch.object(self, "file", None):
             self.assertIsNone(self.picture(ticks=[120, 480, 300], ended=ran(out=HEADER + "@ across 2\n")))
-        self.assertEqual((looks.read_bytes(), look.read_bytes()), (b"picture at 120,480,300", b"picture at 300"))
+        self.assertEqual((looks.read_bytes(), look.read_bytes()), (b"picture at 120,480,300", b"picture at 120"))
         self.assertEqual(self.said, [f"Saved: {looks.resolve()} (row by row, from the left, after tick 120, 480 / 300)",
-                                     f"Saved: {look.resolve()} (after tick 300 alone)"])
+                                     f"Saved: {look.resolve()} (after tick 120 alone)"])
         self.assertEqual(self.limit, 168, "as long as the latest of them takes")
         shutil.rmtree(look.parent)
         self.assertIsNone(self.picture(ticks=[120, 480]))
@@ -1731,7 +1733,7 @@ class PictureTests(TempFolder):
                 self.assertIsNone(self.picture(says=[f"tape: seed 7, {ticks} ticks"], tape=self.tape(ticks=ticks)))
                 self.assertEqual(godot_run.film_in(film), {"moments": moments, "across": 10, "rate": 10})
                 taken = film.read_bytes().split(b"moments ")[1].split(b",")
-                self.assertEqual((taken[0], taken[-1]), (b"%d" % first, b"%d" % ticks), "it ends in the moment of the picture")
+                self.assertEqual((taken[0], taken[-1]), (b"%d" % first, b"%d" % ticks), "its last ten seconds")
         self.assertIn("(from tick 3406 on, for the dashboard)", self.said[-1])
         kept = film.read_bytes()
         self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
@@ -2603,12 +2605,17 @@ func _initialize() -> void:
         wide, high = struct.unpack(">2I", sheet.read_bytes()[16:24])
         self.assertTrue(1800 < wide <= 1920 and 900 < high <= 1080, (wide, high))
         alone = (self.tmp / "alone.png").read_bytes()
-        self.assertEqual((self.game / ".studio/look.png").read_bytes(), alone, "the same moment, whatever was asked for beside it")
+        look = self.game / ".studio/look.png"
+        self.assertEqual(look.read_bytes(), alone, "the same moment, whatever was asked for beside it")
         self.assertNotEqual((self.tmp / "nobody.png").read_bytes(), alone)
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, report=said.append))
         film = self.game / godot_run.FILM
         self.assertEqual(godot_run.film_in(film), {"moments": 100, "across": 10, "rate": 10})
         self.assertEqual(struct.unpack(">2I", film.read_bytes()[16:24]), (3200, 1800), "ten rows of ten, each 320 wide")
+        # When nothing but a page is there at the end, the page of the dashboard shows the game all the same.
+        self.change("Assets/Game/PongView.cs", "_art.Begin(", "if (Runner.World.Tick >= 250) return; _art.Begin(")
+        self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))
+        self.assertEqual(said[-1], f"Saved: {look.resolve()} (after tick 90 alone)")
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_recorded_game_that_stands_still_or_begins_anew_is_no_picture_of_it(self):

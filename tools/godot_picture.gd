@@ -4,11 +4,12 @@
 # Run by `tools/godot_run.py picture`, only ever in a copy of a game. With --fixed-fps 60 each frame is one tick of the game,
 # however long it takes. It says once a second how far it has come.
 #
-#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--last=<file.png>]
+#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>]
 #         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>]
 #
-# Several moments come into one picture, in the order asked, and --last names a file for the last one alone. When STUDIO_TAPE
-# names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may wait before it begins.
+# Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
+# seen. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
+# wait before it begins.
 # --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
 extends SceneTree
 
@@ -19,7 +20,7 @@ const SMALL := 320  # as wide or as high a moment of the film may be
 const PATIENCE := 600  # frames without a step of a recorded game
 
 var _file := ""
-var _last := ""
+var _fullest := ""
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
 var _film := ""
@@ -39,8 +40,8 @@ func _initialize() -> void:
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("--picture="):
 			_file = word.trim_prefix("--picture=")
-		elif word.begins_with("--last="):
-			_last = word.trim_prefix("--last=")
+		elif word.begins_with("--fullest="):
+			_fullest = word.trim_prefix("--fullest=")
 		elif word.begins_with("--film="):
 			_film = word.trim_prefix("--film=")
 		elif word.begins_with("--film-across="):
@@ -138,6 +139,19 @@ func _small(picture: Image) -> Image:
 	return picture
 
 
+# More to see makes a larger file than an empty field does, or the panel at the end of a round. As small as in the film it takes no time.
+func _save_fullest() -> Error:
+	var found := 0
+	var most := 0
+	for tick in _ticks:
+		var size := _small(_taken[tick].duplicate()).save_png_to_buffer().size()
+		if size >= most:
+			most = size
+			found = tick
+	print("@ fullest ", found)
+	return _taken[found].save_png(_fullest)
+
+
 func _save_film() -> Error:
 	var cell := _shot[0].get_size()
 	var sheet := Image.create_empty(_film_across * cell.x, ceili(float(_shot.size()) / _film_across) * cell.y, false, Image.FORMAT_RGB8)
@@ -151,8 +165,8 @@ func _save() -> Error:
 		var error := _save_film()
 		if error != OK:
 			return error
-	if _last != "":
-		var error: Error = _taken[_ticks[-1]].save_png(_last)
+	if _fullest != "":
+		var error := _save_fullest()
 		if error != OK:
 			return error
 	if _ticks.size() == 1:
