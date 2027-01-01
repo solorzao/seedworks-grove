@@ -49,7 +49,7 @@ Write none of this a second time. Before a view, a sound or a key, read the head
 A game without `Assets/Game/Kit` is older: go on with what it has.
 
 ## How it looks
-When the ticket names a picture, such as `docs/drafts/a.svg`, the game is to look like it:
+When the ticket names a picture, such as `docs/drafts/a.svg`, or `docs/drafts/place-2.svg` for one place, the game is to look like it there:
 1. See it: `python tools/drafts.py show <copy> a` makes one that you can open with Read. Read the head of `Assets/Game/Art.cs` too: it draws such pictures, and says what each needs.
 2. Cut out of the draft's own text, with the colours they use, the things that move, come again or get longer, each into a file in `Assets/Art/`. A script does it. What stands still stays one picture. A figure needs a second pose, at rest, in the same style. Godot itself sees nothing in there, so no `sync`.
 3. Draw them where and as large as the rules have them, and not the draft. Words are drawn by Godot (`Write`).

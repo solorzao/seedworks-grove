@@ -27,6 +27,8 @@ The first form carries the decision about the first stage itself (tools/question
 pages say what the game is. What else is missing in the first stage is one small question, `concept`, asked once, and the plan does not wait for it.
 When nobody has answered the first form about a new game for five minutes, the pictures and the sketch are named all the same, from the idea
 alone (sketch.waits): the bell works the list out anew every minute, so it wakes the studio then.
+In a game with several places (drafts.places) the designer draws the further ones while the first is being built, and the person sees them in a row:
+the question about "<game> places". Nothing waits for it. What they said yes to is cut into tickets once the second gate has its yes.
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
 is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it.
 When everything that is planned for a stage is built, somebody looks at the game who sees it for the first time (`look`), and the person is asked
@@ -86,6 +88,8 @@ STORY = (". When the idea tells of somebody who finds out, looks for or brings b
          "beside it, for its task \"Three ways the story could go\". What it gives becomes a question of its own at once: %s, a field with "
          "\"into\": \"docs/design.md#Story\" and its stories as choices, each with its `text`. Nothing but the plan waits for the answer. Its `then`: write it "
          "onto their page, and when a plan stands already, the tech-lead agent changes by it what is not begun")
+PLACES = "places"  # what the question is about that shows the further places of a game before they are built
+OF_PLACES = "more-to-play"  # the part of the map that they belong to
 LOOKED = "looked at the game"  # so begins the note of a look that found nothing to ask about
 LATER_ID = "later"  # the choice in a question about a draft that leaves it as it is for now
 BELL = "python tools/whats_next.py --bell"
@@ -331,6 +335,10 @@ def _of_game(view, asked, slug, title, state, folder):
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
                 if sketch.alone(asked, slug, _drawn(folder)) else "") + story)  # the conversation that had them drawn may have ended before the stories were told
 
+    world = _places(folder, slug, place, asked, tickets["list"]) if free(PLACES, "story") == [PLACES, "story"] and "designer" not in roles else None
+    if world:
+        add("drafts", [PLACES], *world)
+
     # ---- the sketch, and whether the plan has its yes
     told, stages = last("plan"), [(t["kind"], t["stage"]) for t in tickets["list"]]
     planned = told.get("state") != question.ANSWERED and may_begin(asked, slug, stages) if at_once else bool(free("plan")) and has_yes(asked, slug, stages)
@@ -407,6 +415,12 @@ def _of_game(view, asked, slug, title, state, folder):
                 "First one of them alone, the one that the others build on: commit it, and begin to build it. Then this list names the rest. "
                 if first else "") + "The tech-lead agent goes through %(ids)s of %(place)s. "
                 "None stays in the backlog: ready, or blocked with what is in the way")
+    uncut = _uncut(folder, tickets["list"]) if planned and state["gates"]["stages"][map_schema.STAGES[1]]["state"] == "approved" and free(PLACES) else {}
+    if uncut and "tech-lead" not in roles:
+        add("sort", [PLACES], "Cut the work on %s into pieces" % _in_line(uncut), (
+            "The tech-lead agent, in the background, for %s: a section of docs/spec.md and a ticket for each of %s, as \"In a game with several places\" in its page says, with "
+            "--part %s and its picture: %s. They have said yes to what stands under Places of docs/design.md, and that is the sign-off for it. Two or three of them are built at "
+            "once, as it names them. Commit, and this list names the building") % (place, _in_line(uncut), OF_PLACES, ", ".join("%s docs/drafts/%s.svg" % one for one in uncut.items())))
     several = {r["id"] for r in requests["list"] if sum(o["check"] in catalog_schema.TESTS for o in r["done_when"]) > 1}
     for t in can:
         if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
@@ -611,7 +625,7 @@ def _of_game(view, asked, slug, title, state, folder):
     if undecided and free(stage):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
             "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])) + there(undecided) + wishes)
-    start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"])]
+    start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"]) and not (uncut and r["id"] == OF_PLACES)]
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
@@ -852,6 +866,49 @@ def _drafts(folder, place, told, tickets, form=None, nobody=False):
         "The designer agent, in the background, for %s: %s in docs/drafts. Go on with the next item meanwhile" % (place, _listed([n + ".svg" for n in names]))
         + (_why_anew(folder, told) if seen else "")
         + (". python tools/question.py show %s has their words, and it gets them" % told[-1]["id"] if told else ""))
+
+
+def _places(folder, slug, place, asked, tickets):
+    """(text, how) of what is to be done about the pictures of the further places, None when there is nothing: in a game with one place, or none, as long
+    as the look is not chosen or the first place is not being built, and when they have said yes to all of them."""
+    names = drafts.places(folder) if folder else []
+    if not names or not drafts.chosen(folder) or not any(t["stage"] in (*BEGUN, "done") and t["kind"] not in NO_WORK for t in tickets):
+        return None
+    told, there, yes = [q for q in asked if "%s %s" % (slug, PLACES) in map(records.one_line, q["about"])], drafts.drawn_places(folder), drafts.placed(folder)
+    seen = {Path(f.get("picture") or "").stem for q in told if q["answered"] or q["state"] != question.CLOSED for f in q["fields"]}
+    left = [n for n in range(2, len(names) + 1) if n not in yes]
+    draw = {n: drafts.next_place(n, there.get(n, "")) for n in left if there.get(n, "") in ("", *seen)}
+    if draw:
+        again = [q["id"] for q in told if q["answered"]]
+        return ("Draw %s again, by what you have said" if again and all(there.get(n) for n in draw) else "Draw %s, so that you see your whole game before it is built") % _in_line(
+            names[n - 1] for n in draw), (
+            "The designer agent, in the background, for %s and its task \"The further places of the game\": %s. All of them by one agent. Go on with the next item meanwhile%s") % (
+                place, _listed(["%s (docs/drafts/%s.svg)" % (names[n - 1], name) for n, name in draw.items()]),
+                ". These are drawn again, by what the person has written to each: python tools/question.py show %s" % again[-1] if again else "")
+    if not left:
+        return None
+    fields = ([{"id": "place-1", "label": names[0], "help": "<the designer's sentence about it>", "picture": question.GAME}] if not yes else []) + [
+        {"id": "place-%d" % n, "picture": "%s/%s.svg" % (drafts.FOLDER, there[n])} for n in left]
+    return "Show you %s before %s built" % (_in_line(names[n - 1] for n in left), "it is" if len(left) == 1 else "they are"), (
+        "They are drawn: python tools/drafts.py show %s %s. Commit them. Then %s, as in the example \"Is this your whole game?\", and these fields first: %s") % (
+            place, " ".join(there[n] for n in left), _ask(slug, [PLACES, OF_PLACES]), json.dumps(fields, ensure_ascii=False))
+
+
+def _in_line(names):
+    """The names of places in the middle of a sentence."""
+    return _listed([re.sub(r"^The ", "the ", name) for name in names])
+
+
+def _uncut(folder, tickets):
+    """{the name of a place: its picture} of those that they have said yes to and that no ticket names yet."""
+    def text(t):
+        try:
+            return records.read_text(folder / "tickets" / (t["id"] + ".md"))
+        except (OSError, ValueError):
+            return ""
+    names, yes = drafts.places(folder) if folder else [], drafts.placed(folder) if folder else {}
+    told = "\n".join(text(t) for t in tickets) if yes else ""
+    return {names[n - 1] if n <= len(names) else picture: picture for n, picture in yes.items() if not re.search(r"docs/drafts/place-%d[a-z]?\.svg" % n, told)}
 
 
 def _why_anew(folder, told):

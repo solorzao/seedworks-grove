@@ -183,6 +183,7 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | `/playtest games/<name>` | opens the game. **You play** and say what felt good, bad or confusing |
 | A fresh look | when all that was planned so far is built, the designer looks at a whole round of your game as somebody who sees it for the first time, and suggests at most three things that would do it the most good, each with what one sees now. **You say yes to each or leave it.** What you leave does not come again. After `/run-studio` only |
 | `/gate slice` | the first piece that can be played from start to end. **You decide** as before |
+| Your whole game | only when it has several places: while the first one is being built, the designer draws all the others, each with two or three sentences. **One click says yes to all of them, or you write below one what should be different there.** Each is built like its picture once the first piece has your yes. After `/run-studio` only |
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
 | `/experiment rallies end too fast` | suggests a few sets of numbers to try. **You say yes to that.** A program plays the game with each of them, and you play the few that are left. **You pick one, or none** |
 | `/map` | shows what is there, what is missing and one good next step. **You say what is done** |

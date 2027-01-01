@@ -50,11 +50,12 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
-        # The pictures of a game, from this server: how it looks, its film, and how it may look. What the server says stands in the address only as a value
-        self.assertEqual(self.page.count('el("img")'), 3)
+        # The pictures of a game, from this server: how it looks, its film, and how it may look. The others show one of these that is on the page already. What the server says stands in the address only as a value
+        self.assertEqual(self.page.count('el("img")'), 5)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
-                                                                   'img.src + "&film=1"', 'byKey(keyFor("answer")).querySelector("img").src'])
+                                                                   'img.src + "&film=1"', 'from.src', 'byKey(keyFor("answer")).querySelector("img").src',
+                                                                   'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
