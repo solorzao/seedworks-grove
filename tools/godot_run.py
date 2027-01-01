@@ -755,7 +755,7 @@ class _Part:
         self.at, self.of, self.watch, self.stop, self.only = at, of, watch, stop, only
         self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
-        self.made, self.told, self.crashes = Path(made), set(), []
+        self.made, self.told, self.crashes, self.trace = Path(made), set(), [], ""
         if at:
             self.made = self.work / "g"
             shutil.copytree(made, self.made)
@@ -858,7 +858,8 @@ def _keep_trace(game, part, ends):
     if not game:
         return ""
     folder, now = _home(game) / CRASHES, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    file = folder / f"{now}-{part.at + 1}-{os.getpid()}.txt"
+    part.trace = part.trace or f"{now}-{part.at + 1}-{os.getpid()}.txt"  # one file, also when there is more to say of this part later
+    file = folder / part.trace
     try:
         folder.mkdir(parents=True, exist_ok=True)
         file.write_text("\n".join(f"Godot {_ended(ran.code)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
@@ -871,7 +872,7 @@ def _keep_trace(game, part, ends):
             old.unlink(missing_ok=True)
     # One in a thousand boot tests ends so by chance. What a game does wrong now and then comes again, and passes at the second go, too.
     day = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time() - 24 * 3600))
-    often = len({old.name.partition("-")[2] for old in kept if old.name >= day})  # without the time: a part can be written down twice
+    often = sum(old.name >= day for old in kept)
     trace = any(_TRACE.search(ran.err) for ran, _ in ends)  # Godot can crash without a word, too
     return f". {'Its trace' if trace else 'What it printed'}: {factory_common.typed(file)}" + (
         f". That was crash {often} in this game within a day, so look for a fault of the game's" if often > 1 else "")

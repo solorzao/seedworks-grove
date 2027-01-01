@@ -680,9 +680,14 @@ class PartsTests(TempFolder):
         self.assertTrue(ok)
         self.assertNotRegex(text, again)
         (first,) = (self.game / godot_run.CRASHES).iterdir()
-        old = first.rename(first.with_name("20260101T000000Z-3-77.txt"))
+        first.rename(first.with_name("20260101T000000Z-3-77.txt"))
         self.assertNotRegex(self.boot(c=once)[1], again, "one of long ago does not count")
-        old.rename(first.with_name(first.name.replace(".txt", "9.txt")))  # of another run
+        an_hour_ago = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time() - 3600))
+        for file in first.parent.iterdir():
+            file.unlink()
+        self.boot(c=once)
+        (first,) = first.parent.iterdir()  # in a sandbox each run has the same number of a process
+        first.rename(first.with_name(an_hour_ago + "-" + first.name.partition("-")[2]))
         ok, text = self.boot(c=once)
         self.assertTrue(ok)
         self.assertEqual(re.search(again, text)[1], "2")
