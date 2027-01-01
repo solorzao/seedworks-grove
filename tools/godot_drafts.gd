@@ -40,12 +40,15 @@ func _init() -> void:
 func _with_words(svg: String, its: Dictionary) -> String:
 	var font: Font = ThemeDB.fallback_font
 	if its.font:
-		font = FontFile.new()
-		font.data = FileAccess.get_file_as_bytes(its.font)
-		if not font.has_char(65):
+		var file := FontFile.new()
+		file.data = FileAccess.get_file_as_bytes(its.font)
+		if not file.has_char(65):
 			return ""  # Godot cannot open it
-		font.fallbacks = [ThemeDB.fallback_font]
-		font.hinting = TextServer.HINTING_NONE
+		file.fallbacks = [ThemeDB.fallback_font]
+		file.hinting = TextServer.HINTING_NONE
+		font = FontVariation.new()  # as Assets/Game/Art.cs has it
+		font.base_font = file
+		font.opentype_features = {"tnum": 1}
 	for line: Dictionary in its.lines:
 		var wide := 0.0
 		for run: Dictionary in line.runs:

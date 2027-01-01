@@ -40,7 +40,8 @@ def shelf():
 
 def listed():
     """The shelf in lines, for whoever chooses."""
-    return ["  %-12s %s%s" % (name, one["mood"], "; its numbers do not jump" if one["even"] else "") for name, one in shelf().items()]
+    return ["  %-12s %s%s%s" % (name, one["mood"], "; its numbers do not jump" if one["even"] else "", "" if one["middle"] else "; not for Polish, Czech or Hungarian")
+            for name, one in shelf().items()]
 
 
 def asked(data):

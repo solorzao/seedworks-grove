@@ -25,11 +25,13 @@ namespace Game.Runtime
 {
     public sealed class Art
     {
-        /// <summary>The letters of this game, Assets/Art/words.ttf, or Godot's own, these as heavy as words mostly are in a draft.</summary>
-        public static readonly Font Heavy = Letters(new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f });
+        private static readonly Font Own = Letters(); // null in a game without any
 
-        /// <summary>The same for what is small and quiet. A font of the game's own has one weight: then both are alike.</summary>
-        public static readonly Font Plain = Heavy is FontFile ? Heavy : ThemeDB.FallbackFont;
+        /// <summary>The letters of this game, Assets/Art/words.ttf, or Godot's own, these as heavy as words mostly are in a draft.</summary>
+        public static readonly Font Heavy = Own ?? new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f };
+
+        /// <summary>The same for what is small and quiet. A font of the game's own has one weight, so there both are alike.</summary>
+        public static readonly Font Plain = Own ?? ThemeDB.FallbackFont;
 
         private const float Spare = 1.25f; // what grows is made anew this much larger than it is now, so not in every frame
         private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
@@ -238,13 +240,14 @@ namespace Game.Runtime
             return new Rect2(at.X, at.Y - font.GetAscent(size), room);
         }
 
-        /// <summary>The font of the game, or Godot's own, which also has each letter that the game's lacks.</summary>
-        private static Font Letters(Font godots)
+        /// <summary>The font of the game. A letter that it lacks is one of Godot's own. tnum: numbers of the same width, where it has them.</summary>
+        private static Font Letters()
         {
             using Stream file = typeof(Art).Assembly.GetManifestResourceStream("Art/words.ttf");
-            if (file == null) return godots;
+            if (file == null) return null;
             using BinaryReader reader = new BinaryReader(file);
-            return new FontFile { Data = reader.ReadBytes((int)file.Length), Fallbacks = new Godot.Collections.Array<Font> { godots } };
+            FontFile font = new FontFile { Data = reader.ReadBytes((int)file.Length), Fallbacks = new Godot.Collections.Array<Font> { ThemeDB.FallbackFont } };
+            return new FontVariation { BaseFont = font, OpentypeFeatures = new Godot.Collections.Dictionary { ["tnum"] = 1 } };
         }
 
         private Picture Sharp(string name, float size)
