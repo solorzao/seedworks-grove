@@ -13,6 +13,7 @@ import zlib
 
 MOST = 32
 DARK, LIGHT = (18, 16, 30), (255, 253, 240)  # for lines and for what shines most
+GLOW = (182, 170, 214), (220, 184, 198)  # on the way from the blue of an evening to a flame: without them the shine of a lamp is a hard disc
 # The first picture shows one place, and the game will have others: each hue that it lacks, in the dark and in the light.
 SPARE = [(92, 30, 48), (205, 64, 62), (122, 66, 34), (245, 178, 58), (32, 72, 56), (112, 162, 66), (26, 58, 104), (74, 142, 200), (62, 44, 98), (150, 104, 176)]
 
@@ -109,7 +110,7 @@ def palette(seen, keep=(), most=MOST):
             one[2:] = [colour, strong]
     # A small thing in a colour of its own matters more than its few points say: a lamp, a scarf.
     points = [([v / one[0] for v in one[1]], math.sqrt(one[0]), one[2]) for one in near.values()]
-    fixed = list(dict.fromkeys([DARK, LIGHT] + [tuple(bytes.fromhex(one)) if isinstance(one, str) else tuple(one) for one in keep]))[:most // 2]
+    fixed = list(dict.fromkeys([DARK, LIGHT, *GLOW] + [tuple(bytes.fromhex(one)) if isinstance(one, str) else tuple(one) for one in keep]))[:most // 2]
     there = [_lab(one) for one in fixed]
     middles = []
     room = most - len(fixed) - 6

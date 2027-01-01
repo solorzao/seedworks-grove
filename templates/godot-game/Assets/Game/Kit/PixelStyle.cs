@@ -2,7 +2,8 @@
 // drawn that small to begin with, and what is painted in two stands and moves in whole points, so that nothing swims.
 // Surfaces are plain. Only where one colour slowly goes over into the next lies a row of both, one beside the other.
 //   palette: 0b0d1a 1b2140 ...   in Assets/STYLE.txt: the colours of this game, out of its chosen picture (tools/palette.py)
-//   points: 180                  so many points from the top of the picture to its foot: more when the one whom one steers is small. Without it 180, in three dimensions 240
+//   points: 180                  so many points from the top of the picture to its foot: more when the one whom one steers is small. Without it there are
+//                                180, and 240 in three dimensions
 
 using System;
 using System.Collections.Generic;
@@ -13,8 +14,10 @@ namespace Game.Runtime
     internal sealed class PixelStyle : Style
     {
         private const int Fine = 48; // so many steps of red, green and blue in the table that says what becomes of a colour
-        private const string Otherwise = "12101e 24173a 1e2546 3c3168 2f4a86 4a6fb4 62a5d4 a6d8e6 e4f0f2 fffdf0 0f2a30 1a4a46 2f7358 5f9c50 a3c45c e3e08e "
-            + "3a1c28 5c2c34 8c4438 b8683e dd9a50 f5c060 ffe39a 7c2240 c03c46 ea6e50 f8a47c fbd2b0 6c4088 a05ca0 d488b0 8a7a8c";
+        // Out of a town, an island and a railway of the kit, by day, in the evening and at night, for a game that says none of its own
+        // (tools/palette.py GLOW: b6aad6 and dcb8c6 lie between the blue of an evening and a flame, and without them the shine of a lamp is a hard disc)
+        private const string Otherwise = "12101e 35254c 3a3a22 5f312b 34496b 6f5253 436949 486396 ba4437 916d5d 678a54 9470a4 81809a ae8048 d0806a aa9781 92aad1 "
+            + "b6aad6 a4b358 c0b098 e9a272 dcb8c6 a3c78e f2bc6e e5d1ba cadbea ffe58c fffdf0";
         private static readonly StringName FirstName = "first", OtherName = "other", PointsName = "points", DeepName = "deep";
         private readonly int _points = int.TryParse(Say("points", ""), out int said) ? Mathf.Clamp(said, 90, 360) : 0;
         private ImageTexture _first, _other;
@@ -47,6 +50,7 @@ void fragment() {
 }"; } }
 
         internal override bool Stepped { get { return true; } }
+        internal override Color Line { get { return Colors.Black; } } // which becomes the darkest colour of the game
 
         private float High { get { return _points > 0 ? _points : _deep ? 240f : 180f; } }
 
@@ -101,7 +105,7 @@ void fragment() {
                 {
                     Vector3 way = looks[n] - looks[near];
                     float far = way.Length(), part = (its - looks[near]).Dot(way) / Mathf.Max(0.00001f, far * far), beside = (its - looks[near] - way * part).Length();
-                    if (far < 0.001f || far > 0.15f || part < 0.39f || beside > 0.035f || beside + far * 0.5f >= least) continue;
+                    if (far < 0.001f || far > 0.18f || part < 0.38f || beside > 0.04f || beside + far * 0.5f >= least) continue;
                     (least, next) = (beside + far * 0.5f, n);
                 }
                 Put(first, i, colors[near]); Put(other, i, colors[next]);
