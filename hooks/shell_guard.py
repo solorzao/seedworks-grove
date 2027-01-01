@@ -59,8 +59,9 @@ In this order:
    hand. That is said before the files are judged, for what git would do to them does not matter then. The builder may also
    not push, change branches, or make and remove copies. No agent at all, and no studio that works by itself, may push with force,
    write a setting of git (also with `git remote`, for one command with `git -c url...` or in GIT_CONFIG_*: it can send the next fetch
-   to another place, and with it the question for a newer studio), or run `git revert`, which can take back a decision of the person's, or write a line `Studio-Role:` into a message: that line says
-   whose work a commit is, and only tools/worktree.py writes it.
+   to another place, and with it the question for a newer studio), or run `git revert`, which can take back a decision of the
+   person's, or write a line `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py
+   writes it.
 
 Block = exit code 2 and a reason on stderr. Let through = exit code 0; when a command is changed, the new one is on stdout as
 the program wants it, without a word about permission.
@@ -104,7 +105,7 @@ IN_FRONT = ("claude", "a program")  # what a command starts that takes who asks 
 # What only the person records: tool -> (the words that do it, control, what the control says).
 PERSONS = {
     "request": (("approve", "reject"), "C25", "C25 request contract (P1, P6): only the person says yes or no to a request"),
-    "experiment": (("approve", "decide", "abandon"), "C27",
+    "experiment": (("approve", "decide", "abandon", "tried"), "C27",
                    "C27 experiment contract (P6): only the person approves, decides or abandons an experiment"),
     "game_map": (("mark", "done", "reopen"), "C28",
                  "C28 map contract (P6): only the person says which parts a game needs and which of them are done"),

@@ -353,7 +353,7 @@ namespace Game.Tests
         {
             await Restart("--tuning=" + NewFile("good.json", Good), "--variant=E-0001/a");
             Plays(Tuning.FromJson(Good), "E-0001/a");
-            Printed("tuning: E-0001/a " + Good);
+            Printed("tuning: E-0001/a " + (Tuning.FromJson(Good).Equals(Tuning.Default) ? "(defaults)" : Good)); // a game may have no such number at all
             await Ticks(5, "the game does not tick");
             Shows(OverlayDraw.TagOnly, "with a variant");
             await Tap(Key.F3);
@@ -1057,6 +1057,7 @@ namespace Game.Tests
             Test("a gamepad is as good as the keys", t => t.GamepadPlays()),
             Test("a bug report in the middle of the pause leaves it open", t => t.ReportsFromThePause()),
             Test("the pause knows the keys and the maker of the game", t => t.KnowsTheGame()),
+            Test("other numbers can be tried out and kept, and only where the studio has opened the game", t => t.TriesOtherNumbers()),
         };
 
         /// <summary>With the key, or as a game does it that needs the key itself.</summary>
@@ -1353,8 +1354,8 @@ namespace Game.Tests
             foreach ((string text, bool says) in new[] { ("", false), (whole.Substring(0, whole.Length - 5), false), ("\0\n\n\n\uffff", false), (whole.Replace(good[1], other), false),
                 (With(good[1], good[2], "nobody wrote this\n"), false), (With(other, good[2], good[3]), true), (With(good[1], "{\"other\": 1}", good[3]), true) })
             {
+                await Restart(); // the one that ends here may write its own
                 File.WriteAllText(file, text);
-                await Restart();
                 Keeps(folder);
                 Frame.Now.Return();
                 await Frames(2);
@@ -1367,10 +1368,65 @@ namespace Game.Tests
             Settings.Load(null);
         }
 
+        private async Task TriesOtherNumbers()
+        {
+            await Tap(Key.F2);
+            Frame.Now.TryOthers();
+            Check(!Frame.Now.Tries && !Frame.Now.Open, "numbers can be tried out although the studio has not opened the game");
+            IReadOnlyList<KeyValuePair<string, int>> numbers = GameFactory.TuningDefaults();
+            if (numbers.Count == 0) return;
+            string first = numbers is Numbers all ? all.InOrder.First().Name : numbers[0].Key, folder = NewFolder("tried"), file = Path.Combine(folder, "new", "tried.json");
+            Settings.Load(folder);
+            Tuning own = _runner.Tape.Tuning;
+            Frame.Now.Offer(file);
+            await Pause();
+            async Task Click(Rect2 place, float across = 0.5f)
+            {
+                Check(Root.GetVisibleRect().Encloses(place), "a line of the panel does not lie in the window");
+                foreach (bool pressed in new[] { true, false }) Press(place.Position + place.Size * new Vector2(across, 0.5f), pressed);
+                await Frames(3);
+            }
+            await Click(Frame.Now.Place(-1));
+            Check(Frame.Now.Tries && _runner.Paused, "the line of the pause does not open the panel");
+
+            World before = _runner.World;
+            await Tap(Key.Right); // for the first number, wherever the mouse has clicked
+            if (_runner.World == before) await Tap(Key.Left);
+            await Frames(2);
+            Check(_runner.World != before && _runner.World.Tick == 1 && _runner.Tape.Tuning.IsSet(first) && !_runner.Tape.Tuning.Equals(own), "the key moves nothing, or no new round begins with it");
+            Check(Settings.Folder == null, "a best score would be kept that was reached with other numbers");
+            foreach (float across in new[] { 0f, 1f }) // as far as the rules let it go, and never further
+            {
+                await Click(Frame.Now.PlaceOf(first), across);
+                Check(Frame.Now.Tries && _runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "at an end of the slider there is no game");
+            }
+            await Tap(Key.Space);
+            Check(!Frame.Now.Tries && !_runner.Paused, "Space does not go on with the game");
+            await Ticks(5, "the game does not go on with the other numbers");
+            Play(true);
+            await Ticks(30, "the game does not go on with the other numbers");
+            Play(false);
+            Check(Tape.FromJson(_runner.Tape.ToJson()).Replay().StateHash() == _runner.World.StateHash(), "a bug report from a game with other numbers ends in another state");
+
+            await Tap(Key.F2);
+            Check(Frame.Now.Tries, "F2 does not open the panel again");
+            int now = _runner.Tape.Tuning.Get(first, int.MinValue);
+            await Click(Frame.Now.PlaceOf("Keep these for my game"));
+            Dictionary<string, object> kept = (Dictionary<string, object>)MiniJson.Parse(File.ReadAllText(file));
+            Dictionary<string, object> row = (Dictionary<string, object>)((List<object>)kept["numbers"]).Single();
+            Check((string)row["name"] == first && Convert.ToInt32(row["now"]) == now && Convert.ToInt32(row["was"]) != now && ((string)row["words"]).Length > 0, "what was kept is not what was set");
+            await Click(Frame.Now.PlaceOf("As it was"));
+            Check(_runner.Tape.Tuning.Equals(own) && Settings.Folder == folder, "As it was does not put everything back");
+            await Tap(Key.Escape);
+            await Ticks(5, "the game does not go on after the panel");
+            Settings.Load(null);
+        }
+
         private async Task GamepadPlays()
         {
             _runner.SetProcess(false); // what the rules would be told is looked at here
             await Frames(1);
+            Told(); // a click of the test before this one, which no tick has taken yet, and the next time that it was let go
             foreach ((JoyButton button, Key key) in new[] { (JoyButton.DpadLeft, Key.Left), (JoyButton.DpadRight, Key.Right), (JoyButton.DpadUp, Key.Up), (JoyButton.DpadDown, Key.Down) })
                 await AsGoodAs(key, button.ToString(), down => Button(button, down));
             foreach ((JoyAxis axis, float far, Key key) in new[] { (JoyAxis.LeftX, -1f, Key.Left), (JoyAxis.LeftX, 1f, Key.Right), (JoyAxis.LeftY, -1f, Key.Up), (JoyAxis.LeftY, 1f, Key.Down) })

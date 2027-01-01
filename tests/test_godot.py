@@ -2575,17 +2575,16 @@ class GodotRunTests(TempFolder):
             self.assertIn("forbidden in the game More.cs:1: the boot test, which only Assets/Tests may name", detail)
 
     def test_another_ball_speed(self):
-        self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000)', '"ball_start_speed", 1001)')
+        self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000,', '"ball_start_speed", 1001,')
         status, detail = checks.check_c9(checks.Runner(self.game))
         self.assertEqual(status, "fail")
         self.assertRegex(detail, r"sample\.json: hash [0-9a-f]{12} != expected 68d570a0a000")
 
     def test_rules_that_ignore_one_of_their_numbers(self):
         rules = (self.game / "Assets/Sim/Pong/PongGame.cs").read_text(encoding="utf-8")
-        last = '"tuning: ai_dead_zone must be from 0 to " + FieldH);'
-        for field, said in (("_ballStartSpeed = 1000;", "ball_start_speed"), ("_ballMaxSpeed = 2200;", "ball_max_speed")):
+        for said, value in (("ball_start_speed", 1000), ("ball_max_speed", 2200)):
             with self.subTest(said):
-                self.change("Assets/Sim/Pong/PongGame.cs", last, last + " " + field)
+                self.change("Assets/Sim/Pong/PongGame.cs", "N = Numbers.With(tuning);", 'N = new Dictionary<string, int>(Numbers.With(tuning)) { ["%s"] = %d };' % (said, value))
                 status, detail = checks.check_c8(checks.Runner(self.game), False)
                 self.assertEqual(status, "fail")
                 self.assertIn(said + " matters to nothing", detail)
@@ -2594,7 +2593,7 @@ class GodotRunTests(TempFolder):
     def test_numbers_of_which_half_is_no_use_matter_all_the_same(self):
         """Half of the highest speed is less than the first speed here, and half of 0 is 0."""
         for name, was, now in (("ball_start_speed", 1000, 1200), ("ai_dead_zone", 1500, 0)):
-            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d)' % (name, was), '"%s", %d)' % (name, now))
+            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d,' % (name, was), '"%s", %d,' % (name, now))
         detail = checks.check_c8(checks.Runner(self.game), False)[1]
         self.assertIn("values the rules cannot run with", detail)  # which names the numbers of the template
         self.assertNotIn("every number changes the game", detail)
@@ -2698,14 +2697,14 @@ class GodotRunTests(TempFolder):
 
     def test_the_sounds_of_a_game_with_an_older_kit_or_with_none(self):
         shutil.rmtree(self.game / "Assets/Tests")
-        for name in ("Frame", "Settings", "Best"):  # the pause and what it keeps came with the sounds of today
+        for name in ("Art", "Frame", "Settings", "Best", "Kept"):  # of today: they ask for the kit, or came with it
             (self.game / f"Assets/Game/{name}.cs").unlink()
-        boot = self.game / "Assets/Game/Boot.cs"
-        text = boot.read_text(encoding="utf-8")
-        for first, last in (("            Settings.Begin();", "\n"), ("            Frame frame = new Frame();", "AddChild(frame);")):
+        for name, first, last in (("Boot", "            Settings.Begin();", ""), ("Boot", "            Frame frame = new Frame();", "AddChild(frame);"),
+                                  ("SimRunner", "        /// <summary>Goes on at the end of a recording", "\n        }")):
+            file = self.game / f"Assets/Game/{name}.cs"
+            text = file.read_text(encoding="utf-8")
             begin = text.index(first)
-            text = text[:begin] + text[text.index("\n", text.index(last, begin)) + 1:]
-        boot.write_text(text, encoding="utf-8")
+            file.write_text(text[:begin] + text[text.index("\n", text.index(last, begin) + len(last)) + 1:], encoding="utf-8")
         (self.game / "Assets/Game/PongView.cs").write_text("namespace Game.Runtime { public sealed partial class PongView : Godot.Node2D { public SimRunner Runner; "
                                                            "private static readonly float[] Pick = Waves.Chime(880f); } }\n", encoding="utf-8")
         waves = (self.game / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8")
@@ -2738,7 +2737,7 @@ class GodotRunTests(TempFolder):
         ok, detail = self.tier()
         self.assertTrue(ok, detail)
         self.change("Assets/Game/Kit/Stage.cs", "            AddChild(new Node());\n", "")
-        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); };", "")
+        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); ", "on.TreeExiting += () => { ")
         self.caught("every picture in Assets/Art can be drawn (pictures that are not drawn any more leave objects of Godot's behind)")
 
     def test_a_picture_is_made_anew_seldom_and_never_huge(self):
@@ -3212,7 +3211,8 @@ func _initialize() -> void:
     def test_a_moment_that_the_window_never_showed_is_no_picture_of_it(self):
         runner, tape = "Assets/Game/SimRunner.cs", self.game / "tests/tapes/sample.json"
         amiss = '(System.Environment.GetEnvironmentVariable("AMISS") == "%s"'
-        self.change(runner, "World.Step(_commands);", "World.Step(_commands); if " + amiss % "anew" + " && World.Tick == 50) { Restart(1); break; }")
+        self.change(runner, "_failed = false;\n                _accumulator -= StepSeconds;", "_failed = false; if " + amiss % "anew"
+                    + " && World.Tick == 50) { Restart(1); break; }\n                _accumulator -= StepSeconds;")
         self.change(runner, "_accumulator += delta * TimeScale;", "_accumulator += delta * " + amiss % "fast" + " ? 3 : 1);")
         self.change(runner, "        public override void _Process(double delta)\n        {\n", "        public override void _PhysicsProcess(double delta) { if "
                     + amiss % "physics" + ") _Process(delta); }\n        public override void _Process(double delta)\n        {\n            if "

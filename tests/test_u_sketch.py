@@ -424,6 +424,10 @@ class CopyTests(Repos):
         self.assertEqual(("T-0003", copy), (there["ticket"], there["copy"]))
         self.assertTrue(there["done"])
         self.assertIn("T-0003 is there to be played: ", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+        self.assertEqual([], studio_view._sketch(self.game, [])["numbers"])
+        write(copy, {".studio/tried.json": '{"numbers": [{"name": "speed", "words": "How fast the dot runs", "was": 5200, "now": 6000}]}'})
+        self.assertIn("- speed: 6000, and not 5200 (How fast the dot runs)", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+        self.assertEqual([6000], [n["now"] for n in studio_view._sketch(self.game, [])["numbers"]])
 
     def test_a_picture_or_a_film_that_was_cut_off_in_the_middle_never_counts(self):
         copy = self.made()
@@ -509,7 +513,7 @@ class TryTests(Base):
     def test_the_stand_ins_play_a_round_is_recorded_and_what_is_wrong_is_said(self):
         """One test, for the build takes seconds."""
         game = self.tmp / "own games; 100% (1)" / ".worktrees" / "dot-T-0001" / "dot"  # each of these signs means something to the one who builds
-        write(game, {"game.json": '{"slug": "dot"}', **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
+        write(game, {"game.json": '{"slug": "dot"}', sketch.ASSUMED: "It is night.\n", **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
         code, said = said_by(sketch.main, "try", game)
         self.assertEqual(0, code, said)
         self.assertEqual([["clumsy", "20/20", "3.3", "3.3", "3.3", "0/20"], ["fair", "20/20", "2.0", "2.0", "2.0", "20/20"], ["good", "20/20", "1.0", "1.0", "1.0", "20/20"]],
@@ -522,8 +526,10 @@ class TryTests(Base):
         self.assertEqual((1, 1), (tape["seed"], len(again)))
         self.assertTrue(119 + 100 < again[0] < tape["ticks"] - 60, (again, tape["ticks"]))
 
+        (game / sketch.ASSUMED).unlink()
         with mock.patch.object(sketch, "BUILD_LIMIT", 0):  # nothing is built when no rule has changed
-            self.assertEqual(0, said_by(sketch.main, "try", game)[0])
+            code, said = said_by(sketch.main, "try", game)
+            self.assertEqual((0, True), (code, "Assets/ASSUMED.txt is not there yet" in said), "the plan that is begun now would have to guess")
             with mock.patch.dict(os.environ, DOT_STOPS="1"):
                 code, said = said_by(sketch.main, "try", game)
         self.assertRegex(said, r"clumsy stand-in \(round 1, tick 7\): Exception: no way\n  Assets/Sim/StandIn.cs line 5")

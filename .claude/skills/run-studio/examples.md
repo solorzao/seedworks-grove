@@ -1,4 +1,4 @@
-# Six whole questions
+# Seven whole questions
 
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
 
@@ -87,6 +87,26 @@ Only for a game in which somebody finds out, looks for or brings back something.
 }
 ```
 
+## Is this your whole game?
+Only for a game with several places: whats_next.py names it, and gives the fields of the places. The pictures stand in a row, the first place as it is in the game. Name and sentences of the others are in their pictures, so only the first has a `label` and a `help` here. Each place has room for what should be different there. The last field is the yes to all of them, and its `help` writes itself. The text gives away no more than the pictures do.
+```json
+{
+ "title": "The Frog: is this your whole game?",
+ "text": "The first garden is being built. Meanwhile the studio has drawn where the frog goes from there, in the picture that you chose: three more gardens, from the evening to the next morning.\n\nLook at them from left to right. Nothing waits for your answer, and each garden is built only when you have played the first one and said yes to it.",
+ "fields": [
+  {"id": "place-1", "label": "The garden with the mud", "help": "Here it begins: where the pond was, there is mud. The snail knows more than it says.", "picture": "game"},
+  {"id": "place-2", "picture": "docs/drafts/place-2.svg"},
+  {"id": "place-3", "picture": "docs/drafts/place-3.svg"},
+  {"id": "place-4", "picture": "docs/drafts/place-4.svg"},
+  {"id": "places", "label": "Shall your game go on like this?", "into": "docs/design.md#Places", "suggest": "yes",
+   "choices": [{"id": "yes", "label": "Yes, this is my game", "means": "One click for all of them"},
+               {"id": "again", "label": "Draw them all again", "means": "Say below the pictures what is missing"}]}
+ ],
+ "about": ["frog places", "frog more-to-play"],
+ "then": "The game is games/frog. On yes: 1. `python tools/question.py write <Q-id>`: each place to which they wrote nothing comes under Places of docs/design.md. 2. `python tools/game_map.py mark --project-dir games/frog more-to-play needed --answer <Q-id>`. 3. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. On again: only close it and commit. whats_next.py names the places that are to be drawn again, and the tickets for the others when the first place has its yes. What they wrote to the first place is a wish about what is built: the item `wish` in run-studio."
+}
+```
+
 ## The yes to the plan
 The text says nothing about when building begins: the page does, for it can begin before the yes.
 Here the sketch was T-0001. What the person has said about it stands in the text as done: "You said that the cars come too fast. They are slower now." Without a sketch the line `play` and the sentence about it stay away.
@@ -102,7 +122,7 @@ Here the sketch was T-0001. What the person has said about it stands in the text
  "play": "sketch",
  "show": ["docs/spec.md", "tickets/T-0002.md", "tickets/T-0003.md", "tickets/T-0004.md"],
  "about": ["frog plan", "frog T-0002", "frog T-0003", "frog T-0004"],
- "then": "The game is games/frog. On plan=yes without words: `python tools/ticket.py move --project-dir games/frog T-0002 ready`, for the others build on this one, close this one, commit games/frog/tickets and log/events.jsonl, and begin T-0002 at once (the skill build). The other two go through the tech-lead agent to ready meanwhile. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text."
+ "then": "The game is games/frog. On plan=yes without words: T-0002 is in ready already, for the others build on it. Close this one, commit games/frog/tickets and log/events.jsonl, and begin T-0002 at once (the skill build). The other two go through the tech-lead agent to ready meanwhile. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text."
 }
 ```
 

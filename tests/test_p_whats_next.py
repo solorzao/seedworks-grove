@@ -606,6 +606,36 @@ class SketchTests(PagesBase):
             self.emit("ticket.tried", ticket="T-0001", actor="builder")
             self.assertIn("newer than the plan", self.one("plan")["how"], "its rules were changed after that")
 
+    def test_while_they_read_the_plan_the_tests_of_its_first_ticket_are_written_and_nothing_is_built(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.copied()
+        self.moved("done")
+        self.ticket("T-0002", "ready")
+        self.ticket("T-0003", "backlog")
+        with mock.patch("grow.comes_from", lambda game, fields: {"ticket": "T-0001"} if fields["id"] == "T-0002" else None):
+            self.assertNotIn("build demo T-0002", self.now(), "the plan stands on the page first")
+            qid = self.ask("demo plan", "demo T-0002", "demo T-0003")
+            self.assertEqual(self.now(), ["drafts demo look", "build demo T-0002"])
+            item = self.one("build")
+            self.assertEqual("Write the tests of the first piece while you read the plan", item["text"])
+            for piece in ("worktree.py create", "qa agent in the background", "no stage building, and no builder"):
+                self.assertIn(piece, item["how"])
+            self.copied("T-0002")
+            self.assertNotIn("worktree.py create", self.one("build")["how"])
+            self.emit("ticket.saved", ticket="T-0002", actor="qa")
+            self.assertEqual(self.now(), ["drafts demo look"], "they are there")
+            with mock.patch.object(whats_next, "_other_by_now", lambda folder, tid: True):
+                how = self.one("build")["how"]
+                self.assertIn("worktree.py update", how)
+                self.assertIn("what is different in the plan", how)
+            self.answer(qid)
+            question.close(qid, "done")
+            self.assertIn("The tests of T-0002 are written already: to building, and then step 4", self.one("build")["how"])
+            with mock.patch.object(whats_next, "_other_by_now", lambda folder, tid: True):
+                self.assertIn("the plan has changed since, so first python tools/worktree.py update", self.one("build")["how"])
+
     def test_one_that_was_cut_off_goes_on_and_is_no_work_on_the_game(self):
         self.told()
         self.mark("concept")

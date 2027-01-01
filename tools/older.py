@@ -46,6 +46,8 @@ OFFERS = (
     ("Assets/Game/Kit/Tune.cs", "", "a tune of its own", "a tune of the game's own plays, and the pause turns it down"),
     ("Assets/Game/Best.cs", "", "the best score that is kept",
      "the best score is there after the next start, also the one that was reached before (in a game without a score: how far somebody came)"),
+    ("Assets/Game/Trying.cs", "", "sliders for its numbers, to try out while you play",
+     "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does (the head of Assets/Sim/Numbers.cs)"),
 )
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"
@@ -422,7 +424,14 @@ def comes_with(game, fields):
         req = request_schema.load_all(game)[0].get(rid)
         if is_offer(req):
             return req.get("status") == "approved"
-    if not is_pong(game) or fields.get("kind") in NO_PIECE or not lacks(game):
+    return is_pong(game) and bool(lacks(game)) and is_first(game, fields)
+
+
+def is_first(game, fields):
+    """Is the ticket with these fields the first piece of the real game: one that builds something, and no other was begun?"""
+    import request_schema
+    import ticket
+    if fields.get("kind") in NO_PIECE:
         return False
     others = [ticket.split_front_matter(text)[0] for tid, text in request_schema.read_tickets(game).items() if isinstance(text, str) and tid != fields.get("id")]
     return not any(one.get("kind") not in NO_PIECE and one.get("stage") in ("building", "review", "qa", "done") for one in others)
@@ -444,7 +453,8 @@ def for_ticket(told, asked, whose, before):
     return lines + [
         "- qa, first, and it cannot build before the builder has solved the marks: in `%s` the methods `Counters`, `StandIn`, `Script` and `Over`, and `Play` in "
         "`Assets/Tests/BootTest.cs`, speak of this game now. Its old player and its old tape stood in `SimTests/Measure.cs` and `%s`. The debug line is hidden until F3 "
-        "now, so a test of the game that reads it presses that first, and one that looks for words of the template leaves the `EveryGame.cs` and `Kit/` out. What holds for every game is "
+        "now, so a test of the game that reads it presses that first, and one that looks for words of the template leaves the `EveryGame.cs` and `Kit/` out. "
+        "`Tap` gives a game that stands still one tick, so a test in which no tick may come uses `Press`. What holds for every game is "
         "tested in the two `EveryGame.cs`, so no second test of it is written. `Script` has to give what `tests/tapes/sample.json` holds (seed 12345, 600 ticks). `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
         "- builder: the marks; the pause in the colours of the game (`Frame.Wear`); the sounds and the tune of the game through `Kit/Sounds.cs`, so that the volumes "
         "of the pause hold for them, and no second player of sounds; one best score, `Best`, and when the game kept one in a file of its own, the value reached goes "

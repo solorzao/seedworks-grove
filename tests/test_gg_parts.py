@@ -2,6 +2,7 @@
 whose work is finished (C19, C28)."""
 import json
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -167,6 +168,30 @@ class YesTests(TellBase, NextBase):
         self.assertEqual(self.click("approve", seen), (409, {"ok": False, "reason": server.GATE_CHANGED}))
         self.assertEqual(len(self.card()["parts"]), 3)
 
+    def test_what_changes_in_the_moment_of_the_click_is_said_in_plain_words(self):
+        """The tool refuses a part that has open work again. Its sentence, with a ticket's number in it, is for the studio."""
+        seen, decide = self.card()["seen"], server._decide
+
+        def late(*args):
+            self.ticket("T-0009", "ready", part=SLICE[0])
+            return decide(*args)
+        with mock.patch.object(server, "_decide", late):
+            self.assertEqual(self.click("approve", seen), (409, {"ok": False, "reason": server.GATE_CHANGED}))
+        self.assertEqual([p["id"] for p in self.card()["parts"]], [SLICE[1]])
+
+    def test_a_not_yet_about_a_part_is_not_overruled_by_the_yes_to_the_stage(self):
+        """With the switch "begin with plans at once" the card stands beside the form that asks about the parts."""
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.ticket("T-0003", "done", kind="playtest", part=SLICE[0])
+        qid = question.ask("demo", {"title": "Is it good enough?", "fields": [{"id": "x", "label": "Well?", "choices": [
+            {"id": "yes", "label": "Good enough"}, {"id": "no", "label": "Not yet"}]}], "about": ["demo " + SLICE[0]], "then": "go on"})
+        question.answer(qid, {"x": {"choice": "no"}})
+        self.emit("ticket.moved", ticket="T-0003", data={"to": "done"})  # they have played, and that is nothing new to play
+        self.assertEqual([p["id"] for p in self.card()["parts"]], [SLICE[1]])
+        self.assertNotIn("Controls that feel right;", self.call(game_map.main, ["brief", "--project-dir", str(self.game), "--gate", "slice"])[1])
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertEqual([p["id"] for p in self.card()["parts"]], SLICE[:2], "something new is there")
+
     def test_when_a_part_cannot_be_marked_nothing_is_decided(self):
         """The card waits on, so nobody has to find out what a click was to do."""
         seen = self.card()["seen"]
@@ -193,6 +218,13 @@ class CardTests(unittest.TestCase):
         for said in ('el("h3", "", w.yes)', 'yes.map((p) => el("li", "", el("span", "", p.title), button("link", "about/" + p.id,', '" parts are") + " good enough" : "")',
                      'el("div", "note", named, label, note)'):
             self.assertIn(said, card)
+
+    def test_what_the_yes_does_is_not_read_out_of_an_old_brief(self):
+        """The producer pastes what `brief` prints, and the parts may be others by the time of the click."""
+        left_out = re.compile(re.search(r"last\.brief\.replace\(/(\^With your yes.+?)/m, \"\"\)", PAGE).group(1), re.M)
+        for n in (1, 2):
+            said = "%s One; Two." % map_schema.with_your_yes([{}] * n)
+            self.assertEqual(left_out.sub("", "You decide.\n%s\n\n## Next\n" % said), "You decide.\n\n\n## Next\n")
 
 
 class SeveralAtOnceTests(NextBase):

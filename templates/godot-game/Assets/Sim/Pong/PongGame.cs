@@ -10,9 +10,9 @@
 //   unless a "move" command for player 2 arrives that tick (e.g. a co-op or
 //   network partner), in which case the command wins.
 //
-// Tuning: the five adjustable numbers (the Defaults table below) come in
-// through the constructor and never change afterwards. The constructor
-// refuses any value outside the range the rules can run with.
+// Tuning: the five adjustable numbers (the list Numbers below) come in
+// through the constructor and never change afterwards. It refuses any value
+// that the rules cannot run with.
 
 using System;
 using System.Collections.Generic;
@@ -34,32 +34,24 @@ namespace Game.Sim.Pong
         // A ball faster than this could cross a paddle in one tick without touching it.
         public const int MaxBallSpeed = 2 * (PaddleHalfW + BallHalf);
 
-        // ---- tuning: names and defaults, in name order ----
-        // The ONLY place a default is written. Private and never changed after
-        // start-up: TuningDefaults() hands out copies.
-        private static readonly KeyValuePair<string, int>[] Defaults =
-        {
-            new KeyValuePair<string, int>("ai_dead_zone", 1500),
-            new KeyValuePair<string, int>("ball_max_speed", 2200),
-            new KeyValuePair<string, int>("ball_speed_per_hit", 60),
-            new KeyValuePair<string, int>("ball_start_speed", 1000),
-            new KeyValuePair<string, int>("paddle_speed", 1200),
-        };
+        // ---- the adjustable numbers: the only place where they stand (see Numbers.cs) ----
+        public static readonly Numbers Numbers = new Numbers(
+            new Number("ball_start_speed", 1000, 1, MaxBallSpeed, "How fast the ball is at first"),
+            new Number("ball_speed_per_hit", 60, 0, MaxBallSpeed, "How much faster each hit makes it"),
+            new Number("ball_max_speed", 2200, 1, MaxBallSpeed, "How fast the ball can get"), // a faster one could cross a paddle in one tick
+            new Number("paddle_speed", 1200, 1, FieldH, "How fast the paddles move"),
+            new Number("ai_dead_zone", 1500, 0, FieldH, "How carelessly the computer aims"));
 
-        /// <summary>The tunable names with their default values, in name order. A fresh copy every call.</summary>
-        public static KeyValuePair<string, int>[] TuningDefaults()
+        /// <summary>The names with their default values, in name order. Nobody can change what this hands out.</summary>
+        public static Numbers TuningDefaults()
         {
-            return (KeyValuePair<string, int>[])Defaults.Clone();
+            return Numbers;
         }
 
         /// <summary>Names of the run counters reported for experiments, in name order.</summary>
         public static readonly string[] CounterNames = { "points", "score1", "score2", "total_hits" };
 
-        private readonly int _paddleSpeed;
-        private readonly int _ballStartSpeed;
-        private readonly int _ballMaxSpeed;
-        private readonly int _ballSpeedPerHit;
-        private readonly int _aiDeadZone;
+        private readonly IReadOnlyDictionary<string, int> N;
 
         public PongGame() : this(Tuning.Default)
         {
@@ -67,31 +59,10 @@ namespace Game.Sim.Pong
 
         public PongGame(Tuning tuning)
         {
-            if (tuning == null) tuning = Tuning.Default;
-            foreach (KeyValuePair<string, int> kv in tuning.Values)
-            {
-                if (!IsTunable(kv.Key)) throw new ArgumentException("tuning: unknown value '" + kv.Key + "'");
-            }
-            _aiDeadZone = ValueOf(tuning, "ai_dead_zone");
-            _ballMaxSpeed = ValueOf(tuning, "ball_max_speed");
-            _ballSpeedPerHit = ValueOf(tuning, "ball_speed_per_hit");
-            _ballStartSpeed = ValueOf(tuning, "ball_start_speed");
-            _paddleSpeed = ValueOf(tuning, "paddle_speed");
-
-            // Every value has a lower AND an upper bound, so no sum or product in
-            // the rules can leave int range and the ball can never skip a paddle.
-            // ball_max_speed is checked before the two ranges that end at it.
-            if (_paddleSpeed < 1 || _paddleSpeed > FieldH)
-                throw new ArgumentException("tuning: paddle_speed must be from 1 to " + FieldH);
-            // A faster ball could cross a paddle in one tick.
-            if (_ballMaxSpeed < 1 || _ballMaxSpeed > MaxBallSpeed)
-                throw new ArgumentException("tuning: ball_max_speed must be from 1 to " + MaxBallSpeed);
-            if (_ballStartSpeed < 1 || _ballStartSpeed > _ballMaxSpeed)
-                throw new ArgumentException("tuning: ball_start_speed must be from 1 to ball_max_speed (" + _ballMaxSpeed + ")");
-            if (_ballSpeedPerHit < 0 || _ballSpeedPerHit > _ballMaxSpeed)
-                throw new ArgumentException("tuning: ball_speed_per_hit must be from 0 to ball_max_speed (" + _ballMaxSpeed + ")");
-            if (_aiDeadZone < 0 || _aiDeadZone > FieldH)
-                throw new ArgumentException("tuning: ai_dead_zone must be from 0 to " + FieldH);
+            N = Numbers.With(tuning);
+            foreach (string name in new[] { "ball_start_speed", "ball_speed_per_hit" }) // what no single range can say
+                if (N[name] > N["ball_max_speed"])
+                    throw new ArgumentException("tuning: " + name + " must be at most ball_max_speed (" + N["ball_max_speed"] + ")");
         }
 
         // ---- state: everything below must be written in Write() ----
@@ -159,8 +130,8 @@ namespace Game.Sim.Pong
             if (!player2Commanded) move2 = AiMove();
 
             // 2. Paddles.
-            Paddle1Y = ClampPaddle(Paddle1Y + move1 * _paddleSpeed);
-            Paddle2Y = ClampPaddle(Paddle2Y + move2 * _paddleSpeed);
+            Paddle1Y = ClampPaddle(Paddle1Y + move1 * N["paddle_speed"]);
+            Paddle2Y = ClampPaddle(Paddle2Y + move2 * N["paddle_speed"]);
 
             // 3. Ball.
             BallX += BallVx;
@@ -219,7 +190,7 @@ namespace Game.Sim.Pong
         public string Validate()
         {
             if (BallY < 0 || BallY > FieldH) return "ball left the field vertically: y=" + BallY;
-            if (BallX < -_ballMaxSpeed || BallX > FieldW + _ballMaxSpeed) return "ball escaped horizontally: x=" + BallX;
+            if (BallX < -N["ball_max_speed"] || BallX > FieldW + N["ball_max_speed"]) return "ball escaped horizontally: x=" + BallX;
             if (Paddle1Y < PaddleHalfH || Paddle1Y > FieldH - PaddleHalfH) return "paddle 1 out of bounds: " + Paddle1Y;
             if (Paddle2Y < PaddleHalfH || Paddle2Y > FieldH - PaddleHalfH) return "paddle 2 out of bounds: " + Paddle2Y;
             if (BallVx == 0) return "ball has no horizontal velocity";
@@ -234,7 +205,7 @@ namespace Game.Sim.Pong
             int dir = rng.NextInt(2) == 0 ? -1 : 1;
             BallX = FieldW / 2;
             BallY = FieldH / 2;
-            BallVx = dir * _ballStartSpeed;
+            BallVx = dir * N["ball_start_speed"];
             BallVy = rng.NextRange(-600, 600);
             Hits = 0;
         }
@@ -244,8 +215,8 @@ namespace Game.Sim.Pong
             Hits++;
             _totalHits++;
             // In long: Hits grows for as long as a rally lasts, so the product could
-            // leave int range. The result is at most _ballMaxSpeed, so it fits an int.
-            int speed = (int)Math.Min((long)_ballMaxSpeed, _ballStartSpeed + (long)Hits * _ballSpeedPerHit);
+            // leave int range. The result is at most N["ball_max_speed"], so it fits an int.
+            int speed = (int)Math.Min((long)N["ball_max_speed"], N["ball_start_speed"] + (long)Hits * N["ball_speed_per_hit"]);
             BallX = newBallX;
             BallVx = newDirection * speed;
             // Hitting off-centre steers the ball. Integer division truncates toward
@@ -258,28 +229,9 @@ namespace Game.Sim.Pong
         {
             int target = BallVx > 0 ? BallY : FieldH / 2;
             int diff = target - Paddle2Y;
-            if (diff > _aiDeadZone) return 1;
-            if (diff < -_aiDeadZone) return -1;
+            if (diff > N["ai_dead_zone"]) return 1;
+            if (diff < -N["ai_dead_zone"]) return -1;
             return 0;
-        }
-
-        private static bool IsTunable(string name)
-        {
-            for (int i = 0; i < Defaults.Length; i++)
-            {
-                if (Defaults[i].Key == name) return true;
-            }
-            return false;
-        }
-
-        /// <summary>The value set in <paramref name="tuning"/>, or the default from the table.</summary>
-        private static int ValueOf(Tuning tuning, string name)
-        {
-            for (int i = 0; i < Defaults.Length; i++)
-            {
-                if (Defaults[i].Key == name) return tuning.Get(name, Defaults[i].Value);
-            }
-            throw new InvalidOperationException("no default for tuning value '" + name + "'");
         }
 
         private static int ClampPaddle(int y)

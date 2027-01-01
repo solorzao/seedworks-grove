@@ -4,12 +4,13 @@
 # Run by `tools/godot_run.py picture`, only ever in a copy of a game. With --fixed-fps 60 each frame is one tick of the game,
 # however long it takes. It says once a second how far it has come.
 #
-#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--ended=<number>,<number>...]
+#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--each=<folder>] [--ended=<number>,<number>...]
 #         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
+# --each names a folder for every one of them alone, as large as the window, called by its tick.
 # --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
 # Beside each of them but several moments in one lies the same once more, small, as .webp.
 # After --seconds it saves the moments that it has, and says which are missing.
@@ -24,6 +25,7 @@ const COARSE := 0.5  # of the window's width and height: so large the three dime
 
 var _file := ""
 var _fullest := ""
+var _each := ""
 var _ended: Array[int] = []
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
@@ -51,6 +53,8 @@ func _initialize() -> void:
 			_file = word.trim_prefix("--picture=")
 		elif word.begins_with("--fullest="):
 			_fullest = word.trim_prefix("--fullest=")
+		elif word.begins_with("--each="):
+			_each = word.trim_prefix("--each=")
 		elif word.begins_with("--ended="):
 			for tick in word.trim_prefix("--ended=").split(",", false):
 				_ended.append(tick.to_int())
@@ -234,6 +238,11 @@ func _save() -> Error:
 		var error := _save_fullest()
 		if error != OK:
 			return error
+	if _each != "":
+		for tick in _ticks:
+			var error: Error = _taken[tick].save_png(_each.path_join("%d.png" % tick))
+			if error != OK:
+				return error
 	if _ticks.size() == 1:
 		return _save_both(_taken[_ticks[0]], _file)
 	var size: Vector2i = _taken[_ticks[0]].get_size()

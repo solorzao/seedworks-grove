@@ -57,12 +57,12 @@ class GuardTests(Repos):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def asked(self, folder, *words, given="", index=None, fine=(0,)):
+    def asked(self, folder, *words, given="", index=None, fine=(0,), **more):
         """worktree.git, that is asked only once for what cannot change any more."""
         still = words[0] in ASKED and not given and index is None and not any(word == "HEAD" or "/" in str(word) for word in words[1:])
-        key = (words, fine)
+        key = (words, fine, *sorted(more.items()))
         if not still or key not in self.known:
-            said = self.real(folder, *words, given=given, index=index, fine=fine)
+            said = self.real(folder, *words, given=given, index=index, fine=fine, **more)
             if not still:
                 return said
             self.known[key] = said

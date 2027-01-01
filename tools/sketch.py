@@ -9,7 +9,7 @@ Principles: P4 (small steps), P5 (evidence: it is seen and measured before anybo
   python tools/sketch.py idea --project-dir <game>     says what there is to go by while nobody has answered the first form about the game
 
 A sketch is a small game that is whole from its beginning to its end and looks like the picture that the person has clicked. It only
-shows what the game is to be: it has no tests, and the real game is built anew, piece by piece.
+shows what the game is to be: it has no tests, and never lands. The real game grows out of it (tools/grow.py).
 
 `new` is refused while the person's pages do not say yet what the game is, while a sketch is being made, and once a ticket of another kind
 was begun: then the game itself is there to be played.
@@ -29,6 +29,7 @@ way. What is odd about the numbers is said, and stops nothing.
 `of(game_dir)` is the sketch of a game, the newest ticket of this kind in stage `done` whose copy is there:
 {"ticket": "T-0001", "copy": Path to the game in the copy, "done": when, as the log has it, or ""}, or None.
 `assumed(copy)`: what its builder had to choose because nobody has said it, out of Assets/ASSUMED.txt there, five sentences at most.
+`numbers(copy)`: what the person has found with the sliders while they played it, each number with what it does, what it was and what it is to be.
 `making(game_dir)` is the one that is being made: {"ticket": "T-0001", "stage": "building", "since": when its ticket was written, or ""}, or None.
 
 Python stdlib only.
@@ -117,6 +118,13 @@ def assumed(copy):
     except OSError:
         return []
     return [line for line in lines if line][:SENTENCES]
+
+
+def numbers(copy):
+    """The numbers that the person wants to keep of those that they have tried in the sketch. The real game begins with them: they are their words about the
+    sketch, as a wish is, and nobody has to decide about them."""
+    import experiment  # here, and not above: that one has much to load, and only this needs it
+    return (experiment.numbers_found(copy) or {"numbers": []})["numbers"]
 
 
 def making(game_dir):
@@ -220,6 +228,10 @@ def show(game_dir):
     there, now = of(game_dir), making(game_dir)
     if there:
         print("%s is there to be played: %s" % (there["ticket"], fc.typed(there["copy"])))
+        found = numbers(there["copy"])
+        if found:
+            print("While they played it the person has found numbers that feel better. The real game begins with them, not with those in the rules of the sketch:")
+            print("\n".join("- %s: %s, and not %s (%s)" % (n["name"], n["now"], n["was"], n["words"]) for n in found))
     if now:
         copy = copy_of(game_dir, now["ticket"])
         print("%s is being made, in stage %s%s" % (now["ticket"], now["stage"], ": " + fc.typed(copy) if copy else
@@ -323,6 +335,8 @@ def try_out(game_dir):
         return 1
     if "again no" in ran.out.splitlines():
         print("LOOK AT THIS: after the end no new round begins, neither by the key of the stand-in nor by the command `again`.")
+    if not assumed(game):
+        print("LOOK AT THIS: %s is not there yet. The plan is begun now, and it goes by what stands there." % ASSUMED)
     if tid:  # the plan can be begun now, while the sketch is still being drawn: whats_next.py goes by this
         fc.emit("ticket.tried", "%s: its rules stand, and three stand-ins have played them" % tid, project=slug, actor=fc.current_role(), ticket=tid, control="C16")
     print("A round of the fair one is recorded: %s\nNext, look at it:  python tools/godot_run.py picture %s --tape %s" % tuple(map(fc.typed, (tape, game, tape))))

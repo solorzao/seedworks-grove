@@ -800,7 +800,7 @@ class TestPlaying(PageCase):
         (first, picture, sky), same, empty, (wishes, left, words, later), played, desk = self.ask([self.studio(dict(state="working"))], code)[0]
         self.assertIn("You can play your game for the first time.", sky)
         self.assertTrue(picture.endswith("&sketch=1"))
-        self.assertIn("This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards.What would you like to be different?", first["words"])
+        self.assertIn("This is a quick sketch. It shows how your game plays and looks, and the real game grows out of it.What would you like to be different?", first["words"])
         self.assertEqual((first["play"], first["large"], first["room"], first["game"]), (True, True, True, False))
         self.assertTrue(same)  # drawn anew it would lose the place in the words that somebody is writing
         self.assertEqual(empty, 0)

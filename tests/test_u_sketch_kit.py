@@ -26,6 +26,9 @@ def lay(to):
     return to
 
 
+DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+
+
 class LaidTests(unittest.TestCase):
     def test_what_goes_away_is_in_the_template_and_nothing_names_it_afterwards(self):
         for name in AWAY:
@@ -64,19 +67,21 @@ class LaidTests(unittest.TestCase):
     def test_the_page_at_the_head_of_the_stage_names_every_helper_and_the_view_names_the_page(self):
         stage = (GAME / "Assets/Game/Kit/Stage.cs").read_text(encoding="utf-8")
         page = stage[:stage.index("using ")]
+        self.assertIn("at the head of Space.cs", page)  # what only a game in three dimensions needs stands on a page of its own
+        space = (GAME / "Assets/Game/Kit/Space.cs").read_text(encoding="utf-8").partition("using ")[0]
         self.assertIn("Kit/Stage.cs", (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8").partition("using ")[0])
         for file in sorted((GAME / "Assets/Game/Kit").glob("*.cs")):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
-                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once")}:
-                        self.assertRegex(page, rf"\b{name}\(")
-        self.assertLess(len(page.splitlines()), 50)
+                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step")}:
+                        self.assertRegex(space if file.name in DEEP else page, rf"\b{name}\(")
+        self.assertLess(max(len(page.splitlines()), len(space.splitlines())), 50)
 
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Light", "Sounds", "Space", "Stage", "Tune", "Waves", "Weather", "Words"})
+                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -354,6 +359,7 @@ def _line(theme):
 
 KEYS = """using System;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Game.Runtime;
 using Game.Sim;
@@ -412,6 +418,29 @@ public sealed partial class KeysTest : SceneTree
             sounds.Loop(hum, 0.5f); sounds.Step();
             Look("and begins again", loop.VolumeDb > -70f && sounds.GetChildCount() == 1);
 
+            Land land = new Land(200, 3, Land.Isle(0, 0, 150, 4), Land.Hill(0, 20, 60, 26));
+            Space isle = new Space(); Root.AddChild(isle);
+            isle.Hour(12f);
+            isle.Land(land, Colors.Green, Colors.Wheat, Colors.Gray); isle.Sea(Colors.Aqua, Colors.Blue); isle.Grass(Colors.Green, Colors.Red);
+            isle.Strew(land.Strew(1, 40, 0, 0, 120), new BoxMesh());
+            OmniLight3D lamp = isle.Lamp(new Vector3(0f, 30f, 20f), 9f, Colors.Orange);
+            await Frames(3);
+            Look("the land is drawn as high as the rules say", isle.GetChildren().OfType<MeshInstance3D>().Where(one => one.Mesh is ArrayMesh).SelectMany(one => one.Mesh.SurfaceGetArrays(0)[0].AsVector3Array())
+                .All(at => Mathf.Abs(at.Y - land.Height(Mathf.RoundToInt(at.X * 1000f), Mathf.RoundToInt(at.Z * 1000f)) / 1000f) < 0.01f));
+            bool lit = lamp.Visible; isle.Hour(0f);
+            Look("a lamp is lit by itself when it gets dark", !lit && isle.Dark == 1f && lamp.Visible && lamp.LightEnergy > 1f);
+            bool free = true;
+            for (int i = 0; i < 900; i++) // over the hill and down behind it: the camera comes after her, over the top
+            {
+                Vector3 her = isle.At(2000, 60000 - i * 120);
+                isle.Follow(her);
+                Vector3 eye = isle.Camera.Position;
+                free &= eye.Y > isle.High(eye.X, eye.Z) + 0.4f;
+                for (int k = 1; k < 10; k++) { Vector3 way = (her + Vector3.Up * 1.3f).Lerp(eye, k / 10f); free &= way.Y > isle.High(way.X, way.Z) - 0.3f; }
+            }
+            Look("the camera never goes into a hill and sees her all the time", free);
+            isle.Free();
+
             Space space = new Space(); Root.AddChild(space);
             space.Glide(Vector3.Zero, new Vector3(0f, 4f, 8f));
             Vector3 aside = new Vector3(5f, 0f, 0f);
@@ -419,17 +448,52 @@ public sealed partial class KeysTest : SceneTree
             Vector2 wide = space.On(aside);
             Root.Size = new Vector2I(400, 900); await Frames(3);
             Look("a narrow window shows as much of a scene from the left to the right", wide.X < 960f && space.On(aside).DistanceTo(wide) < 1f);
+            Figure girl = space.Figure(Build.Child, 3);
+            float most = 0f, slid = 0f, sunk = 0f;
+            Vector3[] were = new Vector3[2];
+            for (int i = 0; i < 600; i++) // she walks in a circle, then faster, and then she stands
+            {
+                float way = i < 300 ? i * 0.035f : i < 500 ? 10.5f + (i - 300) * 0.07f : 24.5f;
+                girl.Go(new Vector3(3f * Mathf.Sin(way / 3f), 0f, 3f * Mathf.Cos(way / 3f))); girl.Step(i);
+                Vector3[] are = { girl.GetChild<Node3D>(3).GlobalPosition, girl.GetChild<Node3D>(6).GlobalPosition }; // her shoes
+                float least = Mathf.Min(new Vector2(are[0].X - were[0].X, are[0].Z - were[0].Z).Length(), new Vector2(are[1].X - were[1].X, are[1].Z - were[1].Z).Length());
+                if (i > 5) { slid = Mathf.Max(slid, least); most = Mathf.Max(most, are[0].DistanceTo(were[0])); }
+                sunk = Mathf.Min(sunk, Mathf.Min(are[0].Y, are[1].Y));
+                were = are;
+            }
+            GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
+            Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
+            Figure climber = space.Figure(Build.Child, 4); climber.Ground = (x, z) => 0.5f * z + 0.1f * Mathf.Sin(x);
+            float off = 0f, drag = 0f, even = 0f;
+            for (int i = 0; i < 700; i++) // up a hill, down again, across it, and then along a jetty above it
+            {
+                float way = i < 300 ? i * 0.045f : 13.5f - Mathf.Min(i - 300, 200) * 0.06f, x = Mathf.Max(0, i - 500) * 0.04f;
+                climber.Go(new Vector3(x, climber.Ground(x, way) + (i < 600 ? 0f : 1f), way)); climber.Step(i);
+                Vector3[] are = { climber.GetChild<Node3D>(3).GlobalPosition, climber.GetChild<Node3D>(6).GlobalPosition };
+                int stands = new Vector2(are[0].X - were[0].X, are[0].Z - were[0].Z).Length() < new Vector2(are[1].X - were[1].X, are[1].Z - were[1].Z).Length() ? 0 : 1;
+                if (i > 5 && i < 600) { drag = Mathf.Max(drag, new Vector2(are[stands].X - were[stands].X, are[stands].Z - were[stands].Z).Length()); off = Mathf.Max(off, Mathf.Abs(are[stands].Y - 0.045f - climber.Ground(are[stands].X, are[stands].Z))); }
+                if (i > 680) even = Mathf.Max(even, Mathf.Abs(are[stands].Y - 0.045f - climber.Position.Y));
+                were = are;
+            }
+            GD.Print("on a slope a standing foot moved by ", drag, " at most and was ", off, " off the ground, on a jetty ", even);
+            Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.02f && off < 0.035f && even < 0.035f);
+            Model house = new Model(); Space.HouseModel(house, 3);
+            Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
+            Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);
             space.Free(); sounds.Free();
 
             Evening evening = new Evening { Runner = _runner }; Root.AddChild(evening); await Frames(3);
             Vector2 near = evening.Near, far = evening.Away, moon = evening.Moon;
-            Look("nothing of the night is there when nobody asks for it", evening.Material == null);
+            Look("nothing of the night is there when nobody asks for it, and what the view has set for itself stays", evening.Material == evening.Own);
+            Look("however late the first snow is drawn, its wind has blown from the beginning", evening.Ticks > 60 && Mathf.Abs(evening.Blown + 0.6 * evening.Ticks) < 0.01);
             evening.Dark = true; evening.Go(100f); await Frames(3);
             Look("what lies far away goes along with the camera by only its part", evening.Moon.DistanceTo(moon) < 0.01f
                 && Mathf.Abs((evening.Away - far).X / (evening.Near - near).X - 0.3f) < 0.001f && evening.Near.X < near.X);
-            Look("a lamp is lit, and the night has gone when nobody asks for it any more", evening.Material != null);
+            Look("a lamp is lit, and the night has gone when nobody asks for it any more", evening.Material != evening.Own);
+            Look("two lamps that are too strong make no dark spot where they meet", evening.Dimmest >= 0f);
+            Look("Lamp and Bright leave the place where it is", evening.There == new Vector2(70f, 80f));
             evening.Dark = false; await Frames(3);
-            Look("and the day is as it was", evening.Material == null);
+            Look("and the day is as it was", evening.Material == evening.Own);
             evening.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
@@ -444,15 +508,22 @@ public sealed partial class KeysTest : SceneTree
     private sealed partial class Evening : Stage
     {
         public bool Dark;
-        public Vector2 Near, Away, Moon;
+        public Vector2 Near, Away, Moon, There;
+        public readonly Material Own = new CanvasItemMaterial();
+        public int Ticks { get { return Tick; } }
+        public double Blown { get { return Of<double[]>(Weather, "_blown")[0]; } }
+        public float Dimmest { get { return Of<float[]>(Of<Light>(this, "_light"), "_red").Min(); } } // of what is still dark: less than nothing turns round
+        private static T Of<T>(object it, string name) { return (T)(it is Stage ? typeof(Stage) : it.GetType()).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(it); }
+        protected override void Begin() { Material = Own; }
         public void Go(float by) { Look.X += by; }
         protected override void Live() { }
         protected override void Paint()
         {
-            if (Dark) { Night(Colors.DarkBlue); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange); }
+            if (Dark) { Night(Colors.DarkBlue); Art.Place(new Vector2(70f, 80f)); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange, 1.5f); Art.Bright = true; Art.Bright = false; There = Art.There.Origin; }
             Art.Far(0f); Moon = Art.Stage.Origin;
             Art.Far(0.3f); Away = Art.Stage.Origin; Ground(x => 300f + 0.1f * x, Colors.White, Colors.Gray); Art.Row("hills", 0f); Art.Strew(new[] { "star", "dot" }, 7, 90f, x => 300f);
-            Weather.Snow(); Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;
+            if (Tick > 0) Weather.Snow();
+            Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;
         }
         protected override void Write() { Words.Line("as bright as ever"); }
     }

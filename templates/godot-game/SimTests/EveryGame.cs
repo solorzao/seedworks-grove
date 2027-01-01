@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Game.Sim;
 
 namespace SimTests
@@ -51,6 +52,7 @@ namespace SimTests
             T("Tuning: the smallest and the largest value of every number play a sound game", TuningEdgesPlay),
             T("Tuning: every default set explicitly plays the same game", TuningDefaultsSetExplicitlyPlaySame),
             T("Tuning: what Values and the defaults hand out cannot change them", TuningHandsOutCopies),
+            T("Tuning: every number says to the person who plays what it does", TuningHasItsWords),
             T("Tuning: JSON round trip", TuningJsonRoundTrip),
             T("Tape: tuning survives the JSON round trip", TapeTuningRoundTrip),
             T("Tape: the sample tape matches the file; no tuning means no tuning key", SampleTapeMatchesDiskAndNoTuningNoKey),
@@ -64,8 +66,12 @@ namespace SimTests
             T("Talk: what is said stands in the file as it has to, and no speaker has two names", TalkIsWritten),
             T("Talk: every moment of the file is reached by the rules, or the file says that it is not in the game yet", TalkIsReached),
             T("Talk: a line comes letter by letter, and the key shows all of it, then the next", TalkIsTurned),
+            T("Places: in each of them the stand-in comes to its end, into the next one and back again", NobodyGetsStuck),
+            T("Places: each has a recorded game of its own, that no place beside it can change", EachPlaceHasATape),
             T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
             T("Play: a round of the stand-in never becomes one of the game's own tapes", PlayedRoundStaysOutOfTheGame),
+            T("Walk: every walk in tests/walks comes to its end", WalksComeToTheirEnd),
+            T("Walk: its recording ends where it ended, and a line that cannot be done says what the state was", WalkIsATape),
         };
 
         public static int RunAll()
@@ -510,6 +516,21 @@ namespace SimTests
             Check(unset.StateHash() != set.StateHash() || all.Equals(Tuning.Default), "explicitly set values are missing from the full hash");
         }
 
+        private static void TuningHasItsWords()
+        {
+            Numbers numbers = GameFactory.TuningDefaults() as Numbers;
+            if (numbers == null) return; // an older game that lists them in another way: the person sees their names
+            HashSet<string> said = new HashSet<string>();
+            foreach (Number one in numbers.InOrder)
+            {
+                string words = one.Words ?? "";
+                Check(words.Trim().Length >= 5 && !words.Contains('_') && char.IsUpper(words[0]), one.Name + " has no words that somebody who plays understands: \"" + words + "\"");
+                Check(words.Length <= 50, "the words of " + one.Name + " do not fit beside its slider (50 characters): " + words);
+                Check(said.Add(words), "two numbers say the same: " + words);
+                Check(one.Low < one.High, one.Name + " has nowhere to go: from " + one.Low + " to " + one.High);
+            }
+        }
+
         private static string FlatDefaults()
         {
             List<string> parts = new List<string>();
@@ -745,6 +766,9 @@ namespace SimTests
                 new[] { "--tuning-defaults" },
                 new[] { "--play=round.json" },                          // tools/godot_run.py picture --played
                 new[] { "--play=round.json", "--seed=2", "--ticks=900", "--tuning=t.json" },
+                new[] { "--record-sample=b.json", "--place=2" },
+                new[] { "--play=round.json", "--walk=a.txt" },
+                new[] { "--replay=t.json", "--changes" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600", "--tuning=t.json" },
                 new[] { "--tuning=t.json", "--ticks=3600", "--seeds=1", "--measure" }, // order does not matter
@@ -775,6 +799,8 @@ namespace SimTests
                 new[] { "--replay=a.json", "--record-sample=b.json", "only one" },
                 new[] { "--play=a.json", "--record-sample=b.json", "only one" },
                 new[] { "--play", "--play" },
+                new[] { "--walk=a.txt", "--walk" },
+                new[] { "--play=a.json", "--changes", "--changes" },
                 new[] { "--tuning-defaults", "--measure", "--seeds=1", "only one" },
                 new[] { "--record-sample=b.json", "--tuning-defaults", "only one" },
                 new[] { "--replay=a.json", "--replay=b.json", "--replay" },
@@ -901,6 +927,17 @@ namespace SimTests
             {
                 File.Delete(round);
             }
+            foreach (Place place in Places.All) // a round may end long before the last of them
+            {
+                if (open.IsSubsetOf(heard)) break;
+                foreach (int seed in new[] { 101, 202, 303, 12345 }) Hear(Program.InPlace(place.Number, Scripted(seed, 4000)), heard); // who asks a second time
+                World world = GameFactory.CreateWorld(1);
+                Rng chance = new Rng(1 ^ 0x57A4D);
+                world.Step(new[] { new Command(1, "place", place.Number) });
+                int after = 0;
+                Until(world, () => { Hear(world, heard); return ((IPlaces)world.Sim).Places.Done(place.Number) && ++after > 3600; }, doing => Measure.StandIn(world.Sim, world.Tick, chance, doing),
+                    1, "the stand-in does not come to the end of \"" + place.Name + "\"");
+            }
             foreach (Talk.Moment one in Talk.Moments)
                 Check(one.Yet == heard.Contains(one.Name), one.Yet ? "nobody ever hears \"" + one.Name + "\": neither a tape nor a round of the stand-in comes to it. What the rules do not know yet has the line "
                     + Talk.NotYet + " below its heading in Assets/Talk.txt. (Does the game's Write call Talk.Write?)" : "\"" + one.Name + "\" is in the game by now: take the line " + Talk.NotYet + " out of Assets/Talk.txt");
@@ -908,17 +945,18 @@ namespace SimTests
 
         private static void Hear(Tape tape, HashSet<string> heard)
         {
-            const string mark = "\ntalk.moment=";
             World world = GameFactory.CreateWorld(tape.Seed, tape.Tuning);
-            StepThrough(world, tape, () =>
-            {
-                string state = world.CanonicalState();
-                int at = state.IndexOf(mark, StringComparison.Ordinal);
-                if (at < 0) return;
-                at += mark.Length;
-                int moment = int.Parse(state.Substring(at, state.IndexOf('\n', at) - at));
-                if (moment > 0) heard.Add(Talk.Moments[moment - 1].Name);
-            });
+            StepThrough(world, tape, () => Hear(world, heard));
+        }
+
+        private static void Hear(World world, HashSet<string> heard)
+        {
+            const string mark = "\ntalk.moment=";
+            string state = world.CanonicalState();
+            int at = state.IndexOf(mark, StringComparison.Ordinal);
+            if (at < 0) return;
+            at += mark.Length;
+            heard.Add(state.Substring(at, state.IndexOf('\n', at) - at));
         }
 
         private static void TalkIsTurned()
@@ -950,6 +988,66 @@ namespace SimTests
             Check(none != null && none.Contains("no such moment"), "a moment that the file does not have is begun");
         }
 
+        // ---------------------------------------------------------------- places (Assets/Sim/Places.cs). A game with one place passes all of this
+        private const int Longest = 36000; // ticks in which the stand-in is done with a place
+
+        /// <summary>It finds the places by itself. Measure.Leave says what somebody does who only wants to get out of one.</summary>
+        private static void NobodyGetsStuck()
+        {
+            MethodInfo leave = typeof(Measure).GetMethod("Leave");
+            for (int i = 0; i < Places.All.Count; i++)
+            {
+                Place place = Places.All[i], next = i + 1 < Places.All.Count ? Places.All[i + 1] : null;
+                Check(leave != null, "SimTests/Measure.cs has no `public static void Leave(ISimulation game, int way, List<Command> doing)`: what somebody does who only wants out of a place, way 1 to the next, -1 back");
+                Check(place.Number > 0 && place.Name != "" && place.Wide >= 960, place.GetType().Name + " needs a number from 1 on, a name, and to be as wide as the picture, 960");
+                Check(next == null || place.Number < next.Number, "two places have the number " + place.Number);
+                for (int seed = 1; seed <= 4; seed++)
+                {
+                    World world = GameFactory.CreateWorld(seed);
+                    Places places = ((IPlaces)world.Sim).Places;
+                    Rng chance = new Rng(seed ^ 0x57A4D);
+                    world.Step(new[] { new Command(1, "place", place.Number) });
+                    Action<List<Command>> standIn = doing => Measure.StandIn(world.Sim, world.Tick, chance, doing);
+                    Until(world, () => places.Done(place.Number), standIn, seed, "the stand-in does not come to the end of \"" + place.Name + "\"");
+                    if (next == null) continue;
+                    Until(world, () => places.Here.Number == next.Number && places.Going == 0, standIn, seed, "the stand-in does not go on from \"" + place.Name + "\" to \"" + next.Name + "\"");
+                    Until(world, () => places.Here.Number == place.Number && places.Going == 0, doing => leave.Invoke(null, new object[] { world.Sim, -1, doing }), seed,
+                        "nobody comes back from \"" + next.Name + "\" to \"" + place.Name + "\"");
+                    Check(places.Done(place.Number), "\"" + place.Name + "\" was done, and is not any more when one comes back");
+                }
+                for (int seed = 1; seed <= 3; seed++) StaysSound(Program.InPlace(place.Number, Scripted(seed * 101, 4000)));
+            }
+        }
+
+        private static void Until(World world, Func<bool> there, Action<List<Command>> hand, int seed, string otherwise)
+        {
+            List<Command> doing = new List<Command>();
+            for (int t = 0; !there(); t++)
+            {
+                Check(t < Longest, "seed " + seed + ": " + otherwise + " in ten minutes. It is left like this:\n" + world.CanonicalState());
+                doing.Clear();
+                hand(doing);
+                world.Step(doing);
+                string problem = world.Sim.Validate();
+                Check(problem == null, "seed " + seed + " tick " + world.Tick + ": " + problem);
+            }
+        }
+
+        private static void EachPlaceHasATape()
+        {
+            if (Places.All.Count == 0) return;
+            HashSet<int> has = new HashSet<int>();
+            foreach (string file in Directory.GetFiles(Path.Combine(FindProjectRoot(), "tests", "tapes"), "*.json"))
+            {
+                World world = Tape.Load(file).Replay();
+                Places places = ((IPlaces)world.Sim).Places;
+                if (!places.Left && places.Here.Done) has.Add(places.Here.Number);
+            }
+            foreach (Place place in Places.All)
+                Check(has.Contains(place.Number), "no recorded game stays in \"" + place.Name + "\" until it is done. One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/"
+                    + place.GetType().Name.ToLowerInvariant() + ".json --place=" + place.Number + "  and its hash, which --replay=<file> says, goes into tests/expected.json");
+        }
+
         // ---------------------------------------------------------------- a round of the stand-in
         private static void PlayedRoundIsATape()
         {
@@ -978,6 +1076,34 @@ namespace SimTests
                 Check(Program.NoPlaceForARound(Path.Combine(root, inside)) != null, "--play writes to " + inside);
             Check(Program.NoPlaceForARound(Path.Combine(root, ".studio", "round.json")) == null, "--play refuses .studio");
             Check(Program.NoPlaceForARound("round.txt") != null, "--play writes something else than a .json file");
+        }
+
+        // ---------------------------------------------------------------- a walk in words
+        private static void WalksComeToTheirEnd()
+        {
+            string folder = Path.Combine(FindProjectRoot(), "tests", "walks"), values = Path.Combine(FindProjectRoot(), "Assets", "tuning.json");
+            if (!Directory.Exists(folder)) return;              // a game need not have any
+            Tuning its = File.Exists(values) ? Tuning.Load(values) : Tuning.Default;
+            foreach (string file in Directory.GetFiles(folder, "*.txt"))
+            {
+                string problem = new Walk(File.ReadAllText(file), 1, its).Problem;
+                Check(problem == null, Path.GetFileName(file) + ": " + problem);
+            }
+        }
+
+        private static void WalkIsATape()
+        {
+            Command first = Scripted(1, 3600).Entries[0].Command;
+            Walk walk = new Walk("# a remark\nseed 7\nwait 20\nmark begun\n" + first.Action + " " + first.Value + " for 30\nmark done\nmark done", 1, Tuning.Default);
+            Check(walk.Problem == null, walk.Problem);
+            Equal(7, walk.Tape.Seed, "its seed");
+            Equal("20 begun, 50 done, 50 done 2", string.Join(", ", System.Linq.Enumerable.Select(walk.Marks, mark => mark.Key + " " + mark.Value)), "its marks");
+            Equal(30, walk.Tape.Entries.Count, "commands of a key that is held for 30 ticks");
+            Equal(50, walk.Tape.Replay().Tick, "ticks of its recording");
+            string why = new Walk("wait 5\nwait until no_such_name = 1", 1, Tuning.Default).Problem;
+            Check(why != null && why.StartsWith("line 2 `wait until no_such_name = 1`, tick 5: the state has no `no_such_name`. It has: "), "it says: " + why);
+            walk = new Walk("no_such_action 1 for 5", 1, Tuning.Default);
+            Check(walk.Said.Exists(line => line.Contains("`no_such_action` changed nothing")), "nobody says that the rules do not know an action");
         }
 
         private static string Played(params string[] args)

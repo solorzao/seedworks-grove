@@ -50,7 +50,8 @@ studio.json                  the versions of the studio and of Godot, the budget
 catalog/
   game-map.json              the parts a small game needs, by stage, the same for every game (C28)
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
-  fonts.json                 the fonts that a game can have, and the mood of each. Those and their licences lie in fonts/ (tools/letters.py)
+  fonts.json                 the fonts that a game can have, and the mood of each (tools/letters.py)
+  fonts/                     these fonts, each as its makers gave it out, with its licence
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
@@ -82,7 +83,8 @@ templates/
                              (Assets/Game/Kit). The head of its Stage.cs names every helper
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
-                             with a stand-in that plays it (Assets/Sim). It stands on the kit of the game. Nothing of it is in a game that lands
+                             with a stand-in that plays it (Assets/Sim). It stands on the kit of the game
+  grown/                     what a game that grows out of its sketch has in place of Pong's tests, and speaks of no game yet
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
                              seen_program.py opens a finished program in its window, on GitHub's Windows and Mac
@@ -95,6 +97,9 @@ tools/
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
   sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)
+  grow.py                    lays what the sketch has into the copy of the first ticket that builds something, under the game's own names (C12, C5)
+  breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. (C5)
+  breaks.cs                  the switch at each of these places, and the program that plays the tests with it
   sketch_runner/             the small C# program with which these play, without Godot
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
@@ -103,6 +108,7 @@ tools/
   godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
+  godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
@@ -120,7 +126,7 @@ tools/
   map_schema.py              the shape of both maps, and what check C28 reports
   question.py                asks the person on the dashboard, and puts the answers into their own pages; the first form holds the decision about the first stage (C19)
   letters.py                 the letters of a game: the shelf of fonts, and how one gets into a picture, a sketch and a game (C3, C7)
-  drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
+  drafts.py                  the three pictures of how a game may look, and one of each further place: what may stand in one, which were chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan (C19)
@@ -164,9 +170,12 @@ README.md                    how the game is built up, for whoever works on it
 .gitignore
 Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9). In a game that tells a story, Talk.cs
-                             reads all that is said in it from a Talk.txt beside Sim/
+                             reads all that is said in it from a Talk.txt beside Sim/. In a game with several places
+                             each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs)
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
-                             Frame.cs is the pause with its settings, Best.cs keeps the best score
+                             Frame.cs is the pause with its settings, Best.cs keeps the best score,
+                             Kept.cs lets a longer game go on where it was closed.
+                             Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
   ORIGINS.txt                where each picture, sound and font comes from
   ABOUT.txt                  what the game is, its keys and who made it, for whoever plays: the pause shows it
@@ -175,8 +184,9 @@ Assets/
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs
                              beside it holds what is true of every game, and no ticket has to touch it
 SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9). The game's own: Tests.cs, and
-                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs
-tests/                       recorded games (tapes) and the result each must give (C9)
+                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs,
+                             and Walk.cs, which does what a walk in words says
+tests/                       recorded games (tapes) and the result each must give (C9), and walks/*.txt, ways through the game in words
 docs/                        concept, design, direction, kill criteria: the person's. spec: the tech lead's
 tickets/                     T-0001.md and so on (C1)
 requests/                    R-0001.json and so on (C25)
@@ -195,8 +205,10 @@ A tool adds these when they are needed:
 | `<game>/Assets/Art/icon.svg` | the agent `builder` | the game's icon, when somebody has drawn one. Without it `tools/program.py` makes one from the game's pictures |
 | `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
+| `<game>/docs/drafts/place-2.svg` | the agent `designer` | the second place of a game that has several, drawn before it is built, with its name and its sentences in it; `place-2b.svg` is the same drawn again. Which places there are says "The places" of `docs/spec.md`, and the person's yes stands under "Places" of `docs/design.md` (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
+| `<game>/.studio/tried.json` | the game itself, when `tools/godot_run.py play` has opened it and the person says "Keep these for my game" | the numbers that they have found with the sliders, each with what it was. It decides nothing: the page asks, and `tools/experiment.py tried` does what they click. In a sketch's copy `tools/sketch.py show` names them for the plan. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |
 | `<the game in a sketch's copy>/Assets/ASSUMED.txt` | the agent `builder` | what it had to choose because nobody has said it, a sentence in each line. The page shows the first five beside the sketch |
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
@@ -204,7 +216,9 @@ A tool adds these when they are needed:
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/look.webp`, `film.webp` | `tools/godot_run.py` (`picture`) | the same two once more, small, for the album. Each counts only while it is as old as the one that it was made with. Not in git |
 | `<game>/.studio/album/` | `tools/worktree.py` (`land`, and `remove` of a sketch's copy), with `tools/album.py` | how the game has grown: of each piece its picture, `T-0002.webp`, and its film, `T-0002.film-100-10-10.webp`, which the dashboard shows. A piece without a picture is not there. Not in git |
+| `<game>/.studio/walk.png`, `.studio/walk/`, `.studio/walk.json` | `tools/godot_run.py` (`picture --walk`) | the marks of a walk in words, together and each alone, and its recording, for the agent who asked. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
+| `<game>/.studio/along.png`, `<game>/.studio/along-<number>.png` | `tools/godot_run.py` (`picture --along`) | a place that is wider than the window from end to end in one picture, for the agent who asked, and the one with that number of several. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
@@ -420,7 +434,8 @@ A `sketch` is something to play before there is a plan. `create` lays `templates
 `AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
 builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
 saved, or no picture of it lies there; its film may come later. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
-copy of one that is done, and its branch stays. On another computer `python tools/carry.py fetch` makes the copy of one that is in `review` or
+copy of one that is done, and its branch stays. The real game grows out of it: into the copy of the first ticket that builds something `create`
+lays what the sketch has (`tools/grow.py`), rules, view, pictures and words under the game's own names, with its stand-in for the tests. On another computer `python tools/carry.py fetch` makes the copy of one that is in `review` or
 `done`, until it was taken away somewhere. Its pictures, which no commit of the game holds, go along on a branch of their own.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A

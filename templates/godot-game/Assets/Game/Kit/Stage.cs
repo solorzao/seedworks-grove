@@ -5,7 +5,8 @@
 //
 // Stage (what the view is: public sealed partial class OwlView : Stage)
 //   Begin, Live, Paint, Write  once; after each tick of the rules; the world in each frame; the words above it. Tick and Time count on for ever
-//   Glide(place) Look Zoom     the camera, only if the world is larger than the picture          Shake(8f)   the picture shakes
+//   Glide(place) Look Zoom     the camera, only if the world is larger than the picture (Wide = 3000f in Begin: how wide)      Shake(8f)   the picture shakes
+//   Way(g.Places)              only in a game with several places, a file for each: Kit/PlaceView.cs, and Assets/Sim/Places.cs for the rules
 //   Fill(above, below)         the whole window in a colour; Art.Fill("sky") does it with a picture     Edges(color)   beside a picture that ends at 960 x 540
 //   Kept.On();                 in Begin, in a game that takes longer than a few minutes: who closes it goes on there the next time (Kept.cs)
 // Art (the pictures of Assets/Art/*.svg, cut out of the chosen draft; their 0,0 is where they are put and turned; more at the head of Art.cs)
@@ -38,12 +39,8 @@
 //   Sounds.Moment(Fox)               something great: the game's own melody once, whole and bright.   static readonly Melody Fox = new Melody(4), above the tunes, and in each
 //                                    place the same melody in another mood: new Tune(Mood.Sad, 2, theme: Fox). The next tune is sung by one line, too: Sing lets the last one go
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
-// Space (three dimensions, behind all of that)
-//   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
-//   then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
-//   Lamp(at, far, color)   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
-//   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
-//   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+// Space (three dimensions, behind all of that: a scene, or a whole island to walk on, with its sea, its sky, its hour, people, houses)
+//   in Begin: _space = new Space(); AddChild(_space);   All its helpers stand on a page of their own, at the head of Space.cs: for a game in three dimensions
 //
 // The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
 
@@ -58,27 +55,35 @@ namespace Game.Runtime
         public SimRunner Runner;
 
         /// <summary>Draws the pictures of Assets/Art (see Art.cs) in the world: they go along with the camera.</summary>
-        protected Art Art;
+        protected internal Art Art;
         /// <summary>Words, numbers and the panel at the end, on the screen: no camera moves them.</summary>
-        protected Words Words;
+        protected internal Words Words;
         /// <summary>What flies, spreads and points, in the world.</summary>
-        protected Dots Dots;
+        protected internal Dots Dots;
         /// <summary>What is in the air: snow, rain, leaves, mist.</summary>
-        protected Weather Weather;
-        protected readonly Sounds Sounds = new Sounds();
+        protected internal Weather Weather;
+        protected internal readonly Sounds Sounds = new Sounds();
 
         /// <summary>The place that the camera looks at, and how near: 1 shows 960 x 540.</summary>
-        protected Vector2 Look = new Vector2(W, H) * 0.5f;
+        protected internal Vector2 Look = new Vector2(W, H) * 0.5f;
         protected float Zoom = 1f;
+        /// <summary>How wide the world is, in Begin, when it is wider than the picture: `picture --along` goes from its left end to its right one. Way says it for each place.</summary>
+        public float Wide = W;
+        /// <summary>Where the camera of `picture --along` stands: then no words lie over the world. Else it is no number.</summary>
+        public float Along = float.NaN;
 
         /// <summary>Ticks and seconds since the game was opened, also between two rounds.</summary>
-        protected int Tick;
-        protected float Time { get { return Tick / 60f; } }
+        protected internal int Tick;
+        protected internal float Time { get { return Tick / 60f; } }
+
+        /// <summary>After each Live: for what goes on by itself, as the figures of Space do.</summary>
+        internal event System.Action<int> Ticked;
 
         private int _seen;
         private float _shake;
         private Light _light;
-        private bool _dark;
+        private bool _dark, _lit;
+        private Material _day; // what the view may have set for itself
         private Color _night;
         private int _lamps;
 
@@ -92,13 +97,13 @@ namespace Game.Runtime
         protected abstract void Write();
 
         /// <summary>The camera glides towards this place; by: how much of the way in one tick.</summary>
-        protected void Glide(Vector2 to, float by = 0.06f) { Look = Look.Lerp(to, by); }
+        protected void Glide(Vector2 to, float by = 0.06f) { Look = Ease.Now ? to : Look.Lerp(to, by); }
 
         /// <summary>The picture shakes, by so many units at first.</summary>
-        protected void Shake(float units) { _shake = Mathf.Max(_shake, units); }
+        protected internal void Shake(float units) { _shake = Mathf.Max(_shake, units); }
 
         /// <summary>The whole window in one colour, or from one above to another below: first in Paint.</summary>
-        protected void Fill(Color above, Color? below = null)
+        protected internal void Fill(Color above, Color? below = null)
         {
             Rect2 all = Art.Window;
             Color end = below ?? above;
@@ -108,7 +113,7 @@ namespace Game.Runtime
         }
 
         /// <summary>In Paint, before anything that is Far or Bright: what is white becomes this colour where no lamp is. dark: 0 is day, 1 the colour itself.</summary>
-        protected void Night(Color color, float dark = 0.8f)
+        protected internal void Night(Color color, float dark = 0.8f)
         {
             _light ??= new Light();
             _night = Colors.White.Lerp(color, Mathf.Clamp(dark, 0f, 1f));
@@ -118,9 +123,10 @@ namespace Game.Runtime
 
         /// <summary>In Paint: a lamp at this place, that shines so far. strong (0 to 1) lights it slowly; flicker: how much it does so by itself. What is drawn
         /// after it lies in front of its shine, and is lit all the same.</summary>
-        protected void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f)
+        protected internal void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f)
         {
             float i = ++_lamps * 2.4f;
+            strong = Mathf.Min(1f, strong); // more than all of the dark cannot be taken away
             strong *= 1f - flicker * (1f + Mathf.Sin(Tick * 0.13f + i) * Mathf.Sin(Tick * 0.31f + i * 2f));
             if (strong <= 0f) return;
             Transform2D stage = Art.Stage;
@@ -130,7 +136,7 @@ namespace Game.Runtime
 
         /// <summary>In Paint: the ground below a line, as wide as the window and down to its foot. above: its colour at the line, below: 160 units further
         /// down; rim: a soft line along it, such as snow that lies there.</summary>
-        protected void Ground(System.Func<float, float> path, Color above, Color below, Color? rim = null, float thick = 5f)
+        protected internal void Ground(System.Func<float, float> path, Color above, Color below, Color? rim = null, float thick = 5f)
         {
             const float Step = 12f;
             Rect2 all = Art.Window;
@@ -192,10 +198,12 @@ namespace Game.Runtime
             for (; _seen < Runner.World.Tick; _seen++)
             {
                 Tick++;
+                Ease.Now = false;
                 _shake *= 0.88f;
                 Dots.Step();
                 Weather.Step();
                 Live();
+                Ticked?.Invoke(Tick);
                 Sounds.Step();
             }
         }
@@ -209,6 +217,9 @@ namespace Game.Runtime
             _dark = Art.Marked = Words.Screen.Marked = false;
             _lamps = 0;
             _light?.Clear();
+            Vector2 look = Look;
+            bool along = !float.IsNaN(Along);
+            if (along) Look.X = Along;
             Art.Begin(window * 0.5f - (Look + shaken) * scale * Zoom, scale * Zoom);
             Words.Screen.Begin(new Vector2(W, H));
             Words.Screen.Bright = true;
@@ -217,11 +228,14 @@ namespace Game.Runtime
             Art.Far(1f);
             Art.Bright = true;
             Dots.Draw(Words);
-            Write();
+            if (!along) { Write(); PaintWay(); }
+            Look = look;
             if (_dark) _light.Reckon(_night, window);
-            Material = _dark ? _light.Material : null;
+            if (_dark && !_lit) _day = Material;
+            if (_dark != _lit) Material = _dark ? _light.Material : _day;
             // What is marked lies far outside for Godot, until the shader has moved it back: so it is always drawn
-            RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), _dark, new Rect2(Vector2.Zero, window));
+            if (_dark || _lit) RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), _dark, new Rect2(Vector2.Zero, window));
+            _lit = _dark;
         }
     }
 }

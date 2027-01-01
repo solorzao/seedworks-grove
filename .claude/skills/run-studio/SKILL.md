@@ -48,7 +48,7 @@ A wish that has to wait for something to be built is taken up at once too: a dra
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
-**drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as in the second example, with the designer's names and sentences. Nothing waits for the click: until then all goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
+**drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as its example shows, with the designer's names and sentences. Nothing waits for the click: until then all goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
 **sketch**: "A sketch" in `/build`, from where its line says. When it is `done`: a PushNotification that they can play it. The page takes their words: ask nothing.
 
@@ -72,7 +72,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 
 **concept**: the first questions about a new game in one form, as in the first example, last the decision about the stage (`gate`). `catalog/game-map.json` says what is needed (`starter_questions`, `enough`) and where (`answered_in`). Leave out what is written. The idea in their own words is a choice whose `wish` names what they sent (`python tools/wish.py list --all`), never your copy; look and sound get a field into `docs/direction.md`. Each choice is a whole answer that meets the `enough` of its part, and marks it needed and done. Words alone you hold against it. After a yes ask once what is missing.
 
-**plan**: without one the `tech-lead` agent writes `docs/spec.md` and the first tickets out of their pages, the sketch and their words about it, the tickets in `backlog`. Commit with the lines of step 8 in `/gate`. Unless its line says to wait: the question of the third example, with `show`, `play` when there is a sketch, `about` the plan and every ticket: only the choice `yes` of its field `plan` is one. After a yes without new words move its first ticket to `ready` yourself, commit and `build` it; else `sort` comes. After a `change` the `tech-lead` agent changes it, you commit and close, and `plan` comes back: ask anew, with what is new.
+**plan**: without one the `tech-lead` agent writes `docs/spec.md` and the first tickets out of their pages, the sketch and their words about it, the first ticket in `ready`. Commit with the lines of step 8 in `/gate`. Unless its line says to wait: the question of the third example, with `show`, `play` when there is a sketch, `about` the plan and every ticket: only the choice `yes` of its field `plan` is one. Meanwhile `build` names the tests of its first ticket. After a yes without new words `build` that; else `sort` comes. After a `change` the `tech-lead` agent changes it, you commit and close, and `plan` comes back: ask anew, with what is new.
 
 **sent-back**: `python tools/studio_events.py state` has their note. Make a draft of every point, as `wish` says. Open all of them before you write one out: the first takes this item off the list. A question here is about `<slug> <gate>`.
 
@@ -91,7 +91,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 **next**: mend first what its line says holds the game back. Else one question with the choices: a part put off, one not good enough yet, the decision about this stage, which can also stop the game, or a rest. Then the marks, a draft or `gate`.
 
 ## Instead of asking
-Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds six: read both before your first question.
+Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds seven: read both before your first question.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say so where they read it.
 - No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards: they may be gone. Look at the list once more right before `ask`.
 - It stands on its own, for they have forgotten all: which game, how far it is, what hangs on it. Plain words, no ids.

@@ -387,6 +387,7 @@ p + .made { margin-top: 18px; }
 .prose b { display: block; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; }
 .prose * + b { margin-top: 6px; }
 .prose li { position: relative; padding: 2px 0 2px 18px; }
+.found li { padding: 4px 0; }
 .prose li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .texts details { border: var(--line-calm); border-radius: var(--r-md); }
 .texts details + details { margin-top: 8px; }
@@ -433,6 +434,22 @@ p + .made { margin-top: 18px; }
   .choices.shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-inline: -16px; }
   .shots > .choice { grid-column: 1 / -1; }
 }
+/* The places of a game: all of them as one small band, and below it the row itself, which one pushes along from left to right. */
+.world { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 20px; }
+.strip { display: flex; overflow: hidden; border: var(--line-calm); border-radius: var(--r-md); background: var(--ink); }
+.strip button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.strip img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.strip button:focus-visible { outline-offset: -4px; outline-color: #fff; }
+.places { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 14px; margin: 0 -2px; }
+.place.ask { position: relative; flex: 0 0 min(82%, 288px); scroll-snap-align: start; grid-template-rows: auto auto 1fr auto; align-content: start; gap: 8px; padding: 0; border: 0; }
+.place .shot { overflow: hidden; border: var(--line-calm); border-radius: var(--r-md); background: var(--ink); }
+.place .shot img { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.place .look { border: 0; }
+.place .look figcaption { display: none; }  /* it is there to be seen beside the others, and its film lies on the page already */
+.now-body .place h3 { align-items: center; }
+.place h3 .btn { margin-left: auto; }
+.place p { margin: 0; line-height: 1.45; }
+.place.ask textarea { min-height: 46px; }
 .choice i { width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: #fff; }
 .choice i svg { visibility: hidden; }
 .choice[aria-pressed="true"] { background: var(--grow-pale); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -1060,6 +1077,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 
 <div class="grove">
   <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
+  <section id="tried" class="desk" aria-labelledby="tried-h" hidden></section>
   <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
   <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
   <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
@@ -1929,7 +1947,7 @@ section("newer", () => studio.newer || isNew || studio.new_page === "fails" ? { 
 
 /* The game's window on this computer. The page says how it stands, and asks afterwards how it was. */
 let asked = null, howBox = null;  // asked: the game whose window was asked for, and the window there was before, until the server tells of a new one
-const PLAYED = "played/away";
+const PLAYED = "played/away", foundHere = (slug) => (playable(gameOf(slug)) || {}).numbers || [];  // it may come a moment after the window was closed
 const problemWords = (said, failed) => said.length ? [el("p", "", failed ? "What went wrong:" : said.length === 1 ? "The game reported a problem:" : "The game reported problems:"), el("ul", "", said.slice(0, 5).map((line) => el("li", "f", line.replace(/^PROBLEM:?\s*/, ""))))] : null;
 const playedAs = (p) => p.sketch ? "sketch" : p.variant || "", toPlayIt = (slug, variant) => variant === "sketch" ? { project: slug, sketch: true } : { project: slug, variant };  // the sketch goes by its own name in the place of a version
 function playGame(from, slug, variant = "") {
@@ -1947,7 +1965,7 @@ section("playing", () => {
   if (now && asked && (now.since !== asked.before || ["starting", "open"].includes(now.state))) asked = null;
   const p = asked ? { project: asked.slug, sketch: asked.sketch, state: "asked", since: "", said: [] } : now;
   if (p && p.sketch && p.state === "closed" && talk.since !== p.since) talk = { since: p.since, slug: p.project, here: !(sketchTalk && sketchTalk.of === p.project && document.activeElement === sketchTalk.box.area) };  // who is writing beside the sketch goes on there
-  return !p || (p.sketch && p.state === "closed" && !talk.here) || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: byItself() };
+  return !p || (p.sketch && p.state === "closed" && !talk.here) || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: byItself(), found: p.sketch ? foundHere(p.project) : [] };
 }, (p) => {
   const name = p.sketch ? ["The sketch of ", own(short(p.title))] : own(short(p.title)), it = p.sketch ? "sketch" : "game", version = p.variant ? [", version ", p.variant.split("/")[1], " of ", idBox(p.variant.split("/")[0])] : "", key = p.sketch ? talkKey(p.project) : ["how", p.project, p.variant].filter(Boolean).join("/");
   if (playSaid.of !== p.since + p.state) { playSaid.replaceChildren(); playSaid.of = p.since + p.state; }  // what stands there was said of the window before
@@ -1963,9 +1981,13 @@ section("playing", () => {
       || ["You played ", p.sketch ? ["the sketch of ", own(short(p.title))] : name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
     p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + (p.sketch ? " kept with the sketch, and thrown away with it. So say it in words too." : " kept with the game."))) : null,
-    p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant || isLarge(p.project) ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
+    p.state === "closed" ? [p.sketch ? [foundInSketch(gameOf(p.project)), assumedIn(gameOf(p.project))] : p.variant || isLarge(p.project) ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
+
+/* The numbers that the person has found with the sliders in the window of their game or sketch. In a sketch nobody has to decide about them. */
+const foundIn = (list) => el("ul", "found", list.map((n) => el("li", "", own(n.words), ": ", el("strong", "num", String(n.now)), el("span", "soft num", ", it was " + n.was))));
+const foundInSketch = (g) => { const s = playable(g), some = s && s.numbers || []; return some.length ? [el("p", "", "You have found other numbers in your sketch. The real game begins with them:"), foundIn(some)] : null; };
 
 /* A finished program of the chosen game, for somebody who has neither Godot nor this studio (tools/program.py). */
 const programSaid = el("div", "answer");
@@ -2012,8 +2034,14 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
    below it when something does. Under it stands its album (_album in tools/studio_view.py), the newest first, and a click makes one of them large. The one that
    is large is not among the small ones, and not in the grove either, so no picture is there twice. */
 const MOST_SHOTS = 4, tiles = {};
-let older = { slug: "", id: "" };  // the one of them that somebody has made large
-const lastOf = (g) => (g.album || []).map((one) => one.ts).sort().pop() || "";
+let older = { slug: "", id: "", last: "" };  // the one of them that somebody has made large, until the next one comes
+const broken = new Set(), albumOf = (g) => (g.album || []).filter((one) => !broken.has(g.slug + "/" + one.id + "/" + one.at));
+function without(g, one) {  // its picture cannot be seen: the next one stands in its place, and no gap
+  broken.add(g.slug + "/" + one.id + "/" + one.at);
+  redraw("show");
+  redraw("games");
+}
+const lastOf = (g) => albumOf(g).map((one) => one.ts).sort().pop() || "";
 const largeGame = () => studio.games.filter((g) => !g.problem && lastOf(g)).sort((a, b) => lastOf(a) < lastOf(b) ? 1 : -1)[0] || null;
 const isLarge = (slug) => (largeGame() || {}).slug === slug;
 const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what || ({ now: "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
@@ -2029,7 +2057,7 @@ function largeOf(g, one) {
     for (const old of Object.keys(shots)) if (old.startsWith("large/")) delete shots[old];
     const img = shotOf(g, one);
     img.alt = nameOfShot(one) + ", " + g.title;
-    img.addEventListener("error", () => { img.hidden = true; });
+    img.addEventListener("error", () => without(g, one));
     shots[key] = [img, one.film ? filmOf({ ...g, picture: one.at, film: one.film, ofSketch: one.sketch }, img, "large/") : null];
   }
   const [img, film] = shots[key];
@@ -2041,9 +2069,9 @@ function tileOf(g, one) {
   if (!has(tiles, key)) {
     const img = shotOf(g, one);
     img.alt = "";
-    img.addEventListener("error", () => { tiles[key].hidden = true; });  // one that is gone leaves no gap
+    img.addEventListener("error", () => without(g, one));
     tiles[key] = el("li", "", button("shot", "show/" + one.id, () => {
-      older = { slug: g.slug, id: one.id };
+      older = { slug: g.slug, id: one.id, last: lastOf(g) };
       redraw("show");
       focusOn(byId("show-h"), true);
     }, img, el("b", "f clamp", nameOfShot(one)), el("small", "num", at)));
@@ -2051,8 +2079,8 @@ function tileOf(g, one) {
   return tiles[key];
 }
 section("show", () => {
-  const g = largeGame(), its = g && older.slug === g.slug && g.album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album: g.album, big: (its || g.album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+  const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : null);
@@ -2114,9 +2142,9 @@ function sketchBox(g, above) {
   if (above) sketchTalk = null;  // what is written there stands in it when it comes back
   return el("div", "first", studio.screen ? play("btn go") : null,
     idea,
-    el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
+    el("p", "", "This is a quick sketch. It shows how your game plays and looks, and the real game grows out of it."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
-    above ? null : [assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
+    above ? null : [foundInSketch(g), assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
 }
 
 /* One of the pictures of how a game may look, which an agent has drawn. It is a file of its own, and never a part of this page. */
@@ -2436,7 +2464,7 @@ const TAKEN = [/supersedes (R-\d+), which is not an approved request: (R-\d+) to
 const LOOK_LATER = "If it still waits for you when the page is connected again, it did not: decide once more.";
 /* Why it did not go through, in words. card: it was sent from the open card of the path. */
 const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : "Close this, and look at the request again when the page is connected."))
-  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. Look at the request."
+  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. " + (card ? "As long as this stands here, nothing was decided." : "Look at the request.")
   : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
@@ -2616,7 +2644,9 @@ const noteKey = (slug, gate) => { const s = stateOf(slug), last = s && s.gates.s
 function gateCard({ w, shows }) {
   const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate];
   const find = () => { const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);
-  const brief = last ? last.brief : "", yes = w.parts || [];
+  const yes = w.parts || [];
+  /* The brief holds what was so when it was written. What their yes does is said once, beside the note, as it is now. */
+  const brief = last ? last.brief.replace(/^With your yes th(?:is is|ese are) good enough for this stage:.*$/m, "") : "";
   const rows = (s ? s.map.rows : []).filter((r) => r.stage === gate && !yes.some((p) => p.id === r.id));  // those of the yes stand beside the note
   /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
   const paper = el("div", "paper f", briefLines(brief).map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));
@@ -2743,7 +2773,7 @@ function decideRequest(slug, r, find, shown, again, where) {
       next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
-    r.offer ? meaning(writer("btn", "request/reject", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
+    r.offer ? meaning(writer("btn", "request/later", "Not now", () => decide("reject")), "It is asked again only when there is something newer still") : meaning(writer("btn", "request/reject", "Reject", () => {
       const key = "wait/request/" + slug + "/" + id, note = noteBox(key, drafts[key] || "");
       if (where === onCard) note.id = "note";  // in the panel it is not: the note of an open gate has that name then
       note.addEventListener("input", () => { if (find()) keepNote(key, note.value); });
@@ -3112,7 +3142,15 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
    note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
 const sketches = {};  // each stays the node that it is, or it would flicker when its card is drawn anew
 const ADDED = "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.";
+const PLACE_ADDED = "Should anything be different here?";
 const sketchName = (c) => c.picture.split("/").pop().replace(".svg", "");
+/* The picture of one place, as it was drawn, or the game itself as it looks now, and the button that shows it large. */
+function placeShot(f, key, slug, places) {
+  const more = button("btn small", "larger/" + f.id, () => { const seen = places.filter((p) => p.img() && !p.img().hidden); showPlaces(seen, seen.findIndex((p) => p.key === "larger/" + f.id)); }, "Larger");
+  more.setAttribute("aria-label", "Larger: " + f.label);
+  const shown = f.picture === "game" ? lookOnCard(slug, "place") : sketches[key + "/" + f.picture] = sketches[key + "/" + f.picture] || sketch(slug, sketchName(f), f.label + ", as it was drawn", key);
+  return [el("div", "shot", shown), more];
+}
 function form(key, fields, waiting, slug) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
@@ -3120,6 +3158,7 @@ function form(key, fields, waiting, slug) {
   const said = {}, took = el("span"), count = el("span"), changed = [], rows = [];
   let at = null;  // the field that the hand was in last: ADDED stands there alone, or else in the first one that has a choice and a box
   const atIt = (row, hand, then) => { const was = hand.getBoundingClientRect().top; at = row; then(); scrollBy({ top: hand.getBoundingClientRect().top - was, behavior: "instant" }); };  // it may go above, and nothing moves under the hand
+  const asking = fields.filter((f) => !f.picture).length, places = [];  // a place of the game is there to be seen: it needs no answer
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
@@ -3135,8 +3174,9 @@ function form(key, fields, waiting, slug) {
       }
       return [c.id, b, c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
-    const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
-      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : null, note, full) : null, lack);
+    const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), [shot, more] = f.picture ? placeShot(f, key, slug, places) : [], row = el("section", "ask" + (f.picture ? " place" : ""), shot,
+      el("h3", "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
+      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : f.picture ? PLACE_ADDED : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
     row.setAttribute("aria-describedby", lack.id);
@@ -3161,8 +3201,21 @@ function form(key, fields, waiting, slug) {
     row.place = note && f.words === "must" ? note : press.length ? press[0][1] : note;
     row.open = () => missingIn(f, one) || (isHinted(f) && f.now && untouched(f));
     row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && row.place; };
+    if (f.picture) places.push({ key: "larger/" + f.id, label: f.label, means: f.help, img: () => row.querySelector(".shot img") });
     return row;
   }));
+  if (places.length) {
+    const those = rows.filter((row, i) => fields[i].picture), all = el("div", "places"), world = el("div", "world");
+    const small = those.map((row, i) => {
+      const img = el("img"), from = places[i].img(), b = button("", "strip/" + places[i].key, () => all.scrollTo({ left: row.offsetLeft - all.offsetLeft, behavior: smoothly() }), img);
+      img.alt = places[i].label;
+      if (from) img.src = from.src;
+      return b;
+    });
+    those[0].before(world);
+    all.append(...those);
+    world.append(...(those.length > 1 ? [el("div", "strip", small)] : []), all);
+  }
   /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
   const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
   const tellAdded = () => { const here = at && at.both() ? at : rows.find((row) => row.both()); for (const row of rows) row.adds(row === here); };
@@ -3176,7 +3229,7 @@ function form(key, fields, waiting, slug) {
     take.hidden = !free().length;
     also.textContent = (yesToo() ? "Your yes is among them: when you send it, the studio begins with this game. " : "") + "You can still change each one.";
     took.textContent = words;
-    count.textContent = (words ? " " : fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
+    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
   };
   const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
   const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
@@ -3313,7 +3366,22 @@ function showLarge(field, choices, at) {
   over(large);
   h.focus({ preventScroll: true });
 }
-large.addEventListener("close", () => { speakFrom(); large.replaceChildren(); if (!focusOn(byKey(large.from().replace("larger", "answer")), true)) focusNear("waiting", 0, true); });
+/* The places of a game in the same way, one after the other. There is nothing to choose: the yes is one for all of them, and stands below them. */
+function showPlaces(places, at) {
+  const img = el("img"), h = heading("large", ""), means = el("p", "f"), words = el("div", "", h, means), opened = performance.now();
+  const tell = () => { img.src = places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; };
+  const turn = (by) => { at = (at + by + places.length) % places.length; tell(); };
+  const step = (label, by) => { const b = button("btn small" + (by > 0 ? " first" : ""), "large/" + label, () => turn(by), label); b.addEventListener("dblclick", () => turn(by)); return b; };
+  words.setAttribute("role", "status");
+  large.from = () => places[at].key;
+  large.onkeydown = (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); turn(by); } };
+  large.onclick = (e) => { if (!e.target.closest(".large-foot") && performance.now() - opened > 500) large.close(); };
+  large.replaceChildren(img, el("div", "large-foot", words, el("div", "acts", step("Back", -1), step("Next", 1), button("btn small", "large/close", () => large.close(), "Close"))));
+  tell();
+  over(large);
+  h.focus({ preventScroll: true });
+}
+large.addEventListener("close", () => { speakFrom(); large.replaceChildren(); if (!focusOn(byKey(large.from().replace("larger", "answer")), true) && !focusOn(byKey(large.from()), true)) focusNear("waiting", 0, true); });
 
 // ==== the path: what waits for the person, from every game, always in the same order ====
 const STOPS = { gate: gateStop, question: questionStop, request: requestStops, trial: trialStop, experiment: experimentStop };
@@ -3668,6 +3736,18 @@ function ending(list) {
   if (just || away() || unknown() || !studio.games.length) return null;
   return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no.", comingWords()] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
 }
+/* The numbers that the person has found with the sliders in the game's window (experiment.py tried). The window only writes them down: this click decides. */
+const triedSaid = el("div", "answer");
+section("tried", () => {
+  const g = studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
+  return g ? { slug: g.slug, title: g.title, ...g.tried } : null;
+}, ({ slug, title, numbers, seen }) => {
+  if (triedSaid.of !== slug + seen) { triedSaid.replaceChildren(); triedSaid.of = slug + seen; }
+  const say = (key, decision, cls, label, done) => writer(cls, "tried/" + key, label, () => send("/api/experiment", { project: slug, decision, seen }, { where: () => byId("tried"), lost: "Look whether this still stands here.",
+    done: () => { byId("live").textContent = done; focusOn(byId("tell-h")); } }));
+  return [heading("tried", "You have found other numbers for your game"), el("p", "", "You tried them while you played ", own(short(title)), "."), foundIn(numbers), el("p", "", "Shall the game keep them? The studio tests the game with them first, then they are in it."),
+    el("div", "acts", say("keep", "keep", "btn small first", "Yes, keep them", "It is written down."), say("leave", "leave", "link small", "No, leave it as it was", "The game stays as it was.")), triedSaid];
+});
 section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
   return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), told: opened.has("past"), playing: studio.playing, run: byItself(), unsaved, out, end } : null;

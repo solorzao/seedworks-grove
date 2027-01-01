@@ -56,13 +56,14 @@ namespace Game.Runtime
         }
 
         /// <summary>What somebody says: a board with their name, the line letter by letter, a sign when it goes on, and their picture, which Assets/Art
-        /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". y: where its top is.</summary>
+        /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". y: where its top is, and the
+        /// board stays whole above the lower edge.</summary>
         public void Talk(string who, string says, int letters, float y = 24f)
         {
             if (says == "") { _quiet = Tick; return; }
             float show = Mathf.Min(1f, (Tick - _quiet) / 10f);
             if (says != _says) { _says = says; _rows = Rows(says); }
-            y -= 30f * (1f - Ease.Out(show));
+            y = Mathf.Min(y, Stage.H - 168f) - 30f * (1f - Ease.Out(show));
             bool seen = Screen.Has(Face(who));
             float x = seen ? 262f : 124f;
             Color board = Board;

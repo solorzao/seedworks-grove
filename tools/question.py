@@ -68,6 +68,12 @@ A choice may be a way the story of the game could go: in a field with "into": "d
 {"id": "a", "label": "The light that was lent", "means": "Quiet, and a little sad", "text": "Four or five short sentences."}. The page shows it
 below the label, and `write` puts the label and the text there. A page that has no such heading yet, in an older game, gets it with the answer.
 
+The further places of a game with several are shown before they are built, in one row: a field for each, {"id": "forest", "picture":
+"docs/drafts/place-2.svg"}, which takes its name and its sentences out of the picture (tools/drafts.py), so that the page of the person says what the
+card said. The first place is {"id": "village", "label": "The village", "help": "...", "picture": "game"}: the game as it looks now. Each has room for
+what should be different there, and needs no answer. Below them stands one field with "into": "docs/design.md#Places", whose choice "yes" is the yes to
+all of them. `write` puts each place there, its sentences and its picture, but for those to which they wrote something: these are drawn again.
+
 The first form about a game carries the decision about its first stage itself, in one field:
 {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "choices": [{"id": "yes", "label": "Yes, begin",
 "decides": "approve"}, {"id": "no", "label": "Not yet"}]}. Exactly one of its choices decides, no two of them read the same, the field has to be answered, and it goes to no page. Its `help` is always
@@ -114,7 +120,7 @@ KINDS = ("question.asked", "question.answered", "question.left_out", "question.c
 EMPTY = records.fingerprint("")
 OPEN, ANSWERED, CLOSED = "open", "answered", "closed"
 WORDS = ("no", "may", "must")
-FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now", "gate")
+FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now", "gate", "picture")
 TAKE_BACK = 'python tools/question.py close %s --take-back --outcome "<why it needs no answer any more>"'
 NOT_OURS = "what was sent does not fit this question. Load the page again, then answer once more"
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
@@ -123,6 +129,9 @@ MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
 STORY = "docs/design.md#Story"  # where the story of the game goes: its choices may have a text of the studio's own
+PLACES, GAME = "docs/design.md#Places", "game"  # where the places go that they said yes to, and the picture of the one that is there already
+WORLD = "With \"%s\" each place is built like its picture, when you have played the first one and said yes to it. What stands below the pictures comes " \
+    "onto the page of your game. Where you have written something, that place alone is drawn again first, and you see it here."
 LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
 FIRST, YES = "concept", "approve"  # the only stage that a form decides about, and the only decision
 DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
@@ -244,7 +253,7 @@ def problems_of(spec, game_dir=None):
             if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish") and field.get("into") != STORY:
                 out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names, or is a story in a field with \"into\": \"%s\""
                            % (name, c["id"], STORY))
-        out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir)]
+        out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir) + _wrong_place(field, game_dir)]
         if len(set(known)) != len(known):
             out.append("%s: two of its choices have the same id" % name)
         if field.get("suggest", "") not in ("", *known):
@@ -264,6 +273,9 @@ def problems_of(spec, game_dir=None):
         out.append("two fields have the same id")
     if sum(isinstance(f, dict) and bool(f.get("gate")) for f in fields) > 1:
         out.append("only one field can have 'gate'")
+    some, yes = [f["picture"] for f in fields if isinstance(f, dict) and f.get("picture")], [f for f in fields if isinstance(f, dict) and f.get("into") == PLACES]
+    if bool(some) != bool(yes) or len(yes) > 1 or len(set(map(str, some))) != len(some) or some == [GAME]:
+        out.append("the pictures of the places, each another one, and one field with \"into\": \"%s\" for the yes to them belong together" % PLACES)
     if not out:
         said = {}
         for f in fields:
@@ -307,6 +319,42 @@ def _by_thing(field):
     return out
 
 
+def _wrong_place(field, game_dir):
+    """What is wrong with the field of one place, or with the one for the yes to all of them, in sentences."""
+    if field.get("into") == PLACES:
+        whole = field.get("words", "no") == "no" and "yes" in [c.get("id") for c in field.get("choices", []) if isinstance(c, dict)]
+        return [] if whole else ["it needs a choice with the id 'yes' and has no room for words: each place has some of its own"]
+    name = field.get("picture", "")
+    if name == "":
+        return []
+    of = re.fullmatch(drafts.FOLDER + r"/(%s)\.svg" % drafts.PLACE.pattern, name) if isinstance(name, str) else None
+    if of is None and name != GAME:
+        return ["'picture' of a field is a place of the game: \"%s/place-2.svg\", or \"%s\" for the one that is there" % (drafts.FOLDER, GAME)]
+    if field.get("choices") or field.get("words", "may") != "may" or field.get("must", False) or field.get("into"):
+        return ["a place has no choices, is never in the way (\"must\": false) and has room for words (\"words\": \"may\")"]
+    if of is None or game_dir is None:
+        return []
+    file = drafts.file_of(game_dir, of[1])
+    data, wrong = drafts.sound(file) if file else (b"", ["it is not there"])
+    return ["%s: %s" % (name, said) for said in wrong or drafts.unsaid(data)]
+
+
+def _with_places(spec, game_dir):
+    """The spec with what each place says of itself: its name and its sentences stand in its picture, and nobody writes them once more."""
+    if not isinstance(spec, dict) or not isinstance(spec.get("fields"), list):
+        return spec
+    fields = []
+    for field in spec["fields"]:
+        if isinstance(field, dict) and field.get("picture"):
+            field = dict({"must": False, "words": "may"}, **field)
+            file = drafts.file_of(game_dir, Path(str(field["picture"])).stem) if game_dir else None
+            data, wrong = drafts.sound(file) if file else (b"", True)
+            if not wrong and not drafts.unsaid(data):
+                field["label"], field["help"] = drafts.said_in(data)
+        fields.append(field)
+    return dict(spec, fields=fields)
+
+
 def _wrong_pictures(field, choices, game_dir):
     """What is wrong with the pictures of a field, in sentences."""
     choices, out = [c for c in choices if isinstance(c, dict)], []
@@ -335,7 +383,7 @@ def _has_pictures(field):
 
 def pictures(question):
     """The names of the pictures that a question shows, in their order."""
-    return [c["picture"] for f in question["fields"] for c in f["choices"] if c["picture"]]
+    return [one["picture"] for f in question["fields"] for one in (f, *f["choices"]) if one["picture"] not in ("", GAME)]
 
 
 def _whole(spec):
@@ -344,10 +392,10 @@ def _whole(spec):
     for f in spec["fields"]:
         choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "decides", "outcome")}, id=c["id"], label=c["label"])
                    for c in f.get("choices", [])]
-        yes = next((c["label"] for c in choices if c["decides"] == YES), "")
-        fields.append({"id": f["id"], "label": f["label"], "help": DECIDES % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
+        yes = next((c["label"] for c in choices if c["decides"] == YES or f.get("into") == PLACES and c["id"] == "yes"), "")
+        fields.append({"id": f["id"], "label": f["label"], "help": (WORLD if f.get("into") == PLACES else DECIDES) % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
                        "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", ""),
-                       "gate": f.get("gate", "")})
+                       "gate": f.get("gate", ""), "picture": f.get("picture", "")})
     return {"title": spec["title"].strip(), "text": spec.get("text", ""), "fields": fields, "show": list(spec.get("show", [])),
             "play": spec.get("play", ""), "about": list(spec.get("about", [])), "then": spec["then"]}
 
@@ -441,11 +489,27 @@ def _on_page(choice):
 
 
 def _with_story(text, into):
-    """The page with the heading Story when an answer goes there: that of an older game has none."""
-    if into != STORY or any(h[0] == "Story" for h in _headings(text)):
+    """The page with the heading Story, or Places, when an answer goes there: not every game has one."""
+    name = into.partition("#")[2]
+    if into not in (STORY, PLACES) or any(h[0] == name for h in _headings(text)):
         return text
     end = "\r\n" if "\r\n" in text else "\n"
-    return text.rstrip() + end * 2 + "## Story" + end
+    return text.rstrip() + end * 2 + "## " + name + end
+
+
+def _places_on(stands, question):
+    """What stands under Places with each place that their yes is for. A place begins behind the picture of the one before it, and ends with its own."""
+    found, own = {}, []
+    for line in stands.splitlines():
+        own.append(line)
+        picture = drafts.PLACED.fullmatch(line.strip())
+        if picture:
+            found[int(picture[3])], own = "\n".join(own).strip(), []
+    for f in question["fields"]:
+        if f["picture"] not in ("", GAME) and not question["answers"].get(f["id"], {}).get("words", "").strip():
+            line = "The picture: " + f["picture"]
+            found[int(drafts.PLACED.fullmatch(line)[3])] = "\n\n".join((f["label"], f["help"], line))
+    return "\n\n".join([found[n] for n in sorted(found)] + [one for one in ["\n".join(own).strip()] if one])
 
 
 def _look_of(text):
@@ -516,7 +580,7 @@ def _with_now(spec, game_dir, project, known):
         if any(name == other and begins <= to and since <= ends for other, since, to in taken):
             raise Refused("field %r: another field goes to the same place in %s" % (f["id"], name))
         taken.append((name, begins, ends))
-        f["now"] = _as_said(_stands(text[begins:ends]))
+        f["now"] = _as_said(_stands(text[begins:ends])) if f["into"] != PLACES else ""  # what stands there stays, and the new ones come to it
         if f["into"] == LOOK:
             f["now"] = _without_old_choice(f["now"], project, known) if _has_pictures(f) else _apart(f["now"])[0]
         if f["now"] and f["words"] == "no":
@@ -966,6 +1030,7 @@ def ask(project, spec, game_dir=None):
     role = fc.current_role()
     if role == "builder":
         raise Refused("the builder asks nobody: it says in its answer what it needs to know, and the conversation asks")
+    spec = _with_places(spec, game_dir)
     wrong = problems_of(spec, game_dir)
     if wrong:
         raise Refused("; ".join(wrong))
@@ -1138,6 +1203,13 @@ def _pages_with(question):
         except Refused as e:
             raise Refused("%s: %s" % (name, e)) from None
         here, asked, line = _as_said(_stands(text[begins:ends])), f["now"], ""
+        if f["into"] == PLACES:
+            lost = [p for p in pictures(question) if question["texts"].get(p) != _print_of(home, p)] if one.get("choice") == "yes" else []
+            if lost:
+                raise Refused("%s is not the picture any more that the person has said yes to. Nothing was written. Close the question and ask anew" % lost[0])
+            if one.get("choice") == "yes" and _places_on(here, question) != here:
+                pages[name][2] = _put(text, heading, _places_on(here, question))
+            continue
         same = _stands(here) == _stands(asked)  # an older question has the comment below them in it too
         if _has_pictures(f):
             picture, same = _chosen(f, one, "picture"), records.fingerprint(here) == question["texts"].get(LOOK)
@@ -1237,6 +1309,7 @@ def _said(question, answers):
         out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
                                       "no choice" if f["choices"] else ""))
         out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
+        out += ["    its picture: " + f["picture"]] if f["picture"] else []
         if _chosen(f, one, "decides") == YES and question["answers"]:
             out.append("    with this they have said yes to the first stage, and that is written down")
         out += _in_full("the text of this choice", _chosen(f, one, "text")) + _in_full("in their own words", one.get("words", ""))
