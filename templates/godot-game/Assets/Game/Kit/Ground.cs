@@ -59,7 +59,7 @@ float swell(vec2 p) { return bumps(p * 0.16 - blown.xz * 0.035) * 1.6 + bumps(p 
 void vertex() { VERTEX.y += 0.07 * sin(now * 0.8); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
   vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5);
-  float depth = mix(9.0, at.y - 0.07 * sin(now * 0.8) - texture(map, m).r, inside), runs = 1.0 - COLOR.a; // runs: 1 in a river, 0 in a lake and the sea
+  float runs = 1.0 - COLOR.a, depth = mix(mix(9.0, 2.2, runs), at.y - 0.07 * sin(now * 0.8) - texture(map, m).r, inside); // runs: 1 in a river, 0 in a lake and the sea
   vec3 to = at - CAMERA_POSITION_WORLD; float far = length(to); to /= far;
   float calm = 1.0 / (1.0 + far * 0.02), h = swell(at.xz);
   vec2 lean = vec2(h - swell(at.xz + vec2(0.35, 0.0)), h - swell(at.xz + vec2(0.0, 0.35))), flow = vec2(UV.x, UV.y - now * 1.7);

@@ -134,23 +134,25 @@ namespace Game.Sim
             List<(int X, int Z)> line = Bends(p);
             int many = line.Count, half = Math.Max(p.Wide / 2, Cell * 215 / 100), deep = Math.Clamp(p.Wide / 3, 1600, 3000);
             int[] most = new int[many], high = new int[many];
-            bool[] still = new bool[many];
+            int Ground(int x, int z) { int last = Wide / 2 - 1; return Bed(Math.Clamp(x, -last, last), Math.Clamp(z, -last, last)); } // outside it goes on as high as at the edge
+            bool[] still = new bool[many], rim = new bool[many]; // rim: just behind a lake
             for (int i = 0; i < many; i++)
             {
                 (int x, int z) = line[i];
-                still[i] = Near(_bank, x, z) <= 0 || Bed(x, z) <= 0;
+                still[i] = Near(_bank, x, z) <= 0 || Ground(x, z) <= 0;
                 if (still[i]) { most[i] = Water(x, z); continue; }
                 (int X, int Z) a = line[Math.Max(0, i - 2)], b = line[Math.Min(many - 1, i + 2)];
                 long dx = b.X - a.X, dz = b.Z - a.Z, far = Math.Max(1, Root(dx * dx + dz * dz));
-                int lowest = Bed(x, z);
+                int lowest = Ground(x, z);
                 for (int side = -1; side <= 1; side += 2) // it lies in the land, and not on it
-                    lowest = Math.Min(lowest, Bed(x - (int)(dz * side * (half + 3 * M) / far), z + (int)(dx * side * (half + 3 * M) / far)));
+                    lowest = Math.Min(lowest, Ground(x - (int)(dz * side * (half + 3 * M) / far), z + (int)(dx * side * (half + 3 * M) / far)));
                 most[i] = Math.Max(0, lowest - 600);
             }
             for (int i = 1, left = 0; i < many; i++) // it leaves a lake as high as the lake is, so that the lake keeps its bank
             {
                 left = still[i] ? 9 : left - 1;
-                if (!still[i] && left > 0 && most[i - 1] > 0) most[i] = most[i - 1];
+                rim[i] = !still[i] && left > 0 && most[i - 1] > 0;
+                if (rim[i]) most[i] = most[i - 1];
             }
             (int X, int Z) end = line[many - 1];
             if (!still[many - 1] && Math.Max(Math.Abs(end.X), Math.Abs(end.Z)) < Wide / 2 - 6 * Cell)
@@ -180,6 +182,12 @@ namespace Game.Sim
                 Array.Copy(soft, high, many);
             }
             for (int i = 0; i < many; i++) high[i] = Math.Min(high[i], Math.Min(most[i] + 500, i == 0 ? int.MaxValue : high[i - 1]));
+            for (int i = many - 2; i >= 0; i--) // where it falls fast it digs deeper up to its lake: rapids, and no wall of water
+            {
+                int top = i;
+                while (top >= 0 && !still[top] && !rim[top]) top--;
+                if (top < i) high[i] = Math.Min(high[i], high[i + 1] + Math.Max(500, top < 0 ? 0 : (high[top] - high[i + 1]) / (i + 1 - top)));
+            }
 
             int all = half + 50 * M;
             long[] near = new long[_high.Length]; int[] step = new int[_high.Length];

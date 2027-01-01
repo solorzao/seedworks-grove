@@ -532,7 +532,8 @@ namespace Game.Sim
             {
                 if (!near.TryGetValue(n, out (long From, int High, bool Free) there)) continue;
                 int beside = (int)Root(there.From) - p.Wide / 2, much = Soft(margin - Math.Max(0, beside - M), margin);
-                if (!there.Free && !Stream(n, there.High)) _high[n] += (int)((long)(there.High - _high[n]) * much / One);
+                int held = _water != null && _bank[n] > 0 && _bank[n] <= Edge ? Math.Min(_high[n], _water[n] + Math.Min(300, _bank[n] * 4 / 10)) : int.MinValue; // no path cuts the bank of the water
+                if (!there.Free && !Stream(n, there.High)) _high[n] = Math.Max(held, _high[n] + (int)((long)(there.High - _high[n]) * much / One));
                 _calm[n] = Math.Max(_calm[n], much);
                 _path[n] = Math.Min(_path[n], beside);
             }
@@ -593,7 +594,8 @@ namespace Game.Sim
             int over = Bed(x, z) - Water(x, z), much = sails ? Math.Max(0, over + 700) : Math.Max(0, -Wade - over);
             if (!sails && OnBridge(x, z, out _, out int rail)) much = rail;
             else if (!sails && over > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
-            if (!sails) much = Math.Max(much, Math.Max(Math.Abs(x), Math.Abs(z)) - Wide / 2 + 2 * M); // nobody walks over the end
+            int end = Math.Max(Math.Abs(x), Math.Abs(z)) - Wide / 2 + 2 * M, last = Wide / 2 - 1; // nobody walks over the end, and no boat leaves it but by the sea
+            if (end > 0 && (!sails || Bed(Math.Clamp(x, -last, last), Math.Clamp(z, -last, last)) > -700)) much = Math.Max(much, end);
             foreach (Streets town in Towns) { bool paved = false; int by = sails ? 0 : town.Stops(x, z, out paved); much = paved ? by : Math.Max(much, by); }
             foreach (Spots all in standing) if (all.Solid) much = Math.Max(much, -all.Gap(x, z, 0));
             return much;

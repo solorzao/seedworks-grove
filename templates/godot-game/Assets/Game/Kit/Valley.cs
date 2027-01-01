@@ -362,6 +362,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
             float edge = _land.Bed(px, pz) / 1000f;
             if (edge < 0f) return Mathf.Max(-9f, edge - far * 0.1f);
             float dry = Mathf.Min(1f, edge / 2.5f) * Mathf.SmoothStep(6f, 45f, _land.FromWater(px, pz) / 1000f), calm = Mathf.SmoothStep(0f, 1f, Mathf.Clamp(far / (70f + edge * 3f + Valleys * (1f - dry)), 0f, 1f));
+            calm *= Mathf.Lerp(Mathf.SmoothStep(Valleys * 0.8f, Valleys, far), 1f, Mathf.SmoothStep(2f, 30f, _land.FromWater(px, pz) / 1000f)); // where a river goes on, no hill lies in it
             float hill = Mathf.SmoothStep(0.25f, 0.9f, Wave(x / 150f, z / 150f) * 0.7f + Wave(x / 61f + 9f, z / 61f) * 0.3f);
             return Mathf.Lerp(edge, Mathf.Min(edge, 8f + far * 0.02f), calm) + calm * Mathf.Min(1f, edge) * (hill * (16f + 0.13f * far) + 2f * Wave(x / 21f, z / 21f));
         }
