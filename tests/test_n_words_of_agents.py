@@ -1517,8 +1517,9 @@ class RunTests(Words):
         self.assertIn("What their first sentence answers is read back, not asked", self.item("concept"))
 
     def test_the_message_to_the_phone_says_what_the_card_says(self):
-        """It said "decide the slice gate"."""
-        self.assertIn('what waits in the words of its card, such as "Is the village good enough to go on?"', self.RUN)
+        """It said "decide the slice gate". The words come from tools/calls.py now, and tests/test_rr_call.py reads them."""
+        self.assertIn('A PushNotification only when the list begins with "Worth a call", with its words as they stand.', self.RUN)
+        self.assertEqual(self.RUN.count("PushNotification"), 1)
 
     def test_the_first_form_ends_with_the_first_decision(self):
         """A card about the same words came two minutes later, and whoever had gone away found it after hours."""

@@ -28,7 +28,7 @@ Routes:
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
-                      (plans), whether this computer is kept awake (awake, tools/awake.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
+                      (plans), whether this computer is kept awake (awake, tools/awake.py), what is worth a call to somebody who is not at the page (call, tools/calls.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
@@ -129,6 +129,7 @@ TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
 import album  # noqa: E402
 import awake  # noqa: E402
+import calls  # noqa: E402
 import drafts  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
@@ -639,18 +640,29 @@ def _awake():
 
 
 def _next(view):
-    """What the studio does next, for the page."""
+    """What the studio does next, for the page. None when nobody can say."""
     try:
         return [{k: v for k, v in item.items() if k != "how"} for item in whats_next.items(view)["now"]]
     except Exception:  # noqa: BLE001  (the page still gets everything else)
-        return []
+        return None
+
+
+def _call(view, found):
+    """The last call to somebody who is not at the page, and a new one first when there is something worth it (tools/calls.py)."""
+    try:
+        if found is not None:
+            calls.look(view, found, view["run"]["state"] == running.RESTING)
+    except Exception:  # noqa: BLE001  (as above)
+        pass
+    return calls.last()
 
 
 def _studio():
     """Everything the page shows, as JSON."""
     view = studio_view.build()
     _with_models(view["games"])
-    return _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "awake": _awake(), "playing": playing(), "program": program(), "screen": screen(),
+    found = _next(view)
+    return _as_json({**view, "next": found or [], "call": _call(view, found), "plans": whats_next.plans(view), "awake": _awake(), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
 

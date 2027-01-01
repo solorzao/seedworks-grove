@@ -15,7 +15,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (times are UTC).
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its line says where to begin, "The items" the rest. What `git status --short` shows at first is of one that was cut off: make nothing twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then again from 2.
-4. Nothing left: end the turn with one or two plain sentences, which the page shows them: what was found or made, what comes next, no ids, files, commands. A hook refuses it without a bell. When all waits for the person and nobody told them yet, first a PushNotification: the game, and what waits in the words of its card, such as "Is the village good enough to go on?". Never for progress.
+4. Nothing left: end the turn with one or two plain sentences, which the page shows them: what was found or made, what comes next, no ids, files, commands. A hook refuses it without a bell. A PushNotification only when the list begins with "Worth a call", with its words as they stand. Never for progress.
 
 An item is over when its work is committed, agents are at work on it, or an open question or a fault names it in `about`.
 
@@ -53,7 +53,7 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as in its example, with the designer's names and sentences. Nothing waits for the click: until then all goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
-**sketch**: "A sketch" in `/build`, from where its line says. When it is `done`: a PushNotification that they can play it. The page takes their words: ask nothing.
+**sketch**: "A sketch" in `/build`, from where its line says. When it is `done` the page takes their words: ask nothing.
 
 **carry-on**: `/build <game> T-0001`, "A ticket has its copy already" ("At a no").
 
