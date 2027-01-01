@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Game.Sim;
 using Godot;
@@ -49,7 +50,18 @@ namespace Game.Runtime
         /// <summary>The view looks at the world: in Take it is called in each tick, for no frame is drawn meanwhile.</summary>
         public Action Seen;
 
+        /// <summary>A closed game is on its way to where it was. Meanwhile no tick is played, and the view draws nothing.</summary>
+        public bool Coming { get { return _again != null; } }
+        /// <summary>How much of that way is done, 0 to 1.</summary>
+        public float Part { get { return Coming ? World.Tick / (float)Mathf.Max(1, Tape.Ticks) : 0f; } }
+        /// <summary>Something lies over the whole picture (Curtain.cs): the game waits behind it, in its first tick.</summary>
+        public bool Waits;
+
+        private const int Lately = 20 * TicksPerSecond; // so much of a closed game is gone through with every step and glide. Nothing of the kit takes longer than that
+
         private double _accumulator;
+        private Tape.Entry[] _again;
+        private int _next;
         private bool _failed;
         private readonly List<Command> _commands = new List<Command>();
 
@@ -73,42 +85,65 @@ namespace Game.Runtime
             Tape.Ticks = 0;
             _accumulator = 0.0;
             _failed = false;
+            _again = null;
         }
 
         /// <summary>Goes on at the end of a recording (Kept.cs). The view sees each tick of it as it once did, so afterwards it knows all that it knew then,
         /// and its picture is the same. Nobody hears any of it.</summary>
         public void Take(Tape tape)
         {
+            Comes(tape);
+            Goes(double.MaxValue);
+        }
+
+        /// <summary>The same, in pieces: it is on its way now, and Goes takes it further.</summary>
+        public void Comes(Tape tape)
+        {
             Seed = tape.Seed;
             Tape = tape;
             _accumulator = 0.0;
             _failed = false;
-            Sounds.Silent = true;
             World = GameFactory.CreateWorld(tape.Seed, tape.Tuning);
-            Tape.Entry[] all = tape.Entries.OrderBy(entry => entry.Tick).ToArray();
+            _again = tape.Entries.OrderBy(entry => entry.Tick).ToArray();
+            _next = 0;
+        }
+
+        /// <summary>For so many milliseconds. True: it stands where it was.</summary>
+        public bool Goes(double most)
+        {
+            if (!Coming) return true;
             void See() { try { Seen?.Invoke(); } catch (Exception) { /* Godot has printed it when the game was played, and the game went on */ } }
-            int next = 0;
-            See();
-            while (World.Tick < tape.Ticks)
+            Stopwatch time = Stopwatch.StartNew();
+            Sounds.Silent = true;
+            try
             {
-                _commands.Clear();
-                for (; next < all.Length && all[next].Tick <= World.Tick; next++) _commands.Add(all[next].Command);
-                World.Step(_commands);
-                See();
+                if (World.Tick == 0) See();
+                while (World.Tick < Tape.Ticks)
+                {
+                    if (World.Tick % 16 == 0 && time.Elapsed.TotalMilliseconds > most) return false;
+                    _commands.Clear();
+                    for (; _next < _again.Length && _again[_next].Tick <= World.Tick; _next++) _commands.Add(_again[_next].Command);
+                    World.Step(_commands);
+                    Ease.Ago = Tape.Ticks - World.Tick >= Lately;
+                    See();
+                }
             }
-            Sounds.Silent = false;
-            InputSource.Forget(all.LastOrDefault(entry => entry.Command.Action == "click").Command.Value == 1); // is a button of the mouse still down for the rules?
+            catch (Exception) { _again = null; throw; }
+            finally { Sounds.Silent = Ease.Ago = false; }
+            InputSource.Forget(_again.LastOrDefault(entry => entry.Command.Action == "click").Command.Value == 1); // is a button of the mouse still down for the rules?
+            _again = null;
+            return true;
         }
 
         public override void _Process(double delta)
         {
             if (Blocked) return; // not the values that were asked for: nothing is played
-            if (Paused) return;
+            if (Paused || Coming || Waits && World.Tick > 0) return;
             if (_failed) return; // a step that threw has left half a state; nothing that comes after it could be replayed
 
             _accumulator += delta * TimeScale;
             int steps = 0;
-            while (_accumulator >= StepSeconds && steps < MaxStepsPerFrame)
+            while (_accumulator >= StepSeconds && steps < (Waits ? 1 : MaxStepsPerFrame))
             {
                 _commands.Clear();
                 InputSource.Poll(_commands);
@@ -120,7 +155,7 @@ namespace Game.Runtime
                 _accumulator -= StepSeconds;
                 steps++;
             }
-            if (steps == MaxStepsPerFrame) _accumulator = 0.0;
+            if (Waits || steps == MaxStepsPerFrame) _accumulator = 0.0;
         }
     }
 }

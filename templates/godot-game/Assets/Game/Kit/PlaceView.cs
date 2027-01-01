@@ -40,6 +40,7 @@ namespace Game.Runtime
         protected float Time { get { return On.Time; } }
         protected Vector2 Look { get { return On.Look; } }
 
+        protected Vector2 OnPicture(Vector2 place) { return On.OnPicture(place); }
         protected void Fill(Color above, Color? below = null) { On.Fill(above, below); }
         protected void Night(Color color, float dark = 0.8f) { On.Night(color, dark); }
         protected void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f) { On.Lamp(at, far, color, strong, flicker); }

@@ -33,7 +33,11 @@ namespace Game.Runtime
         {
             RenderingServer.SetDefaultClearColor(Colors.Black);
             ShowIcon();
+            Curtain.Before(this, Build); // a person sees the name of the game meanwhile
+        }
 
+        private void Build()
+        {
             SimRunner runner = new SimRunner();
             runner.Name = RunnerName;
             runner.Arguments = Arguments;

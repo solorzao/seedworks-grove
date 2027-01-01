@@ -49,7 +49,11 @@ namespace Game.Runtime
         /// <summary>What "Close the game" does.</summary>
         public Action Leave;
 
-        public bool Open { get { return Runner.Resting && !Tries; } }
+        public bool Open { get { return Runner.Resting && !Tries && !Comes; } }
+
+        /// <summary>A closed game is on its way to where it was.</summary>
+        public bool Comes { get; private set; }
+        private bool _stood; // in the pause, when that began
 
         /// <summary>What the small sign says now, or "".</summary>
         public string Sign { get { return _signed > 0f ? Sounds.Off ? "Sound off" : "Sound on" : ""; } }
@@ -105,7 +109,16 @@ namespace Game.Runtime
         /// <summary>The game stands where it was closed, when there is something like that, and in the pause, so that nobody is run over.</summary>
         public void Return()
         {
-            if (Kept.Return(Runner) || Kept.Says(0) != "") Pause();
+            if (!Kept.Ask(Runner)) return;
+            (Comes, _stood, Runner.Resting) = (true, Runner.Resting, true);
+            Come(250.0); // a short one is there at once
+        }
+
+        private void Come(double most)
+        {
+            if (!(Kept.Comes(Runner, most) is bool there)) return;
+            (Comes, Runner.Resting, _at) = (false, _stood, GoesOn);
+            if (there || Kept.Says(0) != "") Pause();
         }
 
         public void Pause()
@@ -147,8 +160,8 @@ namespace Game.Runtime
 
         public override void _Process(double delta)
         {
-            Sounds.Held = Runner.Paused;
-            Kept.Look(Runner);
+            Sounds.Held = Runner.Paused || Runner.Waits;
+            if (Comes) Come(40.0); else Kept.Look(Runner);
             if (_moved) BeginWithThem(); // once for each frame, however fast a slider is pulled
             _signed -= (float)delta;
             _shown = Mathf.Min(1f, _shown + (float)delta * 7f);
@@ -169,6 +182,7 @@ namespace Game.Runtime
 
             if (key == Key.M && M) { Sounds.Off = !Sounds.Off; _signed = 1.2f; SaveSettings(); }
             else if (key == Key.F11) Switch();
+            else if (Comes) { } // nobody sees yet what a key would do
             else if (key == Key.F2 && _rows.Length > Lines.Length) { if (Tries) GoOn(); else if (Open) Choose(Others); else TryOthers(); }
             else if (Tries) Turn(key, what);
             else if (Open) Choose(key, what as InputEventMouse, clicked);
@@ -215,7 +229,7 @@ namespace Game.Runtime
             switch (line)
             {
                 case GoesOn: GoOn(); break;
-                case Again when Kept.Before > 0: Kept.Return(Runner); _at = GoesOn; break; // and it stands still there
+                case Again when Kept.Before > 0: Return(); break; // and it stands still there
                 case Again: Kept.Leave(Runner); GoOn(); InputSource.Forget(); Runner.Restart(Runner.Seed); break;
                 case Sound: case Music: Set(line, (Step(line) + 1) % (Settings.Steps + 1)); break;
                 case Screen: Switch(); break;

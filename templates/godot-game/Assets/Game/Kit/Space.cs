@@ -7,6 +7,7 @@
 //   Lamp(at, far, color)   Group(at): things that move together   Card("tree", wide, at): a picture in the scene
 //   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
 //   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+//   Words.Clear(_space.On(door), 90f)   in Live: no board and no hint lies over the door, as long as it counts
 // A world   Assets/Sim/Land.cs is hills, bays, paths and woods on a page that the rules walk on
 //   _space.Land(Isle.Island, grass, sand, rock)   Sea(shallow, deep)   At(g.X, g.Z): that place on the ground   High(x, z)
 //   _space.Grass(grass, flowers)   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them   Build(Isle.Village)   their houses, lanterns, benches. Bench(at, turn) alone
@@ -107,7 +108,8 @@ void fragment() {
         public void Glide(Vector3 look, Vector3 from, float by = 0.08f, Vector2 lean = default)
         {
             if (!_placed) by = 1f; // it begins there
-            _placed = true;
+            _placed = !Ease.Ago;
+            if (Ease.Ago) return;
             _look = _look.Lerp(look, by);
             _from = _from.Lerp(from, by);
             _lean = _lean.Lerp(lean, 0.1f);

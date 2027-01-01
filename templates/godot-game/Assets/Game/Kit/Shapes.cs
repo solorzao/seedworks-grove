@@ -303,7 +303,12 @@ namespace Game.Runtime
     }
 
     /// <summary>Something in the scene that goes on by itself with every tick.</summary>
-    public interface ILive { void Step(int tick); }
+    public interface ILive
+    {
+        void Step(int tick);
+        /// <summary>A tick of long ago (Ease.Ago): only what is still to be seen minutes later. Whose picture follows from the tick alone has nothing to do here.</summary>
+        void Past(int tick) { Step(tick); }
+    }
 
     public sealed partial class Space
     {
@@ -360,9 +365,10 @@ void fragment() {
         private void Lives(int tick)
         {
             float seconds = tick / 60f;
-            Painted.SetShaderParameter(NowPart, seconds); Smokes.SetShaderParameter(NowPart, seconds); Glints.SetShaderParameter(NowPart, seconds);
+            if (!Ease.Ago) { Painted.SetShaderParameter(NowPart, seconds); Smokes.SetShaderParameter(NowPart, seconds); Glints.SetShaderParameter(NowPart, seconds); }
             for (int i = _alive.Count - 1; i >= 0; i--)
                 if (_alive[i] is GodotObject there && !IsInstanceValid(there)) _alive.RemoveAt(i);
+                else if (Ease.Ago) _alive[i].Past(tick);
                 else _alive[i].Step(tick);
             Leaves(tick);
         }

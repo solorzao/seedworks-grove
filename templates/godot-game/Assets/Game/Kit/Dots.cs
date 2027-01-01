@@ -34,7 +34,7 @@ namespace Game.Runtime
         /// <summary>Dots in all directions. speed: units in a tick; fall: how they are pulled down (0: not at all).</summary>
         public void Burst(Vector2 at, Color color, int many = 12, float speed = 3.5f, float size = 4f, float fall = 0.09f)
         {
-            for (int i = 0; i < many; i++)
+            for (int i = 0; i < many && !Ease.Ago; i++)
                 _all.Add(new One { At = at, By = Vector2.FromAngle(Any() * Mathf.Tau) * speed * (0.4f + 0.8f * Any()) - new Vector2(0f, fall * 12f),
                     Life = 24 + (int)(24 * Any()), Size = size * (0.5f + 0.8f * Any()), Fall = fall, Color = color });
         }
@@ -42,25 +42,25 @@ namespace Game.Runtime
         /// <summary>A single one that stays and fades: a trail, dust, a drop. It lies above everything, or where Paint calls Dots.Under().</summary>
         public void Leave(Vector2 at, Color color, float size = 3f, int life = 30, Vector2 by = default, float fall = 0f)
         {
-            _all.Add(new One { At = at, By = by, Life = life, Size = size, Fall = fall, Color = color, Low = true });
+            if (!Ease.Ago) _all.Add(new One { At = at, By = by, Life = life, Size = size, Fall = fall, Color = color, Low = true });
         }
 
         /// <summary>One that flies from here to there: a coin to its number.</summary>
         public void Fly(Vector2 from, Vector2 to, Color color, float size = 7f, int life = 28)
         {
-            _all.Add(new One { At = from, To = to, Life = life, Size = size, Color = color, Flies = true });
+            if (!Ease.Ago) _all.Add(new One { At = from, To = to, Life = life, Size = size, Color = color, Flies = true });
         }
 
         /// <summary>A ring that grows to this size and fades.</summary>
         public void Ring(Vector2 at, Color color, float size = 60f, int life = 24)
         {
-            _all.Add(new One { At = at, Life = life, Size = size, Color = color, Ring = true });
+            if (!Ease.Ago) _all.Add(new One { At = at, Life = life, Size = size, Color = color, Ring = true });
         }
 
         /// <summary>Words that rise from there and fade: "+2".</summary>
         public void Rise(string words, Vector2 at, Color color, float size = 26f, int life = 60)
         {
-            _all.Add(new One { At = at, Words = words, Life = life, Size = size, Color = color });
+            if (!Ease.Ago) _all.Add(new One { At = at, Words = words, Life = life, Size = size, Color = color });
         }
 
         /// <summary>In Paint: a round dot.</summary>
@@ -172,10 +172,13 @@ namespace Game.Runtime
             Vector2 tip = words.Screen.Stage.AffineInverse() * (_art.Stage * _tip);
             float cap = Words.Wide(_key, Size) + 22f, wide = cap + Words.Wide(_does, Size) + 30f, up = 5f * Ease.Out(_shown);
             float left = Mathf.Clamp(tip.X - wide * 0.5f, 8f, Stage.W - 8f - wide), top = Mathf.Clamp(tip.Y - 52f - up, 8f, Stage.H - 50f);
-            tip = new Vector2(Mathf.Clamp(tip.X, left + Round, left + wide - Round), top + 52f);
+            Vector2 aside = words.Aside(-3, new Rect2(left, top, wide, 52f));
+            left += aside.X; top += aside.Y;
+            float below = tip.Y < top ? -1f : 1f; // it lies below what it is about, and points up
+            tip = new Vector2(Mathf.Clamp(tip.X, left + Round, left + wide - Round), below > 0f ? top + 52f : top - 10f);
             Color board = words.Board;
             words.Rounded(new Rect2(left, top, wide, 42f), Round, _shown);
-            _on.DrawColoredPolygon(new[] { tip, tip + new Vector2(-8f, -10.5f), tip + new Vector2(8f, -10.5f) }, new Color(board, board.A * _shown));
+            _on.DrawColoredPolygon(new[] { tip, tip + new Vector2(-8f, -10.5f * below), tip + new Vector2(8f, -10.5f * below) }, new Color(board, board.A * _shown));
             words.Board = words.Ink;
             words.Rounded(new Rect2(left + 7f, top + 7f, cap, 28f), 9f, _shown);
             words.Board = board;

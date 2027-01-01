@@ -9,6 +9,10 @@ namespace Game.Runtime
         /// <summary>In the tick in which another place is there (Stage.Way) nothing glides: To is at its end at once.</summary>
         public static bool Now;
 
+        /// <summary>A closed game goes on, and this tick of it is long ago (SimRunner.Goes): Live sees it as ever, so that the view knows all that it knew then, and the
+        /// kit leaves out whatever is over by the time that somebody looks: steps, glides, dots.</summary>
+        public static bool Ago;
+
         /// <summary>Closer to where it wants to be, by this part of the way: _lean = Ease.To(_lean, wanted, 0.15f), once in each tick.</summary>
         public static float To(float from, float to, float by) { return Now ? to : from + (to - from) * by; }
 

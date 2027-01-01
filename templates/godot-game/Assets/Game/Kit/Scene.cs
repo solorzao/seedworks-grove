@@ -101,7 +101,7 @@ namespace Game.Runtime
         private Vector3 _eye, _aim, _a, _b;
         private Transform3D _own = Transform3D.Identity, _put = Transform3D.Identity; // where the view has the camera, and where it is
         private float _side, _wide;
-        private bool _two;
+        private bool _two, _past; // the last tick of it was long ago
         private readonly System.Collections.Generic.List<(Walker Who, Vector3? Eyes)> _turned = new System.Collections.Generic.List<(Walker, Vector3?)>();
 
         private Stage View { get { return GetParent() as Stage ?? throw new InvalidOperationException("a Space is a child of the Stage: AddChild(_space)"); } }
@@ -116,7 +116,7 @@ namespace Game.Runtime
         {
             bool fresh = View.Staged.Ask();
             Vector3 way = new Vector3(b.X - a.X, 0f, b.Z - a.Z), across = new Vector3(-way.Z, 0f, way.X).Normalized(), middle = (a + b) * 0.5f;
-            if (fresh || !_two) _side = (_own.Origin - middle).Dot(across) < 0f ? -1f : 1f;
+            if (fresh || !_two || _past) _side = (_own.Origin - middle).Dot(across) < 0f ? -1f : 1f;
             float wide = Mathf.Max(3.4f, way.Length() * 2f);
             View.Words.Above = View.Tick;
             (_two, _a, _b) = (true, a, b);
@@ -137,6 +137,9 @@ namespace Game.Runtime
 
         private void Aims(Vector3 place, float wide, Vector3 from, bool fresh)
         {
+            fresh |= _past;
+            _past = Ease.Ago;
+            if (_past) return;
             Vector3 way = from.Normalized() * 0.5f * wide / (Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * Stage.W / Stage.H);
             float higher = 0f;
             for (int i = 2; i <= 12; i++) // no hill between the place and the one who looks
@@ -153,6 +156,7 @@ namespace Game.Runtime
         /// <summary>After Live, and before who walks there takes the tick: the camera between where the view has it and the moment, and the heads.</summary>
         private void Stages(int tick)
         {
+            if (Ease.Ago) return;
             if (Camera.Transform != _put) _own = Camera.Transform; // the view has moved it
             float part = View.Staged.Part;
             Runtime.Mark.Loud = 1f - part;

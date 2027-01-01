@@ -13,11 +13,21 @@ namespace Game.Runtime
         /// <summary>A sketch counts in its own way, and has the same folder as the game that is built after it. So its file is another one.</summary>
         public static readonly string Name = typeof(Best).Assembly.GetType("Game.Runtime.SketchView") == null ? "best.txt" : "best-of-the-sketch.txt";
 
-        public static int Score { get; private set; }
+        public static int Score { get { return Then ?? _score; } private set { _score = value; } }
+        private static int _score;
+
+        /// <summary>While a closed game goes through its rounds again, unheard (Kept.cs): the best as it was in each of them, so that the view says of a
+        /// round what it said then. Nothing of it is written. Else null.</summary>
+        public static int? Then;
 
         public static bool Take(int points, bool less = false)
         {
-            if (Sounds.Silent && points == Score) return points > 0; // a game that goes on comes to this end again, and the record was its own
+            if (Then is int then)
+            {
+                if (Better(points, then, less)) Then = points;
+                return Then != then;
+            }
+            if (Sounds.Silent && points == Score) return points > 0; // kept by an older game, that did not know what was the best then
             if (Settings.Folder != null) Score = Better(Kept(), Score, less) ? Kept() : Score; // another window may have written a better one
             if (!Better(points, Score, less)) return false;
             Score = points;

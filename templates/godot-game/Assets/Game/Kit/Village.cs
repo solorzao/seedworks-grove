@@ -356,6 +356,8 @@ void fragment() {
         public Vector3 Place;
         public float Heading;
 
+        public void Past(int tick) { }
+
         public void Step(int tick)
         {
             float t = tick / 60f + Place.X * 0.3f;
@@ -368,6 +370,7 @@ void fragment() {
     public sealed partial class Lamplight : OmniLight3D, ILive
     {
         public Space Of;
+        public void Past(int tick) { }
         public void Step(int tick) { Visible = Of.Night > 0.02f; LightEnergy = Of.Night * (1.7f + 0.08f * Mathf.Sin(tick * 0.11f + Position.X)); }
     }
 
@@ -391,6 +394,8 @@ void fragment() {
             Mesh = _shape;
             CastShadow = ShadowCastingSetting.Off;
         }
+
+        public void Past(int tick) { }
 
         public void Step(int tick)
         {

@@ -306,6 +306,7 @@ float clears(vec3 v, vec3 h, vec2 at) {
             float half = Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f), feet = Mathf.Min(0.94f, 0.7f + 0.6f * tall); // where she stands in it: the nearer, the lower
             float below = Mathf.Atan((2f * feet - 1f) * half), down = Mathf.Atan((1f - 2f * horizon) * half);
             float far = Person / (2f * tall * half), up = Mathf.Max(0.8f, far * Mathf.Tan(below + down));
+            if (Ease.Ago) { _up = -1f; _placed = false; return; } // it begins anew when somebody looks again
             if (_up < 0f) { _behind = turn; _up = up; }
             float away = Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
             _behind += away * (Mathf.Abs(away) > 150f ? 0.004f : 0.03f); // who comes towards it is seen from the front for a while

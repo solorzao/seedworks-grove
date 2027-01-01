@@ -74,7 +74,7 @@ class LaidTests(unittest.TestCase):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
-                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step")}:
+                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step"), ("Folk.cs", "Past"), ("Village.cs", "Past")}:
                         self.assertRegex(space if file.name in DEEP else page, rf"\b{name}\(")
         self.assertLess(max(len(page.splitlines()), len(space.splitlines())), 50)
 
@@ -500,6 +500,7 @@ public sealed partial class KeysTest : SceneTree
             }
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
             Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
+            Look("a closed game that goes on leaves out the steps of long ago, and whoever walked there stands as ever", Ago());
             float off = 0f, drag = 0f, even = 0f;
             foreach (float pace in new[] { 1f, 1.0125f, 0.8134f }) // with the last two she turns around just when one leg is far behind
             {
@@ -603,6 +604,42 @@ public sealed partial class KeysTest : SceneTree
         private float Of(string name) { return (float)typeof(Words).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words); }
         private float After { get { return (float)typeof(Words).GetProperty("After", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words); } }
 
+        /// <summary>What counts is never covered, whatever stands there, and nothing leaves the picture or jumps.</summary>
+        private void Makes()
+        {
+            Dictionary<int, (Rect2 Box, int Tick)> were = new Dictionary<int, (Rect2, int)>();
+            MethodInfo aside = typeof(Words).GetMethod("Aside", BindingFlags.NonPublic | BindingFlags.Instance);
+            float jumped = 0f; bool whole = true;
+            Rect2 At(int id, Rect2 wanted)
+            {
+                Rect2 box = new Rect2(wanted.Position + (Vector2)aside.Invoke(_words, new object[] { id, wanted }), wanted.Size);
+                if (were.TryGetValue(id, out (Rect2 Box, int Tick) was) && was.Tick == _words.Tick - 1) jumped = Mathf.Max(jumped, was.Box.Position.DistanceTo(box.Position));
+                whole &= new Rect2(0f, 0f, 960f, 540f).Encloses(box);
+                were[id] = (box, _words.Tick);
+                return box;
+            }
+            Rect2 talk = new Rect2(84f, 24f, 792f, 156f), hint = new Rect2(300f, 472f, 360f, 40f);
+            Anew(); were.Clear();
+            bool there = At(1, talk) == talk, free = true, apart = true;
+            for (; _words.Tick < 600; _words.Tick++) // a star that goes all over the picture
+            {
+                Vector2 star = new Vector2(480f + 400f * Mathf.Sin(_words.Tick * 0.011f), 270f + 220f * Mathf.Sin(_words.Tick * 0.017f));
+                _words.Clear(star, 50f);
+                At(1, talk); At(2, hint);
+            }
+            for (int i = 0; i < 90; i++, _words.Tick++) // the lamp up on the tower, where the board is
+            {
+                _words.Clear(new Vector2(480f, 120f), 90f);
+                Rect2 one = At(1, talk), two = At(2, hint);
+                if (i > 60) { free &= !one.Intersects(new Rect2(390f, 30f, 180f, 180f)) && !two.Intersects(new Rect2(390f, 30f, 180f, 180f)); apart &= !one.Intersects(two); }
+            }
+            for (int i = 0; i < 90; i++, _words.Tick++) { At(1, talk); At(2, hint); }
+            Seen.Add(("nothing that is said lies over what counts", there && free));
+            Seen.Add(("a board that makes room covers no other one, and stays whole in the picture", apart && whole));
+            Seen.Add(("it glides, and comes back to its place", jumped > 1f && jumped < 70f && At(1, talk) == talk));
+            _words.Clear(new Vector2(480f, 120f), 90f); _words.Talk("Bruno", "Oh.", 9); _words.Line("a hint", 120f); _words.End("The lamp burns", "", "", "", "", 60);
+        }
+
         private void Anew() { _words = new Words(this); _words.Screen.Begin(new Vector2(Stage.W, Stage.H)); _words.Screen.Bright = true; }
 
         /// <summary>How many ticks the name is there when somebody begins at this one, and whether a number came before it had gone.</summary>
@@ -646,7 +683,41 @@ public sealed partial class KeysTest : SceneTree
             Seen.Add(("who speaks at the top has the room of the name, and who speaks below leaves it there", stays && _words.Named == 0f));
             _words.End("The lamp burns", "", "", "", "Space: once more", 60); _words.End("The lamp burns", null, "To be continued", "", "", 3); _words.End("Won", "3", "points", "", "Space", 60);
             Seen.Add(("an end without a number can be drawn", true));
+            Makes();
         }
+    }
+
+    /// <summary>Two go the same way, one of them as in a closed game that goes on: what was long ago is only heard of.</summary>
+    private bool Ago()
+    {
+        Land land = new Land(200, 3, Land.Isle(0, 0, 150, 4), Land.Hill(0, 20, 60, 26));
+        string[] ends = new string[2];
+        for (int past = 0; past < 2; past++)
+        {
+            Space space = new Space(); Root.AddChild(space); space.Land(land, Colors.Green, Colors.Wheat, Colors.Gray);
+            Figure girl = space.Figure(Build.Child, 3), man = space.Figure(Build.Old, 5);
+            Node3D loaf = space.Ball(0.1f, Colors.Brown, Vector3.Zero, man.Hand);
+            MethodInfo lives = typeof(Space).GetMethod("Lives", BindingFlags.NonPublic | BindingFlags.Instance);
+            for (int i = 1; i <= 4000; i++)
+            {
+                Ease.Ago = past == 1 && i <= 2800;
+                int way = Math.Min(i, 2500) * 30;
+                Vector3 her = space.At(way / 3 - 9000, 40000 - way); // over the hill, and there she stands
+                girl.Go(her); man.Go(space.At(9000, -30000), face: her); girl.Eyes = man.Head;
+                if (i == 1000) man.Gives(loaf, girl);
+                if (i == 2000) girl.Take();
+                space.Hour(12f + i / 400f);
+                space.Follow(her, i < 2000 ? 0f : 90f);
+                lives.Invoke(space, new object[] { i });
+            }
+            Ease.Ago = false;
+            Vector3[] all = girl.FindChildren("*", "Node3D", true, false).Concat(man.FindChildren("*", "Node3D", true, false)).OfType<Node3D>().Select(one => one.GlobalPosition)
+                .Concat(new[] { space.Camera.Position, girl.Rotation, man.Rotation, space.Camera.Rotation, new Vector3(space.Dark, space.Sun.LightEnergy, 0f) }).ToArray();
+            ends[past] = string.Join(" ", all.Select(at => $"{at.X:0.00},{at.Y:0.00},{at.Z:0.00}").Append("holds " + girl.Hand.GetChildCount()));
+            space.Free();
+        }
+        if (ends[0] != ends[1]) GD.Print(ends[0], "\n", ends[1]);
+        return ends[0] == ends[1] && ends[0].EndsWith("holds 1");
     }
 
     private async Task<List<string>> Moments(bool look)
