@@ -339,6 +339,8 @@ burns`. The rules walk it, so it holds when a speed changes. `SimTests/Walk.cs` 
 python tools/godot_run.py picture <game> --walk <file.txt>
 ```
 
+The line `mark film` in it says where the ten seconds begin that the studio's page shows as the film of the game.
+
 **The runner.** From this folder:
 
 ```powershell

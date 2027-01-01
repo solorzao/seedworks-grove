@@ -2184,6 +2184,30 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture(ticks=60))
         self.assertFalse(film.exists(), "nobody knows which game this one shows")
 
+    def test_the_recording_of_the_tests_never_takes_the_place_of_somebody_who_plays(self):
+        """The page of the Lantern Fox showed a few steps and five lines of talk, for the sample had been laid over the round."""
+        pages = [self.game / name for name in (godot_run.LOOK, godot_run.FILM)]
+        sample, says = self.game / godot_run.SAMPLE, ["tape: seed 7, 200 ticks"]
+        sample.parent.mkdir(parents=True, exist_ok=True)
+        sample.write_text(self.tape().read_text(encoding="utf-8"), encoding="utf-8")
+        kept = "The person's page keeps its picture and its film: "
+
+        with mock.patch.object(self, "file", None):
+            self.assertIsNone(self.picture(says=says, tape=sample))
+            self.assertEqual([path.exists() for path in pages], [True, True], "a game that has nothing else shows that")
+            self.assertFalse(godot_run.shows_play(pages[0]))
+            self.assertIsNone(self.picture(says=says, tape=self.tape()))
+            self.assertNotIn(kept, " ".join(self.said))
+            self.assertTrue(godot_run.shows_play(pages[0]))
+            (self.game / "Assets/new.txt").write_text("the game goes on", encoding="utf-8")
+            was = [path.read_bytes() for path in pages]
+            for more in ({}, {"ticks": [5, 9]}, {"ticks": 60}, {"file": pages[0], "ticks": 60}):
+                self.assertIsNone(self.picture(says=says, tape=sample, **more))
+                self.assertEqual([path.read_bytes() for path in pages], was, more)
+                self.assertEqual(len([line for line in self.said if line.startswith(kept)]), 1)
+                self.assertIn(f"Saved: {(self.game / godot_run.LOOKS).resolve()}", self.said[1])
+                self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")], "nobody waits for a film that is not kept")
+
     def test_a_picture_is_older_than_what_was_changed_while_it_was_taken(self):
         """With a film it may take eight minutes. Rules that were changed meanwhile are not in it, and a sketch would be done with it."""
         before, meanwhile = self.game / "Assets/Sim/Before.cs", self.game / "Assets/Sim/Meanwhile.cs"

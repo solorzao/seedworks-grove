@@ -32,11 +32,14 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  one picture. Without a file that is .studio/looks.png, and the moment on
                                                  which most is to be seen alone .studio/look.png, and when --ticks is not given
                                                  either, the last ten seconds .studio/film.png, which the page shows as a film.
+                                                 The recording of the tests, tests/tapes/sample.json, never takes the place of a played
+                                                 round or a walk there: then only .studio/looks.png is written.
   python tools/godot_run.py picture <game_dir> [<file.png>] --played [--seed 2] [--ticks 120,300,480]
                                                  The same of a real round: the game's own stand-in (SimTests/Measure.cs) plays
                                                  it from the beginning to the end and into the next, or for two minutes when
                                                  the game does not say when a round is over. .studio/round.json in the game keeps it.
-                                                 The same seed is the same round, so a moment of it can be asked for again.
+                                                 The same seed is the same round, so a moment of it can be asked for again. The film is
+                                                 the last thing that happens in it before it is over, and what comes of that.
                                                  When the stand-in cannot play, or nothing comes of it, it says so and shows
                                                  tests/tapes/sample.json.
   python tools/godot_run.py picture <game_dir> [<file.png>] --along [3]
@@ -51,6 +54,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  no number of theirs has to be known. It says what each mark finds in the state, and shows
                                                  every mark: together in .studio/walk.png and each alone and large in .studio/walk/. When
                                                  a line cannot be done it says why, what the state was then, and shows that moment as well.
+                                                 From `mark film` on, ten seconds of it become the film on the person's page, with the
+                                                 fullest of the marks in them as the picture. Without that mark the page stays as it is.
                                                  The recording lies in .studio/walk.json, or beside <file.png> outside of the studio.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
@@ -191,6 +196,9 @@ PLAY = Path(__file__).resolve().parent / "godot_play.cs"  # lets the stand-in of
 ROUND = ".studio/round.json"  # what the stand-in did, of --played. It is no tape of the game's: nobody has recorded it
 WALK, WALKED = "SimTests/Walk.cs", ".studio/walk.png"  # what plays a walk, of the template, and where its pictures lie
 SAMPLE = "tests/tapes/sample.json"
+# What the template's Program.cs asks of a game with several places, for one from before there were any
+NO_PLACES = ("namespace Game.Sim { public interface IPlaces { StudioNoPlaces Places { get; } } "
+             "public abstract class StudioNoPlaces { public bool Left; public abstract bool Done(int place); } }")
 PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
 SLOTS = ("import", "game", "taped", "heard", "played", "walked", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
@@ -240,6 +248,7 @@ _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most 
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
 _PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
 _WHEN = re.compile(r"^WHEN (.*)$", re.M)  # and then when something changed in the state
+_FILM = re.compile(r"^FILM (\d+)$", re.M)  # and where the ten seconds begin that are to be its film
 _MARK = re.compile(r"^MARK (\d+) (.*?) \| ?(.*)$", re.M)  # what Walk.cs says of each mark: its tick, its name, and what has changed
 _ROUND_BY_ITSELF = re.compile(r"\bvoid StandIn\s*\(\s*ISimulation\b"), re.compile(r"\bRun\s*\(\s*int \w+,\s*int \w+,\s*Tuning \w+\s*\)")  # now, and in older games
 _FILMED = re.compile(r"^@ film (\d+)\n", re.M)  # and how many lie in the film
@@ -1739,7 +1748,8 @@ def _player(game, home):
         raise Problem("SimTests/Measure.cs holds no stand-in that could play")
     if asked:  # without the tests, which that program would begin when it is asked for nothing
         return _rules_with(game, home, (*its, TEMPLATE / "SimTests/Program.cs", TEMPLATE / WALK), {
-            "EveryGame.cs": "namespace SimTests { static class EveryGame { public static int RunAll() { return 1; } } }"}, "played", "its stand-in")
+            "EveryGame.cs": "namespace SimTests { static class EveryGame { public static int RunAll() { return 1; } } }",
+            **({} if (game / "Assets/Sim/Places.cs").is_file() else {"Places.cs": NO_PLACES})}, "played", "its stand-in")
     step = TAPE_PLACES["Assets/Sim/World.cs"][0]
     text = (game / "Assets/Sim/World.cs").read_text(encoding="utf-8-sig")
     if text.count(step) != 1:
@@ -1779,7 +1789,7 @@ def _rules_with(game, home, files, texts, slot, what):
 def _round(game, work, seed, last, report):
     """Let the game's stand-in play a round, into ROUND, and say how it went. `last`: the last moment that is asked for. Without a seed it is the
     first of three rounds in which something is counted. Returns the file with the recording, or that of SAMPLE, which was all there was before, and the
-    stretches of ticks in which a round was over."""
+    stretches of ticks in which a round was over, and the tick at which its film begins, or None."""
     its, tape, shipped = game / ROUND, work / "round.json", game / "Assets/tuning.json"
     its.parent.mkdir(exist_ok=True)
     records._past_a_meeting(lambda: its.unlink(missing_ok=True))  # an older one would show another game
@@ -1809,14 +1819,15 @@ def _round(game, work, seed, last, report):
         if not (game / SAMPLE).is_file():
             raise Problem(f"no round was played: {e}. There is no {SAMPLE} either") from e
         report(f"No round was played, so this is {SAMPLE}: {e}")
-        return game / SAMPLE, []
+        return game / SAMPLE, [], None
     shutil.copyfile(tape, its)
     report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()) or "nothing is counted", {
         "-": "The game does not say when a round is over (Over in SimTests/Measure.cs). ", "0": "No round came to its end. "}.get(said[3], ""), its))
     when = _WHEN.findall(ran.out)
     if when:
         report("What changed in the state, and after which tick: " + "; ".join(when))
-    return its, [range(int(since), int(until or said[2]) + 1) for since, until in re.findall(r"(\d+)-(\d*)", said[4] or "")]
+    return its, [range(int(since), int(until or said[2]) + 1) for since, until in re.findall(r"(\d+)-(\d*)", said[4] or "")], max(
+        map(int, _FILM.findall(ran.out)), default=None)
 
 
 def _walked(game, work, walk, to, report):
@@ -2020,6 +2031,19 @@ def film_in(path):
     return dict(zip(("moments", "across", "rate"), map(int, found.groups()))) if found else None
 
 
+def _played(raw):
+    """The picture of somebody who plays, with a sign that says so. `shows_play` finds it, also in another copy of the game."""
+    said = b"tEXtstudio-shows\0somebody who plays"
+    return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
+
+
+def shows_play(path):
+    """Does this picture of a game, and the film beside it, show a played round or a walk, and not only the recording of the tests?"""
+    with contextlib.suppress(OSError), open(path, "rb") as f:
+        return b"tEXtstudio-shows\0" in f.read(200)
+    return False
+
+
 def whole(path):
     """Is this a PNG from its first sign to its last? One that was cut off in the middle has no end."""
     try:
@@ -2061,7 +2085,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         raise Problem("--played makes a recording of its own, so it goes without --tape and --variant. --seed is for --played alone")
     if walk and (played or tape or tuning or variant or ticks):
         raise Problem("--walk makes a recording of its own and shows its marks, so it goes without --tape, --played, --ticks and --variant")
-    ends, spent, marks, stopped = [], 0, [], None
+    ends, spent, marks, stopped, begins, page = [], 0, [], None, None, not file
     if walk:
         _its_own_copy(game)
         _with_tape(game)
@@ -2075,6 +2099,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         with _Work() as work:
             marks, stopped = _walked(game, work, walk, tape, report)
         ticks, spent = sorted({tick for tick, _ in marks}), round(time.monotonic() - before)
+        begins = next((tick for tick, name in marks if name.lower() == "film"), None) if page and not stopped else None
     if played:
         if (game / "Assets/Sim/Sketch.cs").is_file():
             raise Problem(f"this is a quick sketch. `python tools/sketch.py try` lets its stand-ins play, and then --tape {ROUND} in it shows a round")
@@ -2082,19 +2107,26 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         _with_tape(game)
         before = time.monotonic()
         with _Work() as work:
-            tape, ends = _round(game, work, seed, max(ticks if isinstance(ticks, list) else [ticks or 1]), report)
+            tape, ends, begins = _round(game, work, seed, max(ticks if isinstance(ticks, list) else [ticks or 1]), report)
         spent = round(time.monotonic() - before)
     if tape and (tuning or variant):
         raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
     values = _Recorded(tape, report) if tape else _Values(tuning, variant, report)
-    film = []
+    film, plays = [], bool(tape) and Path(tape).name != Path(SAMPLE).name
     if tape:
         _with_tape(game)
-        if not ticks and not file:
-            film = list(range(values.ticks, 0, -60 // FILM_RATE))[FILM_MOST - 1::-1]
+        if begins and walk or not ticks and not file:
+            last = min(values.ticks, begins + (FILM_MOST - 1) * 60 // FILM_RATE) if begins else values.ticks
+            film = list(range(last, 0, -60 // FILM_RATE))[FILM_MOST - 1::-1]
         ticks = ticks or sorted({max(1, values.ticks * n // MOMENTS) for n in range(1, MOMENTS + 1)})
     ticks = ticks if isinstance(ticks, list) else [60 if ticks is None else ticks]
-    alone = game / LOOK if len(ticks) > 1 and not file else None  # for the dashboard. A round ends with a panel, and that is not what a game looks like
+    if tape and not plays and (page or Path(file).resolve() == game / LOOK) and shows_play(game / LOOK):
+        film, file = [], game / LOOKS
+        report("The person's page keeps its picture and its film: they show somebody who plays, and this is only the recording of the tests")
+    if walk and film:  # the picture is the fullest of the marks in the film, and that one itself only when it is alone there
+        others = [tick for tick in ticks if film[0] <= tick <= film[-1] and tick != begins]
+        ends = [range(film[0]), range(film[-1] + 1, values.ticks + 1), *([range(begins, begins + 1)] if others else [])]
+    alone = game / LOOK if len(ticks) > 1 and not file or walk and film else None  # for the dashboard. A round ends with a panel, and that is not what a game looks like
     file = Path(file or game / (LOOKS if alone else LOOK)).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
@@ -2138,7 +2170,10 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         there = (work / "picture.png").is_file()
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
-            if (alone or file == game / LOOK) and (film or not _is_film_of(game / FILM, of)):  # one of the very same game stays
+            stays, shown = not film and _is_film_of(game / FILM, of), work / ("fullest.png" if alone else "picture.png")  # a film of the very same game
+            if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
+                shown.write_bytes(_played(shown.read_bytes()))
+            if (alone or file == game / LOOK) and not stays:
                 records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
             _lay_both(work / "picture.png", file, began, small=file == game / LOOK)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])

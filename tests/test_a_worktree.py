@@ -2935,6 +2935,25 @@ class WhoseWorkTests(Repos):
             worktree.keep_look(*place)
             self.assertEqual([p.read_bytes() for p in sorted(its.iterdir())], there, picture)
 
+    def test_a_landing_keeps_the_picture_of_somebody_who_plays(self):
+        import godot_run
+        place, png = [SimpleNamespace(game=self.tmp / name) for name in ("its", "copy")], b"\x89PNG\r\n\x1a\n" + b"x" * 60
+        its, copy = (one.game / ".studio" for one in place)
+        for folder in (its, copy):
+            folder.mkdir(parents=True)
+        played = godot_run._played(png)
+        for at, picture, there, says in ((1000, png, png, ""), (2000, played, played, ""), (3000, png, played, "The person's page keeps its picture"),
+                                         (4000, played + b"new", played + b"new", "")):
+            (copy / "look.png").write_bytes(picture)
+            (copy / "film.png").write_bytes(b"film %d" % at)
+            os.utime(copy / "look.png", (at, at))
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                worktree.keep_look(*place)
+            self.assertEqual((its / "look.png").read_bytes(), there, at)
+            self.assertEqual((its / "film.png").read_bytes(), b"film %d" % (2000 if says else at))
+            self.assertEqual(said.getvalue()[:len(says)] if says else said.getvalue(), says)
+
     def test_the_film_comes_along_although_a_virus_scanner_looks_at_it(self):
         place, replace, refused = [SimpleNamespace(game=self.tmp / name) for name in ("its", "copy")], os.replace, []
         place[0].game.mkdir()

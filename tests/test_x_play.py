@@ -67,7 +67,7 @@ class RoundCase(unittest.TestCase):
         shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
 
     def round(self, seed=None, last=1):
-        tape, self.ends = godot_run._round(self.game, self.work, seed, last, self.said.append)
+        tape, self.ends, self.begins = godot_run._round(self.game, self.work, seed, last, self.said.append)
         return tape
 
 
@@ -93,6 +93,7 @@ class RealRounds(RoundCase):
         self.assertTrue(600 <= its["ticks"] < 7200, its["ticks"])
         since, until = self.ends[0][0], self.ends[0][-1]
         self.assertTrue(0 < since < until <= its["ticks"], "the page does not show the end of a round as the picture of the game")
+        self.assertTrue(0 < self.begins < since and since + 60 <= its["ticks"] and self.begins + 540 <= since, "the film shows no panel but its first second")
         self.assertEqual(self.replayed(tape)["TICKS"], str(its["ticks"]))
         shutil.rmtree(self.work / "play")
         with mock.patch.object(godot_run, "build_errors", side_effect=AssertionError("it was built again")), \
@@ -107,6 +108,32 @@ class RealRounds(RoundCase):
             self.assertNotIn("build", cmd, "nothing has changed, so nothing is built")
             return real(cmd, *more, **others)
         return run
+
+    def told(self, text, *more):
+        """What the stand-in says when it plays a game whose rules tell of this, each at a tick of its own."""
+        measure = self.game / "SimTests/Measure.cs"
+        was = measure.read_text(encoding="utf-8")
+        self.addCleanup(measure.write_text, was, encoding="utf-8")
+        measure.write_text(was.replace("        /// <summary>\n        /// Fill the tape", f"        public static bool Over(ISimulation game) {{ {text} }}\n\n        /// <summary>\n        /// Fill the tape"), encoding="utf-8")
+        tape = self.round(1)
+        return json.loads(tape.read_text(encoding="utf-8"))["ticks"]
+
+    def test_a_story_of_four_minutes_is_played_to_its_end_also_in_a_game_without_places(self):
+        """A round of the Lantern Fox took 3:09, and three minutes were the most: its film ended before the lamp burned."""
+        for place in ("Places.cs", "Places.cs.uid"):
+            (self.game / "Assets/Sim" / place).unlink()
+        rules = next(path for path in (self.game / "Assets/Sim").rglob("*.cs") if 'w.Int("pong.p1y"' in path.read_text(encoding="utf-8"))
+        text = rules.read_text(encoding="utf-8")
+        line = next(line for line in text.splitlines(True) if 'w.Int("pong.p1y"' in line)
+        rules.write_text(text.replace(line, line + '            w.Int("story", StudioTicks < 13000 ? 0 : StudioTicks < 14000 ? 1 : 2);\n').replace(
+            "public void Step(IReadOnlyList<Command> commands, Rng rng)\n        {\n",
+            "public int StudioTicks;\n        public void Step(IReadOnlyList<Command> commands, Rng rng)\n        {\n            StudioTicks++;\n"), encoding="utf-8")
+        ticks = self.told("return ((PongGame)game).StudioTicks >= 14400;")
+        self.assertEqual((ticks, self.ends, self.begins), (14850, [range(14400, 14851)], 13860), "the story goes on at 14000, and what comes of it is in the film")
+        shutil.rmtree(self.work / "play")
+        self.assertEqual(self.told("return false;"), 17600, "a minute after the last thing that came of it")
+        self.assertEqual(self.begins, 13940)
+        self.assertIn("No round came to its end. ", self.said[-2])
 
     def test_the_stand_in_of_an_older_game_plays_too_and_every_command_of_it_is_written_down(self):
         (self.game / "SimTests/Measure.cs").write_text(OLDER, encoding="utf-8")

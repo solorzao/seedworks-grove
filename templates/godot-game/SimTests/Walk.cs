@@ -15,6 +15,7 @@
 //   hop so that row = 2 after 30            presses it at the first moment from which, 30 ticks later, that is true: onto what moves, over a gap
 //   wait 20                                 or: wait until shone = 25
 //   mark the lamp burns                     this moment, by a name
+//   mark film                               here begin the ten seconds that the person's page shows as the film of the game: a second before what counts
 //
 // An action is one of the game's commands, a name one that its Write gives to the state, and # begins a remark. = != < <= > >= compare a
 // name with a number or with another name; `grows`, `falls` and `changes` compare it with what it was when the line began.
@@ -108,9 +109,7 @@ namespace SimTests
                 world.Step(doing[world.Tick].ToList());
                 watch.Look();
             }
-            List<string> seldom = watch.Seldom().ToList();
-            foreach (string name in seldom.Take(Few)) yield return "WHEN " + name + " " + watch.Story(name);
-            if (seldom.Count > Few) yield return "WHEN " + string.Join(", ", seldom.Skip(Few).Take(40)) + " too, now and then";
+            return watch.Changes();
         }
 
         // ------------------------------------------------------------ a line
@@ -413,7 +412,7 @@ namespace SimTests
         }
 
         /// <summary>Looks at the state after each tick and remembers when something in it became another.</summary>
-        private sealed class Watch
+        public sealed class Watch
         {
             private readonly World _world;
             private readonly Dictionary<string, List<KeyValuePair<int, string>>> _was = new Dictionary<string, List<KeyValuePair<int, string>>>(); // the first few
@@ -422,6 +421,7 @@ namespace SimTests
             private readonly List<string> _names = new List<string>();
 
             public List<KeyValuePair<string, string>> State { get; private set; }
+            public readonly List<int> News = new List<int>();   // the ticks at which something became another for one of the first times
 
             public Watch(World world) { _world = world; Look(); }
 
@@ -448,7 +448,7 @@ namespace SimTests
                     if (known && last == one.Value) continue;
                     _last[one.Key] = one.Value;
                     if (!known) { _names.Add(one.Key); _was[one.Key] = new List<KeyValuePair<int, string>>(); _count[one.Key] = 0; }
-                    else _count[one.Key]++;
+                    else if (_count[one.Key]++ < Few && News.LastOrDefault() < _world.Tick) News.Add(_world.Tick);
                     _since[one.Key] = _world.Tick;
                     if (_was[one.Key].Count <= Few) _was[one.Key].Add(new KeyValuePair<int, string>(_world.Tick, one.Value));
                 }
@@ -463,6 +463,13 @@ namespace SimTests
             public IEnumerable<string> Seldom()
             {
                 return _names.Where(name => _count[name] > 0 && _count[name] <= Few).OrderBy(name => _was[name][1].Key);
+            }
+
+            public IEnumerable<string> Changes()
+            {
+                List<string> seldom = Seldom().ToList();
+                foreach (string name in seldom.Take(Few)) yield return "WHEN " + name + " " + Story(name);
+                if (seldom.Count > Few) yield return "WHEN " + string.Join(", ", seldom.Skip(Few).Take(40)) + " too, now and then";
             }
 
             /// <summary>"0, 1 at 312, 2 at 540"</summary>
