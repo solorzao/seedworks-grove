@@ -342,7 +342,7 @@ def _of_game(view, asked, slug, title, state, folder):
                 'git log -1 --grep "^%s: %s is blocked" says why. %sThen %s' % (slug, t["id"], (
                     "When it carries more than one outcome of %s and only one is in the way, the tech-lead agent first gives that one a ticket of its own, "
                     "in blocked, and the rest goes on (/build). The question is about the new one then, also in its about. " % t["request_ref"]) if t["request_ref"] in several else "",
-                    _ask(slug, [t["id"]])) + "".join(". %s was begun on it, and waits with it" % tid for tid, (one, _) in sorted(before.items()) if one["id"] == t["id"]))
+                    _ask(slug, [t["id"]])) + "".join(". %s waits with it" % one["id"] for one in tickets["list"] if one["stage"] in BEGUN and t in _line_of(one["id"], before)))
         elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
                 and _nothing_to_play(t, sound, aside):
             add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),
@@ -534,10 +534,25 @@ def _line(slug, tickets):
 
 
 def _waits(t, before, tested):
-    """Does a ticket in work wait for the one that it was begun on? Its tests wait for nothing, its code until that one is handed over, and the
-    looking at it until that one is in the game."""
-    one, landed = before.get(t["id"], (None, True))
-    return not landed and not one["given_up"] and (t["stage"] != "building" or t["id"] in tested and one["stage"] not in worktree.MAY_LAND)
+    """Does a ticket in work wait for the one that it was begun on? Its tests wait for nothing, its code until that one is handed over and
+    nothing before it is blocked, and the looking at it until that one is in the game."""
+    line = _line_of(t["id"], before)
+    return bool(line) and (t["stage"] != "building" or t["id"] in tested and (
+        line[0]["stage"] not in worktree.MAY_LAND or any(one["stage"] == "blocked" for one in line)))
+
+
+def _line_of(tid, before):
+    """The tickets that have to be in the game before this one, the one that it was begun on first. One further on that was given up is the last:
+    until what was begun on it has landed without it, nothing can be built on that."""
+    found = []
+    while True:
+        one, landed = before.get(tid, (None, True))
+        if landed or one in found or one["given_up"] and not found:
+            return found
+        found.append(one)
+        if one["given_up"]:
+            return found
+        tid = one["id"]
 
 
 def _after(work, before, tested):
@@ -555,12 +570,12 @@ def _after(work, before, tested):
 
 def _tests_ahead(tickets, before, tested):
     """The command that begins the tests of the next ticket while this one is built, as long as the line may get longer (worktree.LINE)."""
-    def line(tid):
-        one, landed = before.get(tid, (None, True))
-        return 1 if landed or one["given_up"] else worktree.LINE if one["stage"] == "blocked" else 1 + line(one["id"])
+    def goes_on(tid):
+        line = _line_of(tid, before)
+        return len(line) + 1 < worktree.LINE and not any(one["stage"] == "blocked" for one in line)
     behind = {one["id"] for tid, (one, landed) in before.items() if not landed}
     last = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and t["id"] not in behind
-            and (t["id"] in tested or t["stage"] != "building") and line(t["id"]) < worktree.LINE]
+            and (t["id"] in tested or t["stage"] != "building") and goes_on(t["id"])]
     return last and ". One that has to wait for %s gets its copy and its tests now: python tools/worktree.py create --project-dir %%(place)s <its id> --after %s" % (
         " or ".join(last), last[-1]) or ""
 

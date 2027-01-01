@@ -1318,11 +1318,26 @@ class LineTests(NextBase):
         self.ticket("T-0003", "backlog")
         self.ticket("T-0001", "blocked")
         self.assertEqual(self.on()[0], [])
-        self.assertIn(". T-0002 was begun on it, and waits with it", self.one("blocked")["how"])
+        self.assertIn(". T-0002 waits with it", self.one("blocked")["how"])
         self.ticket("T-0001", "blocked", given_up=True)
         ids, how = self.on()
         self.assertEqual(ids, ["T-0002"])
         self.assertIn("which was given up. `worktree.py update` says what becomes of it", how)
+
+    def test_a_whole_line_waits_for_its_first_ticket_when_that_is_blocked_or_given_up(self):
+        self.begun("T-0002", "T-0001")
+        self.begun("T-0003", "T-0002")
+        self.qa_saved("T-0002")
+        self.qa_saved("T-0003")
+        self.ticket("T-0002", "review")
+        self.ticket("T-0001", "blocked")
+        self.assertEqual(self.on()[0], [])
+        self.assertIn(". T-0002 waits with it. T-0003 waits with it", self.one("blocked")["how"])
+        self.ticket("T-0001", "blocked", given_up=True)
+        self.assertEqual(self.on()[0], ["T-0002"], "what T-0003 stands on still has the work that was given up")
+        self.emit("ticket.landed", ticket="T-0002")
+        self.ticket("T-0002", "done")
+        self.assertEqual(self.on()[0], ["T-0003"])
 
     def test_the_tests_of_the_next_one_begin_while_this_one_is_built(self):
         self.ticket("T-0002", "ready")

@@ -2237,12 +2237,16 @@ def bring_before(place, copy, tip, main, otherwise):
     """Bring what the ticket that this one was begun on has saved into the copy, when that is handed over. Returns (whether the code can be written
     now: nothing is missing that its tests stand on, what is to be said about the one before)."""
     tid, after = copy.ticket, begun_after(kept_events(place)).get(copy.ticket, ("",))[0]
+    gone = [one for one in _begun_on(place, copy, tip, main) if _never_lands(place, one)] if after else []
     if after and after not in waits_for(place, tid):  # it has landed, or never will
-        if _never_lands(place, after) and after in _begun_on(place, copy, tip, main):
-            all_allowed(place, copy, own_commits(place, tip, main), main, "%s cannot go on as it is, for %s was given up" % (tid, after))
+        if gone:
+            all_allowed(place, copy, own_commits(place, tip, main), main, "%s cannot go on as it is, for %s was given up" % (tid, gone[0]))
         return True, ""
     if not after:
         return False, ""
+    if gone:
+        return False, "%s was given up, and its work is in %s and here too. %s waits until %s has landed without it. Then run this again." % (
+            gone[0], after, tid, after)
     before, stage = copy_for(place, after), stage_of(place, after)
     there = commit_of(place.top, "refs/heads/" + before.branch)
     if stage not in MAY_LAND or not there:
@@ -2289,29 +2293,34 @@ def told_red(place, copy, tip, main):
     tid, saved = copy.ticket, saves(place)
     waits = [commit_of(place.top, "refs/heads/" + copy_for(place, one).branch) for one in waits_for(place, tid)]
     others = [main, *filter(None, waits[:1])]
-    file, entry = place.prefix + LISTS[1], re.compile(r'(?m)^[ \t]*T(?:est)?\([ \t]*"((?:[^"\\\n]|\\.)*)"')
-    before, now = [{re.sub(r"\\(.)", r"\1", name) for one in commits for name in entry.findall(text_in(place.top, one, file) or "")}
-                   for commits in (others, [tip])]
-    new = sorted(now - before)
-    rest = sorted({str(path) for commit in own_commits(place, tip, main) if commit.id in saved and ticket_for(commit, saved) == tid
-                   for path in data_of(saved[commit.id]).get("files") or () if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!Tests\.cs$)", str(path))
-                   and not str(path).endswith(BESIDE)})
-    unseen = "Nobody has looked at this: %sany test that it has changed under its old name." % "".join("%s, and " % path for path in rest)
+    entry = r'T(?:est)?\(\s*"((?:[^"\\\n]|\\.)*)"\s*,'  # one whose name is put together cannot be told by it
+    before, now = ["\n".join(text_in(place.top, one, place.prefix + LISTS[1]) or "" for one in commits) for commits in (others, [tip])]
+    old, names = [{re.sub(r"\\(.)", r"\1", name) for name in re.findall(r"(?m)^[ \t]*" + entry, text)} for text in (before, now)]
+    new = sorted(names - old)
+    odd = [one[0].strip() for one in re.finditer(r"(?m)^[ \t]*(?!%s)T(?:est)?\(.*" % entry, now) if one[0] not in before]
+    files = {str(path) for commit in own_commits(place, tip, main) if commit.id in saved and ticket_for(commit, saved) == tid
+             for path in data_of(saved[commit.id]).get("files") or ()}
+    rest = [path for path in sorted(files) if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!Tests\.cs$)", path) and not path.endswith(BESIDE)]
+    unseen = "Nobody has looked at this: %sany test that it has changed under its old name." % "".join("%s, and " % one for one in rest + odd)
     qa = "a qa agent looks at them, before the builder begins."
-    ran = tests_run(copy.game) if new else (True, "")
+    ran = tests_run(copy.game) if new or any(path.startswith("SimTests/") for path in files) else (True, "")
     if ran is None:
         return "Nobody has seen the new tests of %s fail, for there is no .NET here." % tid
     built, said = ran
     if not built:
         return ("The rules do not build with the tests of %s yet: %s\nThat is right when these names are exactly what the ticket has to add, and then its "
-                "builder can begin. Else %s\n%s" % (tid, said, qa, unseen))
+                "builder can begin. Else %s None of its tests has run, so one that the game passes already does not show.\n%s" % (tid, said, qa, unseen))
     ended = {name: (word, why) for word, name, why in re.findall(r"(?m)^  (PASS|FAIL)  (.*?)[ \t\r]*$(?:\r?\n {8}(?=\S)(.*))?", said)}
     passed, red = [name for name in new if ended.get(name, ("",))[0] == "PASS"], [name for name in new if ended.get(name, ("",))[0] == "FAIL"]
     lost = [name for name in new if name not in ended]
-    lines = [] if new else ["%s has no new test of the rules." % tid]
+    others_red = [name for name, (word, _) in ended.items() if word == "FAIL" and name not in new]
+    lines = [] if new else ["No new test of the rules can be told by its name in the copy of %s." % tid]
     if red:
         lines.append("These new tests of %s fail, as they have to before its code is there. Is each for the right reason?\n%s" % (
             tid, some("%s: %s" % (name, ended[name][1].strip()) for name in red)))
+    if others_red:
+        lines.append("These fail too, and their names are not new ones of %s. Did it change them, or is something broken?\n%s" % (
+            tid, some("%s: %s" % (name, ended[name][1].strip()) for name in others_red)))
     if passed:
         lines.append("These pass already, so they prove nothing. First %s\n%s" % (qa, some(passed)))
     if lost:

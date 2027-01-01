@@ -848,12 +848,44 @@ class LineTests(Repos):
         self.yes("update", "T-0002")
         self.ran.assert_not_called()
 
+    def test_no_test_that_fails_or_cannot_be_told_by_its_name_is_passed_over(self):
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball")
+        self.with_tests("T-0002", "loud horn", after="T-0001")
+        self.change(self.copy_of("T-0002"), "SimTests/Tests.cs", "    // two\n", '    // two\n    T(\n        "on a line of its own", X),\n    T($"with {1 + 1} horns", X),\n')
+        self.yes("save", "T-0002", "-m", "more tests", role="qa")
+        self.ran.side_effect = lambda game: (True, "".join("  FAIL  %s\n        CheckFailed: no\n" % name for name in (
+            "red ball", "loud horn", "on a line of its own", "with 2 horns")))
+        said = self.yes("update", "T-0002")
+        self.assertRegex(said, r"new tests of T-0002 fail.*\n  loud horn: CheckFailed: no\n  on a line of its own: CheckFailed: no\n"
+                               r"These fail too, and their names are not new ones of T-0002.*\n  red ball: CheckFailed: no\n  with 2 horns: CheckFailed: no\n")
+        self.assertIn('Nobody has looked at this: T($"with {1 + 1} horns", X),', said)
+
+    def test_a_changed_test_is_run_too(self):
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball")
+        self.yes("create", "T-0002", "--after", "T-0001")
+        self.move("T-0002", "building")
+        self.change(self.copy_of("T-0002"), "SimTests/Tests.cs", "    // two\n", "    // other\n")
+        self.yes("save", "T-0002", "-m", "a test asks for more", role="qa")
+        self.ran.side_effect = lambda game: (True, "  FAIL  red ball\n        CheckFailed: no\n")
+        self.assertIn("\n  red ball: CheckFailed: no\n", self.yes("update", "T-0002"))
+
+    def test_the_third_waits_when_the_first_was_given_up_until_the_second_has_landed_without_it(self):
+        self.line()
+        self.code_of("T-0002", "Wider wide paddle")
+        self.move("T-0001", "blocked", give_up=True)
+        self.ran.reset_mock()
+        self.assertIn("T-0001 was given up, and its work is in T-0002 and here too. T-0003 waits until T-0002 has landed without it.", self.yes("update", "T-0003"))
+        self.ran.assert_not_called()
+
     def test_what_the_build_lacks_is_named_and_a_computer_without_dotnet_is_not_taken_for_red(self):
         self.with_tests("T-0001", "red ball")
         self.code_of("T-0001", "red ball")
         self.with_tests("T-0002", "needs Wider", after="T-0001")
         said = self.yes("update", "T-0002")
         self.assertRegex(said, r"do not build with the tests of T-0002 yet: .* definition for 'Wider'\nThat is right when these names are exactly what the ticket has to add")
+        self.assertIn("None of its tests has run, so one that the game passes already does not show.", said)
         self.ran.side_effect = lambda game: None
         said = self.yes("update", "T-0002")
         self.assertIn("Nobody has seen the new tests of T-0002 fail, for there is no .NET here.", said)

@@ -774,9 +774,10 @@ class NameTests(Words):
         line = TEXTS["/build"].split("\n## In a line\n")[1].split("\n## ")[0]
         begins = dict(re.findall(r"(?m)^\| (.+?) \| (.+) \|$", line))
         self.assertRegex(begins["The tests of T-0001 are saved"], r"its `builder`\. .*T-0002 --after T-0001`.* its `qa` agent \(step 3\)")
-        self.assertRegex(begins["T-0001 is handed over"], r"step 5\. .*update --project-dir <game> T-0002` .*then its `builder`, and the tests of T-0003")
+        self.assertRegex(begins["The tests of T-0002 are saved"], r"the tests of T-0003 \(`--after T-0002`\)\. When T-0001 is handed over: .*update --project-dir <game> T-0002`, then the `builder`")
+        self.assertRegex(begins["T-0001 is handed over"], r"step 5\. And once the tests of T-0002 are saved: `update` of T-0002, then its `builder`")
         self.assertIn("Step 5 of T-0002 waits", begins["T-0002 is handed over before T-0001 has landed"])
-        self.assertRegex(begins["T-0001 has landed"], r"`update` of T-0002, then its step 5")
+        self.assertRegex(begins["T-0001 has landed"], r"once T-0002 is handed over: `update` of T-0002, then its step 5")
         self.assertIn("No `builder` begins before that `update`", line)
         self.assertIn("a `qa` agent makes it tight before the builder begins", TEXTS["qa"])
         self.assertIn("lands with that one first, unless that one was given up", TEXTS["/build"])

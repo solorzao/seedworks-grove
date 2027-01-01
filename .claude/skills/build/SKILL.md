@@ -26,14 +26,15 @@ T-0002 has to wait for T-0001, and T-0003 for T-0002. Start in one message what 
 | The moment | What begins |
 |---|---|
 | The tests of T-0001 are saved | its `builder`. And `python tools/worktree.py create --project-dir <game> T-0002 --after T-0001`, T-0002 to `building`, commit that, its `qa` agent (step 3) |
-| T-0001 is handed over | its step 5. And `python tools/worktree.py update --project-dir <game> T-0002` once the tests of T-0002 are saved, then its `builder`, and the tests of T-0003 (`--after T-0002`) |
-| T-0002 is handed over before T-0001 has landed | `update` of T-0003 and its `builder`. Step 5 of T-0002 waits |
-| T-0001 has landed | `update` of T-0002, then its step 5 when it is handed over. The tests of T-0004 |
-| A no to T-0001 | its `builder` ("At a no"). The agents of the others go on |
+| The tests of T-0002 are saved | the same for the tests of T-0003 (`--after T-0002`). When T-0001 is handed over: `python tools/worktree.py update --project-dir <game> T-0002`, then the `builder` of T-0002 |
+| T-0001 is handed over | its step 5. And once the tests of T-0002 are saved: `update` of T-0002, then its `builder` |
+| T-0002 is handed over before T-0001 has landed | once the tests of T-0003 are saved: `update` of T-0003, then its `builder`. Step 5 of T-0002 waits |
+| T-0001 has landed | the tests of T-0004 (`--after T-0003`). And once T-0002 is handed over: `update` of T-0002, then its step 5 |
+| A no to T-0001 | its `builder` ("At a no"). Agents of the others that are at work go on. The `builder` of T-0002 does not begin until T-0001 is handed over again |
 
 - No `builder` begins before that `update`: it brings the code that the tests stand on, and runs those of the rules, which nobody has seen fail until then. When some pass already, or the build lacks a name that is not the ticket's to add, a `qa` agent looks at them first. What it says nobody has looked at, such as the boot tests, you tell the `qa` agent of step 5.
 - When it leaves places to solve, whoever it names solves them, and then it runs once more.
-- T-0001 is blocked: what was begun on it waits with it. Given up: `update` of T-0002 says what to do.
+- T-0001 is blocked: T-0002 and T-0003 wait with it. Given up: `update` of T-0002 says what to do, and T-0003 goes on when T-0002 has landed.
 
 ## When the person is away
 They have said so, for instance that they sleep. Until the report nobody answers you, so ask nothing and wait for nothing.
