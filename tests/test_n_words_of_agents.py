@@ -1415,7 +1415,7 @@ class RunTests(Words):
         # One could be played after 18 minutes and was handed over after an hour: three goes for a picture of a late moment, and a second builder for a market stall
         for text, pieces in ((way, ("One that is there is enough", "One from before its last change does, too", "What one can play to the end and read is theirs at once", "Only what keeps somebody from playing it to the end or from reading it",
                                     "what is not beautiful yet")),
-                             (order, ("what cannot be played to the end or read", "only not beautiful yet", "the studio makes a new one itself")),
+                             (order, ("what cannot be played or read", "only not beautiful yet", "the studio makes a new one itself")),
                              (TEXTS["tech-lead"], ("what is not beautiful yet",))):
             for piece in pieces:
                 self.assertIn(piece, text)
