@@ -60,7 +60,6 @@ SAMPLE_WIDE, SAMPLE_MOST = 800, 69 * 1024
 CELL = 480  # points of a picture on a sheet
 SCENE_FILE = drafts.FOLDER + "/scene.cs"
 SHINES, MOST_LAMPS = 130, 16  # units, when a drawing does not say how far a lamp does, and so many lamps at most
-DUSK, DARK, FLAMES = (61, 79, 168), 0.78, ("ffc27a", "fff0c0")  # the evening of tools/godot_styles.cs
 NEAR = (320, 180, 320)  # the middle, when a drawing does not say where to look
 LIMIT, TURN = 540, 600  # seconds for Godot, which takes about one for each picture without a graphics card, and to wait for another one
 __doc__ %= SHINES
