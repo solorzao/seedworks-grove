@@ -500,7 +500,7 @@ sys.exit(1)"""
 
     def setUp(self):
         super().setUp()
-        for patched in (mock.patch.object(server, "_window", None), mock.patch.object(server, "screen", return_value=True)):
+        for patched in (mock.patch.object(server, "_window", None), mock.patch.object(server, "_program", None), mock.patch.object(server, "screen", return_value=True)):
             patched.start()
             self.addCleanup(patched.stop)
 
@@ -542,6 +542,42 @@ sys.exit(1)"""
         self.assertEqual((now["said"], now["bundles"], now["since"] <= now["until"]), (["PROBLEM: the game printed errors: <b>"], 1, True))
         self.assertEqual((folder / "given").read_text(), "play|%s" % self.game)
         self.assertEqual(self.play()[0], 200)  # the next one may open now
+
+    def test_a_new_server_goes_on_with_the_window_that_is_open(self):
+        folder = self.tools(godot_run=self.GAME)
+        try:
+            self.bundle("old")
+            self.assertEqual(self.play()[0], 200)
+            (folder / "ready").touch()
+            since = self.stands("open")["since"]
+            server._window = None
+            server._take_up()
+            self.assertEqual((self.stands("open")["since"], self.play()), (since, (409, {"ok": False, "reason": server.ONE_WINDOW})))
+            self.bundle("new")
+        finally:
+            for name in ("ready", "close"):
+                (folder / name).touch()
+        now = self.stands("closed")
+        self.assertEqual((now["project"], now["bundles"], now["said"]), ("demo", 1, ["PROBLEM: the game printed errors: <b>"]))
+
+    def test_a_window_that_was_closed_while_no_server_ran_is_asked_about_and_an_old_one_is_not(self):
+        self.tools(godot_run="print('Opening the window.')")
+        self.assertEqual(self.play()[0], 200)
+        said = server._window["said"]
+        self.stands("closed")
+        ended = time.time() - 3600
+        os.utime(said, (ended, ended))
+        server._take_up()
+        now = self.studio()["playing"]
+        self.assertEqual(now["state"], "closed")
+        self.assertAlmostEqual(server.running.age(now["until"]), 3600, delta=60)
+        os.utime(said, (1, 1))
+        server._take_up()
+        self.assertIsNone(self.studio()["playing"])
+        for text in ("", "[]", '{"said": "x"}', '{"project": {}, "variant": "", "since": "", "said": "%s", "game": "", "before": []}' % said.name):
+            (server.running.home() / "play.json").write_text(text)
+            server._take_up()
+            self.assertIsNone(self.studio()["playing"], text)
 
     def test_the_first_sketch_is_played_from_its_copy_and_the_page_knows_which_window_it_was(self):
         with mock.patch.object(server.sketch, "of", return_value=None), mock.patch.object(server, "_start", side_effect=AssertionError):
@@ -733,9 +769,9 @@ class TestTheProgram(TellBase):
 
     def setUp(self):
         super().setUp()
-        patched = mock.patch.object(server, "_program", None)
-        patched.start()
-        self.addCleanup(patched.stop)
+        for patched in (mock.patch.object(server, "_program", None), mock.patch.object(server, "_window", None)):
+            patched.start()
+            self.addCleanup(patched.stop)
 
     def make(self, project="demo"):
         return self.tell("program", {"project": project})
@@ -785,6 +821,17 @@ print("The program: first.zip")""")
         finally:
             (folder / "go").touch()
             self.until(lambda: first["until"], "nothing is left running")
+
+    def test_a_new_server_goes_on_with_the_program_that_is_being_made(self):
+        folder = self.tools(program="while not (here / 'go').exists(): time.sleep(0.01)\nprint('The program:', here / 'demo.zip')")
+        try:
+            self.assertEqual(self.make()[0], 200)
+            server._program = None
+            server._take_up()
+            self.assertEqual((self.stands("making")["project"], self.make()), ("demo", (409, {"ok": False, "reason": server.ONE_PROGRAM})))
+        finally:
+            (folder / "go").touch()
+        self.assertEqual(self.stands("made")["file"], str(folder / "demo.zip"))
 
     def test_what_is_missing_is_said(self):
         for script, said in (("sys.exit('PROBLEM: a part of Godot is still missing')", "PROBLEM: a part of Godot is still missing"),
