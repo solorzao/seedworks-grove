@@ -159,7 +159,7 @@ class WhatIsSaidTests(PagesBase):
         for piece in ("if (!g.talk) return null;", "# What is said in your game", "wishPanel(", '"Change a line"'):
             self.assertIn(piece, fold)
         self.assertIn("sketchBox(g, d.above), talkFold(g), ", page)
-        self.assertIn(': el("p", "", c.text)) : b];', page)
+        self.assertIn(' + "/" + c.id) : el("p", "", c.text)) : b', page)  # only a wish of their own may be folded
 
     def test_the_rules_find_the_text_wherever_they_are_built(self):
         for file in ("templates/godot-game/Game.csproj", "templates/godot-game/SimTests/SimTests.csproj", "tools/sketch_runner/Runner.csproj"):

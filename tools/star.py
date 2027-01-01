@@ -128,6 +128,7 @@ def take(game_dir, style, picture=None, answer=None):
                     records.write_atomic(file, what) if what is not None else file.unlink()
             raise Refused("Nothing was changed, because it could not be written down: %s" % why)
     _commit(game, [*new, *_letters(game)], name)
+    _sketch(game)
     return data
 
 
@@ -141,6 +142,13 @@ def _letters(game):
         if name and letters.lay(game, name):
             return [game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")]
     return []
+
+
+def _sketch(game):
+    """The sketch wears what the person has taken from this moment on, also the one that is being built. Without it the star stands all the same."""
+    import worktree as wt
+    with contextlib.suppress(wt.Stop, OSError, ValueError):
+        wt.dress(game)
 
 
 def _commit(game, files, name):

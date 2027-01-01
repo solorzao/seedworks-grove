@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -110,6 +111,15 @@ class Reading(unittest.TestCase):
         spots = [(one["x"], one["y"]) for one in story.read(TALE)["moments"]]
         self.assertEqual(len(spots), len(set(spots)))
 
+    def test_what_one_can_miss_on_a_way_of_its_own_has_a_place_too(self):
+        found = story.read(small(("One", "> Left\n### A\nx\n?? Look\n#### B\nx\n> Right\n### C\nx\n? Listen\n### D\nx"), ("Two", "")))
+        spots = [(one["x"], one["y"]) for one in found["moments"]]
+        self.assertEqual((found["wrong"], len(set(spots))), ([], 6))
+
+    def test_what_one_can_miss_in_a_place_lies_in_that_place(self):
+        found = story.read("T\n# Hill\n## One\nx\n? Look\n### Fox\nx\n### Owl\nx\n# Tower\n## Two\nx\n")
+        self.assertEqual([(one["name"], one["from"], one["to"]) for one in found["places"]], [("Hill", 0, 2), ("Tower", 3, 3)])
+
     def test_a_moment_in_other_letters_has_a_name_in_an_address_too(self):
         self.assertEqual([story.id_of(name) for name in ("He takes off his cap", "Über den Fluss", "...")], ["he-takes-off-his-cap", "uber-den-fluss", ""])
         self.assertRegex(story.id_of("雪が降る"), "^moment-[0-9a-f]{8}$")
@@ -177,6 +187,13 @@ class Noticing(unittest.TestCase):
 
     def test_a_story_that_goes_in_a_circle_comes_to_an_end(self):
         self.assertEqual(says(small(("One", "Asks: Who?"), ("Two", "> Back\n### Again\nx\nThen: One\n> On\n### On\nx\nAnswers: Who?"))), [])
+
+    def test_a_long_story_with_many_choices_is_read_at_once(self):
+        """The page asks for it every few seconds."""
+        began = time.monotonic()
+        found = says(small(("Begin", "Asks: Who?"), *(("M%d" % n, "> Left\n### A%d\nx\n> Right\n### B%d\nx" % (n, n)) for n in range(60)), ("Late", "Answers: Who?")))
+        self.assertNotIn("One can play to the end without hearing the answer to this: Who?", found)
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_it_says_seven_things_at_most(self):
         self.assertEqual(len(says(small(*(("M%d" % n, "Asks: Why %d?" % n) for n in range(20))))), 7)
@@ -276,6 +293,10 @@ class Comparing(unittest.TestCase):
 
     def test_what_the_studio_fills_in_is_no_change_of_the_story(self):
         self.assertEqual(story.differs(story.read(TALE), story.read(TALE.replace("All fall silent.\n", "All fall silent.\nPiece: T-0003\nReached: stage = 3\n"))), {})
+
+    def test_who_asks_about_a_way_and_who_takes_it_know_it_by_the_same_name(self):
+        for name in ("story-1a", "story-12b", "story-120c", "story-1234a", "story-0a", "story-1", "story-1ab", "story-a", "place-1a"):
+            self.assertEqual(bool(story.DRAFT.fullmatch(name)), bool(question.WAY.fullmatch("docs/drafts/%s.txt" % name)), name)
 
 
 class InAStudio(Base):
@@ -405,6 +426,14 @@ class InAStudio(Base):
         self.file.write_text("A tale\n<<<<<<< HEAD\n", encoding="utf-8")
         self.assertTrue(may("tech-lead"))  # what cannot be read has to be mended by somebody
         self.assertTrue(may(""))  # the conversation, with the person there
+
+    def test_a_command_in_a_shell_writes_it_no_more_than_an_edit_does(self):
+        def may(role):
+            return [self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command % {"story": self.file.as_posix(), "draft": self.draft.as_posix()}}, "cwd": str(self.root)},
+                              STUDIO_ROLE=role).returncode == 0 for command in ("echo x > '%(story)s'", "cp '%(draft)s' '%(story)s'", "rm '%(story)s'", "cat '%(story)s'")]
+        self.assertEqual((may("tech-lead"), may("designer")), ([True] * 4, [False] * 3 + [True]))
+        story.change(self.game, {"do": "out", "moment": "the-old-poster"})
+        self.assertEqual(may("tech-lead"), [False] * 3 + [True])
 
     def test_after_the_yes_to_the_plan_only_the_tool_writes_it(self):
         self.assertIsNone(story.may_write(self.game))

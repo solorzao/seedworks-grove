@@ -4,13 +4,16 @@ import io
 import json
 import os
 import shutil
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import test_a_worktree
 from studio_case import a_run, on_the_page
 
 import carry
+import factory_common as fc
 import question
 import records
 import studio_view
@@ -159,6 +162,28 @@ class FromTheNoteToTheCard(Rounds):
         self.assertEqual(about, {"version": "1b", "says": "a wide skirt", "from": "", "ticket": "T-0003", "turn": {"steps": 24}})
         self.assertIn("1a  a shorter skirt", self.does("versions", self.game))
 
+    def test_a_keep_that_is_cut_off_leaves_nothing_half_kept_and_goes_on_at_the_next_try(self):
+        copy, real = self.begun(), worktree.save
+        for letter, skirt, whole in (("a", "short", 0), ("b", "wide", 1)):  # at its first commit, and at the one that takes it back
+            left = [whole]
+
+            def cut_off(*words, **more):
+                if not left[0]:
+                    raise worktree.Stop("the computer went off")
+                left[0] -= 1
+                return real(*words, **more)
+            test_a_worktree.write(copy, {"Assets/Game/Hanne.cs": LOOK.replace("long", skirt)})
+            with self.subTest(letter), mock.patch.object(worktree, "save", side_effect=cut_off):
+                self.refuses("keep", copy, "hanne", letter, "--says", skirt, says="went off", role="builder")
+            self.assertFalse((self.game / ".studio/models/hanne" / ("1" + letter)).exists())
+            if whole:  # what was saved lies under the next one, and is no part of it
+                self.git("reset", "-q", "--hard", at=copy)
+            self.keep(copy, letter, skirt, skirt)
+            self.assertEqual(self.looks(copy), LOOK)
+            kept = self.now()["versions"][-1]["commit"]
+            self.assertEqual(self.git("show", kept + "^:games/pong/Assets/Game/Hanne.cs") + "\n", LOOK, "a version is all its difference from the game")
+            self.assertIn(skirt, self.git("show", kept + ":games/pong/Assets/Game/Hanne.cs"))
+
     def test_the_next_one_can_begin_at_an_earlier_one(self):
         copy = self.begun()
         self.keep(copy, "a", "short", "a shorter skirt", "--from", "1a")
@@ -214,6 +239,57 @@ class FromTheNoteToTheCard(Rounds):
         self.assertEqual((self.stage("T-0003"), self.stage("T-0004")), ("review", "building"))
 
 
+class ThePictures(unittest.TestCase):
+    """What `models.make` gives, without a Godot."""
+
+    def take_them(self, made, **more):
+        import models
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "game").mkdir()
+            (Path(folder) / "into").mkdir()
+
+            def make(game, ids, into, report):
+                (Path(into) / "hanne").mkdir()
+                (Path(into) / "hanne/turn.webp").write_bytes(b"new")
+                report("Not all of it was made: it took too long")
+                return {"models": made}
+            with mock.patch.object(models, "make", side_effect=more.get("fails") or make), mock.patch.object(fc, "godot_bin", return_value=more.get("godot", "godot")):
+                return versions._pictures(Path(folder) / "game", "hanne", Path(folder) / "into"), sorted(p.name for p in (Path(folder) / "into").iterdir())
+
+    def test_they_lie_beside_what_is_known_of_them(self):
+        one = {"id": "hanne", "turn": {"steps": 24}, "poses": None, "sound": None, "size": "1.7 m tall"}
+        self.assertEqual(self.take_them([{"id": "boat", "turn": {}}, one]), (({"turn": {"steps": 24}, "size": "1.7 m tall"}, ""), ["turn.webp"]))
+
+    def test_what_the_builder_has_looked_at_is_not_drawn_again_unless_something_was_written_since(self):
+        import models
+        with tempfile.TemporaryDirectory() as folder:
+            game, into = Path(folder) / "game", Path(folder) / "into"
+            test_a_worktree.write(game, {"Assets/Game/Hanne.cs": LOOK, ".studio/models/hanne/turn.webp": "seen"})
+            into.mkdir()
+            test_a_worktree.write(game, {".studio/models/models.json": json.dumps({"of": models.print_of(game), "models": [{"id": "hanne", "turn": {"steps": 24}}]})})
+            os.utime(game / "Assets/Game/Hanne.cs", (1, 1))
+            with mock.patch.object(models, "make", side_effect=AssertionError("drawn again")), mock.patch.object(fc, "godot_bin", return_value="godot"):
+                self.assertEqual(versions._pictures(game, "hanne", into), ({"turn": {"steps": 24}}, ""))
+                self.assertEqual((into / "turn.webp").read_bytes(), b"seen")
+                test_a_worktree.write(game, {"Assets/Game/Hanne.cs": LOOK.replace("long", "short")})
+                with self.assertRaisesRegex(AssertionError, "drawn again"):
+                    versions._pictures(game, "hanne", into)
+
+    def test_nobody_is_asked_about_what_has_no_picture_is_gone_or_does_not_run(self):
+        import godot_run
+        with self.assertRaisesRegex(versions.Refused, "(?s)do not see.*took too long"):
+            self.take_them([{"id": "hanne", "turn": None}])
+        with self.assertRaisesRegex(versions.Refused, "no hanne any more"):
+            self.take_them([{"id": "boat", "turn": {}}])
+        with self.assertRaisesRegex(versions.Refused, "(?s)not kept.*the build failed.*still in the copy.*CS1002"):
+            self.take_them([], fails=godot_run.Problem("the build failed", "Hanne.cs(1): CS1002"))
+
+    def test_without_godot_it_is_kept_and_says_that_there_are_no_pictures(self):
+        (seen, lacks), files = self.take_them([], godot=None)
+        self.assertEqual((seen, files), ({}, []))
+        self.assertIn("no Godot on this computer", lacks)
+
+
 class TheyTakeOne(Rounds):
     def test_the_click_lays_it_into_the_copy_and_it_lands_as_every_ticket_does(self):
         copy = self.two()
@@ -266,6 +342,19 @@ class TheyTakeOne(Rounds):
             self.does("take", self.game, "hanne/1b", "--answer", qid)
         self.assertIn("wide", self.looks(copy))
 
+    def test_one_that_was_taken_and_sent_back_is_no_part_of_the_versions_of_the_next_round(self):
+        copy = self.two()
+        self.click(self.asked(), "v1a")
+        self.move("T-0003", "building")
+        self.does("begin", self.game, "hanne", "--wish", self.says("And red", "model hanne/1a"))
+        self.assertIn("short", self.looks(copy))
+        self.keep(copy, "a", "short and red", "as before, and red")
+        kept = self.now()["versions"][-1]
+        self.assertEqual((kept["version"], kept["from"]), ("2a", "1a"))
+        self.assertEqual(self.git("show", kept["commit"] + "^:games/pong/Assets/Game/Hanne.cs") + "\n", LOOK)
+        self.click(self.asked(), "v2a")
+        self.assertEqual((self.stage(), self.looks(copy)), ("review", LOOK.replace("long", "short and red")))
+
     def test_only_words_begin_at_the_game_or_at_the_one_that_they_name(self):
         copy = self.two()
         qid = self.asked()
@@ -279,6 +368,8 @@ class TheyTakeOne(Rounds):
         self.assertTrue(ticket.given_up(records.split_front_matter(records.read_text(self.game / "tickets/T-0003.md"))[0]))
         self.assertFalse(copy.exists())
         self.assertEqual(self.looks(self.game), LOOK)
+        for v in self.now()["versions"]:
+            self.assertIn("ticket/pong-T-0003", self.git("branch", "--contains", v["commit"]), "git throws away what no branch holds")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "what they decided")
         test_a_worktree.write(self.game, {"Assets/Game/View.cs": "class View { int later; }\n"})

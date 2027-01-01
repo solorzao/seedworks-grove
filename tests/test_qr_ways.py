@@ -1,4 +1,6 @@
 """Tests for the way from "Show me other ways" to another story, and from a change in the story to the plan (tools/question.py, whats_next.py; C3, C19)."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -17,6 +19,7 @@ from test_p_whats_next import PagesBase, ago  # noqa: E402
 import factory_common as fc  # noqa: E402
 import question  # noqa: E402
 import story  # noqa: E402
+import studio_events  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
 
@@ -218,6 +221,16 @@ class NobodyElseTakesItTests(WaysBase):
         with a_run():
             self.assertIn("they clicked something else", fc.not_the_person("The way", qid, "demo", "story-1a"))
             self.assertIsNone(fc.not_the_person("The way", qid, "demo", "story-1b"))
+
+
+class NobodyMakesItUpTests(unittest.TestCase):
+    def test_a_change_of_theirs_cannot_be_written_down_as_a_mere_event(self):
+        """The tech-lead goes by it, and asks for no second yes. The same holds for the version of a model that they took."""
+        for kind, tool in (("story.changed", "story"), ("story.taken", "story"), ("story.drawn", "story"), ("model.taken", "versions")):
+            with mock.patch.object(studio_events, "emit") as emit, contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(studio_events._cli(["emit", "--type", kind, "--actor", "human", "--project", "demo", "--summary", "x"]), 2)
+            emit.assert_not_called()
+            self.assertIn("Only tools/%s.py writes %s" % (tool, kind), said.getvalue())
 
 
 class TheWishTests(WaysBase):

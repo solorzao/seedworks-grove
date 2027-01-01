@@ -305,8 +305,8 @@ def dress(game_dir, copy):
     picture = picture or suggested
     if style and (copy / "Assets/Game/Kit/Style.cs").is_file():
         file, its = copy / styles.STYLE, Path(game_dir) / styles.STYLE
-        text = (records.read_text(its) if styles.chosen(game_dir) == style else styles.says(style, *(
-            [picture.read_bytes()] if picture and picture.suffix == ".svg" else []))) if theirs else styles.says(style).rstrip("\n") + "\nsuggested: yes\n"
+        said = styles.says(style, picture.read_bytes() if picture and picture.suffix == ".svg" else None)
+        text = records.read_text(its) if styles.chosen(game_dir) else said if theirs else said.rstrip("\n") + "\nsuggested: yes\n"
         if not file.is_file() or records.read_text(file) != text:
             records.write_atomic(file, text.encode("utf-8"))
             told.append("It is drawn in this style now: %s, which %s (%s). `python tools/styles.py list` has the rules for whoever draws in it." % (

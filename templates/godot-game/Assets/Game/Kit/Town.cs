@@ -46,7 +46,7 @@ namespace Game.Runtime
     {
         private static readonly Shader CobbleShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform vec3 stone : source_color = vec3(0.68, 0.64, 0.58); uniform vec3 sun = vec3(0.54, 0.81, 0.36);
-varying vec3 at; varying vec3 n; varying vec3 shade;
+varying vec3 at; varying vec3 n; varying " + Whole + @"vec3 shade;
 " + Noise + Breeze + Painting + @"
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; n = NORMAL; shade = cloudy(at); }
 void fragment() {
@@ -345,6 +345,7 @@ void fragment() {
             if (beams) walls = Plaster[Mathf.PosMod(number, 2) * 6].Lightened(0.15f);
             float ground = 2.85f, each = 2.45f, high = ground + each * (floors - 1) + 0.25f, across = side ? deep : wide, along = side ? wide : deep, steep = side ? Any(5, 0.8f, 1f) : Any(5, 1.15f, 1.5f), top = high + 0.5f * across * steep;
 
+            (m.Walls, m.Tiles) = (walls, tiles);
             m.Raised(Stone, new Vector3(0f, -2.6f, 0f), 2.95f, 0.04f, Model.Rect(wide, deep + 0.06f));
             Transform3D ridge = side ? stands * Model.Turn(Vector3.Zero, 90f) : stands;
             m.Place = ridge;
@@ -569,6 +570,7 @@ void fragment() {
         {
             float wide = one.Wide / 1000f + 0.5f; Transform3D stands = m.Place;
             Color walls = Plaster[Mathf.PosMod(one.Number * 3, Plaster.Length)], tiles = Tiles[Mathf.PosMod(one.Number, 4)];
+            (m.Walls, m.Tiles) = (walls, tiles);
             m.Cut(walls, new Vector3(0f, 2.7f, 0f), 2.1f, 0.03f, new Vector2(0.5f * wide, 0f), new Vector2(0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 0f),
                 new Vector2(-0.42f * wide, 0.5f), new Vector2(-0.27f * wide, 0.9f), new Vector2(0f, 1.1f), new Vector2(0.27f * wide, 0.9f), new Vector2(0.42f * wide, 0.5f));
             for (int side = 0; side < 2; side++)

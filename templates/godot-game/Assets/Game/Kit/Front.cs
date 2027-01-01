@@ -28,15 +28,21 @@ namespace Game.Runtime
         private Vector2 _sawAt;
         private float _sawBy;
 
+        /// <summary>How far the camera has moved, in units of the picture: for a style whose strokes lie on the world.</summary>
+        internal Vector2 Moved { get { return _sawAt * _sawBy; } }
+
         /// <summary>Who draws now: the stage, or the page in front of it.</summary>
         internal CanvasItem To { get { return _front != null && _front.Draws ? _front : this; } }
 
         /// <summary>Once, after Begin: a pass of the style over the picture, and the words in front of it.</summary>
         private void Wear()
         {
-            if (Style.Now.Pass == "") return;
+            bool deep = false;
+            foreach (Node one in GetChildren()) deep |= one is Space;
+            string pass = deep ? Style.Now.Deep : Style.Now.Pass;
+            if (pass == "") return;
             AddChild(new BackBufferCopy { CopyMode = BackBufferCopy.CopyModeEnum.Viewport });
-            AddChild(new Over());
+            AddChild(new Over { Pass = pass });
             _front = new Front { Stage = this };
             AddChild(_front);
         }

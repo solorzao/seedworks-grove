@@ -44,6 +44,7 @@ namespace Game.Runtime
             Color Next(Color[] all, int step) { return all[Mathf.PosMod(number * step, all.Length)]; } // by turns: of 30 numbers in a row no two are painted the same
             Color walls = wall ?? Next(Walls, 1), tiles = roof ?? Next(Roofs, 2), shutter = Next(Shutters, 1);
 
+            (m.Walls, m.Tiles) = (walls, tiles);
             m.Raised(Stone, new Vector3(0f, -0.6f, 0f), 0.95f, 0.05f, Model.Rect(wide + 0.16f, deep + 0.16f)); // it goes on below the ground, for a slope
             Transform3D stands = m.Place, ridge = front ? stands : stands * Model.Turn(Vector3.Zero, 90f);
             m.Place = ridge;
@@ -154,6 +155,7 @@ namespace Game.Runtime
         public Mesh TreeMesh(Trees kind, int number, Color? own = null)
         {
             if (_trees.TryGetValue((kind, number, own), out Mesh there)) return there;
+            if (Style.Now.Real) return _trees[(kind, number, own)] = Grown(kind, number, own);
             Model m = new Model();
             Color bark = new Color("7a5a44"), leaves = own ?? new[] { new Color("7ba650"), new Color("8fb356"), new Color("5f9455"), new Color("a3b457") }[number & 3];
             float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number * 7 + (int)kind, what)); }
