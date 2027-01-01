@@ -16,10 +16,11 @@ namespace Game.Runtime
 {
     public static class StudioMarks
     {
-        private struct One { public string Words; public Rect2 Box; public Color Color; public float Size; public int Order; public bool Screen; }
+        private struct One { public string Words; public Rect2 Box; public Color Color; public float Size; public int Order; public bool Screen; } // of a bar or dial Words is its name, if it has said it
         private const float Least = 13f, Large = 18.5f, Plain = 4.5f, Less = 3f; // units of 960 x 540, where letters as heavy as these count as large; what words need, and what large ones and bars need
         private static readonly StringName Meta = "studio_marks";
         private static List<One> _now = new List<One>(), _last = new List<One>();
+        private static List<One> _bars = new List<One>(), _were = new List<One>();
         private static List<(Rect2 Box, bool Face)> _free = new List<(Rect2, bool)>();
         private static ulong _frame = ulong.MaxValue;
 
@@ -28,8 +29,8 @@ namespace Game.Runtime
             ulong frame = Engine.GetProcessFrames();
             if (frame == _frame) return;
             if (_frame == ulong.MaxValue) Engine.Singleton.SetMeta(Meta, Callable.From<Image, string>(Look));
-            (_now, _last) = (_last, _now);
-            _now.Clear(); _free.Clear();
+            (_now, _last, _bars, _were) = (_last, _now, _were, _bars);
+            _now.Clear(); _bars.Clear(); _free.Clear();
             _frame = frame;
         }
 
@@ -47,6 +48,13 @@ namespace Game.Runtime
         {
             Turn();
             _now.Add(new One { Box = stage * box, Color = color, Order = _now.Count, Screen = true });
+        }
+
+        /// <summary>A bar, its trough, or a dial, which says its name.</summary>
+        public static void Bar(Transform2D stage, Rect2 box, Color color, string name = null)
+        {
+            Turn();
+            _bars.Add(new One { Words = name, Box = stage * box, Color = color, Order = _now.Count });
         }
 
         /// <summary>A face, or what Words.Clear keeps free.</summary>
@@ -108,8 +116,20 @@ namespace Game.Runtime
                     : new Rect2(its.Box.Position.X + 3f, its.Box.Position.Y, board.Box.Position.X - its.Box.Position.X - 6f, its.Box.Size.Y));
                 if (full >= 0f && empty >= 0f && Apart(full, empty) < Less) Say("bar", Near(its.Box), Apart(full, empty), its.Box);
             }
+            List<One> bars = _bars.Where(one => one.Color.A >= 0.55f && !_were.Any(was => was.Box == one.Box && Mathf.Abs(was.Color.A - one.Color.A) > 0.01f)).ToList();
+            foreach (One bar in bars)
+            {
+                string its = bar.Words ?? words.Where(one => one.Order < bar.Order && Away(one, bar.Box) < 40f * scale).Select(one => one.Words).LastOrDefault() ?? Near(bar.Box);
+                float away = Mathf.Max(Mathf.Max(-bar.Box.Position.X, bar.Box.End.X - wide), Mathf.Max(-bar.Box.Position.Y, bar.Box.End.Y - high)) / scale, size = bar.Box.Size.X / scale;
+                if (away > 2f && window.Intersects(bar.Box)) Say("edge bar", its, away, bar.Box);
+                bool whole = !bars.Any(one => one.Order < bar.Order && one.Box.Grow(2f * scale).Encloses(bar.Box)) && !words.Any(one => bar.Box.Grow(2f * scale).Encloses(one.Box)); // neither what is full nor a board
+                if (size < 40f && (bar.Words != null || whole && bar.Box.Size.Y > 5f * scale)) Say("small bar", its, size, bar.Box);
+                One? over = boards.Where(board => board.Order >= bar.Order && board.Color.A > 0.5f && !bar.Box.Grow(3f * scale).Encloses(board.Box) && Share(bar.Box, board.Box) > 0.1f).Select(board => (One?)board).FirstOrDefault();
+                if (over is One it) Say("under bar", its + "\u0001" + Name(it), 0f, bar.Box);
+            }
+            bool Ends(One one) { return boards.Any(board => board.Box.Size.Y > 200f * scale && board.Box.Grow(2f).Encloses(one.Box)); } // the panel at the end: the round is over, and it may lie over everybody
             foreach ((Rect2 free, bool face) in _free.Distinct())
-                foreach (One one in words.Where(one => one.Screen && Share(free, one.Box) > 0.12f).Concat(boards.Where(board => board.Color.A > 0.5f && board.Box.Size.Y > 14f * scale && Share(free, board.Box) > (face ? 0.3f : 0.15f))).Take(1))
+                foreach (One one in words.Where(one => one.Screen && Share(free, one.Box) > 0.12f).Concat(boards.Where(board => board.Color.A > 0.5f && board.Box.Size.Y > 14f * scale && Share(free, board.Box) > (face ? 0.3f : 0.15f))).Where(one => !face || !Ends(one)).Take(1))
                     Say(face ? "face" : "free", one.Words ?? Name(one), 0f, free);
             return string.Join("\n", said);
 
@@ -123,12 +143,13 @@ namespace Game.Runtime
             string Name(One board) { string on = words.Where(one => one.Order > board.Order && board.Box.Grow(2f).Encloses(one.Box)).Select(one => one.Words).FirstOrDefault(); return on ?? ""; }
             string Near(Rect2 box)
             {
-                float Away(One one)
-                {
-                    Vector2 gap = (one.Box.GetCenter() - box.GetCenter()).Abs() - (one.Box.Size + box.Size) * 0.5f;
-                    return Mathf.Max(0f, gap.X) + Mathf.Max(0f, gap.Y);
-                }
-                return words.Where(one => Away(one) < 40f * scale).OrderBy(Away).Select(one => one.Words).FirstOrDefault() ?? "";
+                return words.Where(one => Away(one, box) < 40f * scale).OrderBy(one => Away(one, box)).Select(one => one.Words).FirstOrDefault() ?? "";
+            }
+
+            float Away(One one, Rect2 box)
+            {
+                Vector2 gap = (one.Box.GetCenter() - box.GetCenter()).Abs() - (one.Box.Size + box.Size) * 0.5f;
+                return Mathf.Max(0f, gap.X) + Mathf.Max(0f, gap.Y);
             }
 
             // How light the middle one of the pixels along the middle of a box is; -1: it is too small

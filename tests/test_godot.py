@@ -2540,6 +2540,8 @@ class PictureTests(TempFolder):
         self.assertRegex(said[1], r'^the bar beside "fire" .* 1.1 to 1 against its trough, and it needs 3\. Words.Bar')
         self.assertRegex(said[2], r'^"24 m" \(left\) is 9.0 high, too small .*\(after tick the station \(120\), film \(300\)\)$')
         self.assertRegex(said[3], r'^"Lise" and "beside Lise" .* lie on top of each other')
+        self.assertRegex(godot_run.unread([("9", "edge bar|Fire|70.0|right")])[0], r'^the bar or dial of "Fire" \(right\) is cut off at the edge of the window, by 70.0')
+        self.assertRegex(godot_run.unread([("9", "under bar|Fire\x01Coal|0.0|middle")])[0], r'^the bar or dial of "Fire" \(middle\) lies behind the board of "Coal"')
         self.assertEqual(godot_run.unread([]), [])
         every = godot_run.MARKS.read_text(encoding="utf-8")
         for kind in re.findall(r'Say\((?:needs == Plain \? )?"([\w ]+)"', every) + ["dim large", "face", "free"]:
