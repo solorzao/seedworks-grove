@@ -1222,7 +1222,7 @@ def _album(dir_, slug, events, state, its_sketch, now):
     """Every picture that there is of how a game has grown, the newest first (tools/album.py): [{"id": "now", a ticket, or "draft", "what": its name, or ""
     when nobody knows it, "ts": when the piece went into the game, "at": when the picture was made, "film"}]. now: the picture of the game as it is, under the name
     of its piece, and first as long as no piece with a picture went into the game after it. Of a piece without a picture there is nothing, and no gap either.
-    `sketch`: is it the first sketch? The first one has `behind` too: how many pieces went into the game after what it shows."""
+    `sketch`: is it the first sketch? The first one and that of now have `behind` too: how many pieces went into the game after the picture was made, besides its own."""
     titles = {t["id"]: t for t in state["tickets"]["list"]}
     landed = {e.get("ticket"): e.get("ts") for e in events if e.get("type") == "ticket.landed" and e.get("project") == slug}
     out = []
@@ -1244,8 +1244,10 @@ def _album(dir_, slug, events, state, its_sketch, now):
         out = [{**same, "id": "now", **now}] + [one for one in out if one is not same]
         if titles.get(same["id"]) or not same["id"]:  # one from before the album, or a piece that is there no more, has no place in the order
             out.sort(key=lambda one: one["ts"], reverse=True)
-    if out:
-        out[0]["behind"] = sum(1 for tid, ts in landed.items() if ts > out[0]["ts"] and tid != out[0]["id"])
+    for one in out:
+        if one is out[0] or one["id"] == "now":
+            its = same["id"] if one["id"] == "now" else one["id"]
+            one["behind"] = sum(1 for tid, ts in landed.items() if ts > one["at"] and tid != its)
     chosen = _chosen(dir_)
     return out + ([{"id": "draft", "what": "", "sketch": False, "ts": chosen["at"], "at": chosen["at"], "film": None}] if chosen else [])
 
@@ -1255,13 +1257,13 @@ def _in_hand(one):
     return one.get("stage", "").strip().lower() in (*sketch.BEGUN, "blocked") and not one.get("given_up") and one.get("kind") not in (ticket.SKETCH_KIND, "playtest")
 
 
-_CLEAR = {}  # a picture -> its time and size, and whether there is something to see in it: the page asks every few seconds
+_CLEAR = {}  # a picture -> its time and size, and whether it is whole and shows something: the page asks every few seconds
 
 
 def _shows(file):
     its = file.stat()
     if _CLEAR.get(file, ())[:2] != (its.st_mtime_ns, its.st_size):
-        _CLEAR[file] = its.st_mtime_ns, its.st_size, not godot_run.blank(file)
+        _CLEAR[file] = its.st_mtime_ns, its.st_size, godot_run.whole(file) and not godot_run.blank(file)
     return _CLEAR[file][2]
 
 
@@ -1281,7 +1283,7 @@ def seen_in(copy):
             found += [(made, 0, file.stat().st_size, file) for file in files]
     for made, _, _, file in sorted(found, reverse=True):
         with contextlib.suppress(OSError, ValueError, OverflowError):
-            if (file == look or godot_run.whole(file)) and _shows(file):
+            if _shows(file):
                 return file, _log_time(datetime.fromtimestamp(made, timezone.utc))
     return None
 
@@ -1332,7 +1334,8 @@ def _making(dir_, slug, events, state, asked, worked):
         if stopped and not since:
             continue
         file, at = copy and seen_in(copy) or (None, "")
-        film, same = godot_run.film_in(godot_run.film_of(copy)) if file == copy / godot_run.LOOK else None, bool(at) and _alike(file, dir_ / godot_run.LOOK)
+        film = godot_run.film_in(godot_run.film_of(copy)) if file and file == copy / godot_run.LOOK else None
+        same = bool(file) and _alike(file, dir_ / godot_run.LOOK)
         if same and (not film or _alike(godot_run.film_of(copy), godot_run.film_of(dir_))):
             at, film = "", None
         out.append({"id": t["id"], "what": _text(t["title"], 300), "stage": t["stage"], "since": since, "moved": moved if to == t["stage"] else "",

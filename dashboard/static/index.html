@@ -2027,7 +2027,8 @@ function lookAt(slug) {  // where its picture is: large, or in the grove
 const SEEN = "sketch-seen/", canPlay = () => "You can " + (studio.screen ? "play" : "see") + " your game for the first time";
 const playable = (g) => g && g.sketch && g.sketch.state === "there" ? g.sketch : null;
 function sketchWords() {
-  const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket);
+  const said = (x) => (studio.wishes || []).some((w) => w.kind === "played" && w.project === x.slug && w.about === x.sketch.ticket);  // perhaps in another browser
+  const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket && !said(x));
   return g ? [el("p", "f new", canPlay(), studio.games.length > 1 ? [": ", own(g.title)] : "", "."),
     el("div", "sky-do", button("btn small first", "sky/sketch", () => lookAt(g.slug), "Look at it"))] : null;
 }

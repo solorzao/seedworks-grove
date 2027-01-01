@@ -2782,8 +2782,8 @@ def land(place, tid, without_godot=False):
        (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
        meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
-    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), and the copy
-       and its branch go (`finish`).
+    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), or a new one of the
+       game is begun when that does not show all of it (`look_anew`), and the copy and its branch go (`finish`).
     """
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
@@ -3186,7 +3186,7 @@ def finish(place, copy, commit, yes, checks, godot):
     import album  # here, as godot_run above
     album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
     its, news_since = keep_look(place, copy), [e.get("ts") or "" for e in kept_events(place) if e.get("type") == "ticket.landed" and e.get("ticket") != tid]
-    if godot and (its is None or max(news_since, default="") > its):
+    if godot is not False and (its is None or max(news_since, default="") > its):  # what came into the game after the picture was made is not in it
         with contextlib.suppress(OSError):
             look_anew(place.game)
     import grow
