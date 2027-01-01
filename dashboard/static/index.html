@@ -3031,7 +3031,7 @@ section("models", () => {
     redraw("models");
     if (isOpen) backInView(byKey("all/" + key)); else if (!e.detail) focusOn(byKey("model/" + many.find((m) => !first.includes(m)).id), true);
   }, isOpen ? "Show fewer" : "Show all " + many.length);
-  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here. What should look different you can tell the studio in your own words."),
+  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", (v.why || "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here.") + " What should look different you can tell the studio in your own words."),
     folds && !isOpen ? el("ul", "shelf", first.map(tile)) : shelf(),
     folds ? el("p", "shelf-more", fold(), isOpen ? null : el("span", "soft small", rest.length > 1 ? "More " + rest.slice(0, -1).join(", ") + " and " + rest.at(-1) : "More " + rest[0])) : null)];
 });

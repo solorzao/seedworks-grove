@@ -146,6 +146,7 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 ### 2.3 What the page is given
 
 `games[].models` of `GET /api/studio`: `{"made": time or "", "making": true while the pictures are being made, "trouble": what the tool said when they could not be made, or "",
+"why": in a sentence, why nothing can be shown one by one, only then,
 "models": [{"id", "name", "kind", "count", "print", "versions": ["1a", "1b"], "taken": "1a" or "", "state": "" | "asked" | "making" | "choose"}]}`, `null` for a game that is not built yet. `GET /api/models?project=<slug>` gives `models.json` whole, with the
 `version.json` of each version. `GET /api/model?project=<slug>&id=hanne&version=1a&what=turn` (or `poses`, `sound`) gives one file, `version` empty for the one in the game.
 
