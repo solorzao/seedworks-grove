@@ -71,7 +71,7 @@ def pictures(copy, **its):
     """Lay what a picture of the game leaves in the copy: pictures(copy, look=WHOLE, film=...)."""
     (copy / ".studio").mkdir(exist_ok=True)
     for name, raw in its.items():
-        (copy / ".studio" / (name + ".png")).write_bytes(raw)
+        (copy / ".studio" / (name + (".webp" if name == "film" else ".png"))).write_bytes(raw)
 
 
 def said_by(do, *words):

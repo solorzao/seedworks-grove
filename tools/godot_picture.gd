@@ -5,21 +5,23 @@
 # however long it takes. It says once a second how far it has come.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--each=<folder>] [--ended=<number>,<number>...]
-#         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>]
+#         [--film=<file.webp> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
 # --each names a folder for every one of them alone, as large as the window, called by its tick.
-# --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
-# Beside each of them but several moments in one lies the same once more, small, as .webp.
+# --film names a file for many moments, so many beside each other, which the dashboard shows one after the other.
+# Beside a picture of one moment lies the same once more, small, as .webp.
 # After --seconds it saves the moments that it has, and says which are missing.
 extends SceneTree
 
 const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
 const SHEET := Vector2i(1920, 1080)  # as large several moments may be together
 const GAP := 4  # between two of them
-const SMALL := 320  # as wide or as high a moment of the film may be
+const FILMED := 640  # as wide or as high a moment of the film may be. A hundred of them fit into a WebP, which may be 16383 wide and high
+const SMALL := 320  # and one of which only the size of its file counts
+const GOOD := 0.7  # of a WebP, 1 is the best. With less a dark wood lost its trees
 const PATIENCE := 600  # frames without a step of a recorded game
 const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
 
@@ -32,7 +34,7 @@ var _taken := {}  # tick: Image
 var _film := ""
 var _film_ticks: Array[int] = []
 var _film_across := 1
-var _shot: Array[Image] = []  # for the film, already small
+var _shot: Array[Image] = []  # for the film, already as small as there
 var _recorded := OS.get_environment("STUDIO_TAPE") != ""
 var _drawn := 0  # the tick of a recorded game that the window shows
 var _played := 0
@@ -164,7 +166,7 @@ func _process(_delta: float) -> bool:
 			_taken[tick] = root.get_texture().get_image()
 		soon = soon or tick > _played and tick - _played <= before
 	while _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] <= _played:
-		_shot.append(_small(root.get_texture().get_image()))
+		_shot.append(_small(root.get_texture().get_image(), FILMED))
 	# One is enough here: the film came out the same as with DRAWN of them.
 	var drawn := _all or soon or _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] - _played <= _leap
 	if drawn:
@@ -190,23 +192,23 @@ func _process(_delta: float) -> bool:
 	return true
 
 
-func _small(picture: Image) -> Image:
+func _small(picture: Image, most: int) -> Image:
 	picture.convert(Image.FORMAT_RGB8)
 	var size := Vector2(picture.get_size())
-	var cell := Vector2i(size * minf(1.0, SMALL / maxf(size.x, size.y))).max(Vector2i.ONE)
+	var cell := Vector2i(size * minf(1.0, most / maxf(size.x, size.y))).max(Vector2i.ONE)
 	while picture.get_width() >= 2 * cell.x and picture.get_height() >= 2 * cell.y:
 		picture.shrink_x2()  # much faster than one step, and as smooth
 	picture.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
 	return picture
 
 
-# More to see makes a larger file than an empty field does, or the panel at the end of a round. As small as in the film it takes no time.
+# More to see makes a larger file than an empty field does, or the panel at the end of a round. So small it takes no time.
 func _save_fullest() -> Error:
 	var found := 0
 	var most := 0
 	var goes_on := _ticks.filter(func(tick: int) -> bool: return not _ended.has(tick))
 	for tick: int in (goes_on if goes_on else _ticks):
-		var size := _small(_taken[tick].duplicate()).save_png_to_buffer().size()
+		var size := _small(_taken[tick].duplicate(), SMALL).save_png_to_buffer().size()
 		if size >= most:
 			most = size
 			found = tick
@@ -219,12 +221,12 @@ func _save_film() -> Error:
 	var sheet := Image.create_empty(_film_across * cell.x, ceili(float(_shot.size()) / _film_across) * cell.y, false, Image.FORMAT_RGB8)
 	for n in _shot.size():
 		sheet.blit_rect(_shot[n], Rect2i(Vector2i.ZERO, cell), Vector2i(n % _film_across, n / _film_across) * cell)
-	return _save_both(sheet, _film, 0.45)  # a hundred pictures: with 0.8 those of a game with much snow came to 885 KB
+	return sheet.save_webp(_film, true, GOOD)
 
 
 # Beside it lies a small copy for the album of the game (tools/album.py). When that cannot be made, there is none.
-func _save_both(picture: Image, file: String, quality := 0.8) -> Error:
-	picture.save_webp(file.get_basename() + ".webp", true, quality)
+func _save_both(picture: Image, file: String) -> Error:
+	picture.save_webp(file.get_basename() + ".webp", true, 0.8)
 	return picture.save_png(file)
 
 

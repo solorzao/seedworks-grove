@@ -3051,6 +3051,7 @@ def keep_look(place, copy):
     """The picture that qa has made of the copy (tools/godot_run.py picture) is how the game looks now, and the dashboard shows it. It keeps its
     own time, so one that is older than the game's stays behind. The film of the same moment goes along, and an old one never stays beside a
     new picture. A landing never fails for it."""
+    import godot_run
     made, its = (game / ".studio" / "look.png" for game in (copy.game, place.game))
     with contextlib.suppress(OSError):
         if made.is_symlink() or not made.is_file() or its.exists() and its.stat().st_mtime >= made.stat().st_mtime:
@@ -3058,12 +3059,13 @@ def keep_look(place, copy):
         its.parent.mkdir(exist_ok=True)
         shutil.copy2(made, its.with_name("look.new"))
         # Windows refuses it while the page reads the old one
-        film, old = made.with_name("film.png"), its.with_name("film.png")
-        records._past_a_meeting(lambda: old.unlink(missing_ok=True))
+        for old in ("film.webp", "film.png"):  # the second is that of an older studio (tools/godot_run.py, film_of)
+            records._past_a_meeting(lambda: its.with_name(old).unlink(missing_ok=True))
         records._past_a_meeting(lambda: os.replace(its.with_name("look.new"), its))
+        film = godot_run.film_of(copy.game)
         if film.is_file() and not film.is_symlink():
             shutil.copy2(film, its.with_name("film.new"))
-            records._past_a_meeting(lambda: os.replace(its.with_name("film.new"), old))
+            records._past_a_meeting(lambda: os.replace(its.with_name("film.new"), its.with_name(film.name)))
 
 
 def _commit_the_end(place, tid, news):

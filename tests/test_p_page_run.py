@@ -968,7 +968,8 @@ class TestPlaying(PageCase):
         code = """
           let calm = s.calm, now = 0; const eyes = new Map(), next = [], fetched = [], plain = el, made = [], out = [];
           el = (...a) => { const n = plain(...a); Object.defineProperty(n, "textContent", { writable: true, value: "" });
-            n.isConnected = true; n.drawn = []; const on = n.addEventListener;
+            n.isConnected = true; n.drawn = []; const on = n.addEventListener, cls = new Set();
+            n.classList = { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) };
             n.addEventListener = (kind, does) => { const was = n.on[kind]; on.call(n, kind, was ? () => { was(); does(); } : does); };
             n.getContext = () => ({ drawImage: (_, ...at) => n.drawn.push(at.slice(0, 4).join(" ")) }); return n; };
           globalThis.matchMedia = () => ({ matches: calm });
@@ -983,15 +984,16 @@ class TestPlaying(PageCase):
           const run = async (most = 99) => { await settle(); while (next.length && most--) { next.shift()(); await settle(); } };
           const game = (slug) => ({ slug: slug + s.calm + s.broken, picture: "2026-12-31T08:00:00Z", film: { moments: 3, across: 2, rate: 10 } });
           const look = (slug, place) => { const [img, canvas, words] = lookOf(game(slug), place).kids; return { img, canvas, again: words.kids.at(-2), see: eyes.get(img) }; };
-          const tell = (f) => out.push([f.again.textContent, f.canvas.hidden, f.canvas.drawn.length, fetched.length]);
+          const away = (c) => c.hidden || c.classList.contains("over"), tell = (f) => out.push([f.again.textContent, away(f.canvas), f.canvas.drawn.length, fetched.length]);
           const press = (f) => f.again.on.click({ detail: 0 });
           const a = look("a", "grove"), b = look("b", "grove"), other = look("a", "gate");
           tell(a); a.see(true); b.see(true); other.see(true); await run(2); tell(a); tell(b);
           await run(); tell(a); tell(b); tell(other); out.push([[...a.canvas.drawn], now, look("a", "grove").canvas === a.canvas, next.length]);
           press(a); await run(3); press(a); await run(); tell(a);
           press(a); await run(3); a.canvas.on.click(); await run(); tell(a);
-          const c = look("c", "grove"); c.img.on.error(); await run(); const bare = [c.canvas.hidden, watched.at(-1) === c.canvas];
-          eyes.get(c.canvas)(true); await run(); out.push([...bare, c.canvas.drawn.length, c.canvas.hidden]);
+          press(a); await run(3); tell(a); press(b); await run(3); tell(a); press(b); await run();
+          const c = look("c", "grove"); c.img.on.error(); await run(); const bare = [away(c.canvas), watched.at(-1) === c.canvas];
+          eyes.get(c.canvas)(true); await run(); out.push([...bare, c.canvas.drawn.length, away(c.canvas)]);
           return out;"""
         kinds = [self.studio(dict(state="working"), calm=calm, broken=broken) for calm, broken in ((0, 0), (1, 0), (0, 1))]
         plain, calm, broken = self.ask(kinds, code)
@@ -1002,7 +1004,9 @@ class TestPlaying(PageCase):
         self.assertEqual(plain[6], [["0 0 320 180", "320 0 320 180", "0 180 320 180"], 600, True, 0], "at rest nothing runs")
         self.assertEqual(plain.pop(), [False, True, 3, False], "without a picture the film stands alone, and rests on its last moment")
         calm.pop(), broken.pop()
-        self.assertEqual([one[:2] + one[3:] for one in plain[7:]], [["Watch again", False, 2]] * 2, "stopped, it stays where it is")
+        self.assertEqual([one[:2] + one[3:] for one in plain[7:]], [["Watch again", True, 2]] * 2 + [["Stop", False, 2], ["Watch again", True, 2]],
+                         "stopped, or when another one begins, it goes over into the picture")
+        self.assertIn(".look canvas.over { opacity: 0; transition: opacity .6s; pointer-events: none; }", self.page, "and nobody presses on what is not seen")
         self.assertEqual(calm[:6], [["Watch it moving", True, 0, 0]] * 6, "who asked for less movement")
         self.assertEqual(calm[7][0::3], ["Watch again", 1], "and it moves when they ask for it")
         self.assertEqual([one[1:3] for one in broken[:6]], [[True, 0]] * 6, "without a film there is the picture")
