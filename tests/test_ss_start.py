@@ -100,6 +100,19 @@ class WhatTheSketchWears(test_ss_hold.Stars):
         self.assertIsNone(drafts.font_of(drafts.chosen(self.game)), "a scene names no letters, and nobody reads it for some")
 
 
+class ASceneIsNotTheGame(test_p_whats_next.PagesBase):
+    """docs/drafts/scene.cs is code that only the studio's own project knows."""
+    def test_a_new_game_builds_nothing_that_lies_in_its_docs(self):
+        self.assertIn('<Compile Remove="docs/**" />', (REPO / "templates/godot-game/Game.csproj").read_text(encoding="utf-8"))
+
+    def test_a_game_that_would_build_it_gets_three_drawings_and_hears_why(self):
+        test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE, "Game.csproj": '<Project>\n<Compile Remove="SimTests/**" />\n</Project>\n'})
+        with mock.patch.object(styles, "draw", side_effect=AssertionError("nothing is drawn")):
+            files, wrong = styles.show(self.game, ["scene"], ["toy"])
+        self.assertEqual(files, [])
+        self.assertIn("begun before there were scenes", wrong[0])
+
+
 class WhatTheListSays(test_p_whats_next.PagesBase):
     def setUp(self):
         super().setUp()
