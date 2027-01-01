@@ -167,7 +167,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `refused` (`{why, ts}` while the draft is the one that the game refused at the person's yes, else null; it is not ready then), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
 - `worked`: `[[from, until], ...]`, when somebody was at work in the studio in the last 36 hours, the oldest first.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
-  (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away.
+  (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away. "Save the film" makes a file of it in the browser (mp4, else webm), twice through, where the browser can.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
   And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone", "assumed"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
   its copy. `assumed`: what its builder had to choose because nobody has said it, out of `Assets/ASSUMED.txt` there, five sentences at most. `news` has the kind `sketch.there` while it can be played.
@@ -191,14 +191,14 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `GET /api/draft?project=<slug>&name=a` | | `<game>/docs/drafts/a.svg`, only when `drafts.problems` finds nothing, with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` |
 
 `playing`: `null`, or `{"project", "variant", "sketch": true or false, "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
-closed, until another one opens, so that the page can ask how it was. The window lives on when the server ends, also when Claude Code ends it with everything below it; the next server knows nothing of it.
+closed, until another one opens, so that the page can ask how it was. The window lives on when the server ends, also when Claude Code ends it with everything below it. What was opened is written down (`.studio/play.json`, and `.studio/program.json` for a program that is being made), and the next server goes on with it: by the lock on the file that the tool writes into it sees whether that still runs. One that ended more than a day ago is forgotten.
 `--open` opens the page in the browser. A dashboard
 of this studio from before an update stays where it is, and the new one runs on the next free port. When one of the same age runs already, a second one waits and takes its place when it ends,
 but not when the studio was updated meanwhile.
 
 `program`: `null`, or `{"project", "state": "making"|"made"|"failed", "since", "until", "said": [lines], "file"}`. One at a time.
 
-`newer`: `null`, or `{"id", "new": [headlines], "more": n}`: what a newer studio has (`tools/newer.py`). `started`: since when this server runs, by which the page knows a new one and loads itself again.
+`newer`: `null`, or `{"id", "new": [headlines], "more": n}`: what a newer studio has (`tools/newer.py`). `started`: since when this server runs, by which the page knows a new one and loads itself again. `new_page`: `""`, `"starting"` while the newer server shows that it can work, or `"fails"`.
 
 ### `tools/newer.py` (`refs/studio/newer`)
 
@@ -208,7 +208,8 @@ ten seconds at most and with no login, and fetches what is missing here into a r
 
 `bring(seen)` is the person's click. It has the turn of a landing, lets git work out the whole merge before a file is touched, and writes it as a landing does. When both sides changed the same lines, when something that is not saved
 is in the way, or when only a part of the history is here, it raises `Refused`: everything is as it was, and the message names the sentence for Claude. It writes `studio.updated` (from, to), and `newer` into the run.
-The server then closes its door, starts the new one of itself on the same port (`--again`) and waits for it, so the new one ends with whoever started the old one. Of a game's window or a program that is being made at that moment the new one knows nothing; both go on.
+Then the new server shows that it can work: started with `--try` it loads everything, builds the view once and ends, in half a minute at most. When it does, the old one closes its door, starts the new one on the same port (`--again`) and waits for it, so the new one ends with whoever started the old one. When it does not, the old one stays, the answer is 409, and the page says what to say to Claude; nothing that came in is taken back. As soon as somebody has mended it, seen within a minute, the new one comes by itself; one that was only too slow, or did not get the port, is tried again after ten minutes. When the new one fails after that, within a minute, the old one takes its place again and says the same.
+When the computer goes off while git writes, the server puts that in order at its start (`worktree.py`, `mend`), with the tools as the last commit has them and before it loads any that may be half new.
 
 ### The guards
 

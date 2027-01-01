@@ -975,7 +975,7 @@ class TestPlaying(PageCase):
           const settle = async () => { for (let i = 0; i < 9; i++) await null; };
           const run = async (most = 99) => { await settle(); while (next.length && most--) { next.shift()(); await settle(); } };
           const game = (slug) => ({ slug: slug + s.calm + s.broken, picture: "2026-12-31T08:00:00Z", film: { moments: 3, across: 2, rate: 10 } });
-          const look = (slug, place) => { const [img, canvas, words] = lookOf(game(slug), place).kids; return { img, canvas, again: words.kids.at(-1), see: eyes.get(img) }; };
+          const look = (slug, place) => { const [img, canvas, words] = lookOf(game(slug), place).kids; return { img, canvas, again: words.kids.at(-2), see: eyes.get(img) }; };
           const tell = (f) => out.push([f.again.textContent, f.canvas.hidden, f.canvas.drawn.length, fetched.length]);
           const press = (f) => f.again.on.click({ detail: 0 });
           const a = look("a", "grove"), b = look("b", "grove"), other = look("a", "gate");
@@ -999,6 +999,35 @@ class TestPlaying(PageCase):
         self.assertEqual(calm[:6], [["Watch it moving", True, 0, 0]] * 6, "who asked for less movement")
         self.assertEqual(calm[7][0::3], ["Watch again", 1], "and it moves when they ask for it")
         self.assertEqual([one[1:3] for one in broken[:6]], [[True, 0]] * 6, "without a film there is the picture")
+
+    def test_the_film_is_saved_as_a_file_twice_through_and_only_where_the_browser_can(self):
+        code = """
+          const plain = el, drawn = [], files = [], tapes = [], out = []; let big = null;
+          el = (...a) => { const n = plain(...a); Object.defineProperty(n, "textContent", { writable: true, value: "" });
+            n.getContext = () => ({ drawImage: (_, ...at) => { big = n; drawn.push(at.join(" ")); } }); n.click = () => files.push([n.href, n.download]);
+            if (s.can) n.captureStream = () => ({ getTracks: () => [{ stop() { out.push("stopped"); } }] }); return n; };
+          globalThis.IntersectionObserver = class { observe() {} unobserve() {} };
+          globalThis.Image = class { naturalWidth = 640; naturalHeight = 360; async decode() {} };
+          document = { hidden: false };
+          globalThis.setTimeout = (f) => { document.hidden = drawn.length === 1 && !out.includes("pause"); Promise.resolve().then(f); };  // somebody looks at another page for a moment
+          globalThis.URL = { createObjectURL: (film) => film.type + " " + film.size, revokeObjectURL() {} };
+          globalThis.MediaRecorder = class { constructor(stream, how) { Object.assign(this, { stream, mimeType: how.mimeType }); tapes.push(this); }
+            static isTypeSupported(kind) { return !!s.can && kind.startsWith(s.can); }
+            start() { this.at = drawn.length; } pause() { out.push("pause"); } resume() { out.push("resume"); }
+            stop() { out.push(this.at, drawn.length); if (!s.broken) this.ondataavailable({ data: "film" }); this.onstop(); } };
+          const g = { slug: "a" + s.can + s.broken, title: 'Frog: "the" pond', picture: "2026-12-31T12:00:00Z", film: { moments: 3, across: 2, rate: 10 } };
+          const save = lookOf(g).kids[2].kids.at(-1);
+          if (!save.hidden) { save.on.click({ detail: 0 }); out.push(save.textContent); save.on.click({ detail: 0 });
+            for (let i = 0; i < 200; i++) await null; }
+          return [save.hidden, files, out, tapes.length, drawn.slice(0, 4), big && [big.width, big.height], save.textContent];"""
+        on = dict(state="working")
+        mp4, webm, none, broken = self.ask([self.studio(on, can=can, broken=b) for can, b in (("video/mp4", 0), ("video/webm", 0), ("", 0), ("video/mp4", 1))], code)
+        frames = ["0 0 320 180 0 0 640 360", "320 0 320 180 0 0 640 360", "0 180 320 180 0 0 640 360", "0 0 320 180 0 0 640 360"]
+        self.assertEqual(mp4, [False, [["video/mp4 4", "Frog the pond 2026-12-31.mp4"]], ["Saving\u2026", "pause", "resume", 0, 6, "stopped"], 1, frames, [640, 360], "Save the film"])
+        self.assertEqual(webm[1], [["video/webm 4", "Frog the pond 2026-12-31.webm"]])
+        self.assertEqual((none[0], none[1]), (True, []))
+        self.assertIn(".look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }", self.page, "without that button the film still shows")
+        self.assertEqual((broken[1], broken[-1]), ([], "It could not be saved. Try again"))
 
 
 if __name__ == "__main__":

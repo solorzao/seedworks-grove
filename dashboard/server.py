@@ -17,6 +17,7 @@ Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1] [--open]
           opens that one, waits until it ends, and then takes its place. One from before an update of the
           studio stays where it is: the new one runs on the next free port then.
   --again waits up to half a minute for the port. So the server starts the new one of itself when the person has brought a newer studio in.
+  --try   loads everything, builds once what the page shows, and ends with 0 when that works. Before the server leaves it asks the new one so.
 
 Routes:
   GET  /              dashboard/static/index.html
@@ -26,7 +27,8 @@ Routes:
   GET  /api/studio    everything the page shows (tools/studio_view.py; read only), whether this server is
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
-                      whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), and since when this server runs (started)
+                      whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), since when this server runs (started),
+                      and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
                       with &sketch=1 those of its first sketch (tools/sketch.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
@@ -49,7 +51,9 @@ to programs on this computer, not to a page from anywhere else.
 """
 import argparse
 import contextlib
+import datetime
 import http.client
+import io
 import json
 import mimetypes
 import os
@@ -63,11 +67,44 @@ import tempfile
 import threading
 import time
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 HERE = Path(__file__).resolve().parent
+MEND = """import sys
+sys.path.insert(0, sys.argv[1])
+import worktree as wt
+try:
+    top, common, _, branch = wt.repository(sys.argv[2])
+    wt.mend(wt.Place(top, "studio", wt.as_typed(top), top, "", common, branch, "human", ""), top)
+except wt.Stop as e:
+    sys.exit("NOTE %s" % e)"""
+
+
+def _in_order():
+    """The computer went off while git wrote the studio's files: some are new, some old, and what is imported below may not fit together.
+    Git has all of one age, so the tools from there put the folder in order (tools/worktree.py, mend), and nothing of the studio is imported before."""
+    top = HERE.parent
+    if not (top / ".git" / "studio-forward.json").exists():
+        return
+    try:
+        whole = subprocess.run(["git", "-C", str(top), "archive", "--format=zip", "HEAD", "tools", "hooks"], stdin=subprocess.DEVNULL, capture_output=True,
+                               check=True).stdout
+        with tempfile.TemporaryDirectory(prefix="studio-whole-", ignore_cleanup_errors=True) as old:
+            zipfile.ZipFile(io.BytesIO(whole)).extractall(old)
+            subprocess.run([sys.executable, "-I", "-c", MEND, str(Path(old) / "tools"), str(top)], stdin=subprocess.DEVNULL, check=True)
+    except (OSError, subprocess.CalledProcessError, zipfile.BadZipFile):  # what is there may fit together all the same
+        print("The studio's files are half new and half old, and could not be put in order.", file=sys.stderr, flush=True)
+
+
+if __name__ == "__main__":
+    _in_order()
 STATIC = HERE / "static"
 DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
 TOOLS = HERE.parent / "tools"
@@ -105,6 +142,11 @@ _window = None  # the game's window that was opened last: see `play`
 STARTED = factory_common._now()  # the page knows a new server by it
 ASK_AGAIN = 4 * 3600  # seconds from one question for a newer studio to the next
 _newer = None  # what it has: see `_look_for_newer`
+DOOR = 30  # seconds that a new server waits for the port of the one before it
+TRY = 30  # seconds that a new server may take to show that it can work
+_new_page = ""  # "starting" while the one that lies on the disk shows that, "fails" when it could not
+_tried = None  # the files as they were then
+_try_at = float("inf")  # when it is tried once more although they are the same: it was only too slow, or another program had the port
 
 
 def _written(file):
@@ -122,6 +164,24 @@ RUNS_ON = {file: _written(file) for file in [HERE / "server.py", *(f for f in TO
 
 def _current():
     return all(_written(file) == at for file, at in RUNS_ON.items())
+
+
+def _on_disk():
+    return {file: _written(file) for file in [HERE / "server.py", STATIC / "index.html", *TOOLS.glob("*.py")]}
+
+
+def _can_start():
+    """Whether the server that lies on the disk now can take the place of this one. Else nobody would have a page any more."""
+    global _tried, _try_at
+    _tried, _try_at = _on_disk(), float("inf")
+    try:
+        return subprocess.run([sys.executable, str(HERE / "server.py"), "--try"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=TRY, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+    except subprocess.TimeoutExpired:  # perhaps the computer had much to do
+        _try_at = time.monotonic() + 600
+    except OSError:
+        pass
+    return False
 
 
 def _host_of(value):
@@ -178,11 +238,70 @@ def _start_apart(args, name):
             old.unlink()
     out, said = tempfile.mkstemp(prefix=name, suffix=".log", dir=running.home())
     with open(out, "wb"):
+        if fcntl:
+            fcntl.flock(out, fcntl.LOCK_EX)  # the tool gets it with the file, and holds it to its end: see `_at_work_on`
         how = {"before": ["-I", "-c", APART, sys.executable], "stdout": subprocess.PIPE, "stderr": out}
         try:  # out of the job as well, which on Windows can end all that is in it
             return _start(args, flags=getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how), Path(said)
         except PermissionError:  # this job lets nobody out
             return _start(args, **how), Path(said)
+
+
+def _at_work_on(said):
+    """Does the tool still run that writes into this file? The system knows, and no number of a process that may be another one's by now: what
+    `_start_apart` has locked stays so until the tool ends, and Windows renames no file, not even to its own name, that a program writes to."""
+    try:
+        if not fcntl:
+            os.rename(said, said)
+            return False
+        with open(said, "rb") as file:
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def _write_down(name, it):
+    """What was opened or begun, for the server that comes after this one."""
+    kept = {k: sorted(v) if isinstance(v, set) else v.name if k == "said" else str(v) if isinstance(v, Path) else v for k, v in it.items()}
+    with contextlib.suppress(OSError):  # then only that one does not know of it
+        records.write_atomic(running.home() / name, json.dumps(kept).encode("ascii"), own_temp=True)
+
+
+def _taken_up(name):
+    """What an earlier server has written down there, and how it stands now. None when it is over for more than a day."""
+    try:
+        it = json.loads(records.read_text(running.home() / name))
+        it = {**it, "said": running.home() / Path(it["said"]).name, "game": Path(it["game"]), "before": set(it["before"]), "until": ""}
+        if not all(isinstance(it[k], str) for k in ("project", "variant", "since")):
+            return None
+        if _at_work_on(it["said"]):
+            threading.Thread(target=_until_gone, args=(it,), daemon=True).start()
+        else:
+            it["until"] = _last_word(it["said"])
+            if running.age(it["until"]) > 24 * 3600:
+                return None
+        return it
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _last_word(said):
+    return datetime.datetime.fromtimestamp(said.stat().st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # as in the log
+
+
+def _until_gone(it):
+    """As `_until_closed`, for a tool that an earlier server has started."""
+    while _at_work_on(it["said"]):
+        time.sleep(0.5)
+    it["until"] = factory_common._now()
+
+
+def _take_up():
+    global _window, _program
+    _window, _program = _taken_up("play.json"), _taken_up("program.json")
 
 
 def _start(args, before=(), flags=0, **how):
@@ -322,6 +441,7 @@ def play(project, game_dir, variant, is_sketch=False):
         since, before = factory_common._now(), _bundles(game_dir)
         proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play-")
         _window = window = {"project": project, "variant": variant, "sketch": is_sketch, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
+        _write_down("play.json", window)
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
     return 200, {"ok": True}
 
@@ -363,7 +483,8 @@ def make_program(project, game_dir):
             return 409, {"ok": False, "reason": ONE_PROGRAM}
         since = factory_common._now()
         proc, said = _start_apart(["program.py", "make", str(game_dir)], "program-")
-        _program = now = {"project": project, "since": since, "until": "", "said": said}
+        _program = now = {"project": project, "variant": "", "since": since, "until": "", "said": said, "game": game_dir, "before": set()}
+        _write_down("program.json", now)
         threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
     return 200, {"ok": True}
 
@@ -389,9 +510,9 @@ def program():
             "said": [line[:600] for line in said][:20], "file": file}
 
 
-def _look_for_newer(over):
+def _look_for_newer(over, srv):
     """Beside the server, until `over` is set: whether there is a newer studio. The network is asked at the start and then every few hours;
-    what came since by another way, such as git in a window of the person's, is seen within a minute."""
+    what came since by another way, such as git in a window of the person's, is seen within a minute. So is a new server that did not start and was mended."""
     global _newer
     due = time.monotonic()
     while True:
@@ -399,6 +520,9 @@ def _look_for_newer(over):
             due += ASK_AGAIN
             newer.ask()
         _newer = newer.found()
+        if _new_page == "fails" and (_on_disk() != _tried or time.monotonic() >= _try_at) and _can_start():  # somebody has mended it
+            srv.newer = True
+            return srv.shutdown()
         if over.wait(60):
             return
 
@@ -409,6 +533,17 @@ def _next(view):
         return [{k: v for k, v in item.items() if k != "how"} for item in whats_next.items(view)["now"]]
     except Exception:  # noqa: BLE001  (the page still gets everything else)
         return []
+
+
+def _studio():
+    """Everything the page shows, as JSON."""
+    view = studio_view.build()
+    return _as_json({**view, "next": _next(view), "playing": playing(), "program": program(), "screen": screen(),
+                     "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
+                     "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
+
+
+NO_START = "The newer studio is here, but its page does not start. So this one stays."
 
 
 def _sentence(refused):
@@ -500,10 +635,7 @@ class Handler(BaseHTTPRequestHandler):
     def _read(self, parts):
         """The answer to a GET: what _send takes."""
         if parts.path == "/api/studio":
-            view = studio_view.build()
-            return 200, _as_json({**view, "next": _next(view), "playing": playing(), "program": program(), "screen": screen(),
-                                  "current": _current(), "newer": _newer, "started": STARTED,
-                                  "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
+            return 200, _studio()
         if parts.path == "/api/state":
             return 200, _as_json(studio_events.state(studio_view.sound_events()))
         if parts.path == "/api/events":
@@ -765,6 +897,7 @@ class Handler(BaseHTTPRequestHandler):
         return make_program(project, game_dir)
 
     def _bring(self, body):
+        global _newer, _new_page
         seen = body.get("seen")
         if not isinstance(seen, str) or not re.fullmatch("[0-9a-f]{40,64}", seen):
             return 400, {"error": "invalid seen"}
@@ -772,7 +905,11 @@ class Handler(BaseHTTPRequestHandler):
             newer.bring(seen)
         except newer.Refused as e:
             return 409, {"ok": False, "reason": str(e)}
-        return 200, {"ok": True}
+        _newer, _new_page = newer.found(), "starting"
+        if _can_start():
+            return 200, {"ok": True}
+        _new_page = "fails"
+        return 409, {"ok": False, "reason": NO_START}
 
 
 class Server(ThreadingHTTPServer):
@@ -850,22 +987,30 @@ def _at_the_door(host, port, wait):
 
 def _the_new_one(host, port):
     """Start the server that lies on the disk now, in the place of this one, and wait for it. So it is a child of whoever started this one, and
-    ends with it. Returns its exit code."""
+    ends with it. Returns only when that one has failed soon, although it had shown that it can work: whether it was the port that it never got."""
+    began, stopped = time.monotonic(), []
     new = subprocess.Popen([sys.executable, str(HERE / "server.py"), "--host", host, "--port", str(port), "--again"])
-    signal.signal(signal.SIGTERM, lambda *_: new.terminate())
+    before = signal.signal(signal.SIGTERM, lambda *_: (stopped.append(True), new.terminate()))
     while True:
         try:
-            return new.wait()
+            code = new.wait()
+            break
         except KeyboardInterrupt:  # Ctrl-C reaches the new one too, and it ends
-            pass
+            stopped.append(True)
+    if code == 0 or stopped or time.monotonic() - began > 2 * DOOR:
+        raise SystemExit(code)
+    signal.signal(signal.SIGTERM, before)
+    return time.monotonic() - began >= DOOR
 
 
 def main(argv=None):
+    global _new_page, _tried, _try_at
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8788)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--open", action="store_true", help="open the page in the browser")
     ap.add_argument("--again", action="store_true", help="wait for the port: a server of this studio has just left it")
+    ap.add_argument("--try", dest="only_try", action="store_true", help="show that this server can work, and end")
     args = ap.parse_args(argv)
     if not 0 <= args.port <= 65535:
         raise SystemExit("Port %d cannot be used: a port is a number up to 65535. Give --port another one, or leave it out." % args.port)
@@ -877,12 +1022,15 @@ def main(argv=None):
         os.environ.pop(name, None)
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))
+    if args.only_try:
+        _studio(), (STATIC / "index.html").read_bytes()
+        return
     at = "127.0.0.1" if args.host == "0.0.0.0" else args.host  # 0.0.0.0 is an address to listen on, not one to open
     old = ""  # the page of a server from before an update. Nobody here can stop it, so the new one goes onto the next free port
     for port in range(args.port, min(args.port + PORTS, 65536)):
         page = "http://%s:%d/" % (at, port)
         try:
-            srv = _at_the_door(args.host, port, 30 if args.again else 0)
+            srv = _at_the_door(args.host, port, DOOR if args.again else 0)
             break
         except OSError as e:
             why, there = e, _runs_there(at, port) if args.open else None
@@ -912,18 +1060,28 @@ def main(argv=None):
         print("Only this computer in the cloud can open that address: show the person a picture of the page.", flush=True)
     if args.open and screen():  # beside the server: some browsers hold up whoever opens them, and wait for the page themselves
         threading.Thread(target=webbrowser.open, args=("http://%s:%d/" % (at, srv.server_address[1]),), daemon=True).start()
-    over = threading.Event()
-    threading.Thread(target=_look_for_newer, args=(over,), daemon=True).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        over.set()
-        srv.server_close()
-    if srv.newer is True:
+    _take_up()
+    while True:
+        over = threading.Event()
+        threading.Thread(target=_look_for_newer, args=(over, srv), daemon=True).start()
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            over.set()
+            srv.server_close()
+        if srv.newer is not True:
+            return
         print("A newer studio was brought in. The new dashboard takes the place of this one.", flush=True)
-        raise SystemExit(_the_new_one(args.host, srv.server_address[1]))
+        port = srv.server_address[1]
+        _try_at = time.monotonic() + 600 if _the_new_one(args.host, port) else float("inf")
+        _new_page, _tried = "fails", _on_disk()
+        try:
+            srv = _at_the_door(args.host, port, DOOR)
+        except OSError as e:
+            raise SystemExit("Port %d cannot be used any more (%s), so there is no dashboard now. Start it anew: python dashboard/server.py" % (port, e))
+        print("The new dashboard did not start, so this one goes on. Ctrl-C stops it.", flush=True)
 
 
 if __name__ == "__main__":

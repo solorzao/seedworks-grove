@@ -943,12 +943,13 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look-now:empty { display: none; }
-.look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
-.look .link { margin-left: 12px; color: inherit; }
+.look figcaption { display: flex; flex-wrap: wrap; column-gap: 12px; padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
+.look .link { color: inherit; }
+.look figcaption > span:has(~ .link:not([hidden]) ~ .link:not([hidden])) { flex-basis: 100%; }  /* else it is one line or two, as the words of the buttons change */
 .now-body .look :is(img, canvas) { max-height: 280px; }
 .look canvas { cursor: pointer; background: var(--ink); }
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
-.look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):has(.link[hidden]) { display: none; }  /* neither a picture nor a film */
+.look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }  /* neither a picture nor a film */
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 </style>
 </head>
@@ -1598,7 +1599,10 @@ async function poll() {
     [trouble, again] = older ? ["The studio was updated, and this page still comes from the old one.", location.port === "8788" ? OPEN_NEW : "Stop its server, and start it again"]
       : !answer.ok ? ["The server had a problem: " + (body.error || "it gave no reason") + ".", ""]
       : loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];
+    if (older && body.new_page) [trouble, again] = [body.new_page === "fails" ? NO_START : COMES, ""];
     if (!answer.ok) throw new Error(trouble);
+    if (body.new_page === "fails") coming = null;  // the old one is back
+    if (studio && studio.new_page && body.started !== studio.started) return location.reload();
     if (coming && body.started !== coming.started) return location.reload();  // the new server answers. What is typed here is kept
     // A button that is drawn again while it is pressed loses the click, so the new state waits for it, a second at most.
     for (let i = 0; i < 20 && document.querySelector("button:active, summary:active"); i++) await new Promise((r) => setTimeout(r, 50));
@@ -1852,10 +1856,12 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
    new one take its place, and this page loads itself again. */
-const COMES = "The newer studio starts. This page comes back by itself in a moment.", NEW_ONE = "seedworks-grove/newer", newerSaid = el("div", "answer");
+const COMES = "The newer studio starts. This page comes back by itself in a moment.", NO_START = "The newer studio is here, but its page does not start.", NEW_ONE = "seedworks-grove/newer", newerSaid = el("div", "answer");
 let coming = null, isNew = false;
 try { isNew = !!sessionStorage.getItem(NEW_ONE); sessionStorage.removeItem(NEW_ONE); } catch (e) { /* it may not be kept: then only the page says it, by being the new one */ }
-section("newer", () => studio.newer || isNew ? { ...studio.newer, comes: !!coming } : null, (d) => {
+section("newer", () => studio.newer || isNew || studio.new_page === "fails" ? { ...studio.newer, comes: !!coming, fails: studio.new_page === "fails" } : null, (d) => {
+  if (!d.id && d.fails) return [heading("newer", NO_START.slice(0, -1)), el("p", "", "So the page of before goes on. Your games and all that you have said are as they were. Say to Claude:"),
+    el("p", "", "\u201cThe page of the newer studio does not start. Find out why with python dashboard/server.py --try, and mend it.\u201d"), el("p", "", "Once it is mended, this page changes by itself.")];
   if (!d.id) return [heading("newer", "This is the newer studio now"), el("p", "", "Your games and all that you have said are as they were.")];
   if (newerSaid.of !== d.id) { newerSaid.replaceChildren(); newerSaid.of = d.id; }
   const summary = el("summary", "", "What is new", icon("i-chev", 16));
@@ -1928,7 +1934,7 @@ function programRow(slug, p) {
 const shots = {};
 function lookOf(g, place = "grove", first = false) {  // first: that of the sketch, also when the game has a picture of its own
   const s = playable(g), ofSketch = !!s && !!s.at && (first || !g.picture);
-  if (ofSketch) g = { ...g, picture: s.at, film: s.film };
+  if (ofSketch) g = { ...g, picture: s.at, film: s.film, ofSketch };
   if (g && !g.picture && !g.chosen && g.sketch && !s && place === "grove") return el("figure", "look", el("div", "none", icon("i-sprout", 64)), el("figcaption", "", "Its picture comes with the sketch"));
   if (g && !g.picture && g.chosen) {  // there is nothing to see of it yet but the picture that the person has chosen
     const its = place + "/" + g.slug + "/", key = its + "draft/" + g.chosen.name + g.chosen.at;
@@ -1948,7 +1954,7 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture), film && film.again));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)), film && film.again, film && film.save));
 }
 
 /* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */
@@ -2028,30 +2034,51 @@ function nextFilm() {
 }
 function filmOf(g, img, its) {
   const { moments, across, rate } = g.film, canvas = el("canvas"), film = { id: g.slug + "/" + g.picture, canvas };
-  let reel = null;
+  let reel = null, saving = false;
   canvas.hidden = true;
   const stop = () => { if (running && running.film === film) { running = null; film.say(); } };
   film.again = button("link small", "film/" + its, () => running && running.film === film ? stop() : film.play());
   film.say = () => { film.again.textContent = running && running.film === film ? "Stop" : shown.has(film.id) ? "Watch again" : "Watch it moving"; };
+  const fetched = async () => {
+    if (!reel) { reel = new Image(); reel.src = img.src + "&film=1"; }
+    try { await reel.decode(); } catch {
+      reel = null;
+      film.again.hidden = film.save.hidden = true;  // then there is the picture, as without a film
+    }
+    return reel && { reel, wide: reel.naturalWidth / across, high: reel.naturalHeight / Math.ceil(moments / across) };
+  };
+  const show = (on, n, { reel, wide, high }, times = 1) => on.drawImage(reel, n % across * wide, Math.floor(n / across) * high, wide, high, 0, 0, wide * times, high * times);
+  film.save = button("link small", "film/save/" + its, async () => {
+    if (saving) return;
+    saving = true;
+    film.save.textContent = "Saving\u2026";
+    let good = false;
+    try {
+      const its = await fetched();
+      if (its) { saveAs(await filmed(its, moments, rate, show), filmName(g)); good = true; }
+    } catch (e) { console.error(e); }
+    saving = false;
+    film.save.textContent = good ? SAVE_FILM : "It could not be saved. Try again";
+  }, SAVE_FILM);
+  film.save.hidden = !filmKind();
   film.play = async () => {
     const before = running, mine = running = { film };
     if (before) before.film.say();
     shown.add(film.id);
     film.say();
-    if (!reel) { reel = new Image(); reel.src = img.src + "&film=1"; }
-    try { await reel.decode(); } catch {
-      reel = null;
-      film.again.hidden = true;  // then there is the picture, as without a film
+    const its = await fetched();
+    if (!its) {
       if (running === mine) { running = null; nextFilm(); }
       return;
     }
-    const wide = canvas.width = reel.naturalWidth / across, high = canvas.height = reel.naturalHeight / Math.ceil(moments / across);
+    canvas.width = its.wide;
+    canvas.height = its.high;
     const on = canvas.getContext("2d");
     let n = 0, due = 0;
     const step = (now) => {
       if (running !== mine) return;
       if (n === moments || !canvas.isConnected) { canvas.hidden = !img.hidden; stop(); nextFilm(); return; }
-      on.drawImage(reel, n % across * wide, Math.floor(n / across) * high, wide, high, 0, 0, wide, high);
+      show(on, n, its);
       canvas.hidden = false;
       due = (n++ && now - due < 500 ? due : now) + 1000 / rate;  // after a pause it goes on where it was
       setTimeout(() => requestAnimationFrame(step), due - now);
@@ -2065,6 +2092,48 @@ function filmOf(g, img, its) {
   eye.observe(img);
   img.addEventListener("error", () => { canvas.hidden = false; eye.unobserve(img); eye.observe(canvas); });  // without a picture the film stands alone, and rests on its last moment
   return film;
+}
+
+/* A file of the film, for somebody who has not this page. The browser makes it out of a canvas that nobody sees, in the time that the film takes.
+   It goes through twice: once is over before one has seen it. */
+const SAVE_FILM = "Save the film", SMALL = 960;
+const filmKind = () => !globalThis.MediaRecorder || !el("canvas").captureStream ? "" : ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm", "video/mp4"].find((kind) => MediaRecorder.isTypeSupported(kind)) || "";
+const filmName = (g) => { const at = new Date(g.picture), two = (n) => String(n).padStart(2, "0");
+  return (g.title + (g.ofSketch ? ", first sketch" : "")).replace(/[\s\\/:*?"<>|\u0000-\u001f]+/g, " ").trim() + " " + [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join("-"); };
+async function filmed(its, moments, rate, show) {
+  const canvas = el("canvas"), times = its.wide < SMALL ? 2 : 1, parts = [];
+  canvas.width = its.wide * times & ~1;  // mp4 takes even numbers alone
+  canvas.height = its.high * times & ~1;
+  const on = canvas.getContext("2d", { alpha: false }), tape = new MediaRecorder(canvas.captureStream(), { mimeType: filmKind(), videoBitsPerSecond: 6e6 });
+  on.imageSmoothingQuality = "high";
+  const over = new Promise((done, no) => { tape.onstop = done; tape.onerror = (e) => no(e.error || e); });
+  tape.ondataavailable = (e) => parts.push(e.data);
+  tape.start();
+  let due = performance.now();
+  for (let n = 0; n < 2 * moments; n++) {
+    if (document.hidden) {  // the browser lets such a page do little, and the film would stand still
+      tape.pause();
+      while (document.hidden) await new Promise((r) => setTimeout(r, 200));
+      tape.resume();
+      due = performance.now();
+    }
+    show(on, n % moments, its, times);
+    due += 1000 / rate;
+    await new Promise((r) => setTimeout(r, due - performance.now()));
+  }
+  tape.stop();
+  await over;
+  for (const track of tape.stream.getTracks()) track.stop();
+  const film = new Blob(parts, { type: tape.mimeType.split(";")[0] });
+  if (!film.size) throw new Error("the browser made no film");
+  return film;
+}
+function saveAs(film, name) {
+  const link = el("a");
+  link.href = URL.createObjectURL(film);
+  link.download = name + (film.type === "video/mp4" ? ".mp4" : ".webm");
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 6e4);
 }
 
 /* The biggest words on the page. Nothing to decide is not the same as nothing to do: no agent starts by itself. So they

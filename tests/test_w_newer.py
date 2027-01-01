@@ -361,9 +361,7 @@ class ServerTests(NewerCase):
             time.sleep(0.1)
         self.fail("the page never got that far: %s" % (self.tmp / "said.txt").read_text(encoding="utf-8"))
 
-    def test_after_the_click_the_new_server_answers_on_the_same_port_and_ends_with_the_old_one(self):
-        name = "dashboard/static/index.html"
-        put(self.public, {name: (self.public / name).read_text(encoding="utf-8") + "<!-- newer -->\n"}, "A newer page")
+    def start(self):
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
             self.port = free.getsockname()[1]
@@ -372,7 +370,12 @@ class ServerTests(NewerCase):
                                    stdin=subprocess.DEVNULL, stdout=said, stderr=said)
         self.addCleanup(old.wait, 20)
         self.addCleanup(old.terminate)
-        before = self.view(lambda v: v["newer"])
+        return old, self.view(lambda v: v["newer"])
+
+    def test_after_the_click_the_new_server_answers_on_the_same_port_and_ends_with_the_old_one(self):
+        name = "dashboard/static/index.html"
+        put(self.public, {name: (self.public / name).read_text(encoding="utf-8") + "<!-- newer -->\n"}, "A newer page")
+        old, before = self.start()
         self.assertEqual(before["newer"]["new"], ["A newer page"])
         seen = {"seen": before["newer"]["id"]}
         self.assertEqual(self.ask("POST", "/api/newer", seen, origin=False)[0], 403)
@@ -392,6 +395,60 @@ class ServerTests(NewerCase):
                 self.ask("GET", "/api/studio")
         else:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(old.pid)], capture_output=True)
+
+    def test_a_newer_studio_whose_server_does_not_start_leaves_the_old_one_where_it_is(self):
+        name = "tools/studio_view.py"  # it can be read, and fails only when the page asks
+        put(self.public, {name: (self.public / name).read_text(encoding="utf-8") + "\n\ndef build():\n    raise ValueError\n"}, "A newer view")
+        old, before = self.start()
+        code, said = self.ask("POST", "/api/newer", {"seen": before["newer"]["id"]})
+        self.assertEqual((code, said), (409, {"ok": False, "reason": server.NO_START}))
+        after = self.ask("GET", "/api/studio")[1]
+        self.assertEqual((after["started"], after["new_page"], after["newer"], after["current"]), (before["started"], "fails", None, False))
+        self.assertIsNone(old.poll())
+        self.assertIn("raise ValueError", (self.studio / name).read_text(encoding="utf-8"), "nothing that came in is taken back")
+        self.assertEqual(len(self.log()), 1)
+
+    def test_a_new_server_that_fails_after_it_has_shown_that_it_can_work_gives_the_place_back(self):
+        name = "dashboard/server.py"
+        put(self.public, {name: (self.public / name).read_text(encoding="utf-8").replace("    _take_up()\n", "    raise ValueError\n")}, "A newer server")
+        old, before = self.start()
+        self.assertEqual(self.ask("POST", "/api/newer", {"seen": before["newer"]["id"]})[0], 200)
+        after = self.view(lambda v: v["new_page"] == "fails")
+        self.assertEqual((after["started"], after["current"]), (before["started"], False))
+        old.terminate()  # and it can be ended as before
+        self.assertNotEqual(old.wait(20), 0)
+
+    def half_new(self):
+        """The computer went off while git wrote: one tool is there by half, one is new, and git's lock is still there."""
+        new = put(self.public, {"tools/studio_view.py": "VALUE = 1\n", "tools/worktree.py": "VALUE = 1\n", "tools/b.py": "new\n"}, "Theirs")
+        self.found()
+        old, home = git(self.studio, "rev-parse", "HEAD"), self.studio / ".git"
+        begun = {"old": old, "new": new, "ticket": "", "stage": "backlog", "given_up": "", "mine": [], "log": "", "was": []}
+        (home / wt._BEGUN).write_text(json.dumps(begun), encoding="ascii")
+        (self.studio / "tools" / "studio_view.py").write_text("VAL", encoding="utf-8")
+        (self.studio / "tools" / "worktree.py").unlink()  # also the tool that puts it in order may be the one that is missing
+        (self.studio / "tools" / "b.py").write_text("new\n", encoding="utf-8")
+        (home / "index.lock").touch()
+
+    def tried(self):
+        return subprocess.run([sys.executable, "dashboard/server.py", "--try"], cwd=self.studio, stdin=subprocess.DEVNULL, capture_output=True,
+                              encoding="utf-8", timeout=60)
+
+    def test_an_update_that_was_cut_off_is_put_in_order_before_the_server_loads_what_is_half_new(self):
+        self.half_new()
+        os.utime(self.studio / ".git" / "index.lock", (1, 1))  # from before the computer was started
+        ran = self.tried()
+        self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+        self.assertEqual(git(self.studio, "status", "--porcelain"), "")
+        self.assertFalse((self.studio / ".git" / wt._BEGUN).exists())
+        self.assertFalse((self.studio / "tools" / "b.py").exists())
+
+    def test_the_lock_of_a_git_that_may_still_be_at_work_stays(self):
+        self.half_new()
+        with mock.patch.object(wt, "_PAUSES", ()), self.assertRaises(wt.Stop):
+            top, common, _, branch = wt.repository(self.studio)
+            wt.mend(wt.Place(top, "studio", str(top), top, "", common, branch, "human", ""), top)
+        self.assertTrue((self.studio / ".git" / "index.lock").exists())
 
 
 class PageTests(PageCase):
@@ -417,7 +474,58 @@ class PageTests(PageCase):
         self.assertIn("if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES", poll)
 
 
+    def test_when_the_new_server_does_not_start_the_page_says_so_and_what_to_say_to_claude(self):
+        fails, again = self.ask([self.studio(None, newer=None, new_page="fails"), self.studio(None, newer=self.NEW, new_page="fails")],
+                                'return [said(drawn("newer")), !!find(drawn("newer"), "newer/bring")];')
+        self.assertRegex(fails[0], "^The newer studio is here, but its page does not start.*Say to Claude:.*--try.*changes by itself")
+        self.assertEqual((fails[1], again[1]), (False, True), "one that is newer still may have it right")
+        poll = self.page.split("\nasync function poll(")[1].split("\n}\n")[0]
+        self.assertIn('if (older && body.new_page) [trouble, again] = [body.new_page === "fails" ? NO_START : COMES, ""];', poll)
+        self.assertIn("if (studio && studio.new_page && body.started !== studio.started) return location.reload();", poll)
+        self.assertIn('if (body.new_page === "fails") coming = null;', poll)
+
+
 class DoorTests(unittest.TestCase):
+    def test_a_new_server_that_was_mended_takes_the_place_without_a_click(self):
+        over, srv = mock.Mock(**{"wait.return_value": True}), mock.Mock(newer=False)
+        with mock.patch.multiple(server, _new_page="fails", _tried={}, _newer=None), mock.patch.object(server.newer, "ask"), \
+                mock.patch.object(server.newer, "found", return_value=None), mock.patch.object(server, "_can_start", side_effect=[False, True]) as tried:
+            server._look_for_newer(over, srv)
+            self.assertIs(srv.newer, False)
+            server._look_for_newer(over, srv)
+            self.assertIs(srv.newer, True)
+            srv.shutdown.assert_called_once()
+            with mock.patch.object(server, "_tried", server._on_disk()):
+                server._look_for_newer(over, srv)  # nothing has changed since: it is not tried every minute
+        self.assertEqual(tried.call_count, 2)
+
+    def test_a_new_server_that_was_only_too_slow_is_tried_again_after_a_while(self):
+        over, srv = mock.Mock(**{"wait.return_value": True}), mock.Mock(newer=False)
+        slow = subprocess.TimeoutExpired("server.py", server.TRY)
+        with mock.patch.multiple(server, _new_page="fails", _tried=None, _try_at=0, _newer=None), mock.patch.object(server.newer, "ask"), \
+                mock.patch.object(server.newer, "found", return_value=None), \
+                mock.patch.object(server.subprocess, "run", side_effect=[slow, mock.Mock(returncode=0)]) as run:
+            self.assertFalse(server._can_start())
+            server._look_for_newer(over, srv)
+            self.assertEqual(run.call_count, 1, "not at once")
+            with mock.patch.object(server.time, "monotonic", return_value=time.monotonic() + 700):
+                server._look_for_newer(over, srv)
+        self.assertIs(srv.newer, True)
+
+    def test_the_old_server_goes_on_only_when_the_new_one_failed_soon_and_nobody_ended_it(self):
+        def after(seconds, *ended):
+            clock = mock.Mock(**{"monotonic.side_effect": [0] + 9 * [seconds]})
+            with mock.patch.object(server.subprocess, "Popen", return_value=mock.Mock(**{"wait.side_effect": ended})), \
+                    mock.patch.object(server.signal, "signal") as signals, mock.patch.object(server, "time", clock):
+                port = server._the_new_one("127.0.0.1", 1)
+            self.assertIs(signals.call_args.args[1], signals.return_value, "and it can be ended as before")
+            return port
+        self.assertIs(after(5, 1), False)
+        self.assertIs(after(server.DOOR + 1, 1), True, "it has waited for the port in vain")
+        for ended in ((5, 0), (5, KeyboardInterrupt, 1), (3600, 1)):
+            with self.assertRaises(SystemExit):
+                after(*ended)
+
     def test_the_new_server_comes_also_when_the_page_was_closed_before_its_answer(self):
         body = b'{"seen": "%s"}' % (b"a" * 40)
         on = mock.Mock(spec=server.Handler, path="/api/newer", rfile=io.BytesIO(body), server=mock.Mock(newer=False),

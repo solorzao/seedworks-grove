@@ -339,9 +339,10 @@ On another computer you then get the studio running as at the top of this page, 
 
 **What is new in the studio itself** the page tells you, a few hours after it is there at the latest. The button "Bring it in" does
 the rest: your games, your words and your own changes stay, and the page comes back as the new one. When something is in the way,
-nothing is changed, and the page says what to say to Claude. To know of it, the studio asks GitHub every few hours whether there is
-something new: that is git's own question, and nothing about you or your games goes along. To switch that off, write `"newer": false`
-and a comma into the file `studio.json`, below its first line.
+nothing is changed, and the page says what to say to Claude. When the computer went off meanwhile, start the page again: it puts that in
+order. Should it not start, say to Claude: "The computer went off while the newer studio came in. Put its files in order."
+To know of something newer, the studio asks GitHub every few hours: that is git's own question, and nothing about you or your games
+goes along. To switch that off, write `"newer": false` and a comma into the file `studio.json`, below its first line.
 
 Without the page you get it with this line. Then do step 3 of "Line by line" once more, and begin a new conversation with
 Claude: one that is open may go on with the old rules, and does not know a new command. In the cloud `git fetch --unshallow` comes

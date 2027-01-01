@@ -2861,6 +2861,10 @@ def mend(place, folder):
         except (FileNotFoundError, ValueError):  # it has ended meanwhile, or the computer went off before the disk had all of it
             file.unlink(missing_ok=True)
             return
+        with contextlib.suppress(OSError):  # the git that was at work there has left its lock. One from before the computer was started is nobody's any more
+            lock = git_home(folder) / "index.lock"
+            if lock.stat().st_mtime < time.time() - min(600, time.monotonic()):
+                lock.unlink()
         no_lock(folder, cut_off)
         _settle(folder, begun)
         print("NOTE %s. They are in order again: all of them %s." % (
