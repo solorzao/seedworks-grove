@@ -215,7 +215,8 @@ Assets/
                              Streets.cs a town with its streets, squares and houses.
                              Lives.cs is people with a day of their own, and an hour of their own, who remember what was done and said, Crowd.cs others in the
                              streets, and Ways.cs how all of them walk round what is solid and round each other
-                             Chamber.cs is a room that one goes into, with its furniture and the way in and out.
+                             Chamber.cs is a room that one goes into, with its furniture and the way in and out, and Rooms.cs how the people
+                             of Lives.cs go into them, work there, and are met.
   Game/                      the thin layer that Godot runs: input, picture, F1, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
@@ -224,6 +225,7 @@ Assets/
                              sounds, Bandstand.cs a figure that plays one,
                              Kit/Choices.cs shows what one can answer, Kit/Book.cs is the journal (Chart.cs its map, Ink.cs the pen for both),
                              Kit/Indoors.cs draws the rooms with their light, Kit/Furniture.cs what stands in them,
+                             Kit/Clocks.cs clocks on walls, posts and towers that go, strike and can be set,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kit/Town.cs a town, and leads the camera through its alleys,
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
