@@ -2963,6 +2963,13 @@ function wayLine(slug, c, key) {
   });
   return node;
 }
+/* The story among what is to be read before the yes to a plan: as its line, and not as the text of its file. */
+function planStory(slug) {
+  const g = gameOf(slug), story = g && g.story;
+  if (!story || !story.moments.length) return null;
+  const open = (from) => showWay(from, g, { label: "Your story", means: story.about }, story), larger = button("btn small", "larger/plan/" + slug, () => open(larger), "See your story large");
+  return el("div", "way", el("p", "", "Your story, as it goes on in the game:"), wayBox(g, story, true, () => open(larger)), larger);
+}
 /* What the studio notices, each a button that lights up its moments. And other ways for all of it. */
 function noticedBox(g, story, lit) {
   const list = story.notices || [], all = tale.doing === "ask" && !tale.open;
@@ -4018,7 +4025,7 @@ function questionCard({ w, shows }) {
   const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
-  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null;  // a plan is read before the yes to it
+  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map((one) => one.name === "docs/story.txt" && planStory(w.game) || textFold(one)))) : null;  // a plan is read before the yes to it
   const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
   if (more) more.tabIndex = -1;
   return [
