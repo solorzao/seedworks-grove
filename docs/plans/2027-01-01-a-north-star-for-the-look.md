@@ -34,7 +34,7 @@ person changes it. They can at any time: "Show me my game in another style" draw
   `"pixel": {"name": "Pixel art", "says": "Large square points and few colours, as on an old console.", "for": "both", "letters": "pixels", "draw": ["..."]}`.
   `for` is `flat` (two dimensions), `deep` (three) or `both`. `letters` is a font of catalog/fonts.json that comes with the style, or "". `draw` holds
   two to five short rules for whoever draws or builds in it ("No line thinner than 4 units: it would break into single points").
-- `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, 800 wide, under 70 KB, made by `tools/styles.py samples`.
+- `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, at most 800 wide, under 60 KB, made by `tools/styles.py samples`.
 - `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`, which
   `tools/palette.py` takes out of the drawing, and `points: 180`, how many points pixel art has from top to foot. Game.csproj takes it into the program, Kit/Style.cs
   reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.

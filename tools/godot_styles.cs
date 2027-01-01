@@ -129,9 +129,14 @@ namespace Game.Runtime
         private static void Save(Image image, int wide, int most, string to)
         {
             image.Convert(Image.Format.Rgb8);
-            image.Resize(wide, wide * 9 / 16, Image.Interpolation.Lanczos);
             byte[] bytes = null;
-            for (float good = 0.92f; good > 0.2f && (bytes == null || bytes.Length > most); good -= 0.06f) bytes = image.SaveWebpToBuffer(true, good);
+            for (; bytes == null || bytes.Length > most && wide > 320; wide = wide * 7 / 128 * 16) // one that is full of fine lines does not get light enough, and gets smaller
+            {
+                using Image shown = (Image)image.Duplicate();
+                shown.Resize(wide, wide * 9 / 16, Image.Interpolation.Lanczos);
+                bytes = null;
+                for (float good = 0.92f; good > 0.3f && (bytes == null || bytes.Length > most); good -= 0.06f) bytes = shown.SaveWebpToBuffer(true, good);
+            }
             File.WriteAllBytes(to + ".new", bytes);
             File.Move(to + ".new", to, true); // whoever looks at the old one sees all of it
             GD.Print("@ made " + to);
