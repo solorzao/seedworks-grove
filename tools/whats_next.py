@@ -49,7 +49,8 @@ A game of which nothing is named, nothing waits and nobody is at work gets the i
 each answer or decision of the person's about it, and after each thing that is new in it.
 
 The bell is a program in the background of the conversation that runs the studio (tools/running.py). It ends when that conversation
-rests and there is something to go on with, and Claude Code wakes a conversation when such a program ends. For the same
+rests and there is something to go on with, or something is worth a call to the person (tools/calls.py, once for each call), and
+Claude Code wakes a conversation when such a program ends. For the same
 things it rings later each time (LATER), and after running.MOST_RINGS times not again until they change. A conversation whose turn
 ended with an error is woken by hooks/keep_going.py. The bell ends by itself when Claude Code is gone. Where nobody sits at
 the computer, Claude Code ends a program in the background after two hours, and wakes the conversation then as well. It reads whatever

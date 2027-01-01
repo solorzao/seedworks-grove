@@ -106,7 +106,8 @@ class WhatIsWorthACall(NextBase):
         qid = self.ask("demo T-0009", title="Is the village good enough to go on?")
         for how in (dict(now=("something",), rests=True), dict(now=(), rests=False)):
             self.assertEqual(self.look(**how), "", how)
-        self.assertEqual(self.look(now=(), rests=True), 'Demo Game: the studio can only go on when you have answered: "Is the village good enough to go on?"')
+        said = 'Demo Game: the studio can only go on when you have answered: "Is the village good enough to go on?"'
+        self.assertEqual(self.look(now=(), rests=True), said)
         self.assertEqual(calls.last()["card"], "question/demo/" + qid)
         self.assertEqual(self.later(now=(), rests=True), "", "never twice for the same")
         self.ask("demo T-0008", title="And the mill?")
@@ -120,7 +121,8 @@ class WhatIsWorthACall(NextBase):
         said = {kind: calls._in_words([], [("x", dict(item, kind=kind, **more))]) for kind, more in (
             ("gate", {}), ("request", {"id": "R-0001", "text": "A longer evening"}), ("trial", {"id": "E-0001", "text": "How fast is the frog?"}))}
         self.assertEqual(said, {
-            "gate": "Demo Game: the studio can only go on when you have said yes or no to the first short piece of your game, which you can play from start to finish.",
+            "gate": "Demo Game: the studio can only go on when you have said yes or no to the first short piece of your game, "
+                    "which you can play from start to finish.",
             "request": 'Demo Game: the studio can only go on when you have said yes or no to this: "A longer evening"',
             "trial": 'Demo Game: the studio can only go on when you have answered: "How fast is the frog?"'})
         two = calls._in_words([], [("x", dict(item, kind="question")), ("y", dict(item, kind="question", game="studio", title="The studio"))])
@@ -136,7 +138,8 @@ class WhatIsWorthACall(NextBase):
     def test_something_to_play_and_that_all_waits_are_one_call(self):
         self.ticket("T-0001", "done", kind="sketch")
         self.ask("demo T-0009")
-        self.assertEqual(self.look(now=(), rests=True), "Demo Game: the sketch can be played now. The studio can only go on when you have answered.")
+        both = "Demo Game: the sketch can be played now. The studio can only go on when you have answered."
+        self.assertEqual(self.look(now=(), rests=True), both)
         self.assertEqual(self.later(now=(), rests=True), "")
 
 
@@ -152,7 +155,8 @@ class TheConversation(NextBase):
             self.list()
             self.ticket("T-0001", "done", kind="sketch")
             said = self.list()
-            self.assertEqual(said.splitlines()[0], "Worth a call. First a PushNotification with these words: Demo Game: the sketch can be played now.")
+            first = "Worth a call. First a PushNotification with these words: Demo Game: the sketch can be played now."
+            self.assertEqual(said.splitlines()[0], first)
             self.assertNotIn("Worth a call", self.list())
         self.ticket("T-0002", "done")
         an_hour_later()
@@ -171,7 +175,8 @@ class TheConversation(NextBase):
 class TheBell(NextBase):
     def test_it_wakes_the_conversation_once_for_a_call_that_became_due_while_it_rested_and_not_when_none_reaches_the_phone(self):
         self.slice()
-        with a_run(), mock.patch.object(running, "window", return_value=lambda: True), mock.patch.object(whats_next, "items", return_value={"now": [], "waits": []}):
+        nothing_to_do = mock.patch.object(whats_next, "items", return_value={"now": [], "waits": []})
+        with a_run(), mock.patch.object(running, "window", return_value=lambda: True), nothing_to_do:
             def rings():
                 running.note(state=running.RESTING, bell={})
                 time = iter(range(0, 10 ** 6, 61))
@@ -198,15 +203,16 @@ class TheMessageToThePhone(Base):
         calls.file().parent.mkdir(parents=True, exist_ok=True)
         calls.file().write_text('{"known": []}', encoding="utf-8")
 
-    def sent(self, response):
-        r = self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "tool_name": "PushNotification", "tool_input": {"message": "x"}, "tool_response": response,
-                                        "cwd": str(self.root), "session_id": "s1"})
+    def sent(self, response, event="PostToolUse"):
+        r = self.hook("emit_event.py", {"hook_event_name": event, "tool_name": "PushNotification", "tool_input": {"message": "x"},
+                                        "tool_response": response, "cwd": str(self.root), "session_id": "s1"})
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
         return calls.last()["phone"]
 
     def test_the_hook_notes_why_it_did_not_arrive_and_forgets_it_when_one_does(self):
         no = {"message": "x", "pushSent": False, "localSent": False, "disabledReason": "no_transport", "sentAt": "2027-01-01T00:28:12.496Z"}
         self.assertEqual(self.sent(no), "Remote Control inactive")
+        self.assertEqual(self.sent(None, "PostToolUseFailure"), "Remote Control inactive", "a call that failed has reached nobody")
         self.assertEqual(self.sent(dict(no, pushSent=True, disabledReason=None)), "")
         self.assertEqual(self.sent("Mobile push not sent (Remote Control inactive)."), "Remote Control inactive")
         self.assertEqual(self.sent(dict(no, disabledReason="user_present")), "Remote Control inactive", "nothing was to be sent")
@@ -216,7 +222,8 @@ class TheMessageToThePhone(Base):
 class TheServer(TellBase):
     def test_the_page_gets_the_last_call_also_when_the_list_cannot_be_made(self):
         self.assertEqual(self.studio()["call"], {"id": "", "text": "", "game": "", "card": "", "phone": ""})
-        question.ask("demo", {"title": "Well?", "then": "x", "fields": [{"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
+        question.ask("demo", {"title": "Well?", "then": "x", "fields": [
+            {"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
         rests = mock.patch.object(running, "status", return_value=dict(running.status(), state="resting"))
         with rests, mock.patch.object(whats_next, "items", side_effect=RuntimeError("boom")):
             self.assertEqual(self.studio()["call"]["text"], "", "nobody knows whether anything can go on")
@@ -228,10 +235,18 @@ class TheServer(TellBase):
 
 
 NOTES = """
-const shown = []; globalThis.Notification = class { constructor(title, how) { this.title = title; Object.assign(this, how); shown.push(this); } close() { this.closed = true; }
-  static async requestPermission() { asked++; return (Notification.permission = answer); } };
-let asked = 0, answer = "granted"; Notification.permission = "default"; openCard = (key) => opens.push(key); lookAt = (slug) => opens.push("look/" + slug); goTo = () => {}; const opens = []; shut = async () => { opens.push("shut"); };
-const call = (id, more) => { studio.call = { id, text: "Demo Game: the old mill can be played now.", game: "demo", card: "", phone: "", ...more }; callThem(); };
+const shown = [], opens = []; let asked = 0, answer = "granted";
+globalThis.Notification = class {
+  constructor(title, how) { this.title = title; Object.assign(this, how); shown.push(this); }
+  close() { this.closed = true; }
+  static async requestPermission() { asked++; return (Notification.permission = answer); }
+};
+Notification.permission = "default"; goTo = () => {}; shut = async () => { opens.push("shut"); };
+openCard = (key) => opens.push(key); lookAt = (slug) => opens.push("look/" + slug);
+const call = (id, more) => {
+  studio.call = { id, text: "Demo Game: the old mill can be played now.", game: "demo", card: "", phone: "", ...more };
+  callThem();
+};
 const press = async (key) => { const b = find(drawn("plans"), key); b.on.click({ detail: 0 }); await new Promise((r) => setTimeout(r, 5)); };
 """
 PLANS = {"at_once": False, "wishes": False, "begun": []}
@@ -243,30 +258,37 @@ class ThePage(PageCase):
         return self.ask([view], NOTES + code)[0]
 
     def test_it_asks_the_browser_only_after_the_click_and_calls_then(self):
-        asked, before, after, off = self.run_("""const a = asked; drawn("plans"); call("1"); call("2"); const before = [a, asked, shown.length]; await press("calls/set"); call("3"); call("3");
-            const now = [asked, shown.map((n) => n.body), said(drawn("plans")).includes("Do not tell me")]; await press("calls/set"); call("4"); return [a, before, now, shown.length];""")
-        self.assertEqual((asked, before), (0, [0, 0, 0]))
+        before, after, off = self.run_("""drawn("plans"); call("1"); call("2"); const before = [asked, shown.length];
+            await press("calls/set"); call("3"); call("3");
+            const now = [asked, shown.map((n) => n.body), said(drawn("plans")).includes("Do not tell me")];
+            await press("calls/set"); call("4"); return [before, now, shown.length];""")
+        self.assertEqual(before, [0, 0])
         self.assertEqual(after, [1, ["Demo Game: the old mill can be played now."], True])
         self.assertEqual(off, 1)
 
     def test_what_was_there_before_the_page_was_opened_is_not_called_out(self):
-        self.assertEqual(self.run_("""await press("calls/set"); lastCall = null; call("1"); const first = shown.length; call("2"); return [first, shown.length];"""), [0, 1])
+        code = 'await press("calls/set"); lastCall = null; call("1"); const first = shown.length; call("2"); return [first, shown.length];'
+        self.assertEqual(self.run_(code), [0, 1])
 
     def test_many_tabs_send_one_message(self):
-        self.assertEqual(self.run_("""await press("calls/set"); call("1"); call("2"); lastCall = "1"; call("2"); return [shown.length, shown[0].tag];"""), [1, "2"])
+        code = 'await press("calls/set"); call("1"); call("2"); lastCall = "1"; call("2"); return [shown.length, shown[0].tag];'
+        self.assertEqual(self.run_(code), [1, "2"])
 
     def test_the_choice_is_kept_in_this_browser_alone(self):
         self.assertEqual(self.run_("""await press("calls/set"); return [localStorage.getItem(CALLS), sent.length];"""), ["yes", 0])
 
     def test_a_click_on_it_leads_to_the_game_or_to_the_card(self):
         waiting = [{"kind": "question", "game": "demo", "title": "Demo", "id": "Q-1", "text": "Well?", "ts": "", "seen": "x"}]
-        self.assertEqual(self.run_("""await press("calls/set"); call("1"); call("2"); call("3", { card: "question/demo/Q-1" }); for (const n of shown) await n.onclick();
-            sending = true; await shown[0].onclick(); return [opens, shown.every((n) => n.closed)];""", waiting=waiting),
-                         [[*["shut"] * 3, "look/demo", *["shut"] * 3, "wait/question/demo/Q-1"], True], "a drawer that shuts afterwards would take the page back to where it was opened from")
+        got = self.run_("""await press("calls/set"); call("1"); call("2"); call("3", { card: "question/demo/Q-1" });
+            for (const n of shown) await n.onclick();
+            sending = true; await shown[0].onclick(); return [opens, shown.every((n) => n.closed)];""", waiting=waiting)
+        three = ["shut"] * 3  # a drawer that shuts afterwards would take the page back to where it was opened from
+        self.assertEqual(got, [[*three, "look/demo", *three, "wait/question/demo/Q-1"], True])
 
     def test_it_says_what_to_do_when_the_browser_was_told_not_to(self):
-        words, off, never = self.run_("""answer = "denied"; await press("calls/set"); call("1"); call("2"); const a = said(drawn("plans")); await press("calls/set"); const b = said(drawn("plans"));
-            delete globalThis.Notification; return [[a, shown.length], b, [said(drawn("plans")), !!find(drawn("plans"), "calls/set")]];""")
+        words, off, never = self.run_("""answer = "denied"; await press("calls/set"); call("1"); call("2"); const a = said(drawn("plans"));
+            await press("calls/set"); const b = said(drawn("plans")); delete globalThis.Notification;
+            return [[a, shown.length], b, [said(drawn("plans")), !!find(drawn("plans"), "calls/set")]];""")
         self.assertIn("This browser was told not to show messages", words[0])
         self.assertIn("the sign to the left of the address", words[0])
         self.assertEqual(words[1], 0)
@@ -275,8 +297,13 @@ class ThePage(PageCase):
         self.assertIs(never[1], False)
 
     def test_that_the_phone_got_nothing_is_said_until_it_is_put_away(self):
-        said, away = self.run_("""studio.call.phone = "Remote Control inactive"; const a = said(drawn("plans")); await press("calls/phone"); return [a, said(drawn("plans"))];""")
-        self.assertIn("the last one was not sent. Claude Code says: \u201cRemote Control inactive\u201d. For your phone, Remote Control has to be active in Claude Code.", said)
+        other, said, away = self.run_("""studio.call.phone = "some_code"; const other = said(drawn("plans"));
+            studio.call.phone = "Remote Control inactive"; const a = said(drawn("plans"));
+            await press("calls/phone"); return [other, a, said(drawn("plans"))];""")
+        self.assertIn("the last one was not sent.", other)
+        self.assertNotIn("some_code", other, "a reason that nobody here knows is no word for them")
+        self.assertIn("the last one was not sent. Claude Code says: \u201cRemote Control inactive\u201d. "
+                      "For your phone, Remote Control has to be active in Claude Code.", said)
         self.assertNotIn("phone", away)
 
     def test_an_older_server_has_no_such_switch(self):

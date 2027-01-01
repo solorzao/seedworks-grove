@@ -28,7 +28,8 @@ Routes:
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
-                      (plans), whether this computer is kept awake (awake, tools/awake.py), what is worth a call to somebody who is not at the page (call, tools/calls.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
+                      (plans), whether this computer is kept awake (awake, tools/awake.py),
+                      the last call to somebody who is not at the page (call, tools/calls.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now,
