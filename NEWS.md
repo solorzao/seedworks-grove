@@ -17,6 +17,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - There is more for your hands: sit down on the bench, stroke the cat, ring the bell. And errands that one can do well: carry, let go at the right moment, remember an order, call and listen.
 - Your computer no longer falls asleep while the studio works for you overnight. A laptop has to be plugged in. Your page says how it stands, and one click changes it.
 - The great moment of your game is staged: the camera goes there and opens wide, and words and numbers step aside. When two talk you see both faces, and a story begins with what it is about.
+- Less waiting while your game is built: a finished piece is looked at at once, also while the one before it is still being mended.
 - Try other numbers while you play: press F2, move a slider, play on. What feels right you keep, and your game gets it after one yes on the page.
 - The real game grows out of the quick sketch that you have played. Its rules, its look and its words are there from the first piece on, and nothing is made twice.
 - Your game can have letters of its own, as in a picture book, a comic or an old console. They come with the picture of the look that you choose.

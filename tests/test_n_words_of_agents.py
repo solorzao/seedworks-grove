@@ -122,6 +122,7 @@ MESSAGES = {
     "Made by": (LAYER, "Made by"),
     "No round was played": ("tools/godot_run.py", "No round was played"),
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
+    "the rules are green": ("tools/worktree.py", "the rules are green"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
     "no recorded game stays in ...": ("templates/godot-game/SimTests/EveryGame.cs", "no recorded game stays in "),
@@ -172,6 +173,7 @@ MADE = {
     "tests/walks/x.txt": (".claude/agents/qa.md", "save as `tests/walks/<name>.txt`"),
     "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
     "games/pong": ("tools/new_game.py", '"games"'),
+    "ticket/pong-T-0001": ("tools/worktree.py", "ticket/<slug>-T-0001"),  # a branch
     "games/.worktrees": ("tools/worktree.py", '".worktrees"'),
 }
 # Headings that these texts name in quotes, and the file each one stands in.
@@ -801,7 +803,7 @@ class NameTests(Words):
         self.assertLessEqual(set(re.findall(r"\bsteps? (\d)", TEXTS["/build"])), set(steps))
         both = next(line for line in TEXTS["/build"].splitlines() if line.startswith("5. "))
         self.assertIn("start the `reviewer` agent and the `qa` agent (\"After the builder\" in its file) in one message", both)
-        self.assertIn("land only when both have said yes", TEXTS["/build"])
+        self.assertIn("Land only when both have said yes", TEXTS["/build"])
         self.assertNotIn("checks.py", TEXTS["reviewer"])
         self.assertIn("Judge only what is committed", TEXTS["reviewer"])
 
@@ -812,11 +814,25 @@ class NameTests(Words):
         self.assertRegex(begins["The tests of T-0001 are saved"], r"its `builder`\. .*T-0002 --after T-0001`.* its `qa` agent \(step 3\)")
         self.assertRegex(begins["The tests of T-0002 are saved"], r"the tests of T-0003 \(`--after T-0002`\)\. When T-0001 is handed over: .*update --project-dir <game> T-0002`, then the `builder`")
         self.assertRegex(begins["T-0001 is handed over"], r"step 5\. And once the tests of T-0002 are saved: `update` of T-0002, then its `builder`")
-        self.assertIn("Step 5 of T-0002 waits", begins["T-0002 is handed over before T-0001 has landed"])
-        self.assertRegex(begins["T-0001 has landed"], r"once T-0002 is handed over: `update` of T-0002, then its step 5")
+        self.assertRegex(begins["T-0002 is handed over before T-0001 has landed"], r"^at once `update` of T-0002 and its step 5, .*`ticket/<slug>-T-0001`.* `verify` waits")
+        self.assertRegex(begins["T-0001 has landed"], r"`update` of T-0002, .*a `reviewer` agent reads only what the answer of `update` names, and a `qa` agent looks at what came in")
+        self.assertIn("leave out step 5 and what step 2 writes into `tests/expected.json`", TEXTS["qa"])
         self.assertIn("No `builder` begins before that `update`", line)
         self.assertIn("a `qa` agent makes it tight before the builder begins", TEXTS["qa"])
         self.assertIn("lands with that one first, unless that one was given up", TEXTS["/build"])
+
+    def test_the_next_builder_begins_from_a_save_that_the_tool_knows(self):
+        import worktree
+        self.assertIn('python tools/worktree.py save --project-dir <game> T-#### -m "T-####: %s"' % worktree.GREEN, SPANS)
+        self.assertIn("has saved `%s`" % worktree.GREEN, TEXTS["/build"])
+
+    def test_the_first_review_is_thorough_and_a_no_is_heard_at_once(self):
+        """In two games the first review missed what the spec said in plain words, and QA went on for six minutes after a no was sure."""
+        self.assertRegex(TEXTS["reviewer"], r"the cited spec sections sentence by sentence, .*: a sentence without one is a finding")
+        self.assertIn("two reviewers for the first ticket of a game", TEXTS["/build"])
+        self.assertIn("What a reviewer finds you send at once to the `qa` agent at work", TEXTS["/build"])
+        self.assertRegex(TEXTS["qa"], r"6\. No, as soon as one is sure, .* the reviewer's words that are sent to you: no `verify`")
+        self.assertIn("--set commit=<the newest commit of the ticket that you have read>", TEXTS["reviewer"])
 
     def test_qa_tries_its_tests_with_the_work_of_the_builder(self):
         """In nine of ten tickets it wrote the whole ticket itself before that, up to nine minutes, and started it in Godot and in a window."""
@@ -1150,7 +1166,7 @@ class GuardTests(Words):
         last = {"python tools/ticket.py move --project-dir <game> T-#### blocked", 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'}
         lines = {line for line, names in SPANS.items() if "builder" in names and line.startswith("python tools/")}
         self.assertLess(last, lines)
-        self.assertEqual({line for line in lines if budget_guard.ENDS.search(filled(line))}, last)
+        self.assertEqual({line.split(" -m ")[0] for line in lines if budget_guard.ENDS.search(filled(line))}, {line.split(" -m ")[0] for line in last})
 
     def test_no_agent_writes_by_hand_what_the_person_has_decided(self):
         decided = ("requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json")

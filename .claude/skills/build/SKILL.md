@@ -4,7 +4,7 @@ argument-hint: <game folder> [T-0001 ...]
 ---
 Build: $ARGUMENTS
 
-Run this from beginning to end without asking the person between the steps: they hear from you when it is done, or when only they can decide something. You write no code and no tests yourself (P2).
+Ask the person nothing between the steps: they hear from you when it is done, or when only they can decide something. You write no code and no tests yourself (P2).
 
 `<game>` is the game's own folder, such as `games/<slug>`; ticket and copy commands take that one. `<copy>` is the same game in the ticket's copy, which step 2 prints.
 
@@ -18,7 +18,7 @@ When an agent could write no file at all, and no line with `BLOCKED` says why: t
 - `kind: sketch` goes the short way: "A sketch" below.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Until you have committed what that wrote, verify and land nothing else of this game.
 - Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare what they ask for. Never two that change the rules of the game, except places that are files of their own. In doubt, one after the other.
-- Tickets that have to wait for each other go in a line, three at most at the same time: one is judged, one is built, one gets its tests. "In a line" below says what begins when.
+- Tickets that have to wait for each other go in a line, three at most at the same time: "In a line" below.
 
 ## In a line
 T-0002 has to wait for T-0001, and T-0003 for T-0002. Start in one message what one moment allows:
@@ -27,10 +27,11 @@ T-0002 has to wait for T-0001, and T-0003 for T-0002. Start in one message what 
 |---|---|
 | The tests of T-0001 are saved | its `builder`. And `python tools/worktree.py create --project-dir <game> T-0002 --after T-0001`, T-0002 to `building`, commit that, its `qa` agent (step 3) |
 | The tests of T-0002 are saved | the same for the tests of T-0003 (`--after T-0002`). When T-0001 is handed over: `python tools/worktree.py update --project-dir <game> T-0002`, then the `builder` of T-0002 |
+| The `builder` of T-0001 has saved `the rules are green` | when T-0002 has its tests and files of its own: `update` of T-0002, then its `builder` |
 | T-0001 is handed over | its step 5. And once the tests of T-0002 are saved: `update` of T-0002, then its `builder` |
-| T-0002 is handed over before T-0001 has landed | once the tests of T-0003 are saved: `update` of T-0003, then its `builder`. Step 5 of T-0002 waits |
-| T-0001 has landed | the tests of T-0004 (`--after T-0003`). And once T-0002 is handed over: `update` of T-0002, then its step 5 |
-| A no to T-0001 | its `builder` ("At a no"). Agents of the others that are at work go on. The `builder` of T-0002 does not begin until T-0001 is handed over again |
+| T-0002 is handed over before T-0001 has landed | at once `update` of T-0002 and its step 5, also after a no to T-0001. The reviewer gets the branch of T-0001 (`ticket/<slug>-T-0001`), and QA is told that `verify` waits. Once the tests of T-0003 are saved: `update` of T-0003, then its `builder` |
+| T-0001 has landed | the tests of T-0004 (`--after T-0003`). And `update` of T-0002, once it is handed over and nobody is looking at it. Was it looked at already, a `reviewer` agent reads only what the answer of `update` names, and a `qa` agent looks at what came in and says yes. Else its step 5 |
+| A no to T-0001 | its `builder` ("At a no"). Agents of the others that are at work go on. The `builder` of T-0002 does not begin until the rules are green again, or T-0001 is handed over |
 
 - No `builder` begins before that `update`: it brings the code that the tests stand on, and runs those of the rules, which nobody has seen fail until then. When some pass already, or the build lacks a name that is not the ticket's to add, a `qa` agent looks at them first. What it says nobody has looked at, such as the boot tests, you tell the `qa` agent of step 5.
 - When it leaves places to solve, whoever it names solves them, and then it runs once more. When something is not saved because an agent was cut off, a fresh one of the same kind goes on with that and saves it first.
@@ -63,8 +64,8 @@ When it has ended, go by what is there, not only by its answer: `python tools/wo
 2. The copy: `python tools/worktree.py create --project-dir <game> T-0001`, then `python tools/ticket.py move --project-dir <game> T-0001 building`.
 3. The tests: the `qa` agent writes them ("Before the builder" in its file). When it says that the game does this already, or that a criterion cannot be understood: the `tech-lead` agent with QA's words, then this step again. A ticket in `ready` whose tests are saved already got them while the person read the plan: it goes to `building`, and on to step 4. When its `Evidence` in `<copy>` says that the game grows out of its sketch, a test of what the sketch does already passes at once, and that is right. When the `Evidence` begins with what every new game has, and the game is no longer the template's: there `qa` does only what that gives to it, and nothing has to fail first; the `builder` then does the rest of that list.
 4. The code: the `builder` agent, with every name that QA's tests ask for, word for word. Only recorded games that end differently because the ticket changes the rules may still be red then: QA judges them in step 5.
-5. The review and the verdict, at the same time: start the `reviewer` agent and the `qa` agent ("After the builder" in its file) in one message, both fresh ones. The reviewer also needs the branch that the game is on (`git branch --show-current`; for a game outside the studio `git -C "<game>" branch --show-current`). QA's yes is `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check and takes minutes. Never run that line yourself, also when a tool names it: from this conversation it would count as the person's yes.
-   Wait for both, and land only when both have said yes. Which reviews and yeses there are, also after a compaction: `git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl`. A review counts when it approves and no builder has saved after it; when it calls a test too weak, only once QA has saved a better one. A yes counts when nobody has saved after it. A no has its words in the same line (`findings`): when nobody has saved after it, hand them to a fresh `builder` ("At a no") and have nothing judged a second time. Start again only what is missing.
+5. The review and the verdict, at the same time: start the `reviewer` agent and the `qa` agent ("After the builder" in its file) in one message, both fresh ones, and two reviewers for the first ticket of a game: QA takes longer, so that costs nothing. A reviewer also needs the branch that the game is on (`git branch --show-current`; for a game outside the studio `git -C "<game>" branch --show-current`). QA's yes is `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check and takes minutes. Never run that line yourself, also when a tool names it: from this conversation it would count as the person's yes.
+   What a reviewer finds you send at once to the `qa` agent at work: at a no it ends early. Land only when both have said yes. Which reviews and yeses there are, also after a compaction: `git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl`. A review counts when it approves and no builder has saved after it, but for the files that `update` names since; when it calls a test too weak, only once QA has saved a better one. A yes counts when nobody has saved after it. A no has its words in the same line (`findings`): when nobody has saved after it, hand them to a fresh `builder` ("At a no") and have nothing judged a second time. Start again only what is missing.
 6. The landing: `python tools/worktree.py land --project-dir <game> T-0001` (`timeout: 600000`) is over in seconds when the game would be what QA's yes was checked on, else it runs every check again. It moves the ticket to `done` and removes the copy. If it was cut off, the same line does what is left. What was never started in Godot lands only when the person says so (`--without-godot`).
 7. When the ticket has fixed a bug: `python tools/studio_events.py emit --type bug.fixed --actor qa --project <slug> --ticket T-0001 --summary "<bundle-id> fixed"`, once for each bundle. QA may also have written a note into `PLAYBOOK.md`. Commit what there is of both: `git add log/events.jsonl PLAYBOOK.md`, then `git commit -m "<slug>: what T-0001 leaves behind"`.
 

@@ -34,13 +34,16 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         with the lines Studio-Ticket and Studio-Role. --put-back takes back what this role may not change, and saves the rest.
         What .gitignore names is never saved, and is named.
 update  brings the main branch into the copy. Into one that was begun with --after it brings first what the ticket before it has saved, from
-        the moment that this one is handed over until it lands, for only then the code can be written. Its tests were written before
+        the moment that this one is handed over until it lands, for only then the code can be written. While that one is still being built
+        it brings the save in which its builder has said that the rules are green (GREEN). Its tests were written before
         they could be run. So as long as no builder has saved for it, `update` runs those of the rules, and says which pass already
         (`told_red`). Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved. In the two lists of tests (LISTS below) whole tests that one side has added stay
         beside what the other one has added or changed at the same place, and so do whole moments in what is said in the game, and how the
         recorded games end that each has added. Then there is nothing to solve there.
+        A review holds for the commit that was read, and the reviewer writes that into the log. So for a ticket that is handed over it
+        says what has come into the game since, and which of it the ticket has changed too: these files nobody has read as they are now.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
@@ -87,6 +90,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -110,6 +114,7 @@ MAY_HAVE_A_COPY = ("ready", "building", "review", "qa")  # C1 was checked on the
 MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 LINE = 3  # tickets that go on at the same time, each begun on the one before: one is judged, one is built, and one gets its tests
+GREEN = "the rules are green"  # what a builder calls the save from which others may go on before it hands over
 ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
 TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
 READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
@@ -1623,6 +1628,18 @@ def begun_after(events):
     return {one: of for one, of in found.items() if records.is_ticket_id(of[0])}
 
 
+def rules_green(events):
+    """{ticket: the newest commit that its builder has called GREEN since the ticket was moved last}, by the events of one game."""
+    found = {}
+    for event in events:
+        tid, data = event.get("ticket"), data_of(event)
+        if event.get("type") == "ticket.moved":  # after a no the rules may be about to change
+            found.pop(tid, None)
+        elif event.get("type") == "ticket.saved" and event.get("actor") == "builder" and data.get("message") == "%s: %s" % (tid, GREEN):
+            found[tid] = str(data.get("commit"))
+    return found
+
+
 def waits_for(place, tid):
     """The tickets that have to land before this one, the one that it was begun on first."""
     begun, found = begun_after(kept_events(place)), []
@@ -2426,24 +2443,55 @@ def bring_before(place, copy, tip, main, otherwise):
     if gone:
         return False, "%s was given up, and its work is in %s and here too. %s waits until %s has landed without it. Then run this again." % (
             gone[0], after, tid, after)
-    before, stage = copy_for(place, after), stage_of(place, after)
+    before, stage, built = copy_for(place, after), stage_of(place, after), stage_of(place, tid) in MAY_LAND
     there = commit_of(place.top, "refs/heads/" + before.branch)
-    if stage not in MAY_LAND or not there:
+    green = rules_green(kept_events(place)).get(after, "") if stage == "building" and there else ""
+    green = green if _ID.fullmatch(green) and commit_of(place.top, green) and holds(place.top, there, green) else ""
+    looked = "%s can be reviewed and looked at now. Its yes (verify) waits until %s has landed and this line has brought %s in." % (tid, after, place.branch)
+    if stage not in MAY_LAND and not green or not there:
         return False, "%s was begun on %s, which is in stage %s, so nothing of that one was brought in. %s" % (
-            tid, after, stage, "%s waits for it. When it goes on, or was given up, run this again." % tid if stage == "blocked" else
+            tid, after, stage, "%s waits for it. When it goes on, or was given up, run this again." % tid if stage == "blocked" else looked if built else
             "When it is handed over, and before the builder of %s begins, run this again." % tid)
-    if not holds(place.top, tip, there):
+    if not holds(place.top, tip, green or there):
         not_behind(place, before, there, "%s. What is here of %s is not the newest" % (otherwise, after))
+        there = green or there
         if merged_or_stop(place, there, main, otherwise)[1]:
             raise Stop("%s: %s, which it was begun on, and %s changed the same lines, and that is solved there first:  %s" % (
                 otherwise, after, place.branch, command(place, "update", after)))
         tree, both = merged_or_stop(place, tip, there, otherwise)
         if both:
             raise Stop("%s: it and %s, which it was begun on, changed the same lines.\n%s\nSo %s waits until %s has landed. Then this will do, and it "
-                       "marks these places." % (otherwise, after, some(in_game(place, path) for path in both), tid, after))
+                       "marks these places.%s" % (otherwise, after, some(in_game(place, path) for path in both), tid, after,
+                                                  " It can be reviewed and looked at as it is." if built else ""))
         now = bring_in(place, copy, there, tip, otherwise, name=after)
         print("%s (%s), which has not landed, is in the copy of %s now, as %s. There was nothing to solve." % (after, there[:7], tid, now[:7]))
-    return True, "%s is reviewed and looked at when %s has landed and this line has brought %s in." % (tid, after, place.branch)
+    return True, looked if built else "%s has called its rules green there and is still at work. When %s is handed over, this line brings the rest." % (
+        after, tid) if green else "When %s is handed over, it is reviewed and looked at at once. Only its yes (verify) waits for the landing of %s." % (tid, after)
+
+
+def to_read_again(place, copy, tip, main):
+    """What has come into the game of a ticket since a reviewer has read it, and which files of it nobody has read as they are now: those that the
+    ticket has changed too. The rest was read with the ticket that brought it. Whether both still go together is for the checks and for qa's look:
+    no list of files can say that. "" when there is no such review, when a builder has saved after it, or when nothing came."""
+    tid, saved = copy.ticket, saves(place)
+    read = ([str(data_of(e).get("commit")) for e in kept_events(place) if e.get("ticket") == tid and e.get("actor") == "reviewer" and data_of(e).get(
+        "commit") and str(e.get("summary")).startswith("review verdict")] or [""])[-1]
+    read = commit_of(place.top, read) if re.fullmatch("[0-9a-f]{7,64}", read) else None
+    if stage_of(place, tid) not in MAY_LAND or not read or not holds(place.top, tip, read) or any(
+            commit.id in saved and role_for(commit, saved) == "builder" and ticket_for(commit, saved) == tid for commit in own_commits(place, tip, main, read)):
+        return ""
+    came = [change.path for change in between(place.top, read, tip) if re.match("Assets/(?!Tests/)", in_game(place, change.path)) and not change.path.endswith(BESIDE)]
+    if not came:
+        return ""
+    waits = [commit_of(place.top, "refs/heads/" + copy_for(place, one).branch) for one in waits_for(place, tid)[:1]]
+    both = set(came).intersection(*({change.path for change in between(place.top, one, tip)} for one in (main, *filter(None, waits))))
+    said = "This has come into the game of %s since it was reviewed (%s), and qa looks at what it does there:\n%s\n" % (
+        tid, read[:7], some(in_game(place, path) for path in came))
+    if not both:
+        return said + "The ticket has changed none of it itself, so the review still counts."
+    where = "" if _same(place.top, fc.studio_root()) else "-C %s " % as_typed(place.top)
+    return said + "The ticket has changed some of it too, and nobody has read that as it is now. A reviewer reads it again:  git %sdiff %s %s -- %s" % (
+        where, read[:7], tip[:7], shlex.join(path for path in came if path in both))
 
 
 def tests_run(game):
@@ -2544,7 +2592,7 @@ def update(place, tid, back=False):
             print("%s (%s) is in the copy of %s now, as %s. There was nothing to solve.%s" % (
                 place.branch, main[:7], tid, tip[:7], "" if unbuilt else " See whether both work together:  python tools/checks.py %s --godot" % (
                     as_typed(copy.game))))
-        for one in (said, told_red(place, copy, tip, main) if can and unbuilt else ""):
+        for one in (said, told_red(place, copy, tip, main) if can and unbuilt else "", to_read_again(place, copy, tip, main)):
             if one:
                 print(one, flush=True)
         return 0
