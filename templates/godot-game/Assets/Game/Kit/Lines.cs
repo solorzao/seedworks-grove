@@ -13,7 +13,7 @@ namespace Game.Runtime
         internal const string Marked = "ROUGHNESS = 1.0 - 0.5 * solid;", Meadowy = "ROUGHNESS = 0.9;";
 
         /// <summary>For a shader over the whole scene. line.x: around things, line.y: where two sides meet, line.z: around who walks there, line.w: 1 on them.
-        /// 19 readings. wide: in units of the picture of 960 x 540.</summary>
+        /// 18 readings. wide: in units of the picture of 960 x 540.</summary>
         internal const string Seen = @"
 uniform sampler2D deep_ : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D looks_ : hint_normal_roughness_texture, repeat_disable, filter_nearest;

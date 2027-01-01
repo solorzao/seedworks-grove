@@ -48,8 +48,7 @@ verify  records the yes of qa, the reviewer or the person, for what is saved at 
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
         not say yes to it, the person apart. And what qa or the person has saved for the ticket, such as a test, has to be on
-        its branch still. Of a game whose look the person has chosen, qa says with --star how it looks beside that picture: close, or what is
-        different, in one sentence for the person (tools/star.py).
+        its branch still. --star is what qa says of a game with a north star (tools/star.py): close, or what is different, in one sentence.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
         have passed on is not built, played and started in Godot a second time (`passed_before`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
@@ -146,6 +145,7 @@ SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
+NOT_GROWN = "Its sketch could not be laid in"
 LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
 LOOKED = ".studio/looked.txt"  # what was said while the game was looked at after a landing
@@ -1785,10 +1785,11 @@ def lay_what_all_have(place, copy):
 
 
 def lay_grown(place, sketch, copy):
-    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns the commit."""
+    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns (the commit, what it says). It is
+    a help and no condition: when something in it goes wrong, the copy is there without it, and the ticket says what is missing and where it lies."""
     import grow
     import sketch as sketch_tool
-    name, its = grow.called(place.slug), copy_for(place, sketch["ticket"])
+    name, its, file = grow.called(place.slug), copy_for(place, sketch["ticket"]), copy.game / "tickets" / (copy.ticket + ".md")
     try:
         tip, deep = commit_of(its.folder, "HEAD"), place.prefix + "Assets"
         begun = git(its.folder, "log", "--format=%H", "-1", "--fixed-strings", "--grep=" + LAID, tip).out.strip()
@@ -1799,16 +1800,24 @@ def lay_grown(place, sketch, copy):
         found = sketch_tool.numbers(its.game)
         came, own, left, other = grow.lay(copy.game, name, given, changed, lambda path: (git(
             its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode("utf-8", "surrogateescape"), found)
-        wrong = grow.record(copy.game)
-        file = copy.game / "tickets" / (copy.ticket + ".md")
-        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(
-            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes(), found, left, other))
-        records.write_atomic(file, text.encode("utf-8"))
-    except OSError as e:
-        raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
+        numbers = b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes()
+        try:
+            wrong = grow.record(copy.game)
+        except Exception as e:  # noqa: BLE001  (what it has laid in is there all the same)
+            wrong = ["it could not be tried: %s" % _why(e)]
+        what, lines = GROWN, grow.for_ticket(name, sketch["ticket"], came, own, wrong, numbers, found, left, other)
+    except Exception as e:  # noqa: BLE001  (whatever it is, the first piece of the game can be begun)
+        git(copy.folder, "reset", "-q", "--hard")
+        git(copy.folder, "clean", "-q", "-f", "-d", "-x")
+        what, lines = NOT_GROWN, grow.not_laid(sketch["ticket"], seen_from_studio(its.game), _why(e))
+    records.write_atomic(file, ticket_tool.fill_section(records.read_text(file), "Evidence", lines).encode("utf-8"))
     _all_taken(copy)
-    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GROWN], copy.ticket, "system"))
-    return commit_of(copy.folder, "HEAD")
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([what], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD"), what
+
+
+def _why(e):
+    return records.one_line("%s: %s" % (type(e).__name__, e))[:300]
 
 
 def lay_later(place, copy):
@@ -1995,7 +2004,10 @@ def create(place, tid, from_main=False, after=None):
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     if GIVEN in dict(map(reversed, laid)):
         print("What every new game has is laid into it and saved. Its ticket says there, under Evidence, what is left to do and for whom.")
-    if grown and laid:
+    if NOT_GROWN in dict(map(reversed, laid)):
+        print("WARNING: the copy is there, and the sketch %s is not laid into it. Its ticket says under Evidence why, and where the sketch lies."
+              % grown["ticket"])
+    elif grown and laid:
         print("The game as its sketch %s was is laid into it and saved, under its own names. Its ticket says there, under Evidence, what is where%s" % (
             grown["ticket"], "." if not any("At the beginning" in line for line in records.read_text(copy.game / "tickets" / (tid + ".md")).splitlines()) else
             ", and what was not as it should be."))
@@ -2060,7 +2072,7 @@ def _make(place, copy, head, old, go_on, lay=()):
         git(place.top, "branch", "-q", "--set-upstream-to=refs/heads/" + place.branch, copy.branch)  # what it lands on
         if not (copy.game / "game.json").is_file():
             raise Stop("%s got no copy: git made one, and the game was not in it." % copy.ticket)
-        laid = [(commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
+        laid = [commit if isinstance(commit, tuple) else (commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)
@@ -2765,7 +2777,6 @@ def _to_say_yes_to(place, tid, otherwise):
     if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
         raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
                    "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
-    taken_by_them(place, tid, otherwise)
     copy = settled_copy(place, tid, "nobody could tell what the yes is for")
     main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
     own = own_commits(place, tip, main)
@@ -2783,6 +2794,7 @@ def _to_say_yes_to(place, tid, otherwise):
         raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
                    "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
     all_allowed(place, copy, own, main, otherwise)
+    taken_by_them(place, tid, otherwise)
     not_behind(place, copy, tip, otherwise)
     nothing_lost(place, copy, main, tip, otherwise)
     itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
@@ -2863,7 +2875,6 @@ def land(place, tid, without_godot=False):
         if lacks:  # it could not go to done
             raise Blocked("C1", "C1 ticket contract (P1): %s, for nothing stands in these sections of the ticket: %s. Write "
                           "them first." % (otherwise, ", ".join(lacks)))
-        taken_by_them(place, tid, otherwise)
         copy = settled_copy(place, tid, "it cannot land")
         begun = under_way(place.top)
         if begun:
@@ -2880,6 +2891,7 @@ def land(place, tid, without_godot=False):
                            otherwise, place.branch, place.shown, place.shown, tid))
         nothing_outside(place, tid, otherwise)
         all_allowed(place, copy, own, main, otherwise)
+        taken_by_them(place, tid, otherwise)
         not_behind(place, copy, tip, otherwise)
         nothing_lost(place, copy, main, tip, otherwise)
         yes = approved(place, copy, main, tip)
@@ -3252,9 +3264,15 @@ def finish(place, copy, commit, yes, checks, godot):
     import grow
     with contextlib.suppress(OSError):
         grow.landed(place.game, tid)
+    import versions
+    with contextlib.suppress(OSError):
+        versions.landed(place.game, tid)
     import reached
     with contextlib.suppress(OSError):
         reached.begin(place.game)  # when one comes to each moment of its story, and what it looks like there
+    import pulse
+    with contextlib.suppress(OSError):
+        pulse.after(place.game, tid)  # how it runs now. These two wait for each other, and nobody waits for them
     try:
         _take_away(place, copy)
     except Stop as e:

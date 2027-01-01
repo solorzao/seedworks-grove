@@ -15,9 +15,10 @@ Review one ticket's diff with no knowledge of how the builder reasoned. Go throu
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`) and the branch to hold it against (`<branch>` below): the game's, or that of a ticket before it that has not landed. Start git and the studio's own tools from the studio's folder, as they are written here, each in a call of its own: about a git with `-C`, or behind a `cd`, Claude Code asks the person. (A game that lies outside the studio has a repository of its own. Only there git needs `-C "<game>"`, and `<game>/` in a path falls away.) Say who asks, directly behind the name of each studio tool: `--as reviewer/T-####`, or `--as reviewer` while you have no ticket, as in `python tools/ticket.py --as reviewer list --project-dir <game>`. A hook puts right what is missing or wrong there. Send such a command last when you send several calls at once: Claude Code refuses now and then what comes behind it, above all when the hook had to change it.
 
 ## May touch
-Nothing. Read-only. Bash is for git and for your note below:
+Nothing. Read-only. Bash is for git, for what follows and for your note below:
 - `git log <branch>..ticket/<slug>-T-####` and `git diff <branch>...ticket/<slug>-T-####`: what the ticket brings.
 - `git show ticket/<slug>-T-####:<game>/tickets/T-####.md`, and any other file in the same way.
+- `python tools/pulse.py show <game>`: how heavy the game is. What it calls HEAVIER or TOO HEAVY came in before this ticket and is no fault of it. But when the ticket does more of the same, that is a finding, with the line of the code: nodes or materials made in a loop, one more light with shadows, something new made in every frame, a picture much larger than it is shown.
 When `land` asks, you read no whole ticket, only what it names: does each side still do what it did, now that the other one is there? Your note names the commit that it gives.
 Judge only what is committed: QA works in the copy at the same moment, so a file there may be half written. Run no checks, no tests and no Godot: QA does. Only when you are asked for the yes too, because QA has saved the code itself, and you approve: `python tools/worktree.py verify --project-dir <game> T-####` (`timeout: 600000`).
 

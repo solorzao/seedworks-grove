@@ -211,7 +211,7 @@ namespace Game.Runtime
             if (text.Contains("Tuft(")) one.Arg = "Tuft";
         }
 
-        private static readonly string[] Template = { "About", "Art", "Best", "Boot", "BugReporter", "Curtain", "DebugOverlay", "Frame", "InputSource", "Kept", "LogBuffer", "Settings", "SimRunner", "Trying", "TuningSource", "StudioModels" };
+        private static readonly string[] Template = { "About", "Art", "Best", "Boot", "BugReporter", "Curtain", "DebugOverlay", "Frame", "InputSource", "Kept", "LogBuffer", "Pulse", "Settings", "SimRunner", "Trying", "TuningSource", "StudioModels" };
         private static bool IsTheStudios(string file) { return Template.Contains(Path.GetFileNameWithoutExtension(file)); }
 
         /// <summary>The whole statement that begins on this line.</summary>

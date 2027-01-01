@@ -77,8 +77,9 @@ STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "t
 A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
-EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|model|plans|wishes|awake|bug|tool|agent|check|control|budget|story|style)"
-                        r"\.(?!(?:godot|binary|md|py|json|txt)\b)[a-z]+(?:_[a-z]+)*|note")
+EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|model|plans|wishes|awake|numbers|bug|tool|agent"
+                        r"|check|control|budget|story|pulse|style)"
+                        r"\.(?!(?:godot|binary|md|py|json|jsonl|txt)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
 def read(rel):
@@ -296,6 +297,9 @@ def variables():
         if path.suffix in (".md", ".json") and path.is_file():
             for name in re.findall(r"\b(?:STUDIO|CLAUDE|GODOT)_[A-Z_]+\b|\bCLAUDECODE\b", path.read_text(encoding="utf-8")):
                 got.setdefault(name, set()).add(rel(path))
+    for path in sorted((ROOT / "templates").rglob("*.cs")):  # what a game reads itself
+        for name in re.findall(r'"(STUDIO_[A-Z_]+)"', path.read_text(encoding="utf-8-sig")):
+            got.setdefault(name, set()).add(rel(path))
     return got
 
 
@@ -614,7 +618,7 @@ class PromiseTests(studio_case.Base, Case):
                  for tool, (verbs, control, _) in guard.PERSONS.items() if tool in which for verb in verbs]
         asked += [("C19", "question", ["answer", "Q-000000", str(self.game / "game.json")]), ("C19", "wish", ["say", " x"]),
                   ("C19", "running", ["pause"]), ("C19", "running", ["go-on"]), ("C19", "running", ["plans", "at-once"]),
-                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"])]
+                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"])]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
         self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])

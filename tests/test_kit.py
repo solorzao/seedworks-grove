@@ -124,6 +124,9 @@ class TemplateTests(unittest.TestCase):
     def each(self):
         for rel, path in kit.files(kit.TEMPLATE):
             text = path.read_text(encoding="utf-8")
+            if path.match("Kit/?*Style.cs"):  # a style comes by itself with the look that the person took, and no game calls it
+                self.assertRegex(text, r"\n    internal (?:sealed )?(?:partial )?class %s : Style\b" % path.stem)
+                continue
             with self.subTest(rel):
                 yield text, [line for _, line, _ in kit.calls(text)]
 
@@ -242,9 +245,9 @@ class KitTests(unittest.TestCase):
 
 
 PARTS = {"Art", "Words", "Dots", "Weather", "Book"}  # what a view has by these names
-NOT_SEEN = {"Ease.cs", "PlaceView.cs", "Band.cs", "Light.cs", "Sounds.cs", "Tune.cs", "Waves.cs"}  # files of which nothing is seen by itself
+NOT_SEEN = {"Ease.cs", "PlaceView.cs", "Band.cs", "Front.cs", "Light.cs", "Sounds.cs", "Tune.cs", "Waves.cs"}  # files of which nothing is seen by itself
 NO_PICTURE = {"Step", "Past", "None", "Nothing", "Says", "Takes", "Out", "World", "Roll", "Group", "On", "OnPicture", "Shake", "Edges", "Under", "Way", "Front",
-              "Part", "Turn", "Picture", "High", "Rolls", "Rows", "Wide", "Draw", "Clear", "Live", "Mesh", "Begin",
+              "Part", "Turn", "Picture", "High", "Rolls", "Rows", "Wide", "Face", "Draw", "Clear", "Live", "Mesh", "Begin",
               "Rail"}  # calls. Rail is the ground under Rails, which has its picture
 
 
