@@ -649,6 +649,8 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertIn("Not in your words, and added by the studio: dragon, mountain.", first)
         for quiet in (second, third):  # the third one comes from a server that does not know of this yet
             self.assertNotRegex(quiet, "Before you say yes|added by the studio")
+        told = self.look(self.wishes(1, **more), "return said(begunLine({ slug: 'demo', id: 'R-0001', ask: 'x', goal: 'y', seen: '', game: '', added: ['dragon'] }));")
+        self.assertIn("Not in your words, and added by the studio: dragon.", told, "what was begun without a card says it where it is built")
 
     def test_one_alone_is_folded_as_several_are(self):
         code = """reqs[0].choice = { ...reqs[0].choice, technique: "x", reason: "GodotSharp.xml: CanvasItem._Draw" };

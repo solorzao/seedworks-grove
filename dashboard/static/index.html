@@ -2955,12 +2955,13 @@ function requestStops(w) {
   const alone = mine.find((x) => inUse(keyOf(x))), rest = mine.filter((x) => x !== alone);
   return w === alone || (mine.length < 2 && !inUse(keyOfAll(w.game))) ? requestStop(w) : rest[0] === w ? requestsStop(rest) : [];
 }
+const notYours = (added, tag = "small", look = "f") => (added || []).length ? el(tag, look, "Not in your words, and added by the studio: " + added.join(", ") + ".") : null;
 /* What is always seen of a request among others: the person's words, what it brings, and what it has to do with something older. */
 function wishWords(slug, r) {
   const s = stateOf(slug), old = r.supersedes && requestOf(slug, r.supersedes), tries = s.experiments.list.filter((x) => x.request_ref === r.id && x.status !== "abandoned");
   return [el("p", "ask-of f", r.offer ? cut(r.ask, 240) : quoted(r.ask, 240)), el("p", "f", cut(opening(r.goal, 240), 280)),
     r.needs_yes ? el("p", "small f tied", el("b", "", "Before you say yes: "), capital(r.needs_yes).replace(/[.!?]?$/, ".")) : null,
-    (r.added || []).length ? el("p", "small f tied", "Not in your words, and added by the studio: " + r.added.join(", ") + ".") : null,
+    notYours(r.added, "p", "small f tied"),
     r.supersedes ? el("p", "small f tied", "It takes the place of " + r.supersedes + (old ? ", " + quoted(old.ask, 90) : "") + ". What is not finished of that one is put aside.") : null,
     tries.map((x) => el("p", "small f tied", "It belongs to the experiment " + quoted(x.question, 120) + "."))];
 }
@@ -4368,7 +4369,7 @@ section("work", () => {
    Each line stays the node it is, for somebody may be writing in it. */
 const NOT_MEANT = "That is not what I meant", begunSaid = el("div", "answer"), begunLines = new Map();
 const inWork = (s, r) => s.tickets.list.filter((t) => r.tickets.includes(t.id) && t.kind !== "playtest" && !["done", "blocked"].includes(t.stage));
-function begunLine({ slug, id, ask, goal, seen, game }) {
+function begunLine({ slug, id, ask, goal, seen, game, added }) {
   const key = "begun/" + slug + "/" + id, acts = el("div", "acts"), why = el("div");
   const ready = () => { why.replaceChildren(); acts.replaceChildren(writer("btn small", key, NOT_MEANT, () => {
     const note = noteBox(key, drafts[key] || "");
@@ -4379,13 +4380,13 @@ function begunLine({ slug, id, ask, goal, seen, game }) {
     why.replaceChildren(el("label", "why", "What did you mean? A few words, if you like.", note));
   })); };
   ready();
-  const stands = el("small"), line = el("li", "", el("p", "f clamp", "\u201c", own(ask), "\u201d"), goal ? el("small", "f", "What you get: ", own(goal)) : null, stands, why, acts);
+  const stands = el("small"), line = el("li", "", el("p", "f clamp", "\u201c", own(ask), "\u201d"), goal ? el("small", "f", "What you get: ", own(goal)) : null, notYours(added), stands, why, acts);
   line.say = (on) => { stands.textContent = (game ? short(game) + ". " : "") + (on ? "It is being built." : "It comes next."); return line; };
   return line;
 }
 section("begun", () => {
   const all = studio.games.flatMap((g) => { const s = stateOf(g.slug); return !s || s.stopped ? [] : s.requests.list.filter((r) => r.begun && inWork(s, r).length).map((r) => (
-    { slug: g.slug, id: r.id, ask: r.ask, goal: r.goal, seen: r.seen, game: studio.games.length > 1 ? g.title : "", on: inWork(s, r).some((t) => BEGUN.includes(t.stage)) })); });
+    { slug: g.slug, id: r.id, ask: r.ask, goal: r.goal, seen: r.seen, added: r.added, game: studio.games.length > 1 ? g.title : "", on: inWork(s, r).some((t) => BEGUN.includes(t.stage)) })); });
   return all.length ? all : null;
 }, (all) => {
   const keep = all.map(({ on, ...d }) => JSON.stringify(d));

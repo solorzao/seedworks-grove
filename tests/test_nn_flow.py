@@ -142,6 +142,7 @@ class WishTests(OwnWords):
         with a_run():
             self.assertEqual(self.begin(rid)[0], 0)
         self.assertEqual([e["data"]["added"] for e in studio_view.sound_events() if e["type"] == "request.approved"], [["dragon", "mountain"]])
+        self.assertEqual(self.status(rid)["added"], ["dragon", "mountain"], "no card has asked them, so the page says it where it is built")
 
     def test_what_they_chose_with_a_click_and_what_they_wrote_beside_it_are_their_words(self):
         self.switch()
