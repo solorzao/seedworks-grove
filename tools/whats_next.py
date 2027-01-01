@@ -649,7 +649,7 @@ def _of_game(view, asked, slug, title, state, folder):
             "%s. Then %s" % (show, _ask(slug, [r["id"] for r in done])))
     if not undecided and not parts(map_schema.NOT_STARTED):
         look()
-    if free(stage) and "producer" not in roles and ends:
+    if free(stage) and "producer" not in roles and ends and not _as_it_was(slug, stage, gate, fresh):
         add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
@@ -727,6 +727,7 @@ def _next(view, asked, slug, title, state, folder):
     sketches, tickets = _apart(state["tickets"]["list"])
     thrown = {t["id"] for t in sketches}
     since = [n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in ("ticket." + "done", "experiment.applied") and n["id"] not in thrown]
+    stage, fresh = state["stage_now"], max(since, default="")
     for e in studio_view.sound_events():
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         if e.get("project") == slug and studio_view._decided(e) and e["type"] != "wish.made" and not data.get("answer") \
@@ -749,6 +750,10 @@ def _next(view, asked, slug, title, state, folder):
         _listed(drafts), drafts[0].lower())] if drafts else []
     lie += ["They were not content with %s, and nothing is under way for it: ask whether it is good enough now." % _listed(played)] if played else []
     lie += ["Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()]
+    if stage and _as_it_was(slug, stage, state["gates"]["stages"][stage], fresh):
+        note = _short(state["gates"]["stages"][stage]["note"], 1000)
+        lie.append("They have sent this stage back%s, and nothing in the game has changed since: ask what is still to be different, or whether it is good as it is." % (
+            ' with the words "%s"' % note if note else ""))
     if last.get("note") and last["ts"] > max(told.values(), default=""):  # no stage comes after this one that would name it
         lie.append('With their yes to the last stage they said: "%s". What nobody has taken up of it belongs into the same form.' % _short(last["note"], 1000))
     how = "This holds it back: %s. Mend it. What only the person can say:" % "; ".join(_short(p, 300) for p in wrong[:3]) if wrong else \
@@ -947,6 +952,13 @@ def _nothing_to_play(ticket, tickets, aside):
     """Was everything given up that this ticket was to try? Nobody can play it then, and it would hold its part of the map open for ever."""
     same = [t for t in tickets if t["kind"] != "playtest" and t["request_ref"] == ticket["request_ref"]] if ticket["request_ref"] else []
     return bool(same) and all(map(aside, same))
+
+
+def _as_it_was(slug, stage, gate, fresh):
+    """Has the person sent this stage back, and has nothing come into the game or its map since? The same decision would be asked for once
+    more then. In the first stage nothing is built, so what they have answered is the change. fresh: when something came into the game."""
+    return gate["state"] == "rejected" and stage != map_schema.STAGES[0] and gate["ts"] >= max([fresh, *(
+        e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("type") in ("map.marked", "map.done", "map.reopened"))])
 
 
 def _came_of_it(view, asked, slug, stage, since):

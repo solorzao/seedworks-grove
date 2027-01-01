@@ -2462,6 +2462,36 @@ class MainFolderTests(Repos):
             said = self.no("land", "T-0001", says=("another ticket is landing at this moment", "run this again then"))
         self.assertIn("Another ticket is landing at this moment: T-0009, since 01:12. This waits for it, ", said)
 
+    def test_a_lock_that_cannot_be_opened_is_not_called_another_ticket(self):
+        """A folder lies in its place, or nobody may write there. It said that another ticket is landing, and to wait."""
+        self.built("T-0001")
+        for name, words, role in (("landing", ("land", "T-0001"), None), ("checks-pong-T-0001", ("verify", "T-0001"), "qa"), ("copies", ("create", "T-0002"), None)):
+            lock = self.root / ".git" / ("studio-%s.lock" % name)
+            lock.mkdir()
+            with self.subTest(name), mock.patch.object(worktree, "SAYS_AFTER", 0.1), mock.patch.object(records, "_OPEN_GRACE", 0.1):
+                said = self.no(*words, role=role, says=("its lock cannot be opened, and waiting does not help", lock.name))
+                self.assertNotRegex(said, r"(?i)another (?:ticket|command)|run this again")
+            lock.rmdir()
+        self.yes("land", "T-0001")
+
+    def test_the_checks_of_a_landing_that_was_killed_end_with_it(self):
+        self.built("T-0001")
+        alive = self.tmp / "alive"
+        line = "import sys; sys.path[:0] = [%r]; import worktree; from pathlib import Path; worktree.CHECKS = Path(%r); sys.exit(worktree.main(%r))" % (
+            str(REPO / "tools"), str(worktree.CHECKS), ["land", "--project-dir", str(self.game), "T-0001"])
+        work = "import time\nfor n in range(200): Path(%r).write_text(str(n)); time.sleep(0.05)" % str(alive)
+        land = subprocess.Popen([sys.executable, "-c", line], cwd=str(self.root), env=dict(os.environ, FAKE_DO=work), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        until = time.monotonic() + 30
+        while not alive.exists() and time.monotonic() < until:
+            time.sleep(0.02)
+        land.kill()
+        land.wait()
+        time.sleep(0.3)
+        last = alive.read_text()
+        time.sleep(0.3)
+        self.assertIn(alive.read_text(), (last, ""), "its checks are still running")  # empty: its end came between the opening and the writing
+
     def test_a_landing_waits_for_its_turn_and_goes_on(self):
         self.built("T-0001")
         turn = records.locked(self.root / ".git" / "studio-landing")

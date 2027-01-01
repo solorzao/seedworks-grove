@@ -1732,6 +1732,37 @@ class HookTests(ShellCase):
                 self.assertEqual(self.run_it("person", "studio", command)[0], "STUDIO_ROLE=system " + command)
                 self.assertEqual(self.run_it("person", "studio", "STUDIO_ROLE=human " + command)[0], "C16")
 
+    def test_no_agent_writes_a_setting_of_git(self):
+        """One line of it sends the question for a newer studio, a fetch or a push to another place."""
+        writes = ("git config url.https://a.example/.insteadOf https://github.com/", "git config --add url.x.insteadOf y", "git config --global user.name x",
+                  "git config -f .git/config remote.origin.url x", "git config --local --unset user.name", "git config --unset-all a.b", "git config -e",
+                  "git config set remote.origin.url x", "git config edit", "git config --replace-all a.b c", "git config --rename-section a b",
+                  "git -C games config a.b c", "git -c url.x.insteadOf=y fetch", "git -c URL.x.insteadOf=y push", "git -c include.path=x fetch",
+                  "git -c alias.c=config c a.b c", "git --config-env=url.x.insteadOf=HOME fetch", "git --config-env url.x.insteadOf=HOME fetch",
+                  "git remote set-url origin x", "git remote add far x", "git remote rename origin x",
+                  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.x.insteadOf GIT_CONFIG_VALUE_0=y git fetch", "export GIT_CONFIG_GLOBAL=x; git fetch",
+                  "env GIT_CONFIG_GLOBAL=x git fetch", "GIT_CONFIG_GLOBAL=x python tools/newer.py look",
+                  "bash -c 'git config a.b c'", "python -c \"import subprocess; subprocess.run(['git', 'config', 'a.b', 'c'])\"",
+                  "echo '[url]' >> .git/config", "sed -i 's/a/b/' .git/config", "cp x .git/config.worktree", "echo x >> ~/.gitconfig", "echo x >> ~/.config/git/config")
+        reads = ("git config --list --show-origin", "git config -l", "git config --get user.name", "git config user.name", "git config get user.name",
+                 "git config --get-regexp '^url'", "git config -f .gitmodules --list", "git config -f .git/config user.name", "git config --type bool core.bare",
+                 "git config --global --get user.name", "git remote -v", "git remote get-url origin", "git remote show origin", "cat .git/config",
+                 "git -c core.quotepath=off -c color.ui=never status", "git -c user.name=n log", "echo $GIT_CONFIG_GLOBAL; env | grep GIT_CONFIG_")
+        for who, some in (("helper", writes), ("tech-lead", writes[:3]), ("qa", writes[:3]), ("builder", writes[:3])):
+            for command in some:
+                with self.subTest(who=who, command=command):
+                    got, said = self.run_it(who, "copy" if who == "builder" else "studio", command)
+                    self.assertEqual(got, "C12")
+                    self.assertIn("setting", said)
+            for command in reads[:None if who == "builder" else 2]:
+                with self.subTest(who=who, command=command):
+                    self.assertEqual(self.run_it(who, "copy" if who == "builder" else "studio", command)[0], "through")
+        some = writes[:2] + writes[-2:]
+        self.assertEqual({self.run_it("person", "studio", command)[0] for command in some}, {"through"})
+        self.run_begins()
+        self.assertEqual({self.run_it("person", "studio", command)[0] for command in some}, {"C12"})
+        self.assertEqual({self.run_it("person", "studio", command)[0] for command in reads[:3]}, {"through"})
+
     def test_no_studio_tool_is_taken_for_something_else_because_of_its_name(self):
         """tools/program.py was taken for a program of the conversation's own, and the command that makes the finished game came out spoiled."""
         self.run_begins()

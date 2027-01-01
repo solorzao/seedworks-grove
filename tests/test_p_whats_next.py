@@ -1617,6 +1617,38 @@ class StageTests(NextBase):
         question.close(qid, "a request")
         self.assertEqual(self.now(), ["request demo " + rid])
 
+    def test_after_a_no_the_same_gate_comes_only_when_something_has_changed(self):
+        """Every part was still marked done, so the same decision would have been asked for at once."""
+        self.slice()
+        self.mark("slice")
+        self.gate("slice", "reject", note="too fast")
+        self.settle("demo slice")
+        self.assertEqual(self.now(), ["next demo next"], "they have said something about it, and nothing was made of that")
+        self.assertIn('They have sent this stage back with the words "too fast", and nothing in the game has changed since', self.one("next")["how"])
+        rid = self.new()
+        self.fill(rid)
+        self.assertEqual(self.now(), [], "a draft waits for them")
+        self.cli("reject", "--project-dir", str(self.game), rid)
+        self.assertEqual(self.now(), ["next demo next"])
+        self.settle("demo next")
+        self.assertEqual(self.now(), [], "asked once")
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.gate("slice", "reject")
+        self.settle("demo slice")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.emit("map.done", "sound: done for the slice stage", actor="human", data={"part": "sound"})
+        self.assertEqual(self.now(), ["gate demo slice"], "their own word about a part")
+
+    def test_after_a_no_to_the_idea_their_answer_is_the_change(self):
+        """Nothing is built in the first stage: what they say goes onto their pages."""
+        self.mark("concept")
+        self.gate("concept", "reject", note="more rivers")
+        self.assertEqual(self.now(), ["sent-back demo concept"])
+        self.settle("demo concept")
+        self.assertEqual(self.now(), ["gate demo concept"])
+
     def test_what_was_made_of_a_wish_does_not_answer_the_note_at_the_gate(self):
         """A wish and a bug are taken up first. The note would be forgotten if what comes of them counted."""
         self.slice()
