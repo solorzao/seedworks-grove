@@ -17,7 +17,7 @@ namespace Game.Runtime
 const float gap = 4.0; const vec3 black = vec3(0.11, 0.1, 0.13); const vec3 sheet = vec3(0.95, 0.905, 0.815);
 vec3 print_(vec3 c) { float most = max(c.r, max(c.g, c.b)), full = (most - min(c.r, min(c.g, c.b))) / max(most, 0.12), leans = (c.r - c.b) / max(most, 0.12);
   vec3 ochre = mix(vec3(0.9, 0.67, 0.36), vec3(0.83, 0.42, 0.28), smoothstep(0.3, 0.6, (c.r - c.g) / max(most, 0.12))), blue = vec3(0.6, 0.71, 0.72);
-  return mix(mix(sheet, ochre, smoothstep(0.26, 0.42, leans)), blue, smoothstep(0.02, -0.2, leans) * smoothstep(0.1, 0.25, full)); }
+  return mix(mix(sheet, ochre, smoothstep(0.26, 0.42, leans)), blue, (1.0 - smoothstep(-0.2, 0.02, leans)) * smoothstep(0.1, 0.25, full)); }
 float shade_(float here, float around) { float by = here / max(0.02, here + around); return clamp(0.48 * (1.0 - here) + 0.54 * (1.0 - smoothstep(0.3, 0.68, by)) - 0.05, 0.0, 1.0); }
 ";
 
@@ -29,13 +29,13 @@ void fragment() {
   float paper = 0.965 + 0.05 * cloud(u * 0.3) - 0.03 * smoothstep(0.62, 0.8, bumps(u * vec2(0.9, 0.12)));
   vec3 m = at(SCREEN_UV, 0.0);
   if (deep < 0.5) {
-    float fine = log2(max(1.0, unit * 1.5)), broad = log2(unit * 42.0); vec2 p = px * 1.25;
+    float fine = level_(1.3), near = level_(7.9), mid = level_(9.1); vec2 p = px * 1.25;
     vec3 a = at(SCREEN_UV - p, fine), b = at(SCREEN_UV + vec2(p.x, -p.y), fine), c = at(SCREEN_UV + vec2(-p.x, p.y), fine), d = at(SCREEN_UV + p, fine);
     vec3 x = b + d - a - c, y = c + d - a - b, mean = (a + b + c + d) * 0.25;
-    float here = luma(mean), around = luma(at(SCREEN_UV, broad)), form = luma(at(SCREEN_UV, broad - 2.0));
+    float here = luma(mean), around = luma(at(SCREEN_UV, level_(36.0))), form = luma(at(SCREEN_UV, mid));
     float edge = sqrt(dot(x, x) + dot(y, y)) / (0.3 + around);
-    vec3 e = at(SCREEN_UV - px * vec2(4.0, 0.0), fine + 1.6), f = at(SCREEN_UV + px * vec2(4.0, 0.0), fine + 1.6), g = at(SCREEN_UV - px * vec2(0.0, 4.0), fine + 1.6), h = at(SCREEN_UV + px * vec2(0.0, 4.0), fine + 1.6);
-    float free = smoothstep(0.35, 1.1, (length(f - e) + length(h - g)) / (0.25 + around)); // beside a strong edge
+    vec3 e = at(SCREEN_UV - px * vec2(4.0, 0.0), near), f = at(SCREEN_UV + px * vec2(4.0, 0.0), near), g = at(SCREEN_UV - px * vec2(0.0, 4.0), near), h = at(SCREEN_UV + px * vec2(0.0, 4.0), near);
+    float wide = (length(f - e) + length(h - g)) / (0.25 + around), free = smoothstep(0.2, 0.6, wide); // beside a strong edge. A flake of snow is none
     float dark = shade_(here, around) * (1.0 - 0.75 * free);
     vec2 w = u + look; // on the world, as far as the camera moves it
     float lies = w.y + w.x * 0.1 + (bumps(w * 0.014) - 0.5) * 18.0 + (bumps(w * 0.045 + 9.0) - 0.5) * 5.0 + form * 16.0;
@@ -45,11 +45,11 @@ void fragment() {
     float cross_ = (0.5 - abs(fract((w.x - w.y * 0.45 + form * 20.0) / (gap * 1.3)) - 0.5)) * 2.0;
     ink = max(ink, smoothstep(-soft, soft, (dark - 0.66) * 1.6 - cross_) * smoothstep(0.66, 0.7, dark));
     float tiny = smoothstep(0.3, 0.9, (here - form) / (0.2 + form)); // a flake of snow or a star: paper, without a rim
-    ink = max(ink * (1.0 - tiny), smoothstep(0.24, 0.5, edge) * max(smoothstep(0.2, 0.45, (length(f - e) + length(h - g)) / (0.25 + around)), smoothstep(0.1, 0.35, (form - here) / (0.2 + form))));
+    ink = max(ink * (1.0 - tiny), smoothstep(0.24, 0.5, edge) * max(smoothstep(0.12, 0.26, wide), smoothstep(0.1, 0.35, (form - here) / (0.2 + form))));
     m = mix(print_(at(SCREEN_UV + px * vec2(1.4, 0.9), fine)), black, ink);
     m = mix(m, sheet, tiny * (1.0 - ink));
   }
-  float inked = smoothstep(0.5, 0.15, luma(m));
+  float inked = 1.0 - smoothstep(0.15, 0.5, luma(m));
   COLOR = vec4(mix(m * paper, m + 0.05 * (chance(floor(u * 1.5)) - 0.3), inked), 1.0);
 }"; } }
 
@@ -87,6 +87,9 @@ void fragment() {
   vec3 print = print_(shown(textureLod(scene, SCREEN_UV + px * vec2(1.4, 0.9), 0.7).rgb));
   print = mix(print, sheet, l.z * (1.0 - l.w));
   ALBEDO = pow(mix(print, black, ink), vec3(2.2)); }";
+
+        internal override float Outline { get { return 2f; } }
+        internal override Color Ink { get { return new Color("05040a"); } }
 
         internal override void Dress(Space space) { _deep = space.Over(Cuts) != null; }
 

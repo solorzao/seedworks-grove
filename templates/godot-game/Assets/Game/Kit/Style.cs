@@ -8,6 +8,7 @@
 //   Falls     the same for each point of the window, for who draws light with dots or strokes
 //   Dress     once, in three dimensions: the sun, the air, space.Lines(ink, 1.6f) around things (Lines.cs)
 //   Cut       a drawing of Assets/Art, before Godot draws it
+//   Outline   a line around each whole drawing of Assets/Art, so many units wide at most and of this Ink (Rim.cs)
 //   Shadow    what each drawing throws on what lies behind it, in two dimensions: a colour, or nothing
 //   Line      a dark line around each thing in two dimensions, one point wide (Point): a colour, or nothing
 //   Each      in every frame: numbers that the pass needs. Its is the view that it lies over, and Drift how far the world has moved there
@@ -60,6 +61,8 @@ namespace Game.Runtime
         internal virtual string Cut(string svg) { return svg; }
         internal virtual Color Shadow { get { return Colors.Transparent; } }
         internal virtual Color Line { get { return Colors.Transparent; } }
+        internal virtual float Outline { get { return 0f; } }
+        internal virtual Color Ink { get { return Colors.Black; } }
 
         internal Stage Its;
         private Vector2 _turned, _was;
@@ -92,9 +95,17 @@ float reach(float much) { return much; }
 ";
 
         /// <summary>The head of a pass. unit: pixels of the window for one of the picture of 960 x 540. now: the ticks of the view in seconds.
-        /// look: how far the camera of a flat world has moved, in units of the picture. What adds it to its place lies on the world and not on the window.</summary>
+        /// look: how far the camera of a flat world has moved, in units of the picture. What adds it to its place lies on the world and not on the window.
+        /// level_: which of the smaller copies of the picture is so soft, in units. Forward+ blurs each of them more than twice as far as the older renderer
+        /// does (measured at a hard edge), so a pass that counts them itself draws other lines on an old graphics card than on a new one.</summary>
         protected const string Screen = @"shader_type canvas_item; render_mode unshaded;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear; uniform float unit = 2.0; uniform float now = 0.0; uniform vec2 look = vec2(0.0);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+const float spread_ = 1.3;
+#else
+const float spread_ = 0.26;
+#endif
+float level_(float wide) { return 0.5 * log2(1.0 + spread_ * wide * wide * unit * unit); }
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float chance(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float bumps(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
