@@ -52,6 +52,10 @@ Write none of this a second time. Before a view, a sound or a key: `python tools
 - Before you put something into a land that one walks on, ask for the spot: `python tools/godot_run.py land <copy> --to -15 6` says whether one gets there on foot, how steep it is and from how much of the path it is seen, and draws the land with a grid in metres. Without a spot it says this of every place that the rules name. Who walks somewhere by himself there asks `Way` in `Assets/Sim/Land.cs` for each step.
 A game without `Assets/Game/Kit` is older: go on with what it has.
 
+## Files stay small
+Whoever comes after you reads what you write. Read no file of the game whole for one thing in it: `python tools/kit.py <copy> villageview` names every method and field of it with its lines, and `python tools/kit.py <copy> villageview.PaintBruno` prints that one.
+What is new gets a file of its own, in the rules and in the view: a place, also the first one, its `PlaceView`; a lamp with its light, a figure with its moves, what is written on the screen a class of its own, or a part of the view's partial class in a file that says what it holds, VillageView.Bruno.cs. The view itself says only what comes after what. Move nothing that is there only to make a file smaller: another ticket may be at work in it.
+
 ## How it looks
 When the ticket names a picture, such as `docs/drafts/a.svg`, or `docs/drafts/place-2.svg` for one place, the game is to look like it there:
 1. See it: `python tools/drafts.py show <copy> a` makes one that you can open with Read. Read the head of `Assets/Game/Art.cs` too: it draws such pictures, and says what each needs.
@@ -68,7 +72,7 @@ When the Evidence of your ticket in the copy says that the game grows out of its
 - the picture: when the person has chosen another one than the sketch was made from, the game looks like theirs.
 
 ## Failing tests
-`Assets/Tests/BootTest.cs` and `SimTests/Tests.cs` hold all tests of the game and grow with each ticket. Read those of your ticket, which you are told by name, and another one only when it fails.
+The tests of the game lie in `Assets/Tests/` and `SimTests/`, those of a place or part in files of their own, and they grow with each ticket. Read those of your ticket, which you are told by name, and another one only when it fails: `python tools/kit.py <copy> "boottest.held keys walk the fox"` prints the one with these words in its name, and what it calls.
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning. When the stand-in (`SimTests/Measure.cs`) stands still where a person gets on, do not move your things until it fits: that file is QA's, and its fault goes back to QA.
 To escalate, here and wherever this file says so: first save what you have, and say in the message what is done and what is not, for others work in the copy before a builder goes on in it. Then mark the ticket blocked, and end your work with an answer that says what is in the way: nobody can answer you while you work.
 `python tools/ticket.py move --project-dir <game> T-#### blocked`

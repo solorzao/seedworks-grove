@@ -22,9 +22,10 @@ Assets/Game/Kit/ what every game needs to look and sound like one (see "The kit"
 Assets/Art/      the pictures, as SVG. They become a part of the program, and Art.cs draws them. Godot imports none.
 Assets/Scenes/   the boot scene: one node with Boot.cs on it, which builds everything else.
 Assets/Editor/   scripts that let Godot change its own files (see "Written by Godot").
-Assets/Tests/    the boot test, run only in the Godot tier of the checks: BootTest.cs is this game's own, EveryGame.cs holds for every game.
-SimTests/        dotnet console project that compiles Assets/Sim directly and tests it. This game's own are Tests.cs and Measure.cs
-                 (who plays when nobody is at the keys); EveryGame.cs, Program.cs and Walk.cs hold for every game and never need a change.
+Assets/Tests/    the boot test, run only in the Godot tier of the checks: BootTest.cs is this game's own, with
+                 a file for each place or part (ForestTest.cs), EveryGame.cs holds for every game.
+SimTests/        dotnet console project that compiles Assets/Sim directly and tests it. This game's own are Tests.cs, a file for each
+                 place or part (ForestTests.cs), and Measure.cs (who plays when nobody is at the keys); EveryGame.cs, Program.cs and Walk.cs hold for every game and never need a change.
 tests/           tapes/*.json (recorded command tapes) and expected.json (their state hashes). walks/*.txt, when there are any: ways
                  through the game in words, and every run of the tests walks them.
 experiments/     one record per experiment on the game's numbers (see "Finding the right numbers").
@@ -211,7 +212,7 @@ them it is the folder `bugs` of the project and `"gitCommit": "unknown"`.
    `ISimulation.Step`; ignore unknown actions.
 2. **State**: add integer fields and write each in `Write` (fixed names, fixed order).
 3. **Rule**: implement it in `Step` using the given `Rng` only. Extend `Validate` with any new invariant.
-4. **Test**: add a test in `SimTests/Tests.cs` (one line in `All`, one method). Re-record the sample tape
+4. **Test**: add a test in `SimTests/Tests.cs` or a file of its own (its head shows both). Re-record the sample tape
    if behaviour change is intended: `dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json`, then
    update `tests/expected.json` with the new `STATE_HASH` and say why in the commit. If the game has
    `Assets/tuning.json`, add `--tuning=Assets/tuning.json` to that command, so the sample is recorded with the

@@ -1,6 +1,7 @@
 // Controls: C8 (boot smoke, Godot tier).
 // What holds for every game, whatever it is: no ticket has to touch or read this file. A game's own tests lie in BootTest.cs,
-// which says in Play how the rules can be made to hear something, and may say in Look what has to be on a picture.
+// which says in Play how the rules can be made to hear something, and may say in Look what has to be on a picture, and in a file
+// for each of its places and parts (ForestTest.cs).
 // Those tests use, each with an await where it says so, what stands behind "helpers" below:
 //   _runner.World.Sim, _runner.World.Tick, _runner.Tape   the game that runs. Each test begins with a new one
 //   await Ticks(10, "what is wrong if they do not come"), await Until(() => game.Lives == 0, "the same"), await Seconds(0.2), await Frames(2)
@@ -24,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,7 +62,14 @@ namespace Game.Tests
             Test("the tune makes room for a great moment", t => t.TuneMakesRoom()),
         };
 
-        private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).Concat(Framed).ToArray();
+        /// <summary>The game's own: every list of tests in BootTest, whichever file it stands in, and All first. Nobody lists these files.</summary>
+        private static KeyValuePair<string, Func<BootTest, Task>>[] Own => typeof(BootTest)
+            .GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(list => list.FieldType == typeof(KeyValuePair<string, Func<BootTest, Task>>[]))
+            .OrderBy(list => list.Name == "All" ? "" : list.Name, StringComparer.Ordinal)
+            .SelectMany(list => (KeyValuePair<string, Func<BootTest, Task>>[])list.GetValue(null)).ToArray();
+
+        private static KeyValuePair<string, Func<BootTest, Task>>[] All => Own.Concat(General).Concat(Framed).ToArray();
 
         /// <summary>Do something that the rules are told of, such as holding a key, and with false let go of it.</summary>
         protected abstract void Play(bool on);
@@ -105,7 +114,7 @@ namespace Game.Tests
                 _dir = Path.GetFullPath(Directory.CreateTempSubdirectory("boot test ").FullName);
                 await Frames(1); // before that Godot would set the size once more
                 Root.Size = new Vector2I(1280, 720); // without a window it is 64 x 64, and no button has room in that
-                if (BootTest.All.Length == 0) throw new CheckFailed("the game has no test of its own");
+                if (Own.Length == 0) throw new CheckFailed("the game has no test of its own");
                 List<string> lines = new List<string>();
                 int passed = 0;
                 foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)

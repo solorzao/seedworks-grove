@@ -1,6 +1,7 @@
 // Controls: C8 (boot smoke), C9 (determinism), C21 (bug-to-regression).
 // What holds for every game, whatever its rules are: no ticket has to touch or read this file. A game's own tests lie in
-// Tests.cs, and who plays it here in Measure.cs. The names and values of its numbers are asked of the game itself.
+// Tests.cs and in a file for each of its places and parts (ForestTests.cs), and who plays it here in Measure.cs. The names and
+// values of its numbers are asked of the game itself.
 // Those tests use what stands under "helpers" below:
 //   Check(ok, "what is wrong otherwise"), Equal(expected, actual, "what it is")
 //   Scripted(seed, ticks): a tape of Measure.Script. StepThrough(world, tape, () => after each step), HashOf(tape), GameOnlyHash(world)
@@ -16,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Game.Sim;
 
@@ -74,15 +76,25 @@ namespace SimTests
             T("Walk: its recording ends where it ended, and a line that cannot be done says what the state was", WalkIsATape),
         };
 
+        /// <summary>The game's own tests: the list All of Tests, and that of each other class here, such as ForestTests. Nobody lists these classes.</summary>
+        public static KeyValuePair<string, Action>[] Own()
+        {
+            return typeof(Tests).Assembly.GetTypes().OrderBy(one => one == typeof(Tests) ? "" : one.FullName, StringComparer.Ordinal)
+                .Select(one => one.GetField("All", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+                .Where(all => all != null && all.FieldType == typeof(KeyValuePair<string, Action>[]))
+                .SelectMany(all => (KeyValuePair<string, Action>[])all.GetValue(null)).ToArray();
+        }
+
         public static int RunAll()
         {
-            if (Tests.All.Length == 0)
+            KeyValuePair<string, Action>[] own = Own();
+            if (own.Length == 0)
             {
                 // Tests that prove nothing about the game itself are a failure, not a pass (C8).
                 Console.WriteLine("NO TESTS RAN: the game has no test of its own");
                 return 1;
             }
-            List<KeyValuePair<string, Action>> all = new List<KeyValuePair<string, Action>>(Tests.All);
+            List<KeyValuePair<string, Action>> all = new List<KeyValuePair<string, Action>>(own);
             all.AddRange(General);
             int failed = 0;
             foreach (KeyValuePair<string, Action> test in all)

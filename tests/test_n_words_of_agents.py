@@ -156,6 +156,8 @@ MADE = {
     **{name: ("tools/sketch.py", '"Assets/ASSUMED.txt"') for name in ("Assets/ASSUMED.txt", "ASSUMED.txt")},  # its builder writes it, and that reads it
     **{name: ("tools/letters.py", f'"Assets/Art/{name.split("/")[-1]}"') for name in ("Assets/Art/words.ttf", "words.txt")},
     "SimTests/StandIn.cs": ("tools/grow.py", "SimTests/StandIn.cs"),
+    "SimTests/ForestTests.cs": ("templates/godot-game/SimTests/Tests.cs", "ForestTests.cs"),  # qa makes one for each place, as that says
+    "Assets/Tests/ForestTest.cs": ("templates/godot-game/Assets/Tests/BootTest.cs", "ForestTest.cs"),
     ".studio": ("tools/factory_common.py", '".studio"'),
     "Assets/Sim/Sketch.cs": ("templates/sketch/Assets/Sim/Sketch.cs", "class Sketch"),
     "Assets/Sim/StandIn.cs": ("templates/sketch/Assets/Sim/StandIn.cs", "class StandIn"),

@@ -105,7 +105,7 @@ tools/
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   goes_on.py                 lets a check that an agent has started go on in the background before its shell ends the command, and shows the same one to whoever asks again
-  kit.py                     what the kit of a game can do: each call in one line, so that no agent reads whole files to learn a name
+  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load a game's files, to find those that are broken
@@ -192,11 +192,12 @@ Assets/
   ABOUT.txt                  what the game is, its keys and who made it, for whoever plays: the pause shows it
   Scenes/                    Boot.tscn, the only scene. Only Godot writes it (C24)
   Editor/                    scripts that let Godot change its own files (godot_run.py edit)
-  Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs
+  Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own, and
+                             ForestTest.cs or the like for each place or part, found by themselves. EveryGame.cs
                              beside it holds what is true of every game, and no ticket has to touch it
-SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9). The game's own: Tests.cs, and
-                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs,
-                             and Walk.cs, which does what a walk in words says
+SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9). The game's own: Tests.cs,
+                             ForestTests.cs or the like for each place or part, and Measure.cs, who plays when nobody is at
+                             the keys. For every game: EveryGame.cs, Program.cs, and Walk.cs, which does what a walk in words says
 tests/                       recorded games (tapes) and the result each must give (C9), and walks/*.txt, ways through the game in words
 docs/                        concept, design, direction, kill criteria: the person's. spec: the tech lead's
 tickets/                     T-0001.md and so on (C1)
@@ -423,8 +424,8 @@ ticket in the stage that it has in the game itself, and this one already as `don
 the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
 the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
 same lines it stops, and nothing has changed: `update` marks the places in the copy, and after they are solved and saved
-QA looks again. `update --put-back` takes the marks away again. In the two lists of tests, `Assets/Tests/BootTest.cs` and
-`SimTests/Tests.cs`, there is nothing to solve where one of the two has only added whole tests, beside what the other one has
+QA looks again. `update --put-back` takes the marks away again. In the lists of tests, `Assets/Tests/BootTest.cs`,
+`SimTests/Tests.cs` and those of a place or part beside them, there is nothing to solve where one of the two has only added whole tests, beside what the other one has
 added, changed or taken away at the same place: both stay, one after the other, and the commit and the answer name the file.
 It is checked like any other landing, and QA's yes holds as after any merge without something to solve. Where both have
 changed a line there, or have added a test of the same name or lines inside the same test, `qa` solves it as before. Without

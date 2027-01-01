@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the kit of a game can do: each of its calls in one line, so that nobody reads whole files to learn a name.
+"""What the kit of a game can do, and what stands in the game's own files: each thing in one line, so that nobody reads whole files for one of them.
 
 Controls: none of its own. It only reads.
 Principles: P5 (evidence: it reads the files of the game itself, so what it says is what is there).
@@ -7,6 +7,9 @@ Principles: P5 (evidence: it reads the files of the game itself, so what it says
   python tools/kit.py <game_dir>                    the files of the kit, with a line each
   python tools/kit.py <game_dir> land talk folk     of these: the head of the file, which shows how it is used, and then every call
   python tools/kit.py land talk folk                the same out of the template, when there is no game yet
+  python tools/kit.py <game_dir> boottest owlview   of a file of the game's own: every method, field and test in it, with its lines
+  python tools/kit.py <game_dir> boottest.KeysMove "boottest.keys move the owl" stage.Night
+                                                    one of these alone, whole, by its name or by words out of the name of the test
 
 <game_dir> is a game, or a ticket's copy of it. The kit is what every new game has and no game writes anew: the template's own files in
 Assets/Game/Kit, Assets/Game and Assets/Sim, and the helpers of the tests in Assets/Tests and SimTests. In a game that began earlier it is
@@ -14,11 +17,13 @@ those of them that it has, and what a game has added to its Assets/Game/Kit is t
 does. Claude Code cuts an answer off behind 30,000 characters: what has no room in it is named at the end, with the command that prints it.
 
 A line is what stands in the file: what one gets, the name, what goes in, and behind // the summary. {get} can be read and not set.
-What is `protected` is there for a class that is made of this one, such as the view of the game.
+What is `protected` is there for a class that is made of this one, such as the view of the game. Of the game's own files it is all that they
+have, private or not, and the numbers before it are its lines.
 
 Exit 1 when there is no such game or no such file. Python stdlib only.
 """
 import argparse
+import collections
 import re
 import sys
 import textwrap
@@ -37,6 +42,8 @@ OPENS, CLOSES = "([{", ")]}"
 REMARK = r"//[^\n]*|/\*.*?\*/"
 QUOTED = r'\$?@\$?"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
 ROOM = 29000
+LONG = 600  # lines: whoever needs one thing of such a file reads ten others
+TEST = re.compile(r'^[ \t]*T(?:est)?\(\s*"((?:\\.|[^"\\\n])*)"\s*,\s*(?:\w+\s*=>\s*\w+\.)?(\w+)', re.M)  # one line in a list of tests: its name, its method
 
 
 def bare(text):
@@ -98,8 +105,14 @@ def summary(text, at, to):
     return re.sub(r"\s+", " ", re.sub(r"</?\w+>", "", said)).strip().replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
-def calls(text, code=None, start=0, end=None, inside=None, deep=0):
-    """[(how deep, the line, what is said about it)] of everything in this text that somebody else can use. inside: (name, its words) of the type."""
+def calls(text):
+    """[(how deep, the line, what is said about it)] of everything in this text that somebody else can use."""
+    return [one[:3] for one in declared(text)]
+
+
+def declared(text, every=False, code=None, start=0, end=None, inside=None, deep=0):
+    """The same, and behind each where it begins and ends and the names that it gives. every: also what nobody else can use. inside: (name, its
+    words) of the type."""
     code = code or bare(text)
     found = []
     for at, to, brace in members(code, start, len(code) if end is None else end):
@@ -109,21 +122,21 @@ def calls(text, code=None, start=0, end=None, inside=None, deep=0):
         names, head_at = words.group(1).split(), words.end()
         kind = re.match(r"(namespace|class|struct|interface|enum)\s+([\w.]+)", code[head_at:to])
         if kind and kind.group(1) == "namespace":
-            found += calls(text, code, brace + 1, to - 1, None, deep)
+            found += declared(text, every, code, brace + 1, to - 1, None, deep)
             continue
         said = summary(text, at, to)
         seen = "public" in names or inside and inside[1] == "interface" or (
             "protected" in names and "private" not in names and "abstract" in inside[2] and not kind)
-        if not seen or "override" in names:
+        if not every and (not seen or "override" in names):
             continue
-        kept = [name for name in names if name in KEPT or name == "protected" and "internal" not in names]
+        kept = [name for name in names if name in KEPT or every and name == "override" or name == "protected" and "internal" not in names]
         if kind:
             head = one_line(text[head_at:brace])
             if kind.group(1) == "enum":
-                found.append((deep, "%s { %s }" % (head, one_line(text[brace + 1:to - 1]).rstrip(", ")), said))
+                found.append((deep, "%s { %s }" % (head, one_line(text[brace + 1:to - 1]).rstrip(", ")), said, at, to, [kind.group(2)]))
                 continue
-            found.append((deep, head, said))
-            found += calls(text, code, brace + 1, to - 1, (kind.group(2), kind.group(1), names), deep + 1)
+            found.append((deep, head, said, at, to, [kind.group(2)]))
+            found += declared(text, every, code, brace + 1, to - 1, (kind.group(2), kind.group(1), names), deep + 1)
             continue
         call = re.match(r"[^={;]*?(?:[\w>]|\boperator\s*[^\s\w(]+\s*)\(", code[head_at:to])
         if call:  # a method, or how one is made
@@ -132,19 +145,22 @@ def calls(text, code=None, start=0, end=None, inside=None, deep=0):
                 depth += (code[i] in OPENS) - (code[i] in CLOSES)
                 i += 1
             head = one_line(text[head_at:i])
+            its = re.findall(r"\w+(?=\s*(?:<[^()]*>)?\s*\($)", code[head_at:head_at + call.end()])
             if inside and head.startswith(inside[0] + "("):
                 kept.append("new")
         elif brace is not None or re.match(r"[^=]*=>", code[head_at:to]):  # a property
             head = one_line(text[head_at:brace or code.index("=>", head_at)])
+            its = re.findall(r"\w+", head.partition("[")[0])[-1:]
             if brace is None or not re.search(r"[{};]\s*(?:set|init)\s*(?:;|\{|=>)", code[brace:to]):
                 head += " {get}"
         else:  # fields
-            head = []
+            head, its = [], []
             for one in parts(one_line(text[head_at:to - 1])):
                 name, _, value = (half.strip() for half in one.partition("="))
+                its += re.findall(r"\w+$", name)
                 head.append(name + (" = " + value if value and len(value) <= 24 else ""))
             head = ", ".join(head) + (" {get}" if "readonly" in names else "")
-        found.append((deep, " ".join(kept + [head]), said))
+        found.append((deep, " ".join(kept + [head]), said, at, to, its))
     return found
 
 
@@ -177,6 +193,55 @@ def listed(rel, text):
     return "\n".join(lines)
 
 
+def its_own(game):
+    """The files that this game has beside the kit: its rules, its views and its tests, as `files` gives them."""
+    kit = {rel for rel, _ in files(game)}
+    there = [(path.relative_to(game).as_posix(), path) for folder in ("Assets", "SimTests") for path in sorted((game / folder).rglob("*.cs"))]
+    return [(rel, path) for rel, path in there if rel not in kit and not re.match(r"SimTests/(?:bin|obj)/", rel)]
+
+
+def lines_of(text, at, to):
+    """From which line to which that stands, counted from 1."""
+    return text.count("\n", 0, at) + 1, text.count("\n", 0, to) + 1
+
+
+def page(rel, text, game):
+    """A file of the game's own as an agent reads it first."""
+    lines, named = len(text.splitlines()), collections.defaultdict(list)
+    for name, method in TEST.findall(text):
+        named[method].append('"%s"' % name)
+    found = ["== %s, %d lines.%s One of these alone: python tools/kit.py \"%s\" %s.<its name>" % (
+        rel, lines, " What is new belongs into a file of its own beside it." if lines > LONG else "", game, Path(rel).stem.lower())] + head(text) + [""]
+    for deep, line, said, at, to, its in declared(text, True):
+        said = "; ".join([one for name in its for one in named.get(name, ())] + ([said] if said else []))
+        found.append("%9s  %s%s" % ("%d-%d" % lines_of(text, at, to), "  " * deep + textwrap.shorten(line, 200, placeholder=" ..."),
+                                    "   // " + textwrap.shorten(said, 200, placeholder=" ...") if said else ""))
+    return "\n".join(found)
+
+
+def alone(rel, text, wanted):
+    """What has this name in the file, whole, with the comment above it, and what else of the file it uses. None when nothing has."""
+    all_of_it = declared(text, True)
+    tests, wanted = TEST.findall(text), wanted.lower()
+    some = [one for one in all_of_it if wanted in map(str.lower, one[5])]
+    if not some:  # words out of the name of a test
+        methods = {method for name, method in tests if wanted in name.lower()}
+        some = [one for one in all_of_it if methods.intersection(one[5])]
+    found = []
+    for deep, _, _, at, to, its in some:
+        start = text.rfind("\n", 0, at) + 1
+        while start and re.match(r"\s*(?://|\[)", text[text.rfind("\n", 0, start - 1) + 1:start]):
+            start = text.rfind("\n", 0, start - 1) + 1
+        end = text.find("\n", to)
+        whole = text[start:end if end >= 0 else len(text)]
+        code = bare(whole)
+        used = ["%s %d-%d" % (other[5][0], *lines_of(text, other[3], other[4])) for other in all_of_it if other[5] and other[0] == deep and other[3] != at
+                and "{" not in other[1] and re.search(r"(?<![\w.])%s[(<]" % "|".join(other[5][:1]), code)]  # its methods: what else there is has one line
+        found.append("== %s, lines %d-%d%s\n%s%s" % (rel, *lines_of(text, start, to), "".join(', the test "%s"' % name for name, method in tests if method in its),
+                                                    whole, "\n   It calls in this file: " + ", ".join(used) if used else ""))
+    return "\n\n".join(found) or None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*", help="the folder of a game or of a ticket's copy, and then the files: land talk folk")
@@ -189,26 +254,37 @@ def main(argv=None):
         return 1
     else:
         print("No game was named: this is what a new one has.")
-    there = files(game)
+    there, own = files(game), [] if game is TEMPLATE else its_own(game)
     if not args:
         for rel, path in there:
             said = " ".join(head(path.read_text(encoding="utf-8"))).removeprefix("Rule: ")
             print("%-29s %s" % (rel, textwrap.shorten(said.split(". ")[0], 140, placeholder=" ...")))
+        for n, (rel, path) in enumerate(own):
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
+            said = " ".join(line for line in head(text) if not line.startswith("Controls:"))
+            print("%s%-29s %4d lines  %s" % ("" if n else "\nThis game's own:\n", rel, len(text.splitlines()), textwrap.shorten(said.split(". ")[0], 130, placeholder=" ...")))
         return 0
-    wanted = [one.lower().removesuffix(".cs") for one in args]
-    missing = [one for one in wanted if one not in {path.stem.lower() for _, path in there}]
-    texts, later = [], []
-    for name in wanted:
-        text = "\n\n".join(listed(rel, path.read_text(encoding="utf-8")) for rel, path in there if path.stem.lower() == name)
+    stems = {path.stem.lower() for _, path in there + own}
+    texts, later, missing = [], [], []
+    for name in args:
+        file = next((one for one in sorted(stems, key=len, reverse=True) if (name.lower() + ".").startswith(one + ".")), None)
+        rest = name[len(file) + 1:] if file else ""
+        said = [] if not file else [
+            alone(rel, path.read_text(encoding="utf-8-sig", errors="replace"), rest) if rest and rest.lower() != "cs" else
+            listed(rel, path.read_text(encoding="utf-8")) if (rel, path) in there else page(rel, path.read_text(encoding="utf-8-sig", errors="replace"), game)
+            for rel, path in there + own if path.stem.lower() == file]
+        text = "\n\n".join(filter(None, said))
+        if not text:
+            missing.append(name if not file else "%s (%s alone says what there is)" % (name, file))
         if later or texts and sum(map(len, texts)) + len(text) > ROOM:
             later += [name] if text else []
         elif text:
             texts.append(text)
     print("\n\n".join(texts))
     if later:
-        print("\nThere was no room for the rest: python tools/kit.py %s%s" % ("" if game is TEMPLATE else '"%s" ' % game, " ".join(later)))
+        print("\nThere was no room for the rest: python tools/kit.py %s%s" % ("" if game is TEMPLATE else '"%s" ' % game, " ".join('"%s"' % one if " " in one else one for one in later)))
     if missing:
-        print("Not in the kit of this game: %s. It has: %s" % (", ".join(missing), ", ".join(dict.fromkeys(path.stem.lower() for _, path in there))), file=sys.stderr)
+        print("Not in the kit of this game: %s. It has: %s" % (", ".join(missing), ", ".join(dict.fromkeys(path.stem.lower() for _, path in there + own))), file=sys.stderr)
     return 1 if missing else 0
 
 

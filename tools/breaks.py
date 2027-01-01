@@ -10,7 +10,7 @@ A test of something that the game does already passes at once, and nobody has se
   2. each `if` turned round, and each `bool x = ...;`
   3. each step that changes what the rules remember left out: `Y += Vy;`, `Found++;`, `Best = ...;`
   4. each other number in them, but 0, a quarter larger
-A place that is broken and that no test in SimTests/Tests.cs sees is named with its line. The tests of every game (EveryGame.cs) are left out: they
+A place that is broken and that no test of the game's own sees (SimTests/Tests.cs, SimTests/ForestTests.cs) is named with its line. The tests of every game (EveryGame.cs) are left out: they
 see that something has changed, and not that it is wrong. What only the picture shows, a number for the eye or a guard against what never
 happens, needs no test. `const` and `static` lines, `=>` and `case` are not broken, for no switch can stand there.
 

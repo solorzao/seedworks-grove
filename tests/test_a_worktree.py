@@ -952,6 +952,18 @@ class LineTests(Repos):
         self.yes("update", "T-0002")
         self.ran.assert_not_called()
 
+    def test_the_tests_of_a_place_in_a_file_of_their_own_are_told_by_their_names_too(self):
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball, wide paddle")
+        self.with_tests("T-0002", after="T-0001")
+        write(self.copy_of("T-0002"), {"SimTests/ForestTests.cs": '    T("wide paddle", X),\n    T("loud horn", X),\n'})
+        self.yes("save", "T-0002", "-m", "tests of the forest", role="qa")
+        self.ran.side_effect = lambda game: (True, "  PASS  red ball\n  PASS  wide paddle\n  FAIL  loud horn\n        CheckFailed: no\n")
+        said = self.yes("update", "T-0002")
+        self.assertRegex(said, r"These pass already, so they prove nothing\..*\n  wide paddle\n")
+        self.assertRegex(said, r"fail, as they have to .*\n  loud horn: ")
+        self.assertIn("Nobody has looked at this: any test that it has changed under its old name.", said)
+
     def test_no_test_that_fails_or_cannot_be_told_by_its_name_is_passed_over(self):
         self.with_tests("T-0001", "red ball")
         self.code_of("T-0001", "red ball")
@@ -1889,7 +1901,7 @@ class LandTests(Repos):
         return self.built("T-0002", more.get("second", {"Assets/Game/Two.cs": "x\n"}))
 
     def test_what_two_tickets_add_at_one_place_in_a_list_of_tests_both_stays(self):
-        for name in ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs"):
+        for name in ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs", "Assets/Tests/ForestTest.cs", "SimTests/ForestTests.cs"):
             with self.subTest(name):
                 copy = self.both_add(name, self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"))
                 tip, yes = self.git("rev-parse", "HEAD", at=copy), self.kept("ticket.verified")[-1]["data"]["commit"]

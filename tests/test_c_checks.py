@@ -428,6 +428,16 @@ class C8WiringTests(unittest.TestCase):
         self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600")])
 
+    def test_a_file_with_tests_that_nobody_has_run_is_a_fail(self):
+        """A place has its tests in a file of its own, which is found by itself. Where it is not, all would be green."""
+        (self.tmp / "SimTests").mkdir()
+        (self.tmp / "SimTests/Tests.cs").write_text('            T("a test of an older game", Old),\n', encoding="utf-8")
+        (self.tmp / "SimTests/ForestTests.cs").write_text('            T("the deer comes", DeerComes),\n            // T("not yet", No),\n', encoding="utf-8")
+        status, detail = self.c8()[0]
+        self.assertEqual(status, "fail")
+        self.assertRegex(detail, "^unit tests: 1 tests were never run, such as 'the deer comes' in ForestTests.cs: ")
+        self.assertEqual(self.c8(tests_out="  PASS  the deer comes\nALL 15 TESTS PASSED\n")[0][0], "pass")
+
     def test_what_was_built_is_started_itself_and_the_project_is_not_read_again(self):
         r = checks.Runner(self.tmp)
         r.dotnet, r._folder = "dotnet", str(self.tmp / "out")
@@ -834,13 +844,18 @@ class CheckRunTests(unittest.TestCase):
         self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok; not started in Godot")
 
     def test_a_test_that_presses_what_the_game_does_not_know_says_at_once_what_there_is(self):
-        """The rules pass over such a name without a word, and QA has looked for its own slip of the finger for minutes."""
+        """The rules pass over such a name without a word, and QA has looked for its own slip of the finger for minutes. And a file that
+        nobody has named anywhere is found: a place has its tests in one of its own."""
         path = self.game / "SimTests" / "Tests.cs"
         text = path.read_text(encoding="utf-8")
         mark = 'T("Counters: add up", CountersAddUp),'
         self.assertEqual(text.count(mark), 1)
         press = 'T("Pong: %s", () => { World w = GameFactory.CreateWorld(1); Press(w, "%s"); Equal(1, w.Tick, "ticks"); }),\n            '
-        path.write_text(text.replace(mark, press % ("right", "move") + press % ("wrong", "mvoe") + mark), encoding="utf-8")
+        path.write_text(text.replace(mark, press % ("wrong", "mvoe") + mark), encoding="utf-8")
+        (self.game / "SimTests" / "ForestTests.cs").write_text(
+            "using System;\nusing System.Collections.Generic;\nusing Game.Sim;\nusing static SimTests.EveryGame;\n\nnamespace SimTests\n{\n"
+            "    public static class ForestTests\n    {\n        public static readonly KeyValuePair<string, Action>[] All =\n        {\n            "
+            + (press % ("right", "move")).rstrip() + "\n        };\n    }\n}\n", encoding="utf-8")
         p = subprocess.run(["dotnet", "run", "--project", str(self.game / "SimTests")], env=self.env, capture_output=True, text=True, timeout=900)
         self.assertIn("PASS  Pong: right", p.stdout, p.stdout + p.stderr)
         self.assertRegex(p.stdout, r'FAIL  Pong: wrong\r?\n +CheckFailed: no action is called "mvoe". There are: move\.')

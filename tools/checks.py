@@ -603,6 +603,10 @@ def _rules(r: Runner) -> tuple[bool, str]:
         return False, "unit tests: " + _not_once(len(counted), "ALL n TESTS PASSED")
     if int(counted[0]) == 0:
         return False, "unit tests: 0 tests ran, nothing proven"
+    lost = godot_run.not_run([path for path in sorted((r.game / "SimTests").glob("*.cs")) if path.name not in ("Tests.cs", "EveryGame.cs")], "T",
+                             set(re.findall(r"(?m)^  PASS  (.*?)\r?$", p.stdout)))
+    if lost:
+        return False, "unit tests: " + lost
     # The smoke run plays the values the game ships with: its tuning file when it has one.
     tuning = r.game / experiment_schema.TUNING_FILE
     tuned = tuning.is_file()

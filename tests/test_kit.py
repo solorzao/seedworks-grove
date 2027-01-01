@@ -84,6 +84,31 @@ class Lantern : Node3D, ILive   // A lantern, as Hang makes it, and not {this} o
   void Near()'''
 
 
+OWN = '''// Controls: C8.
+// The tests of the owl
+
+using Godot;
+namespace Game.Tests
+{
+    public sealed partial class BootTest : EveryGame
+    {
+        public static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =
+        {
+            Test("keys move the owl", t => t.KeysMove()),
+            // Test("nobody", t => t.Play()),
+        };
+
+        private int _seen; // ticks
+        /// <summary>In a hurry.</summary>
+        private async Task KeysMove()
+        { Play(true); await Step(2); }
+
+        protected override void Play(bool on) { Press(Key.S, on); }
+    }
+}
+'''
+
+
 def said(*args):
     """(exit code, what it printed, what it complained about)"""
     out, err = io.StringIO(), io.StringIO()
@@ -159,7 +184,8 @@ class KitTests(unittest.TestCase):
     def test_it_reads_the_files_of_the_game_that_is_named(self):
         (self.game / "Assets/Game/Kit/Words.cs").write_text("// Words, as this game has them\npublic class Words { public void Whisper(string words) { } }\n",
                                                             encoding="utf-8")
-        self.assertEqual(said(self.game)[1], "%-29s Lanterns\n%-29s Words, as this game has them\n" % ("Assets/Game/Kit/Lantern.cs", "Assets/Game/Kit/Words.cs"))
+        self.assertEqual(said(self.game)[1], "%-29s Lanterns\n%-29s Words, as this game has them\n\nThis game's own:\n%-29s    1 lines  Its own\n%-29s    1 lines  Its own\n" % (
+            "Assets/Game/Kit/Lantern.cs", "Assets/Game/Kit/Words.cs", "Assets/Game/OwlView.cs", "SimTests/Tests.cs"))
         code, out, _ = said(self.game, "Words.cs")
         self.assertEqual((code, out.splitlines()[-1]), (0, "  void Whisper(string words)"))
 
@@ -168,6 +194,30 @@ class KitTests(unittest.TestCase):
         self.assertEqual((code, out.splitlines()[:2]), (1, ["No game was named: this is what a new one has.", "== Assets/Game/Best.cs"]))
         self.assertRegex(err, "^Not in the kit of this game: lantern. It has: .*stage")
         self.assertEqual(said(self.game, "lantern")[::2], (0, ""))  # a file that this game has added to its own kit
+        self.assertIn("owlview.Blink (owlview alone says what there is)", said(self.game, "owlview.Blink")[2])
+
+    def test_a_file_of_the_games_own_reads_as_names_with_their_lines_and_each_of_them_comes_alone(self):
+        path = self.game / "Assets/Tests/BootTest.cs"
+        path.parent.mkdir(parents=True)
+        path.write_text(OWN, encoding="utf-8")
+        code, out, _ = said(self.game, "boottest")
+        self.assertEqual((code, out.splitlines()[2:]), (0, ["", "     7-21  class BootTest : EveryGame", "     9-13    static KeyValuePair<string, Func<BootTest, Task>>[] All {get}",
+                                                            "    15-15    int _seen   // ticks", '    17-18    Task KeysMove()   // "keys move the owl"; In a hurry.',
+                                                            "    20-20    protected override void Play(bool on)"]))
+        whole = said(self.game, "boottest.keysmove")[1]
+        self.assertEqual(whole, """== Assets/Tests/BootTest.cs, lines 16-18, the test "keys move the owl"
+        /// <summary>In a hurry.</summary>
+        private async Task KeysMove()
+        { Play(true); await Step(2); }
+   It calls in this file: Play 20-20
+""")
+        self.assertEqual(said(self.game, "boottest.move the OWL")[1], whole, "by words out of the name of the test, as a builder is told it")
+        self.assertIn("lines 15-15\n        private int _seen; // ticks\n", said(self.game, "boottest._seen")[1])
+        self.assertIn("public static T Hang<T>(Vector3 at", said(self.game, "lantern.Hang")[1], "of the kit's files, too")
+
+    def test_who_reads_a_long_file_hears_where_new_things_belong(self):
+        text = "// A view\nclass OwlView\n{\n%s}\n" % ("    int a;\n" * 700)
+        self.assertIn("704 lines. What is new belongs into a file of its own beside it.", kit.page("Assets/Game/OwlView.cs", text, self.game))
 
     def test_a_game_that_is_not_there_is_never_answered_out_of_the_template(self):
         for game in (self.game / "not there", "owl-game", "."):
