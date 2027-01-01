@@ -25,7 +25,7 @@ vec2 middle(vec2 p) { vec2 q = vec2(p.x - p.y * 0.5773503, p.y * 1.1547005), i =
 uniform float clouds = 0.0; uniform vec3 rim = vec3(0.0);
 vec3 cloudy(vec3 p) { vec2 q = (p.xz - sun.xz / max(0.35, sun.y) * p.y - blown.xz) * 0.02;
   return mix(vec3(1.0), vec3(0.38, 0.5, 0.74), clouds * smoothstep(0.53, 0.63, bumps(q) * 0.72 + bumps(q * 2.7) * 0.28)); }
-vec3 edge(vec3 face, vec3 to, float high) { float e = 1.0 - clamp(dot(face, to), 0.0, 1.0); return rim * e * e * e * (0.55 + 0.45 * high); }
+vec3 edge(vec3 face, vec3 to, float high) { float e = 1.0 - clamp(dot(face, to), 0.0, 1.0); return FOLD > 0.0 ? vec3(0.0) : rim * e * e * e * (0.55 + 0.45 * high); }
 ";
         // A lamp reaches a little round the corner, and lays some of its own colour on what it lights: else a warm lamp on green grass is olive.
         private static string Lamps { get { return @"
