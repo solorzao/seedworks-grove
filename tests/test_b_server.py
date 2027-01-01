@@ -938,7 +938,7 @@ class TestWhatThePageGets(TellBase):
         for piece in ("T-0003", "../look", "T-0002.webp", "%2e%2e/look.png", "before"):
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=%s" % piece)[0], 404, piece)
         self.assertEqual(self.ask("GET", "/api/picture?project=other&piece=T-0002")[0], 404)
-        tickets, made = self.game / "tickets", self.game.parent / ".worktrees" / "demo-T-0007" / "games" / "demo"
+        tickets, made = self.game / "tickets", self.game.parent / ".worktrees" / "demo-T-0007" / "demo"
         tickets.mkdir(exist_ok=True)
         (made / ".studio").mkdir(parents=True)
         (made / "game.json").write_text("{}", encoding="utf-8")

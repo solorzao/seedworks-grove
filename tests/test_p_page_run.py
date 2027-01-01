@@ -195,6 +195,9 @@ class TestTheSky(PageCase):
         code = "return [said(drawn('ahead')), when('2026-12-31T07:12:00.000Z'), when('2026-12-31T07:53:00.000Z')];"
         for (_, words), (ahead, a, b) in zip(cases, self.ask(views, code)):
             self.assertIn("Being made now:The harbour" + words.replace("since A", "since " + a).replace("since B", "since " + b) + "And then:", ahead)
+        stopped, = self.ask([dict(views[0], run=dict(RUN, state="failed"))], code)
+        self.assertIn("Begun, and not done yet:The harbour", stopped[0])
+        self.assertNotIn("And then:", stopped[0])
 
     def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
         runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]

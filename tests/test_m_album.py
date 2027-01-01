@@ -168,14 +168,14 @@ class TestWhatThePageHears(ViewBase):
             self.piece("Not this one", kind, stage)
         one, = self.making()
         self.assertEqual([one[k] for k in ("id", "what", "stage", "since", "moved", "back", "at", "film", "same")], [tid, "The harbour", "building", "", "", "", "", None, False])
-        copy = self.copy(tid)
+        copy = self.copy(tid, elsewhere=True)
         copy.mkdir(parents=True)
         (copy / "game.json").write_text("{}", encoding="utf-8")
         shoot(self.game, 1000, film=b"reel")
         shoot(copy, 2000, film=b"reel")
         self.assertEqual(self.making()[0]["at"], "")  # nothing looks different yet, and the page would show the same picture twice
-        shoot(copy, 2000, film=b"more")
-        self.assertEqual([(one["at"][11:19], one["film"]["moments"], one["same"]) for one in self.making()], [("00:33:20", 34, True)])
+        shoot(copy, 2001, film=b"more")
+        self.assertEqual([(one["at"][11:19], one["film"]["moments"], one["same"]) for one in self.making()], [("00:33:21", 34, True)])
         shoot(copy, 3000, look=PNG + b"harbour" + END)
         self.assertEqual([(one["at"][11:19], one["film"], one["same"]) for one in self.making()], [("00:50:00", None, False)])
         self.assertNotIn(tid, [one[0] for one in self.album()])  # it is no piece of the game yet

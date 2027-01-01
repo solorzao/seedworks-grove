@@ -54,7 +54,7 @@ class TestPageFile(unittest.TestCase):
         # What the server says stands in the address only as a value
         self.assertEqual(self.page.count('el("img")'), 6)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
-                                                                   '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : "&piece=" + encodeURIComponent(one.id))',
+                                                                   '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id))',
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"', 'from.src', 'byKey(keyFor("answer")).querySelector("img").src',
                                                                    'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
@@ -81,7 +81,7 @@ class TestPageFile(unittest.TestCase):
     def test_a_picture_that_cannot_be_seen_gives_its_place_to_the_next_one(self):
         """The name of the game stood there large above nothing, and "How it has grown" above an empty row."""
         part = self.page.split("\nconst MOST_SHOTS")[1].split("\nconst nameOfShot")[0]
-        self.assertEqual(self.page.split("\nfunction largeOf(")[1].split('\nsection("show"')[0].count('img.addEventListener("error", () => without(g, one));'), 2)
+        self.assertEqual(self.page.split("\nfunction largeOf(")[1].split('\nsection("show"')[0].count('img.addEventListener("error", () => without(g, one));'), 3)
         if shutil.which("node"):
             said = subprocess.run(["node", "-e", "let drawn = []; const redraw = (id) => drawn.push(id);\n" + "const MOST_SHOTS" + part + """
 const now = { id: "now", at: "3", ts: "3" }, wings = { id: "T-0002", at: "2", ts: "2" };

@@ -70,7 +70,7 @@ HANGS = 3600        # seconds after which an agent that is still at work holds n
 MOST_SAID, LONGEST_SAID = 10, 320  # turns whose words are kept, and characters of one
 _LINK, _ADDRESS = re.compile(r"\[([^\]]*)\]\([^)]*\)"), re.compile(r"(?:\s*:|\s+at)?\s*[(<]?\bhttps?://[^\s,;)>]*[^\s,;)>.:!?][)>]?")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
-_NOT_FOR_THEM = re.compile(r"`|\b[TRQEW]-[0-9a-f]{4,}\b|\bpython3? |\b[\w-]+\.(?:py|md|cs|jsonl?|html|tscn)\b|(?<![\w/])/[a-z]+(?:-[a-z]+)*\b")  # an id, a command, a file
+_NOT_FOR_THEM = re.compile(r"`|\b[TRQEW]-[0-9a-f]{4,}\b|\bpython3? |\b[\w-]+\.(?:py|md|cs|jsonl?|html|tscn)\b|(?<![\w/<])/[a-z]+(?:-[a-z]+)*\b")  # an id, a command, a file
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
