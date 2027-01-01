@@ -421,7 +421,8 @@ def lay(game):
 
 def comes_with(game, fields):
     """Does the copy of the ticket with these fields begin with what every new game has? The ticket of a request that the person has said yes to,
-    or the first real piece of a game: nobody has to be asked about a game that is still the template's own."""
+    or the first real piece of a game: nobody has to be asked about a game that is still the template's own. There one older file is enough:
+    its sketch was made with the newest ones, and would not build on it."""
     import request_schema
     import ticket
     game, rid = Path(game), fields.get("request_ref", "")
@@ -429,7 +430,8 @@ def comes_with(game, fields):
         req = request_schema.load_all(game)[0].get(rid)
         if is_offer(req):
             return req.get("status") == "approved"
-    return is_pong(game) and bool(lacks(game)) and is_first(game, fields)
+    return is_pong(game) and is_first(game, fields) and any(
+        path.suffix != ".uid" and not ((game / name).is_file() and _text(game / name) == _text(path)) for name, path in _places(fc.studio_root(), game, True))
 
 
 def is_first(game, fields):
