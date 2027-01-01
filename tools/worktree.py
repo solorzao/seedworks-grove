@@ -2729,7 +2729,6 @@ def _to_say_yes_to(place, tid, otherwise):
     if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
         raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
                    "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
-    taken_by_them(place, tid, otherwise)
     copy = settled_copy(place, tid, "nobody could tell what the yes is for")
     main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
     own = own_commits(place, tip, main)
@@ -2747,6 +2746,7 @@ def _to_say_yes_to(place, tid, otherwise):
         raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
                    "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
     all_allowed(place, copy, own, main, otherwise)
+    taken_by_them(place, tid, otherwise)
     not_behind(place, copy, tip, otherwise)
     nothing_lost(place, copy, main, tip, otherwise)
     itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
@@ -2827,7 +2827,6 @@ def land(place, tid, without_godot=False):
         if lacks:  # it could not go to done
             raise Blocked("C1", "C1 ticket contract (P1): %s, for nothing stands in these sections of the ticket: %s. Write "
                           "them first." % (otherwise, ", ".join(lacks)))
-        taken_by_them(place, tid, otherwise)
         copy = settled_copy(place, tid, "it cannot land")
         begun = under_way(place.top)
         if begun:
@@ -2844,6 +2843,7 @@ def land(place, tid, without_godot=False):
                            otherwise, place.branch, place.shown, place.shown, tid))
         nothing_outside(place, tid, otherwise)
         all_allowed(place, copy, own, main, otherwise)
+        taken_by_them(place, tid, otherwise)
         not_behind(place, copy, tip, otherwise)
         nothing_lost(place, copy, main, tip, otherwise)
         yes = approved(place, copy, main, tip)
