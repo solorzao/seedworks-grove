@@ -2231,7 +2231,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             if alone:
                 _lay_both(work / "fullest.png", alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
-            if film and (work / "film.webp").is_file():
+            if film and whole(work / "film.webp"):  # as_film would give the half of one a right length, and nobody could tell any more
                 _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)

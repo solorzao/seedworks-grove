@@ -2324,6 +2324,14 @@ class PictureTests(TempFolder):
         self.assertNotIn(film.resolve(), [path.resolve() for path in written])
         self.assertEqual([path.name for path in film.parent.glob("film*")], ["film.webp"])
 
+    def test_a_film_that_godot_wrote_only_in_part_is_none(self):
+        """Its picture is there all the same. The tool itself fell over one of few bytes, and made a longer one look whole."""
+        film = self.game / godot_run.FILM
+        for raw in (webp(b"cut off in the middle")[:-9], webp(b"")[:20], b""):
+            with mock.patch.object(self, "file", None), mock.patch.object(sys.modules[__name__], "webp", return_value=raw):
+                self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
+            self.assertEqual(((self.game / godot_run.LOOK).is_file(), film.exists()), (True, False), raw)
+
     def test_a_round_of_the_stand_in_is_shown_and_the_end_of_it_is_not_the_picture_of_the_game(self):
         """The panel at the end of a round hid the game, and more was to be seen on it than anywhere else."""
         played = mock.Mock(return_value=(self.tape(), [range(40, 70), range(150, 201)], None))
