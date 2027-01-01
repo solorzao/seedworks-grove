@@ -486,6 +486,26 @@ def given_up(game, tid):
             wt.remove(place, tid)
 
 
+def landed(game, tid):
+    """The version that they took is in the game: its pictures are those of the game now, without a new start of it. One that the builder had to make once
+    more may look different, so its pictures are made by the next `show`."""
+    for model, one in of(wt.slug_of(Path(game).resolve())).items():
+        if one["ticket"] != tid or not one["taken"] or not one["laid"]:
+            continue
+        top = Path(game) / FOLDER
+        about = records.read_json(top / model / one["taken"] / "version.json")[0]
+        with contextlib.suppress(records.Busy), records.locked(top / "models.json", 1):
+            whole = records.read_json(top / "models.json")[0]
+            there = next((m for m in whole["models"] if m.get("id") == model), None) if isinstance(whole, dict) and isinstance(whole.get("models"), list) else None
+            if there is None or not isinstance(about, dict) or not any(about.get(key) for key in ("turn", "poses", "sound")):
+                continue
+            for path in (top / model / one["taken"]).iterdir():
+                if path.suffix in (".webp", ".wav"):
+                    records.write_atomic(top / model / path.name, path.read_bytes())
+            there.update({key: about[key] for key in ("turn", "poses", "sound", "size") if about.get(key)}, print="%s-%s" % (tid, one["taken"]))
+            records.write_atomic(top / "models.json", (json.dumps(whole, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+
+
 # --------------------------------------------------------------------------- the commands
 def told(game, model=None):
     """What there is, in lines."""

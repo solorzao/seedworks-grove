@@ -3216,6 +3216,9 @@ def finish(place, copy, commit, yes, checks, godot):
     import grow
     with contextlib.suppress(OSError):
         grow.landed(place.game, tid)
+    import versions
+    with contextlib.suppress(OSError):
+        versions.landed(place.game, tid)
     import reached
     with contextlib.suppress(OSError):
         reached.begin(place.game)  # when one comes to each moment of its story, and what it looks like there

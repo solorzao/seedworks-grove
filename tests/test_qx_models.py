@@ -131,6 +131,21 @@ class TestWhatTheCardSays(test_qr_rounds.Rounds):
         self.assertIn("Here is a version, made from what you said.", asked["text"])
         self.assertEqual(asked["fields"][0]["choices"][0]["label"], "The other one")
 
+    def test_once_it_has_landed_the_room_shows_it_as_the_one_in_the_game(self):
+        """The room showed the old Hanne as "In the game" until somebody let all pictures be made anew."""
+        self.two()
+        top = self.game / ".studio/models"
+        (top / "models.json").write_text(json.dumps({"made": "x", "of": "x", "why": "", "models": [{"id": "hanne", "name": "Hanne", "kind": "people", "count": 1, "turn": {"steps": 1}, "print": "p"}]}), encoding="utf-8")
+        (top / "hanne/turn.webp").write_bytes(b"old")
+        self.click(self.asked(), "v1b")
+        self.assertEqual((top / "hanne/turn.webp").read_bytes(), b"old")
+        self.move("T-0003", "qa")
+        self.yes("verify", "T-0003", role="qa")
+        self.yes("land", "T-0003")
+        self.assertEqual((top / "hanne/turn.webp").read_bytes(), (top / "hanne/1b/turn.webp").read_bytes())
+        one, = json.loads((top / "models.json").read_text(encoding="utf-8"))["models"]
+        self.assertEqual((one["turn"], one["print"]), ({"steps": 24}, "T-0003-1b"), "the page asks for a picture anew when its print is another one")
+
 
 if __name__ == "__main__":
     unittest.main()
