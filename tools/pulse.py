@@ -363,24 +363,41 @@ ALL, NOBODY = (0, ""), (0, "the system itself")  # the second: what no program t
 SHADERS = "MTLCompilerService"  # a Mac has this program make ready what somebody else's pictures are drawn with
 
 
-def _clock():
-    """(seconds that the processors of this computer have worked, seconds that there were) since it was started, or None where nobody can say it. On a Mac the first is
-    {program: its seconds}, for some programs work there for the one that is timed (`_others`)."""
+def _clock(of=None):
+    """(what the processors of this computer have worked, what time there was for it, what the program with the number `of` has worked of it) since it was started, in
+    seconds or parts of them, or None where nobody can say it. On a Mac the first is {program: its seconds}, for some work there for the one that is timed (`_others`)."""
     with contextlib.suppress(OSError, ValueError, AttributeError, IndexError, subprocess.SubprocessError):
         import ctypes
         if os.name == "nt":
             idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
             if not ctypes.WinDLL("kernel32").GetSystemTimes(*map(ctypes.byref, (idle, kernel, user))):
                 return None
-            return kernel.value + user.value - idle.value, kernel.value + user.value  # the kernel's has the idle one in it
+            return kernel.value + user.value - idle.value, kernel.value + user.value, _worked_on_windows(of)  # the kernel's has the idle one in it
         if sys.platform == "darwin":
             system, ticks, count = ctypes.CDLL("/usr/lib/libSystem.dylib"), (ctypes.c_uint * 4)(), ctypes.c_uint(4)  # user, system, idle, nice
             if system.host_statistics(system.mach_host_self(), 3, ticks, ctypes.byref(count)):
                 return None
-            programs = subprocess.run(PROGRAMS, capture_output=True, text=True, errors="replace", timeout=20, check=True).stdout
-            return {**_programs(programs), ALL: (sum(ticks) - ticks[2]) / 100}, sum(ticks) / 100
-        ticks = [int(one) for one in Path("/proc/stat").read_text(encoding="ascii").split("\n", 1)[0].split()[1:9]]
-        return sum(ticks) - ticks[3] - ticks[4], sum(ticks)
+            programs = _programs(subprocess.run(PROGRAMS, capture_output=True, text=True, errors="replace", timeout=20, check=True).stdout)
+            return {**programs, ALL: (sum(ticks) - ticks[2]) / 100}, sum(ticks) / 100, next((seconds for (number, _), seconds in programs.items() if number == of), None)
+        ticks, own = [int(one) for one in Path("/proc/stat").read_text(encoding="ascii").split("\n", 1)[0].split()[1:9]], None
+        with contextlib.suppress(OSError):  # one that is gone
+            own = sum(map(int, Path("/proc/%s/stat" % of).read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[11:13])) if of else None
+        return sum(ticks) - ticks[3] - ticks[4], sum(ticks), own
+
+
+def _worked_on_windows(of):
+    """What the program with this number has worked, in the parts of a second in which Windows says all of it, or None when it is gone."""
+    import ctypes
+    kernel32, times = ctypes.WinDLL("kernel32"), [ctypes.c_ulonglong() for _ in range(4)]  # when it began and ended, the system's work for it, its own
+    kernel32.OpenProcess.restype, kernel32.OpenProcess.argtypes = ctypes.c_void_p, (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+    kernel32.GetProcessTimes.argtypes, kernel32.CloseHandle.argtypes = (ctypes.c_void_p, *[ctypes.c_void_p] * 4), (ctypes.c_void_p,)
+    program = kernel32.OpenProcess(0x1000, False, of) if of else None  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not program:
+        return None
+    try:
+        return times[2].value + times[3].value if kernel32.GetProcessTimes(program, *map(ctypes.byref, times)) else None
+    finally:
+        kernel32.CloseHandle(program)
 
 
 def _programs(said):
@@ -402,18 +419,22 @@ def _worked(one, other):
     return {**each, NOBODY: max(0.0, other[0][ALL] - one[0][ALL] - sum(each.values()))}
 
 
-def _others(one, other, own, brief=False):
-    """Percent of the processor that others took between these two, when the game took `own` of it. None when nobody can say it."""
-    if not one or not other or other[1] <= one[1] or own is None:
+def _others(one, other, own=None, brief=False):
+    """Percent of the processor that others took between these two, when the game took `own` of it, or as much as both clocks say of it. None when nobody can say it."""
+    if not one or not other or other[1] <= one[1]:
+        return None
+    if own is None and None not in (*one[2:3], *other[2:3]) and len(one) == len(other) == 3:
+        own = 100.0 * (other[2] - one[2]) / (other[1] - one[1])
+    if own is None:
         return None
     took = sum(seconds for program, seconds in _worked(one, other).items() if program[1] != SHADERS and not (brief and program == NOBODY))
     return round(max(0.0, 100.0 * took / (other[1] - one[1]) - own))
 
 
-def beside(one, other, own, brief=False):
+def beside(one, other, own=(), brief=False):
     """What a line says of the other programs: what they took between these two clocks, and whether that was so much that its times do not count.
-    own: what the game took in each second. brief: there was only a second between them, in which hardly a program comes and goes. What a Mac's system did itself
-    was its work for the card then, and that is the game's."""
+    own: what the game took in each second, if the clocks do not say it. brief: there was only a second between them, in which hardly a program comes and goes. What a
+    Mac's system did itself was its work for the card then, and that is the game's."""
     others = _others(one, other, statistics.fmean(own) if own else None, brief)
     return {"others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
 

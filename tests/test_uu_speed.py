@@ -38,10 +38,10 @@ def measured(fps, **more):
     return dict({"fps": fps, "window": [1920, 1080], "card": "A card", "real_card": True, "computer": "A computer", "others": 3, "at": "2027-01-01T18:00:00.000000Z"}, **more)
 
 
-def timed(to, fps, cpu=10.0, **more):
+def timed(to, fps, **more):
     """What Godot says around the second in which it times a look."""
-    return ["@ begins", "@ timed " + json.dumps({"to": str(to), "fps": fps, "frames": int(fps), "ready": True, "after": 0.4, "cpu": cpu, "window": [1920, 1080],
-                                                 "card": "A card", "computer": "A computer", **more})]
+    return ["@ begins 4711", "@ timed " + json.dumps({"to": str(to), "fps": fps, "frames": int(fps), "ready": True, "after": 0.4, "window": [1920, 1080],
+                                                      "card": "A card", "computer": "A computer", **more})]
 
 
 class Pretended:
@@ -83,7 +83,7 @@ def said(*words):
 def clocks(*others, own=10.0):
     """The clock of a computer that has worked so many percent for others, and so many for Godot, between two looks at it. others: for one look after the other,
     and the last of them for all that come then."""
-    return mock.patch.object(pulse, "_clock", side_effect=[at for some in others + others[-1:] * 50 for at in ((0.0, 0.0), (some + own, 100.0))])
+    return mock.patch.object(pulse, "_clock", side_effect=[at for some in others + others[-1:] * 50 for at in ((0.0, 0.0, 0.0), (some + own, 100.0, own))])
 
 
 class WordsTests(unittest.TestCase):
@@ -134,10 +134,10 @@ class EarTests(unittest.TestCase):
     def test_when_it_begins_once_more_the_others_are_those_of_the_second_that_counts(self):
         found = []
         ear = speed.Ear(found)
-        with mock.patch.object(pulse, "_clock", side_effect=[(0.0, 0.0), (95.0, 100.0), (108.0, 200.0)]):
-            for line in ["@ begins", *timed("b-water-whole.webp", 120.0)]:
+        with mock.patch.object(pulse, "_clock", side_effect=[(0.0, 0.0, 0.0), (95.0, 100.0, 5.0), (108.0, 200.0, 15.0)]) as looks:
+            for line in ["@ begins 4711", *timed("b-water-whole.webp", 120.0)]:
                 ear.hear(line)
-        self.assertEqual(3, found[0][1]["others"])
+        self.assertEqual((3, [mock.call(4711)] * 3), (found[0][1]["others"], looks.mock_calls), "what Godot itself worked is not the work of others")
 
     def test_a_look_may_take_as_long_as_godot_says_and_an_example_of_the_studio_longer(self):
         for into, longest in ((None, speed.LONGEST), ([], speed.PATIENT)):
@@ -149,9 +149,10 @@ class EarTests(unittest.TestCase):
     def test_a_drawing_and_a_game_are_timed_by_the_same_rule(self):
         styles_, picture = ((Path(speed.__file__).parent / name).read_text(encoding="utf-8") for name in ("godot_styles.cs", "godot_picture.gd"))
         self.assertIn("Few = 4;", styles_)
-        self.assertIn("Warms = 0.4, Counts = 1.0, Rests = 0.15;", styles_)
+        self.assertIn("Warms = 0.4, Counts = 1.0;", styles_)
         self.assertIn("< 1.5 * Math.Min(first, last)", styles_)
-        for line in ("const LASTS := [0.4, 1.0, 0.15]", "const FEW := [1, 4, 1]", "const LONGEST := %d " % speed.LONGEST, "< 1.5 * minf(first, last)"):
+        self.assertIn("Stays = 200;", styles_)
+        for line in ("const WARMS := 0.4 ", "const COUNTS := 1.0 ", "const FEW := 4 ", "const STAYS := 200 ", "const LONGEST := %d " % speed.LONGEST, "< 1.5 * minf(first, last)"):
             self.assertIn(line, picture)
 
     def test_it_says_which_card_drew_in_which_window_and_when(self):
@@ -161,7 +162,7 @@ class EarTests(unittest.TestCase):
         self.assertNotIn("to", one)
 
     def test_what_is_no_measuring_is_no_trouble(self):
-        self.assertEqual([], self.hears(["@ made x.webp", "@ begins", "@ timed {", "@ timed []", "@ timed {}", "Godot Engine v4.8"]))
+        self.assertEqual([], self.hears(["@ made x.webp", "@ begins 4711", "@ timed {", "@ timed []", "@ timed {}", "Godot Engine v4.8"]))
 
     def test_a_time_that_cannot_be_kept_keeps_no_picture_from_being_drawn(self):
         with tempfile.TemporaryDirectory() as folder, clocks(3):
@@ -513,8 +514,13 @@ class GodotTests(GameCase):
     as they are. GitHub's Mac has a card of its own, and what Windows calls one there is a program."""
     SLOW = SCENE.replace("AddChild(_space);", """AddChild(_space);
             SubViewport view = (SubViewport)GetViewport();
-            int slow = 2; // as a card that makes ready what it draws with
-            RenderingServer.FramePreDraw += () => { if (slow > 0 && IsInstanceValid(view) && view.RenderTargetUpdateMode == SubViewport.UpdateMode.Always) { slow--; OS.DelayMsec(3000); } };
+            int slow = 2; // the first two pictures of each view, as with a card that makes ready what it draws with
+            RenderingServer.FramePreDraw += () =>
+            {
+                if (!IsInstanceValid(view)) return;
+                if (view.RenderTargetUpdateMode == SubViewport.UpdateMode.Disabled) slow = 2;
+                else if (slow-- > 0) OS.DelayMsec(3000);
+            };
            """)
 
     def test_godot_times_a_drawing_and_a_scene_where_a_card_draws_and_else_it_does_not(self):
@@ -527,20 +533,19 @@ class GodotTests(GameCase):
         before = [path.read_bytes() for path in plain]
         for path in plain:
             path.unlink()  # what is there is not drawn again
-        runs, (whole,) = [], styles.scene_jobs("toy", styles.VIEWS[:1], lambda view: self.tmp / ("toy-%s.webp" % view))
-        with mock.patch.dict(os.environ, STUDIO_CARD="A pretended card"):
+        with mock.patch.dict(os.environ, STUDIO_CARD="A pretended card"), mock.patch.object(speed, "LONGEST", 60):
             made, wrong = styles.show(self.game, ["a"], ["pixel"])
             self.assertEqual(([], 3), (wrong, len(made)))
             if not here:
                 self.assertEqual(before, [path.read_bytes() for path in made])  # that it was timed changes no picture
             self.assertEqual([], styles.show(self.game, ["scene"], ["toy"], styles.VIEWS[:1])[1])
-            self.assertEqual([], styles.draw([speed.job(whole, 60)], (self.game / styles.SCENE_FILE).read_bytes(), runs=runs))  # and no picture before it
         its, built = speed.read(self.game), [1920, 1080] if here else [960, 540]  # the processor takes too long for a larger scene
-        for one, window in ((its["a"]["pixel"], [1920, 1080]), (its["scene"]["toy"], built), (runs[0][1], built)):
+        for one, window in ((its["a"]["pixel"], [1920, 1080]), (its["scene"]["toy"], built)):
             self.assertEqual(("A pretended card", window), (one["card"], one["window"]))
             self.assertGreater(one["fps"], 0)
             self.assertGreater(one["frames"], 0)
-        self.assertGreaterEqual(runs[0][1]["after"], 6, "the first pictures took three seconds each, and they are none of the second that counts")
+            self.assertIn(one["others"], range(101), "both clocks have seen what Godot worked")
+        self.assertGreaterEqual(its["scene"]["toy"]["after"], 6, "the first pictures took three seconds each, and they are none of the second that counts")
 
 
 if __name__ == "__main__":
