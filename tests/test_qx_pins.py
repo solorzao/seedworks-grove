@@ -191,7 +191,7 @@ class TestThePage(PageCase):
 
     def test_the_pins_are_written_once_for_a_model_and_for_a_picture(self):
         self.assertEqual(self.page.count("pinning({"), 2)
-        for once in ("const pinOn = ", "pin.says = input.value", "function pinDrawn("):
+        for once in ("const pinOn = ", "pin.says = words", "function pinDrawn("):
             self.assertEqual(self.page.count(once), 1, once)
         self.assertEqual(self.page.count("pinDrawn("), 3)
 

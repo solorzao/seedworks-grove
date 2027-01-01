@@ -100,7 +100,7 @@ class TestWhatTheyAreCalled(unittest.TestCase):
         """A game had "Bell" twice, "Far" twice and "Forest" three times."""
         def names(*files):
             return models._told_apart([{"id": name.lower() + ("-%d" % n if n else ""), "name": name, "kind": "drawings", "count": 1, "from": "Assets/Art/%s.svg" % file} for n, (name, file) in enumerate(files)])
-        self.assertEqual(names(("Bell", "bell"), ("Bell", "bell-gold-r"), ("Bell", "bell-gold-l"), ("Far", "far-mill"), ("Far", "far-lake")), ["Bell", "Bell, gold", "Bell, gold 2", "Far", "Far, lake"])
+        self.assertEqual(names(("Bell", "bell"), ("Bell", "bell-gold-r"), ("Bell", "bell-gold-l"), ("Far", "far-mill"), ("Far", "far-lake")), ["Bell", "Bell, gold", "Bell, gold 2", "Far mill", "Far lake"])
 
     def test_things_of_one_name_have_numbers_without_a_gap(self):
         said = [{"id": "fox-by-the-stump", "name": "Fox by the stump", "kind": "things", "count": 1, "from": ""}, {"id": "stump-2", "name": "Stump 2", "kind": "things", "count": 1, "from": ""},
