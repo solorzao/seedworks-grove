@@ -42,7 +42,10 @@ person changes it. They can at any time: "Show me my game in another style" draw
 - `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 1280 wide, under 240 KB. Not tracked.
 
 Only the person's click writes `Assets/STYLE.txt`, `docs/star/` and the line in docs/direction.md: through `tools/styles.py take`, which wants the answer or
-the click, as every decision does (C3). The edit hook, the shell guard and C3 of `tools/checks.py` hold this.
+the click, as every decision does (C3). `tools/star.py` does it: it writes them in one go, with the very pictures that the person has chosen from, writes
+`style.taken` into the log and saves all of it in git. The edit hook, the shell guard and C7 of `tools/checks.py` hold this. C7 also finds a view that switches
+the style off. What only may lie in front of it is a sentence behind a check that passes, for whoever looks at the pictures. With its yes, QA says how the
+game looks beside the star (`worktree.py verify --star`), and the person reads that under their star as soon as the piece is in the game.
 
 ## 4. In the game
 

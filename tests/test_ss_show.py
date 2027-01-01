@@ -166,6 +166,12 @@ class TakeTests(GameCase):
         self.draw("b", svg(WORDS, LAMPS))
         self.look("Like an old book.\n\nThe picture: docs/drafts/a.svg")
         self.seen("b", "water")
+        kit = self.game / "Assets/Game/Kit/Style.cs"
+        kit.parent.mkdir(parents=True, exist_ok=True)
+        kit.write_text("class Style { }\n", encoding="utf-8")
+        log = mock.patch.dict("os.environ", {"STUDIO_EVENTS": str(self.game.parent / "events.jsonl")})
+        log.start()
+        self.addCleanup(log.stop)
 
     def test_taking_one_writes_the_style_the_star_and_the_line_and_keeps_the_persons_words(self):
         styles.take(self.game, "water", "b")
@@ -193,7 +199,7 @@ class TakeTests(GameCase):
             if Path(path).name == "near.webp":
                 raise OSError("no room")
             write(path, data, *more)
-        with mock.patch.object(styles.records, "write_atomic", refuse), self.assertRaises(OSError):
+        with mock.patch.object(styles.records, "write_atomic", refuse), self.assertRaises(ValueError):
             styles.take(self.game, "water", "b")
         self.assertEqual(("", [], before), (styles.chosen(self.game), styles.star(self.game), self.direction()))
         self.assertFalse((self.game / styles.STYLE).exists())

@@ -144,7 +144,7 @@ func _before() -> int:
 
 # For the film, and for frames that nobody sees. The words and all that is flat stay as they are.
 func _coarse(on: bool) -> void:
-	if on == not _fine.is_empty():
+	if on == not _fine.is_empty() or on and root.scaling_3d_scale <= COARSE:  # the points of pixel art are large already
 		return
 	if on:
 		_fine = [root.msaa_3d, root.scaling_3d_scale]
