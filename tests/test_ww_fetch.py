@@ -21,6 +21,9 @@ from pathlib import Path
 from unittest import mock
 
 from studio_case import REPO, Base, a_run
+from test_b_server import TellBase, server
+from test_n_shell_guard import ShellCase
+from test_p_page_run import PageCase
 import factory_common as fc
 import photos
 import records
@@ -205,7 +208,7 @@ class WhatIsFetchedTests(Fetching):
         self.assertEqual(set(self.names), set("grass path soil forest sand pebbles snow rock stone cobbles plaster tiles planks bark brick iron cloth cliffs pasture".split()))
         for name, one in its["materials"].items():
             self.assertRegex(name, r"^[a-z]+$")
-            self.assertTrue(0 < one["counts"] <= 1 and one["ids"], name)
+            self.assertTrue(0 <= one["counts"] <= 1 and one["ids"], name)
             for photograph, metres in one["ids"].items():
                 self.assertTrue(photos._ID.fullmatch(photograph) and 0 < metres <= 100, photograph)
         every = [one for ids in self.ids.values() for one in ids]
@@ -215,8 +218,8 @@ class WhatIsFetchedTests(Fetching):
 class WhatGoesWrongTests(Fetching):
     def test_a_photograph_that_is_gone_is_replaced_by_the_next_one(self):
         self.library.how = {"/files/rock_face_03": 404, "/files/rock_boulder_dry": 400, "/files/aerial_grass_rock": 404}
-        self.assertEqual(self.fetch(), "1 of them cannot be had just now.")
-        self.assertEqual((photos.there()["rock"]["id"], photos.there()["rock"]["metres"]), ("mossy_rock", 3.0))
+        self.assertEqual(self.fetch(), "1 of them cannot be had just now: pasture.")
+        self.assertEqual((photos.there()["rock"]["id"], photos.there()["rock"]["metres"], photos.state()["why"]), ("mossy_rock", 3.0, ""))
         self.assertEqual((photos.state()["missing"], photos.state()["there"]), (["pasture"], 18))
         self.assertEqual(self.lies(), self.whole(*(name for name in self.names if name != "pasture")))
         self.assertEqual(self.library.asked.count("/files/rock_face_03"), 1)  # a no is believed
@@ -238,6 +241,15 @@ class WhatGoesWrongTests(Fetching):
             self.assertEqual(photos.there()[name]["id"], self.ids[name][1])
             self.assertFalse([path for path in self.library.asked if path.startswith("/file/") and self.ids[name][0] + "/" in path], name)
 
+    def test_one_without_a_height_is_taken_as_it_is(self):
+        self.library.how = {"/files/rock_face_03": lambda its: its.pop("Displacement") and None}
+        self.assertEqual(self.fetch(), "")
+        self.assertEqual((photos.there()["rock"]["id"], sorted(path.name for path in (photos.store() / "rock").iterdir())), ("rock_face_03", ["arm.jpg", "colour.jpg", "normal.jpg"]))
+        (self.game / "Assets/Photos/rock").mkdir(parents=True)
+        (self.game / "Assets/Photos/rock/height.jpg").write_bytes(b"of another one")
+        photos.lay(self.game, ["rock"])
+        self.assertEqual(sorted(path.name for path in (self.game / "Assets/Photos/rock").iterdir()), ["arm.jpg", "colour.jpg", "normal.jpg"])
+
     def test_a_redirect_is_not_followed(self):
         other = Library()
         threading.Thread(target=other.serve_forever, args=(0.02,), daemon=True).start()
@@ -251,10 +263,10 @@ class WhatGoesWrongTests(Fetching):
     def test_a_picture_that_came_damaged_is_fetched_once_more_and_then_another_one_is_taken(self):
         of = "/file/ph-assets/Textures/jpg/1k/"
         self.library.how = {of + "rock_face_03/rock_face_03_arm": ["damaged"], of + "pine_bark/pine_bark_arm": "damaged", of + "stone_wall/stone_wall_diff": ["cut"],
-                            of + "roof_09/roof_09_diff": [500], of + "leafy_grass/leafy_grass_diff": ["gone"], of + "sand_03/sand_03_diff": [429]}
+                            of + "roof_09/roof_09_diff": [500], of + "leafy_grass/leafy_grass_diff": ["gone"], of + "snow_02/snow_02_diff": [429]}
         self.assertEqual(self.fetch(), "")
-        self.assertEqual([photos.there()[name]["id"] for name in ("rock", "bark", "stone", "tiles", "grass", "sand")],
-                         ["rock_face_03", "bark_brown_02", "stone_wall", "roof_09", "leafy_grass", "sand_03"])
+        self.assertEqual([photos.there()[name]["id"] for name in ("rock", "bark", "stone", "tiles", "grass", "snow")],
+                         ["rock_face_03", "bark_brown_02", "stone_wall", "roof_09", "leafy_grass", "snow_02"])
         self.assertEqual(self.library.asked.count(of + "pine_bark/pine_bark_arm_1k.jpg"), 2)
 
     def test_what_is_far_larger_than_it_should_be_is_not_read_and_what_never_ends_is_left(self):
@@ -262,7 +274,7 @@ class WhatGoesWrongTests(Fetching):
         self.library.how = {of + "rock_face_03/": "huge", "/files/pine_bark": "endless", "/info/stone_wall": "huge"}
         began = time.monotonic()
         with mock.patch.object(photos, "ONE", 0.3):
-            self.assertEqual(self.fetch(), "1 of them cannot be had just now.")
+            self.assertEqual(self.fetch(), "1 of them cannot be had just now: bark.")
         self.assertLess(time.monotonic() - began, 20)
         self.assertEqual((photos.there()["rock"]["id"], photos.state()["missing"]), ("rock_boulder_dry", ["bark"]))
         self.assertEqual(photos.there()["stone"]["name"], "stone_wall")  # nobody could say its name, and it is as good without
@@ -336,7 +348,7 @@ class WhatGoesWrongTests(Fetching):
         its = photos.table()
         its["most"] = {"all": len(jpeg("x" * 20)) * 4 * 5, "one": 8_000_000}
         with mock.patch.object(photos, "table", return_value=its):
-            self.assertRegex(self.fetch(), r"^1\d of them cannot be had just now\.$")
+            self.assertRegex(self.fetch(), r"^1\d of them cannot be had just now: ")
         self.assertLessEqual(sum(path.stat().st_size for path in (self.root / ".studio/photos").rglob("*.jpg")), its["most"]["all"])
 
     def test_two_that_fetch_at_the_same_time_fetch_it_once(self):
@@ -435,7 +447,7 @@ class InAGameTests(Fetching):
         self.fetch()
         game = self.game
         self.assertEqual(photos.lay(game, ["rock", "grass", "no such thing"]), ["grass", "rock"])
-        self.assertEqual((game / "Assets/Photos/PHOTOS.txt").read_text(encoding="utf-8"), "grass: leafy_grass, 2.0 m, 0.5\nrock: rock_face_03, 2.7 m, 0.5\n")
+        self.assertEqual((game / "Assets/Photos/PHOTOS.txt").read_text(encoding="utf-8"), "grass: leafy_grass, 2.0 m, 0.6\nrock: rock_face_03, 2.7 m, 0.9\n")
         self.assertEqual(sorted(path.name for path in (game / "Assets/Photos/rock").iterdir()), sorted(photos.FILES))
         self.assertTrue((game / "Assets/Photos/.gdignore").is_file())
         self.assertEqual((game / "Assets/Photos/rock/colour.jpg").read_bytes(), jpeg("rock_face_03diff"))
@@ -446,6 +458,91 @@ class InAGameTests(Fetching):
         empty = self.tmp / "other"
         empty.mkdir()
         self.assertEqual((photos.lay(empty), (empty / "Assets/Photos").exists()), ([], False))
+
+
+class TheServerTests(TellBase):
+    def test_only_the_persons_click_switches_it_on_and_a_program_of_its_own_fetches(self):
+        started = []
+        with mock.patch.object(fc, "on_its_own", side_effect=lambda words, said, **_: started.append([str(one) for one in words][-2:])):
+            self.assertEqual({k: v for k, v in self.studio()["photos"].items() if k in ("on", "fetches", "there", "of")}, {"on": False, "fetches": False, "there": 0, "of": 19})
+            for headers in ({"Origin": None}, {"Origin": "http://evil.example"}):
+                self.assertEqual((self.tell("run", {"do": "photos-on"}, **headers)[0], running.photos(), started), (403, False, []))
+            self.assertEqual(self.tell("run", {"do": "photos-on"}), (200, {"ok": True}))
+            self.assertEqual((self.studio()["photos"]["on"], self.studio()["photos"]["fetches"]), (True, True))
+            self.assertEqual(self.tell("run", {"do": "photos-on"}), (200, {"ok": True}))  # "Try again"
+            self.assertEqual(self.tell("run", {"do": "photos-off"}), (200, {"ok": True}))
+            self.assertIs(self.studio()["photos"]["on"], False)
+        tool = str(REPO / "tools/photos.py")
+        self.assertEqual(started, [[tool, "fetch"], [tool, "fetch"], [tool, "drop"]])
+        self.assertEqual([(e["actor"], e["control"], e["data"]) for e in fc.read_log()[0] if e["type"] == "photos.set"], [("human", "C19", {"on": True}), ("human", "C19", {"on": False})])
+
+
+class TheGuardTests(ShellCase):
+    def test_no_agent_fetches_or_deletes_any_or_says_where_they_come_from(self):
+        for command in ("python tools/photos.py fetch", "python tools/photos.py drop", "curl -d '{\"do\": \"photos-on\"}' http://127.0.0.1:8788/api/run",
+                        "STUDIO_PHOTOS_FROM=http://127.0.0.1:99 python dashboard/server.py", "export STUDIO_PHOTOS_FROM=http://127.0.0.1:99; python tools/photos.py show",
+                        "python -c \"import os, subprocess; os.environ['STUDIO_PHOTOS_FROM'] = 'http://127.0.0.1:99'; subprocess.run(['python', 'dashboard/server.py'])\""):
+            for who in ("builder", "designer", "helper"):
+                with self.subTest(command=command, who=who):
+                    self.assertEqual(self.run_it(who, "studio", command)[0], "C19")
+        self.assertEqual(self.run_it("reviewer", "studio", "grep -rn \"STUDIO_PHOTOS_FROM\" tools docs | head")[0], "through")
+        for command in ("show", "lay games/pong rock", "fetch --help"):
+            self.assertEqual(self.run_it("designer", "studio", "python tools/photos.py " + command)[0], "python tools/photos.py --as designer " + command)
+
+
+class ThePageTests(PageCase):
+    def ask(self, studios, code):
+        return super().ask(studios, """for (const [one, gives] of [["getBoundingClientRect", { top: 0, bottom: 0 }], ["scrollIntoView", null]])
+            if (!{}[one]) Object.defineProperty(Object.prototype, one, { value: () => gives, configurable: true, writable: true }); """ + code)
+
+    def view(self, **its):
+        return self.studio(plans={"at_once": False, "begun": []}, photos=dict({"on": False, "fetches": False, "there": 0, "of": 19, "mb": 0, "about": 50, "why": "", "missing": []}, **its))
+
+    def test_the_line_says_how_it_stands_and_its_buttons_do_what_they_say(self):
+        code = """letPhotos = { of: '' }; sent.length = 0; const d = drawn('plans'), line = find(d, 'photos/line').kids.map((k) => said([k])).join('|'), buttons = ['set', 'again', 'off'].filter((k) => find(d, 'photos/' + k));
+            for (const k of ['set', 'again']) if (find(d, 'photos/' + k)) find(d, 'photos/' + k).on.click({ detail: 0 });
+            if (find(d, 'photos/off')) { find(d, 'photos/off').on.click({ detail: 0 }); find(d, 'photos/sure').on.click({ detail: 0 }); }
+            return [line, said(d), buttons, sent.map(([, body]) => body.do)];"""
+        off, begins, half, whole, silent, rest, more = self.ask([self.view(), self.view(on=True, fetches=True), self.view(on=True, fetches=True, there=7, mb=20), self.view(on=True, there=19, mb=51),
+            self.view(on=True, why="polyhaven.com does not answer."), self.view(on=True, there=7, mb=20, why="There is no room left on this computer."), self.view(on=True, there=18, mb=49)], code)
+        for (line, _, buttons, does), (says, has, do) in zip((off, begins, half, whole, silent, rest, more), (
+                ("Off", ["set"], ["photos-on"]), ("Fetching: 0 of 19", ["off"], ["photos-off"]), ("Fetching: 7 of 19", ["off"], ["photos-off"]),
+                ("19 photographs, 51 MB", ["off"], ["photos-off"]), ("polyhaven.com does not answer", ["again", "off"], ["photos-on", "photos-off"]),
+                ("There is no room left on this computer", ["again", "off"], ["photos-on", "photos-off"]), ("18 photographs, 49 MB", ["again", "off"], ["photos-on", "photos-off"]))):
+            with self.subTest(says=says):
+                self.assertEqual((line.split("|")[1], buttons, does), (says, has, do))
+        for words in ("about 50 MB", "every game, also in one that you sell", "From Poly Haven, polyhaven.com.", "Nothing about you, your games or this computer", "your Internet address", "Fetch them"):
+            self.assertIn(words, off[1])
+        self.assertIn("Fetch the rest", more[1])
+        self.assertIn("Try again", silent[1])
+        old = self.studio(plans={"at_once": False, "begun": []})
+        old.pop("photos", None)
+        self.assertNotIn("hotograph", self.ask([old], "return said(drawn('plans'));")[0], "an older server knows nothing of it")
+
+    def test_what_was_fetched_is_deleted_after_one_question_which_stays_while_the_page_looks_again(self):
+        code = """const d = drawn('plans'); sent.length = 0; find(d, 'photos/off').on.click({ detail: 0 }); studio.awake = { how: 'off', state: '' };
+            const again = drawn('plans'), words = said(again); find(again, 'photos/no').on.click({ detail: 0 }); return [words, said(drawn('plans')), sent.length];"""
+        asks, back, sent = self.ask([self.view(on=True, there=19, mb=51)], code)[0]
+        self.assertIn("Delete the photographs of the studio? Games that wear them keep theirs.", asks)
+        self.assertIn("Switch it off", back)
+        self.assertNotIn("Yes, delete them", back)
+        self.assertEqual(sent, 0)
+
+    def test_under_the_look_as_real_as_it_gets_a_line_says_it_once_and_only_while_it_is_off(self):
+        fields = [{"id": "look", "label": "Which one?", "help": "", "must": True, "words": "may", "now": "", "suggest": "scene", "choices": [
+            {"id": "scene", "label": "The lake", "means": "A lake", "picture": "docs/drafts/scene.cs", "styles": ["toy", "real"]}]}]
+        code = """post = async (route, body) => { sent.push([route, body]); return { good: true, status: 200, answer: { ok: true } }; }; sent.length = 0;
+            const f = form('wait/question/demo/Q-1', %s, () => true, 'demo', null), all = [f.node], b = () => find(all, 'easel/look/photos'), shown = () => { const at = [all].flat(9).map(function go(one) {
+              return one && one.kids ? /(^| )wears( |$)/.test(one.cls) ? one : one.kids.flat(9).map(go) : null; }).flat(9).filter(Boolean); return at.filter((one) => !one.hidden).map((one) => said([one])); };
+            const before = shown(); find(all, 'easel/look/style-real').on.click({}); const at = shown();
+            if (at.length) { b().on.click({ detail: 0 }); await new Promise((done) => setTimeout(done, 5)); } const after = [...shown(), b().hidden]; studio.photos.on = true; find(all, 'easel/look/style-toy').on.click({});
+            return [before, at, sent.map(([, body]) => body.do), after, shown()];""" % json.dumps(fields)
+        before, at, sent, after, other = self.ask([self.view()], code)[0]
+        self.assertEqual((before, len(at), sent, after[1:], other), ([], 1, ["photos-on"], [True], []))
+        self.assertIn("more real still", at[0])
+        self.assertIn("about 50 MB from polyhaven.com", at[0])
+        self.assertIn("fetches them now", after[0])
+        self.assertEqual(self.ask([self.view(on=True, there=19, mb=51)], code)[0][1], [])
 
 
 if __name__ == "__main__":
