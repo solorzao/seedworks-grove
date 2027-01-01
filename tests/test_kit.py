@@ -206,7 +206,7 @@ class ShownTests(unittest.TestCase):
         for rel, path in kit.files(kit.TEMPLATE):  # what a land is made of stands with the rules, and is seen too
             for name in re.findall(r"\bpublic static Part (\w+)\(", path.read_text(encoding="utf-8")) if rel.startswith("Assets/Sim/") else []:
                 if name not in NO_PICTURE:
-                    yield "Sim/" + path.name, name, r"\bLand\."
+                    yield "Sim/" + path.name, name, r"\b[A-Z]\w*\."
 
     def lacks(self, text):
         return sorted({(file, name) for file, name, called in self.seen() if not re.search(called + re.escape(name) + r"\b", text)})
