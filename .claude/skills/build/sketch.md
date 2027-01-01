@@ -2,12 +2,12 @@
 
 For the `builder` agent whose ticket is of the kind `sketch`. It replaces what `.claude/agents/builder.md` says about tests, checks and evidence. What you may touch, where you work and how you call the tools stays.
 
-A person who has never made a game has an idea. You make a small game of it, quick but whole, that looks like the picture they chose. They play it and say what should be different, and the real game is built anew, with tests. What counts: they know within ten seconds what to do, and want a second round. And how few minutes it takes.
+A person who has never made a game has an idea. You make a small game of it, quick but whole, that looks like the picture they chose. They play it and say what should be different, and the real game is built anew, with tests. What counts: they know within ten seconds what to do, and want a second round.
 
 **The clock.** Look at `date` when you begin. About 12 minutes. At 15 hand over what can be played. Start no picture after minute 12, unless there is none yet.
 
 ## The order of the work
-1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>`, where their newest answers stand (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` the head of `Assets/Game/Kit/Stage.cs`, which names every helper, `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, and no more. The copy is a small game already: a dot collects three things. Pause, settings and gamepad are there, rules and drawing are yours. The person's words count most, above all what they have said about an earlier sketch.
+1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>`, where their newest answers stand (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` the head of `Assets/Game/Kit/Stage.cs`, which names every helper, `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, and no more. The copy is a small game: a dot collects three things. Pause, settings and gamepad are there, rules and drawing are yours. The person's words count most, above all what they have said about an earlier sketch.
 2. **Rules and stand-in, both at one go**: `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`. Only the rules that make it a game: a beginning, an end, a new round.
    - `click` is 1, and 0 when the button of the mouse is let go. `point_x` and `point_y` go below 0 and beyond 960 and 540 in a window of another shape. They are places in the picture: when a camera moves, the rules keep its place and add it.
    - The first key of the game begins the round, and there is no title page. A round takes half a minute to two minutes.
@@ -21,7 +21,7 @@ A person who has never made a game has an idea. You make a small game of it, qui
    - One short line says the keys until they were used, and stands where nothing happens. An arrow points at the first thing to do.
    - The numbers that matter are on the screen as in the picture. The end says how it went, the best so far (`Best.Take(points)` once, in the tick in which a round ends, then `Best.Score`), and which key begins again.
    - In `Begin`: a `Tune` in the mood of the idea, with a number of its own, and `Frame.Wear` with the picture's colours.
-   - `Assets/ABOUT.txt`: what the game is, and its keys.
+   - `Assets/ABOUT.txt`: what the game is, then `Keys`, and below it a line for each: "Space: hop".
 7. **Build it**: `dotnet build <copy>/Game.csproj -v q` names what does not build, in seconds. After every change, before every picture. No `sync`.
 8. **Look at it**, three times at most, and no second one while one runs:
    - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it with Read: are the words there, is it the picture they chose?
