@@ -15,11 +15,12 @@ builders rely on. Who changes one changes it here.
 
 ### 1.1 What the person gets
 
-A game with a story shows it on its page as a line, from left to right, and on a phone from top to bottom. Each moment is a station with its picture,
-its name and who is in it. Where the choice of the one who plays leads apart, the line branches and comes together again. What is done in any order
-runs side by side. What one can miss hangs beside the line. The places of the game are tinted stretches behind it. Below runs how strong each moment
-feels, in the colour of its feeling. One sees what is in the game already, what is being built and what is only planned, and after how many minutes
-somebody who played came to each moment.
+A game with a story shows it on its page as a road, in rows as one reads, over the whole width of the page, so that all of it is seen at one look. On a
+phone it runs from top to bottom. Each moment stands on the road with its picture, its name and who is in it. Where the choice of the one who plays
+leads apart, the road parts and comes together again. What is done in any order runs side by side in one frame. What one can miss hangs on a dotted
+line below the moment where one finds it. The places of the game are tinted stretches behind it. The road itself says how it feels: in the colour of
+the feeling, and the stronger, the broader and the higher. One sees what is in the game already, what is being built and what is only planned, and
+after how many minutes somebody who played came to each moment.
 
 A click on a moment opens it: its picture, what happens, what is said in it in the game's own words, what it makes one wonder and where that is
 answered, where it leads. There the person changes the story. They write it as they want it, and it stands there at once. Or they say what they miss
@@ -69,7 +70,7 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
     {"title", "about",
      "places":  [{"name", "from", "to"}],                                         columns, from 0
      "moments": [{"id", "name", "text", "place", "who": [], "feels", "strong", "asks": [], "answers": [], "great", "end",
-                  "x": column, "y": row (0 is the line, less is above it, halves happen),
+                  "x": column, "y": row (0 is the line, less is above it, halves happen), "deep": 0 on the line itself, 1 on a way of it, 2 on a way of that,
                   "picture": "place-2" or "", "shot": time of its picture out of the game or "", "minute": 3.4 or null,
                   "piece": "T-0003" or "", "state": "planned" | "building" | "there",
                   "said": [{"name": a heading of Talk.txt, "lines": [{"who", "how", "says"}]}]}],
