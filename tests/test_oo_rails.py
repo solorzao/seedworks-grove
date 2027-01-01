@@ -153,6 +153,12 @@ class TrackTests(unittest.TestCase):
         self.assertEqual(within, "True")
         self.assertGreater(int(cover), 5900, "the vault is 5.9 metres high, and it would be seen from outside")
 
+    def test_the_floor_of_a_tunnels_mouth_is_as_high_as_the_ground_before_it(self):
+        # Lower, one looked from inside between the two into the sky.
+        ground = int(re.search(r"floor = high\[s\] - (\d+);", (SIM / "Track.cs").read_text(encoding="utf-8")).group(1))
+        foot = float(re.search(r"m\.Swept\([^;]*?, foot, new Vector2\([\d.]+f, -([\d.]+)f\)", (SIM.parent / "Game/Kit/Rails.cs").read_text(encoding="utf-8")).group(1))
+        self.assertTrue(0 < foot * 1000 - ground <= 100, (ground, foot))
+
     def test_what_the_head_says_pulls_well_uphill_does(self):
         pull = re.search(r"(\d+) pulls well up 40", (SIM / "Track.cs").read_text(encoding="utf-8")).group(1)
         self.assertIn(f"climbs.Step({pull}, 0)", PROGRAM)

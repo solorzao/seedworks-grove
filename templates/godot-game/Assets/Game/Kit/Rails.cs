@@ -322,10 +322,10 @@ namespace Game.Runtime
             m.Place = new Transform3D(stands.Basis, Vector3.Zero);
             for (int side = -1; side <= 1; side += 2) m.Block(stone.Lightened(0.14f), new Vector3(side * (Half - 0.3f), -1.2f, 0f), new Vector3(0.9f, High1 + 1f, Thick + 0.3f), 0.06f);
             m.Block(stone.Lightened(0.2f), new Vector3(0f, High1 - 0.1f, 0f), new Vector3(Half * 2f + 0.3f, 0.3f, Thick + 0.4f), 0.06f);
-            List<Transform3D> foot = Between(line, at - 3000, at + 3000, 1500, Stands); // the ground is cut open here, and so it has a floor of its own
+            List<Transform3D> foot = Between(line, at - (inwards > 0 ? 3000 : 1500), at + (inwards > 0 ? 1500 : 3000), 1500, Stands); // the ground is cut open here, and so it has a floor of its own
             for (int i = 0; i < foot.Count; i++) foot[i] = new Transform3D(foot[i].Basis, foot[i].Origin - stands.Origin);
             m.Place = Transform3D.Identity;
-            m.Swept(stone.Darkened(0.2f), foot, new Vector2(3.1f, -0.74f), new Vector2(-3.1f, -0.74f));
+            m.Swept(stone.Darkened(0.2f), foot, new Vector2(3.1f, -0.42f), new Vector2(-3.1f, -0.42f));
             // the vault as far as it lies before the hill
             List<Transform3D> way = Between(line, inwards > 0 ? at : at - 12000, inwards > 0 ? at + 12000 : at, 3000, Stands);
             for (int i = 0; i < way.Count; i++) way[i] = new Transform3D(way[i].Basis, way[i].Origin - stands.Origin);
