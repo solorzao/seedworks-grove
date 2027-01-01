@@ -10,9 +10,11 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 - `PRINCIPLES.md`
 - `tools/records.py`
 - `templates/docs/`, the blank documents of a new game, of a ticket and of a gate brief: `concept.md`, `direction.md`, `gate-brief.md`, `kill-criteria.md`, `spec.md`, `ticket.md`
-- `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result
-  `tests/expected.json`, and the rules in `Assets/Sim/`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that
-  named Unity. The same final state is the proof that the rules did not change.
+- `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result `tests/expected.json`, and the
+  rules `Assets/Sim/Command.cs`, `Assets/Sim/GameFactory.cs`, `Assets/Sim/ISimulation.cs`,
+  `Assets/Sim/Pong/PongGame.cs`, `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tape.cs`,
+  `Assets/Sim/Tuning.cs`, `Assets/Sim/World.cs`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that named
+  Unity. The same final state is the proof that the rules did not change.
 - `tests/`: `test_d_fallback_append.py`, `test_m_ready_and_runs.py`
 
 ## Copied and changed
