@@ -61,6 +61,9 @@ Its ticket stands in `blocked`, and you decide, by the ticket and the spec in th
 3. Only then may the builder begin. No fix without a failing test first.
 4. Until the fix is there nobody can say how the new tape has to end, and C9 fails with `no entry in expected.json`. After the fix passes, write its hash there (see your verdict), and add a PLAYBOOK.md note if a control should have caught it (P7, C22 when on). That the bug is fixed is written into the log when the ticket has landed, by `/build` and not by you.
 
+## The version of a model that the person took
+A ticket of kind `look` needs no test from you: the person has chosen by its pictures, in `<game>/.studio/models/<id>/<version>/`, and its Evidence names which. Is the difference that version alone, and is no other model another one by it? Then `verify`, which runs every check once.
+
 ## Applying an experiment's pick (C27)
 A ticket of kind `tuning` with an `experiment_ref` was created by the human's decision in `/experiment`. It needs no test from you, no builder and no copy: you apply it in the game's own folder with the tool, which is the only thing that may write the game's values.
 1. Read the ticket and `experiments/E-####.json`: the ticket's Acceptance criteria must still be the lines the decision wrote (`paddle_speed is 900 (was 1200)`). Add lines below them if needed; never reword or remove one.

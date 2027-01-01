@@ -542,6 +542,8 @@ BLOCKED = [
     ("C19", "qa", "studio", "python tools/question.py answer Q-3fa1c2 a.json"),
     ("C19", "helper", "studio", "cd games && python ../tools/wish.py say --project-dir pong 'a frog'"),
     ("C19", "helper", "studio", "python tools/newer.py bring"),
+    ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a"),
+    ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a --answer Q-3fa1c2"),
     ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/newer"),
     *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),
