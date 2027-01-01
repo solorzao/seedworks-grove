@@ -120,7 +120,7 @@ namespace Game.Runtime
             if (!_measures) return;
             _measures = false;
             RenderingServer.FramePreDraw -= Draws;
-            if (_told && _count > 0) Ends(Stopwatch.GetTimestamp(), true);
+            if (_told) Ends(Stopwatch.GetTimestamp(), true);
             _meter.Stop();
             if (_file == "" || _slowestTape == null) return;
             try { File.WriteAllText(Path.ChangeExtension(_file, ".tape.json"), _slowestTape.ToJson(), new UTF8Encoding(false)); }
@@ -183,7 +183,7 @@ namespace Game.Runtime
             one.Resources = (int)Performance.GetMonitor(Performance.Monitor.ObjectResourceCount);
             one.Objects = (int)Performance.GetMonitor(Performance.Monitor.ObjectCount);
             one.Where = Where();
-            one.Idle = _idle || last && took < 500.0; // too short to say anything
+            one.Idle = _idle || last && (took < 500.0 || _count == 0); // too short to say anything
             one.Last = last;
             _meter.Take(this, _seconds++, one);
             (double, double) slow = (Math.Round(one.Fps, 1), -Math.Round(one.Slow, 1)); // as tools/pulse.py finds the slowest one in the file

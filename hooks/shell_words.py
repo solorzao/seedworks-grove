@@ -1629,7 +1629,7 @@ def some_of(values, given, counted):
 
 # ---------------------------------------------------------------- programs
 
-API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models|styles|pulse)(?![\w-]|(?<=story)\?|(?<=models)\?|(?<=styles)\?|(?<=pulse)\?)")  # the dashboard's addresses for what the person decides. With a question
+API = re.compile(r"/api/(gate|request|answer|wait|wish|experiment|run|play|program|newer|story|models|styles|pulse)(?![\w-]|(?<=story)\?|(?<=models)\?|(?<=styles)\?|(?<=pulse)\?)")  # the dashboard's addresses for what the person decides. With a question
 # behind them the last four are only read, and the dashboard takes no click there
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 _SIGNS = r"\[(?:\^\]|\]|(?!\^\])[^\]\n])[^\]\n]*\]"  # [a-z], []a] and [^]a]: there is one way to read it, so that no text makes this take long
