@@ -5722,7 +5722,8 @@ function stylesFirst(g) {
   if (first.state === "comes") return el("p", "small", "You have said yes to what every new game has, and the styles come with it. When the studio has built that, you see your game here in several of them, and choose.");
   if (first.state === "waits") return el("p", "small", "Your game can get another look, from pixel art to as real as it gets, and needs your yes to one thing first: ",
     w ? button("link", "styles/first", () => openCard(keyOf(w)), requestStop(w).title) : "it waits on this page.");
-  return el("div", "star-ask", writer("btn small", "styles/ask", "Give it another look", () => send("/api/styles", { project: g.slug, do: "ask" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} })),
+  return el("div", "star-ask", writer("btn small", "styles/ask", "Give it another look", () => send("/api/styles", { project: g.slug, do: "ask" }, { where: () => byId("show"), lost: "Look here again when the page is connected.",
+      done: () => { const now = gameOf(g.slug); if (now) now.to_styles = { state: "waits", id: "" }; redraw("show"); } })),  // at once, for on a busy computer the card itself comes some seconds later
     el("p", "soft small", "From pixel art to as real as it gets. Your game began before there were styles, so they have to come into it first, and the studio asks for your yes to that. Nothing looks different until you choose a look."));
 }
 /* What is drawn flat cannot be shown as it would really look: one scene of it has to be built. So this click is a wish, and they decide when they see the scene.
@@ -5736,7 +5737,7 @@ function realBox(g) {
   const now = realNow(g);
   return !now ? null : now === "asked" ? el("p", "small", "You want to see your game as real as it gets. The studio builds one scene of it in three dimensions and shows it to you on this page. " + comesToIt())
     : el("div", "star-ask", writer("btn small", "styles/real", "See it as real as it gets", () => send("/api/wish", { project: g.slug, kind: "wish", title: "", about: "style real", text: "I want to see my game as real as it gets." },
-      { where: () => byId("show"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => {} })),
+      { where: () => byId("show"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => sayIn(() => byId("show"), " good", "The studio has your wish.") })),
       el("p", "soft small", "Your game is drawn flat, and this look has to be built in three dimensions. So the studio builds one scene of your game first and shows it to you. Nothing is decided before you see it."));
 }
 /* The moments of the game itself. What is taken changes all that is built, so it is asked once more. */

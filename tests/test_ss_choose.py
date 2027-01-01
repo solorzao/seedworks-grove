@@ -421,6 +421,15 @@ class ThePage(PageCase):
         self.assertIn("the styles come with it", comes[0])
         self.assertEqual(comes[1], [])
 
+    def test_the_click_shows_at_once_what_it_has_done(self):
+        """On a busy computer the card came ten seconds after it, and until then the same button stood there as if nothing had been pressed."""
+        view = self.studio()
+        view["games"][0].update(star=None, styles=None, to_styles={"state": "ask", "id": ""})
+        now, drawn, words = self.ask([view], """const drawn = []; redraw = (id) => drawn.push(id); send = (route, body, how) => how.done({});
+            find([starBox(studio.games[0])], "styles/ask").on.click({ timeStamp: 1e9 }); return [studio.games[0].to_styles, drawn, said([starBox(studio.games[0])])];""")[0]
+        self.assertEqual((now, drawn), ({"state": "waits", "id": ""}, ["show"]))
+        self.assertIn("needs your yes to one thing first: it waits on this page.", words)
+
     def test_a_flat_game_can_be_wished_for_as_real_as_it_gets_until_the_scene_waits_for_their_word(self):
         """The styles of a flat game are flat ones. Nothing said that it can look real, nor how."""
         plain = {"shown": [], "making": False, "trouble": "", "flat": True}
