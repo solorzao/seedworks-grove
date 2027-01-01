@@ -17,8 +17,10 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/godot_run.py play <game_dir> [--tuning <file> --variant E-0001/a]
                                                  Open the game in a window, also with the values of one variant of an
                                                  experiment. Bug reports made meanwhile lie in the game's bugs/ folder.
-  python tools/godot_run.py boot <game_dir>      The boot test alone, test by test. C8 (checks.py --godot) runs it, too,
-                                                 and looks at more.
+  python tools/godot_run.py boot <game_dir> [--only "words"]
+                                                 The boot test alone, test by test. C8 (checks.py --godot) runs it, too,
+                                                 looks at more, and says of a red test all that stands here. With --only
+                                                 just the tests that have these words in their names: to try a few often.
   python tools/godot_run.py picture <game_dir> [<file.png>] [--ticks 60] [--tuning <file> --variant E-0001/a]
                                                  What the game looks like after so many ticks, 60 to a second, with
                                                  nobody at the keys. The next one of an unchanged game takes seconds.
@@ -113,7 +115,8 @@ PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
-BOOT_LIMIT = 120  # seconds for the boot test, or for each part of it. That of a new game takes about 12
+BOOT_LIMIT = 120  # seconds without a new line, after which the boot test, or a part of it, is thought to hang: it names each test
+BOOT_MOST = 360  # seconds for all of it. That of a new game takes about 12, and a busy computer makes it ten times that
 AT_ONCE = 8  # Godots at most, each with a part of the boot test, and two for each processor: they mostly wait (docs/engine-seams.md)
 IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
 STANDSTILL = 60  # seconds without a new line, after which an import is thought to hang: it names each file that it takes up
@@ -187,7 +190,9 @@ _USES = re.compile(r"\bin All\b|(?<![\w.])(?:BootTest\.)?All\s*[.\[]|[(,=]\s*(?:
 _ITS_LIST = "StudioListOfTests"
 _STUDIO_PART = (r"\1\2 StudioPart(\2 all) { "
                 r'string told = global::System.Environment.GetEnvironmentVariable("STUDIO_BOOT_PART"); if (string.IsNullOrEmpty(told)) return all; '
-                r"string[] part = told.Split(' ', 3); int at = int.Parse(part[0]), of = int.Parse(part[1]); "
+                r"string[] part = told.Split('\\n', 4); int at = int.Parse(part[0]), of = int.Parse(part[1]); "
+                r"all = global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, test => "
+                r"test.Key.Contains(part[3], global::System.StringComparison.OrdinalIgnoreCase))); "
                 r"global::System.IO.File.WriteAllText(part[2], string.Join('\\0', global::System.Linq.Enumerable.Select(all, test => test.Key))); "
                 r"return global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, (test, n) => n % of == at)); }")
 _A_PART = r"\1\2 All => StudioPart(" + _ITS_LIST + "); " + _STUDIO_PART + r" \1readonly \2 " + _ITS_LIST + " ="
@@ -489,6 +494,20 @@ def _few(names, most=6):
     return ", ".join(names[:most]) + (f" (+{len(names) - most} more)" if len(names) > most else "")
 
 
+def build_errors(text, folder, kinds="error", most=12):
+    """The errors in what a build printed, in one line. Each is there once, with its first place: a name that is missing is an
+    error wherever it stands, and whoever has to write it wants to read of all of them at once."""
+    places = {}
+    for line in text.split("\n"):
+        if re.search(rf"\b(?:{kinds})\b(?!\(s\))", line, re.I):  # and not "2 Error(s)"
+            # MSBuild repeats each error, with the project's path behind it and its own folder in front of it.
+            line = re.sub(r"\s*\[[^\[\]]*\]$", "", line.strip()).replace(str(Path(folder).resolve()) + os.sep, "")
+            line = re.sub(r" and no accessible extension method .*| \(are you missing a .*", "", line)
+            places.setdefault(re.sub(r"^.*?: ", "", line), {})[line] = True
+    said = [next(iter(found)) + (f" (and {len(found) - 1} more of these)" if len(found) > 1 else "") for found in places.values()]
+    return " | ".join(said[:most]) + (f" | and {len(said) - most} others" if len(said) > most else "")
+
+
 def build(project_dir, timeout=600, more=()):
     """Build the game's C#. Returns None when it is built, else what is wrong.
 
@@ -504,10 +523,7 @@ def build(project_dir, timeout=600, more=()):
         return None
     if ran.code is None:
         return f"the build did not end within {timeout} seconds"
-    lines = [line.strip() for line in (ran.out + "\n" + ran.err).split("\n") if re.search(r"\berror\b", line, re.I)]
-    # MSBuild repeats each error, with the project's path behind it and its own folder in front of it.
-    short = [re.sub(r"\s*\[[^\[\]]*\]$", "", line).replace(str(Path(project_dir).resolve()) + os.sep, "") for line in lines]
-    said = " | ".join(list(dict.fromkeys(short))[:3]) or (ran.out + ran.err).strip()[-300:]
+    said = build_errors(ran.out + "\n" + ran.err, project_dir) or (ran.out + ran.err).strip()[-300:]
     if _NOT_FETCHED.search(said):
         said += " | .NET fetches what it lacks from nuget.org. It needs the internet, and an agent's sandbox may keep it off"
     return "the game does not build: " + said
@@ -642,8 +658,8 @@ def _tests(path, run_id):
 
 def _failed_tests(tests, count):
     """What to say of the tests that failed, or None. `count` is how many tests there are."""
-    failed = [name + (f" ({message[:200]})" if message else "") for name, passed, message in tests if not passed]
-    return f"{len(failed)} of {count} failed: " + " | ".join(failed[:3]) if failed else None
+    failed = [name + (f" ({message[:500]})" if message else "") for name, passed, message in tests if not passed]
+    return f"{len(failed)} of {count} failed: " + " | ".join(failed[:12]) + (f" | and {len(failed) - 12} others" if len(failed) > 12 else "") if failed else None
 
 
 def read_results(path, run_id):
@@ -663,8 +679,8 @@ class _Part:
     """One Godot of the boot test, which plays the tests `at`, `at` + `of` and so on of the list, counted from 0. With `of` 0 it is
     told nothing and plays them all. Nothing that it writes to is there for another one, too, or is the person's."""
 
-    def __init__(self, made, work, at, of, watch, stop):
-        self.at, self.of, self.watch, self.stop = at, of, watch, stop
+    def __init__(self, made, work, at, of, watch, stop, only):
+        self.at, self.of, self.watch, self.stop, self.only = at, of, watch, stop, only
         self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
         (self.work / "home").mkdir(exist_ok=True)
@@ -684,9 +700,9 @@ class _Part:
     def play(self, godot):
         run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
         results, also = self.work / "results.json", dict.fromkeys(PERSONS, str(self.work / "home"))
-        also["STUDIO_BOOT_PART"] = f"{self.at} {self.of} {self.list}" if self.of else ""
-        self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=BOOT_LIMIT,
-                              log=self.work / "godot.log", watch=self.listen, also=also, stop=self.stop)
+        also["STUDIO_BOOT_PART"] = f"{self.at}\n{self.of}\n{self.list}\n{self.only}" if self.of else ""
+        self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=BOOT_MOST,
+                              log=self.work / "godot.log", watch=self.listen, quiet=BOOT_LIMIT, also=also, stop=self.stop)
         try:
             self.names = self.list.read_bytes().decode("utf-8").split("\0") if self.of else None
         except FileNotFoundError:
@@ -708,16 +724,20 @@ class _Part:
         return f" (it stood at: {left[0]})" if left else ""
 
 
-def _side_by_side(godot, project_dir, work, watch):
+def _side_by_side(godot, project_dir, work, watch, only):
     """Start the Godots of the boot test, and wait for them all. Whoever stops this program ends each of them."""
     stop, of, alone = threading.Event(), _at_once(project_dir), threading.Lock()
+    if only:
+        if not of:
+            raise Problem("the list of this game's boot test is written in another way than in a new game, so it cannot be played in parts. Leave --only out")
+        of = 1  # for a few tests one Godot is enough, and nobody knows yet how many they are
 
     def one_at_a_time(line):
         with alone:
             watch(line)
     with _stoppable(), concurrent.futures.ThreadPoolExecutor(max(1, of)) as pool:
         try:  # each copy is made before the first Godot starts, for that one plays in `project_dir` itself
-            parts = [_Part(project_dir, work, at, of, watch and one_at_a_time, stop) for at in range(max(1, of))]
+            parts = [_Part(project_dir, work, at, of, watch and one_at_a_time, stop, only) for at in range(max(1, of))]
             jobs = [pool.submit(part.play, godot) for part in parts]
             while concurrent.futures.wait(jobs, 0.2, concurrent.futures.FIRST_EXCEPTION).not_done and not any(
                     job.done() and job.exception() for job in jobs):
@@ -729,19 +749,22 @@ def _side_by_side(godot, project_dir, work, watch):
     return parts
 
 
-def boot_test(godot, project_dir, work, watch=None):
+def boot_test(godot, project_dir, work, watch=None, only=""):
     """Run Assets/Tests/BootTest.cs in a prepared copy. Returns (ok, text).
 
     Nearly all of its tests only wait for frames. So several Godots play it side by side, each a part of the list.
     ok needs all of it, from each of them: Godot ended by itself with exit code 0, printed no error, and left results of this
     run in which every test passed. And together they played each test of the list once. `work` is a folder for what they
     write. `watch` gets the line of each test as soon as it is done, and at the end what else was printed, one Godot after the other.
+    With `only` nothing but the tests that have these words in their names: no check may ask for that.
     """
-    parts = _side_by_side(godot, project_dir, work, watch)
+    parts = _side_by_side(godot, project_dir, work, watch, only)
     for part in parts if watch else ():
         for line in part.others:
             watch(line)
     names = next((part.names for part in parts if part.names), None)
+    if only and names == [""]:
+        return False, f"no test of the boot test has {only!r} in its name"
     tests = [test for part in parts for test in part.tests]
     count = len(names) if names else len(tests)
     failed = _failed_tests(sorted(tests, key=lambda test: names.index(test[0]) if names and test[0] in names else 0), count)
@@ -1421,8 +1444,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
     return Problem(problem, _said(ran)) if problem else None
 
 
-def boot(game_dir, report=_say):
-    """Run the boot test in a copy of the game. Returns how many of its tests passed, such as 15/15. `report` gets a line for
+def boot(game_dir, report=_say, only=""):
+    """Run the boot test in a copy of the game, or `only` some of it. Returns how many of its tests passed, such as 15/15. `report` gets a line for
     each test as soon as it is done. What else was printed only matters when one failed, so it comes with the Problem."""
     game, godot, others = _game(game_dir), _godot(), []
 
@@ -1434,7 +1457,7 @@ def boot(game_dir, report=_say):
 
     with _Work() as work:
         _must(prepare(godot, game, work / "game"))
-        ok, text = boot_test(godot, work / "game", work, listen)
+        ok, text = boot_test(godot, work / "game", work, listen, only)
     if not ok:
         raise Problem(text, "\n".join(others).strip())
     return text
@@ -1647,6 +1670,8 @@ def main(argv=None):
         p.add_argument("game_dir")
         if name == "edit":
             p.add_argument("script", help=f"a .gd file in the game's {EDITS}/")
+        if name == "boot":
+            p.add_argument("--only", default="", help="words: play just the tests that have them in their names")
         if name == "picture":
             p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {LOOK}, and {LOOKS} for several moments)")
             p.add_argument("--ticks", type=_moments, help="how long the game plays before that; 60 are a second (default 60). Several, such as "
@@ -1670,7 +1695,7 @@ def main(argv=None):
         elif args.command == "play":
             _must(play(args.game_dir, args.tuning, args.variant))
         elif args.command == "boot":
-            print(f"The boot test: {boot(args.game_dir)} passed")
+            print(f"The boot test: {boot(args.game_dir, only=args.only)} passed" + (", and the others were not played: C8 plays them all" if args.only else ""))
         else:
             _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape))
         return 0

@@ -156,6 +156,17 @@ class BuildTests(unittest.TestCase):
             self.assertEqual("from nuget.org. It needs the internet, and an agent's sandbox may keep it off" in told, fetches)
 
 
+    def test_each_error_is_said_once_with_its_first_place_and_none_is_left_out(self):
+        """Three were said, and they could be one name that is missing in three places."""
+        folder = Path(TEMPLATE).resolve()
+        lines = [f"{folder / 'Boot.cs'}({n},5): error CS1061: 'View' does not contain a definition for '{name}' and no accessible extension method "
+                 f"'{name}' accepting a first argument (are you missing a using directive?) [{folder / 'Game.csproj'}]\n    12 Error(s)"
+                 for name in ("Box", "Angle", "Words", "Sound") for n in (1, 2, 3)]
+        self.assertEqual(godot_run.build_errors("\n".join(lines * 2), TEMPLATE), " | ".join(
+            f"Boot.cs(1,5): error CS1061: 'View' does not contain a definition for '{name}' (and 2 more of these)" for name in ("Box", "Angle", "Words", "Sound")))
+        self.assertTrue(godot_run.build_errors("\n".join(f"A.cs({n},1): error CS1: {n}" for n in range(15)), TEMPLATE).endswith("CS1: 11 | and 3 others"))
+
+
 class RunTests(TempFolder):
     """The time limit, with real programs."""
 
@@ -314,7 +325,7 @@ class BootTestTests(TempFolder):
     """What godot_run.boot_test makes of a run: with Godot played by a function."""
 
     def boot(self, passed=(True,), code=0, err="", write=True, run_id=None):
-        def windowless(godot, project_dir, *args, timeout, log=None, watch=None, also=None, stop=None):
+        def windowless(godot, project_dir, *args, timeout, log=None, watch=None, quiet=None, also=None, stop=None):
             given = dict(a[2:].split("=", 1) for a in args if "=" in a)
             if write:
                 tests = [{"name": "t", "passed": ok, "message": ""} for ok in passed]
@@ -346,7 +357,7 @@ class BootTestTests(TempFolder):
         self.assertEqual(self.boot(passed=(False,), code=1), (False, "the boot test: 1 of 1 failed: t"))
 
     def test_the_command_names_each_test_and_shows_the_rest_only_when_one_failed(self):
-        def boot_test(godot, made, work, watch):
+        def boot_test(godot, made, work, watch, only):
             for line in (HEADER + "tuning:  (defaults)\n  PASS  the game starts\n  FAIL  the ball moves: it did not\nERROR: x\n").split("\n"):
                 self.assertIsNone(watch(line))  # a number would end the run
             return result
@@ -376,7 +387,7 @@ class PartsTests(TempFolder):
         (self.made / "Assets/Tests").mkdir(parents=True, exist_ok=True)
         (self.made / "Assets/Tests/BootTest.cs").write_text(text % tests, encoding="utf-8")
 
-    def godot(self, godot, made, *args, timeout, log, watch, also, stop):
+    def godot(self, godot, made, *args, timeout, log, watch, quiet, also, stop):
         """`dies` says of a test what happens there: how the Godot ends, what it prints, and what it leaves of its results."""
         given = dict(a[2:].split("=", 1) for a in args if "=" in a)
         self.told.append((made, given["results"], given["run"], str(log), also["HOME"]))
@@ -384,10 +395,12 @@ class PartsTests(TempFolder):
         self.assertEqual({also[name] for name in godot_run.PERSONS}, {also["HOME"]})
         self.assertTrue(Path(also["HOME"]).is_dir())
         part = self.part = also["STUDIO_BOOT_PART"]  # the others may be here at the same time
-        at, of, path = (part or "0 1 " + str(self.tmp / "unasked")).split(" ", 2)
-        Path(path).write_bytes("\0".join(self.NAMES).encode("utf-8"))
+        self.limits = timeout, quiet
+        at, of, path, only = (part or f"0\n1\n{self.tmp / 'unasked'}\n").split("\n", 3)
+        names = [name for name in self.NAMES if only.lower() in name.lower()]
+        Path(path).write_bytes("\0".join(names).encode("utf-8"))
         tests, err, code = [], "", 0
-        for name in self.NAMES[int(at)::int(of)]:
+        for name in names[int(at)::int(of)]:
             how = self.dies.get(name, {})
             if "code" in how:
                 return ran(how["code"], err=how.get("err", ""))
@@ -403,13 +416,13 @@ class PartsTests(TempFolder):
                                           encoding="utf-8")
         return ran(code, err=err)
 
-    def boot(self, processors=3, watch=None, **dies):
+    def boot(self, processors=3, watch=None, only="", **dies):
         shutil.rmtree(self.work)
         self.work.mkdir()
         self.told, self.dies = [], dies
         godot_run._divisible(self.made)
         with mock.patch.object(godot_run, "windowless", self.godot), mock.patch.object(godot_run, "_at_once", self.at_once(processors)):
-            return godot_run.boot_test("godot", self.made, self.work, watch)
+            return godot_run.boot_test("godot", self.made, self.work, watch, only)
 
     def at_once(self, processors):
         really = godot_run._at_once
@@ -461,6 +474,28 @@ class PartsTests(TempFolder):
         ok, text = self.boot(b=dict(err="ERROR: x\n"))
         self.assertFalse(ok)
         self.assertRegex(text, r"^the boot test printed errors: ERROR: x, although its results say \d/\d$")
+
+    def test_everything_that_a_red_test_says_comes_at_the_first_go(self):
+        """Three tests were named, and 200 signs of each: so agents started it all once more to read the rest, two minutes each time."""
+        text = self.boot(**{name: dict(why=name * 450) for name in self.NAMES})[1]
+        for name in self.NAMES:
+            self.assertIn(name * 450, text)
+
+    def test_only_some_of_it_can_be_played_and_no_check_asks_for_that(self):
+        self.write('            Test("...", t => t.X()),\n' * 3)
+        with mock.patch.object(self, "NAMES", ["the frog hops", "a log floats", "the frog drowns"]):
+            self.assertEqual(self.boot(only="Frog"), (True, "2/2"))
+            self.assertEqual(len(self.told), 1)
+            self.assertEqual(self.boot(only="bird"), (False, "no test of the boot test has 'bird' in its name"))
+            self.assertEqual(self.boot(), (True, "3/3"))
+        self.assertNotIn("only", (ROOT / "tools/checks.py").read_text(encoding="utf-8").partition("def godot_tier")[2].partition("\ndef ")[0])
+        self.write("")
+        with self.assertRaisesRegex(godot_run.Problem, "Leave --only out$"):
+            self.boot(only="frog")
+
+    def test_a_busy_computer_gets_more_time_as_long_as_tests_end(self):
+        self.boot()
+        self.assertEqual(self.limits, (360, 120))
 
     def test_an_error_that_each_of_them_prints_is_said_once(self):
         ok, text = self.boot(a=dict(err="ERROR: x\n"), b=dict(err="ERROR: x\n"))
@@ -519,7 +554,7 @@ class PartsTests(TempFolder):
                 alive = self.tmp / f"alive{number}"
                 alive.mkdir()
                 tool = ("import signal, sys\nsys.path.insert(0, sys.argv[1])\nimport godot_run\nsignal.signal(signal.SIGINT, signal.default_int_handler)\n"
-                        "def windowless(godot, made, *args, timeout, log, watch, also, stop):\n"
+                        "def windowless(godot, made, *args, timeout, log, watch, quiet, also, stop):\n"
                         "    n = also['STUDIO_BOOT_PART'][0]\n"
                         "    return godot_run.run([sys.executable, '-c', sys.argv[2], sys.argv[3] + '/' + n], made, 60, watch, None, also, stop)\n"
                         "godot_run.windowless, godot_run.os.cpu_count = windowless, lambda: 3\n"

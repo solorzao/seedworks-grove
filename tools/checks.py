@@ -430,8 +430,7 @@ class Runner:
                           "--artifacts-path", self._folder, "-p:AssemblyName=SimTests",  # simtests() starts it by this name, whatever the game calls it
                           *factory_common.DOTNET_BUILD_ALONE])
             text = (p.stdout + p.stderr).strip()
-            errs = [ln.strip() for ln in text.splitlines() if re.search(r"error|warning", ln, re.I)]
-            self._built = (p.returncode == 0, "; ".join(dict.fromkeys(errs))[:400] or text[-300:])
+            self._built = (p.returncode == 0, godot_run.build_errors(text, self.game, "error|warning") or text[-300:])
         return self._built
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
@@ -527,7 +526,7 @@ def _rules(r: Runner) -> tuple[bool, str]:
         # The runner prints the reason on the line below the name of the test.
         said = re.sub(r"(?m)^(  FAIL  .*?)\s*\n {8}(?=\S)", r"\1: ", p.stdout)
         fails = [ln.strip() for ln in said.splitlines() if "FAIL" in ln or "Error" in ln]
-        return False, "unit tests failed: " + " | ".join(fails[:4] or [(p.stdout + p.stderr)[-200:]])
+        return False, "unit tests failed: " + " | ".join(fails[:12] or [(p.stdout + p.stderr)[-200:]])
     counted = re.findall(r"^ALL (\d+) TESTS PASSED\s*$", p.stdout, re.M)
     if len(counted) != 1:
         return False, "unit tests: " + _not_once(len(counted), "ALL n TESTS PASSED")
@@ -549,6 +548,10 @@ def check_c8(r: Runner, godot: bool) -> tuple[str, str]:
     if r.dotnet is None:
         return "skipped", "dotnet not found"
     ok, detail = r.build()
+    if not ok and godot:  # whoever has to write what is missing wants to know at once what the boot test lacks, too
+        with godot_run._Work() as work:
+            godot_run.copy(r.game, work / "game")
+            detail += "; " + (godot_run.build(work / "game") or "the game itself builds")
     if not ok:
         return "fail", "build failed: " + detail
     sound, rules = _rules(r)
