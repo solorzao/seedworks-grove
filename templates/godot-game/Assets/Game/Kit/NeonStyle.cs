@@ -56,13 +56,14 @@ void fragment() {
     /// <summary>The lines in three dimensions, drawn after all that is solid and before smoke, rain and the shine of lamps.</summary>
     internal sealed partial class Tubes : Node
     {
-        private static readonly StringName UnitName = "unit", DarkName = "dark", SunName = "sun";
+        private static readonly StringName EndName = "end", UnitName = "unit", DarkName = "dark", SunName = "sun";
         internal const string Code = @"shader_type spatial; render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest; uniform sampler2D depths : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D ways : hint_normal_roughness_texture, repeat_disable, filter_nearest;
-uniform float unit = 2.0; uniform float dark = 0.0; uniform vec3 sun;
+uniform float unit = 2.0; uniform float dark = 0.0; uniform vec3 sun; uniform float end = 1000.0;
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 " + NeonStyle.Six + @"
+float mark(vec2 uv) { float r = texture(ways, uv).a; return (r > 0.5 ? 1.0 - r : r) * 255.0 / 127.0; } // what Space.Marked has left there
 vec3 way(vec2 uv) { return normalize(texture(ways, uv).rgb * 2.0 - 1.0); }
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 void fragment() {
@@ -78,7 +79,7 @@ void fragment() {
   bend = max(abs(four[0] + four[1] - 2.0 * d), abs(four[2] + four[3] - 2.0 * d)) / max(nearest, 1e-7); // on a plane this is 0, however flat one looks along it
   vec4 eye = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, max(nearest, 1e-7), 1.0); eye.xyz /= eye.w; float far = length(eye.xyz);
   vec3 at = (INV_VIEW_MATRIX * vec4(eye.xyz, 1.0)).xyz, up = mat3(INV_VIEW_MATRIX) * n, look = normalize(mat3(INV_VIEW_MATRIX) * eye.xyz);
-  float solid = step(1e-6, nearest), haze = exp(-far * 0.006);
+  float solid = step(far, end), marked = mark(whose), walks = smoothstep(0.72, 0.6, marked), green = smoothstep(0.84, 0.88, marked) * smoothstep(0.96, 0.92, marked), haze = exp(-far * 0.006);
   vec3 c = texture(screen, whose).rgb, tube = strong(c);
   // the sky: deep above, and a band of light where it ends
   float high = max(0.0, look.y);
@@ -92,7 +93,8 @@ void fragment() {
   vec2 net = at.xz / 4.0, wide = max(fwidth(net), vec2(1e-4)), by = abs(fract(net - 0.5) - 0.5) / wide;
   float mesh = (1.0 - min(1.0, min(by.x, by.y) / (unit * 0.55))) * smoothstep(0.35, 0.08, max(wide.x, wide.y)) * flat_;
   col += tube * mesh * 0.35;
-  float line = max(smoothstep(0.02, 0.07, bend), smoothstep(0.12, 0.45, turn) * smoothstep(0.0025, 0.006, nearest));
+  col += mix(c, tube * luma(c), 0.3) * 0.3 * walks; // who lives shines a little by themselves
+  float line = max(smoothstep(0.02, 0.07, bend), smoothstep(0.12, 0.45, turn) * smoothstep(70.0, 30.0, far)) * (1.0 - 0.85 * green);
   col = mix(col, tube * 1.25, line);
   col += c * smoothstep(0.9, 1.6, max(c.r, max(c.g, c.b))); // what shines by itself
   vec3 mist = mix(vec3(0.32, 0.05, 0.3), vec3(0.07, 0.03, 0.18), dark);
@@ -107,6 +109,7 @@ void fragment() {
         {
             Vector2 window = GetViewport().GetVisibleRect().Size;
             Made.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)));
+            Made.SetShaderParameter(EndName, Space.Camera.Far * 0.93f);
             Made.SetShaderParameter(DarkName, Space.Dark); Made.SetShaderParameter(SunName, Space.Sun.GlobalBasis.Z);
             Space.Sun.LightColor = Colors.White; Space.Sun.LightEnergy = 0.7f;
             Space.Air.AmbientLightColor = Colors.White; Space.Air.AmbientLightEnergy = 0.6f; Space.Air.FogEnabled = false;

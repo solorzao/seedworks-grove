@@ -73,14 +73,14 @@ void fragment() {
         {
             (0f, new Color("0f1d4a"), new Color("2f5680"), new Color("3b5f88"), new Color("3c5480"), new Color("a4c4ff"), 0.42f, new Color("6a98d4"), 0.46f),
             (4.8f, new Color("13234f"), new Color("3c5c88"), new Color("4a6a90"), new Color("465c88"), new Color("a4c4ff"), 0.38f, new Color("6a98d4"), 0.46f),
-            (5.8f, new Color("3b5390"), new Color("d79a9c"), new Color("ff9d6c"), new Color("c9a0b4"), new Color("ffb084"), 0f, new Color("9a9fd0"), 0.52f),
+            (5.8f, new Color("3b5390"), new Color("d79a9c"), new Color("ff9d6c"), new Color("c9a0b4"), new Color("ffb084"), 0f, new Color("9fa4dc"), 0.8f),
             (7f, new Color("5487c6"), new Color("f6cfae"), new Color("ffc48c"), new Color("ffe3cc"), new Color("ffd0a0"), 0.72f, new Color("b9c3e6"), 0.47f),
             (9.5f, new Color("468fd2"), new Color("cfe7ee"), new Color("fff2d2"), new Color("ffffff"), new Color("fff0d4"), 0.84f, new Color("c6dcff"), 0.42f),
             (15f, new Color("3f8bd0"), new Color("cde6ef"), new Color("fff2d2"), new Color("ffffff"), new Color("fff2d8"), 0.86f, new Color("c6dcff"), 0.42f),
             (17.2f, new Color("4a89c8"), new Color("f0dcc0"), new Color("ffd79a"), new Color("fff0dc"), new Color("ffd696"), 1.02f, new Color("b8c8f2"), 0.45f),
             (18.6f, new Color("4f6eae"), new Color("ffb784"), new Color("ff8f4e"), new Color("ffbfa0"), new Color("ffae6c"), 1.06f, new Color("a8a8dc"), 0.52f),
-            (19.4f, new Color("3c4a88"), new Color("e9826e"), new Color("ff6a3c"), new Color("c87c90"), new Color("ff8a58"), 0.46f, new Color("8e8ccc"), 0.56f),
-            (20f, new Color("232f66"), new Color("94648a"), new Color("c05e5e"), new Color("6c5688"), new Color("ff8a58"), 0f, new Color("7886c8"), 0.56f),
+            (19.4f, new Color("3c4a88"), new Color("e9826e"), new Color("ff6a3c"), new Color("c87c90"), new Color("ff9460"), 0.7f, new Color("9690d4"), 0.68f),
+            (20f, new Color("26367a"), new Color("9a6c9a"), new Color("c86a68"), new Color("76609a"), new Color("ff8a58"), 0f, new Color("8a94dc"), 0.86f),
             (21.2f, new Color("12214f"), new Color("3a5684"), new Color("4a6a90"), new Color("445886"), new Color("a4c4ff"), 0.36f, new Color("6a98d4"), 0.47f),
             (24f, new Color("0f1d4a"), new Color("2f5680"), new Color("3b5f88"), new Color("3c5480"), new Color("a4c4ff"), 0.42f, new Color("6a98d4"), 0.46f),
         };
@@ -152,6 +152,7 @@ void fragment() {
             }
             Shine();
             Dusk(Dark);
+            if (_above != null) { Light(from, Dark); Above(sun, moon); }
             Daylight(); // and in the room where one is
         }
 
@@ -212,6 +213,7 @@ void fragment() {
             if (tick == _seen) return;
             _seen = tick;
             Clearing(tick);
+            if (Style.Now.Small) Focus();
             foreach (ShaderMaterial one in _goes) one.SetShaderParameter(NowName, tick / 60f);
             Floating(eye);
             if (_lamps.Count == 0) return;

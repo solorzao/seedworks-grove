@@ -28,6 +28,7 @@ namespace Game.Runtime
             ["pixel"] = () => new PixelStyle(), ["comic"] = () => new ComicStyle(), ["water"] = () => new WaterStyle(), ["wood"] = () => new WoodStyle(),
             ["paper"] = () => new PaperStyle(),
             ["facets"] = () => new FacetsStyle(), ["neon"] = () => new NeonStyle(),
+            ["real"] = () => new RealStyle(), ["model"] = () => new ModelStyle(),
         };
 
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
@@ -47,6 +48,10 @@ namespace Game.Runtime
 
         /// <summary>How painted things take the light, in the language of Godot's shaders.</summary>
         internal virtual string Light { get { return Plain; } }
+
+        /// <summary>Is everything made of something: stone, wood, glass ... (Surfaces.cs)?</summary>
+        internal virtual bool Real { get { return false; } }
+        internal virtual bool Small { get { return false; } } // and is it all a model on a table?
 
         /// <summary>How much of one lamp, or of the sun, comes here: d says how a surface is turned to it, ATTENUATION how near it is and what stands before it.</summary>
         internal virtual string Falls { get { return "reach(d * ATTENUATION)"; } }
