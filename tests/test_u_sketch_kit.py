@@ -1147,7 +1147,7 @@ public sealed partial class KeysTest : SceneTree
         public int Does;
         public readonly List<string> All = new List<string>();
         public int Ticks { get { return Tick; } }
-        public Vector3 Head() { return Girl.GetChild(0).GetChild<Node3D>(1).GlobalBasis.Z; }
+        public Vector3 Head() { return Neck(Girl).GlobalBasis.Z; }
 
         protected override void Begin()
         {
@@ -1204,7 +1204,7 @@ public sealed partial class KeysTest : SceneTree
         Look("a face that fits comes first, then the plain one, then none", words.Face("Owl", "looks away") == "talk-owl-looks-away" && words.Face("Owl", "sad") == "talk-owl" && words.Face("Fox", "sad") == "" && words.Face("Owl", "") == "talk-owl");
 
         float shift = 0f, least = 9f; string alike = "";
-        Node3D[] Joints(Figure one) { return one.GetChild(0).GetChildren().OfType<MeshInstance3D>().TakeLast(2).Select(arm => arm.GetChild<Node3D>(0)).Prepend(one.GetChild(0).GetChild<Node3D>(1)).ToArray(); } // the head and both forearms
+        Node3D[] Joints(Figure one) { return one.GetChild(0).GetChildren().OfType<MeshInstance3D>().TakeLast(2).Select(arm => arm.GetChild<Node3D>(0)).Prepend(Neck(one)).ToArray(); } // the head and both forearms
         float[] Stance(string way, Build build, float sits, Holds holds = Holds.Nothing)
         {
             Figure one = space.Figure(build, 6, holds: holds);
@@ -1267,6 +1267,9 @@ public sealed partial class KeysTest : SceneTree
         GD.Print("who stands about moves the head by ", lives, ", the foot by ", slips, ", and looks at who comes by ", turned);
         Look("who stands about stays where it was put, shifts its weight, and looks at whoever comes near", stands.Position.X == 60f && lives > 0.01f && lives < 0.2f && slips < 0.001f && turned > 0.9f);
     }
+
+    /// What the head turns on: the one part of the body that is no mesh
+    private static Node3D Neck(Figure one) { return one.GetChild(0).GetChildren().OfType<Node3D>().First(part => !(part is MeshInstance3D)); }
 
     private sealed partial class Still : Stage
     {
