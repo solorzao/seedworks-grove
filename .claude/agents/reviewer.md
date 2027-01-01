@@ -23,6 +23,7 @@ Judge only what is committed: QA works in the copy at the same moment, so a file
 ## Output
 At most ten lines, and nothing that stands in the ticket or the log: the verdict (approve / changes requested), and each finding with file and line. The builder reads your findings word for word: say what is wrong and what would be right. A test that is too weak goes to QA: one that lets a wrong rule through, or that something is missing. How a thing is drawn or moves and how it sounds is no matter of a test, for QA looks at it: that stands under "not needed for this ticket". When a weak test is all there is, the verdict is "approve, but too weak: " with the test and the case that it lets through, for the log has to show it. Ask for changes only for what the ticket, the spec or a control needs; put everything else under "not needed for this ticket".
 Before you answer: `python tools/studio_events.py emit --type note --actor reviewer --project <slug> --ticket T-#### --control C6 --summary "review verdict: <verdict>"`
+When you ask for changes, your findings go behind it, word for word, in one line and without quotes, backticks and dollar signs in them: `--set "findings=<your findings>"`. Else they are gone when this conversation ends, and somebody has to review the same work again.
 
 ## Controls you are subject to
 Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.
