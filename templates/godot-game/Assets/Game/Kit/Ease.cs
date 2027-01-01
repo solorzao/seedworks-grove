@@ -28,6 +28,7 @@ namespace Game.Runtime
         public float Value;
         private float _speed;
 
+        /// <summary>Once, when something happens: 0.15 for a squash, 0.35 for a jump of a number.</summary>
         public void Push(float by) { _speed += by; }
 
         /// <summary>Once in each tick. stiff: how fast it swings; damp: how soon it rests.</summary>

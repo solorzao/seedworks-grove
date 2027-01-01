@@ -18,6 +18,7 @@ What is `protected` is there for a class that is made of this one, such as the v
 
 Exit 1 when there is no such game or no such file. Python stdlib only.
 """
+import argparse
 import re
 import sys
 import textwrap
@@ -170,10 +171,9 @@ def listed(rel, text):
 
 
 def main(argv=None):
-    args = sys.argv[1:] if argv is None else argv
-    if any(one in ("-h", "--help") for one in args):
-        print(__doc__)
-        return 0
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("names", nargs="*", help="the folder of a game or of a ticket's copy, and then the files: land talk folk")
+    args = ap.parse_args(argv).names
     game = TEMPLATE
     if args and (Path(args[0]) / "Assets").is_dir():
         game, args = Path(args[0]), args[1:]

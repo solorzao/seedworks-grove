@@ -27,12 +27,12 @@ namespace Game.Sim
             internal string Kind; internal int X, Z, Wide, High; internal int[] Along;
         }
 
-        public static Part Isle(int x, int z, int wide, int high = 4) { return Made("isle", x, z, wide, high); }
-        public static Part Hill(int x, int z, int wide, int high) { return Made("hill", x, z, wide, high); }
-        public static Part Bay(int x, int z, int wide) { return Made("bay", x, z, wide, 0); }
-        public static Part Cliff(int x, int z, int wide) { return Made("cliff", x, z, wide, 0); }
-        public static Part Flat(int x, int z, int wide, int high) { return Made("flat", x, z, wide, high); }
-        public static Part Path(int wide, params int[] along) { return new Part { Kind = "path", Wide = wide * M, Along = along }; }
+        public static Part Isle(int x, int z, int wide, int high = 4) { return Made("isle", x, z, wide, high); } // in metres, from shore to shore
+        public static Part Hill(int x, int z, int wide, int high) { return Made("hill", x, z, wide, high); } // from foot to foot, and so much higher
+        public static Part Bay(int x, int z, int wide) { return Made("bay", x, z, wide, 0); } // the sea comes in, with a beach
+        public static Part Cliff(int x, int z, int wide) { return Made("cliff", x, z, wide, 0); } // the same, and the land falls into it
+        public static Part Flat(int x, int z, int wide, int high) { return Made("flat", x, z, wide, high); } // even ground, so high above the sea
+        public static Part Path(int wide, params int[] along) { return new Part { Kind = "path", Wide = wide * M, Along = along }; } // x, z, x, z
         private static Part Made(string kind, int x, int z, int wide, int high)
         {
             return new Part { Kind = kind, X = x * M, Z = z * M, Wide = wide * M, High = high * M };
@@ -78,7 +78,7 @@ namespace Game.Sim
             return (a * a + b * b) / 400; // both over two metres, on a hundred
         }
 
-        public bool Dry(int x, int z) { return Height(x, z) > 0; }
+        public bool Dry(int x, int z) { return Height(x, z) > 0; } // is it land there, and no water?
 
         /// <summary>How far beside the edge of a path: 0 and less is on it. 99 metres is far from any.</summary>
         public int FromPath(int x, int z) { return Near(_path, x, z); }
