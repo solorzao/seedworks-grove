@@ -2237,6 +2237,24 @@ class PictureTests(TempFolder):
         with self.assertRaisesRegex(godot_run.Problem, "--ticks must be at least 1"):
             self.picture(ticks=[120, 0])
 
+    def test_the_picture_of_a_newer_game_stays_on_the_page_when_that_of_an_older_one_is_done_later(self):
+        """Two pieces land one right after the other: while a round of the game with the first is still drawn, the second brings its own picture along."""
+        look, looks = (self.game / ".studio" / name for name in ("look.png", "looks.png"))
+
+        def meanwhile(later):
+            def prepare(godot, game, to, keep, tape):
+                to.mkdir()
+                look.parent.mkdir(exist_ok=True)
+                look.write_bytes(b"newer")
+                os.utime(look, (time.time() + later,) * 2)
+            return prepare
+        for later, shown in ((1, b"newer"), (-60, b"picture at 120"), (86400, b"picture at 120")):  # the last is of a clock that was wrong
+            self.prepare = meanwhile(later)
+            with mock.patch.object(self, "file", None):
+                self.assertIsNone(self.picture(ticks=[120, 480]))
+            self.assertEqual((look.read_bytes(), looks.read_bytes()), (shown, b"picture at 120,480"), later)
+            self.assertEqual("The person's page keeps its picture: it shows a newer game than this one" in self.said, later == 1, self.said)
+
     def tape(self, **changed):
         path = self.tmp / "tape.json"
         path.write_text(json.dumps({"seed": 7, "ticks": 200, "commands": [[40, 1, "move", 1]], **changed}), encoding="utf-8")
@@ -2586,8 +2604,8 @@ class GodotTierTests(TempFolder):
     def test_what_went_wrong_is_passed_on(self):
         self.assertEqual(self.tier(prepared="the import crashed (exit code 139)"), (False, "godot: the import crashed (exit code 139)"))
         self.boot.assert_not_called()
-        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"), (False, "godot: a.cs.uid is missing: run it"))
-        self.boot.assert_not_called()
+        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"),
+                         (False, "godot: a.cs.uid is missing: run it; and nothing else: all of the boot test passed, 4/4"))
         self.assertEqual(self.tier(boot=(False, "the boot test: 0 tests ran")), (False, "godot: the boot test: 0 tests ran"))
 
     def c8(self, godot_bin, tier=(True, "godot 4.8.0: 4/4 boot tests")):
@@ -2671,7 +2689,7 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("play", "g", play=lambda *args: None), (0, "", ""))
         self.assertEqual(self.main("play", "g", play=lambda *args: godot_run.Problem("the game exited 1", "ERROR: x\n   at: y")), (1, "", "ERROR: x\n   at: y\nPROBLEM: the game exited 1\n"))
         self.assertEqual(self.main("boot", "g", boot=lambda game, only: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
-        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only]),
+        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only[0]]),
                          (0, "The boot test: 2/2 passed, and the others were not played: C8 plays them all\n", ""))
         self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', None, None, None, None)\n"))
         self.assertEqual(self.main("picture", "g", "--ticks", "9,5", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),

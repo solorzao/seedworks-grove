@@ -3,7 +3,9 @@ No Godot: the pictures here are pretended ones, as tools/models.py lays them bes
 """
 import base64
 import json
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -211,11 +213,38 @@ class TestThePage(Room, PageCase):
         got = self.ask([self.room(state) for state in ("", "asked", "making", "choose", "constructor")], self.KNOWN + "return said([find(drawn('models'), 'model/hanne')]);")
         self.assertEqual(got, ["Hanne", "HanneAsked", "HanneIn work", "HanneChoose", "Hanne"])
 
+    def test_a_tile_without_a_picture_says_whether_it_is_being_made(self):
+        """Some shelves said "No picture" and others nothing, for those had not come into sight yet."""
+        bare = [dict(model("cat", kind="animals"), turn=None, poses=None, versions=[]), dict(model("sea", kind="sounds"), turn=None, poses=None, versions=[])]
+        view = [{"id": m["id"], "name": m["name"], "kind": m["kind"], "count": 1, "print": "p1", "versions": [], "taken": "", "state": ""} for m in bare]
+        code = ("globalThis.IntersectionObserver = class { observe() {} unobserve() {} }; Object.assign(partsOf('demo'), { sign: 'x', asking: true, models: %s });"
+                "const d = drawn('models'); return [said([find(d, 'model/cat')]), said([find(d, 'model/sea')])];" % json.dumps(bare))
+        self.assertEqual(self.ask([self.room(making=making, models=view) for making in (False, True)], code), [["No picture yetCat", "No sound yetSea"], ["Being madeCat", "Being madeSea"]])
+        self.assertIn('m && (hasFace(m) ? "there" : v.making ? "making" : "none")]', self.page, "and the tile is drawn anew when that changes")
+
+    def test_why_nothing_was_found_comes_from_the_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            top = Path(tmp) / ".studio/models"
+            top.mkdir(parents=True)
+            for models_, why in (([], "It paints with plain shapes."), ([model("hanne")], None)):
+                (top / "models.json").write_text(json.dumps({"made": "2027-01-01T10:00:00Z", "why": "It paints with plain shapes.", "models": models_}), encoding="utf-8")
+                self.assertEqual(studio_view._models(Path(tmp), "demo", [], [], [], []).get("why"), why)
+
+    def test_a_game_in_which_nothing_was_found_says_so(self):
+        (words, its_own) = self.ask([self.room(models=[]), self.room(models=[], why="It paints with plain shapes.")], "return said(drawn('models'));")
+        self.assertIn("It paints with plain shapes. What should look different you can tell the studio", its_own, "the tool knows why: tools/models.py")
+        self.assertIn("This game draws its whole picture at once, so there is no single person, thing or sound in it to show here.", words)
+        self.assertIn("in your own words", words)
+
+    def test_the_words_in_the_field_of_a_pin_fit_into_it_on_a_phone(self):
+        short, = re.findall(r'input\.placeholder = "([^"]+)";', self.page.split("\nfunction pinning(")[1].split("\n}\n")[0])
+        self.assertLessEqual(len(short), 20, "200 pixels are all there is")
+
     def test_its_words_are_kept_for_each_version_and_a_pin_without_words_is_not_sent(self):
         self.assertIn('key = (version) => "model/" + slug + "/" + m.id + "/" + version;', self.page)
-        self.assertIn('const keepIt = () => keepNote(key(about), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
+        self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
         send = self.page.split("  const sendAll = async () => {")[1].split("\n  };\n")[0]
-        self.assertLess(send.index("return focusOn("), send.index("return say("))
+        self.assertLess(send.index("if (!pins.ready()) return;"), send.index("return say("))
 
     def test_to_take_an_older_one_is_a_wish_and_decides_nothing(self):
         bench = self.page.split("\nfunction benchOf(")[1].split("\n}\n")[0]

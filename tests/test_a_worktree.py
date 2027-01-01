@@ -140,9 +140,10 @@ class Repos(Base):
         os.environ.update(env)
         fake = self.tmp / "fake_checks.py"
         fake.write_text(FAKE, encoding="utf-8")
-        patch = mock.patch.object(worktree, "CHECKS", fake)
-        patch.start()
-        self.addCleanup(patch.stop)
+        for name, its in (("CHECKS", fake), ("look_anew", mock.Mock())):  # no landing here starts Godot for a picture (tests/test_rr_now.py)
+            patch = mock.patch.object(worktree, name, its)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     # ---------------------------------------------------------------- what a test says
     def git(self, *words, at=None):
@@ -1971,7 +1972,7 @@ class LandTests(Repos):
                 begun = (Path(__file__).resolve().parents[1] / "templates/godot-game" / name).read_bytes().decode("utf-8")
 
                 def with_tests(*names):
-                    text = begun.replace("        };\n", "".join(entry % (one, one.title()) for one in names) + "        };\n", 1)
+                    text = begun.replace("\n        };\n", "\n" + "".join(entry % (one, one.title()) for one in names) + "        };\n", 1)  # the head shows a list, too
                     return text[:-len("    }\n}\n")] + "".join("\n        private void %s()\n        {\n        }\n" % one.title() for one in names) + "    }\n}\n"
                 self.both_add(name, begun, with_tests("blue"), with_tests("red"))
                 self.assertIn("Both stay, one after the other.\n", self.yes("land", "T-0002"))

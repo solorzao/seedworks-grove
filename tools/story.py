@@ -849,7 +849,8 @@ def seen(game_dir, tickets=(), draft=""):
     ticks = reached.played(game_dir)
     for one in found["moments"]:
         stage = stages.get(one["piece"], "")
-        one["state"] = "there" if stage == "done" else "building" if stage in ("building", "review", "qa") else "planned"
+        come = ticks.get(one["id"]) is not None and not one["piece"]  # no ticket is named, and yet somebody who played came to it: so it is in the game
+        one["state"] = "there" if stage == "done" or come else "building" if stage in ("building", "review", "qa") else "planned"
         one["said"] = [{"name": name, "lines": said.get(name, [])} for name in one["talk"]]
         one["minute"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1)  # a draft has those of the moments that it keeps
         one["shot"] = reached.shot(game_dir, one["id"])
@@ -930,6 +931,8 @@ def change(game_dir, what, sign=None, answer=None):
             _told(one) if do == "say" else None, _told(now[fresh]) if do == "say" or fresh != one["id"] else what["says"])
         data = {"what": what, "moment": one["name"], "before": said[0] or "", "after": said[1] or ""}
         _lay_in(game_dir, old, new, "story.changed", "In the story %s" % WRITTEN[do] % _named(one), data)
+        if do == "say" and fresh != one["id"]:
+            reached.renamed(game_dir, {one["id"]: fresh})
         return data
 
 
@@ -937,6 +940,11 @@ def take(game_dir, draft, answer=None):
     """Lay one of the ways the story could go in its place, by the person's click. What the studio has filled in since it was drawn stays. Raises Refused.
     Returns the event's data, None when the story goes that way already."""
     _the_persons(game_dir, "The choice of a way for the story", answer, draft, draft)
+    if answer is not None:
+        import question
+        why = question.not_as_seen(question.everything()[answer], game_dir, draft)
+        if why:
+            raise Refused(why + ".")
     file = draft_of(game_dir, draft)
     way = _text(file) if file else None
     if way is None or read(way)["wrong"]:
@@ -955,6 +963,7 @@ def take(game_dir, draft, answer=None):
             return None
         data = {"draft": draft, "differs": marks}
         _lay_in(game_dir, old, way, "story.taken", "The story goes another way. " + _in_short(marks, read(old), read(way)), data)
+        reached.renamed(game_dir, {it: moment for moment, it in same.items() if it != moment})
         return data
 
 

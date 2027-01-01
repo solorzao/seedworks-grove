@@ -161,6 +161,7 @@ def _wrapped(line):
 def readme(made, name, kind, version, home):
     """The words of READ ME.txt. `home` is where the game keeps what it keeps, as Godot says it: "godot/app_userdata/My Game"."""
     its = about(made / ABOUT)
+    framed = (made / "Assets/Game/Frame.cs").is_file()
     hears = {"F9": ("Frame.cs", "BugReporter.cs"), "F1": ("Pulse.cs",)}  # a game that was made earlier has keys of its own
     keys = [key for key in FRAMES_KEYS if any((made / "Assets/Game" / name).is_file() for name in hears.get(key.partition(":")[0], ("Frame.cs",)))]
     # A game may take Escape or M for itself, with `Frame.M = false;`. Then its own words say what that key does

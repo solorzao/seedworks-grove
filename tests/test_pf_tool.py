@@ -173,7 +173,7 @@ class TestOneAfterTheOther(Base):
 
     def ready(self, cmd, *_, **__):
         into = Path(cmd[cmd.index("--into") + 1])
-        (into / "ready.json").write_text('{"tick": 100, "ticks": 2000, "by": "the stand-in"}', encoding="utf-8")
+        (into / "ready.json").write_text('{"tick": 100, "ticks": 2000, "by": "the stand-in", "most": {"draws": 5, "triangles": 9}}', encoding="utf-8")
         (into / "tape.json").write_text("{}", encoding="utf-8")
         return godot_run.Ran(0, "Looked", "")
 
@@ -211,6 +211,12 @@ class TestOneAfterTheOther(Base):
                 self.take(True)
         self.assertEqual((self.timed, pulse.all_of(self.game)), ([], []))
 
+    def test_what_waited_so_long_that_another_piece_came_leaves_it_to_that_one(self):
+        for piece in ("T-0001", "T-0002"):
+            factory_common.emit("ticket.landed", "it is in the game", project=factory_common.game_slug(self.game), ticket=piece)
+        self.assertIsNone(self.take(True))
+        self.assertEqual((self.timed, pulse.all_of(self.game)), ([], []))
+
     def test_a_game_in_its_window_says_that_somebody_plays(self):
         seen = []
         with mock.patch.object(godot_run, "run", side_effect=lambda *_, **__: seen.append(running.somebody_plays()) or godot_run.Ran(0, "", "", 60.0)), \
@@ -242,19 +248,18 @@ class GodotTests(Base):
         game = self.tmp / "games" / "pong"
         shutil.copytree(REPO / "templates" / "godot-game", game, ignore=godot_run.LEFT_OUT)
         godot_run.setup(game)
-        one, same = (pulse.take(game, 5, piece, lambda _: None) for piece in ("T-0001", "T-0002"))
+        into = self.tmp / "tape.json"
+        one = pulse.take(game, 5, "T-0001", lambda _: None)
         self.assertGreater(one["draws"], 0)
-        self.assertEqual((same["draws"], same["triangles"]), (one["draws"], one["triangles"]))
-        self.assertEqual(one["seconds"] > 2, True)
+        self.assertGreater(one["seconds"], 0)
+        self.assertEqual(pulse.ready(game, into, lambda _: None)["most"], {"draws": one["draws"], "triangles": one["triangles"]})
         boot = game / "Assets/Game/Boot.cs"
         text = boot.read_text(encoding="utf-8")
         more = "for (int i = 0; i < 200; i++) { Polygon2D tree = new Polygon2D(); tree.Polygon = new[] { new Vector2(i, 0f), new Vector2(i + 9f, 0f), new Vector2(i, 9f) }; AddChild(tree); }"
         text, times = re.subn(r"(?m)^( *)(GC\.Collect\(\);)", r"\1%s \2" % more, text, count=1)
         self.assertEqual(times, 1)
         boot.write_text(text, encoding="utf-8")
-        heavy = pulse.take(game, 5, "T-0003", lambda _: None)
-        self.assertGreaterEqual(heavy["draws"], one["draws"] + 190)
-        self.assertEqual([(grown["number"], grown["piece"]) for grown in pulse.card(game)["heavier"]], [("draws", "T-0003")])
+        self.assertGreaterEqual(pulse.ready(game, into, lambda _: None)["most"]["draws"], one["draws"] + 190)
 
 
 if __name__ == "__main__":

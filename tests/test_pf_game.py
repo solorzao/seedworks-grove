@@ -44,7 +44,8 @@ NUMBERS = ["at", "tick", "fps", "slow", "cpu_ms", "gpu_ms", "rules_ms", "cpu", "
 
 def a_part(text, begins):
     """A member of the class, from its first line to the brace that closes it."""
-    return re.search(r"(?ms)^        %s.*?(?:^        \}$|\}$)" % re.escape(begins), text)[0]
+    begins = "^        " + re.escape(begins)
+    return (re.search(r"(?m)%s.*\}$" % begins, text) or re.search(r"(?ms)%s.*?^        \}$" % begins, text))[0]
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
@@ -66,7 +67,7 @@ class TheSums(unittest.TestCase):
         done = subprocess.run(["dotnet", "run", "--project", str(folder / "sums.csproj")], capture_output=True, text=True, encoding="utf-8", timeout=900)
         if done.returncode:
             raise AssertionError(done.stdout + done.stderr)
-        cls.said = done.stdout.splitlines()
+        cls.said = done.stdout.splitlines()[-7:]  # before them .NET may have warned of something in this page
 
     def test_a_second_has_its_average_its_slowest_frame_and_the_middle_one_of_what_a_frame_takes(self):
         one = json.loads(self.said[0])
@@ -115,7 +116,7 @@ class TheKey(unittest.TestCase):
 
 @unittest.skipUnless(godot_run.binary() and shutil.which("dotnet"), "there is no Godot here")
 class ARealGame(unittest.TestCase):
-    """It runs by the clock here, twenty frames a second at most, while Godot tells it that each is a sixtieth."""
+    """Twenty frames a second at most. With --fixed-fps Godot would not hold them back, and all ninety would be over in one second."""
     @classmethod
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
@@ -127,7 +128,7 @@ class ARealGame(unittest.TestCase):
 
         def run(name, more):
             began = time.monotonic()
-            subprocess.run([str(godot), "--headless", "--path", str(made), "--fixed-fps", "60", "--max-fps", "20", "--quit-after", "90"], capture_output=True, timeout=600,
+            subprocess.run([str(godot), "--headless", "--path", str(made), "--max-fps", "20", "--quit-after", "90"], capture_output=True, timeout=600,
                            env={**os.environ, **godot_run._apart(folder / name), **more})
             return time.monotonic() - began
         cls.file = folder / "how it runs.jsonl"

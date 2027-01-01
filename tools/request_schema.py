@@ -158,8 +158,9 @@ def content_digest(req):
         return None
 
 
-def needs_yes(req):
-    """What of a request needs the person's own yes, whatever they have decided about their own words: a sentence, or "" when nothing does."""
+def needs_yes(req, agreed=False):
+    """What of a request needs the person's own yes, whatever they have decided about their own words: a sentence, or "" when nothing does.
+    agreed: they have said yes to its `ask`, as it stands. Then only what goes beyond that is left to ask."""
     said = req.get("needs_yes")
     if not _text(said):
         return "nobody has written down whether it %s" % NEEDS_YES
@@ -169,7 +170,8 @@ def needs_yes(req):
     parts = [req.get("ask"), req.get("goal"), *(one.get("outcome") for one in req.get("done_when") or [] if isinstance(one, dict))]
     for speaks, where, may in ((_OUTSIDE, (*parts, choice.get("technique"), choice.get("cost")), "cost something or reach outside of the game"),
                                (_TAKES, parts[:2], "take something away that is there, or change what the game is")):
-        found = next((one[0] for one in (speaks.search(text) for text in where if isinstance(text, str)) if one), "")
+        known = req["ask"].casefold() if agreed and _text(req.get("ask")) else ""
+        found = next((one[0] for text in where if isinstance(text, str) for one in speaks.finditer(text) if not known or one[0].casefold() not in known), "")
         if found:
             return 'its text says "%s", so it may %s' % (records.one_line(found), may)
     return ""
