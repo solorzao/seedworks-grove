@@ -2697,10 +2697,11 @@ class GodotRunTests(TempFolder):
 
     def test_the_sounds_of_a_game_with_an_older_kit_or_with_none(self):
         shutil.rmtree(self.game / "Assets/Tests")
-        for name in ("Art", "Frame", "Settings", "Best", "Kept"):  # of today: they ask for the kit, or came with it
+        for name in ("Art", "Frame", "Trying", "Settings", "Best", "Kept"):  # of today: they ask for the kit, or came with it
             (self.game / f"Assets/Game/{name}.cs").unlink()
         for name, first, last in (("Boot", "            Settings.Begin();", ""), ("Boot", "            Frame frame = new Frame();", "AddChild(frame);"),
-                                  ("SimRunner", "        /// <summary>Goes on at the end of a recording", "\n        }")):
+                                  ("SimRunner", "        /// <summary>Goes on at the end of a recording", "\n        }"),
+                                  ("BugReporter", "            TextSize.DefaultFont = Art.Plain;", "")):
             file = self.game / f"Assets/Game/{name}.cs"
             text = file.read_text(encoding="utf-8")
             begin = text.index(first)
