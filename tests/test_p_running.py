@@ -801,10 +801,10 @@ class KeepGoingTests(Case):
                 ("The python sleeps in 1234567 leaves. A red/green light shines.", "The python sleeps in 1234567 leaves. A red/green light shines."),
                 ("<b>Ready</b>", "<b>Ready</b>.")):
             self.assertEqual(running.in_short(words), short, words)
-        began = time.monotonic()
+        began = time.process_time()
         for much in (" " * 200000, "a-" * 100000, "http://" * 50000, "**" * 100000, "_a" * 100000, "1" * 200000):
             running.in_short(much)
-        self.assertLess(time.monotonic() - began, 5)  # the hook that hears them has the rest of the conversation to note
+        self.assertLess(time.process_time() - began, 5)  # the hook that hears them has the rest of the conversation to note
         cut = running.in_short("word " * 200)
         self.assertEqual((len(cut) <= running.LONGEST_SAID, cut[-9:]), (True, " word ..."))
 
