@@ -120,6 +120,7 @@ tools/
   godot_show.cs              the sheets of docs/kit: a line for each call of the kit, and how it is looked at
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
+  palette.py                 the few colours of a game in pixel art, out of its chosen picture, for Assets/STYLE.txt
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
@@ -206,6 +207,7 @@ Assets/
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
                              are stone, wood, glass, water, leaves and light as they are, for RealStyle.cs,
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
+                             Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
