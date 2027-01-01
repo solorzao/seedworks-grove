@@ -25,6 +25,8 @@
 //   Sounds.Loop(Wind, loud)          in each tick; left out it goes silent.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
 //   and                              Waves.Heart(beats)  Crickets()  Birds()   Loop(seconds, formula): one of your own
 //   Sounds.Sing(Night, loud, lively) a tune under it all, once in Begin or in every tick.   static readonly Tune Night = new Tune(Mood.Calm, 7): Merry, Mysterious, Tense, Sad
+//   Sounds.Moment(Fox)               something great: the game's own melody once, whole and bright.   static readonly Melody Fox = new Melody(4), above the tunes, and in each
+//                                    place the same melody in another mood: new Tune(Mood.Sad, 2, theme: Fox). The next tune is sung by one line, too: Sing lets the last one go
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
 // Space (three dimensions, behind all of that)
 //   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"

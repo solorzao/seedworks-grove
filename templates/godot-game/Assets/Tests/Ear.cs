@@ -1,6 +1,5 @@
 // Nobody who works on a game here can hear it. This finds its sounds and says what would be heard: for the tests in EveryGame.cs, and for
-// `python tools/godot_run.py sounds <game>`. A sound is a `static readonly float[]` or a `static readonly Tune` of any class, also several in
-// one array. It is called what its field is called: Pick, or Steps[2].
+// `python tools/godot_run.py sounds <game>`. A sound is a `static readonly float[]`, Tune or Melody of any class, also several in one array. It is called what its field is called: Pick, or Steps[2].
 
 using System;
 using System.Collections;
@@ -37,7 +36,7 @@ namespace Game.Tests
         public static List<Ear> All()
         {
             List<Ear> all = new List<Ear>();
-            foreach (Type type in typeof(Ear).Assembly.GetTypes().Where(one => !one.ContainsGenericParameters && one.Namespace != typeof(Ear).Namespace && one != typeof(Tune)))
+            foreach (Type type in typeof(Ear).Assembly.GetTypes().Where(one => !one.ContainsGenericParameters && one.Namespace != typeof(Ear).Namespace && !typeof(Tune).IsAssignableFrom(one)))
                 foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {
                     if (field.IsLiteral || !(typeof(Tune).IsAssignableFrom(field.FieldType) || field.FieldType.IsArray && !field.FieldType.GetElementType().IsPrimitive || field.FieldType == typeof(float[]))) continue;
@@ -52,7 +51,7 @@ namespace Game.Tests
         {
             if (all.Any(one => one.Sound == value)) return;
             if (value is float[] wave && wave.Length >= Few) all.Add(new Ear { Name = name, Sound = wave, Wave = wave, Loops = Waves.Loops.Contains(wave) });
-            if (value is Tune) all.Add(new Ear { Name = name, Sound = value, Loops = true });
+            if (value is Tune) all.Add(new Ear { Name = name, Sound = value, Loops = value.GetType() == typeof(Tune) }); // a Melody is played once
         }
 
         /// <summary>Listens to it. A tune is made here, and that takes a moment.</summary>
@@ -169,8 +168,10 @@ namespace Game.Tests
             if (Loud < middle - 20f) yield return "it is so much softer than the others that hardly anybody will hear it";
             if (Clicks >= 0f) yield return "it clicks " + Said(Clicks) + " s after its beginning: it jumps there, as it does nowhere around";
             if (Shrill > 0.35f && Seconds > 0.1f) yield return "it is shrill: " + (int)(Shrill * 100f) + " % of it lies above 4500 Hz";
+            // By its name: a game from before there were themes has a Tune without one, and this file is laid into its copy.
+            if (Sound is Tune && Sound.GetType().GetMethod("Doubts")?.Invoke(Sound, null) is IEnumerable<string> odd) foreach (string what in odd) yield return what;
             if (High < 90f) yield return "it is so low that the speakers of a laptop do not play it";
-            if (!Loops && Seconds > 4f) yield return "it lasts " + Said(Seconds) + " seconds. Is it meant for Sounds.Loop? Then make it with Waves.Loop";
+            if (!Loops && !(Sound is Tune) && Seconds > 4f) yield return "it lasts " + Said(Seconds) + " seconds. Is it meant for Sounds.Loop? Then make it with Waves.Loop";
         }
 
         /// <summary>One line: how long, how loud, how high.</summary>
@@ -178,7 +179,7 @@ namespace Game.Tests
         {
             string high = First <= 0f || Sound is Tune ? "from " + Round(Low) + " to " + Round(High) + " Hz"
                 : Math.Abs(First - Last) < 0.06f * First ? "at " + Round(First) + " Hz" : "from " + Round(First) + " Hz to " + Round(Last) + " Hz";
-            return Said(Seconds) + " s, " + (int)Math.Round(Loud) + " dB, " + high + (Loops ? ", a loop" : "") + (Sound is Tune tune ? ", a tune: " + tune : "");
+            return Said(Seconds) + " s, " + (int)Math.Round(Loud) + " dB, " + high + (Loops ? ", a loop" : "") + (Sound is Tune tune ? (Loops ? ", a tune: " : ", a theme: ") + tune : "");
         }
 
         private static int Round(float hz) { return hz < 200f ? (int)Math.Round(hz) : (int)Math.Round(hz / 10f) * 10; }
