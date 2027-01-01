@@ -142,7 +142,7 @@ namespace Game.Runtime
             JsonElement box = job.GetProperty("box"), lamps = job.GetProperty("lamps");
             StudioDrawing made = new StudioDrawing();
             made.Seen = new Rect2(box[0].GetSingle(), box[1].GetSingle(), box[2].GetSingle(), box[2].GetSingle() * Stage.H / Stage.W);
-            made.World = Drawn(job.GetProperty("svg").GetString(), sharp);
+            made.World = Drawn(Style.Now.Cut(job.GetProperty("svg").GetString()), sharp);
             if (made.World == null) { made.Free(); return null; }
             if (job.GetProperty("evening").GetBoolean()) made.Dark = Mathf.Clamp(1.4f * Bright(made.World) - 0.2f, 0.1f, 0.78f);
             string said = job.GetProperty("said").GetString();

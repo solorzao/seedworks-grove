@@ -7,7 +7,9 @@
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Falls     the same for each point of the window, for who draws light with dots or strokes
 //   Dress     once, in three dimensions: the sun, the air, outlines
-//   Each      in every frame: numbers that the pass needs
+//   Cut       a drawing of Assets/Art, before Godot draws it
+//   Shadow    what each drawing throws on what lies behind it, in two dimensions: a colour, or nothing
+//   Each      in every frame: numbers that the pass needs. Its is the view that it lies over, and Drift how far the world has moved there
 //   Point     pixels of the window in whose steps painted things stand and move, or 0 for none; Stepped: letters and boards have hard edges, too
 
 using System;
@@ -22,6 +24,7 @@ namespace Game.Runtime
         private static readonly Dictionary<string, Func<Style>> All = new Dictionary<string, Func<Style>>
         {
             ["pixel"] = () => new PixelStyle(), ["comic"] = () => new ComicStyle(), ["water"] = () => new WaterStyle(), ["wood"] = () => new WoodStyle(),
+            ["paper"] = () => new PaperStyle(),
         };
 
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
@@ -38,6 +41,27 @@ namespace Game.Runtime
 
         /// <summary>How much of one lamp, or of the sun, comes here: d says how a surface is turned to it, ATTENUATION how near it is and what stands before it.</summary>
         internal virtual string Falls { get { return "reach(d * ATTENUATION)"; } }
+
+        internal virtual string Cut(string svg) { return svg; }
+        internal virtual Color Shadow { get { return Colors.Transparent; } }
+
+        internal Stage Its;
+        private Vector2 _turned, _was;
+
+        /// <summary>How far the world has moved on the picture, in its units. What a pass paints goes along with it, else it swims as soon as the camera moves.</summary>
+        protected Vector2 Drift()
+        {
+            if (Its?.Art == null) return Vector2.Zero;
+            Vector2 window = Its.GetViewportRect().Size;
+            if (Its.GetViewport().GetCamera3D() is Camera3D camera)
+            {
+                Vector3 turn = camera.GlobalRotation;
+                Vector2 now = new Vector2(turn.Y, turn.X);
+                _turned += new Vector2(Mathf.Wrap(now.X - _was.X, -Mathf.Pi, Mathf.Pi), now.Y - _was.Y) * (Stage.H / Mathf.DegToRad(camera.Fov));
+                _was = now;
+            }
+            return Its.Art.Stage.Origin / Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)) + _turned;
+        }
 
         internal virtual void Dress(Space space) { }
         internal virtual void Each(ShaderMaterial pass, int tick) { }
@@ -112,6 +136,7 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
             _pass.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)) * GetViewportTransform().Scale.X);
             _pass.SetShaderParameter(NowName, tick / 60f);
             _pass.SetShaderParameter(LookName, (GetParent() as Stage)?.Moved ?? Vector2.Zero);
+            Style.Now.Its = GetParent() as Stage;
             Style.Now.Each(_pass, tick);
             DrawRect(new Rect2(Vector2.Zero, window), Colors.White);
         }

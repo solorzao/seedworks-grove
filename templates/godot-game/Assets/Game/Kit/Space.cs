@@ -233,7 +233,7 @@ void fragment() {
             using Stream file = typeof(Space).Assembly.GetManifestResourceStream("Art/" + name)
                 ?? throw new FileNotFoundException("there is no Assets/Art/" + name + ".svg in the program");
             using StreamReader reader = new StreamReader(file);
-            string svg = reader.ReadToEnd();
+            string svg = Style.Now.Cut(reader.ReadToEnd());
             using Image image = new Image();
             Error error = image.LoadSvgFromString(svg, 1f);
             if (error == Error.Ok) error = image.LoadSvgFromString(svg, wide / (float)Mathf.Max(1, image.GetWidth()));
