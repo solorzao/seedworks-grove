@@ -109,7 +109,7 @@ namespace Game.Runtime
         private Vector3 OnGround(Vector3 at) { at.Y = Ground?.Invoke(at.X, at.Z) ?? _to.Y; return at; }
 
         /// <summary>Two parts of a leg from the hip to the ankle, with the knee to the front (1) or to the back (-1). Gives back where the ankle has come to.</summary>
-        protected static Vector3 Bend(Node3D upper, Node3D lower, Vector3 hip, Vector3 ankle, float a, float b, float knee)
+        private protected static Vector3 Bend(Node3D upper, Node3D lower, Vector3 hip, Vector3 ankle, float a, float b, float knee)
         {
             Vector3 way = ankle - hip;
             float far = Mathf.Clamp(way.Length(), Mathf.Abs(a - b) + 0.01f, (a + b) * 0.998f);
@@ -135,7 +135,7 @@ namespace Game.Runtime
         }
 
         /// <summary>How far the head is turned to what Eyes looks at: to the side and down.</summary>
-        protected Vector2 Glance(float high)
+        private protected Vector2 Glance(float high)
         {
             if (!(Eyes is Vector3 there)) return Vector2.Zero;
             Vector3 way = there - Position;
@@ -296,7 +296,7 @@ namespace Game.Runtime
             if (hat == Hat.Straw)
             {
                 m.Turned(hats, Vector3.Zero, 0.04f, At2(1.9f, -0.06f), At2(1.9f, 0.02f), At2(1.06f, 0.14f), At2(0.96f, 0.72f), At2(0.55f, 0.86f));
-                m.Turned(ribbon, Vector3.Zero, 0.01f, At2(1.1f, 0.14f), At2(1.05f, 0.36f));
+                m.Turned(ribbon, Vector3.Zero, 0.01f, At2(1.15f, 0.12f), At2(1.1f, 0.38f));
             }
             return m;
             Vector2 At2(float x, float y) { return new Vector2(x, y) * r; }

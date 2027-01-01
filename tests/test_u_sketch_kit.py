@@ -311,6 +311,24 @@ public sealed partial class KeysTest : SceneTree
             Vector2 wide = space.On(aside);
             Root.Size = new Vector2I(400, 900); await Frames(3);
             Look("a narrow window shows as much of a scene from the left to the right", wide.X < 960f && space.On(aside).DistanceTo(wide) < 1f);
+            Figure girl = space.Figure(Build.Child, 3);
+            float most = 0f, slid = 0f, sunk = 0f;
+            Vector3[] were = new Vector3[2];
+            for (int i = 0; i < 600; i++) // she walks in a circle, then faster, and then she stands
+            {
+                float way = i < 300 ? i * 0.035f : i < 500 ? 10.5f + (i - 300) * 0.07f : 24.5f;
+                girl.Go(new Vector3(3f * Mathf.Sin(way / 3f), 0f, 3f * Mathf.Cos(way / 3f))); girl.Step(i);
+                Vector3[] are = { girl.GetChild<Node3D>(3).GlobalPosition, girl.GetChild<Node3D>(6).GlobalPosition }; // her shoes
+                float least = Mathf.Min(new Vector2(are[0].X - were[0].X, are[0].Z - were[0].Z).Length(), new Vector2(are[1].X - were[1].X, are[1].Z - were[1].Z).Length());
+                if (i > 5) { slid = Mathf.Max(slid, least); most = Mathf.Max(most, are[0].DistanceTo(were[0])); }
+                sunk = Mathf.Min(sunk, Mathf.Min(are[0].Y, are[1].Y));
+                were = are;
+            }
+            GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
+            Look("who walks has always one foot that stands still on the ground", slid < 0.012f && most > 0.06f && sunk >= 0f);
+            Model house = new Model(); Space.HouseModel(house, 3);
+            Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
+            Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);
             space.Free(); sounds.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);

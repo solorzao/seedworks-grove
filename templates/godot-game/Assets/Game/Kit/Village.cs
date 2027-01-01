@@ -286,7 +286,7 @@ namespace Game.Runtime
             if (_smoke == null)
             {
                 Model m = new Model();
-                for (int i = 0; i < 6; i++) { m.Sway = i / 6f; m.Pebble(new Color("f2efea"), Vector3.Zero, new Vector3(1f, 0.85f, 1f), 0.1f, i, 1); }
+                for (int i = 0; i < 8; i++) { m.Sway = i / 8f; m.Pebble(new Color("f2efea"), Vector3.Zero, new Vector3(1f, 0.85f, 1f), 0.1f, i, 1); }
                 _smoke = m.Mesh();
             }
             MeshInstance3D made = Put(_smoke, Smokes, at, under, false);
@@ -307,13 +307,13 @@ namespace Game.Runtime
 
         private static readonly Mesh Star = new QuadMesh { Size = Vector2.One };
 
-        // Six puffs in one mesh: each rises, grows, drifts and shrinks, and its own time is in UV.y.
+        // Eight puffs in one mesh: each rises, grows, drifts and shrinks, and its own time is in UV.y.
         private static readonly ShaderMaterial Smokes = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled, shadows_disabled;
 uniform float now = 0.0;
 void vertex() {
   vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-  float t = fract(now * 0.16 + UV.y + at.x * 0.37), size = 0.3 * smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(0.55, 1.0, t)) + 0.06 * (1.0 - t);
-  VERTEX = VERTEX * size + vec3(0.9 * t * t + 0.12 * sin(now + 7.0 * UV.y), 2.3 * t, 0.15 * sin(4.0 * t + at.z));
+  float t = fract(now * 0.1 + UV.y + at.x * 0.37), size = (0.1 + 0.36 * smoothstep(0.0, 0.6, t)) * (1.0 - smoothstep(0.6, 1.0, t));
+  VERTEX = VERTEX * size + vec3(1.1 * t * t + 0.1 * sin(now + 7.0 * UV.y), 1.9 * t, 0.15 * sin(4.0 * t + at.z));
 }
 void fragment() { ALBEDO = vec3(0.86, 0.85, 0.84); ROUGHNESS = 1.0; }" } };
 
@@ -324,7 +324,7 @@ varying float flare;
 void vertex() {
   vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   flare = 0.55 + 0.45 * pow(max(0.0, sin(now * 2.6 + at.x * 3.0 + at.z * 5.0)), 3.0);
-  VERTEX *= 0.55 + 0.75 * flare;
+  VERTEX *= 0.4 + 0.5 * flare;
   MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 }
 void fragment() {
