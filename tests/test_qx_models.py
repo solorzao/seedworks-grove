@@ -58,15 +58,42 @@ class TestTheShelf(PageCase):
         self.assertIn("Animals", words)
 
 
+class TestAPictureThatIsNotThere(PageCase):
+    FIGURE = ("const plain = el; el = (...a) => Object.assign(plain(...a), { style: {} }); let asked = 0; sheetOf = async () => { asked++; return null; }; Object.assign(partsOf('demo'), { models: [] });"
+              "const turn = turner(24), spots = [], m = { id: 'hanne', poses: null, turn: %s }, node = figure('demo', m, '', turn, 'Hanne', (...at) => spots.push(at)); await null; await null; await null; const hold = node.kids[0];"
+              % json.dumps(TURN))
+
+    def test_it_says_so_is_asked_for_once_and_takes_no_pins(self):
+        """A broken sheet was a black square that one could pin, and a missing one was asked for anew with each side that it turned to."""
+        code = self.FIGURE + ("for (let n = 0; n < 24; n++) { turn.to(n); await null; } hold.on.keydown({ key: 'Enter', preventDefault() {} });"
+                              "const none = hold.kids.find((k) => k.tag === 'p'); return [asked, said([none]), none.hidden, spots.length];")
+        self.assertEqual(self.ask([self.studio()], code)[0], [1, "Its picture cannot be shown.", False, 0])
+
+    def test_half_a_file_is_a_picture_that_is_not_there(self):
+        draw = self.page.split("\nfunction figure(")[1].split("\n}\n")[0]
+        self.assertIn("if (!ground[3]) { lost.add(what); return draw(); }", draw)
+
+    def test_a_pin_at_the_very_edge_is_seen_whole(self):
+        self.assertIn('"clamp(16px, " + at * 100 + "%, calc(100% - 16px))"', self.page)
+
+    def test_when_the_open_one_has_gone_from_the_game_the_page_says_so(self):
+        view = self.studio()
+        view["games"][0]["models"] = {"made": "2027-01-01T10:00:00Z", "making": False, "models": []}
+        code = "Object.assign(partsOf('demo'), { sign: 'x', asking: true, models: [] }); inHand = { slug: 'demo', id: 'hanne' }; bench = { named: 'Hanne' }; drawn('models'); return inHand;"
+        self.assertIsNone(self.ask([view], code)[0])
+        pick = self.page.split('section("models", () => {')[1].split("\n}, (d) => {")[0]
+        self.assertIn('bench.named + " is not in your game any more.', pick)
+
+
 class TestWhatTheyAreCalled(unittest.TestCase):
     def test_a_thing_is_called_what_one_sees_and_not_who_sits_there(self):
         """The well stood on the shelf as "Cat on the well", and there was no cat."""
-        for code, name in (("Cat on the well", "Well"), ("Fox by the stump", "Stump"), ("Close lamp", "Lamp"), ("Nets", "Nets"), ("Lamp room", "Lamp room"), ("Snow in front", "Snow in front")):
+        for code, name in (("Cat on the well", "Well"), ("Fox by the stump", "Stump"), ("Close lamp", "Lamp"), ("Nets", "Nets"), ("Lamp room", "Lamp room"), ("Snow in front", "Snow in front"), ("Rebuild site", "Rebuild site")):
             self.assertEqual(models.called(code, "things"), name)
         self.assertEqual([models.called("Cat on the well", kind) for kind in ("animals", "drawings")], ["Cat on the well"] * 2)
 
     def test_one_of_many_is_named_as_one(self):
-        for many, one in (("Houses", "House"), ("Bushes", "Bush"), ("Berries", "Berry"), ("Boxes", "Box"), ("Grass", "Grass"), ("Cactus", "Cactus"), ("Vines", "Vine"), ("Tree", "Tree")):
+        for many, one in (("Houses", "House"), ("Bushes", "Bush"), ("Berries", "Berry"), ("Boxes", "Box"), ("Grass", "Grass"), ("Cactus", "Cactus"), ("Vines", "Vine"), ("Tree", "Tree"), ("Leaves", "Leaves")):
             self.assertEqual((models.called(many, "things", 5), models.called(many, "things")), (one, many))
 
     def test_drawings_of_one_name_are_told_apart_by_what_their_files_say(self):
@@ -89,6 +116,35 @@ class TestWhatTheCardSays(test_qr_rounds.Rounds):
         field = question.everything()[qid]["fields"][0]
         self.assertNotIn("gives up", json.dumps(field))
         self.assertIn("The new versions are kept, and you can take one later.", field["choices"][-1]["outcome"])
+
+    def test_what_is_in_the_game_is_offered_to_nobody_and_an_older_one_is_not_called_new(self):
+        """After 1b had landed the card showed it beside the game, which looked the same, and said that nothing of it was in there yet."""
+        self.two()
+        self.click(self.asked(), "v1b")
+        self.move("T-0003", "qa")
+        self.yes("verify", "T-0003", role="qa")
+        self.yes("land", "T-0003")
+        self.refuses("ask", self.game, "hanne", "1b", says="hanne/1b is in the game already")
+        qid = self.asked()
+        asked = question.everything()[qid]
+        self.assertEqual([c["model"] for c in asked["fields"][0]["choices"]], ["hanne/1a", ""])
+        self.assertIn("Here is a version, made from what you said.", asked["text"])
+        self.assertEqual(asked["fields"][0]["choices"][0]["label"], "The other one")
+
+    def test_once_it_has_landed_the_room_shows_it_as_the_one_in_the_game(self):
+        """The room showed the old Hanne as "In the game" until somebody let all pictures be made anew."""
+        self.two()
+        top = self.game / ".studio/models"
+        (top / "models.json").write_text(json.dumps({"made": "x", "of": "x", "why": "", "models": ["damaged", {"id": "hanne", "name": "Hanne", "kind": "people", "count": 1, "turn": {"steps": 1}, "print": "p"}]}), encoding="utf-8")
+        (top / "hanne/turn.webp").write_bytes(b"old")
+        self.click(self.asked(), "v1b")
+        self.assertEqual((top / "hanne/turn.webp").read_bytes(), b"old")
+        self.move("T-0003", "qa")
+        self.yes("verify", "T-0003", role="qa")
+        self.yes("land", "T-0003")
+        self.assertEqual((top / "hanne/turn.webp").read_bytes(), (top / "hanne/1b/turn.webp").read_bytes())
+        _, one = json.loads((top / "models.json").read_text(encoding="utf-8"))["models"]
+        self.assertEqual((one["turn"], one["print"]), ({"steps": 24}, "T-0003-1b"), "the page asks for a picture anew when its print is another one")
 
 
 if __name__ == "__main__":

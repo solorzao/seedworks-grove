@@ -22,15 +22,17 @@ uniform float deep = 0.0; uniform float line = 1.0; uniform float dots = 5.2;
 vec3 at(vec2 uv, float blur) { return textureLod(screen, uv, blur).rgb; }
 float step_at(vec2 uv, vec2 p, float blur) { // how large a step of colour is here. One in the dark counts as much as one in the light
   vec3 a = at(uv - p, blur), c = at(uv + vec2(p.x, -p.y), blur), f = at(uv + vec2(-p.x, p.y), blur), h = at(uv + p, blur), x = c + h - a - f, y = f + h - a - c;
-  return sqrt(dot(x, x) + dot(y, y)) / (0.3 + luma(a + c + f + h) * 0.25); }
+  vec4 l = vec4(luma(a), luma(c), luma(f), luma(h)); // beside what is black, such as the line of a drawing, there is no other line
+  float black = min(min(l.x, l.y), min(l.z, l.w)) / max(0.02, max(max(l.x, l.y), max(l.z, l.w)));
+  return smoothstep(0.1, 0.26, black) * sqrt(dot(x, x) + dot(y, y)) / (0.3 + dot(l, vec4(0.25))); }
 void fragment() {
   vec2 px = SCREEN_PIXEL_SIZE * unit;
   vec3 m = at(SCREEN_UV, 0.0);
   float ink = 0.0;
   if (deep < 0.5) {
-    ink = smoothstep(0.34, 0.62, step_at(SCREEN_UV, px * line * 1.5, log2(max(1.0, unit * 1.9))));
-    float far = luma(at(SCREEN_UV, log2(unit * 9.0))), darker = (far - luma(at(SCREEN_UV, log2(unit * 2.0)))) / (0.2 + far); // a mouth is small, too, but dark
-    ink *= max(smoothstep(0.18, 0.38, step_at(SCREEN_UV, px * 4.5, log2(unit * 9.0))), smoothstep(0.1, 0.35, darker)); // a flake of snow is no step for who looks from further away
+    ink = smoothstep(0.34, 0.62, step_at(SCREEN_UV, px * line * 1.5, level_(1.6)));
+    float far = luma(at(SCREEN_UV, level_(7.9))), darker = (far - luma(at(SCREEN_UV, level_(1.7)))) / (0.2 + far); // a mouth is small, too, but dark
+    ink *= max(smoothstep(0.18, 0.38, step_at(SCREEN_UV, px * 4.5, level_(7.9))), smoothstep(0.1, 0.35, darker)); // a flake of snow is no step for who looks from further away
     float l = pow(luma(m), 0.75), k = l * 4.5, step_ = (floor(k) + net(FRAGCOORD.xy / (unit * dots), smoothstep(0.34, 0.66, fract(k)))) / 4.5;
     m *= pow(step_ + 0.1, 1.333) / max(pow(l, 1.333), 0.04);
   }
@@ -38,6 +40,7 @@ void fragment() {
   float gray = luma(m);
   m = mix(vec3(gray), m, 1.16 + 0.1 * deep);
   m = mix(m, m * m * (3.0 - 2.0 * m), 0.45) * vec3(1.02, 1.0, 0.96) + vec3(0.0, 0.0, 0.02);
+  ink = max(ink, 1.0 - smoothstep(0.02, 0.06, gray));
   COLOR = vec4(mix(clamp(m, 0.0, 1.0), vec3(0.06, 0.05, 0.1), ink), 1.0);
 }"; } }
 
@@ -51,6 +54,9 @@ float halves(float much_, bool sun_, vec2 spot_, vec2 window_) {
   return 0.6 * net(spot_, smoothstep(0.05, 0.17, much_)) + 0.4 * net(spot_, smoothstep(0.42, 0.66, much_)); }
 "; } }
         internal override string Falls { get { return "halves(d * ATTENUATION, LIGHT_IS_DIRECTIONAL, FRAGCOORD.xy, VIEWPORT_SIZE)"; } }
+
+        internal override float Outline { get { return 2.5f; } }
+        internal override Color Ink { get { return new Color("05040a"); } }
 
         internal override void Dress(Space space) { _deep = space.Lines(new Color("0f0d1a"), 1.5f); }
 

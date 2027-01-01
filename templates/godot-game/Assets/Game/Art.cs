@@ -37,7 +37,16 @@ namespace Game.Runtime
         private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
         private const int Rest = 10; // so many frames of the same size, and the window is no longer being pulled larger
 
-        private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture, Shade; public Rect2 Around; public float Made; } // Made: pixels for a unit
+        private sealed class Picture
+        {
+            public string Svg;
+            public Rect2 Box;
+            public ImageTexture Texture, Shade, Rim;
+            public Rect2 Around, Inked; // where its shade and its rim reach
+            public float Made; // pixels for a unit
+            public bool Place; // and no figure (Kit/Rim.cs)
+            public bool? Lined;
+        }
 
         private readonly Dictionary<string, Picture> _pictures = new Dictionary<string, Picture>();
         private readonly List<ImageTexture> _old = new List<ImageTexture>(); // what was drawn a moment ago may still need them
@@ -48,6 +57,7 @@ namespace Game.Runtime
         private float _far; // the same without the camera
         private float _settled; // and that, when the textures were made
         private int _still;
+        private readonly Rim _rim = new Rim();
 
         /// <summary>From units of the draft to places in the window. The AffineInverse() of it says where in the draft the mouse is.</summary>
         public Transform2D Stage { get; private set; } = Transform2D.Identity;
@@ -122,6 +132,7 @@ namespace Game.Runtime
             Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, Whole(origin));
             _share = 0f;
             _bright = false;
+            _rim.Begin();
             Place(Vector2.Zero);
         }
 
@@ -159,12 +170,29 @@ namespace Game.Runtime
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
             if (!_alone) Throws(name, at, turn, stretch, tint);
+            if (!_alone && !_strewn) Lined(picture, at, turn, stretch, tint);
+            if (!_alone && Style.Now.Outline > 0f)
+            {
+                Transform2D there = new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+                foreach (Rim.Part one in _rim.Behind(name, there, picture.Box, tint?.A ?? 1f, picture.Place, _strewn)) Inked(one);
+            }
             Place(at, turn, stretch);
             _on.DrawTextureRect(picture.Texture, picture.Box, false, Faded(tint));
             Place(Vector2.Zero);
         }
 
         private bool _alone; // without its shadow, for that is there already
+        private bool _strewn; // one of many: no line around it, or at least no part of a figure
+
+        private void Inked(Rim.Part one)
+        {
+            Picture picture = Find(one.Name);
+            if (picture.Rim == null) return;
+            There = one.At;
+            Go();
+            _on.DrawTextureRect(picture.Rim, picture.Inked, false, Faded(new Color(Style.Now.Ink, one.Seen)));
+            Place(Vector2.Zero);
+        }
 
         /// <summary>The shadow of a drawing on what lies behind it, in a style where all is cut from paper: always to the right and down, and farther from what is larger or nearer.</summary>
         private void Throws(string name, Vector2 at, float turn, Vector2? stretch, Color? tint)
@@ -178,6 +206,44 @@ namespace Game.Runtime
             dark.A *= tint?.A ?? 1f;
             _on.DrawTextureRect(picture.Shade, picture.Around, false, Faded(dark));
             Place(Vector2.Zero);
+        }
+
+        /// <summary>A dark line around a thing, one point wide, in a style that has such: so it is told from what lies behind it, whatever colour that has.
+        /// Not around what is large, far away, strewn or in a row, for that is the land, and not around light, mist and what is half seen.</summary>
+        private void Lined(Picture picture, Vector2 at, float turn, Vector2? stretch, Color? tint)
+        {
+            Color line = Style.Now.Line;
+            if (line.A <= 0f || _point <= 0f || _share != 0f || _bright || Floats || (tint?.A ?? 1f) < 1f) return;
+            Transform2D there = Stage * new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+            Vector2 size = picture.Box.Size * there.Scale.Abs() / _point, window = _on.GetViewportRect().Size / _point;
+            if (Mathf.Min(size.X, size.Y) < 4f || size.X > window.X * 0.4f || size.Y > window.Y * 0.6f || !(picture.Lined ??= Wants(picture))) return;
+            Vector2 stands = Whole(there.Origin);
+            for (int i = 0; i < 4; i++)
+            {
+                there.Origin = stands + new Vector2(i == 0 ? -1f : i == 1 ? 1f : 0f, i == 2 ? -1f : i == 3 ? 1f : 0f) * _point;
+                _on.DrawSetTransformMatrix(there);
+                _on.DrawTextureRect(picture.Texture, picture.Box, false, line);
+            }
+        }
+
+        /// <summary>Light and mist have no edge that wants a line, and what is dark there already, or was drawn with a line of its own, has enough.</summary>
+        private static bool Wants(Picture picture)
+        {
+            using Image image = new Image();
+            image.LoadSvgFromString(picture.Svg, Mathf.Min(4f, 128f / Mathf.Max(picture.Box.Size.X, picture.Box.Size.Y)));
+            image.Convert(Image.Format.Rgba8);
+            byte[] from = image.GetData();
+            int row = 4 * image.GetWidth(), half = 0, whole = 0, rim = 0, dark = 0;
+            bool Open(int i) { return i < 0 || i >= from.Length || from[i + 3] <= 240; }
+            for (int i = 0; i < from.Length; i += 4)
+            {
+                if (from[i + 3] <= 240) { if (from[i + 3] > 12) half++; continue; }
+                whole++;
+                if (!Open(i - row) && !Open(i + row) && !Open(i - 4) && !Open(i + 4)) continue;
+                rim++;
+                if (0.3f * from[i] + 0.59f * from[i + 1] + 0.11f * from[i + 2] < 70f) dark++;
+            }
+            return whole > half && dark * 2 < rim;
         }
 
         private Vector2 Away(Picture picture, float by) { return new Vector2(0.8f, 0.55f) * (Soft(picture) * by * (1f - 0.22f * _share)); }
@@ -244,6 +310,7 @@ namespace Game.Runtime
                 Color dark = Style.Now.Shadow;
                 Long(picture.Shade, picture.Around, at + Away(picture, 1f), left, right, longer, new Color(dark, dark.A * (tint?.A ?? 1f)));
             }
+            if (picture.Rim != null) Long(picture.Rim, picture.Inked, at, left, right, longer, new Color(Style.Now.Ink, tint?.A ?? 1f));
             Long(picture.Texture, picture.Box, at, left, right, longer, tint);
         }
 
@@ -294,12 +361,14 @@ namespace Game.Runtime
             float room = 0f;
             foreach (string name in names) room = Mathf.Max(room, size * Mathf.Max(-Find(name).Box.Position.X, Find(name).Box.End.X));
             float left = Mathf.Max(from, window.Position.X - room), right = Mathf.Min(to, window.End.X + room);
+            _strewn = true;
             for (int i = Mathf.FloorToInt(left / apart) - 1; i * apart < right; i++)
             {
                 float x = (i + 0.14f + 0.72f * Any(number, i, 1)) * apart, its = size * (1f - smaller * Any(number, i, 2));
                 if (x < left || x > right) continue;
                 Draw(names[(int)(Any(number, i, 3) * names.Length)], new Vector2(x, path(x)), 0f, new Vector2(Any(number, i, 4) < 0.5f ? -its : its, its), tint);
             }
+            _strewn = false;
         }
 
         /// <summary>Light in the air: a soft round shine of this colour, that ends so far from its middle. The night leaves it bright. at is a place of the
@@ -371,9 +440,16 @@ namespace Game.Runtime
             if (picture.Texture != null && picture.Made >= wanted * 0.99f) return picture;
             picture.Made = picture.Texture == null ? wanted : Mathf.Min(most, wanted * Spare);
             if (picture.Texture != null) _old.Add(picture.Texture);
+            if (picture.Rim != null) { _old.Add(picture.Rim); picture.Rim = null; }
             using Image image = new Image();
             Error error = image.LoadSvgFromString(picture.Svg, picture.Made);
             if (error != Error.Ok) throw new InvalidDataException("Godot cannot draw Assets/Art/" + name + ".svg: " + error);
+            if (Style.Now.Outline > 0f)
+            {
+                using Image line = Rim.Of(image, picture.Box, size, Style.Now.Outline, out picture.Inked, out picture.Place);
+                line?.GenerateMipmaps();
+                if (line != null) picture.Rim = ImageTexture.CreateFromImage(line);
+            }
             image.FixAlphaEdges(); // else a dark rim shows where it is turned or stretched
             image.GenerateMipmaps();
             picture.Texture = ImageTexture.CreateFromImage(image);
@@ -405,6 +481,7 @@ namespace Game.Runtime
             {
                 if (picture.Texture != null) { _old.Add(picture.Texture); picture.Texture = null; }
                 if (picture.Shade != null) { _old.Add(picture.Shade); picture.Shade = null; }
+                if (picture.Rim != null) { _old.Add(picture.Rim); picture.Rim = null; }
             }
         }
 

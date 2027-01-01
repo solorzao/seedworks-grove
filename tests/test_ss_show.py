@@ -2,6 +2,7 @@
 import contextlib
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -158,6 +159,25 @@ class ShowTests(GameCase):
         for said in (("--in", "crayon"), ("--views", "left")):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 styles.main(["show", str(self.game), "a", *said])
+
+
+class DrawTests(unittest.TestCase):
+    def draw(self, ran):
+        """What is said when Godot has made the first of two pictures, and not the second."""
+        with tempfile.TemporaryDirectory() as folder:
+            wanted = [{"to": str(Path(folder) / name), "style": "book"} for name in ("a-book-whole.webp", "a-book-near.webp")]
+            ran.out = "Godot Engine v4.8.stable.mono.official - https://godotengine.org\n@ made %s\n" % wanted[0]["to"]
+            with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "run", return_value=ran), \
+                    mock.patch.object(styles, "_project", lambda *_: contextlib.nullcontext(Path(folder))):
+                return styles.draw(wanted)
+
+    def test_a_picture_that_godot_cannot_draw_is_named(self):
+        self.assertEqual(["a-book-near.webp: Godot cannot draw it"], self.draw(godot_run.Ran(0, "", "")))
+
+    def test_a_picture_for_which_there_was_no_time_is_not_called_faulty(self):
+        late, left = self.draw(godot_run.Ran(None, "", "", 540))
+        self.assertIn("within 540 seconds", late)
+        self.assertIn("no time for 1 of 2 pictures: a-book-near.webp", left)
 
 
 class TakeTests(GameCase):

@@ -64,7 +64,8 @@ class TestPageFile(unittest.TestCase):
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"',
                                                                    'm.shot ? "/api/picture?project=" + encodeURIComponent(g.slug) + "&moment=" + encodeURIComponent(m.id) + "&at=" + encodeURIComponent(m.shot) : "/api/draft?project=" + encodeURIComponent(g.slug) + "&name=" + encodeURIComponent(m.picture)',
-                                                                   'from.src', 'img.shows = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; }', 'byKey(keyFor("answer")).querySelector("img").src',
+                                                                   'from.src', 'img.shows = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; }',
+                                                                   'byKey(keyFor("answer")).querySelector("img").src',
                                                                    'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
 
     def test_the_game_stands_large_before_all_that_was_settled(self):
@@ -336,7 +337,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_it_asks_only_the_routes_that_the_server_has(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
-                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model", "/api/styles"})
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model", "/api/styles", "/api/pulse"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
@@ -1433,7 +1434,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "plans", "begun", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity", "faults", "newer", "show", "story", "tried", "models"]))
+                                                "requests", "experiments", "health", "activity", "faults", "newer", "show", "story", "tried", "models", "pulse"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])
