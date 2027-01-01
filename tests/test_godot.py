@@ -2156,6 +2156,15 @@ class GodotRunTests(TempFolder):
         self.change("Assets/Art/half.svg", "</svg>", "")
         self.caught("half: Assets/Art/half.svg is broken: ", "won: Assets/Art/won.svg has no viewBox with four numbers")
 
+    def test_what_the_game_makes_while_its_pictures_are_tried_is_no_fault(self):
+        """On a busy computer a ship came into sight meanwhile, and its picture was taken for one that is not drawn any more."""
+        self.change("Assets/Game/PongView.cs", "            QueueRedraw();\n", "            QueueRedraw();\n            AddChild(new Node());\n")
+        ok, detail = self.tier()
+        self.assertTrue(ok, detail)
+        self.change("Assets/Game/PongView.cs", "            AddChild(new Node());\n", "")
+        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); };", "")
+        self.caught("every picture in Assets/Art can be drawn (pictures that are not drawn any more leave objects of Godot's behind)")
+
     def test_a_picture_is_made_anew_seldom_and_never_huge(self):
         """Each time costs up to a fifth of a second. A node that shook was never of quite the same size, so all were made anew every few frames."""
         self.change("Assets/Art/ball.svg", '<svg ', '<!-- once it was viewBox="0 0 9 9" --><svg ')

@@ -170,6 +170,8 @@ namespace Game.Tests
         private async Task PicturesCanBeDrawn()
         {
             string[] names = typeof(Art).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("Art/", StringComparison.Ordinal)).Select(name => name.Substring(4)).ToArray();
+            Stop(); // a game that runs makes more objects meanwhile, such as the picture of a ship that comes into sight only now
+            await Frames(3);
             double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);
             List<string> problems = new List<string>();
             foreach (string name in names.Append("not there"))
@@ -189,7 +191,7 @@ namespace Game.Tests
                     }
                     catch (Exception e) { problem = e.Message; }
                 };
-                CurrentScene.AddChild(canvas);
+                Root.AddChild(canvas);
                 await Frames(3);
                 Rect2 drawn = DrawnBy(canvas);
                 canvas.Free();
