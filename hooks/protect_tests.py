@@ -19,6 +19,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   project.binary too: Godot takes the settings from it and not from project.godot when both are there.
   And *.remap, which nobody writes: Boot.tscn.remap puts another scene in the place of Boot.tscn, and
   Godot itself makes such a file only in a game that it exports.
+  Not so in a place where somebody only tries something, see below: there nothing of it comes into a game. The deny list in
+  .claude/settings.json holds these files in the studio's own folder, and this hook everywhere else.
 - C16: for every role, deny writes to the event log (log/events.jsonl of the studio, and the files
   STUDIO_EVENTS and STUDIO_TRACE name) and to anything under a .studio/ directory. The log holds
   what the person decided. It is written by the factory's tools, never edited. What would stand in
@@ -56,9 +58,11 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   the links on the way there.
 - A copy of a game that somebody made to try something is nobody's: its game.json names a game that
   studio.json has elsewhere, and it lies in no studio, no ticket's copy, no game that studio.json
-  names and under no .git. In it only C24 and C16 hold. The builder of a ticket may make one and
+  names and under no .git. In it only C16 holds. The builder of a ticket may make one and
   write in it with a single command: where no game is above a file in such a place, the names of the
-  folders say nothing to it, and those of the files still do.
+  folders say nothing to it, and those of the files still do, but for Godot's own and for a *.csproj:
+  that is a program of its own there, and no build of the tests looks for one in the folders above it.
+  A file there that has a second name (a hard link) may be the game's own, and all the rules hold for it.
 - C12: for the builder, deny writes to anything under a .git folder and to a file of that name: a
   hook or a setting in there runs for whoever uses git next. Git's settings (.git/config, ~/.gitconfig) are written by no agent at
   all, and by nobody while the studio works by itself: one line sends the next fetch to another place.
@@ -129,11 +133,21 @@ REMAP = ".remap"  # C24 too: what Godot makes only in an exported game, and nobo
 SETTINGS = "studio.json"
 BUILDER_FILES = ("game.json", SETTINGS)
 BUILD_FILES = ("global.json", "nuget.config")  # with BUILD_SUFFIXES, any folder: how the tests are built (C5)
-BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp", ".user")
+PROJECT = ".csproj"
+BUILD_SUFFIXES = (PROJECT, ".props", ".targets", ".rsp", ".user")
 # Five builders wanted a small program of their own, to ask the rules something, and two wrote the rules again in Python instead.
 A_PROGRAM = (" To try out the game you need no program of your own: `python tools/godot_run.py picture <copy> --walk <your folder>/a.txt` plays what the lines "
              "of your file say (the head of templates/godot-game/SimTests/Walk.cs has them all) and shows the state at each `mark`, and `dotnet run "
              "--project <copy>/SimTests -- --play=<your folder>/a.json` lets the stand-in play a round and keeps it, without a picture.")
+# A refusal says what one does instead: two agents who only wanted to try something gave it up, and the person said yes to what does not work.
+IN_A_COPY = (" To try something out, work in a copy of the game outside of the studio: there these files may be written too, by a command that "
+             "names the place and makes no link.")
+MY_OWN = (" What you make for yourself, such as a recording or a sheet of pictures, goes into a folder of your own outside of the studio: the scratch "
+          "folder that Claude Code names, or `mktemp -d`.")
+# What a studio that works by itself reads where no click of the person's would open anything. Nine questions were asked there once, and the game stood still.
+NO_YES = ("No yes on the page opens this, and the person does not see this window, so do not ask for it. Go on with what does not need it. When a piece of a "
+          "game cannot go on without it, put it aside and write the fault down: `python tools/studio_events.py fault \"<one sentence for the person: what is put "
+          "aside>\" --why \"<what went wrong, and where>\" --about \"<slug> T-0001\"`.")
 GIT_ATTRIBUTES = ".gitattributes"  # any folder: how git brings two changes of a file together (C5)
 TUNING_FILE = "tuning.json"  # any folder: the game reads it from Assets/
 MAP_FILE = "game-map.json"  # any folder: a game's decisions about its parts. Keep in step with tools/map_schema.py MAP_FILE.
@@ -436,9 +450,12 @@ def slug_of(p, depth):
 def is_scratch(p, games):
     """True if p is a place where somebody only tries something: it lies in no game that studio.json names and under no .git,
     and the game above it, if there is one, is a copy of a game that studio.json names. judge has looked for a studio and a
-    ticket's copy above it. False where nobody can say: then the stricter rules hold.
+    ticket's copy above it. False where nobody can say, and for a file with a second name, which `cp -al` gives it: then the
+    stricter rules hold.
     """
     try:
+        if not p.is_absolute() or os.path.isfile(p) and os.stat(p).st_nlink > 1:
+            return False
         import factory_common as fc
         named = fc.load_studio_json()["projects"]
         slugs = [game["slug"].lower() for game in named]
@@ -511,14 +528,15 @@ def may_not_write(game):
         return "it cannot be seen whether the person has said yes to it (%s)" % type(e).__name__
 
 
-def decide(path_str, role, cwd, of_a_ticket=False, session=None):
+def decide(path_str, role, cwd, of_a_ticket=False, session=None, certain=True):
     """Return (control, reason) if the write must be blocked, else None.
 
     The path is judged as the system resolves it and, where that differs, where it leads as it is written: the write tools
     take .. out of a path first and follow its links then. If its last name is a link, that link is judged too, because rm
     and mv take it and not what it leads to. And the path is judged as it is written, though not for C12: where the
     builder's own copy is reached through a link, the way there lies elsewhere. of_a_ticket: see who_asks. session: the
-    conversation that asks, for what it may not do while it works by itself.
+    conversation that asks, for what it may not do while it works by itself. certain: False when the path is only what is known
+    of it before a command runs. Then no file of Godot's counts as one in a place where somebody only tries something.
     """
     cwd = cwd if isinstance(cwd, str) and cwd else None
     for text in readings(path_str):
@@ -529,13 +547,13 @@ def decide(path_str, role, cwd, of_a_ticket=False, session=None):
             if p is None or (p.anchor.lower(), names(p)) in judged:
                 continue
             judged.append((p.anchor.lower(), names(p)))
-            result = judge(p, text, role, p is not written, of_a_ticket, session)
+            result = judge(p, text, role, p is not written, of_a_ticket, session, certain)
             if result is not None:
                 return result
     return None
 
 
-def judge(p, path_str, role, real, of_a_ticket=False, session=None):
+def judge(p, path_str, role, real, of_a_ticket=False, session=None, certain=True):
     """Return (control, reason) if a write to the absolute path p must be blocked, else None.
 
     real: p is a place that the system has resolved. False for the path as it is written, where a link may lie on the way.
@@ -543,47 +561,48 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     parts = names(p)
     name = parts[-1] if parts else ""
 
-    if name.endswith(REMAP):
-        return ("C24", "C24 scene safety (P3): nobody writes a .remap file (%s). It puts another scene or resource in the place of "
-                "the one that it is named after, and Godot itself makes it only in a game that it exports. A scene or a project setting "
-                "changes through a script in the game's Assets/Editor/ that Godot runs: `python tools/godot_run.py edit <game> "
-                "<script.gd>`." % p.name)
-
-    if name in GODOT_FILES or name.endswith(GODOT_SUFFIXES) or GODOT_DIR in parts:
-        return ("C24", "C24 scene safety (P3): only Godot writes %s. A scene, a resource or a project setting changes "
-                "through a script in the game's Assets/Editor/ that Godot runs: `python tools/godot_run.py edit <game> "
-                "<script.gd>`. The .uid and .import files of scripts and pictures come and go with `python "
-                "tools/godot_run.py sync <game>`." % p.name)
-
     games, studios = holding(p, "game.json"), studios_above(p)
     lost = unplaceable(path_str) or OF_A_PROCESS.search(str(p).replace("\\", "/"))
     copies = copies_above(parts, games, studios)
+    scratch = not studios and not copies and not lost and is_scratch(p, games)
+    tried = scratch and certain
+
+    if name.endswith(REMAP) and not tried:
+        return ("C24", "C24 scene safety (P3): nobody writes a .remap file (%s). It puts another scene or resource in the place of "
+                "the one that it is named after, and Godot itself makes it only in a game that it exports. A scene or a project setting "
+                "changes through a script in the game's Assets/Editor/ that Godot runs: `python tools/godot_run.py edit <game> "
+                "<script.gd>`.%s" % (p.name, IN_A_COPY))
+
+    if (name in GODOT_FILES or name.endswith(GODOT_SUFFIXES) or GODOT_DIR in parts) and not tried:
+        return ("C24", "C24 scene safety (P3): only Godot writes %s. A scene, a resource or a project setting changes "
+                "through a script in the game's Assets/Editor/ that Godot runs: `python tools/godot_run.py edit <game> "
+                "<script.gd>`. The .uid and .import files of scripts and pictures come and go with `python "
+                "tools/godot_run.py sync <game>`.%s" % (p.name, IN_A_COPY))
+
     # The copy of a game in the studio's own repository: what lies beside that game there becomes the studio's.
     guarded = studios + [copy for copy in copies if copy not in games]
 
     # .studio as the last name too: a file put where the folder belongs stops the log being made.
     if STUDIO_DIR in parts or is_event_log(p, guarded) or (lost and tuple(parts[-2:]) == KEPT_LOG):
         return ("C16", "C16 event log (P5, P3): nobody edits the event log or anything under .studio/ (%s). It holds what "
-                "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit)." % p.name)
+                "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit).%s" % (p.name, MY_OWN))
 
     if name in GIT_SETTINGS and (GIT_DIR in parts[:-1] or name == GIT_SETTINGS[2] or parts[-3:-1] == [".config", "git"]) and (
             role != "human" or alone(session)):
         return ("C12", "C12 worktree isolation (P4, P3): %s writes git's settings (%s). One line in them can send the next fetch or push to "
-                "another place, or start a program. If one is missing or wrong, %s" % (
-                    ("while the studio works by itself, nobody", p.name, "ask the person: `python tools/question.py ask`.") if role == "human" else
-                    ("no agent", p.name, "say so in your answer: the person decides.")))
+                "another place, or start a program. %s" % (
+                    ("while the studio works by itself, nobody", p.name, NO_YES) if role == "human" else
+                    ("no agent", p.name, "If one is missing or wrong, say so in your answer: the person decides.")))
 
     page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games)
     tale = name == STORY and next((Path(*p.parts[:depth + 1]) for depth in games if parts[depth:-1] == list(SPEC_DIRS)), None)
     theirs = games and (page or tale or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
     if role == "human" and guards_the_studio(parts, guarded, games, ("hooks", "tools", "dashboard")) and alone(session):
         return ("C3", "C3 spec change control (P6, P3): while the studio works by itself nobody changes its own programs, hooks or .claude "
-                "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. Go on without the change, and "
-                "ask for it: `python tools/question.py ask`." % p.name)
+                "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. %s" % (p.name, NO_YES))
     look = of_the_look(parts, games) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
     if role == "human" and not look and not (theirs and alone(session)):
         return None
-    scratch = not studios and not copies and not lost and is_scratch(p, games)
     if scratch and games:  # a copy of the game that is thrown away: nothing in it is a test or a decision
         return None
 
@@ -672,11 +691,11 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
                 "belong to the human. If one looks wrong, stop and escalate to tech-lead or the "
                 "human." % name)
 
-    if name in BUILD_FILES or os.path.splitext(name)[1] in BUILD_SUFFIXES:
+    if (name in BUILD_FILES or os.path.splitext(name)[1] in BUILD_SUFFIXES) and not (name.endswith(PROJECT) and scratch and of_a_ticket):
         return ("C5", "C5 test protection (P2): role 'builder' may not write %s files (%s). They say how the tests are "
                 "built, in the folder they are in and in every folder below it, and the builder does not grade its own "
                 "work. If the build itself has to change, stop and escalate to tech-lead or qa.%s"
-                % (name if name in BUILD_FILES else os.path.splitext(name)[1], p.name, A_PROGRAM if name.endswith(".csproj") else ""))
+                % (name if name in BUILD_FILES else os.path.splitext(name)[1], p.name, A_PROGRAM if name.endswith(PROJECT) else ""))
 
     if name == GIT_ATTRIBUTES:
         return ("C5", "C5 test protection (P2): role 'builder' may not write .gitattributes. It tells git how to bring two changes of the same "

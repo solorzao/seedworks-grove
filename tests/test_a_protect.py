@@ -453,7 +453,7 @@ class DecisionTests(InProcess):
 
 
 class ScratchTests(InProcess):
-    """A copy of a game that somebody made to try something: nothing in it is a test, a spec or a decision. Only C24 and C16 hold."""
+    """A copy of a game that somebody made to try something: nothing in it is a test, a spec or a decision. Only C16 holds."""
     FILES = ("tests/a.cs", "docs/spec.md", "SimTests/SimTests.csproj", "Assets/Game/a.cs", "game.json", "CLAUDE.md", ".claude/settings.json",
              "requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json", "tests")
 
@@ -481,7 +481,7 @@ class ScratchTests(InProcess):
             self.assertEqual(set(self.answers(game)), {None})
             for role in AGENTS:
                 self.assertEqual({self.control(game / rel, role) for rel in self.FILES}, {None}, role)
-                self.assertEqual([self.control(game / rel, role) for rel in ("project.godot", "Assets/Boot.tscn", ".studio/trace.jsonl")], ["C24", "C24", "C16"])
+                self.assertEqual([self.control(game / rel, role) for rel in ("project.godot", "Assets/Boot.tscn", ".studio/trace.jsonl")], [None, None, "C16"])
 
     def test_what_is_no_such_copy(self):
         self.assert_closed(self.root / "games" / "pong")
@@ -515,8 +515,8 @@ class ScratchTests(InProcess):
     def test_a_folder_with_no_game_above_it(self):
         """The builder of a ticket makes such a copy and takes a folder out of it with one command. The names of files still say what they are."""
         for rel, control in (("tests/a.cs", None), ("docs/spec.md", None), ("Assets/Tests/x.cs", None), ("tests", None), ("notes.md", None),
-                             ("SimTests/SimTests.csproj", "C5"), ("game.json", "C3"), ("CLAUDE.md", "C3"), (".claude/settings.json", "C3"),
-                             (".git/config", "C12"), ("requests/R-0001.json", "C25"), ("game-map.json", "C28"), ("Assets/Boot.tscn", "C24")):
+                             ("SimTests/SimTests.csproj", None), ("a.props", "C5"), ("game.json", "C3"), ("CLAUDE.md", "C3"), (".claude/settings.json", "C3"),
+                             (".git/config", "C12"), ("requests/R-0001.json", "C25"), ("game-map.json", "C28"), ("Assets/Boot.tscn", None)):
             with self.subTest(rel=rel):
                 self.assertEqual(self.control(self.tmp / "try" / "new" / rel, of_a_ticket="pong-T-0001"), control)
         for rel, control in (("tests/a.cs", "C5"), ("docs/spec.md", "C3"), ("Assets/Tests/x.cs", "C5"), ("notes.md", None)):

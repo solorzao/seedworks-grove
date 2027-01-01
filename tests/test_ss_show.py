@@ -213,7 +213,7 @@ class TakeTests(GameCase):
 
     def test_pixel_art_takes_its_colours_out_of_the_drawing(self):
         said = styles.says("pixel", raw(inside='<rect width="9" height="9" fill="#c9463d"/>'))
-        self.assertRegex(said, r"\Apixel\npalette: ([0-9a-f]{6} ?){8,32}\n\Z")
+        self.assertRegex(said, r"\Apixel\npalette: ([0-9a-f]{6} ?){8,32}\npoints: \d+\n\Z")
         self.assertIn("c9463d", said)
         self.assertEqual("water\n", styles.says("water", raw()))
 
@@ -288,6 +288,8 @@ class BesideTests(GameCase):
     def test_the_star_lies_above_and_the_newest_pictures_of_the_game_below(self):
         self.assertIn("no star", self.beside()[1][0])
         self.look("")
+        (self.game / "Assets/Game/Kit").mkdir(parents=True, exist_ok=True)
+        (self.game / "Assets/Game/Kit/Style.cs").write_text("", encoding="utf-8")
         self.draw("b", svg(WORDS, LAMPS))
         self.seen("b", "water")
         styles.take(self.game, "water", "b")

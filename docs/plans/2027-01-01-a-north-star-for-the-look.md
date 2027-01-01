@@ -35,8 +35,9 @@ person changes it. They can at any time: "Show me my game in another style" draw
   `for` is `flat` (two dimensions), `deep` (three) or `both`. `letters` is a font of catalog/fonts.json that comes with the style, or "". `draw` holds
   two to five short rules for whoever draws or builds in it ("No line thinner than 4 units: it would break into single points").
 - `dashboard/static/styles/<style>-<view>.webp`: the studio's own example of each, 800 wide, under 70 KB, made by `tools/styles.py samples`.
-- `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`. Game.csproj takes it into the
-  program, Kit/Style.cs reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
+- `Assets/STYLE.txt` in a game: the style's short name in the first line, then lines such as `palette: 0b0d1a 1b2140 323c63`, which
+  `tools/palette.py` takes out of the drawing, and `points: 180`, how many points pixel art has from top to foot. Game.csproj takes it into the program, Kit/Style.cs
+  reads it. Without the file the game is drawn as the kit does it by itself: `book` in two dimensions, `toy` in three.
 - `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, the very pictures that the person has clicked. They belong to the game and are tracked.
 - `docs/direction.md`, under "Look": `The style: Pixel art`, below `The picture: docs/drafts/b.svg`.
 - `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 1280 wide, under 240 KB. Not tracked.
@@ -51,10 +52,12 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
 finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`), how a
-drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`). `Kit/Front.cs` draws the words on a page of
-their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
+drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
+`space.Lines(colour, width)` in `Dress` gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
+`Kit/Front.cs` draws the words on a page of their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
 
-- `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written.
+- `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written. It can say all that the
+  file says, with `;` in place of a new line.
 - A style holds in every window, at every hour, in motion and in the pause. Nothing flickers or swims when the camera moves slowly.
 - Faces, what one steers and what one wants to reach are told at a glance, also at night, also on a small laptop.
 - It costs little: at most 20 readings of the picture for each point of the window, and a style that needs more works on a smaller copy.
@@ -84,13 +87,14 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 - `GET /api/styles`: `[{"id", "name", "says", "for", "views": [3 addresses]}]`, for the gallery at the start.
 - `GET /api/picture?project=<slug>&style=<picture>-<style>-<view>` and `&star=<view>`: one picture.
 - The question about the pictures has the field `look` as it has now, and each of its choices may have `"styles": ["water", "pixel", "book"]`, the suggested one
-  first. The card shows each picture in its styles and views; the answer holds `look: "b"` and `style: "water"`. Both are taken with the one click.
+  first. The card shows each picture in its styles and views; the answer holds both in the field `look`: `{"choice": "b", "style": "water", "words": ""}`. Both are taken with the one click.
 - `POST /api/styles` `{"project", "do": "show"}`: the game itself in other styles, made in the background. `{"do": "take", "style"}`: the person takes one.
-- The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>}` or null.
+- The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>, "said": <what QA said of the newest piece beside
+  the star: "" for close, a sentence, or null>}` or null.
 
 ## 7. The way of a new game
 
-1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea.
+1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea, as `about: "style water"` of the wish.
 2. The `designer` draws the three pictures as it does now, each for the style in which it is strongest, or all three for the one that the person has named. In three
    dimensions it builds the one scene.
 3. `tools/styles.py show` draws them in four to six styles that fit. The suggested style comes first.

@@ -9,10 +9,10 @@ namespace Game.Runtime
     internal static class Hills
     {
         public static readonly Land Land = new Land(400, 11, Land.Isle(0, 0, 900, 12), Land.Hill(-4, 6, 90, 13), Land.Hill(-120, -150, 220, 40), Land.Hill(110, -175, 240, 52), Land.Hill(10, -190, 200, 34),
-            Land.Flat(46, -66, 44, 13), Land.River(7, -60, -140, -6, -92, 18, -58, 70, -34, 190, -20), Land.Path(2, -7, 3, -2, 12, 4, 40));
+            Land.Flat(36, -66, 46, 13), Land.River(7, -60, -140, -6, -92, 18, -58, 70, -34, 190, -20), Land.Path(2, -7, 3, -2, 12, 4, 40));
         public static readonly Spots Wood = Land.Strew(6, 420, 0, -130, 130);
-        public static readonly Spots Village = new Spots(0, Spot.House("a", 34000, -62000, 15, 2), Spot.House("b", 43000, -58000, -10, 3), Spot.House("c", 52000, -63000, -25, 5),
-            Spot.House("d", 40000, -72000, 20, 4), Spot.House("e", 50000, -74000, -5, 1));
+        public static readonly Spots Village = new Spots(0, Spot.House("a", 25000, -62000, 15, 2), Spot.House("b", 34000, -58000, -10, 3), Spot.House("c", 43000, -63000, -25, 5),
+            Spot.House("d", 31000, -72000, 20, 4), Spot.House("e", 41000, -74000, -5, 1));
     }
 
     public sealed partial class Scene : Stage
@@ -33,7 +33,6 @@ namespace Game.Runtime
             _space.Land(Hills.Land, grass, new Color("dcc596"), new Color("9a8f8c"));
             _space.Sea(new Color("8fd3da"), new Color("3f8fb8"));
             _space.Grass(grass, new Color("fff4d0"));
-            _space.Flowers(0f, 6f, 40f, new Color("ef8fa8"), new Color("fff4d0"), new Color("f6b93b"));
             _space.Strew(Hills.Wood, _space.TreeMesh(Trees.Round, 2));
             _space.Build(Hills.Village);
 
@@ -45,7 +44,7 @@ namespace Game.Runtime
             _space.Bench(On(-5.7f, 1.4f), 20f);
 
             _child = _space.Figure(Build.Child, 5, coat: Gold, hat: Hat.Wool, hats: Teal, scarf: Red);
-            _child.Go(_here, _here + new Vector3(6f, 0f, 2.6f));
+            _child.Go(_here, _here + new Vector3(4f, 0f, 4.4f));
             _dog = _space.Animal(Beast.Dog);
             _dog.Go(On(-0.35f, 5.1f), _here + new Vector3(4f, 0f, 2f));
 
@@ -58,7 +57,7 @@ namespace Game.Runtime
             _space.Put(light, lantern);
             _space.Lamp(lantern + Vector3.Up * 0.5f, 7f, new Color("ffc27a"));
 
-            _kite = _here + new Vector3(4.6f, 5f, -2.5f);
+            _kite = _here + new Vector3(4.3f, 4.6f, 1.2f);
             Model kite = new Model();
             Vector2 top = new Vector2(0f, 0.95f), foot = new Vector2(0f, -1.15f), left = new Vector2(-0.72f, 0.2f), right = new Vector2(0.72f, 0.2f), middle = new Vector2(0f, 0.2f);
             kite.Glow = -0.25f;
@@ -79,7 +78,7 @@ namespace Game.Runtime
             flies.RotationDegrees = new Vector3(-12f, -14f, -24f);
 
             Model line = new Model();
-            Vector3 hand = _here + new Vector3(0.42f, 1.15f, 0.1f);
+            Vector3 hand = _here + new Vector3(0f, 0.84f, 0f) + (_kite - _here).Normalized() * 0.5f;
             line.Tube(Cream, 0.012f, 0.012f, Vector3.Zero, (_kite - hand) * 0.5f + Vector3.Down * 0.25f, _kite - hand);
             _space.Put(line, hand);
         }
@@ -93,8 +92,8 @@ namespace Game.Runtime
             _space.Hour(StudioStyles.View == "evening" ? 19.9f : 16.4f);
             _space.Fov = StudioStyles.View == "near" ? 32f : 48f;
             (Vector3 from, Vector3 to) = StudioStyles.View == "near"
-                ? (_here + new Vector3(2.5f, 1.5f, 3.6f), _here + new Vector3(0.1f, 0.95f, 0f))
-                : (_here + new Vector3(0.9f, 2.6f, 8.6f), _here + new Vector3(0.3f, 2.5f, 0f));
+                ? (_here + new Vector3(1.1f, 1.25f, 3.5f), _here + new Vector3(0.15f, 0.92f, 0f))
+                : (_here + new Vector3(0.9f, 2.5f, 9.2f), _here + new Vector3(0.3f, 2.35f, 0f));
             _space.Camera.LookAtFromPosition(from, to, Vector3.Up);
         }
 

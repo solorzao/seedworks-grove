@@ -1,0 +1,100 @@
+# How a game runs
+
+A wish of the person who owns this studio, from 1 January 2027:
+
+> Performance is also a very important factor we should consider during development, things like fps, GPU/CPU usage, RAM usage, and total storage
+> memory. This should be constantly monitored and updated on the game details, with the option to monitor metrics real time during testing.
+
+This page holds the names and shapes that several builders rely on. Who changes one changes it here.
+
+## 1. What the person gets
+
+On the page of each game stands a card, "How it runs", with five numbers: how many pictures a second it shows, how much of the processor and of the graphics
+card it takes, how much memory, and how much room on the disk. Each has a word that says whether that is good, and a small line that shows how it went with
+every piece that came into the game. One sentence above them says what it comes to: "Runs smoothly on this computer, with room to spare." When one moment
+was slow, the card shows that moment with its picture.
+
+The studio measures anew with every piece that lands. When the person plays from the page, the game itself measures while they play. Beside the button
+"Play" one can switch on "Show the numbers while I play". Then the page shows them moving, second by second, and so does a small board in the corner of the
+game. The key F2 shows and hides that board at any time. When they stop playing, the card keeps what was measured: "On this computer, while you played for
+six minutes."
+
+When a piece makes the game much heavier, nobody has to notice it. The studio finds it at the landing, finds out why, and mends it.
+
+No number is ever guessed. A computer without a graphics card cannot say how fast the game is on one that has one, and the card says so in plain words.
+
+## 2. The words
+
+- **Pulse**: what a game measures of itself, once a second.
+- **Measuring**: several seconds of pulse put together, with what was known beside it. By `play` (a person played) or by `studio` (the stand-in did).
+- **Frames**: pictures a second. On the page "pictures a second", and "fps" small behind it, for that is the word people look for.
+
+## 3. The pulse
+
+`Assets/Game/Pulse.cs`, a node that Boot.cs adds to every game. It costs nothing that one could measure: it reads counters, and makes no garbage.
+
+With `STUDIO_PULSE=<file>` it adds one line of JSON to that file each second, and a last one when the window closes. Without it, it writes nothing; the board
+works all the same. The first line says where it ran:
+
+`{"pulse": 1, "computer": "AMD Ryzen 5 5600X 6-Core Processor", "cores": 12, "card": "NVIDIA GeForce RTX 3060", "real_card": true, "window": [1920, 1080], "screen": 144, "sync": true, "debug": true, "opened": 3.2}`
+
+`real_card` is false when the processor does the drawing (`RenderingServer.GetVideoAdapterType()` says `Cpu`). `opened` is how many seconds it took until
+one could play. Every other line:
+
+`{"at": 12, "tick": 720, "fps": 59.9, "slow": 21.3, "cpu_ms": 3.1, "gpu_ms": 5.0, "rules_ms": 0.4, "cpu": 11, "gpu": 30, "memory": 312, "graphics": 120, "draws": 234, "triangles": 560404, "nodes": 210, "garbage": 4, "where": "The harbour"}`
+
+- `at`: seconds since the window opened. `tick`: the tick of the rules, so the moment can be found again in the recording.
+- `fps`: the average of this second. `slow`: its longest frame, in milliseconds by the clock.
+- `cpu_ms`, `gpu_ms`: what one frame takes the processor and the graphics card, the middle one of the second (`ViewportSetMeasureRenderTime`). `rules_ms`: the rules alone.
+- `cpu`: percent of the whole computer's processor that this game takes, as the Task Manager says it. `gpu`: percent of the time in which the graphics card works for
+  this game: `gpu_ms` times the frames of the second. `null` when `real_card` is false.
+- `memory`, `graphics`: megabytes of the computer's memory and of the graphics card's. `garbage`: kilobytes a second that the code throws away.
+- `draws`, `triangles`, `nodes`: what is drawn in one frame. They are the same on every computer.
+- `where`: the place, when the game has several or a land with names. Otherwise it is left out.
+
+A game that is paused, or whose window lies under others, says `"idle": true`, and such a second counts for nothing.
+
+## 4. `tools/pulse.py`
+
+- `take <game> [--seconds 20]`: the studio measures: it builds the game, starts it, and its stand-in or its richest walk plays it in real time. Then it weighs
+  what lies on the disk. It adds one line to the game's record. `--piece T-0012` says which piece it was for.
+- `show <game>`: the card in words, for an agent: the newest numbers, what has become heavier since when, and what is beyond what the game may take.
+- `read(file)` puts a file of section 3 together; `card(game_dir)` is what the page shows; `after(game_dir, piece)` begins a measuring behind a landing, in the background,
+  at low priority for everything but the game itself, never two at a time.
+
+The record is `.studio/pulse.jsonl` in the game's folder: one line for each measuring, newest last, the last 200.
+
+`{"at": "2027-01-01T14:02:00Z", "by": "play", "piece": "T-0012", "computer": "...", "card": "...", "real_card": true, "seconds": 361, "fps": 59.8, "low": 52, "cpu_ms": 3.1, "gpu_ms": 5.0, "rules_ms": 0.4, "cpu": 11, "gpu": 30, "memory": 340, "graphics": 130, "draws": 310, "triangles": 610000, "garbage": 4, "opened": 3.2, "disk": {"game": 14, "program": 182, "pictures": 2, "sounds": 1, "words": 9}, "worst": {"tick": 8123, "fps": 31, "where": "The harbour", "draws": 1204}}`
+
+- `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
+- `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
+- A busy computer measures too little. With the processor full of other work (`busy` in the line) times are kept and not compared, and the page does not call the
+  game slow for them. `draws`, `triangles`, `nodes`, `graphics`, `rules_ms` in relation to an empty game and `disk` are steady, and comparisons rest on them.
+
+## 5. What a game may take
+
+`game.json` of a game has `"for": "laptop" | "computer" | "gaming"`: what it shall run well on: a small laptop, an ordinary computer, a computer for games. Without it
+it is `computer`. On the card the person can change it with one click, and nobody else does. What each means stands in `catalog/pulse.json`, with how it was
+come by: frames a second, milliseconds for processor and card, memory, draws, triangles, disk, garbage. Measured on a kit scene, not taken from the air.
+
+After every landing the new numbers are held against these and against the last ones:
+
+- **heavier**: a steady number has grown by half or more, and by enough to matter. The reviewer and QA of the next piece read it, and the page says it in the trend.
+- **too heavy**: a number is beyond what the game may take. That becomes a mending piece by itself, as a red check does: first find out why (the place and the
+  moment stand in the record), then mend it, then measure again. It costs the person no click. Is the only way to make the game poorer in something that they
+  asked for, they are asked, with both pictures.
+
+## 6. On the page
+
+- `GET /api/pulse?project=<slug>`: `{"card": ..., "live": [the last 120 seconds] or null}`. While somebody plays, the page asks once a second.
+- `POST /api/play` may have `"numbers": true`: the board in the corner is open from the beginning (`STUDIO_BOARD=1`). Whether it is or not, the game is given `STUDIO_PULSE`, and
+  the measuring is kept when it ends. The switch is remembered for the whole studio.
+- `POST /api/pulse` `{"project", "for": "laptop"}`: the person's choice of section 5.
+- `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round.
+
+`docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) and `pulse.heavier`.
+
+## 7. Who builds it
+
+`pf-game` (Pulse.cs, the board, older games get both), `pf-tool` (`tools/pulse.py`, the disk, the landing, the record), `pf-page` (the card, the trend, the live view, the
+switch, the slowest moment), `pf-keep` (`catalog/pulse.json`, heavier and too heavy, the mending piece, the agents' pages, README).

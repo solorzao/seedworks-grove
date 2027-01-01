@@ -1,0 +1,257 @@
+"""Seeing before one commits: the gallery where a new game begins, the card with the person's own idea in several styles, the click that takes
+a picture and its style together, and the star on the page of a game (C16, C19). No Godot: the pictures here are pretended ones, as
+tools/styles.py lays them beside a game.
+"""
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "dashboard"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from test_m_dashboard import RouteBase  # noqa: E402
+from test_p_page_run import PageCase  # noqa: E402
+from test_p_questions import TalkBase  # noqa: E402
+import drafts  # noqa: E402
+import question  # noqa: E402
+import records  # noqa: E402
+import server  # noqa: E402
+import studio_view  # noqa: E402
+import styles  # noqa: E402
+import wish  # noqa: E402
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="%d" height="9"/></svg>'
+
+
+def pretended(what):
+    return b"RIFF\x10\x00\x00\x00WEBPVP8 " + what.encode()
+
+
+def lay(game, *names, views=styles.VIEWS):
+    """Pretended pictures: each holds its own name."""
+    (game / styles.MADE).mkdir(parents=True, exist_ok=True)
+    for name in names:
+        for view in views:
+            (game / styles.MADE / ("%s-%s.webp" % (name, view))).write_bytes(pretended(name + " " + view))
+
+
+class Drawn:
+    """A game with three drawings, two of them in two styles."""
+    def draw(self):
+        (self.game / drafts.FOLDER).mkdir(parents=True, exist_ok=True)
+        for n, name in enumerate("abc", 1):
+            (self.game / drafts.FOLDER / (name + ".svg")).write_text(SVG % n, encoding="utf-8")
+        lay(self.game, "a-water", "a-pixel", "b-water", "b-pixel")
+
+    def look(self, **changes):
+        choices = [dict({"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n}, styles=["water", "pixel"]) for n in "ab"]
+        return dict({"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": "a",
+                     "choices": [*choices, {"id": "none", "label": "None of them"}]}, **changes)
+
+
+class TheClick(Drawn, TalkBase):
+    def setUp(self):
+        super().setUp()
+        self.draw()
+
+    def asked(self, **changes):
+        return self.ask(self.look(**changes), title="How shall it look?", about=["demo look"])
+
+    def page(self):
+        return records.section_text((self.game / "docs/direction.md").read_text(encoding="utf-8"), "Look").strip()
+
+    def test_one_click_takes_the_picture_and_its_style_and_the_star_is_there(self):
+        qid = self.asked()
+        question.answer(qid, {"look": {"choice": "b", "style": "water", "words": "But darker."}})
+        self.assertEqual(styles.chosen(self.game), "water")
+        self.assertEqual([path.read_bytes() for path in styles.star(self.game)], [pretended("b-water " + view) for view in styles.VIEWS])
+        self.assertEqual(self.page(), "Look B\n\nBut darker.\n\nThe picture: docs/drafts/b.svg\nThe style: %s" % styles.styles()["water"]["name"])
+        self.assertEqual(question.star_of(question.everything()[qid]), styles.styles()["water"]["name"])
+        before = self.page()
+        question.write(qid)  # once more does no harm
+        self.assertEqual(self.page(), before)
+
+    def test_words_alone_take_nothing(self):
+        for answer in ({"words": "Like an old map."}, {"choice": "none", "words": "Like an old map."}):
+            with self.subTest(answer):
+                qid = self.asked()
+                question.answer(qid, {"look": answer})
+                self.assertEqual((styles.chosen(self.game), styles.star(self.game)), ("", []))
+                question.write(qid)
+                self.assertEqual(self.page(), "Like an old map.")
+                question.close(qid, "Others are drawn.")
+
+    def test_a_picture_is_never_taken_without_its_style_nor_in_one_that_was_not_shown(self):
+        qid = self.asked()
+        for answer in ({"choice": "a"}, {"choice": "a", "style": "comic"}, {"choice": "none", "style": "water"}, {"words": "x", "style": "water"}, {"choice": "a", "style": 7}):
+            with self.subTest(answer):
+                self.refused(question.answer, qid, {"look": answer})
+        self.assertEqual(styles.chosen(self.game), "")
+
+    def test_a_style_whose_pictures_are_not_there_cannot_be_asked_about(self):
+        (self.game / styles.MADE / "b-pixel-evening.webp").unlink()
+        self.assertIn("docs/drafts/b.svg is not drawn in: pixel", self.refused(self.asked))
+
+    def test_when_a_picture_is_another_one_by_now_the_click_does_nothing(self):
+        qid = self.asked()
+        (self.game / styles.MADE / "b-pixel-near.webp").write_bytes(pretended("another"))
+        self.refused(question.answer, qid, {"look": {"choice": "b", "style": "pixel"}})
+        self.assertEqual(styles.chosen(self.game), "")
+
+    def test_no_question_can_name_the_deed_by_itself(self):
+        """Else a button that says something else could lay in a style."""
+        plain = {"id": "yes", "label": "Yes", "decides": ["take-style a/water"]}
+        self.assertIn("one of", self.refused(self.ask, {"id": "x", "label": "Go on?", "choices": [plain, {"id": "no", "label": "No"}]}))
+
+    def test_what_they_took_later_on_the_page_of_the_game_stays(self):
+        qid = self.asked()
+        with mock.patch.object(styles, "take", side_effect=ValueError("not now")):
+            question.answer(qid, {"look": {"choice": "a", "style": "water"}})
+        self.assertEqual(styles.chosen(self.game), "")
+        lay(self.game, "now-pixel", views="123")
+        styles.take(self.game, "pixel")
+        question.fc.emit("style.taken", "Pixel art", project="demo", actor="human", data={"style": "pixel"})
+        question.write(qid)
+        question.close(qid, "It will look like that.")
+        self.assertEqual(styles.chosen(self.game), "pixel")
+        self.assertIn("The style: " + styles.styles()["pixel"]["name"], self.page())
+
+
+class TheRoutes(Drawn, RouteBase):
+    def setUp(self):
+        super().setUp()
+        (self.game / "docs" / "direction.md").write_bytes((REPO / "templates" / "docs" / "direction.md").read_bytes())
+
+    def told(self, **body):
+        code, _, raw = self.ask("POST", "/api/styles", dict({"project": "demo"}, **body))
+        return code, json.loads(raw)
+
+    def of_game(self):
+        return json.loads(self.ask("GET", "/api/studio")[2])["games"][0]
+
+    def knows_styles(self):
+        file = self.game / studio_view.KNOWS_STYLES
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("// styles", encoding="utf-8")
+
+    def test_the_gallery_has_every_style_of_which_there_is_an_example(self):
+        static = self.root / "static"
+        (static / "styles").mkdir(parents=True)
+        for view in styles.VIEWS:
+            (static / "styles" / ("water-%s.webp" % view)).write_bytes(pretended(view))
+        with mock.patch.object(server, "STATIC", static):
+            got = json.loads(self.ask("GET", "/api/styles")[2])
+            self.assertEqual([(one["id"], one["name"], len(one["views"])) for one in got], [("water", styles.styles()["water"]["name"], 3)])
+            code, headers, raw = self.ask("GET", got[0]["views"][1])
+            self.assertEqual((code, headers["Content-Type"], raw), (200, "image/webp", pretended("evening")))
+
+    def test_a_picture_in_a_style_has_an_address_and_nothing_else_has_one(self):
+        self.draw()
+        code, headers, raw = self.ask("GET", "/api/picture?project=demo&style=b-pixel-near")
+        self.assertEqual((code, headers["Content-Type"], raw), (200, "image/webp", pretended("b-pixel near")))
+        for bad in ("style=b-pixel-far", "style=../styles/b-pixel-near", "style=b-comic-near", "star=whole", "star=..%2Fx"):
+            with self.subTest(bad):
+                self.assertEqual(self.ask("GET", "/api/picture?project=demo&" + bad)[0], 404)
+
+    def test_a_game_whose_files_know_no_styles_offers_none(self):
+        (self.game / studio_view.KNOWS_STYLES).unlink(missing_ok=True)
+        self.assertIsNone(self.of_game()["styles"])
+        with mock.patch.object(server, "_start_apart") as begun:
+            self.assertEqual(self.told(do="show")[0], 409)
+        begun.assert_not_called()
+
+    def test_what_is_asked_for_is_drawn_once_and_not_twice_at_the_same_time(self):
+        self.knows_styles()
+        with mock.patch.object(server, "_styles", None), mock.patch.object(server, "_until_closed"), \
+                mock.patch.object(server, "_start_apart", return_value=(None, self.root / "styles-x.log")) as begun:
+            self.assertEqual([self.told(do="show")[0] for _ in range(2)], [200, 409])
+            self.assertTrue(self.of_game()["styles"]["making"])
+        self.assertEqual([call.args[0] for call in begun.call_args_list], [["styles.py", "again", str(self.game)]])
+
+    def test_only_what_they_have_seen_whole_can_be_taken_and_then_it_is_the_star(self):
+        self.knows_styles()
+        lay(self.game, "now-pixel", views="123")
+        lay(self.game, "now-comic", views="12")
+        self.assertEqual([one["id"] for one in self.of_game()["styles"]["shown"]], ["pixel"])
+        self.assertIsNone(self.of_game()["star"])
+        for style in ("comic", "water", "", None, "../x"):
+            with self.subTest(style):
+                self.assertEqual(self.told(do="take", style=style)[0], 409)
+        self.assertEqual(styles.chosen(self.game), "")
+        self.assertEqual(self.told(do="take", style="pixel"), (200, {"ok": True}))
+        star = self.of_game()["star"]
+        self.assertEqual((star["style"], star["name"], len(star["views"])), ("pixel", styles.styles()["pixel"]["name"], 3))
+        self.assertEqual(self.ask("GET", star["views"][0])[2], pretended("now-pixel 1"))
+        self.assertEqual([(e["actor"], e["data"]) for e in self.log() if e["type"] == "style.taken"], [("human", {"style": "pixel"})])
+
+    def test_a_click_that_comes_from_no_page_takes_nothing(self):
+        self.knows_styles()
+        lay(self.game, "now-pixel", views="123")
+        self.assertEqual(self.ask("POST", "/api/styles", {"project": "demo", "do": "take", "style": "pixel"}, {"Origin": None})[0], 403)
+        self.assertEqual(styles.chosen(self.game), "")
+
+    def test_a_style_that_they_like_in_the_gallery_goes_with_the_idea_and_decides_nothing(self):
+        code, _, raw = self.ask("POST", "/api/wish", {"project": "", "text": "A frog that jumps.", "kind": "new-game", "title": "", "about": "style pixel"})
+        self.assertEqual(code, 200, raw)
+        one = next(w for w in wish.everything().values() if w["kind"] == "new-game")
+        self.assertIn("they liked this style among the studio's own examples: pixel", wish.tell(one))
+        self.assertIn("they choose when they see their own idea", wish.tell(one))
+        self.assertEqual(styles.chosen(self.game), "")
+
+
+class ThePage(PageCase):
+    def card(self, **changes):
+        views = self.studio()
+        choices = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": ["water", "pixel"]} for n in "ab"]
+        fields = [{"id": "look", "label": "Which one?", "help": "", "must": True, "words": "may", "now": "", "suggest": "b",
+                   "choices": [*choices, {"id": "none", "label": "None of them", "means": "Say what you miss", "styles": []}]}]
+        return dict(views, **changes), json.dumps(fields)
+
+    def drawn(self, code):
+        view, fields = self.card()
+        return self.ask([view], "const f = form('wait/question/demo/Q-1', %s, () => true, 'demo'), all = [f.node, f.foot(() => { sent.push(JSON.parse(JSON.stringify(f.said))); })]; %s" % (fields, code))[0]
+
+    def test_the_card_begins_with_what_is_suggested_and_its_button_sends_picture_and_style_together(self):
+        code = """const before = said(all); find(all, "take/look").on.click({}); await new Promise((done) => setTimeout(done, 5)); return [before, drafts["wait/question/demo/Q-1"], sent];"""
+        words, kept, sent = self.drawn(code)
+        for one in ("drawn by the game itself", "Look A", "Look B", "suggested", "Make it look like this", "In the evening", "Close", "Compare two", "None of them"):
+            self.assertIn(one, words)
+        self.assertEqual({k: v for k, v in json.loads(kept)["look"].items() if v}, {"choice": "b", "style": "water"})
+        self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "b", "style": "water"}])
+
+    def test_with_another_field_the_button_keeps_both_and_sends_nothing_yet(self):
+        source = self.page.split("  const easelFor = (f, one) => {")[1].split("\n  };\n")[0]
+        self.assertIn("if (fields.length === 1) sendIt();", source)
+
+    def test_the_star_is_taken_only_after_a_second_question(self):
+        source = self.page.split("\nfunction otherStyles(g) {")[1].split("\n}\n")[0]
+        self.assertLess(source.index("askTwice(row,"), source.index('do: "take"'))
+        self.assertEqual(self.page.count('do: "take", style: style.id'), 1)
+
+    def test_a_game_without_styles_has_no_star_and_one_with_them_says_that_it_takes_a_while(self):
+        pixel = {"id": "pixel", "views": {n: "/x" + n for n in "123"}}
+        star = {"style": "pixel", "name": "Pixel art", "says": "Square points", "views": ["/a", "/b", "/c"], "now": "/now"}
+        states = [(None, None), (None, {"shown": [], "making": False, "trouble": ""}), (None, {"shown": [], "making": True, "trouble": ""}),
+                  (star, {"shown": [pixel], "making": False, "trouble": ""}), (None, {"shown": [], "making": False, "trouble": "PROBLEM: it broke"})]
+        views = []
+        for of, others in states:
+            view = self.studio()
+            view["games"][0].update(star=of, styles=others)
+            views.append(view)
+        none, offer, making, seen, trouble = self.ask(views, "const box = starBox(studio.games[0]); return box && said([box]);")
+        self.assertIsNone(none)
+        self.assertIn("See your game in other styles", offer)
+        self.assertIn("That takes a few minutes, and changes nothing.", offer)
+        self.assertIn("Your game is being drawn in other styles.", making)
+        self.assertNotIn("See your game", making)
+        self.assertIn("Your north star", seen)
+        self.assertIn("Pixel art", seen)
+        self.assertIn("it broke", trouble)
+
+
+if __name__ == "__main__":
+    unittest.main()
