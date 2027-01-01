@@ -165,7 +165,7 @@ void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = t
 
         // ---- needles ----
 
-        private readonly HashSet<Mesh> _firs = new HashSet<Mesh>();
+        private readonly Dictionary<Mesh, Color> _firs = new Dictionary<Mesh, Color>();
         private bool _littered;
 
         /// <summary>Around the foot of a spruce or a larch lie its needles, and little grass grows there: in the map of the land that is less than nothing where a field is more.</summary>
@@ -189,6 +189,41 @@ void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = t
             _littered = false;
             using Image image = Image.CreateFromData(_land.Cells + 1, _land.Cells + 1, false, Image.Format.Rgbah, _places);
             _map.Update(image);
+        }
+
+        private static string TrueAfar { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled, shadows_disabled;
+uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 color : source_color; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float now = 0.0;
+varying vec2 on; varying flat float any;
+" + Noise + Breeze + Painting + Looks + Stuff + @"
+void vertex() {
+  vec3 foot = MODEL_MATRIX[3].xyz, eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz; vec4 place = textureLod(map, foot.xz * fit.x + fit.y, 0.0); any = chance(foot.xz); vec2 to = eye.xz - foot.xz; float far = length(to); to /= max(0.1, far);
+  float size = smoothstep(62.0 + 24.0 * any, 78.0 + 24.0 * any, far) * smoothstep(2.0, 5.0, place.g) * smoothstep(0.3, 1.0, place.r - place.b) * step(1.0, place.r); on = vec2(UV.x, 1.0 - UV.y);
+  vec3 at = vec3(foot.x, place.r - 0.9, foot.z) + vec3(to.y, 0.0, -to.x) * (on.x - 0.5) * length(MODEL_MATRIX[0].xyz) * min(1.0, size * 3.0) + vec3(0.0, on.y * length(MODEL_MATRIX[1].xyz) * size, 0.0);
+  VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz; NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * vec3(to.x * 0.5, 1.0, to.y * 0.5));
+}
+void fragment() { // six trees beside each other, each of its own height, ragged where their branches end
+  float x = on.x * 6.0 + any, i = floor(x), one = chance(vec2(i, any * 97.0)), up = on.y / (0.5 + 0.5 * one), side = abs(fract(x) - 0.5 + 0.2 * (one - 0.5)), px = fwidth(x);
+  float wide = 0.5 * (1.0 - up) * (0.72 + 0.5 * mix(0.5, fract(up * 9.0 + one * 5.0), seen(0.5, px * 3.0))) + 0.03; if (up > 1.0 || side > wide) discard;
+  if (!FRONT_FACING) NORMAL = -NORMAL;
+  ALBEDO = dyed(color) * mix(vec3(1.18, 1.0, 0.7), vec3(1.0), smoothstep(0.0, 0.02, color.r - color.g)) * (0.3 + 0.45 * up) * (0.75 + 0.5 * one); ROUGHNESS = 0.9; SPECULAR = 0.1;
+}"; } }
+        private static readonly Shader AfarShader = new Shader();
+
+        /// <summary>A wood in which one can walk is strewn thin, and from far away its hills would be bare. So around each of its trees more are seen that are only there from seventy metres
+        /// on: cards with six of them, two triangles each, as a dark carpet with a ragged edge.</summary>
+        private void Afar(Game.Sim.Spots places, Color color)
+        {
+            AfarShader.Code = TrueAfar; AfarShader.SetDefaultTextureParameter(UnevenName, _uneven);
+            ShaderMaterial material = new ShaderMaterial { Shader = AfarShader }; material.SetShaderParameter(ColorName, color); Fit(material); Goes(material);
+            QuadMesh card = new QuadMesh { Size = Vector2.One }; int each = Modest ? 3 : 5, n = 0;
+            MultiMesh many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = card, InstanceCount = places.All.Length * each };
+            foreach (Game.Sim.Spot place in places.All)
+                for (int k = 0; k < each; k++, n++)
+                {
+                    float turn = k * 2.4f + 6.3f * Model.Part(n, 71), off = 3f + 9f * Model.Part(n, 72), size = place.Size * 0.01f;
+                    many.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(11f + 4f * Model.Part(n, 73), (4.2f + 1.6f * Model.Part(n, 74)) * size, 1f)), new Vector3(place.X * 0.001f + off * Mathf.Cos(turn), 0f, place.Z * 0.001f + off * Mathf.Sin(turn))));
+                }
+            AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(-Vector3.One * 5000f, Vector3.One * 10000f) });
         }
 
         private static string TrueStick { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled;
@@ -266,11 +301,12 @@ void fragment() {
     vec4 t = texture(twigs, onto.xy); if (t.a < 0.5) discard;
     vec3 wood = vec3(0.075, 0.052, 0.036) * (0.5 + t.r); c *= (0.3 + 1.35 * t.r) * (0.75 + 0.5 * wide); c *= mix(vec3(1.18, 1.0, 0.7), vec3(1.0), smoothstep(0.0, 0.02, c.r - c.g)); c = mix(c, wood, t.g); c *= mix(0.16, 1.0, COLOR.a * COLOR.a); // no spruce is as blue as it is painted
     rough = 0.7; through = c * (1.0 - t.g) * vec3(0.9, 0.85, 0.5) * COLOR.a; SPECULAR = 0.12;
-  } else { // bark: scales on a spruce, furrows on a larch
-    float turn = atan(onto.x, onto.z) * 10.18592, larch = step(0.05, 0.15 - fract(is)), px = length(vec2(length(dFdx(onto)), length(dFdy(onto)))), fine = seen(0.03, px);
-    float scale = mix(lumps(vec2(turn * 2.0, onto.y * 90.0)), hills(vec2(turn * 2.0, onto.y * 7.0 + 0.8 * hills(vec2(turn, onto.y * 3.0)))), larch), crack = smoothstep(0.48, 0.34, scale), h = scale * 0.008;
-    c *= mix(0.85, 0.45 + 0.95 * scale, fine) * (0.75 + 0.5 * wide); c = mix(c, c * vec3(0.5, 0.47, 0.46), crack * fine);
-    c = mix(c, vec3(0.05, 0.065, 0.03), smoothstep(0.5, 0.75, lumps(vec2(turn * 0.25, onto.y * 2.0 + root.x)) + 0.5 * smoothstep(0.7, 0.0, onto.y)) * 0.55); // moss at its foot
+  } else { // bark: upright flakes, larger low down, and dark where they part. On one side of it there is moss
+    float turn = atan(onto.x, onto.z) * 10.18592, larch = step(0.05, 0.15 - fract(is)), px = length(vec2(length(dFdx(onto)), length(dFdy(onto)))), fine = seen(0.05, px), grit = lumps(vec2(turn * 2.0, onto.y * 90.0));
+    vec2 q = vec2(turn * mix(0.375, 0.25, larch), (onto.y * 9.0 + onto.y * onto.y * 1.4) * mix(1.0, 0.6, larch)); q += 1.5 * (vec2(hills(vec2(turn, onto.y * 11.0)), hills(vec2(turn + 20.0, onto.y * 11.0 + 7.0))) - 0.5); q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 i = floor(q), f = fract(q); float any = chance(i + root), edge_ = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y) * 2.2), flake = smoothstep(0.0, 0.2, edge_), h = flake * 0.006 + grit * 0.003;
+    c *= mix(0.72, (0.34 + 0.66 * flake) * (0.62 + 0.5 * any) * (0.72 + 0.56 * grit) * (0.85 + 0.3 * f.y), fine) * (0.8 + 0.4 * wide);
+    c = mix(c, vec3(0.05, 0.065, 0.03) * (0.5 + grit), smoothstep(0.35, 0.85, dot(normalize(onto.xz + 1e-5), vec2(0.6, -0.8)) * 0.55 + 0.6 * lumps(vec2(turn * 0.25, onto.y * 2.0 + root.x)) + 0.35 * smoothstep(1.2, 0.0, onto.y) - 0.2) * 0.6);
     rough = 0.9; SPECULAR = 0.2; NORMAL = bent(NORMAL, VERTEX, h * fine);
   }
   float soaked = wet * smoothstep(-0.2, 0.8, normalize(n).y + 0.4); c *= 1.0 - 0.4 * soaked; rough = mix(rough, 0.3, soaked * 0.7);
@@ -304,7 +340,7 @@ void fragment() {
         {
             ArrayMesh near = Grow(kind, number, own, false).Mesh(), far = Grow(kind, number, own, true).Mesh();
             if (kind == Trees.Fir) { near.SurfaceSetMaterial(0, Crown); far.SurfaceSetMaterial(0, Crown); }
-            if (kind == Trees.Fir) _firs.Add(near);
+            if (kind == Trees.Fir) _firs[near] = own ?? new Color("37593a");
             _rough[near] = far;
             Coarse.Add(near, near);
             return near;

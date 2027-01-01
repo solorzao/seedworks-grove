@@ -264,7 +264,11 @@ void fragment() {
             float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, places.Every > 0 ? 260f : 60f, 2000f), piece = seen < 200f ? 24f : 60f;
             if (material == null && mesh.SurfaceGetMaterial(0) == Painted) material = Standing;
             if (places.Every > 0) Till(places);
-            if (_firs.Contains(mesh)) foreach (Spot place in places.All) Needles(new Vector3(place.X, 0f, place.Z) * 0.001f, 1.4f + 0.02f * place.Size);
+            if (_land != null && _firs.TryGetValue(mesh, out Color needles))
+            {
+                foreach (Spot place in places.All) Needles(new Vector3(place.X, 0f, place.Z) * 0.001f, 1.4f + 0.02f * place.Size);
+                if (places.All.Length >= 60) Afar(places, needles);
+            }
             if (mesh.GetAabb().Size.Y > 1.2f) mesh = Coarser(mesh); // small flowers would lose their blossoms first, and a field its colour
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
             foreach (Spot place in places.All)
