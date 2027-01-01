@@ -38,7 +38,7 @@ An item is over when its work is committed, agents are at work on it, or an open
 - Something else in a game: a draft with their words (`request`). A number that nobody knows: `experiment`. Something that is broken: the `tech-lead` agent makes a ticket with their words. What the game is to be: a question with `into`.
 - About the sketch, before the yes to the plan: the `tech-lead` agent changes a plan that is there by it, and you take its question back first. After the yes, until a ticket has landed: one question at once, with each point: in the first version, or later. Not their game at all: a second sketch.
 - A question of theirs: look it up, answer.
-- How it was to play a ticket goes into its Evidence section, in their words. Whether it is done, `play` asks. Playing a version decides nothing. What bothered them is a wish too.
+- How it was to play a ticket goes into its Evidence section, in their words. Whether it is done, the item `play` asks. Playing a version decides nothing. What bothered them is a wish too.
 
 Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`. It also says what cannot be done.
 
@@ -46,11 +46,11 @@ A wish that has to wait for something to be built is taken up at once too: a dra
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
-**drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as in the second example, with the designer's names and sentences. Nothing waits for the click: until then the picture that you suggest holds, and the `builder`, `reviewer` and `qa` agents get its path.
+**drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as in the second example, with the designer's names and sentences. Nothing waits for the click: until then what is drawn goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
 **sketch**: "A sketch" in `/build`, from where its line says. When it is `done`: a PushNotification that they can play it. The page takes their words, so ask nothing.
 
-When nobody has answered the first form for five minutes, `drafts` and `sketch` come from the idea alone, as their lines say. The form stays open, and nothing goes onto their pages.
+When the first form stays without an answer for five minutes, both come from the idea alone, as their lines say. It stays open, and their pages stay as they are.
 
 **carry-on**: `/build <game> T-0001`, "A ticket has its copy already" ("At a no").
 
@@ -84,12 +84,12 @@ When nobody has answered the first form for five minutes, `drafts` and `sketch` 
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. The brief says what to try. `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`.
 
-**next**: what its line says holds the game back, mend first. Else one question with the choices: a part that was put off, one that was not good enough yet, the decision about this stage, where they can also stop the game, or a rest. Then the marks, a draft or `gate`.
+**next**: mend first what its line says holds the game back. Else one question with the choices: a part that was put off, one that was not good enough yet, the decision about this stage, where they can also stop the game, or a rest. Then the marks, a draft or `gate`.
 
 ## Instead of asking
 Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds four: read both before your first question.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say so where they read it.
-- No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of others: they may be gone. Look at the list once more right before `ask`.
+- No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards: they may be gone. Look at the list once more right before `ask`.
 - It stands on its own, for they have forgotten all: which game, how far it is, what hangs on it. Plain words, no ids.
 - One form for all that belongs to one thing, also where a skill says "One question per message".
 - Choices, each with what it means for the game (`means`), a suggestion wherever there is one (`suggest`, and why in the text), and room for their own words (`words`: "may").

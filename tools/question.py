@@ -59,6 +59,8 @@ last one that may stand beside them, {"id": "none", "label": "None of these"}, a
 answer counts for the pictures as they were, as it does for the texts in `show`. `write` puts the label, the words, and in a line of
 its own "The picture: docs/drafts/b.svg" there, in place of what an earlier click has put there. Without a picture chosen only the
 words stand there then. That line is the studio's: `now` leaves it out, and an answer to another question about "Look" keeps it.
+Two questions never ask for the same heading at once, but for this one: the first form and the pictures may, while nothing stands there, and
+both answers stay.
 
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
