@@ -44,8 +44,9 @@ namespace Game.Runtime
         private const int Stands = 80, Leaves = 130; // ticks of the opening: it looks, and then it goes to who walks
 
         internal readonly Staged Staged = new Staged();
-        private Vector2 _at;
-        private float _near;
+        private Vector2 _at, _last; // _last, _lately: as they were before this tick, for of two lines in one tick the last one holds
+        private float _near, _lately;
+        private int _aimed = -1;
         private bool _flat; // the moment is one of two dimensions
         private int _opened = -1;
 
@@ -69,7 +70,7 @@ namespace Game.Runtime
 
         internal bool Opens(bool walks)
         {
-            int tick = Runner.World.Tick;
+            int tick = _seen + 1; // and not that of the rules: the first frame is a slow one, and they are some ticks ahead in it
             bool opens = (tick <= 1 || _opened >= Tick - 1) && tick <= Stands && !walks;
             if (opens) _opened = Tick;
             else if (walks) Staged.Hurry();
@@ -79,11 +80,12 @@ namespace Game.Runtime
         private void Aim(Vector2 at, float near, bool fresh)
         {
             _flat = true;
+            if (_aimed != Tick) (_last, _lately, _aimed) = (_at, _near, Tick);
             Vector2 half = new Vector2(W, H) * 0.5f / near;
             if (at.Y <= H) at.Y = Mathf.Min(near < 1f ? at.Y + half.Y * 0.6f : at.Y, H - half.Y); // below the world there is nothing
-            if (Wide > W) at.X = half.X * 2f >= Wide ? Wide * 0.5f : Mathf.Clamp(at.X, half.X, Wide - half.X);
-            _at = fresh ? at : _at.Lerp(at, 0.05f);
-            _near = fresh ? near : Mathf.Lerp(_near, near, 0.05f);
+            if (Wide > W || (near > 1f && Look == new Vector2(W, H) * 0.5f)) at.X = half.X * 2f >= Wide ? Wide * 0.5f : Mathf.Clamp(at.X, half.X, Wide - half.X); // nor beside it, also where the camera of the view never moves
+            _at = fresh ? at : _last.Lerp(at, 0.05f);
+            _near = fresh ? near : Mathf.Lerp(_lately, near, 0.05f);
         }
 
         /// <summary>What is seen in this frame. Look and Zoom are the view's own again after it.</summary>
@@ -98,9 +100,10 @@ namespace Game.Runtime
 
     public sealed partial class Space
     {
-        private Vector3 _eye, _aim, _a, _b;
+        private Vector3 _eye, _aim, _a, _b, _lastEye, _lastAim; // the last two: before this tick, for of two lines in one tick the last one holds
         private Transform3D _own = Transform3D.Identity, _put = Transform3D.Identity; // where the view has the camera, and where it is
         private float _side, _wide;
+        private int _aimed = -1;
         private bool _two, _past; // the last tick of it was long ago
         private readonly System.Collections.Generic.List<(Walker Who, Vector3? Eyes)> _turned = new System.Collections.Generic.List<(Walker, Vector3?)>();
 
@@ -116,6 +119,7 @@ namespace Game.Runtime
         {
             bool fresh = View.Staged.Ask();
             Vector3 way = new Vector3(b.X - a.X, 0f, b.Z - a.Z), across = new Vector3(-way.Z, 0f, way.X).Normalized(), middle = (a + b) * 0.5f;
+            if (way.Length() < 0.1f) across = new Vector3(_own.Basis.Z.X, 0f, _own.Basis.Z.Z).Normalized(); // one talks alone: Between(her, her)
             if (fresh || !_two || _past) _side = (_own.Origin - middle).Dot(across) < 0f ? -1f : 1f;
             float wide = Mathf.Max(3.4f, way.Length() * 2f);
             View.Words.Above = View.Tick;
@@ -140,6 +144,7 @@ namespace Game.Runtime
             fresh |= _past;
             _past = Ease.Ago;
             if (_past) return;
+            if (new Vector2(from.X, from.Z).Length() < 0.01f * from.Length()) from += _own.Basis.Z * 0.1f * from.Length(); // straight from above nothing is up in the picture
             Vector3 way = from.Normalized() * 0.5f * wide / (Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * Stage.W / Stage.H);
             float higher = 0f;
             for (int i = 2; i <= 12; i++) // no hill between the place and the one who looks
@@ -148,8 +153,9 @@ namespace Game.Runtime
                 higher = Mathf.Max(higher, (Mathf.Max(0f, High(there.X, there.Z)) + 0.5f * i / 12f - there.Y) * 12f / i);
             }
             Vector3 eye = place + way + Vector3.Up * higher;
-            _eye = fresh ? eye : _eye.Lerp(eye, 0.05f);
-            _aim = fresh ? place : _aim.Lerp(place, 0.05f);
+            if (_aimed != View.Tick) (_lastEye, _lastAim, _aimed) = (_eye, _aim, View.Tick);
+            _eye = fresh ? eye : _lastEye.Lerp(eye, 0.05f);
+            _aim = fresh ? place : _lastAim.Lerp(place, 0.05f);
             _wide = wide;
         }
 

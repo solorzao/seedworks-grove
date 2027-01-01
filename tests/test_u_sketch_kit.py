@@ -743,8 +743,19 @@ public sealed partial class KeysTest : SceneTree
         Look("from one moment to the next it glides", m.Farthest < 1.2f);
         m.Does = 0; await Until(640);
         Look("the beginning comes only once", m.Seen == Moment.Fox && m.Eye == m.Behind);
+        m.Does = 4; await Until(780);
+        Look("of two lines in one tick the last one holds", Mathf.Abs(m.Near - 0.4f) < 0.01f && m.Eye.DistanceTo(m.Only) < 3f);
         List<string> all = m.All;
         m.Free(); runner.Free();
+        runner = new SimRunner { TimeScale = 5f }; Root.AddChild(runner); // as in the first frame of a real game: it takes long, and the rules make some steps at once
+        m = new Moment { Runner = runner }; Root.AddChild(m);
+        await Until(20);
+        Look("the game begins with what it is about, too, when its first frame is a slow one", Mathf.Abs(m.Seen.X - m.Tower.X) < 1f && m.Loud == 0f);
+        m.Free();
+        Still still = new Still { Runner = runner }; Root.AddChild(still);
+        await Frames(20);
+        Look("in a world of one picture a talk at its edge shows nothing beside it", still.Edge.X > -0.1f && still.Edge.X < 1f && still.Edge.Y > 1.4f);
+        still.Free(); runner.Free();
         return all;
     }
 
@@ -752,7 +763,7 @@ public sealed partial class KeysTest : SceneTree
     {
         public static readonly Vector2 Fox = new Vector2(700f, 270f);
         public Vector2 Tower = new Vector2(2000f, 200f), Seen;
-        public Vector3 Eye, Behind, Before;
+        public Vector3 Eye, Behind, Before, Only;
         public Vector2[] Faces = new Vector2[2], Deep = new Vector2[2];
         public Space Isle;
         public Figure Girl, Man;
@@ -783,6 +794,13 @@ public sealed partial class KeysTest : SceneTree
             if (Does == 1) { Show(new Vector2(2500f, 300f), 2400f); Isle.Show(Isle.At(40000, 60000, 3f), 60f); }
             else if (Does == 2) { Between(a, b); Isle.Between(Girl.Head, Man.Head); }
             else if (Does == 3) Isle.Show(Man.Head, 5f);
+            else if (Does == 4)
+            {
+                Vector3 far = Isle.At(40000, 60000, 3f);
+                Between(a, b); Show(new Vector2(2500f, 300f), 2400f);
+                Isle.Between(Girl.Head, Man.Head); Isle.Show(far, 60f, Vector3.Back);
+                Only = far + Vector3.Back * 30f / (Mathf.Tan(Mathf.DegToRad(Isle.Fov) * 0.5f) * W / H);
+            }
             Open(Tower, 1500f, Walks); Isle.Open(Isle.At(30000, 60000), 20f, Walks);
         }
 
@@ -873,6 +891,14 @@ public sealed partial class KeysTest : SceneTree
         }
         GD.Print("who stands about moves the head by ", lives, ", the foot by ", slips, ", and looks at who comes by ", turned);
         Look("who stands about stays where it was put, shifts its weight, and looks at whoever comes near", stands.Position.X == 60f && lives > 0.01f && lives < 0.2f && slips < 0.001f && turned > 0.9f);
+    }
+
+    private sealed partial class Still : Stage
+    {
+        public Vector2 Edge; // what is seen at the left of the picture, and how near
+        protected override void Live() { Between(new Vector2(40f, 430f), new Vector2(150f, 420f)); }
+        protected override void Paint() { Edge = new Vector2(Look.X - W * 0.5f / Zoom, Zoom); }
+        protected override void Write() { }
     }
 
     private sealed partial class Evening : Stage
