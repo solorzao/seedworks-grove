@@ -80,13 +80,20 @@ namespace Game.Runtime
             _accumulator = 0.0;
             _failed = false;
             Sounds.Silent = true;
-            World = tape.Replay(world =>
+            World = GameFactory.CreateWorld(tape.Seed, tape.Tuning);
+            Tape.Entry[] all = tape.Entries.OrderBy(entry => entry.Tick).ToArray();
+            void See() { try { Seen?.Invoke(); } catch (Exception) { /* Godot has printed it when the game was played, and the game went on */ } }
+            int next = 0;
+            See();
+            while (World.Tick < tape.Ticks)
             {
-                World = world;
-                try { Seen?.Invoke(); } catch (Exception) { /* Godot has printed it when the game was played, and the game went on */ }
-            });
+                _commands.Clear();
+                for (; next < all.Length && all[next].Tick <= World.Tick; next++) _commands.Add(all[next].Command);
+                World.Step(_commands);
+                See();
+            }
             Sounds.Silent = false;
-            InputSource.Forget(tape.Entries.Where(entry => entry.Command.Action == "click").OrderBy(entry => entry.Tick).LastOrDefault().Command.Value == 1);
+            InputSource.Forget(all.LastOrDefault(entry => entry.Command.Action == "click").Command.Value == 1); // is a button of the mouse still down for the rules?
         }
 
         public override void _Process(double delta)

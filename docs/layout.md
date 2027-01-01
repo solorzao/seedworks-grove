@@ -161,7 +161,8 @@ README.md                    how the game is built up, for whoever works on it
 Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9)
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
-                             Frame.cs is the pause with its settings, Best.cs keeps the best score
+                             Frame.cs is the pause with its settings, Best.cs keeps the best score,
+                             Kept.cs lets a longer game go on where it was closed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
   ORIGINS.txt                where each picture, sound and font comes from
   ABOUT.txt                  what the game is, its keys and who made it, for whoever plays: the pause shows it
