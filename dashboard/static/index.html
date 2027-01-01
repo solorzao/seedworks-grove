@@ -2950,12 +2950,15 @@ function showWay(from, g, c, story) {
   tell(first.id);
   box.place();
 }
+/* A draft does not know what is built. What stays as it is in it is as far as the game is, and was drawn as if all of it were still to come. */
+function asFarAs(g, story) {
+  for (const m of story.moments) m.state = !m.mark && g.story && (momentOf(g.story, m.id) || m).state || m.state;
+}
 function wayLine(slug, c, key) {
   const name = c.story.split("/").pop().replace(".txt", ""), node = el("div", "way"), g = gameOf(slug) || { slug }, its = [slug, name, key].join("/");
   (wayOf[its] = wayOf[its] || fetch("/api/story?project=" + encodeURIComponent(slug) + "&draft=" + encodeURIComponent(name), { cache: "no-store" }).then((a) => a.ok ? a.json() : null).catch(() => null)).then((story) => {
     if (!story || !story.moments.length) { delete wayOf[its]; node.replaceChildren(el("p", "soft small", "This way cannot be drawn just now.")); return; }
-    // a draft does not know what is built. What stays as it is in it is as far as the game is, and was drawn as if all of it were still to come
-    for (const m of story.moments) m.state = !m.mark && g.story && (momentOf(g.story, m.id) || m).state || m.state;
+    asFarAs(g, story);
     const open = (from) => showWay(from, g, c, story), larger = button("btn small", "larger/" + its, () => open(larger), "See it large"), box = wayBox(g, aroundIt(story), true, () => open(larger));
     larger.setAttribute("aria-label", "See it large: " + c.label);
     node.replaceChildren(whatIsNew(story), box, larger);

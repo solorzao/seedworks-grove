@@ -97,8 +97,11 @@ class TestTheLine(PageCase):
 
     def test_in_another_way_what_stays_as_it_is_is_not_called_planned(self):
         """The draft knows nothing of what is built."""
+        got = self.told("""const g = game(), way = structuredClone(g.story); for (const id of ["she-sets-out", "the-storm"]) momentOf(g.story, id).state = "there";
+            momentOf(way, "the-storm").mark = "changed"; asFarAs(g, way); return ["she-sets-out", "the-storm", "the-owl-asks"].map((id) => momentOf(way, id).state);""")
+        self.assertEqual(got, ["there", "planned", "planned"])  # what would be different is built anew
         code = self.page.split("\nfunction wayLine(")[1].split("\n}\n")[0]
-        self.assertLess(code.index("m.state = !m.mark && g.story"), code.index("aroundIt(story)"))
+        self.assertLess(code.index("asFarAs(g, story);"), code.index("aroundIt(story)"))
 
     def test_to_take_a_moment_out_is_asked_once_more(self):
         got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = ""; const acts = actsOf(g, g.story, m);
