@@ -2223,6 +2223,8 @@ async function askForCalls() {
   wantCalls(mayCall() !== "default");  // closed without an answer: the button asks again
   focusOn(byKey("calls/set"));
 }
+/* Shuts what stands over the page, and waits until it has given the focus back to where it was opened from. */
+function shut(box, how = () => box.close()) { return box.open ? new Promise((done) => { box.addEventListener("close", done, { once: true }); how(); }) : null; }
 function callThem() {
   const { id, text, game: slug, card } = studio.call || { id: "" }, known = lastCall === null || lastCall === id;
   lastCall = id;
@@ -2233,11 +2235,15 @@ function callThem() {
   } catch (e) { /* then the browser itself takes two with one tag for the same */ }
   let note;
   try { note = new Notification(studio.studio.name || "Seedworks Grove", { body: text, tag: id }); } catch (e) { return console.error(e); }  // no message is worth the page
-  note.onclick = () => {
+  note.onclick = async () => {
     window.focus();
     note.close();
+    if (sending) return;  // what they have just decided is on its way, and its answer stands there
+    await shut(large);
+    await shut(panel);
+    await shut(drawer, () => goTo(gameOf(slug) ? slug : selected));  // shut by itself, it would take the address back to the game of before, a moment later
     if (!card) return gameOf(slug) && lookAt(slug);
-    if (gameOf(slug)) goTo(slug); else if (tab) goTo(selected);
+    if (gameOf(slug)) goTo(slug);
     const w = studio.waiting.find((x) => keyOf(x) === "wait/" + card);
     if (w) openCard(keyOf(w)); else toOpen("instant");
   };

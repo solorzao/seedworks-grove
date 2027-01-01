@@ -230,7 +230,7 @@ class TheServer(TellBase):
 NOTES = """
 const shown = []; globalThis.Notification = class { constructor(title, how) { this.title = title; Object.assign(this, how); shown.push(this); } close() { this.closed = true; }
   static async requestPermission() { asked++; return (Notification.permission = answer); } };
-let asked = 0, answer = "granted"; Notification.permission = "default"; openCard = (key) => opens.push(key); lookAt = (slug) => opens.push("look/" + slug); goTo = () => {}; const opens = [];
+let asked = 0, answer = "granted"; Notification.permission = "default"; openCard = (key) => opens.push(key); lookAt = (slug) => opens.push("look/" + slug); goTo = () => {}; const opens = []; shut = async () => { opens.push("shut"); };
 const call = (id, more) => { studio.call = { id, text: "Demo Game: the old mill can be played now.", game: "demo", card: "", phone: "", ...more }; callThem(); };
 const press = async (key) => { const b = find(drawn("plans"), key); b.on.click({ detail: 0 }); await new Promise((r) => setTimeout(r, 5)); };
 """
@@ -260,8 +260,9 @@ class ThePage(PageCase):
 
     def test_a_click_on_it_leads_to_the_game_or_to_the_card(self):
         waiting = [{"kind": "question", "game": "demo", "title": "Demo", "id": "Q-1", "text": "Well?", "ts": "", "seen": "x"}]
-        self.assertEqual(self.run_("""await press("calls/set"); call("1"); call("2"); call("3", { card: "question/demo/Q-1" }); shown.forEach((n) => n.onclick()); return [opens, shown.every((n) => n.closed)];""",
-                                   waiting=waiting), [["look/demo", "wait/question/demo/Q-1"], True])
+        self.assertEqual(self.run_("""await press("calls/set"); call("1"); call("2"); call("3", { card: "question/demo/Q-1" }); for (const n of shown) await n.onclick();
+            sending = true; await shown[0].onclick(); return [opens, shown.every((n) => n.closed)];""", waiting=waiting),
+                         [[*["shut"] * 3, "look/demo", *["shut"] * 3, "wait/question/demo/Q-1"], True], "a drawer that shuts afterwards would take the page back to where it was opened from")
 
     def test_it_says_what_to_do_when_the_browser_was_told_not_to(self):
         words, off, never = self.run_("""answer = "denied"; await press("calls/set"); call("1"); call("2"); const a = said(drawn("plans")); await press("calls/set"); const b = said(drawn("plans"));
