@@ -5,7 +5,8 @@
 //
 // Stage (what the view is: public sealed partial class OwlView : Stage)
 //   Begin, Live, Paint, Write  once; after each tick of the rules; the world in each frame; the words above it. Tick and Time count on for ever
-//   Glide(place) Look Zoom     the camera, only if the world is larger than the picture          Shake(8f)   the picture shakes
+//   Glide(place) Look Zoom     the camera, only if the world is larger than the picture (Wide = 3000f in Begin: how wide)      Shake(8f)   the picture shakes
+//   Way(g.Places)              only in a game with several places, a file for each: Kit/PlaceView.cs, and Assets/Sim/Places.cs for the rules
 //   Fill(above, below)         the whole window in a colour; Art.Fill("sky") does it with a picture     Edges(color)   beside a picture that ends at 960 x 540
 // Art (the pictures of Assets/Art/*.svg, cut out of the chosen draft; their 0,0 is where they are put and turned; more at the head of Art.cs)
 //   Art.Draw("bee", at, turn, stretch, tint)   Art.DrawLong(...)       Art.Place(at); then Godot's own DrawLine, DrawPolyline ... around that place
@@ -57,22 +58,26 @@ namespace Game.Runtime
         public SimRunner Runner;
 
         /// <summary>Draws the pictures of Assets/Art (see Art.cs) in the world: they go along with the camera.</summary>
-        protected Art Art;
+        protected internal Art Art;
         /// <summary>Words, numbers and the panel at the end, on the screen: no camera moves them.</summary>
-        protected Words Words;
+        protected internal Words Words;
         /// <summary>What flies, spreads and points, in the world.</summary>
-        protected Dots Dots;
+        protected internal Dots Dots;
         /// <summary>What is in the air: snow, rain, leaves, mist.</summary>
-        protected Weather Weather;
-        protected readonly Sounds Sounds = new Sounds();
+        protected internal Weather Weather;
+        protected internal readonly Sounds Sounds = new Sounds();
 
         /// <summary>The place that the camera looks at, and how near: 1 shows 960 x 540.</summary>
-        protected Vector2 Look = new Vector2(W, H) * 0.5f;
+        protected internal Vector2 Look = new Vector2(W, H) * 0.5f;
         protected float Zoom = 1f;
+        /// <summary>How wide the world is, in Begin, when it is wider than the picture: `picture --along` goes from its left end to its right one. Way says it for each place.</summary>
+        public float Wide = W;
+        /// <summary>Where the camera of `picture --along` stands: then no words lie over the world. Else it is no number.</summary>
+        public float Along = float.NaN;
 
         /// <summary>Ticks and seconds since the game was opened, also between two rounds.</summary>
-        protected int Tick;
-        protected float Time { get { return Tick / 60f; } }
+        protected internal int Tick;
+        protected internal float Time { get { return Tick / 60f; } }
 
         private int _seen;
         private float _shake;
@@ -91,13 +96,13 @@ namespace Game.Runtime
         protected abstract void Write();
 
         /// <summary>The camera glides towards this place; by: how much of the way in one tick.</summary>
-        protected void Glide(Vector2 to, float by = 0.06f) { Look = Look.Lerp(to, by); }
+        protected void Glide(Vector2 to, float by = 0.06f) { Look = Ease.Now ? to : Look.Lerp(to, by); }
 
         /// <summary>The picture shakes, by so many units at first.</summary>
-        protected void Shake(float units) { _shake = Mathf.Max(_shake, units); }
+        protected internal void Shake(float units) { _shake = Mathf.Max(_shake, units); }
 
         /// <summary>The whole window in one colour, or from one above to another below: first in Paint.</summary>
-        protected void Fill(Color above, Color? below = null)
+        protected internal void Fill(Color above, Color? below = null)
         {
             Rect2 all = Art.Window;
             Color end = below ?? above;
@@ -107,7 +112,7 @@ namespace Game.Runtime
         }
 
         /// <summary>In Paint, before anything that is Far or Bright: what is white becomes this colour where no lamp is. dark: 0 is day, 1 the colour itself.</summary>
-        protected void Night(Color color, float dark = 0.8f)
+        protected internal void Night(Color color, float dark = 0.8f)
         {
             _light ??= new Light();
             _night = Colors.White.Lerp(color, Mathf.Clamp(dark, 0f, 1f));
@@ -117,7 +122,7 @@ namespace Game.Runtime
 
         /// <summary>In Paint: a lamp at this place, that shines so far. strong (0 to 1) lights it slowly; flicker: how much it does so by itself. What is drawn
         /// after it lies in front of its shine, and is lit all the same.</summary>
-        protected void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f)
+        protected internal void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f)
         {
             float i = ++_lamps * 2.4f;
             strong *= 1f - flicker * (1f + Mathf.Sin(Tick * 0.13f + i) * Mathf.Sin(Tick * 0.31f + i * 2f));
@@ -129,7 +134,7 @@ namespace Game.Runtime
 
         /// <summary>In Paint: the ground below a line, as wide as the window and down to its foot. above: its colour at the line, below: 160 units further
         /// down; rim: a soft line along it, such as snow that lies there.</summary>
-        protected void Ground(System.Func<float, float> path, Color above, Color below, Color? rim = null, float thick = 5f)
+        protected internal void Ground(System.Func<float, float> path, Color above, Color below, Color? rim = null, float thick = 5f)
         {
             const float Step = 12f;
             Rect2 all = Art.Window;
@@ -184,6 +189,7 @@ namespace Game.Runtime
             for (; _seen < Runner.World.Tick; _seen++)
             {
                 Tick++;
+                Ease.Now = false;
                 _shake *= 0.88f;
                 Dots.Step();
                 Weather.Step();
@@ -202,6 +208,9 @@ namespace Game.Runtime
             _dark = Art.Marked = Words.Screen.Marked = false;
             _lamps = 0;
             _light?.Clear();
+            Vector2 look = Look;
+            bool along = !float.IsNaN(Along);
+            if (along) Look.X = Along;
             Art.Begin(window * 0.5f - (Look + shaken) * scale * Zoom, scale * Zoom);
             Words.Screen.Begin(new Vector2(W, H));
             Words.Screen.Bright = true;
@@ -210,7 +219,8 @@ namespace Game.Runtime
             Art.Far(1f);
             Art.Bright = true;
             Dots.Draw(Words);
-            Write();
+            if (!along) { Write(); PaintWay(); }
+            Look = look;
             if (_dark) _light.Reckon(_night, window);
             Material = _dark ? _light.Material : null;
             // What is marked lies far outside for Godot, until the shader has moved it back: so it is always drawn

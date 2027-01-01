@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Game.Sim;
 
 namespace SimTests
@@ -64,6 +65,8 @@ namespace SimTests
             T("Talk: what is said stands in the file as it has to, and no speaker has two names", TalkIsWritten),
             T("Talk: every moment of the file is reached by the rules, or the file says that it is not in the game yet", TalkIsReached),
             T("Talk: a line comes letter by letter, and the key shows all of it, then the next", TalkIsTurned),
+            T("Places: in each of them the stand-in comes to its end, into the next one and back again", NobodyGetsStuck),
+            T("Places: each has a recorded game of its own, that no place beside it can change", EachPlaceHasATape),
             T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
             T("Play: a round of the stand-in never becomes one of the game's own tapes", PlayedRoundStaysOutOfTheGame),
         };
@@ -745,6 +748,7 @@ namespace SimTests
                 new[] { "--tuning-defaults" },
                 new[] { "--play=round.json" },                          // tools/godot_run.py picture --played
                 new[] { "--play=round.json", "--seed=2", "--ticks=900", "--tuning=t.json" },
+                new[] { "--record-sample=b.json", "--place=2" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600", "--tuning=t.json" },
                 new[] { "--tuning=t.json", "--ticks=3600", "--seeds=1", "--measure" }, // order does not matter
@@ -916,8 +920,7 @@ namespace SimTests
                 int at = state.IndexOf(mark, StringComparison.Ordinal);
                 if (at < 0) return;
                 at += mark.Length;
-                int moment = int.Parse(state.Substring(at, state.IndexOf('\n', at) - at));
-                if (moment > 0) heard.Add(Talk.Moments[moment - 1].Name);
+                heard.Add(state.Substring(at, state.IndexOf('\n', at) - at));
             });
         }
 
@@ -948,6 +951,66 @@ namespace SimTests
             string none = null;
             try { talk.Begin("no such moment"); } catch (ArgumentException e) { none = e.Message; }
             Check(none != null && none.Contains("no such moment"), "a moment that the file does not have is begun");
+        }
+
+        // ---------------------------------------------------------------- places (Assets/Sim/Places.cs). A game with one place passes all of this
+        private const int Longest = 36000; // ticks in which the stand-in is done with a place
+
+        /// <summary>It finds the places by itself. Measure.Leave says what somebody does who only wants to get out of one.</summary>
+        private static void NobodyGetsStuck()
+        {
+            MethodInfo leave = typeof(Measure).GetMethod("Leave");
+            for (int i = 0; i < Places.All.Count; i++)
+            {
+                Place place = Places.All[i], next = i + 1 < Places.All.Count ? Places.All[i + 1] : null;
+                Check(leave != null, "SimTests/Measure.cs has no `public static void Leave(ISimulation game, int way, List<Command> doing)`: what somebody does who only wants out of a place, way 1 to the next, -1 back");
+                Check(place.Number > 0 && place.Name != "" && place.Wide >= 960, place.GetType().Name + " needs a number from 1 on, a name, and to be as wide as the picture, 960");
+                Check(next == null || place.Number < next.Number, "two places have the number " + place.Number);
+                for (int seed = 1; seed <= 4; seed++)
+                {
+                    World world = GameFactory.CreateWorld(seed);
+                    Places places = ((IPlaces)world.Sim).Places;
+                    Rng chance = new Rng(seed ^ 0x57A4D);
+                    world.Step(new[] { new Command(1, "place", place.Number) });
+                    Action<List<Command>> standIn = doing => Measure.StandIn(world.Sim, world.Tick, chance, doing);
+                    Until(world, () => places.Done(place.Number), standIn, seed, "the stand-in does not come to the end of \"" + place.Name + "\"");
+                    if (next == null) continue;
+                    Until(world, () => places.Here.Number == next.Number && places.Going == 0, standIn, seed, "the stand-in does not go on from \"" + place.Name + "\" to \"" + next.Name + "\"");
+                    Until(world, () => places.Here.Number == place.Number && places.Going == 0, doing => leave.Invoke(null, new object[] { world.Sim, -1, doing }), seed,
+                        "nobody comes back from \"" + next.Name + "\" to \"" + place.Name + "\"");
+                    Check(places.Done(place.Number), "\"" + place.Name + "\" was done, and is not any more when one comes back");
+                }
+                for (int seed = 1; seed <= 3; seed++) StaysSound(Program.InPlace(place.Number, Scripted(seed * 101, 4000)));
+            }
+        }
+
+        private static void Until(World world, Func<bool> there, Action<List<Command>> hand, int seed, string otherwise)
+        {
+            List<Command> doing = new List<Command>();
+            for (int t = 0; !there(); t++)
+            {
+                Check(t < Longest, "seed " + seed + ": " + otherwise + " in ten minutes. It is left like this:\n" + world.CanonicalState());
+                doing.Clear();
+                hand(doing);
+                world.Step(doing);
+                string problem = world.Sim.Validate();
+                Check(problem == null, "seed " + seed + " tick " + world.Tick + ": " + problem);
+            }
+        }
+
+        private static void EachPlaceHasATape()
+        {
+            if (Places.All.Count == 0) return;
+            HashSet<int> has = new HashSet<int>();
+            foreach (string file in Directory.GetFiles(Path.Combine(FindProjectRoot(), "tests", "tapes"), "*.json"))
+            {
+                World world = Tape.Load(file).Replay();
+                Places places = ((IPlaces)world.Sim).Places;
+                if (!places.Left) has.Add(places.Here.Number);
+            }
+            foreach (Place place in Places.All)
+                Check(has.Contains(place.Number), "no recorded game stays in \"" + place.Name + "\". One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/"
+                    + place.GetType().Name.ToLowerInvariant() + ".json --place=" + place.Number + "  and its hash, which --replay=<file> says, goes into tests/expected.json");
         }
 
         // ---------------------------------------------------------------- a round of the stand-in

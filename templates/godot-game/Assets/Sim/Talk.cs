@@ -116,7 +116,7 @@ namespace Game.Sim
 
         public void Write(StateWriter w)
         {
-            w.Int("talk.moment", _moment); w.Int("talk.line", _line); w.Int("talk.since", _since); w.Bool("talk.held", _held);
+            w.Str("talk.moment", Now); w.Int("talk.line", _line); w.Int("talk.since", _since); w.Bool("talk.held", _held);
         }
     }
 }

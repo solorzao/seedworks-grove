@@ -6,8 +6,11 @@ namespace Game.Runtime
 {
     public static class Ease
     {
+        /// <summary>In the tick in which another place is there (Stage.Way) nothing glides: To is at its end at once.</summary>
+        public static bool Now;
+
         /// <summary>Closer to where it wants to be, by this part of the way: _lean = Ease.To(_lean, wanted, 0.15f), once in each tick.</summary>
-        public static float To(float from, float to, float by) { return from + (to - from) * by; }
+        public static float To(float from, float to, float by) { return Now ? to : from + (to - from) * by; }
 
         /// <summary>From 0 to 1, fast at first and gentle at the end.</summary>
         public static float Out(float part) { part = 1f - Mathf.Clamp(part, 0f, 1f); return 1f - part * part * part; }
