@@ -1,0 +1,30 @@
+# What is new in the studio
+
+For whoever makes games with it. Each line is something that you get, the newest first. When there is a newer studio, your dashboard
+shows you the lines that yours does not have yet. How a newer one comes to you stands in [README.md](README.md), under "A place of your own".
+
+## 1 January 2027
+
+- Try other numbers while you play: press F2, move a slider, play on. What feels right you keep, and your game gets it after one yes on the page.
+- The real game grows out of the quick sketch that you have played. Its rules, its look and its words are there from the first piece on, and nothing is made twice.
+- Your game can have letters of its own, as in a picture book, a comic or an old console. They come with the picture of the look that you choose.
+- Worlds in three dimensions: land and sea to walk along, grass, trees, houses whose windows light up in the evening, people and animals, and a day that becomes night.
+- A game with several places: you see a picture of each one before it is built, and say what should be different.
+- Three ways the story of your game could go. You choose one, mix them, or write your own. Where somebody talks, their words come one after the other on a board.
+- Music with a melody that belongs to your game, and comes back in each place in another mood.
+- Night with lamps and lanterns, snow, rain, falling leaves, fireflies and mist.
+- The page shows your game itself first, large, and below it how it has grown since its first picture.
+- A longer game goes on where you have closed it.
+- What you click on your page happens by your click, and no agent has to write it down for you.
+- You decide once, for all your games, whether the studio waits for your yes to a plan or begins at once. It asks first until you say otherwise.
+- Every game has a pause with settings, a best score, sounds and a tune from its first minute, and can be played with a gamepad.
+- A game that you began earlier can have most of this, too. The page offers it, and you say yes or not now.
+- The finished game for your friends has an icon and a page to read of its own.
+- After a stage the studio looks at your game with fresh eyes, and suggests the few things that would do it the most good.
+- A newer studio comes in with one click on your page.
+
+## 31 December 2026
+
+- Type `/run-studio` once, and the studio works by itself for hours. What only you can decide it asks on a page, and meanwhile it goes on with something else.
+- From one sentence to three pictures of how your game may look, and then to a quick sketch that you can play before anything is planned.
+- It works on Windows, Mac and Linux, and in the cloud while your computer is off.

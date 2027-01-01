@@ -438,6 +438,7 @@ plan too. When one is reached, it ends, and what was pushed until then is kept.
 
 | What | Where |
 |------|-------|
+| What is new in the studio, in plain words | `NEWS.md` |
 | What each rule of the studio is, such as C7, what holds it and what it cannot do | `CONTROLS.md` |
 | The seven principles behind them | `PRINCIPLES.md` |
 | What each agent does | `.claude/agents/` |

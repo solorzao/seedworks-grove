@@ -5,6 +5,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -115,6 +116,28 @@ class LookTests(NewerCase):
         self.assertFalse((self.studio / "tools" / "b.py").exists())
         git(self.studio, "merge", "-q", newer.REF)  # brought in by hand
         self.assertIsNone(newer.found())
+
+    def test_the_news_are_told_in_the_words_for_whoever_plays_and_only_what_is_not_here_yet(self):
+        old = "# News\n\n## Monday\n\n- A pause\n"
+        put(self.public, {"NEWS.md": old}, "The page of news")
+        self.assertEqual(["A pause"], self.found()["new"])
+        git(self.studio, "merge", "-q", newer.REF)
+        put(self.public, {"NEWS.md": old.replace("## Monday\n\n", "## Monday\n\n- Snow  that falls\n- Letters\n")}, "The flakes follow from the ticks")
+        last = put(self.public, {"tools/b.py": "x\n"}, "A seam")
+        self.assertEqual({"id": last, "new": ["Snow that falls", "Letters"], "more": 0}, self.found())
+        git(self.studio, "merge", "-q", newer.REF)
+        put(self.public, {"tools/b.py": "y\n"}, "Another seam")
+        self.assertEqual(["Another seam"], self.found()["new"], "nothing for a player is in it: then its headlines are told")
+
+    def test_the_page_of_news_can_be_read_by_whoever_has_never_programmed(self):
+        text = (REPO / newer.NEWS).read_text(encoding="utf-8")
+        days, lines = re.findall(r"(?m)^## (.+)$", text), re.findall(r"(?m)^- (.+)$", text)
+        self.assertEqual(days, sorted(days, key=lambda day: time.strptime(day, "%d %B %Y"), reverse=True), "the newest day comes first")
+        self.assertEqual(len(lines), len(set(lines)))
+        for line in lines:
+            self.assertLessEqual(len(line), 200, "the page cuts it off: " + line)
+            self.assertNotRegex(line, r"(?i)\b(commit|ticket|class|hook|agents?' pages|test(s|ed)?|json|C\d+|[\w/]+\.(py|cs|md))\b")
+            self.assertRegex(line, r"[.!?]$")
 
     def test_nothing_is_said_and_nothing_asked_where_it_cannot_be_known(self):
         put(self.public, {"tools/b.py": "x\n"}, "New")

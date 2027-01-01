@@ -6,8 +6,9 @@ Controls: C19 (only the person brings it in), C12 (one thing at a time comes int
   python tools/newer.py bring    bring it in: the person's, and on the dashboard a button
 
 The studio is made better at ADDRESS. `ask` puts git's own question to that address, and nothing else goes there. What it has and this
-studio has not is fetched into REF, which is no branch of anybody's. `found` says what that is, without the network. Both say nothing where
-there is no git, no network or no repository, for a pretend studio, and when studio.json says "newer": false.
+studio has not is fetched into REF, which is no branch of anybody's. `found` says what that is, without the network: the lines of its NEWS.md
+that the one here has not, and when it has none of them, the headlines of the commits. Both say nothing where there is no git, no network
+or no repository, for a pretend studio, and when studio.json says "newer": false.
 
 `bring` does what `git pull --no-rebase --no-edit <ADDRESS> main` does, and less: first git works out the whole merge without touching a file,
 and it is brought in only when nobody has changed the same lines and nothing that is not saved is in the way. It has the turn of a landing
@@ -37,7 +38,8 @@ REF = "refs/studio/newer"
 _named = ""  # the commit that ADDRESS itself has named to this program. REF alone proves nothing: every agent can write a ref
 ASK, FETCH = 10, 300  # seconds for git's question, and for what is new
 TURN = 15  # seconds for a piece of a game that is landing. The person has pressed a button and waits
-MOST = 12  # headlines that are shown
+NEWS = "NEWS.md"  # one line, "- ...", for each thing that somebody who makes games gets, the newest first
+MOST = 12  # lines that are shown
 SAY = " Say to Claude: \u201c%s\u201d"
 SAVE_IT = SAY % "Save everything in git, and then bring in what is new in the studio."
 LOOK_AT_IT = SAY % "Bring in what is new in the studio. The same lines were changed here and there: show me both, and I choose."
@@ -111,19 +113,29 @@ def _cut_off(top):
 
 
 def found():
-    """{"id": the newest commit there, "new": [headlines of what is missing here, the newest first], "more": how many more}, or None when
-    nothing is missing, or nobody knows of anything. No headlines: the history here is too short to say what is missing."""
+    """{"id": the newest commit there, "new": [what is missing here, a line each, the newest first], "more": how many more}, or None when
+    nothing is missing, or nobody knows of anything. No lines: the history here is too short to say what is missing."""
     try:
         top = _top()
         there = top and _named and wt.commit_of(top, _named)
         if not there or wt.holds(top, "HEAD", there):
             return None
         together = wt.git(top, "merge-base", "HEAD", there, fine=(0, 1)).code == 0
-        said = wt.git(top, "log", "--format=%s", "HEAD.." + there).out if together else ""
+        new = _news(top, there) if together else []
+        said = wt.git(top, "log", "--format=%s", "HEAD.." + there).out if together and not new else ""
     except (OSError, wt.Stop):
         return None
-    new = [records.one_line(line)[:200] for line in said.splitlines() if line.strip() and not line.startswith("Join:")]
+    new = [records.one_line(line)[:200] for line in new or said.splitlines() if line.strip() and not line.startswith("Join:")]
     return {"id": there, "new": new[:MOST], "more": max(0, len(new) - MOST)}
+
+
+def _news(top, there):
+    """The lines of NEWS.md there that the one here has not."""
+    def lines(at):
+        text = wt.git(top, "show", "%s:%s" % (at, NEWS), fine=None).out or ""
+        return [line[2:] for line in text.splitlines() if line.startswith("- ")]
+    here = set(lines("HEAD"))
+    return [line for line in lines(there) if line not in here]
 
 
 def bring(seen=None):
