@@ -1163,7 +1163,7 @@ class RunTests(Words):
     def setUp(self):
         super().setUp()
         text = read(".claude/skills/run-studio/examples.md")
-        self.first, self.look, self.story, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.first, self.look, self.story, self.world, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
@@ -1174,6 +1174,9 @@ class RunTests(Words):
         (self.frog / "docs" / "drafts").mkdir()
         for name in "abc":
             (self.frog / "docs" / "drafts" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")
+        for name in ("place-2", "place-3", "place-4"):
+            (self.frog / "docs" / "drafts" / (name + ".svg")).write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><title>A garden</title><desc>It rains.</desc></svg>', encoding="utf-8")
 
     def test_every_kind_of_item_has_its_paragraph(self):
         """`whats_next.py` sends the conversation there by the name of the kind."""
@@ -1383,11 +1386,14 @@ class RunTests(Words):
             self.assertTrue(example["about"] and all(one.startswith("frog ") for one in example["about"]))
             self.assertNotRegex(example["title"] + example["text"], r"\b[TREC]-?\d|\.py|\.md", "an id or a file, in what the person reads")
             for field in example["fields"]:
+                if "picture" in field:  # a place of the game: question.py knows that it needs no answer and has room for words
+                    self.assertFalse({"must", "words"} & set(field), field["id"])
+                    continue
                 if "choices" not in field:  # only room for their words, and nothing that could be suggested
                     self.assertEqual((field["must"], field["words"]), (False, "may"), field["id"])
                     continue
                 self.assertIn(field["suggest"], [c["id"] for c in field["choices"]], field["id"])
-                self.assertEqual((field["words"], [c for c in field["choices"] if not c["means"]]), ("may", []), field["id"])
+                self.assertEqual((field.get("words"), [c for c in field["choices"] if not c["means"]]), (None if example is self.world else "may", []), field["id"])
 
     def test_the_first_questions_ask_for_all_that_the_first_stage_needs(self):
         """Each part of it, and each of them in the place where the map looks for the answer."""

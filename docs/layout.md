@@ -118,7 +118,7 @@ tools/
   game_map.py                shows and marks the game map (C28)
   map_schema.py              the shape of both maps, and what check C28 reports
   question.py                asks the person on the dashboard, and puts the answers into their own pages; the first form holds the decision about the first stage (C19)
-  drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
+  drafts.py                  the three pictures of how a game may look, and one of each further place: what may stand in one, which were chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan (C19)
@@ -194,6 +194,7 @@ A tool adds these when they are needed:
 | `<game>/Assets/Art/icon.svg` | the agent `builder` | the game's icon, when somebody has drawn one. Without it `tools/program.py` makes one from the game's pictures |
 | `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
+| `<game>/docs/drafts/place-2.svg` | the agent `designer` | the second place of a game that has several, drawn before it is built, with its name and its sentences in it; `place-2b.svg` is the same drawn again. Which places there are says "The places" of `docs/spec.md`, and the person's yes stands under "Places" of `docs/design.md` (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |

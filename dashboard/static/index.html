@@ -433,6 +433,22 @@ p + .made { margin-top: 18px; }
   .choices.shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-inline: -16px; }
   .shots > .choice { grid-column: 1 / -1; }
 }
+/* The places of a game: all of them as one small band, and below it the row itself, which one pushes along from left to right. */
+.world { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 20px; }
+.strip { display: flex; overflow: hidden; border: var(--line-calm); border-radius: var(--r-md); background: var(--ink); }
+.strip button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.strip img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.strip button:focus-visible { outline-offset: -4px; outline-color: #fff; }
+.places { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 14px; margin: 0 -2px; }
+.place.ask { position: relative; flex: 0 0 min(82%, 288px); scroll-snap-align: start; grid-template-rows: auto auto 1fr auto; align-content: start; gap: 8px; padding: 0; border: 0; }
+.place .shot { overflow: hidden; border: var(--line-calm); border-radius: var(--r-md); background: var(--ink); }
+.place .shot img { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.place .look { border: 0; }
+.place .look figcaption { display: none; }  /* it is there to be seen beside the others, and its film lies on the page already */
+.now-body .place h3 { align-items: center; }
+.place h3 .btn { margin-left: auto; }
+.place p { margin: 0; line-height: 1.45; }
+.place.ask textarea { min-height: 46px; }
 .choice i { width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: #fff; }
 .choice i svg { visibility: hidden; }
 .choice[aria-pressed="true"] { background: var(--grow-pale); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -3114,7 +3130,15 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
    note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
 const sketches = {};  // each stays the node that it is, or it would flicker when its card is drawn anew
 const ADDED = "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.";
+const PLACE_ADDED = "Should anything be different here?";
 const sketchName = (c) => c.picture.split("/").pop().replace(".svg", "");
+/* The picture of one place, as it was drawn, or the game itself as it looks now, and the button that shows it large. */
+function placeShot(f, key, slug, places) {
+  const more = button("btn small", "larger/" + f.id, () => { const seen = places.filter((p) => p.img() && !p.img().hidden); showPlaces(seen, seen.findIndex((p) => p.key === "larger/" + f.id)); }, "Larger");
+  more.setAttribute("aria-label", "Larger: " + f.label);
+  const shown = f.picture === "game" ? lookOnCard(slug, "place") : sketches[key + "/" + f.picture] = sketches[key + "/" + f.picture] || sketch(slug, sketchName(f), f.label + ", as it was drawn", key);
+  return [el("div", "shot", shown), more];
+}
 function form(key, fields, waiting, slug) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
@@ -3122,6 +3146,7 @@ function form(key, fields, waiting, slug) {
   const said = {}, took = el("span"), count = el("span"), changed = [], rows = [];
   let at = null;  // the field that the hand was in last: ADDED stands there alone, or else in the first one that has a choice and a box
   const atIt = (row, hand, then) => { const was = hand.getBoundingClientRect().top; at = row; then(); scrollBy({ top: hand.getBoundingClientRect().top - was, behavior: "instant" }); };  // it may go above, and nothing moves under the hand
+  const asking = fields.filter((f) => !f.picture).length, places = [];  // a place of the game is there to be seen: it needs no answer
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
@@ -3137,8 +3162,9 @@ function form(key, fields, waiting, slug) {
       }
       return [c.id, b, c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
-    const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
-      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : null, note, full) : null, lack);
+    const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), [shot, more] = f.picture ? placeShot(f, key, slug, places) : [], row = el("section", "ask" + (f.picture ? " place" : ""), shot,
+      el("h3", "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
+      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : f.picture ? PLACE_ADDED : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
     row.setAttribute("aria-describedby", lack.id);
@@ -3163,8 +3189,21 @@ function form(key, fields, waiting, slug) {
     row.place = note && f.words === "must" ? note : press.length ? press[0][1] : note;
     row.open = () => missingIn(f, one) || (isHinted(f) && f.now && untouched(f));
     row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && row.place; };
+    if (f.picture) places.push({ key: "larger/" + f.id, label: f.label, means: f.help, img: () => row.querySelector(".shot img") });
     return row;
   }));
+  if (places.length) {
+    const those = rows.filter((row, i) => fields[i].picture), all = el("div", "places"), world = el("div", "world");
+    const small = those.map((row, i) => {
+      const img = el("img"), from = places[i].img(), b = button("", "strip/" + places[i].key, () => all.scrollTo({ left: row.offsetLeft - all.offsetLeft, behavior: smoothly() }), img);
+      img.alt = places[i].label;
+      if (from) img.src = from.src;
+      return b;
+    });
+    those[0].before(world);
+    all.append(...those);
+    world.append(...(those.length > 1 ? [el("div", "strip", small)] : []), all);
+  }
   /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
   const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
   const tellAdded = () => { const here = at && at.both() ? at : rows.find((row) => row.both()); for (const row of rows) row.adds(row === here); };
@@ -3178,7 +3217,7 @@ function form(key, fields, waiting, slug) {
     take.hidden = !free().length;
     also.textContent = (yesToo() ? "Your yes is among them: when you send it, the studio begins with this game. " : "") + "You can still change each one.";
     took.textContent = words;
-    count.textContent = (words ? " " : fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
+    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
   };
   const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
   const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
@@ -3315,7 +3354,22 @@ function showLarge(field, choices, at) {
   over(large);
   h.focus({ preventScroll: true });
 }
-large.addEventListener("close", () => { speakFrom(); large.replaceChildren(); if (!focusOn(byKey(large.from().replace("larger", "answer")), true)) focusNear("waiting", 0, true); });
+/* The places of a game in the same way, one after the other. There is nothing to choose: the yes is one for all of them, and stands below them. */
+function showPlaces(places, at) {
+  const img = el("img"), h = heading("large", ""), means = el("p", "f"), words = el("div", "", h, means), opened = performance.now();
+  const tell = () => { img.src = places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; };
+  const turn = (by) => { at = (at + by + places.length) % places.length; tell(); };
+  const step = (label, by) => { const b = button("btn small" + (by > 0 ? " first" : ""), "large/" + label, () => turn(by), label); b.addEventListener("dblclick", () => turn(by)); return b; };
+  words.setAttribute("role", "status");
+  large.from = () => places[at].key;
+  large.onkeydown = (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); turn(by); } };
+  large.onclick = (e) => { if (!e.target.closest(".large-foot") && performance.now() - opened > 500) large.close(); };
+  large.replaceChildren(img, el("div", "large-foot", words, el("div", "acts", step("Back", -1), step("Next", 1), button("btn small", "large/close", () => large.close(), "Close"))));
+  tell();
+  over(large);
+  h.focus({ preventScroll: true });
+}
+large.addEventListener("close", () => { speakFrom(); large.replaceChildren(); if (!focusOn(byKey(large.from().replace("larger", "answer")), true) && !focusOn(byKey(large.from()), true)) focusNear("waiting", 0, true); });
 
 // ==== the path: what waits for the person, from every game, always in the same order ====
 const STOPS = { gate: gateStop, question: questionStop, request: requestStops, trial: trialStop, experiment: experimentStop };
