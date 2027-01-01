@@ -4518,6 +4518,7 @@ function questionCard({ w, shows }) {
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
   const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null;  // a plan is read before the yes to it
+  const ofSketch = tick && q.fields[0].id === "sketch" ? el("div", "wide", q.play === "sketch" ? sketchFirst(w.game) : null, el("div", "asks", asked.node.firstChild)) : null;  // above the plan, which is changed by it
   const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
   if (more) more.tabIndex = -1;
   return [
@@ -4525,7 +4526,7 @@ function questionCard({ w, shows }) {
     el("div", "now-body",
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
-      tick && q.play === "sketch" ? el("div", "wide", sketchFirst(w.game)) : null,
+      ofSketch || (tick && q.play === "sketch" ? el("div", "wide", sketchFirst(w.game)) : null),
       tick && begun,
       asked.taking,  // above all that there is to read: the foot would hide it when the card opens
       first.trim() ? el("div", "wide prose", prose(first), more && el("p", "", button("link small", "answer/more", () => { focusOn(more); more.scrollIntoView({ block: "start", behavior: "instant" }); }, "Read more about it"))) : null,
