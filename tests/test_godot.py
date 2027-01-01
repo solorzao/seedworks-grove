@@ -2415,6 +2415,9 @@ class PictureTests(TempFolder):
         view.write_text(view.read_text(encoding="utf-8") + "// CreateTween()\n", encoding="utf-8")
         self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=200)
         self.assertIn("--settles=300", self.cmd)
+        view.write_text(view.read_text(encoding="utf-8").replace("CreateTween()", "PositionSmoothingEnabled = true"), encoding="utf-8")
+        self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=200)
+        self.assertIn("--settles=300", self.cmd, "Godot moves such a camera a little in each frame")
 
     def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
         """Windows takes no file away that somebody reads, and a browser shows also the half of a picture."""
@@ -3488,6 +3491,55 @@ func _initialize() -> void:
                 self.assertIn("the lamp fell over", str(godot_run.picture(self.game, self.tmp / "b.png", tape=tape, ticks=1500, report=lambda line: None)), "nobody looked")
         self.assertEqual(*pictures)
         self.assertTrue(goes[0] < 150 and goes[1] > 2390, goes)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_what_happens_where_nobody_looks_counts_as_in_a_frame_of_its_own(self):
+        """A game that began anew on the way to a late moment had a picture all the same, rests were played through, and a camera with a margin looked elsewhere."""
+        self.change("Assets/Game/PongView.cs", "        protected override void Write() { }", """        private sealed partial class Counts : Node { public int All; public override void _PhysicsProcess(double delta) { All++; } }
+        private readonly string _amiss = System.Environment.GetEnvironmentVariable("AMISS");
+        private int _rest; private bool _once; private Counts _counts; private Camera2D _eye;
+        public override void _Process(double delta)
+        {
+            base._Process(delta);
+            int tick = Runner.World.Tick;
+            if (_amiss == "physics" && _counts == null) AddChild(_counts = new Counts());
+            if (_amiss == "margin" && _eye == null) { AddChild(_eye = new Camera2D { DragHorizontalEnabled = true }); _eye.MakeCurrent(); }
+            if (_eye != null) _eye.Position = new Vector2(tick >= 100 && tick < 200 ? 1380f : 480f, 270f);
+            if (_rest > 0 && --_rest == 0) Runner.Resting = false;
+            if (tick != 100 || _once) return;
+            _once = true;
+            if (_amiss == "anew") Runner.Restart(1);
+            if (_amiss == "stands" || _amiss == "rests") Runner.Resting = true;
+            if (_amiss == "rests") _rest = 30;
+        }
+        protected override void Write() { Words.Say(_rest + " " + _counts?.All, 480f, 500f, 30); }""")
+        made, tape, goes, real = self.tmp / "made", self.tmp / "long.json", [], godot_run.run
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, made, tape=True))
+        tape.write_text(json.dumps({"seed": 3, "ticks": 420, "commands": []}), encoding="utf-8")
+        script = godot_run.PICTURE.read_text(encoding="utf-8")
+        (self.tmp / "picture.gd").write_text(script.replace("\t_draw(drawn)\n", '\t_draw(drawn)\n\tprint("FRAME")\n'), encoding="utf-8", newline="\n")
+
+        def run(cmd, *more, **others):
+            ended = real(cmd, *more, **others)
+            goes.append(ended.out.count("FRAME\n"))
+            ended.out = ended.out.replace("FRAME\n", "")
+            return ended
+
+        def look(how, settles=godot_run.AT_REST):
+            with mock.patch.dict(os.environ, AMISS=how), mock.patch.object(godot_run, "_settles", lambda game: settles):
+                problem = godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=400, report=lambda line: None)
+            return str(problem) if problem else (self.tmp / "a.png").read_bytes()
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None), mock.patch.object(godot_run, "run", run), \
+                mock.patch.object(godot_run, "PICTURE", self.tmp / "picture.gd"), mock.patch.object(godot_run, "PICTURE_LIMIT", 450):  # as above
+            for how, said in (("anew", "the game began anew by itself after tick 100, and the recorded game goes on there"),
+                              ("stands", "the recorded game stands still after tick 100. The game waits for something")):
+                with self.subTest(how):
+                    self.assertIn(said, str(look(how))[:400])
+            for how in ("rests", "physics", "margin"):
+                with self.subTest(how):
+                    goes.clear()
+                    self.assertTrue(look(how) == look(how, 100000), "another picture")
+                    self.assertTrue(how != "rests" or 90 < goes[0] < 130, goes)
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_recorded_game_that_stands_still_or_begins_anew_is_no_picture_of_it(self):

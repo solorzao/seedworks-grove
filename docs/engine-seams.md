@@ -139,6 +139,9 @@ was written and tested for C# 9.
   and a way with fewer frames asks for fewer sizes. With one size for all, both ways gave the same file.
   What Godot moves itself (a `Tween`, a `Timer`, particles, a shader's `TIME`) stands still meanwhile. So the last 300 ticks before a moment have a
   frame each where the code of a game names one of these, and the last 60 where it does not, as the whole kit does not.
+  While a game rests or goes slowly nothing is skipped, nor after it has begun anew. And where a node of the game has a `_PhysicsProcess`, or a
+  `Camera2D` a margin (`DragHorizontalEnabled`), every tick has its frame, for what they show depends on each of them. What a view counts while it
+  draws (`Paint`, `Write`, `_Draw`) is not seen in between: it belongs into `Live`.
 - In three dimensions such a frame of 1152 by 648 takes the processor 0.6 to 0.8 seconds, and the flat part of it 0.15. Smoother edges
   (MSAA) are 0.3 of it. So without a graphics card `picture` draws one frame before each moment and not 5, unless a light needs several
   until it is right, and the three dimensions of the film at half the width and height and without MSAA. The moments were the same to the

@@ -246,7 +246,8 @@ TAPE_LOOKS = '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'
 SETTLES, AT_REST = 300, 60  # ticks that each have a frame before a moment of a recorded game: those before them go by in a few (godot_tape.cs)
 # What goes by Godot's own clock, and not by the ticks of the rules as all of the kit does. It needs the more of them until it has come to rest
 GODOTS_CLOCK = re.compile(r"\b(?:Create(?:Tween|Timer)|Tween|Timer|ToSignal|_(?:Physics|physics_)[Pp]rocess|TIME|\w*Animat(?:ion|ed)\w*|\w*Particles\w*|SubViewport\w*"
-                          r"|(?:Rigid|Soft|Character|Vehicle)Body\w*|\w*Volumetric\w*|Sdfgi\w*|VoxelGI|ReflectionProbe|VisibleOnScreen\w*|AutoExposure\w*|(?:Use)?Taa)\b")
+                          r"|(?:Rigid|Soft|Character|Vehicle)Body\w*|\w*Volumetric\w*|Sdfgi\w*|VoxelGI|ReflectionProbe|VisibleOnScreen\w*|AutoExposure\w*|(?:Use)?Taa"
+                          r"|(?:Position|Rotation)Smoothing\w*|(?:position|rotation)_smoothing\w*)\b")
 MOMENTS = 9  # of a recorded game, when nobody says which
 # What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
 LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
