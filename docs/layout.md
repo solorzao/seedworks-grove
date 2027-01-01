@@ -26,6 +26,7 @@ studio.json                  the versions of the studio and of Godot, the budget
 .github/
   workflows/tests.yml        every test once more on GitHub's machines: Windows, a Mac and Linux, after a push to main
   workflows/looks.yml        every look of the games, drawn on a Mac of GitHub's with a real graphics processor, after a push to main that changes how games are drawn
+  looks/                     a trial for that Mac alone: why two looks ran at one picture a second there. It goes when that is known
 .claude/
   settings.json              starts the hooks; what may run without a question, and what nobody may edit
   agents/                    one file for each role
