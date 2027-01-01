@@ -37,7 +37,7 @@ namespace Game.Runtime
         private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
         private const int Rest = 10; // so many frames of the same size, and the window is no longer being pulled larger
 
-        private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture, Shade; public Rect2 Around; public float Made; } // Made: pixels for a unit
+        private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture, Shade, Line; public Rect2 Around, Lined; public bool Place; public float Made; } // Made: pixels for a unit
 
         private readonly Dictionary<string, Picture> _pictures = new Dictionary<string, Picture>();
         private readonly List<ImageTexture> _old = new List<ImageTexture>(); // what was drawn a moment ago may still need them
@@ -48,6 +48,7 @@ namespace Game.Runtime
         private float _far; // the same without the camera
         private float _settled; // and that, when the textures were made
         private int _still;
+        private readonly Rim _rim = new Rim();
 
         /// <summary>From units of the draft to places in the window. The AffineInverse() of it says where in the draft the mouse is.</summary>
         public Transform2D Stage { get; private set; } = Transform2D.Identity;
@@ -122,6 +123,7 @@ namespace Game.Runtime
             Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, Whole(origin));
             _share = 0f;
             _bright = false;
+            _rim.Begin();
             Place(Vector2.Zero);
         }
 
@@ -159,12 +161,27 @@ namespace Game.Runtime
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
             if (!_alone) Throws(name, at, turn, stretch, tint);
+            if (!_alone && Style.Now.Outline > 0f)
+            {
+                Transform2D there = new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+                foreach (Rim.Part one in _rim.Behind(name, there, picture.Box, tint?.A ?? 1f, picture.Place, _strewn)) Line(one.Name, one.At, one.Seen);
+            }
             Place(at, turn, stretch);
             _on.DrawTextureRect(picture.Texture, picture.Box, false, Faded(tint));
             Place(Vector2.Zero);
         }
 
-        private bool _alone; // without its shadow, for that is there already
+        private bool _alone, _strewn; // without its shadow, for that is there already; and a thing of its own beside others, no part of a figure
+
+        private void Line(string name, Transform2D there, float seen)
+        {
+            Picture picture = Find(name);
+            if (picture.Line == null) return;
+            There = there;
+            Go();
+            _on.DrawTextureRect(picture.Line, picture.Lined, false, Faded(new Color(Style.Now.Ink, seen)));
+            Place(Vector2.Zero);
+        }
 
         /// <summary>The shadow of a drawing on what lies behind it, in a style where all is cut from paper: always to the right and down, and farther from what is larger or nearer.</summary>
         private void Throws(string name, Vector2 at, float turn, Vector2? stretch, Color? tint)
@@ -244,6 +261,7 @@ namespace Game.Runtime
                 Color dark = Style.Now.Shadow;
                 Long(picture.Shade, picture.Around, at + Away(picture, 1f), left, right, longer, new Color(dark, dark.A * (tint?.A ?? 1f)));
             }
+            if (picture.Line != null) Long(picture.Line, picture.Lined, at, left, right, longer, new Color(Style.Now.Ink, tint?.A ?? 1f));
             Long(picture.Texture, picture.Box, at, left, right, longer, tint);
         }
 
@@ -298,7 +316,9 @@ namespace Game.Runtime
             {
                 float x = (i + 0.14f + 0.72f * Any(number, i, 1)) * apart, its = size * (1f - smaller * Any(number, i, 2));
                 if (x < left || x > right) continue;
+                _strewn = true;
                 Draw(names[(int)(Any(number, i, 3) * names.Length)], new Vector2(x, path(x)), 0f, new Vector2(Any(number, i, 4) < 0.5f ? -its : its, its), tint);
+                _strewn = false;
             }
         }
 
@@ -371,9 +391,16 @@ namespace Game.Runtime
             if (picture.Texture != null && picture.Made >= wanted * 0.99f) return picture;
             picture.Made = picture.Texture == null ? wanted : Mathf.Min(most, wanted * Spare);
             if (picture.Texture != null) _old.Add(picture.Texture);
+            if (picture.Line != null) { _old.Add(picture.Line); picture.Line = null; }
             using Image image = new Image();
             Error error = image.LoadSvgFromString(picture.Svg, picture.Made);
             if (error != Error.Ok) throw new InvalidDataException("Godot cannot draw Assets/Art/" + name + ".svg: " + error);
+            if (Style.Now.Outline > 0f)
+            {
+                using Image line = Rim.Of(image, picture.Box, size, Style.Now.Outline, out picture.Lined, out picture.Place);
+                line?.GenerateMipmaps();
+                if (line != null) picture.Line = ImageTexture.CreateFromImage(line);
+            }
             image.FixAlphaEdges(); // else a dark rim shows where it is turned or stretched
             image.GenerateMipmaps();
             picture.Texture = ImageTexture.CreateFromImage(image);
@@ -405,6 +432,7 @@ namespace Game.Runtime
             {
                 if (picture.Texture != null) { _old.Add(picture.Texture); picture.Texture = null; }
                 if (picture.Shade != null) { _old.Add(picture.Shade); picture.Shade = null; }
+                if (picture.Line != null) { _old.Add(picture.Line); picture.Line = null; }
             }
         }
 

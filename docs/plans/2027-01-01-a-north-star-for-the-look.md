@@ -53,7 +53,10 @@ game looks beside the star (`worktree.py verify --star`), and the person reads t
 `Assets/Game/Kit/Style.cs` is the switch, and each style is a class in a file of its own beside it. Its head says what a style can change: a pass over the
 finished picture (`Pass`), how painted things take the light (`Light`), what three dimensions get once (`Dress`), how a
 drawing is changed before Godot draws it (`Cut`) and what shadow it throws on what lies behind it (`Shadow`).
+With `Outline` and `Ink` each drawing has a line around it, whatever lies behind it: it is made once, as the drawing's picture is (`Kit/Rim.cs`).
 `space.Lines(colour, width)` in `Dress` gives lines around things that have depth (`Kit/Lines.cs`), and `space.Over(code)` a shader that knows how far away things are.
+A pass that looks at the picture more softly asks `level_(how many units)` for the copy to read. Godot's two renderers blur these copies to
+a different degree, so a number that fits in one of them loses its lines in the other. Judge a pass in Forward+, as the games run, and not with `gl_compatibility`.
 `Kit/Front.cs` draws the words on a page of their own in front of a pass, so they stay sharp. Nobody who builds a view thinks of any of it.
 
 - `STUDIO_STYLE=<style>` shows a game in another style. For the studio's pictures only: nothing is written. It can say all that the
