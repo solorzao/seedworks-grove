@@ -226,7 +226,18 @@ namespace Game.Runtime
             _board.ShadowColor = new Color(Shade, 0.2f * show);
             _board.SetCornerRadiusAll((int)round);
             Screen.Place(Vector2.Zero);
+            if (Style.Now.Stepped) { Stairs(box, _board.BgColor); return; }
             _on.DrawStyleBox(_board, box);
+        }
+
+        /// <summary>A board whose corners are two steps, each as large as a point of the picture.</summary>
+        private void Stairs(Rect2 box, Color color)
+        {
+            float one = Style.Now.Point(_on.GetViewportRect().Size) / Screen.Stage.Scale.X;
+            box = new Rect2((box.Position / one).Round() * one, (box.Size / one).Round() * one);
+            _on.DrawRect(box.GrowIndividual(-2f * one, 0f, -2f * one, 0f), color);
+            foreach (float x in new[] { box.Position.X, box.End.X - one }) _on.DrawRect(new Rect2(x, box.Position.Y + 2f * one, one, box.Size.Y - 4f * one), color);
+            foreach (float x in new[] { box.Position.X + one, box.End.X - 2f * one }) _on.DrawRect(new Rect2(x, box.Position.Y + one, one, box.Size.Y - 2f * one), color);
         }
 
         /// <summary>How many units these words take.</summary>
@@ -250,10 +261,10 @@ namespace Game.Runtime
             if (shadow)
             {
                 Vector2 low = at + new Vector2(0f, made * 0.07f);
-                for (int soft = 3; soft > 0; soft--)
+                for (int soft = Style.Now.Stepped ? 0 : 3; soft > 0; soft--)
                     _on.DrawStringOutline(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, made * soft / 9,
                         new Color(Shade, 0.13f * color.A), oversampling: sharp);
-                _on.DrawString(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, new Color(Shade, 0.4f * color.A), oversampling: sharp);
+                _on.DrawString(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, new Color(Shade, (Style.Now.Stepped ? 0.85f : 0.4f) * color.A), oversampling: sharp);
             }
             _on.DrawString(Art.Heavy, at, words, HorizontalAlignment.Left, -1f, made, color, oversampling: sharp);
             art.Place(Vector2.Zero);

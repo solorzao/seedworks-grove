@@ -1852,11 +1852,12 @@ def dress(game_dir):
 
 
 def letters_of(place, copy):
-    """Put the letters of the picture and the style that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+    """Put the letters of the style that the person has chosen into a copy, or those of the picture when the style has none of its own (tools/letters.py).
+    Returns whether that was anything new."""
     import drafts
     import letters
-    import styles
-    name = drafts.font_of(drafts.chosen(place.game), styles.chosen(place.game))
+    import star
+    name = star.letters_of(place.game) or drafts.font_of(drafts.chosen(place.game))
     return bool(name) and letters.lay(copy.game, name)
 
 
@@ -2662,7 +2663,17 @@ def update(place, tid, back=False):
 
 
 # --------------------------------------------------------------------------- verify
-def verify(place, tid):
+def _beside_its_star(place, copy, tip, said, godot, otherwise):
+    """What QA has seen of the game beside the picture that the person has chosen: for the event, {} when there is nothing to say."""
+    import star
+    since = git(copy.folder, "log", "-1", "--format=%ct", tip, "--", *(place.prefix + one for one in ("Assets/Game", "Assets/Art"))).out
+    text, lacks = star.held(copy.game, said, int(since or 0)) if godot else (None, "")
+    if lacks and (place.role == "qa" or said):
+        raise Stop("%s: %s." % (otherwise, lacks))
+    return {} if text is None else {"star": text}
+
+
+def verify(place, tid, star=None):
     """Record the yes of whoever asks to what is saved at this moment, when the checks pass on it. They take minutes, and other tickets are
     saved meanwhile. So all that could have changed since is looked at once more behind them."""
     role, otherwise = place.role, "%s cannot have a yes" % tid
@@ -2674,6 +2685,7 @@ def verify(place, tid):
             copy, tip, _ = _to_say_yes_to(place, tid, otherwise)
             back = _sent_back(place, tid)
         godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
+        beside = _beside_its_star(place, copy, tip, star, godot, otherwise)
         print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
         checks = check(place, copy, tip, godot, otherwise, ": not all checks pass on what is saved (%s). When the fault is in a test or in "
                        "the hash of a recorded game, qa mends it, saves, and says yes to that. Else the ticket goes back to the builder, with "
@@ -2686,7 +2698,7 @@ def verify(place, tid):
                 raise Stop("%s: something was saved in its copy while the checks ran (%s). Look at that, and run this again." % (otherwise, now[:7]))
             told_left_out(place, copy)
             lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
-                                       checks=checks, godot=godot, checked_with=by))
+                                       checks=checks, godot=godot, checked_with=by, **beside))
     if lost:
         raise Stop("the yes was not recorded: %s." % lost)
     print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s" % (role, tid, tip[:7], named(own)))
@@ -3428,6 +3440,8 @@ def main(argv=None):
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")
         if name == "update":
             s.add_argument("--put-back", action="store_true", help="take back what was brought in and is not saved")
+        if name == "verify":
+            s.add_argument("--star", metavar="close", help="how the game looks beside the north star of the person's choice: close, or what is different, in one sentence for them")
         if name == "land":
             s.add_argument("--without-godot", action="store_true", help="there is no Godot here, and it lands all the same")
         if name == "remove":
@@ -3447,7 +3461,7 @@ def main(argv=None):
             no_sketch(place, tid)
         no_sketch(place, getattr(a, "after", None))
         mend(place, place.top)
-        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": verify, "list": lambda place, _: list_copies(place),
+        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": lambda *it: verify(*it, a.star), "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except (Stop, OSError) as e:  # OSError: a full disk, a file that stays closed. To run the command again does no harm
