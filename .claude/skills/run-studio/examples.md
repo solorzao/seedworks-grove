@@ -1,4 +1,4 @@
-# Four whole questions
+# Five whole questions
 
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
 
@@ -97,5 +97,26 @@ Here the sketch was T-0001. What the person has said about it stands in the text
  ],
  "about": ["frog T-0004"],
  "then": "The game is games/frog, the ticket T-0004, blocked after three rounds; its copy is still there with the tests of qa. On safe or hit: the tech-lead agent writes it into section 2.4 of docs/spec.md and into the ticket's Acceptance criteria. Commit that, close this one, and go on as .claude/skills/build/SKILL.md says at 'A ticket in `blocked` goes on', at step 3. On give-up: `python tools/ticket.py move --project-dir games/frog T-0004 blocked --given-up --answer <Q-id>`, then `python tools/worktree.py remove --project-dir games/frog T-0004`, close this one, and commit the ticket and log/events.jsonl."
+}
+```
+
+## What would do your game good?
+The designer's points, at most three, after its look at the whole game. The label is its first sentence as it stands, for that becomes the wish of the person's, and `help` its second one, what one sees now. Each field is one point, and the last one is for what they have noticed themselves: it can stay empty, so one click takes all that is suggested.
+```json
+{
+ "title": "The Frog: what would do your game good?",
+ "text": "Everything that was planned for your frog game so far is built. So the studio has looked at it as somebody does who sees it for the first time, a whole round from the first hop to the last life. These three things would do it the most good, it thinks. Whether they make it more fun, only you can say: play a round first if you like.\n\nA yes is a wish of yours and nothing more. The studio writes down how it would build it, and you say yes to that before anything changes. What you leave alone is not suggested again.",
+ "fields": [
+  {"id": "trucks", "label": "In the last lane long trucks come with a horn and a wide gap behind them, so that the end of each road is a moment of its own.", "help": "Now: the four lanes look alike. From the first hop to the far side the same four cars come by, and nothing new does for the whole round.", "suggest": "yes", "words": "may",
+   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "You see how it would be built, and say yes once more"},
+               {"id": "leave", "label": "Leave it", "means": "Nobody asks you about it again"}]},
+  {"id": "far-side", "label": "The frog that has crossed stays sitting on the far side, so that you see your roads as a row of frogs.", "help": "Now: at the end of each road the frog is gone in the same moment, and only the small number in the corner goes up by one.", "suggest": "yes", "words": "may",
+   "choices": [{"id": "yes", "label": "Yes, I want that", "means": "The same: you see it written out first"},
+               {"id": "leave", "label": "Leave it", "means": "The number in the corner is enough"}]},
+  {"id": "own", "label": "What have you noticed yourself?", "help": "Something that bothered you, or that you missed. A few words are enough, and it can stay empty.", "must": false, "words": "may"}
+ ],
+ "play": "game",
+ "about": ["frog suggestions"],
+ "then": "The game is games/frog. 1. For each field with yes, or with words that want it in another way: `python tools/request.py new --project-dir games/frog --ask ' <the label of the field, and their own words behind it>' --part <part>`, the part of trucks is more-to-play, the part of far-side action-feedback. 2. What they say in own, and a yes with a question in it, goes the way of a wish: the item `wish` in run-studio. 3. Close this one, and commit games/frog/requests and log/events.jsonl. whats_next.py names the drafts then: each is written out, and they come on one card. This answer is no yes to any of them. What they left is not suggested again: the next look gets this question."
 }
 ```

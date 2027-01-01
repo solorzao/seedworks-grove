@@ -1694,6 +1694,138 @@ class StageTests(NextBase):
         self.assertEqual([i["key"] for i in whats_next.items(view)["now"]], ["concept demo concept"])
 
 
+class LookTests(NextBase):
+    """Somebody who has never made a game does not know what to ask for. So the studio looks at it itself when it is built, and says what it sees."""
+    LOOK = "look demo suggestions"
+
+    def built(self):
+        """The first short piece is in the game, the person has played it, and there is a picture of it."""
+        self.slice()
+        self.mark("slice")
+        self.ticket("T-0001", "done", title="Hop")
+        self.landed("T-0001")
+        self.picture()
+
+    def picture(self):
+        (self.game / ".studio").mkdir(exist_ok=True)
+        (self.game / ".studio" / "look.png").write_bytes(b"a picture")
+
+    def landed(self, tid):
+        self.emit("ticket.moved", ticket=tid, data={"from": "qa", "to": "done"})
+
+    def suggest(self, say="yes"):
+        """What the designer has found is asked about and answered."""
+        qid = self.ask("demo suggestions", title="What would do your game good?")
+        self.assertNotIn(self.LOOK, self.now())
+        self.answer(qid, say)
+        self.assertNotIn(self.LOOK, self.now())
+        question.close(qid, "a yes becomes a request")
+        return qid
+
+    def test_it_comes_once_for_each_state_of_the_game_and_before_the_gate(self):
+        self.built()
+        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.assertIn("in the background", self.one("look")["how"])
+        self.assertIn('"about": ["demo suggestions"]', self.one("look")["how"])
+        qid = self.suggest()
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.landed("T-0001")
+        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.assertIn("what they have said to earlier points: python tools/question.py show %s." % qid, self.one("look")["how"])
+
+    def test_a_look_that_found_nothing_is_a_look_too(self):
+        self.built()
+        words = shlex.split(self.one("look")["how"].split("python tools/studio_events.py ")[1].split("\n")[0])
+        self.emit("note", "critique written: docs/critique-loop.md", actor="designer")
+        self.assertIn(self.LOOK, self.now(), "the other tasks of the designer are no look")
+        self.assertEqual(self.call(studio_events._cli, words)[0], 0)
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.landed("T-0001")
+        self.assertIn(self.LOOK, self.now())
+
+    def test_a_question_that_was_taken_back_has_told_the_person_nothing(self):
+        self.built()
+        question.close(self.ask("demo suggestions"), "one point is out of date", take_back=True)
+        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.suggest()
+        self.assertEqual(self.now(), ["gate demo slice"])
+
+    def test_a_look_of_which_no_point_holds_is_written_down_too(self):
+        """Else the list would name it again and again, and each time an agent would look for minutes."""
+        self.built()
+        self.assertIn("When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note", self.one("look")["how"])
+
+    def test_the_card_of_the_gate_comes_at_the_same_time_and_the_look_goes_on_beside_it(self):
+        self.built()
+        self.gate("slice")
+        self.assertEqual(self.now(), [self.LOOK])
+        self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.assertEqual(self.now(), [], "the designer is at work on it")
+
+    def test_it_holds_up_neither_the_gate_nor_what_the_person_is_to_play(self):
+        self.built()
+        self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.ticket("T-0002", "ready", title="Playtest", kind="playtest")
+        self.emit("agent.stopped", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.assertEqual(self.now()[:2], ["play demo T-0002", self.LOOK], "what is to be played is built")
+
+    def test_after_the_last_stage_it_comes_before_the_open_question(self):
+        self.built()
+        for stage in map_schema.STAGES[1:]:
+            self.mark(stage)
+            self.gate(stage, "approve")
+        self.assertEqual(self.now(), [self.LOOK])
+        self.suggest()
+        self.assertEqual(self.now(), ["next demo next"])
+
+    def test_there_is_none_while_anything_is_under_way_or_waits_to_be_taken_up(self):
+        self.built()
+        for stage in ("backlog", "ready", "building", "review", "qa", "blocked"):
+            self.ticket("T-0002", stage)
+            self.assertNotIn(self.LOOK, self.now(), stage)
+        qid = self.ask("demo T-0002")
+        self.assertNotIn(self.LOOK, self.now(), "they are asked about what is in the way")
+        self.answer(qid)
+        self.assertNotIn(self.LOOK, self.now(), "their answer may mean work")
+        question.close(qid, "not now")
+        self.assertIn(self.LOOK, self.now(), "it was put off")
+        self.ticket("T-0002", "done")
+        made = wish.make("demo", "a red ball")
+        self.assertNotIn(self.LOOK, self.now())
+        wish.take(made, "you get a request")
+        self.assertIn(self.LOOK, self.now())
+        rid = self.new()
+        self.assertNotIn(self.LOOK, self.now())
+        self.fill(rid)
+        self.assertNotIn(self.LOOK, self.now(), "its card waits for their yes")
+
+    def test_there_is_none_while_the_stage_has_parts_that_nobody_has_begun_or_decided_about(self):
+        self.built()
+        self.mark("slice", done=False, only=["controls"])
+        self.assertIn("start demo controls", self.now())
+        self.assertNotIn(self.LOOK, self.now())
+        self.mark("slice", needed="later", only=["controls"])
+        self.assertEqual(self.now(), ["parts demo slice"])
+
+    def test_there_is_none_of_a_sketch_or_of_a_game_without_a_picture(self):
+        self.built()
+        (self.game / ".studio" / "look.png").unlink()
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.picture()
+        self.ticket("T-0001", "done", kind="sketch")
+        self.assertNotIn(self.LOOK, self.now())
+
+    def test_a_yes_to_a_suggestion_is_no_yes_to_a_request(self):
+        self.built()
+        self.suggest()
+        rid = self.new()
+        self.fill(rid)
+        with a_run():
+            self.assertNotEqual(self.cli("approve", "--project-dir", str(self.game), rid)[0], 0)
+        self.assertEqual([r["status"] for r in self.view()["game"]["demo"]["requests"]["list"]], ["draft"])
+
+
 class RunBase(NextBase):
     def setUp(self):
         super().setUp()
