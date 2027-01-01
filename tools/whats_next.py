@@ -31,8 +31,9 @@ In a game with several places (drafts.places) the designer draws the further one
 the question about "<game> places". Nothing waits for it. What they said yes to is cut into tickets once the second gate has its yes.
 When the person chooses another story or another look afterwards, those that no ticket names yet are drawn and shown anew, and none is cut before that.
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
-is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it. While they read the plan, the tests of its
-first ticket are written in its copy, when the game grows out of the sketch (tools/grow.py): the ticket stays in ready, and nothing is built.
+is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it. As soon as the tech lead has moved
+its first ticket to ready and the sketch can be played, the tests of it are written in its copy, when the game grows out of the sketch (tools/grow.py), also
+before the question about the plan stands on the page: the ticket stays in ready, and nothing is built.
 When the first round of a game is in it, when one of its further places is whole, and when everything that is planned for a stage is built, somebody
 looks at the game who sees it for the first time (`look`), and the person is asked what of it they want: once for each of these. The question about
 "<game> suggestions" says that there was a look, unless it was taken back, or a note in the log when nothing was found. No building and no question
@@ -694,14 +695,21 @@ def _of_game(view, asked, slug, title, state, folder):
                 "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, (
                     "They have decided that the studio does not wait for their yes: building begins once the question is there, with docs/spec.md in `show`, and the page says so"
                     if at_once else "Nothing is built before the yes"), _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
-        elif any(q["state"] == question.OPEN and _shows_plan(q, slug) for q in asked) and "tech-lead" not in roles and not begins:
-            t = _first_of_plan(folder, tickets["list"], [Path(name).stem for q in asked if q["state"] == question.OPEN and _shows_plan(q, slug) for name in q["show"]])
+        shows = [q for q in asked if q["state"] == question.OPEN and _shows_plan(q, slug)]
+        its = sketch.of(folder) if written and not making else None
+        cut = bool(its) and _cut(slug, max(tried or its["done"], told.get("answered", "")))
+        if not begins and (shows and "tech-lead" not in roles or cut):
+            t = _first_of_plan(folder, tickets["list"], [Path(name).stem for q in shows for name in q["show"]])
+            if t and not shows and (t["stage"] != "ready" or "tech-lead" in roles and t["id"] not in moved):
+                t = None  # the tech lead has not come to it yet, or is changing it
             anew = bool(t) and _of_an_older_sketch(folder, t["id"])
             old = bool(t) and not anew and t["id"] in tested and _other_by_now(folder, t["id"])
             if t and t["id"] not in held and (anew or old or t["id"] not in tested):
-                add("build", [t["id"]], "Write the tests of the first piece while you read the plan", (
-                    "Tests are no game, so they need no yes to the plan, and with one the building begins at once. %(before)sThen the qa agent in the background, step 3 of "
-                    "/build%(what)s. %(id)s stays in ready until the yes: no stage building, and no builder") % {"id": t["id"], "before": (
+                add("build", [t["id"]], "Write the tests of the first piece %s" % ("while you read the plan" if shows else "beside the plan"), (
+                    "%(first)sTests are no game, so they need no yes to the plan, and with one the building begins at once. %(before)sThen the qa agent in the background, step 3 of "
+                    "/build%(what)s. %(id)s stays in ready until the yes: no stage building, and no builder") % {"id": t["id"], "first": "" if shows else (
+                        "Commit what the tech-lead agent has written until now, and once more when `create` names a file of its that has come since. " if "tech-lead" in roles else
+                        "Commit the plan, and first do the item plan: the person waits for that question. "), "before": (
                         "python tools/worktree.py update --project-dir %s %s" % (place, t["id"]) + " brings the plan as it is now into its copy. " if old else
                         ("" if t["stage"] == "ready" else "python tools/ticket.py move --project-dir %s %s ready, and commit that. " % (place, t["id"])) + (
                             "" if sketch.copy_of(folder, t["id"]) and not anew else
@@ -747,6 +755,13 @@ def _of_game(view, asked, slug, title, state, folder):
             ". The brief also names the points of the look with fresh eyes, in a sentence each: python tools/question.py show %s" % points[0] if points else "") + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
+
+
+def _cut(slug, since):
+    """Is the plan newer than `since`, when the rules of the sketch changed last or the person said what is to be different: a ticket of it was made or
+    moved after that, or a tech lead has ended its work?"""
+    return any((e.get("ts") or "") > since and (e.get("project") == slug and e.get("type") in ("ticket.created", "ticket.moved") and e.get("actor") == "tech-lead"
+                                                or (e.get("type"), e.get("actor")) == ("agent.stopped", "tech-lead")) for e in studio_view.sound_events())
 
 
 def _first_of_plan(folder, tickets, shown):
