@@ -133,7 +133,7 @@ namespace Game.Sim
         public static readonly Spots Wall = new Spots(900, new Spot(0, 0), new Spot(1000, 0), new Spot(2000, 0), new Spot(3000, 0), new Spot(-1000, 0), new Spot(-2000, 0), new Spot(-3000, 0), new Spot(8000, 8000));
         private static readonly int[] StarX = { 0, 4000, -4000 };
         public bool Begun;
-        public int X, Z, Caught, Px, Py, Hits, Floor;
+        public int X, Z, Vx, Vz, Caught, Px, Py, Hits, Floor;
         public readonly Talk Talk = new Talk();
         public void Start(Rng rng) { X = 0; Z = 5000; Caught = Px = Py = Hits = Floor = 0; Begun = false; Talk.End(); }
         public void Step(IReadOnlyList<Command> commands, Rng rng)
@@ -151,6 +151,8 @@ namespace Game.Sim
             }
             if (Talk.Step(again)) return;
             if (!Begun && Floor == 90 && (x != 0 || z != 0)) { Begun = true; Talk.Begin("Hello"); return; }
+            if (!Begun && Floor == -800 && Z < 4000) { Begun = true; Talk.Begin("Hello"); return; }
+            Vx = x * 75; Vz = z * 75;
             X += x * 75;
             if (Wall.Gap(X, Z) < 0) X -= x * 75;
             Z += z * 75;
@@ -161,7 +163,7 @@ namespace Game.Sim
         public string Validate() { return null; }
         public void Write(StateWriter w)
         {
-            w.Bool("begun", Begun); w.Int("x", X); w.Int("z", Z); w.Int("caught", Caught); w.Int("hits", Hits); w.Int("floor", Floor); w.Int("bell_x", 480000); w.Int("bell_y", 270000);
+            w.Bool("begun", Begun); w.Int("speed_x", Vx); w.Int("speed_z", Vz); w.Int("x", X); w.Int("z", Z); w.Int("caught", Caught); w.Int("hits", Hits); w.Int("floor", Floor); w.Int("bell_x", 480000); w.Int("bell_y", 270000);
             if (Caught < 3) { w.Int("star.x", StarX[Caught]); w.Int("star.z", -5000); }
             Talk.Write(w);
         }
@@ -221,9 +223,21 @@ class WalksInAYard(WalkCase):
         self.assertLess(marks[0][0], 260, "10 m, and round a wall of 8: not along it and back again")
         self.assertLess(max(abs(self.number("x", "back") + 6000), abs(self.number("z", "back") - 4000)), 700)
         self.assertLess(self.walked("go to 8 8", "mark as near as one comes")[0][0][0], 200)
-        for line, why in (("go to moon", "the state has no moon.x with a moon.z. So say it in numbers, or with one of these: begun, x, z, "),
+        for line, why in (("go to moon", "the state has no moon.x with a moon.z. It has a place for: speed, bell, star. Or say it in numbers, as in `-17 -23`"),
                           ("go to -6 90 within 30", "is not reached: x is "), ("go to 1.5 2", "`1.5` is no whole number")):
             self.assertIn(why, self.walked("wait 1", line)[1])
+
+    def test_who_is_stopped_by_a_talk_on_the_way_is_told_lines_that_get_there(self):
+        _, problem = self.walked("lift -800", "go to 5 2")
+        self.assertIn("On the way a talk begins. So write `until talk != 0:` with this line below it, set in, then `again each 50 until talk = 0`, and then this line once more", problem)
+        _, problem = self.walked("lift -800", "until talk != 0:", "  go to 5 2", "again each 50 until talk = 0", "go to 5 2", "mark there")
+        self.assertIsNone(problem)
+        self.assertLess(max(abs(self.number("x", "there") - 5000), abs(self.number("z", "there") - 2000)), 700)
+
+    def test_a_wrong_line_is_told_also_when_the_lines_are_done_by_then(self):
+        for line, why in (("mrk a star", "this is no line of a walk"), ("go to satr", "the state has no satr.x"), ("wait until cought = 1", "the state has no `cought`"), ("wait 0", "`0` is no whole number from 1 on")):
+            self.assertRegex(self.walked("until caught = 1:", "  go to star", "  " + line, "mark done")[1], f"line 3 `{line}`, tick .*{why}")
+        self.assertIn("with `:` at its end a line is `3 times:`", self.walked("wait 1", ":")[1])
 
     def test_a_few_lines_are_done_again_and_again(self):
         marks, problem = self.walked("until caught = 3:", "  go to star", "", "  mark a star  # each", "3 times:", "\tlift 2", "\twait 4", "mark done")
@@ -233,6 +247,7 @@ class WalksInAYard(WalkCase):
         for lines, why in ((("3 times:", "  wait 1", "  2 times:", "    wait 1"), "^the walk stopped in line 3 `2 times:`, tick 1: it cannot stand in another one"),
                            (("wait 1", "3 times:", "wait 1"), "line 2 `3 times:`, tick 1: what is done again stands below it"),
                            (("wait 1", "until caught = 3:", "  mark here"), "line 2 `until caught = 3:`, tick 1: no time goes by"),
+                           (("wait 1", "until caught = 3:", "  wait 2"), "line 2 `until caught = 3:`, time 300, tick 601: it is still not so after 300 times"),
                            (("wait 1", "lift 2:", "  wait 1"), "with `:` at its end a line is `3 times:` or `until caught = 20:`"),
                            (("3 times:", "  lift 1", "  lift 1 until floor = 2 within 1"), "line 3 .*, time 2, tick 4: not so within 1 ticks")):
             self.assertRegex(self.walked(*lines)[1], why)
