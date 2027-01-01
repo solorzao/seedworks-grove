@@ -144,6 +144,7 @@ SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
+NOT_GROWN = "Its sketch could not be laid in"
 LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
@@ -1771,10 +1772,11 @@ def lay_what_all_have(place, copy):
 
 
 def lay_grown(place, sketch, copy):
-    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns the commit."""
+    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns (the commit, what it says). It is a
+    help and no condition: when something in it goes wrong, the copy is there without it, and the ticket says what is missing and where it lies."""
     import grow
     import sketch as sketch_tool
-    name, its = grow.called(place.slug), copy_for(place, sketch["ticket"])
+    name, its, file = grow.called(place.slug), copy_for(place, sketch["ticket"]), copy.game / "tickets" / (copy.ticket + ".md")
     try:
         tip, deep = commit_of(its.folder, "HEAD"), place.prefix + "Assets"
         begun = git(its.folder, "log", "--format=%H", "-1", "--fixed-strings", "--grep=" + LAID, tip).out.strip()
@@ -1785,16 +1787,24 @@ def lay_grown(place, sketch, copy):
         found = sketch_tool.numbers(its.game)
         came, own, left, other = grow.lay(copy.game, name, given, changed, lambda path: (git(
             its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode("utf-8", "surrogateescape"), found)
-        wrong = grow.record(copy.game)
-        file = copy.game / "tickets" / (copy.ticket + ".md")
-        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(
-            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes(), found, left, other))
-        records.write_atomic(file, text.encode("utf-8"))
-    except OSError as e:
-        raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
+        numbers = b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes()
+        try:
+            wrong = grow.record(copy.game)
+        except Exception as e:  # noqa: BLE001  (what it has laid in is there all the same)
+            wrong = ["it could not be tried: %s" % _why(e)]
+        what, lines = GROWN, grow.for_ticket(name, sketch["ticket"], came, own, wrong, numbers, found, left, other)
+    except Exception as e:  # noqa: BLE001  (whatever it is, the first piece of the game can be begun)
+        git(copy.folder, "reset", "-q", "--hard")
+        git(copy.folder, "clean", "-q", "-f", "-d", "-x")
+        what, lines = NOT_GROWN, grow.not_laid(sketch["ticket"], seen_from_studio(its.game), _why(e))
+    records.write_atomic(file, ticket_tool.fill_section(records.read_text(file), "Evidence", lines).encode("utf-8"))
     _all_taken(copy)
-    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GROWN], copy.ticket, "system"))
-    return commit_of(copy.folder, "HEAD")
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([what], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD"), what
+
+
+def _why(e):
+    return records.one_line("%s: %s" % (type(e).__name__, e))[:300]
 
 
 def lay_later(place, copy):
@@ -1946,7 +1956,9 @@ def create(place, tid, from_main=False, after=None):
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     if GIVEN in dict(map(reversed, laid)):
         print("What every new game has is laid into it and saved. Its ticket says there, under Evidence, what is left to do and for whom.")
-    if grown and laid:
+    if NOT_GROWN in dict(map(reversed, laid)):
+        print("WARNING: the copy is there, and the sketch %s is not laid into it. Its ticket says under Evidence why, and where the sketch lies." % grown["ticket"])
+    elif grown and laid:
         print("The game as its sketch %s was is laid into it and saved, under its own names. Its ticket says there, under Evidence, what is where%s" % (
             grown["ticket"], "." if not any("At the beginning" in line for line in records.read_text(copy.game / "tickets" / (tid + ".md")).splitlines()) else
             ", and what was not as it should be."))
@@ -2011,7 +2023,7 @@ def _make(place, copy, head, old, go_on, lay=()):
         git(place.top, "branch", "-q", "--set-upstream-to=refs/heads/" + place.branch, copy.branch)  # what it lands on
         if not (copy.game / "game.json").is_file():
             raise Stop("%s got no copy: git made one, and the game was not in it." % copy.ticket)
-        laid = [(commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
+        laid = [commit if isinstance(commit, tuple) else (commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)
