@@ -80,13 +80,13 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 - `GET /api/styles`: `[{"id", "name", "says", "for", "views": [3 addresses]}]`, for the gallery at the start.
 - `GET /api/picture?project=<slug>&style=<picture>-<style>-<view>` and `&star=<view>`: one picture.
 - The question about the pictures has the field `look` as it has now, and each of its choices may have `"styles": ["water", "pixel", "book"]`, the suggested one
-  first. The card shows each picture in its styles and views; the answer holds `look: "b"` and `style: "water"`. Both are taken with the one click.
+  first. The card shows each picture in its styles and views; the answer holds both in the field `look`: `{"choice": "b", "style": "water", "words": ""}`. Both are taken with the one click.
 - `POST /api/styles` `{"project", "do": "show"}`: the game itself in other styles, made in the background. `{"do": "take", "style"}`: the person takes one.
 - The state of a game has `star`: `{"style", "name", "views": [...], "now": <address of the newest picture>}` or null.
 
 ## 7. The way of a new game
 
-1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea.
+1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea, as `about: "style water"` of the wish.
 2. The `designer` draws the three pictures as it does now, each for the style in which it is strongest, or all three for the one that the person has named. In three
    dimensions it builds the one scene.
 3. `tools/styles.py show` draws them in four to six styles that fit. The suggested style comes first.

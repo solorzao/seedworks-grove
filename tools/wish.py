@@ -15,7 +15,8 @@ What becomes of it goes on: `take` once more gives a newer answer, such as that 
 
 A wish lives in the event log and nowhere else. Its kind:
   wish       anything they want, notice or ask. `about` is a request such as R-0001 when they said it with their no to it (tools/request.py)
-  new-game   an idea for a new game; `title` is its name when they gave one
+  new-game   an idea for a new game; `title` is its name when they gave one. `about` is the style that they liked among the studio's examples, "style pixel"
+             (tools/styles.py), or "". It is a wish and no choice: they choose when they see their own idea in several
   played     how it was to play. `about` says what was played: "", a ticket such as T-0007, or a version such as E-0001/a
   story      what shall go otherwise in the story of their game. `about` is the moment: "story he-takes-off-his-cap" (tools/story.py), or "" for all of it
   model      what shall look or sound otherwise. `about` is the model, and the version they looked at: "model hanne" or "model hanne/2a" (tools/models.py)
@@ -35,7 +36,7 @@ from question import HALF, NotThePerson, Refused, _project, _turn, _written, is_
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
 KINDS = ("wish", "new-game", "played", "story", "model", "picture")
-ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?|picture (?:now|draft|T-[0-9]{4,}|story/[a-z0-9][a-z0-9-]{0,59})")
+ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model|style) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?|picture (?:now|draft|T-[0-9]{4,}|story/[a-z0-9][a-z0-9-]{0,59})")
 POINTED = ".studio/pointed"  # where the pictures of a game lie with the numbers on them
 WAITS, TAKEN = "waits", "taken"
 MOST_TEXT, MOST_TITLE, MOST_ANSWER = 5000, 80, 1000
@@ -140,6 +141,7 @@ def tell(wish):
     lines += ["name of the game: " + wish["title"]] if wish["title"] else []
     lines += ["said with their no to %s, which is closed for good. If it says what they want instead, that is a new draft for the same part of the map. "
               "If it only says why, or not now, your answer is enough" % wish["about"] if wish["about"].startswith("R-")
+              else "they liked this style among the studio's own examples: %s. That is a wish, and they choose when they see their own idea" % wish["about"].partition(" ")[2] if wish["about"].startswith("style ")
               else ("about the %s %s" % tuple(wish["about"].split(" "))) if " " in wish["about"] else "played: " + wish["about"]] if wish["about"] else []
     lines += ["| " + line for line in wish["text"].splitlines()]
     lines += _pointed(wish) if wish["kind"] == "picture" else []
