@@ -1332,10 +1332,11 @@ namespace Game.Tests
             Check(Kept.Ask(_runner), "nothing lies there");
             bool? there = null;
             int pieces = 0;
-            for (; there == null && pieces < 100000; pieces++)
+            for (System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew(); there == null && time.Elapsed.TotalSeconds < 20.0; pieces++)
             {
                 there = Kept.Comes(_runner, 0.0);
                 if (there == null && _runner.Coming) Check(_runner.World.Tick < tick, "it says that it is on its way, and it is there");
+                else if (there == null) Thread.Sleep(1); // its file is still being read, and that is no matter of how often one asks
                 Kept.Look(_runner);
             }
             Check(there == true && pieces > 1 && !_runner.Coming && _runner.World.Tick == tick && _runner.World.StateHash() == hash, "in " + pieces + " pieces it comes to " + _runner.World.Tick + " and not to " + tick);
