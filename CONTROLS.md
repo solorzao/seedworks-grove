@@ -115,6 +115,9 @@ somebody who sets out to deceive.
   come in as QA's work: `save` lists such files, and QA has to look at them.
   What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
   a copy of the game that it made to try something.
+- **C12**: a ticket that its builder has left in `blocked` goes to `review` without another builder only when nothing
+  but tests has changed since that builder's last save and every check has passed on the copy as it stands, in Godot too
+  (`tools/ticket.py`). It goes by the log for that, and QA's yes runs every check once more.
 - **C12**: a builder belongs to the first ticket whose copy it writes in or that it names to a tool, for as long as
   it lives. Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a
   ticket's file, also that you gave it up. Whoever moves a ticket on that you gave up takes that back, also an agent.

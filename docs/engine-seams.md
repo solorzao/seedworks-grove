@@ -225,8 +225,10 @@ passes. Not when a test was red or an error was printed before: then it is the g
 What Godot printed lies in the game's `.studio/crashes/`, the newest eight.
 A fault of the game's that ends Godot only now and then passes that way too. So the line counts the crashes of the same game within a day,
 and from the second on it says to look for a fault of the game's.
-As long as a test ends now and then in any of the Godots, none of them is ended: on 2027-01-01 five of eight were only slow. When nothing has
-ended for two minutes, or for four times as long as the slowest test until then, those still at work stand still. Such a part, with no red test and
+As long as a test ends now and then in any of the Godots, none of them is ended: on 2027-01-01 five of eight were only slow. Nor is one whose
+game goes on: the copy that is played writes down the game's tick once a second. Before that counted, a long way through a game cost the fox four
+whole runs. One test has 15 minutes then. When nothing has ended and no game has gone on for two minutes, or for four times as long as the slowest
+test until then, those still at work stand still. Such a part, with no red test and
 no error, is played once more too, alone. If it stands still again it is red and names the test, and the rest that stood still is not tried again.
 A game that hangs only now and then passes that way too. So the line names the test that each stood at: when it is the same one another time, look for a fault of the game's.
 
