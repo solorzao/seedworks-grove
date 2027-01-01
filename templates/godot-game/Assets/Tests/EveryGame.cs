@@ -216,7 +216,7 @@ namespace Game.Tests
         private async Task TapeReplays()
         {
             await Heard();
-            await Ticks(12, "the game does not go on while it is played"); // in ticks, not seconds: on a slow computer a paddle is at the edge by then, and nothing shows there
+            await Ticks(12, "the game does not go on while it is played"); // in ticks, not seconds: on a slow computer what was moved is at its edge by then, and nothing shows there
             // Now too: a command that is a tick late on the tape can lead to the same place in the end.
             Check(_runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "in the middle of the game the replay of the tape is in another state than the game");
             Play(false);
