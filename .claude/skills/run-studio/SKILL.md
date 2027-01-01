@@ -14,7 +14,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 ## The round
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its line says where to begin, "The items" the rest. What `git status --short` shows at first is of one that was cut off: make nothing twice.
-3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
+3. Commit what the item wrote, always with `log/events.jsonl`. Then again from 2.
 4. Nothing left: end the turn with one sentence. A hook refuses it without a bell. When all waits for the person and they were not told yet, first send one PushNotification: the game, and what they can do now. Never for progress.
 
 An item is over when its work is committed, agents are at work on it, or an open question names it in `about`.
@@ -36,7 +36,7 @@ An item is over when its work is committed, agents are at work on it, or an open
 **wish**: `python tools/wish.py show <W-id>`. One wish can be several things.
 - A new game: steps 1 to 4 of `/new-game`, with their title or a short one out of their words. Then the item `concept`.
 - Something else in a game: a draft with their words (`request`). A number that nobody knows: `experiment`. Something that is broken: the `tech-lead` agent makes a ticket with their words. What the game is to be: a question with `into`.
-- About the sketch, before the yes to the plan: the `tech-lead` agent changes a plan that is there by it, and you take its question back first. Not their game at all: a second sketch.
+- About the sketch, before the yes to the plan: the `tech-lead` agent changes a plan that is there by it, and you take its question back first. After the yes, until a ticket has landed: one question at once, with each point: in the first version, or later. Not their game at all: a second sketch.
 - A question of theirs: look it up and answer.
 - How it was to play a ticket goes into its Evidence section, in their words. Whether it is done, the item `play` asks. Playing a version decides nothing. What bothered them is a wish too.
 
@@ -44,7 +44,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`. It also
 
 A wish that has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`, which comes as `request` when these tickets are done. The answer says why it waits and until when.
 
-**bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2. The ticket is an item `build` then, with the bundle's path in its title.
+**bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
 **drafts**: the `designer` agent gets the game, the names of the files, and after a no their words. Look at the picture that `show` makes, and ask as the second example has it, with the designer's names and sentences. Nothing waits for the click: until then what is drawn goes by the picture that you suggest, and the `builder`, `reviewer` and `qa` agents get its path.
 
@@ -88,7 +88,7 @@ A wish that has to wait for something to be built is taken up at once too: a dra
 Write it into `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds four whole ones: read both before your first question.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say so where they read it.
 - No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards: they may be gone. Look at the list once more right before `ask`.
-- It stands on its own: which game, how far it is, what hangs on it. They have forgotten everything. Plain words, no ids.
+- It stands on its own, for they have forgotten all: which game, how far it is, what hangs on it. Plain words, no ids.
 - All that belongs to one thing in one form, also where a skill says "One question per message".
 - Choices, each with what it means for the game (`means`), a suggestion wherever there is one (`suggest`, and why in the text), and room for their own words (`words`: "may").
 - `into` for what belongs into the person's pages, one field for a heading. The label and their words go there as they stand, so it is a sentence for that page, made of what they have said. What still needs the yes to a request gets no `into`: it goes into the request, and onto the page after the yes.
@@ -103,6 +103,6 @@ Also overnight: the four gates; the yes to a request; the plan of the game, and 
 What they type does not begin with `<`. Answer, do what they say, go on with the round. A decision that they type is recorded before anything else runs, above all before `whats_next.py`: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. They end the run with a word: `python tools/running.py end --why ' <their words>'`, then stop the bell.
 
 ## When it does not go on
-- The same thing fails twice: a question about that item, with what was wanted, what you tried and what you suggest. Go on with something else. What a guard or Claude Code refuses stays refused: no way around it, no second try.
+- The same thing fails twice: a question about that item, with what was wanted, what you tried and what you suggest. What a guard or Claude Code refuses stays refused: no way around it, no second try.
 - A program is missing: a question about every item that needs it (`python tools/setup_computer.py` says how to get it).
 - They hold the studio: the list names only `save`. Begin nothing: end the turn.
