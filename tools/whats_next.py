@@ -79,10 +79,11 @@ import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_view  # noqa: E402
 import versions  # noqa: E402
+import weight  # noqa: E402
 import wish  # noqa: E402
 import worktree  # noqa: E402
 
-KINDS = ("newer", "save", "answered", "wish", "story", "bug", "drafts", "sketch", "carry-on", "versions", "pick", "try", "build", "sort", "blocked", "request", "experiment",
+KINDS = ("newer", "save", "answered", "wish", "story", "bug", "drafts", "sketch", "carry-on", "versions", "pick", "try", "build", "heavy", "sort", "blocked", "request", "experiment",
          "concept", "plan", "sent-back", "parts", "start", "finished", "play", "look", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 OFFER = "what-new-games-have"  # tools/older.py
@@ -521,6 +522,11 @@ def _of_game(view, asked, slug, title, state, folder):
                 "First one of them alone, the one that the others build on: commit it, and begin to build it. Then this list names the rest. "
                 if first else "") + "The tech-lead agent goes through %(ids)s of %(place)s. "
                 "None stays in the backlog: ready, or blocked with what is in the way")
+    heavy = _guarded(lambda: weight.due(folder)) if folder and planned else []
+    if heavy:  # no click is needed for it, as for a red check
+        add("heavy", sorted(one["what"] for one in heavy), "Find out why your game takes so much of the computer, and make it lighter",
+            "python tools/weight.py mend %s writes the ticket, with what was measured, where, and since which piece. Commit it with log/events.jsonl, and `build` names it. "
+            "What is being built goes on beside it" % place)
     uncut = _uncut(folder, tickets["list"], old) if planned and state["gates"]["stages"][map_schema.STAGES[1]]["state"] == "approved" and free(PLACES) else {}
     if uncut and "tech-lead" not in roles:
         add("sort", [PLACES], "Cut the work on %s into pieces" % _in_line(uncut), (

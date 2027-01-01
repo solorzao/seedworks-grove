@@ -9,18 +9,73 @@
     "laptop": {
       "name": "a small laptop",
       "means": "Light and thrifty: it runs on a laptop without a graphics card of its own, also on one that is some years old.",
-      "takes": {"fps": 30, "cpu_ms": 16, "gpu_ms": 22, "rules_ms": 2, "memory": 1000, "graphics": 500, "draws": 1000, "triangles": 700000, "garbage": 500, "disk": 300}
+      "takes": {
+        "fps": 30,
+        "cpu_ms": 16,
+        "gpu_ms": 22,
+        "rules_ms": 2,
+        "memory": 1000,
+        "graphics": 500,
+        "draws": 1000,
+        "triangles": 700000,
+        "garbage": 500,
+        "disk": 300
+      }
     },
     "computer": {
       "name": "an ordinary computer",
       "means": "Room for a rich world: it runs on most computers that people play on.",
-      "takes": {"fps": 60, "cpu_ms": 8, "gpu_ms": 11, "rules_ms": 3, "memory": 2000, "graphics": 1500, "draws": 2500, "triangles": 2500000, "garbage": 1000, "disk": 600}
+      "takes": {
+        "fps": 60,
+        "cpu_ms": 8,
+        "gpu_ms": 11,
+        "rules_ms": 3,
+        "memory": 2000,
+        "graphics": 1500,
+        "draws": 2500,
+        "triangles": 2500000,
+        "garbage": 1000,
+        "disk": 600
+      }
     },
     "gaming": {
       "name": "a computer for games",
       "means": "All that looks beautiful, also where it costs much: it needs a computer with a strong graphics card.",
-      "takes": {"fps": 60, "cpu_ms": 8, "gpu_ms": 11, "rules_ms": 4, "memory": 4000, "graphics": 4000, "draws": 6000, "triangles": 8000000, "garbage": 2000, "disk": 2000}
+      "takes": {
+        "fps": 60,
+        "cpu_ms": 8,
+        "gpu_ms": 11,
+        "rules_ms": 4,
+        "memory": 4000,
+        "graphics": 4000,
+        "draws": 6000,
+        "triangles": 8000000,
+        "garbage": 2000,
+        "disk": 2000
+      }
     }
   },
-  "matters": {"rules_ms": 0.5, "memory": 150, "graphics": 100, "draws": 250, "triangles": 250000, "garbage": 200, "disk": 50, "cpu_ms": 2, "gpu_ms": 2}
+  "matters": {
+    "rules_ms": 0.5,
+    "memory": 150,
+    "graphics": 100,
+    "draws": 250,
+    "triangles": 250000,
+    "garbage": 200,
+    "disk": 50,
+    "cpu_ms": 2,
+    "gpu_ms": 2
+  },
+  "why": {
+    "draws": "x",
+    "triangles": "x",
+    "disk": "x",
+    "memory": "x",
+    "graphics": "x",
+    "garbage": "x",
+    "cpu_ms": "x",
+    "gpu_ms": "x",
+    "rules_ms": "x",
+    "fps": "x"
+  }
 }
