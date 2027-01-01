@@ -1316,9 +1316,9 @@ class BudgetCapTests(MalformedBase):
     def used_at_block(self):
         return self.stops()[-1]["data"]
 
-    def test_default_is_150_and_matches_the_studio_file(self):
+    def test_default_is_250_and_matches_the_studio_file(self):
         mod = load_hook("budget_guard")
-        self.assertEqual(mod.DEFAULT_BUDGET, 150)
+        self.assertEqual(mod.DEFAULT_BUDGET, 250)
         shipped = json.loads((REPO / "studio.json").read_text(encoding="utf-8"))
         self.assertEqual(shipped["budgets"]["tool_calls_per_ticket"], mod.DEFAULT_BUDGET)
 
@@ -1345,22 +1345,22 @@ class BudgetCapTests(MalformedBase):
             "file is empty": "",
             "file is deeply nested": "[" * 200000,
         }
-        self.seed(149)
+        self.seed(249)
         for name, text in cases.items():
             with self.subTest(studio_json=name):
                 (self.root / "studio.json").write_text(text, encoding="utf-8")
-                self.assertEqual(self.call().returncode, 0, "149 of 150 is under the default cap")
+                self.assertEqual(self.call().returncode, 0, "249 of 250 is under the default cap")
         self.seed(1)
         for name, text in cases.items():
             with self.subTest(studio_json=name):
                 (self.root / "studio.json").write_text(text, encoding="utf-8")
                 r = self.call()
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertEqual(self.used_at_block(), {"used": 150, "cap": 150})
+                self.assertEqual(self.used_at_block(), {"used": 250, "cap": 250})
 
     def test_missing_studio_json_is_the_default_cap(self):
         (self.root / "studio.json").unlink()
-        self.seed(149)
+        self.seed(249)
         self.assertEqual(self.call().returncode, 0)
         self.seed(1)
         self.assertEqual(self.call().returncode, 2)

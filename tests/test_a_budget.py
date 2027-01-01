@@ -183,14 +183,14 @@ class KeptTests(AgentBase):
             self.used(1)
         self.assertEqual(self.ask().returncode, 2)
 
-    def test_what_is_done_after_the_stop_counts_too_and_the_message_says_so(self):
+    def test_what_is_done_after_the_stop_counts_too_and_the_message_says_what_the_human_can_do(self):
         self.used(3)
         self.assertIn("used 3 tool calls (cap 3)", self.ask().stderr)
         self.used(2)  # reading for the report, and the two commands
         self.cap(5)
         said = self.ask().stderr
         self.assertIn("used 5 tool calls (cap 5)", said)
-        self.assertIn("What you still do counts too, so the new number has to be well above this one.", said)
+        self.assertIn("The human gives the ticket as many calls again, or splits it.", said)
 
 class AfterTheCapTests(AgentBase):
     """The commands with which a builder ends still go through, or its work would be lost."""
@@ -220,7 +220,7 @@ class AfterTheCapTests(AgentBase):
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("still work", r.stderr)  # it was told so, and then refused one of the two
         for part in ("has used 13 tool calls (cap 3)", "No command and no edit of yours goes through any more", "what is not saved",
-                     "The conversation with the human moves the ticket to `blocked`", "budgets.tool_calls_per_ticket in studio.json"):
+                     "The conversation with the human moves the ticket to `blocked`", "gives it as many calls again"):
             self.assertIn(part, r.stderr)
 
     def test_a_long_command_is_read_in_a_moment(self):
@@ -228,6 +228,39 @@ class AfterTheCapTests(AgentBase):
         begun = time.monotonic()
         self.assertEqual(self.ask(command="worktree.py " * 20000).returncode, 2)
         self.assertLess(time.monotonic() - begun, 10)
+
+
+class MoreStepsTests(AgentBase):
+    """The person gives one ticket the whole limit once more (tools/ticket.py more-steps, which a click on the dashboard calls too)."""
+
+    def more(self, ticket="T-0001", project="pong", actor="human"):
+        fc.emit("ticket.more_steps", "x", project=project, actor=actor, ticket=ticket)
+
+    def stopped(self):
+        r = self.ask()
+        return r.stderr.partition(". ")[0].partition(": ")[2] if r.returncode else ""
+
+    def test_each_time_the_person_says_so_it_is_the_whole_limit_again(self):
+        self.used(3)
+        self.assertIn("used 3 tool calls (cap 3)", self.stopped())
+        self.more()
+        self.assertEqual(self.stopped(), "")
+        self.used(3)
+        self.assertIn("used 6 tool calls (cap 6)", self.stopped())
+        self.more()
+        self.more()
+        self.used(5)
+        self.assertEqual(self.stopped(), "")
+        self.used(1)
+        self.assertIn("used 12 tool calls (cap 12)", self.stopped())
+
+    def test_only_what_the_person_has_said_counts_and_only_for_this_ticket_of_this_game(self):
+        self.more()
+        fc.emit("project.created", "pong begins anew", project="pong", actor="human")
+        for not_theirs in ({"actor": "builder"}, {"actor": "producer"}, {"actor": "system"}, {"ticket": "T-0002"}, {"project": "frog"}):
+            self.more(**not_theirs)
+        self.used(3)
+        self.assertIn("used 3 tool calls (cap 3)", self.stopped())
 
 
 class ClockTests(AgentBase):
@@ -381,15 +414,15 @@ class FaultTests(AgentBase):
     def test_a_cap_that_cannot_be_read_is_the_default(self):
         for budgets in (None, [], {}, {"tool_calls_per_ticket": "many"}, {"tool_calls_per_ticket": True}, {"tool_calls_per_ticket": 1e400}):
             with self.subTest(budgets):
-                self.assertEqual(budget_guard.budget_cap({"budgets": budgets}), 150)
-        self.assertEqual(budget_guard.budget_cap({}), 150)
+                self.assertEqual(budget_guard.budget_cap({"budgets": budgets}), 250)
+        self.assertEqual(budget_guard.budget_cap({}), 250)
         (self.root / "studio.json").write_text("{ torn", encoding="utf-8")
-        self.used(149)
+        self.used(249)
         self.assertEqual(self.ask().returncode, 0)
         self.used(1)
         r = self.ask()
         self.assertEqual(r.returncode, 2)
-        self.assertIn("150 tool calls (cap 150)", r.stderr)
+        self.assertIn("250 tool calls (cap 250)", r.stderr)
 
     def test_an_inner_error_allows(self):
         self.used(3)
@@ -445,7 +478,7 @@ class ReadingTests(Base):
         for command in ("grep project.created log/events.jsonl", "ls"):
             fc.emit("tool.used", "Bash", project="pong", actor="builder", ticket="T-0001", data={"command": command})
         self.assertEqual(len(budget_guard.events_about(self.events, "T-0001", "project.created")), 2)
-        self.assertEqual(budget_guard.calls_used("T-0001", "pong"), 2)
+        self.assertEqual(budget_guard.calls_used("T-0001", "pong"), (2, 0))
 
     def test_no_other_line_is_parsed(self):
         with open(self.events, "w", encoding="utf-8") as fh:

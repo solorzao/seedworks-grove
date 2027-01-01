@@ -248,11 +248,12 @@ def lay(game, name, given, changed, base, numbers=()):
             data = told_apart(path, data)
         own_file = code and (path in began and not began[path] or path in aims)  # the studio has another one of this name by now, or Sketch.cs gets it
         if its.is_file() and path != FACTORY and not own_file:  # a file of every game
-            if path not in changed:
+            here = its.read_bytes()
+            if path not in changed or here == data:  # the picture that they chose has letters of its own: both have them from there
                 continue
             was = base(path)
-            if its.read_bytes() != was:
-                data, twice = older._merged(its.read_bytes(), was or b"", data, False)
+            if here != was and not any(b"\0" in one for one in (here, was or b"", data)):  # letters and pictures cannot be put together: the sketch's own, which they have seen
+                data, twice = older._merged(here, was or b"", data, False)
                 if twice:
                     own.append(path)
                     continue

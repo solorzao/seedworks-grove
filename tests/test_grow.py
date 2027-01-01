@@ -237,6 +237,21 @@ class LaidTests(Grown):
         self.assertTrue(self.read(other).endswith("// of a newer studio\n"))
         self.assertIn("`%s` of the sketch was not taken" % other, self.read("tickets/T-0001.md"))
 
+    def test_letters_and_pictures_that_both_have_are_never_put_together_like_words(self):
+        """The mountain line stood still: the chosen picture had letters of its own, the studio had become newer, and no copy could be made for its first piece."""
+        same, other = "Assets/Art/words.ttf", "Assets/Art/sign.png"
+        self.stage("T-0003", "building")
+        for name, data in ((same, b"\0\1letters\0"), (other, b"\0of the sketch\0")):
+            (self.sketch / name).write_bytes(data)
+        self.yes("save", "T-0003", "-m", "its letters", role="builder")
+        self.stage("T-0003", "done")
+        for name, data in ((same, b"\0\1letters\0"), (other, b"\0of the studio\0")):
+            (self.game / name).write_bytes(data)
+        self.keep()
+        self.yes("create", "T-0001")
+        self.assertEqual([(self.copy_of("T-0001") / name).read_bytes() for name in (same, other)], [b"\0\1letters\0", b"\0of the sketch\0"])
+        self.assertNotIn("was not taken", self.read("tickets/T-0001.md"))
+
 
 LAND = """namespace Game.Sim
 {

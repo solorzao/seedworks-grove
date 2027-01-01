@@ -173,14 +173,25 @@ namespace SimTests
         /// <summary>An answer, by its number, its name or its words.</summary>
         private void Choose(string what)
         {
-            Talk talk = _world.Sim.GetType().GetFields().Where(field => field.FieldType == typeof(Talk)).Select(field => (Talk)field.GetValue(_world.Sim))
-                .Concat(_world.Sim.GetType().GetProperties().Where(its => its.PropertyType == typeof(Talk) && its.GetIndexParameters().Length == 0).Select(its => (Talk)its.GetValue(_world.Sim))).FirstOrDefault(its => its != null);
             bool number = int.TryParse(what, NumberStyles.None, CultureInfo.InvariantCulture, out int pick);
             int asks = (int)Number("asks");
             if (asks == 0) throw new Stopped("nobody asks anything now. So this comes before it: `again each 50 until asks > 0`");
-            if (!number && talk != null) pick = 1 + talk.Choices.ToList().FindIndex(one => one.Name == what || one.Says == what);
-            if (pick < 1 || pick > asks) throw new Stopped("there are " + asks + " answers" + (talk == null ? "" : ": " + string.Join(" / ", talk.Choices.Select(one => one.Name))));
+            List<(string Name, string Says)> answers = Answers(_world.Sim);
+            if (!number) pick = 1 + answers.FindIndex(one => one.Name == what || one.Says == what);
+            if (pick < 1 || pick > asks) throw new Stopped("there are " + asks + " answers" + (answers.Count == 0 ? "" : ": " + string.Join(" / ", answers.Select(one => one.Name))));
             Step(new List<Command> { new Command(1, "choose", pick) });
+        }
+
+        /// <summary>What one can answer now. It goes by the names of the kit's Talk alone: a game that began before people could be answered, or before there was
+        /// a Talk, is walked and played with this file, too.</summary>
+        private static List<(string Name, string Says)> Answers(ISimulation sim)
+        {
+            Type talks = typeof(World).Assembly.GetType("Game.Sim.Talk");
+            object talk = sim.GetType().GetFields().Where(field => field.FieldType == talks).Select(field => field.GetValue(sim))
+                .Concat(sim.GetType().GetProperties().Where(its => its.PropertyType == talks && its.GetIndexParameters().Length == 0).Select(its => its.GetValue(sim))).FirstOrDefault(its => its != null);
+            System.Collections.IEnumerable all = talks?.GetProperty("Choices")?.GetValue(talk) as System.Collections.IEnumerable;
+            return talk == null || all == null ? new List<(string Name, string Says)>()
+                : all.Cast<object>().Select(one => ((string)one.GetType().GetField("Name").GetValue(one), (string)one.GetType().GetField("Says").GetValue(one))).ToList();
         }
 
         private void Read(string line)
@@ -783,7 +794,7 @@ namespace SimTests
                     if (line.StartsWith("talk.asks=", StringComparison.Ordinal)) { asks = true; found.Add(new KeyValuePair<string, string>("asks", line.Substring(10))); }
                     found.Add(new KeyValuePair<string, string>(line.Substring(0, cut), line.Substring(cut + 1)));
                 }
-                if (talks && !asks && Game.Sim.Talk.Questions) found.Add(new KeyValuePair<string, string>("asks", "0"));
+                if (talks && !asks && typeof(World).Assembly.GetType("Game.Sim.Talk")?.GetProperty("Questions")?.GetValue(null) is true) found.Add(new KeyValuePair<string, string>("asks", "0"));
                 return found;
             }
 
