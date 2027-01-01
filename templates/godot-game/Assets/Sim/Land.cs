@@ -11,6 +11,7 @@
 //   public static readonly Spots Wood = Island.Strew(5, 300, -80, -40, 120);     // about 300 trees around -80,-40. The same list stops the walker and is drawn
 //
 // The rules ask in thousandths of a metre: Island.Height(X, Z), and Island.Walk(ref X, ref Z, dx, dz, Wood, Houses) goes that step, or slides along.
+// Island.Way(X, Z, toX, toZ, 2500, 75, out int dx, out int dz, Wood, Houses) is the next step to a place, round all of that; then hand it to Walk.
 
 using System;
 using System.Collections.Generic;
@@ -126,6 +127,197 @@ namespace Game.Sim
                 all.Add(taken[(cx, cz)] = new Spot(px, pz, turn, size));
             }
             return new Spots(thick, all.ToArray());
+        }
+
+        // ---- the way to a place ----
+
+        private const int Grain = M / 2, Beside = 70, Goals = 32, Lengths = 22; // how fine the net is, the room left beside it, what is kept, and the longest thread
+        private static readonly int[] Right = { 1, 0, -1, 0, 1, -1, -1, 1 }, Down = { 0, 1, 0, -1, 1, 1, -1, -1 };
+        private readonly List<Net> _nets = new List<Net>();
+
+        /// <summary>The next step on foot to a place, to hand to Walk: straight or slantwise, as somebody with four keys goes. 0, 0 when x, z is within so far of it
+        /// (500 at least). It goes round what stands there, on a path where that is not much longer, and is false when nobody can get there. Ask in every tick: the way to
+        /// a place is reckoned once and kept. So let it be a place, and not somebody who walks about.</summary>
+        public bool Way(int x, int z, int toX, int toZ, int within, int step, out int dx, out int dz, params Spots[] standing)
+        {
+            dx = dz = 0;
+            within = Math.Max(Grain, within);
+            long ax = toX - x, az = toZ - z;
+            if (ax * ax + az * az <= (long)within * within) return true;
+            lock (_nets)
+            {
+                Net net = _nets.Find(one => one.Is(standing));
+                if (net == null)
+                {
+                    if (_nets.Count == 8) _nets.Clear();
+                    _nets.Add(net = new Net(this, standing));
+                }
+                int way = net.To(toX, toZ, within).Next(x, z, Math.Max(1, step));
+                if (way >= 0) (dx, dz) = Along(way, step);
+                return way >= 0;
+            }
+        }
+
+        private static (int, int) Along(int way, int step)
+        {
+            if (way > 3) step = step * 71 / 100;
+            return (Right[way] * step, Down[way] * step);
+        }
+
+        /// <summary>Points over the whole land, half a metre apart, and which of them one can stand at.</summary>
+        private sealed class Net
+        {
+            public readonly Land Land;
+            public readonly Spots[] Standing;
+            public readonly int Side;
+            private readonly byte[] _free; // 0: nobody has looked yet
+            private readonly Dictionary<(int, int, int), Goal> _goals = new Dictionary<(int, int, int), Goal>();
+
+            public Net(Land land, Spots[] standing)
+            {
+                Land = land; Standing = (Spots[])standing.Clone(); Side = land.Wide / Grain + 1;
+                _free = new byte[Side * Side];
+            }
+
+            public bool Is(Spots[] standing)
+            {
+                if (standing.Length != Standing.Length) return false;
+                for (int i = 0; i < standing.Length; i++) if (standing[i] != Standing[i]) return false;
+                return true;
+            }
+
+            public int At(int i) { return i * Grain - Land.Wide / 2; }
+            public int Of(int at) { return Math.Clamp((at + Land.Wide / 2 + Grain / 2) / Grain, 0, Side - 1); }
+
+            public bool Free(int i, int j)
+            {
+                if (i < 0 || j < 0 || i >= Side || j >= Side) return false;
+                int n = j * Side + i, x = At(i), z = At(j);
+                if (_free[n] == 0)
+                    _free[n] = (byte)(Land.Amiss(x - Beside, z - Beside, false, Standing) == 0 && Land.Amiss(x + Beside, z + Beside, false, Standing) == 0
+                        && Land.Amiss(x + Beside, z - Beside, false, Standing) == 0 && Land.Amiss(x - Beside, z + Beside, false, Standing) == 0 ? 1 : 2);
+                return _free[n] == 1;
+            }
+
+            public Goal To(int x, int z, int within)
+            {
+                if (_goals.TryGetValue((x, z, within), out Goal goal)) return goal;
+                if (_goals.Count == Goals) _goals.Clear();
+                return _goals[(x, z, within)] = new Goal(this, x, z, within);
+            }
+        }
+
+        /// <summary>How far it is to one place from each point of the net, reckoned outwards from there and no farther than somebody has asked. What it answers
+        /// does not hang on who asked before, or a game that is played again would go another way.</summary>
+        private sealed class Goal
+        {
+            private readonly Net _net;
+            private readonly int[] _far;
+            private readonly byte[] _way; // which of the eight directions leads on from there
+            private readonly List<int>[] _open = new List<int>[Lengths];
+            private readonly int _x, _z, _within;
+            private int _at, _left; // all nearer than _at is settled; so many points wait
+
+            public Goal(Net net, int x, int z, int within)
+            {
+                _net = net; _x = x; _z = z; _within = within;
+                _far = new int[net.Side * net.Side];
+                _way = new byte[_far.Length];
+                Array.Fill(_far, int.MaxValue);
+                for (int k = 0; k < Lengths; k++) _open[k] = new List<int>();
+                long near = Math.Max(Grain * 3 / 4, within - 120); // she comes to rest a little beside the point
+                for (int j = net.Of(z - within); j <= net.Of(z + within); j++)
+                    for (int i = net.Of(x - within); i <= net.Of(x + within); i++)
+                    {
+                        long dx = net.At(i) - x, dz = net.At(j) - z;
+                        if (dx * dx + dz * dz <= near * near && net.Free(i, j)) Open(j * net.Side + i, 0);
+                    }
+            }
+
+            private void Open(int n, int far) { _far[n] = far; _open[far % Lengths].Add(n); _left++; }
+
+            /// <summary>From a point to the one beside it: on a path a third less.</summary>
+            private int Thread(int i, int j, int way) { return (_net.Land.FromPath(_net.At(i), _net.At(j)) <= 0 ? 2 : 3) * (way < 4 ? 5 : 7); }
+
+            private void Settle()
+            {
+                List<int> now = _open[_at % Lengths];
+                foreach (int n in now)
+                {
+                    _left--;
+                    if (_far[n] != _at) continue; // a shorter way was found meanwhile
+                    int i = n % _net.Side, j = n / _net.Side;
+                    for (int way = 0; way < 8; way++)
+                    {
+                        int a = i + Right[way], b = j + Down[way], far = _at + Thread(i, j, way), to = b * _net.Side + a;
+                        if (!_net.Free(a, b) || far >= _far[to] || way > 3 && !(_net.Free(a, j) && _net.Free(i, b))) continue;
+                        Open(to, far);
+                        _way[to] = (byte)(way ^ 2); // back
+                    }
+                }
+                now.Clear();
+                _at++;
+            }
+
+            /// <summary>Which of the eight directions leads on, or -1.</summary>
+            public int Next(int x, int z, int step)
+            {
+                while (_left > 0 && !Settled(_net.Of(x), _net.Of(z))) More();
+                if (OnNet(x, z, step, out int on, out _) && Goes(ref x, ref z, on, step, false)) return on;
+                while (true) // beside it: the best of eight straight lines that lead back onto it
+                {
+                    long least = long.MaxValue; int best = -1;
+                    for (int way = 0; way < 8; way++)
+                    {
+                        int px = x, pz = z;
+                        for (int gone = step; gone < 2 * M + step && Goes(ref px, ref pz, way, step, true); gone += step)
+                        {
+                            long dx = _x - px, dz = _z - pz, far = 0;
+                            if (dx * dx + dz * dz > (long)_within * _within && !OnNet(px, pz, step, out _, out far) || far + gone * 3 >= least) continue;
+                            least = far + gone * 3; best = way;
+                        }
+                    }
+                    if (_left == 0 || least <= (_at - Lengths) * 100L) return best; // what is not settled yet is farther
+                    More();
+                }
+            }
+
+            private void More() { for (int k = 0; k < 100 && _left > 0; k++) Settle(); }
+
+            private bool Settled(int i, int j)
+            {
+                for (int b = j - 1; b <= j + 1; b++) for (int a = i - 1; a <= i + 1; a++) if (_net.Free(a, b) && _far[b * _net.Side + a] >= _at) return false;
+                return true;
+            }
+
+            /// <summary>One step straight on, and not along something.</summary>
+            private bool Goes(ref int x, ref int z, int way, int step, bool comesOut)
+            {
+                (int dx, int dz) = Along(way, step);
+                int then = _net.Land.Amiss(x + dx, z + dz, false, _net.Standing);
+                if (then > 0 && !(comesOut && then < _net.Land.Amiss(x, z, false, _net.Standing))) return false;
+                x += dx; z += dz;
+                return true;
+            }
+
+            /// <summary>Is somebody there on a thread of the net, which way does it lead, and how far is it from there?</summary>
+            private bool OnNet(int x, int z, int step, out int way, out long far)
+            {
+                int i = _net.Of(x), j = _net.Of(z), slack = step * 55 / 100 + 1;
+                way = -1; far = long.MaxValue;
+                for (int b = Math.Max(0, j - 1); b <= Math.Min(_net.Side - 1, j + 1); b++)
+                    for (int a = Math.Max(0, i - 1); a <= Math.Min(_net.Side - 1, i + 1); a++)
+                    {
+                        int n = b * _net.Side + a, ox = x - _net.At(a), oz = z - _net.At(b), its = _way[n];
+                        if (_far[n] >= _at || _far[n] == 0) continue; // nobody is there and has not arrived
+                        int along = ox * Right[its] + oz * Down[its], beside = Math.Abs(ox * Down[its] - oz * Right[its]), whole = Grain;
+                        if (its > 3) { along = along * 71 / 100; beside = beside * 71 / 100; whole = Grain * 141 / 100; }
+                        long left = _far[n] * 100L - along * (_far[n] - _far[n + Down[its] * _net.Side + Right[its]]) * 100L / whole;
+                        if (beside > slack || along < -slack || along > whole - slack || left >= far) continue;
+                        far = left; way = its;
+                    }
+                return way >= 0;
+            }
         }
 
         // ---- how it is made ----
