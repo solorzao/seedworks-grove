@@ -111,9 +111,9 @@ MESSAGES = {
     "File is in a directory that is denied by your permission settings": ("tests/test_n_settings.py", "File is in a directory that is denied by your permission settings"),
     "Permission to use Bash with command ... has been denied": ("tests/test_n_settings.py", "Permission to use Bash with command ... has been denied"),
     **{line: ("templates/godot-game/SimTests/Walk.cs", *pieces) for line, pieces in {  # lines of a walk, and where its head shows such
-        "x to 560000": ("//   x to 560000 ",), "again each 50 until talk = 0": ("//   again each 50 until talk = 0 ",), "again": ("//   again  ",),
-        "x 1 until found grows": ("//   x 1 until ", "`grows`"), "wait 25": ("//   wait 20 ",), "mark the lamp burns": ("//   mark the lamp burns ",),
-        "mark at the bridge": ("//   mark ",)}.items()},
+        "x to 560000": ("x to 560000",), "again each 50 until talk = 0": ("again each 50 until talk = 0",), "again": ("again",),
+        "x 1 until found grows": ("x 1 until ", " grows"), "wait 25": ("wait ",), "mark the lamp burns": ("mark the lamp burns",),
+        "mark at the bridge": ("mark ",)}.items()},
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
     "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
@@ -164,6 +164,7 @@ MADE = {
     "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
     "docs/drafts": ("tools/drafts.py", 'FOLDER = "docs/drafts"'),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
+    "tests/walks/x.txt": (".claude/agents/qa.md", "save as `tests/walks/<name>.txt`"),
     "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
     "games/pong": ("tools/new_game.py", '"games"'),
     "games/.worktrees": ("tools/worktree.py", '".worktrees"'),
