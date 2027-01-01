@@ -2691,7 +2691,7 @@ class GodotRunTests(TempFolder):
         ok, detail = self.tier()
         self.assertTrue(ok, detail)
         self.change("Assets/Game/Kit/Stage.cs", "            AddChild(new Node());\n", "")
-        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); };", "")
+        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); ", "on.TreeExiting += () => { ")
         self.caught("every picture in Assets/Art can be drawn (pictures that are not drawn any more leave objects of Godot's behind)")
 
     def test_a_picture_is_made_anew_seldom_and_never_huge(self):
