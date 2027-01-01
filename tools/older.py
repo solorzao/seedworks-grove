@@ -4,7 +4,8 @@ Controls: C25 (it writes the request, and only the person's yes brings anything)
 all work), C16 (request.created). Principles: P6 (humans decide), P4 (small reversible steps).
 
   python tools/older.py lacks --project-dir <game>   what the game has not, one line for each
-  python tools/older.py ask   --project-dir <game>   write the request that offers it, for the person to say yes or no to on the page
+  python tools/older.py ask   --project-dir <game>   write the request that offers it, for the person to say yes or no to on the page;
+                                                     --again: they have said no before, and want it after all
 
 OFFERS says what a game can get, and by which file one sees that a game has it. Whoever gives all new games one thing more adds a line there, and
 every older game is asked once more. What the person was offered before, or what the game had and has thrown away, is not offered again.
@@ -290,8 +291,9 @@ def is_offer(req):
     return isinstance(choice, dict) and choice.get("technique") == GIVES
 
 
-def to_offer(game):
-    """What to ask the person about now: nothing while they have not answered the last time, or its ticket is not done."""
+def to_offer(game, again=False):
+    """What to ask the person about now: nothing while they have not answered the last time, or its ticket is not done.
+    again: they want after all what they have said no to."""
     import request_schema
     import ticket
     offered = {rid: req for rid, req in request_schema.load_all(game)[0].items() if is_offer(req)}
@@ -300,7 +302,7 @@ def to_offer(game):
             ticket.split_front_matter(text)[0].get("stage") != "done" for tid, text in texts.items()
             if isinstance(text, str) and tid in (req.get("tickets") or [])) for req in offered.values()):
         return []
-    known = {name for req in offered.values() for name in req.get("gives") or []}
+    known = set() if again else {name for req in offered.values() for name in req.get("gives") or []}
     return [offer for offer in lacks(game) if offer[0] not in known]
 
 
@@ -308,12 +310,12 @@ def _listed(words):
     return ", ".join(words[:-1]) + " and " + words[-1] if words[1:] else words[0]
 
 
-def ask(game):
+def ask(game, again=False):
     """Write the request. Every word of it stands here, and no agent's. Returns its id, or None."""
     import request
-    offers = to_offer(game)
+    offers = to_offer(game, again)
     if not offers:
-        print("Nothing to ask: the game has it all, or the person was asked about it already.")
+        print("Nothing to ask: the game has it all, or the person was asked about it already. When they want it after all: --again")
         return None
     title = (records.read_json(Path(game) / "game.json")[0] or {}).get("title") or Path(game).name
     what = _listed([offer[2] for offer in offers])
@@ -441,7 +443,8 @@ def for_ticket(told, asked, whose, before):
         return lines
     return lines + [
         "- qa, first, and it cannot build before the builder has solved the marks: in `%s` the methods `Counters`, `StandIn`, `Script` and `Over`, and `Play` in "
-        "`Assets/Tests/BootTest.cs`, speak of this game now. Its old player and its old tape stood in `SimTests/Measure.cs` and `%s`. What holds for every game is "
+        "`Assets/Tests/BootTest.cs`, speak of this game now. Its old player and its old tape stood in `SimTests/Measure.cs` and `%s`. The debug line is hidden until F3 "
+        "now, so a test of the game that reads it presses that first, and one that looks for words of the template leaves the `EveryGame.cs` and `Kit/` out. What holds for every game is "
         "tested in the two `EveryGame.cs`, so no second test of it is written. `Script` has to give what `tests/tapes/sample.json` holds (seed 12345, 600 ticks). `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
         "- builder: the marks; the pause in the colours of the game (`Frame.Wear`); the sounds and the tune of the game through `Kit/Sounds.cs`, so that the volumes "
         "of the pause hold for them, and no second player of sounds; one best score, `Best`, and when the game kept one in a file of its own, the value reached goes "
@@ -456,13 +459,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="What every new game has, for a game that began earlier.")
     ap.add_argument("command", choices=("lacks", "ask"))
     ap.add_argument("--project-dir", required=True)
+    ap.add_argument("--again", action="store_true", help="the person has said no to it before, and wants it after all")
     a = ap.parse_args(argv)
     game = Path(a.project_dir).resolve()
     if not (game / "game.json").is_file():
         sys.stderr.write("STOP this is no game of the studio: %s\n" % game)
         return 1
     if a.command == "ask":
-        return 0 if ask(game) or not to_offer(game) else 1
+        return 0 if ask(game, a.again) or not to_offer(game, a.again) else 1
     print("\n".join(offer[2] for offer in lacks(game)) or "Nothing: it has all that a new game begins with.")
     return 0
 

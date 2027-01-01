@@ -215,6 +215,7 @@ class AskTests(Older):
         self.assertEqual(0, self.quietly(request.reject, self.game, rid)[0])
         self.assertEqual([], older.to_offer(self.game))
         self.assertIsNone(self.ask())
+        self.assertEqual(4, len(older.to_offer(self.game, again=True)), "they want it after all")
         write(self.root / KIT, {"Assets/Game/Save.cs": "// going on\n"})
         with mock.patch.object(older, "OFFERS", (*older.OFFERS, ("Assets/Game/Save.cs", "", "going on where one was", "it goes on"))):
             self.assertEqual(["going on where one was"], [offer[2] for offer in older.to_offer(self.game)])
