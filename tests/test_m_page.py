@@ -331,7 +331,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_it_asks_only_the_routes_that_the_server_has(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
-                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model"})
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever

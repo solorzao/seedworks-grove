@@ -84,8 +84,8 @@ stands there too, with `mark` "gone", in the column where it was and on a row th
 
 ### 1.5 What a click does
 
-- `POST /api/story {"project", "sign", "do", "moment", ...}` makes one change (1.3) at once, in the person's name, and answers `{"ok": true}`, or `{"error"}`
-  with a sentence, such as when the file has changed since they saw it.
+- `POST /api/story {"project", "sign", "do", "moment", ...}` makes one change (1.3) at once, in the person's name, and answers `{"ok": true, "moment": id}`: the
+  new one, or the new name of this one. What is refused is a 409 with a sentence in `reason`, as with the other routes, such as when the file has changed since they saw it.
 - `POST /api/wish {"project", "kind": "story", "about": "story <id>" or "", "text"}` is "Show me other ways".
 - In a question a choice may be a way the story could go: `"story": "docs/drafts/story-1a.txt"` with `"decides": ["take-story story-1a"]`. The page draws its
   line on the card. `answer` takes it.
