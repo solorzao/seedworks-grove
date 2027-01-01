@@ -260,6 +260,7 @@ class FromAboveTests(unittest.TestCase):
         said = self.asked(to=["-18", "0"])
         self.assertRegex(said, "NO WAY there on foot from start. The nearest place to it that one comes to is .*, [78](\\.\\d)? m away")
         self.assertIn(", INSIDE of something that stands there", self.asked(to=["0", "-7"]))
+        self.assertRegex(self.asked(start=["huts", "2"], to=["8", "20.5"]), r"(?m)^From 12 4 to 8 20\.5: 1\d(\.\d)? m on foot from Huts 2 to ")
         with self.assertRaisesRegex(godot_run.Problem, "no place is called `the pub`. Two numbers in metres, such as -15 6, or one of: start, "):
             self.asked(to=["the", "pub"])
 
