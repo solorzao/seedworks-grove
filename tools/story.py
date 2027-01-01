@@ -222,10 +222,17 @@ def every(line):
             yield from every(way["line"])
 
 
+def _wide(line):
+    """How many columns a line takes, without what lies beside it."""
+    return sum(1 + max((_wide(way["line"]) for way in one["ways"] if way["kind"] != BESIDE), default=0) for one in line)
+
+
 def _lay(line, x):
     """Give each moment of a line its column and its row, seen from the line's own row. Returns (how many columns, how far up, how far down)."""
-    begun, up, down = x, 0.5, 0.5
+    begun, up, down, aside, place = x, 0.5, 0.5, 0, 0
     for one in line:
+        if one["level"] == 2 and one["place"] != place:  # what one can miss in a place lies in it, and not in the next one
+            x, place = max(x, aside), one["place"]
         one["x"], one["y"], x = x, 0.0, x + 1
         ways = [way for way in one["ways"] if way["kind"] != BESIDE]
         boxes = [_lay(way["line"], x) for way in ways]
@@ -235,6 +242,7 @@ def _lay(line, x):
             top += box[1] + box[2]
         x += max((box[0] for box in boxes), default=0)
         up, down = max(up, high / 2), max(down, high / 2)
+        aside = max([aside] + [it["x"] + 1 + _wide(way["line"]) for it in every([one]) for way in it["ways"] if way["kind"] == BESIDE and "x" in it])
     return x - begun, up, down
 
 

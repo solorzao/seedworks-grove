@@ -116,6 +116,10 @@ class Reading(unittest.TestCase):
         spots = [(one["x"], one["y"]) for one in found["moments"]]
         self.assertEqual((found["wrong"], len(set(spots))), ([], 6))
 
+    def test_what_one_can_miss_in_a_place_lies_in_that_place(self):
+        found = story.read("T\n# Hill\n## One\nx\n? Look\n### Fox\nx\n### Owl\nx\n# Tower\n## Two\nx\n")
+        self.assertEqual([(one["name"], one["from"], one["to"]) for one in found["places"]], [("Hill", 0, 2), ("Tower", 3, 3)])
+
     def test_a_moment_in_other_letters_has_a_name_in_an_address_too(self):
         self.assertEqual([story.id_of(name) for name in ("He takes off his cap", "Über den Fluss", "...")], ["he-takes-off-his-cap", "uber-den-fluss", ""])
         self.assertRegex(story.id_of("雪が降る"), "^moment-[0-9a-f]{8}$")
