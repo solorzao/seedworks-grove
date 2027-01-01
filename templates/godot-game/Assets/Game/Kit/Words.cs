@@ -155,7 +155,7 @@ namespace Game.Runtime
 
         /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up.
         /// key: what begins the next round, "Space: once more". Without a number, as a story ends, it is a quiet card at the top, only as high as its
-        /// words, and the picture is seen below it and through it.</summary>
+        /// words, and the picture is seen below it and through it. y: its middle, when what the story ends with stands up there (420: at the foot).</summary>
         public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float? y = null)
         {
             bool quiet = string.IsNullOrEmpty(number);

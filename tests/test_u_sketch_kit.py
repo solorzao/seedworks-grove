@@ -609,7 +609,7 @@ class InGodotTests(unittest.TestCase):
         ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=60,
                                    log=folder / "godot.log", also=godot_run._apart(folder / "home"))
         self.assertIsNone(godot_run.verdict(ran, "the game"), ran.out + ran.err)
-        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3, ran.out)  # one of them looks at four keys
+        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3 + KEYS.count("Seen.Add(("), ran.out)  # one of them looks at four keys
 
 
 if __name__ == "__main__":
