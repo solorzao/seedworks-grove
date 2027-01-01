@@ -219,7 +219,6 @@ THROUGH = [
     ("helper", "studio", "grep -rn 'gate.decided' tools hooks docs | head; cat log/events.jsonl | tail -3"),
     ("helper", "studio", "echo 'python tools/request.py approve R-0001 is for the person'"),
     ("helper", "studio", "curl -s http://127.0.0.1:8737/api/gates"),
-    ("tech-lead", "studio", "python tools/story.py check games/pong && python tools/story.py add games/pong 'The storm' --piece T-0003"),
     ("helper", "studio", "for a in studio state events picture?project=pong running; do curl -s http://127.0.0.1:8737/api/$a; done"),
     ("helper", "studio", "git commit -qm 'question.py answer and /api/answer: python tools/wish.py say, curl -d x http://localhost:8737/api/wish'"),
     ("helper", "scratch", "npm test 2>&1 | tail -20; rm -rf node_modules dist; git push origin feature"),
@@ -629,6 +628,7 @@ BLOCKED = [
 
 # A studio tool that an agent starts: <> stands where `--as` and who it is must come in, and [...] is what must go.
 SAID = [
+    ("tech-lead", "studio", "python tools/story.py<> check games/pong && python tools/story.py<> add games/pong 'The storm' --piece T-0003"),
     ("qa", "studio", "bash {out}/with.sh python tools/ticket.py<> list"), ("qa", "studio", "screen -dmS a python tools/ticket.py<> list"),
     ("qa", "studio", "python tools/ticket.py<> list --project-dir games/pong"),
     ("qa", "studio", "python3 tools/ticket.py<>"),
