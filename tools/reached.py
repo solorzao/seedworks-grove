@@ -14,12 +14,9 @@ What it leaves in .studio/story/ of the game, and not in git:
 
 Python stdlib only.
 """
-import contextlib
 import hashlib
 import json
-import os
 import re
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -71,19 +68,7 @@ def begin(game_dir):
     if not found or not any(one["reached"] for one in found["moments"]):
         return False
     (Path(game_dir) / FOLDER).mkdir(parents=True, exist_ok=True)
-    env = {name: value for name, value in os.environ.items() if name not in ("CLAUDECODE", "STUDIO_GOES_ON", *factory_common.OTHER_AGENTS)}  # nobody waits for it
-    with open(Path(game_dir) / SAID, "wb") as said:
-        how = {"cwd": str(factory_common.studio_root()), "env": {**env, "PYTHONIOENCODING": "utf-8"}, "stdin": subprocess.DEVNULL, "stdout": said, "stderr": said,
-               "start_new_session": os.name != "nt"}
-        cmd, quiet = [sys.executable, str(Path(__file__).with_name("story.py")), "play", str(Path(game_dir).resolve())], sum(
-            getattr(subprocess, name, 0) for name in ("CREATE_NO_WINDOW", "BELOW_NORMAL_PRIORITY_CLASS"))
-        try:  # as in tools/goes_on.py: what the shell started may end with the shell
-            its = subprocess.Popen(cmd, creationflags=quiet | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
-        except PermissionError:
-            its = subprocess.Popen(cmd, creationflags=quiet, **how)
-    if hasattr(os, "setpriority"):
-        with contextlib.suppress(OSError):
-            os.setpriority(os.PRIO_PROCESS, its.pid, 10)  # the next piece is being built meanwhile, and that goes first
+    factory_common.on_its_own([Path(__file__).with_name("story.py"), "play", Path(game_dir).resolve()], Path(game_dir) / SAID)
     return True
 
 

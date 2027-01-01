@@ -202,6 +202,7 @@ FILM = ".studio/film.webp"  # and the moments that the dashboard shows one after
 OLD_FILM = ".studio/film.png"  # that of an older studio, half as sharp. A film.webp beside it is its small copy and does not say that it is a film
 FILM_RATE = 10  # moments of it in a second
 FILM_MOST = 100  # moments: of a longer recording the last ones, for tests lead up to what is new
+EDGES, _SOFT = 50, bytes([*range(12), *range(245, 256)])  # a picture with fewer numbers in it than that which differ by more than this shows nothing
 FILM_ACROSS = 10  # so many of them beside each other
 TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
 SOUNDS = Path(__file__).resolve().parent / "godot_sounds.cs"
@@ -2308,6 +2309,26 @@ def whole(path):
             or raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB`\x82"))
 
 
+def blank(path):
+    """Is there nothing to see in this picture: is it black, of one colour, or so dark that nothing has an edge? What is no PNG as Godot writes them is not
+    judged. What lies packed in one is how much each point differs from those beside it, so nothing has to be drawn for this."""
+    try:
+        raw = Path(path).read_bytes()
+        wide, high, deep, kind, *_, woven = struct.unpack(">2I5B", raw[16:29])
+        if not raw.startswith(b"\x89PNG") or deep != 8 or woven or kind not in (0, 2, 4, 6):
+            return False
+        at, packed = 8, []
+        while at < len(raw):
+            size = int.from_bytes(raw[at:at + 4], "big")
+            packed += [raw[at + 8:at + 8 + size]] if raw[at + 4:at + 8] == b"IDAT" else []
+            at += size + 12
+        rows = zlib.decompress(b"".join(packed))
+    except (OSError, struct.error, zlib.error):
+        return False
+    each = {0: 1, 2: 3, 4: 2, 6: 4}[kind]
+    return len(rows.translate(None, _SOFT)) < EDGES or rows == (b"\0" + rows[1:1 + each] * wide) * high
+
+
 def _lay(raw, file, began):
     """Write a picture at one go: the page would show also the half of it, and never ask again."""
     new = file.with_name(file.name + ".new")
@@ -2428,6 +2449,9 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             file.parent.mkdir(parents=True, exist_ok=True)
             if walk and film and not whole(work / "film.webp"):
                 alone, film, late_film = None, [], ", and the film, so the page stays as it is"  # these marks are not what it is to show
+            if alone and alone.is_file() and began <= alone.stat().st_mtime < time.time() + 60:  # two pieces have landed, and the later one was quicker
+                alone, film = None, []
+                report("The person's page keeps its picture: it shows a newer game than this one")
             stays = not film and bool(of) and b" " + of.encode() in _says(film_of(game))  # a film of the very same game
             if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
                 shown = work / ("fullest.png" if alone else "picture.png")

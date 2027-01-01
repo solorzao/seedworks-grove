@@ -36,6 +36,8 @@ import ticket  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
 
+END = b"IEND\xaeB`\x82"  # with it a picture is whole
+
 
 class ServerCase(unittest.TestCase):
     @classmethod
@@ -950,14 +952,18 @@ class TestWhatThePageGets(TellBase):
         tickets.mkdir(exist_ok=True)
         (made / ".studio").mkdir(parents=True)
         (made / "game.json").write_text("{}", encoding="utf-8")
-        (made / ".studio" / "look.png").write_bytes(b"\x89PNG\r\n\x1a\nmaking look")
+        (made / ".studio" / "look.png").write_bytes(b"\x89PNG\r\n\x1a\nmaking look" + END)
         (made / ".studio" / "film.webp").write_bytes(b"RIFF\0\0\0\0WEBPmaking film")
-        for stage, kind, given in (("building", "code", 200), ("review", "code", 200), ("qa", "code", 200), ("done", "code", 404), ("ready", "code", 404), ("building", "sketch", 404)):
+        for stage, kind, given in (("building", "code", 200), ("review", "code", 200), ("qa", "code", 200), ("blocked", "code", 200), ("done", "code", 404), ("ready", "code", 404), ("building", "sketch", 404)):
             (tickets / "T-0007.md").write_text("---\nid: T-0007\nstage: %s\nkind: %s\n---\n" % (stage, kind), encoding="utf-8")
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=T-0007")[0], given, (stage, kind))
         (tickets / "T-0007.md").write_text("---\nid: T-0007\nstage: qa\nkind: code\n---\n", encoding="utf-8")
-        for more, held in (("", b"\nmaking look"), ("&film=1", b"WEBPmaking film")):
+        for more, held in (("", b"\nmaking look" + END), ("&film=1", b"WEBPmaking film")):
             self.assertTrue(self.ask("GET", "/api/picture?project=demo&making=T-0007" + more)[2].endswith(held), more)
+        (made / ".studio" / "walk").mkdir()
+        (made / ".studio" / "walk" / "01-deer.png").write_bytes(b"\x89PNG\r\n\x1a\na walk" + END)  # the newest one of it, whichever that is
+        os.utime(made / ".studio" / "look.png", (1000, 1000))
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=T-0007")[2], b"\x89PNG\r\n\x1a\na walk" + END)
         for tid in ("T-0008", "../demo", "T-0007/..", "%2e%2e", "demo-T-0007"):
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=" + tid)[0], 404, tid)
         self.assertEqual(self.ask("GET", "/api/picture?project=other&making=T-0007")[0], 404)
