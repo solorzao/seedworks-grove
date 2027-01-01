@@ -584,7 +584,7 @@ def live(game_dir):
     ran, seconds = lines[0], [line for line in lines if isinstance(line.get("at"), (int, float)) and "pulse" not in line][-LIVE:]
     last = seconds[-1] if seconds and ran.get("real_card") is True else {}
     return {"ran": ran, "seconds": seconds, "now": {**{name: pulse._said(name, last.get(name)) for name in ("fps", "cpu", "gpu")},
-                                                    "memory": pulse._said("memory", (seconds or [{}])[-1].get("memory"))}}
+                                                    "memory": pulse._said("memory", (seconds or [{}])[-1].get("memory"), weight.kind_of(game_dir))}}
 
 
 def _with_pulse(games):
