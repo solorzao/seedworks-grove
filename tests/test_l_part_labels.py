@@ -352,12 +352,14 @@ class TicketPartTests(Base):
         self.assertEqual((self.meta(tid)["experiment_ref"], self.meta(tid)["part"]), ("E-0001", "menus"))
 
     def test_what_is_not_a_part_id_is_refused_before_a_ticket_is_written(self):
-        for bad in ("Core Loop", "core_loop", "controls\nstage: done", " controls", 5, None, ["controls"]):
+        for bad in ("Core Loop", "core_loop", "controls\nstage: done", 5, None, ["controls"]):
             with self.assertRaises(SystemExit) as stop:
                 ticket.new_ticket(self.game, "t", part=bad)
             self.assertEqual(str(stop.exception), NOT_AN_ID % (bad,))
         self.assertEqual(list((self.game / "tickets").glob("T-*.md")), [])
         self.assertEqual(self.log(), [])
+        tid = ticket.new_ticket(self.game, "t", part=" controls,one-round ")  # spaces round an id are no part of it
+        self.assertEqual(self.meta(tid)["part"], "controls, one-round")
 
     def test_a_title_cannot_remove_or_fake_the_line(self):
         tid = ticket.new_ticket(self.game, "part: {{part}}", "x\npart: menus")
