@@ -5,6 +5,10 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Say in your idea how your game should look, such as "as real as it gets" or "like a comic", and the very first sketch that you play looks like that already.
+- A game that takes place in a town begins in a small town from its first sketch on, with streets, houses, lamps and people at their doors.
+- When you write words below the pictures and click none of them, your page asks which one you mean. Nobody guesses what you want.
+- In the realistic look rocks far away and the stones of a street are round and rough, and no longer look as if they were made of small blocks.
 - People in the realistic look are people now: with a face, hair that falls, hands that hold something, and clothes that hang in folds.
 - A game that you have already can get a look of your choice, too. You see your own game in several looks first, and for the realistic one the studio builds a scene of it.
 - You choose the look of a new game sooner: the card comes with the first pictures, the others arrive while you look, and the one that you click is drawn next.
