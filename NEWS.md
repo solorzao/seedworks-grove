@@ -8,6 +8,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - Your page shows what your game is made of: every person, animal, building, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - The story of your game stands on its page as a line with branches: where it parts, how strong each moment feels, what is in the game already. A click opens a moment, and there you change it or ask for other ways it could go.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.
+- See what your game is made of: every person, animal, house, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - A game that was begun earlier goes on under the newest studio: its first piece begins although its picture has letters of its own, and films of a played round work again.
 - When a piece of your game needs more work than the limit allows, one click on the page gives it as much room again. The limit itself stays, and it begins at 250 steps now instead of 150.
 - What costs money, takes something away or changes what your game is always waits for your yes, and the card says what it is. It also names what the studio has thought of itself.

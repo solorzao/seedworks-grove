@@ -572,7 +572,7 @@ def _with_models(games):
                 except OSError:
                     lines = []
                 trouble = [line for line in lines if line.startswith("PROBLEM")] or ([] if game["models"]["made"] else lines[-1:] or ["no message"])
-            game["models"].update(making=not until, trouble=trouble[0][:600] if trouble else "")
+            game["models"].update(making=not until or game["models"]["making"], trouble=trouble[0][:600] if trouble else "")
     return games
 
 

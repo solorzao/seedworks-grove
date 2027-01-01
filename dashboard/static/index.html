@@ -1026,7 +1026,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .model canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .model b { font-weight: 600; -webkit-line-clamp: 2; }
 .model > .face { grid-area: 1 / 1; }
-.model .state { grid-area: 1 / 1; z-index: 1; place-self: end center; margin-bottom: -6px; }
+.model .state { grid-area: 1 / 1; z-index: 1; place-self: end center; margin-bottom: 6px; }
 .wave { width: 100%; height: auto; fill: var(--edge); }
 .wave .on { fill: var(--ink); }
 .model .wave { width: 76%; }
@@ -1863,6 +1863,7 @@ let sending = false;
 let timer = null, asking = false, askAgain = false, asOf = null;
 const OPEN_NEW = "Close it, and open the new one";  // beside the old server, which can go on running (--open)
 let loaded = "";       // the page's file as the server first told of it: this page
+const readOnly = (address) => fetch(address, { cache: "no-cache" });  // what only reads. Whatever they decide goes through send()
 async function poll() {
   if (asking) { askAgain = true; return; }
   asking = true;
@@ -2425,7 +2426,7 @@ function partsOf(slug) {
   const sign = g && g.models.made ? JSON.stringify([g.models.made, g.models.models.map((m) => [m.id, m.print, m.versions])]) : "";
   if (sign && sign !== had.sign && !had.asking) {
     had.asking = true;
-    fetch("/api/models?project=" + encodeURIComponent(slug), { cache: "no-store" }).then((r) => r.json()).then((all) => {
+    readOnly("/api/models?project=" + encodeURIComponent(slug)).then((r) => r.json()).then((all) => {
       if (Array.isArray(all.models)) Object.assign(had, { sign, models: all.models });
     }).catch(() => {}).finally(() => { had.asking = false; for (const then of had.then || []) then(); had.then = []; render(); });  // without an answer it is asked again with the next look at the server
   }
@@ -2532,7 +2533,7 @@ const waves = new Map(), BARS = 32;
 function waveOf(address) {
   if (!waves.has(address)) waves.set(address, (async () => {
     try {
-      const sound = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await (await fetch(address)).arrayBuffer()), all = sound.getChannelData(0), each = all.length / BARS, out = [];
+      const sound = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await (await readOnly(address)).arrayBuffer()), all = sound.getChannelData(0), each = all.length / BARS, out = [];
       for (let n = 0; n < BARS; n++) { let top = 0; for (let i = Math.floor(n * each); i < (n + 1) * each; i += 3) top = Math.max(top, Math.abs(all[i] || 0)); out.push(top); }
       const most = Math.max(...out) || 1;
       return out.map((one) => one / most);
@@ -2775,8 +2776,9 @@ section("models", () => {
   return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
+  const ready = known.filter((m) => m.turn || m.poses || m.sound).length, missing = known.length - ready;
   const top = el("header", "", heading("models", d.many ? "What " + d.title + " is made of" : "What it is made of"),
-    v.making && v.made ? el("p", "small num", "Its pictures are being made: " + known.filter((m) => m.turn || m.poses || m.sound).length + " of " + v.models.length) : v.making ? null : v.made ? el("p", "soft small num", "As it was " + atTime(v.made) + " ", look("Look again", "link small")) : null);
+    v.making && v.made ? el("p", "small num", "Its pictures are being made: " + ready + " of " + v.models.length) : v.making ? null : v.made ? el("p", "soft small num", missing ? plural(missing, "picture") + (missing === 1 ? " is" : " are") + " missing. " : "As it was " + atTime(v.made) + " ", look(missing ? "Make the rest" : "Look again", "link small")) : null);
   const trouble = v.trouble ? el("div", "faults", el("b", "", "The pictures could not be made."), el("p", "", "You can try it again. If it says the same, tell the studio."), el("ul", "small", el("li", "f", v.trouble.replace(/^PROBLEM:? */, "")))) : null;
   if (!v.made) return [el("div", "room", top, trouble, modelsSaid, v.making ? el("p", "", "The game is opened, and each of its people, animals, buildings and things is turned around once for its picture. That takes a few minutes. They come here by themselves.")
     : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
@@ -2795,7 +2797,7 @@ section("models", () => {
   return [el("div", "room", top, trouble, modelsSaid, v.models.length ? null : el("p", "", "Nothing was found in it that has a shape or a sound of its own."), Object.entries(MODEL_KINDS).map(([kind, label]) => {
     const its = v.models.filter((m) => m.kind === kind), at = its.findIndex((m) => d.inHand && m.id === d.inHand.id);
     if (!its.length) return null;
-    const [shown, more] = upTo(at >= MOST_MODELS ? its.length : MOST_MODELS, its, "models/" + d.slug + "/" + kind, "models", tile);
+    const [shown, more] = upTo(at >= MOST_MODELS || its.length < MOST_MODELS + 4 ? its.length : MOST_MODELS, its, "models/" + d.slug + "/" + kind, "models", tile);
     return [el("h3", "", label), el("ul", "shelf", shown), more];
   }))];
 });
