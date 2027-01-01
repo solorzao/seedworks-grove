@@ -80,7 +80,8 @@ Write = collections.namedtuple("Write", "path kind tree source names", defaults=
 # an --as that is there already. role, ticket: what the command itself has set STUDIO_ROLE and STUDIO_TICKET to by then, "" for
 # one that it takes away, else None. For a session of Claude Code's own the tool is "claude", at is the place in front of the
 # command that starts it (0 in PowerShell), and why says what keeps the studio's hooks from running in it, if anything does. For
-# a program of the agent's own that works with the studio's tools the tool is "program", and at is that same place.
+# a program of the agent's own that works with the studio's tools the tool is "a program", and at is that same place. No tool can
+# have that name: one is called tools/program.py.
 Start = collections.namedtuple("Start", "tool args at typed why role ticket")
 # moves: it leaves the branch for another one or for a commit. message: the text of the commit that it makes.
 Git = collections.namedtuple("Git", "sub args moves message")
@@ -1795,7 +1796,7 @@ class Programs(Reader):
 
     def program(self, world):
         """Note that a program begins which works with the studio's tools: who asks has to stand in its environment."""
-        self.starts.append(Start("program", [], self.front, [], None, world.names.get("STUDIO_ROLE"), world.names.get("STUDIO_TICKET")))
+        self.starts.append(Start("a program", [], self.front, [], None, world.names.get("STUDIO_ROLE"), world.names.get("STUDIO_TICKET")))
 
     def unseen(self, name, world):
         """A script or a program that lies there already is not followed. If it names the studio's tools, who asks goes along; the studio's own,

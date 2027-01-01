@@ -99,7 +99,7 @@ ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "huma
 RECORD = re.compile(r"[RET]-[0-9]{4,}\.(?:json|md)")
 ORDINARY = re.compile(r"[\w() +-][\w.() +-]*(\.[A-Za-z0-9]{1,9})")  # a name with an ending, without any sign that Windows reads in its own way
 ROLE_LINE = re.compile(r"(?im)^[ \t]*Studio-Role[ \t]*:")
-IN_FRONT = ("claude", "program")  # what a command starts that takes who asks from the environment (shell_words.Start)
+IN_FRONT = ("claude", "a program")  # what a command starts that takes who asks from the environment (shell_words.Start)
 
 # What only the person records: tool -> (the words that do it, control, what the control says).
 PERSONS = {

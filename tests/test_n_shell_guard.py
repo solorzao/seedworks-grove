@@ -1725,6 +1725,18 @@ class HookTests(ShellCase):
                 self.assertEqual(self.run_it("person", "studio", command)[0], "STUDIO_ROLE=system " + command)
                 self.assertEqual(self.run_it("person", "studio", "STUDIO_ROLE=human " + command)[0], "C16")
 
+    def test_no_studio_tool_is_taken_for_something_else_because_of_its_name(self):
+        """tools/program.py was taken for a program of the conversation's own, and the command that makes the finished game came out spoiled."""
+        self.run_begins()
+        for tool in sorted(path.stem for path in (REPO / "tools").glob("*.py")):
+            if not (self.root / "tools" / (tool + ".py")).exists():
+                (self.root / "tools" / (tool + ".py")).write_text("import factory_common\n", encoding="utf-8")
+            for before in ("", "git status --short; ", "cd . && timeout 600 "):
+                command = before + "python tools/%s.py%s --help; ls"
+                with self.subTest(command=command % (tool, "")):
+                    self.assertEqual(self.run_it("person", "studio", command % (tool, ""))[0], "through")
+                    self.assertEqual(self.run_it("qa", "studio", command % (tool, ""))[0], command % (tool, " --as qa"))
+
     def test_in_a_run_nobody_writes_the_persons_pages_by_hand(self):
         (self.real / "docs" / "concept.md").write_text("a\n", encoding="utf-8")
         ways = ["echo x >> games/pong/docs/%s" % page for page in ("concept.md", "design.md", "direction.md", "kill-criteria.md")] + [
