@@ -461,6 +461,7 @@ namespace Game.Runtime
             ShowShot From(ShowShot one, Vector3 look, Vector3 from, float fov = 40f) { one.Floor = null; one.View = () => (look, from); one.Fov = fov; return one; }
             From(Deep(() => _space.Town(Isle.Harbour), Harbour), new Vector3(0f, 8f, 20f), new Vector3(40f, 60f, 130f));
             From(Deep(() => _space.Town(Isle.Harbour), Harbour, hour: 20.5f), new Vector3(0f, 12f, 4f), new Vector3(2f, 13f, 36f), 50f);
+            From(Deep(() => _space.Town(Isle.Harbour, walls: new[] { white, sand }, roofs: new[] { red }, cloths: new[] { blue }, lean: 2f), Harbour), new Vector3(0f, 12f, 4f), new Vector3(2f, 13f, 36f), 50f);
             Lives day = null;
             From(Deep(() => _space.People(day, 24), () => { Harbour(); _space.Town(Isle.Harbour); day = new Lives(Isle.Town, Isle.Harbour.Houses).Has("Hanne", "6 the market"); day.Start(8); }), new Vector3(0f, 10f, 8f), new Vector3(3f, 15f, 30f), 50f);
             Deep(() => _space.Stall(at, 0f, 1), size: true);
