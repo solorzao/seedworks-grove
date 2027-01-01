@@ -10,9 +10,11 @@ from unittest import mock
 from studio_case import REPO, Base
 
 import factory_common as fc
+import older
 import records
 import request
 import ticket as ticket_tool
+import weight
 import wish
 
 MOST, WORDS = ticket_tool.MOST_PROMISES, ticket_tool.MOST_WORDS
@@ -220,6 +222,34 @@ class WholeTests(ToolCase):
 class WrittenByToolsTests(ToolCase):
     """A limit that a tool's own ticket breaks would stop a studio that works by itself."""
 
+    def plan(self, *outcomes):
+        wanted = [{"outcome": "word " * words, "check": "sim-test", "evidence": "a test"} for words in outcomes]
+        return request._ticket_plan("R-0001", {"goal": "The bounce shows", "ruled_out": [], "done_when": wanted})
+
+    def test_a_request_becomes_tickets_that_leave_the_tech_lead_room(self):
+        for outcomes, shared in (([40] * 3, [3]), ([40] * 4, [2, 2]), ([40] * 5, [3, 2]), ([100] * 3, [2, 1]), ([200] * 2, [1, 1]), ([500], [1]), ([], [])):
+            with self.subTest(outcomes):
+                plan = self.plan(*outcomes)
+                self.assertEqual([len(one["acceptance"]) for one in plan], shared)
+                self.assertEqual([one["title"].endswith(" of %d)" % len(shared)) for one in plan], [len(shared) > 1] * len(shared))
+        for one in self.plan(*[40] * 6):
+            self.assertLessEqual(ticket_tool.size_of("## Acceptance criteria\n%s" % "\n".join(one["acceptance"]))[1], WORDS - 150)
+
+    def test_what_every_new_game_has_is_one_ticket(self):
+        """Its copy is laid by the request's number, and a second ticket would be laid with the same things once more (tools/older.py)."""
+        seen = [offer[3] for offer in older.OFFERS]
+        half = -(-len(seen) // 2)
+        self.assertEqual(len(self.plan(*[sum(len(one.split()) for one in some) + 10 for some in (seen[:half], seen[half:])], 30)), 1)
+
+    def test_make_the_game_lighter_goes_to_ready_by_itself_however_much_is_too_heavy(self):
+        found = [{"what": what, "now": 123456, "may": 1234, "before": 12345, "where": "the market square of the harbour", "tick": 1234, "piece": "T-0012", "by": "studio",
+                  "since": "T-0011", "grows": {"rounds": 6, "minutes": 9, "memory": 40, "nodes": 400}} for what in weight.SAYS]
+        with mock.patch.object(weight, "due", lambda game: found), mock.patch.object(weight, "_where_it_grows", lambda one: "word " * 50):
+            tid = weight.mend(self.game)
+        self.assertEqual(self.meta(tid)["stage"], "ready")
+        self.assertEqual(self.log()[-1]["data"]["promises"], MOST)
+        self.assertEqual(len([e for e in self.log() if e["type"] == "pulse.mending"][0]["data"]["numbers"]), MOST - 2, "the others are not named, so they come next")
+
     def test_kinds_that_nobody_builds_from_a_list_have_no_limit(self):
         for kind in ticket_tool.NOT_BUILT:
             with self.subTest(kind):
@@ -237,6 +267,20 @@ class WrittenByToolsTests(ToolCase):
             self.assertEqual(self.log()[-1]["data"]["promises"], MOST)
             self.write(["  > A quotation that the person has never written"], tid)
             self.assertEqual(self.run_tool("move", tid, "ready")[0], 1)
+
+
+class PageTests(unittest.TestCase):
+    """Who cuts the plan learns the limit before the tool refuses anything, and the page says the same numbers."""
+    LEAD = (REPO / ".claude/agents/tech-lead.md").read_text(encoding="utf-8")
+
+    def test_the_page_names_the_limit_of_the_tool_and_lies_below_it(self):
+        cut = self.LEAD.split("\n## How the game is cut into pieces\n")[1].split("\n## ")[0]
+        self.assertIn("`move ... ready` refuses more than %d promises or %d words" % (MOST, WORDS), cut)
+        self.assertIn("five to nine promises in 150 to 350 words", cut)
+        self.assertTrue(9 < MOST and 350 < WORDS)
+        for piece in ("Its Acceptance criteria, ten at most", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
+                      "Nothing gets lost to make a ticket smaller", '`... ready --whole "<why, in a sentence>"`'):
+            self.assertIn(piece, cut)
 
 
 if __name__ == "__main__":

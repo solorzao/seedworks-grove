@@ -856,13 +856,13 @@ def _ask_for_the_moment(project_dir, meta, stage):
             with contextlib.suppress(OSError):
                 if "great moment" in records.section_text(split_front_matter(records.read_text(path))[1], "Acceptance criteria").lower():
                     return
-        print('NOTE The great moment of the plan stands in no ticket: "%s". The one that builds it, mostly the first, needs a criterion for it: '
+        print('NOTE The great moment of the plan stands in no ticket: "%s". The one that brings it, mostly a piece of its own soon after the first, needs a criterion for it: '
               '"The great moment: %s."' % (moment, records.GREAT))
         return
     with contextlib.suppress(OSError):
         if records.section_text(records.read_text(folder / "docs" / "design.md"), "Story"):
             print('NOTE This game tells a story, and docs/spec.md has no line "The great moment: ..." yet: what one sees in the one picture that everything '
-                  "leads to, from where, in which light, and who is in it. The first ticket, each picture and the film are held to it.")
+                  "leads to, from where, in which light, and who is in it. The ticket that brings it, each picture and the film are held to it.")
 
 
 def _move(project_dir, path, tid, stage, reason, give_up, answer, whole=None):
