@@ -9,7 +9,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. In the cloud (`CLAUDE_CODE_REMOTE` is `true`) nobody can open the page. Run `python tools/carry.py fetch` and say so. Then do what `python tools/whats_next.py` names, ask here, and leave out the rest of this file.
 2. `python tools/running.py begin`. When it refuses, say why, and stop.
 3. The page: `python dashboard/server.py --open` in the background (`run_in_background`, `timeout: 7200000`). When one runs already, it takes over when that ends. When another program has the port: `python dashboard/server.py --port 8789 --open`. When it ends later: `python dashboard/server.py`, on the page's port.
-4. Say: all comes on the page, an idea by "Start a new game"; this window stays open, and a laptop plugged in.
+4. Say: all comes on the page, an idea by "Start a new game"; this window stays open, a laptop plugged in.
 
 ## The round
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute.
@@ -19,14 +19,14 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 
 An item is over when its work is committed, agents are at work on it, or an open question or a fault names it in `about`.
 
-**Several at once.** Start agents in the background, and take the next item. Tickets side by side: `/build` ("Which tickets"). When an agent ends, go on with its ticket before anything new.
+**Several at once.** Start agents in the background, and take the next item. Tickets side by side: `/build` ("Which tickets"). When an agent ends, its ticket comes before anything new.
 
 ## The items
 **newer**: read this file again.
 
 **save**: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
 
-**wrong-test**: as its line says, at once.
+**wrong-test**: as its line says.
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do, in this order:
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand. Words that answer nothing ("I don't know") stay off: `--leave-out <field>` behind it, and ask anew.
@@ -89,7 +89,7 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **finished**: a question with `play` "game": what one feels there, in at most three fields, good enough (`done <part>` for each, and an `outcome`) or not yet, words. Not yet: a draft with their words and that part.
 
-**play**: the same for the Acceptance criteria of the ticket, each yes with `done T-0001`: with all of them it is done, and its Evidence has their words. Numbers you measure yourself. Part and ticket go into one form. Not met: a draft, as there.
+**play**: the same for the Acceptance criteria of the ticket, each yes with `done T-0001`: with all of them it is done, and its Evidence has their words. Numbers you measure yourself. Part and ticket go into one form. Not met: a draft with their words and that part.
 
 **look**: the `designer` agent, as its line says. Check its points in its pictures, make a draft of each, and ask as in the last example, also beside a gate's card: the click is the yes to the draft.
 
