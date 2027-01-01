@@ -28,10 +28,19 @@ func _initialize() -> void:
 	if error == OK and not given["settings"].is_empty():
 		for key: String in given["settings"]:
 			ProjectSettings.set_setting(key, given["settings"][key])
+		_first_picture(given["settings"]["application/config/icon"])
 		error = ProjectSettings.save()
 	if error != OK:
 		printerr("ERROR: how the program is made could not be written: ", error_string(error))
 	quit(0 if error == OK else 1)
+
+
+# Until the game draws, its window shows the game's icon and not Godot's sign, unless the game has a picture of its own for that.
+func _first_picture(icon: String) -> void:
+	if ProjectSettings.get_setting("application/boot_splash/image", "") == "":
+		ProjectSettings.set_setting("application/boot_splash/image", icon)
+		ProjectSettings.set_setting("application/boot_splash/stretch_mode", 0)  # as large as it is, in the middle
+		ProjectSettings.set_setting("application/boot_splash/bg_color", Color("#181c26"))
 
 
 # Everything in Assets/ goes along, also what Godot has no kind of its own for, such as a text file that the game reads.
