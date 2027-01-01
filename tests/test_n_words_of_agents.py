@@ -1426,13 +1426,25 @@ class RunTests(Words):
         self.assertIn('under "Feel notes" in docs/design.md', read("catalog/game-map.json").replace('\\"', '"'))
         self.assertNotIn("docs/kill-criteria.md#Time and effort", into, "the same as the size: both people gave the same answer twice")
         self.assertIn("when is the time up", into["docs/concept.md#Scope"]["label"])
-        for text, pieces in (("tech-lead", ("stands under Feel notes in `docs/design.md`", "a criterion: what was fetched is seen going into its place", "A table with a row for each half minute",
+        for text, pieces in (("tech-lead", ("stands under Feel notes in `docs/design.md`", "the first ticket a criterion", "what was fetched is seen going into its place", "A table with a row for each half minute",
                                             "One law of its world", "the hands can do", "the card at the end comes only when one leaves", "where the horizon lies")),
                              ("a sketch", ("the one moment they should remember", "the end comes when one leaves")),
                              ("designer", ("in three kinds", "what did my hands do", "Which half minute would I skip?")),
                              ("builder", ("no two neighbours are the same", "Whoever speaks has a face"))):
             for piece in pieces:
                 self.assertIn(piece, TEXTS[text], text)
+
+    def test_what_a_story_needs_does_no_harm_to_a_racer_or_a_puzzle(self):
+        """Pieces of a puzzle that mean the same and look different cannot be read, and a camera that leaves who is steering costs the round."""
+        for text, pieces in (("builder", ("means nothing to the rules, such as a house or a tree, comes in three kinds", "looks the same each time", "only while one has nothing to steer")),
+                             ("designer", ("not a piece of a puzzle, comes in three kinds",)),
+                             ("tech-lead", ("when the picture has them: how tall", "In three dimensions a far goal", "the picture shows all that changes in it. In a story what was fetched",
+                                            "each half minute of what these tickets build")),
+                             ("a sketch", ("meet the moment to remember", "houses and trees differ"))):
+            for piece in pieces:
+                self.assertIn(piece, TEXTS[text], text)
+        self.assertNotIn("neighbours look different", TEXTS["a sketch"])
+        self.assertLessEqual(len(self.first["fields"]), 9, "the first form asks no more than it did before it asked for the moment")
 
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question

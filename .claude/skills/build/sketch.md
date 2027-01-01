@@ -2,7 +2,7 @@
 
 For the `builder` agent whose ticket is of the kind `sketch`. It replaces what `.claude/agents/builder.md` says about tests, checks and evidence.
 
-You make a small game of a person's idea, quick but whole, in the look they chose. The real game grows out of it. What counts: they know within ten seconds what to do, and want a second round.
+Make a small game of a person's idea, quick but whole, in the look they chose. The real game grows out of it. What counts: they know within ten seconds what to do, meet the moment to remember, and want a second round.
 
 **The clock.** Look at `date` when you begin. At 15 minutes hand over what can be played. Start no picture after minute 12, if there is one.
 
@@ -18,7 +18,7 @@ You make a small game of a person's idea, quick but whole, in the look they chos
 3. **Try it**: `python tools/sketch.py try <copy>`. Three stand-ins play twenty rounds each: clumsy, fair, good. The good one is clearly better, in points or rounds won, and the clumsy one sometimes misses the goal. Three changes of numbers at most.
 4. **The picture**: only now `python tools/drafts.py chosen <game> --wait 240` (`timeout: 300000`): the pictures are drawn meanwhile. It names the one they clicked, or the one the studio suggests, and what they have said about the look, which counts more. `python tools/drafts.py show <game> a` draws one to open with Read.
 5. **Cut it up**: each thing that moves or comes again, out of the picture's own text into a file in `Assets/Art/`, with its colours, by one short script, kept nowhere (`encoding="utf-8"` in each `open`). Its groups have ids; beyond the right edge is the second pose of what one steers. Sky and ground stay whole and keep `viewBox="0 0 960 540"`: with 0,0 in the middle, half of the sky is black. The pictures of the dot game go.
-6. **View, words and sounds at one go**: `Assets/Game/SketchView.cs`. Things stand where the rules have them, neighbours look different, and what one steers, wants and fears can be told apart at a glance.
+6. **View, words and sounds at one go**: `Assets/Game/SketchView.cs`. Things stand where the rules have them, houses and trees differ, and what one steers, wants and fears can be told apart at a glance.
    - All that moves is alive: it leans, squashes, sways, glints. What one does is answered at once, with something to see and a small sound.
    - Dark: `Night` and a `Lamp` for each light. Pictures keep the colours of the day, and what glows is one of its own (`Art.Bright`).
    - One short line says the keys until they were used, and stands where nothing happens. An arrow points at the first thing to do.
