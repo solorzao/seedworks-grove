@@ -393,7 +393,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         public void Grass(Color grass, Color? flower = null)
         {
             if (Style.Now.Real) GrassShader.Code = TrueGrass;
-            Meadows(grass, grass, Style.Now.Real ? 42000 : 9000, 0);
+            Meadows(grass, grass, !Style.Now.Real ? 9000 : Modest ? 14000 : 42000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
         }
 

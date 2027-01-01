@@ -1,6 +1,6 @@
 // What the world is made of when it is drawn as it is ("real" and "model" in Style.cs): plaster, cut stone, tiles, wood, iron, glass, leaves, cloth and skin, a sky
-// that lights everything, water that shows it, and trees with leaves. Nobody who builds a view has to think of it: a Model guesses from its colour what a thing is made
-// of, and says it itself only where the guess is wrong:   m.Is = Made.Wood;  ...  m.Is = Made.Guessed;
+// that lights everything, water that shows it, and an eye that gets used to the dark. Nobody who builds a view has to think of it: a Model guesses from the colour
+// of a thing what it is made of, and the kit says it where that would be wrong:   m.Is = Made.Cloth;  ...  m.Is = Made.Guessed;
 // There is no picture of a surface in here: each is reckoned in the shader, in metres on the thing itself, and becomes even where it is too far away to be seen.
 
 using System;
@@ -135,7 +135,7 @@ void fragment() {
     c *= mix(vec3(0.5, 0.49, 0.45), vec3(1.0), smoothstep(-0.1, 1.3, onto.y + wide * 1.1 - 0.5 + up * 9.0));
     h = soft * 0.012 + grit * 0.0035 * fine;
     float crack = abs(hills(q * 0.9 + 0.5 * soft) - 0.5), thin = smoothstep(0.011, 0.002, crack) * seen(0.02, px) * step(0.5, wide); c *= 1.0 - 0.5 * thin; h -= 0.004 * thin;
-    float bare = smoothstep(0.655, 0.67, lumps(far * 0.7 + 17.0) + 0.05 * (grit - 0.5));
+    float bare = smoothstep(0.655, 0.667, lumps(far * 0.7 + 17.0) + 0.11 * (lumps(q * 4.3) - 0.5) + 0.05 * (grit - 0.5) - 0.13 * smoothstep(0.62, 0.38, hills(far * 0.055 + 3.0)) + 0.05 * smoothstep(2.2, 0.0, onto.y));
     if (bare > 0.0) {
       vec2 s = q / vec2(0.25, 0.085); s.x += 0.5 * mod(floor(s.y), 2.0); vec2 i = floor(s), e = fract(s); float joint = smoothstep(0.0, 0.14, min(e.y, 1.0 - e.y)) * smoothstep(0.0, 0.05, min(e.x, 1.0 - e.x));
       vec3 brick = mix(vec3(0.3, 0.27, 0.23), vec3(0.34, 0.13, 0.075) * (0.7 + 0.6 * chance(i)), joint); c = mix(c, brick * (0.8 + 0.4 * grit), bare); h = mix(h, -0.02 + 0.008 * joint * fine, bare); }
@@ -165,7 +165,7 @@ void fragment() {
     float leaf = lumps(q * 11.0); c *= 0.3 + 0.95 * leaf; h = leaf * 0.05 * seen(0.1, px); rough = 0.75; through = c * 0.5;
   } else if (what == 8.0) { // cloth
     vec2 w = q * 420.0; float weave = sin(w.x) * sin(w.y) * seen(0.016, px), fold = hills(vec2(onto.x * 9.0 + onto.z * 9.0, onto.y * 2.2)); c *= 0.84 + 0.1 * weave + 0.16 * fold; h = weave * 0.0006 + fold * 0.006; rough = 1.0; through = c * 0.35 * step(0.0005, abs(UV.y));
-  } else if (what == 9.0) { c *= 0.94 + 0.1 * lumps(q * 30.0); rough = 0.52; through = vec3(0.14, 0.03, 0.015); h = lumps(q * 130.0) * 0.0006 * fine;
+  } else if (what == 9.0) { c = pow(c, vec3(0.9, 0.92, 0.95)) * (0.96 + 0.1 * lumps(q * 30.0)); rough = 0.5; through = vec3(0.045, 0.012, 0.007); h = lumps(q * 130.0) * 0.0006 * fine;
   } else if (what == 12.0) { float strand = hills(vec2((onto.x + onto.z) * 210.0, onto.y * 14.0)); c *= 0.5 + 0.75 * mix(0.5, strand, seen(0.012, px)); rough = 0.5; h = strand * 0.0012 * fine;
   } else if (what == 10.0) { // a twig with its leaves
     float there_ = 0.0, tone_ = 0.0; vec2 v = onto.xy;
@@ -341,6 +341,9 @@ void fragment() {
             return ImageTexture.CreateFromImage(image);
         }
 
+        /// <summary>A computer whose graphics are a part of its processor, such as a small laptop: what costs most and is missed least stays away there.</summary>
+        internal static bool Modest { get { return RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.IntegratedGpu; } }
+
         /// <summary>Once: the surfaces, the sky that lights, and the eye that looks.</summary>
         internal void Truly()
         {
@@ -351,9 +354,9 @@ void fragment() {
             Air.Sky = new Godot.Sky { SkyMaterial = _above, RadianceSize = Godot.Sky.RadianceSizeEnum.Size128, ProcessMode = Godot.Sky.ProcessModeEnum.Quality };
             Air.TonemapMode = Godot.Environment.ToneMapper.Agx;
             Air.SsaoEnabled = true; Air.SsaoRadius = 1.1f; Air.SsaoIntensity = 2.4f; Air.SsaoPower = 1.5f; Air.SsaoLightAffect = 0.15f;
-            Air.SsilEnabled = true; Air.SsilRadius = 4f; Air.SsilIntensity = 1.1f;
-            Air.SsrEnabled = true; Air.SsrMaxSteps = 48; Air.SsrFadeIn = 0.1f; Air.SsrFadeOut = 2f; Air.SsrDepthTolerance = 0.4f;
-            Sun.LightAngularDistance = 0.5f; Sun.ShadowBlur = 1f; Sun.ShadowOpacity = 1f; Sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
+            Air.SsilEnabled = !Modest; Air.SsilRadius = 4f; Air.SsilIntensity = 1.1f;
+            Air.SsrEnabled = !Modest; Air.SsrMaxSteps = 48; Air.SsrFadeIn = 0.1f; Air.SsrFadeOut = 2f; Air.SsrDepthTolerance = 0.4f;
+            Sun.LightAngularDistance = 0.5f; Sun.ShadowBlur = 1f; Sun.ShadowOpacity = 1f; Sun.DirectionalShadowMode = Modest ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
             Light(new Vector3(0.49f, 0.74f, 0.33f), 0f);
         }
 
@@ -369,8 +372,9 @@ void fragment() {
             Sun.Visible = Sun.LightEnergy > 0.002f;
             Air.AmbientLightSource = Godot.Environment.AmbientSource.Sky; Air.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
             Air.AmbientLightEnergy = _airy = 1f; Air.AmbientLightSkyContribution = 1f;
-            Air.AdjustmentEnabled = true; Air.AdjustmentColorCorrection = null; Air.AdjustmentContrast = 1.08f; Air.AdjustmentSaturation = 1.12f;
-            Air.TonemapExposure = Mathf.Lerp(0.72f, 2.1f, dark);
+            Air.AdjustmentEnabled = true; Air.AdjustmentColorCorrection = null; Air.AdjustmentContrast = 1f; Air.AdjustmentSaturation = 1.08f;
+            float there = Sun.LightEnergy * from.Y + 3.9f * Mathf.SmoothStep(-0.1f, 0.6f, from.Y) * (1f - dark) * 0.26f; // what comes to the ground: 3.9 at noon
+            Air.TonemapExposure = Mathf.Min(2.1f, 0.78f * Mathf.Sqrt(3.9f / Mathf.Max(0.1f, there))); Air.TonemapAgxContrast = 1.4f; Air.TonemapAgxWhite = 8f;
             Air.GlowEnabled = true; Air.GlowHdrThreshold = 1.4f; Air.GlowIntensity = 0.5f; Air.GlowBloom = 0.02f; Air.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight;
             if (Style.Now.Small) { Sun.LightAngularDistance = 2.5f; Sun.LightEnergy = night ? 0.12f : 3f; Sun.LightColor = night ? Sun.LightColor : new Color(1f, 0.94f, 0.85f); Air.FogEnabled = false; }
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
@@ -408,9 +412,14 @@ void fragment() {
             _lens.DofBlurFarDistance = far * 1.25f; _lens.DofBlurFarTransition = far * 1.3f; _lens.DofBlurNearDistance = far * 0.72f; _lens.DofBlurNearTransition = far * 0.55f;
         }
 
+        /// <summary>The sky that lights is reckoned anew only when the sun has gone on by half a degree: that is dear, and an hour that goes by changes it in every tick.</summary>
         private void Above(Vector3 sun, Vector3 moon)
         {
+            if (_shone.DistanceTo(sun + moon) + Mathf.Abs(_was - Dark) < 0.01f) return;
+            _shone = sun + moon; _was = Dark;
             _above.SetShaderParameter(SunName, sun); _above.SetShaderParameter(MoonName, moon); _above.SetShaderParameter(DarkPart, Dark);
         }
+        private Vector3 _shone;
+        private float _was = -9f;
     }
 }
