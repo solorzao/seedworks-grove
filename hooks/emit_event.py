@@ -111,7 +111,7 @@ def main():
         if payload.get("tool_name") == "TaskStop":  # it stops commands in the background as well, and those are no agents
             told = [given.get("task_id") for given in (payload.get("tool_input"), payload.get("tool_response")) if isinstance(given, dict)]
             stopped("TaskStop", lambda agent_id: agent_id in told)
-        if payload.get("tool_name") == "PushNotification":
+        if event_name == "PostToolUse" and payload.get("tool_name") == "PushNotification":  # one that failed says nothing of why
             with contextlib.suppress(OSError):
                 import calls
                 calls.answered(payload.get("tool_response"))
