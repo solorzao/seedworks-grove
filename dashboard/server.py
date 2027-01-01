@@ -32,8 +32,10 @@ Routes:
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now,
-                      with &moment=<id> that of a moment of its story (tools/reached.py)
-  GET  /api/pulse?project=<slug>   how a game runs: {card: what tools/pulse.py says of it, live: while a person plays it {ran, seconds: the last two minutes, now}, else null}.
+                      with &moment=<id> that of a moment of its story (tools/reached.py),
+                      with &slow=1 that of the slowest moment when it was measured last. It is drawn when somebody asks for it first, and until then the answer is 202
+  GET  /api/pulse?project=<slug>   how a game runs: {card: what tools/pulse.py says of it, kinds and may: what it shall run on and what that
+                      allows (tools/weight.py), slow: whether its slowest moment can be drawn, live: while a person plays it {ran, seconds: the last two minutes, now}, else null}.
                       With &live=1 that alone: the page asks for it once a second
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
@@ -588,6 +590,43 @@ def _with_pulse(games):
             game["pulse"] = {"sign": "%s %s" % (_written(game_dir / pulse.RECORD), _written(game_dir / "game.json")), "live": live(game_dir) is not None}
 
 
+_slow = None  # the picture of a slowest moment that was asked for last: see `slowest`
+
+
+def _slow_file(game_dir, its):
+    """(where the picture of the slowest moment lies once it is drawn, its tick), or None when there is no recording of that round. The studio keeps
+    that of its own last measuring. What a person plays is not recorded."""
+    tick, tape = (its["worst"] or {}).get("tick"), game_dir / pulse.TAPE
+    if its["from"] != "studio" or type(tick) is not int or tick < 1 or not tape.is_file():
+        return None
+    return game_dir / pulse.FOLDER / ("slow-%d-%d.png" % (tick, tape.stat().st_mtime)), tick
+
+
+def slowest(game_dir):
+    """The slowest moment of the last measuring as a picture: the first who asks has it drawn, and it is kept until there is another. While that goes on the
+    answer is 202."""
+    global _slow
+    of = _slow_file(game_dir, pulse.card(game_dir))
+    none = 404, _as_json({"error": "no picture"})
+    if not of:
+        return none
+    file, tick = of
+    with _opening:
+        drawn = _slow and _slow["file"] == file
+        if not file.is_file():
+            if drawn and _slow["until"]:
+                return none
+            if not _slow or _slow["until"]:
+                for old in file.parent.glob("slow-*.png"):
+                    with contextlib.suppress(OSError):
+                        old.unlink()
+                proc, said = _start_apart(["godot_run.py", "picture", str(game_dir), str(file), "--tape", str(game_dir / pulse.TAPE), "--ticks", str(tick)], "slow-")
+                _slow = {"file": file, "said": said, "until": ""}
+                threading.Thread(target=_until_closed, args=(proc, _slow), daemon=True).start()
+            return 202, _as_json({"drawing": True})
+    return 200, file.read_bytes(), "image/png"
+
+
 ONE_LOOK = "The studio is looking at a game already. Wait until that is done."
 _models = None  # the pictures of what a game is made of, as they were asked for last: see `make_models`
 
@@ -806,6 +845,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            if game_dir and asked.get("slow") == ["1"]:
+                return slowest(game_dir)
             if game_dir and "moment" in asked:
                 name = reached.picture_of(game_dir, asked["moment"][0])
                 return self._picture(game_dir if name else None, name)
@@ -826,7 +867,11 @@ class Handler(BaseHTTPRequestHandler):
             if not game_dir:
                 return 404, _as_json({"error": "no such game"})
             its = {"live": live(game_dir)}
-            return 200, _as_json(its if asked.get("live") == ["1"] else {"card": pulse.card(game_dir), **its}, allow_nan=False)
+            if asked.get("live") != ["1"]:
+                card, kinds = pulse.card(game_dir), weight.limits()["for"]
+                its.update(card=card, slow=bool(_slow_file(game_dir, card)), may=kinds[card["for"]]["takes"],
+                           kinds=[{"id": kind, "name": one["name"], "means": one["means"]} for kind, one in kinds.items()])
+            return 200, _as_json(its, allow_nan=False)
         if parts.path in ("/api/models", "/api/model"):
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])

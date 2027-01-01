@@ -1040,7 +1040,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .line-of path { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .line-of .end { stroke: var(--ink); stroke-width: 6; }
 .runs-room .more { padding: 14px 16px 16px; border-radius: var(--r-md); background: var(--quiet); display: grid; gap: 12px; }
-.runs-room .more h3, .slowest h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
+.runs-room .more h3, .slowest h3, .shall h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
 .runs-room .more p { max-width: 42em; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: var(--t-sm); }
 .facts div { display: flex; gap: 7px; align-items: baseline; }
@@ -1055,6 +1055,12 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .slowest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 16px; border: 1.5px solid var(--hair); border-radius: var(--r-md); }
 .slowest.seen { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; align-items: center; }
 .slowest img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: var(--line-calm); border-radius: var(--r-sm); background: var(--ink); }
+.shall { display: grid; gap: 8px; margin-top: 4px; }
+.runs-on { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1.5px solid var(--ink); border-radius: 18px; overflow: clip; }
+.runs-on button { flex: 1 1 auto; padding: 6px 15px; border: 0; background: none; font-size: var(--t-sm); font-weight: 600; }
+.runs-on button + button { border-left: 1.5px solid var(--ink); }
+.runs-on button:hover { background: var(--quiet); } .runs-on button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.runs-on :focus-visible { outline-offset: -4px; }
 /* while somebody plays */
 .runs-room .on-air { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--ink); }
 .on-air i { width: 11px; height: 11px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--stop); animation: on-air 2s ease-in-out infinite; }
@@ -2515,7 +2521,7 @@ function cardOfRuns(g) {
   if (g.pulse.sign !== had.sign && !had.asking) {
     const sign = g.pulse.sign;
     had.asking = true;
-    readOnly("/api/pulse?project=" + encodeURIComponent(g.slug)).then((r) => r.json()).then((got) => { if (got.card) Object.assign(had, { sign, card: got.card }); })
+    readOnly("/api/pulse?project=" + encodeURIComponent(g.slug)).then((r) => r.json()).then((got) => { if (got.card) Object.assign(had, { sign, card: { ...got.card, slow: got.slow, may: got.may, kinds: got.kinds } }); })
       .catch(() => {}).finally(() => { had.asking = false; render(); });
   }
   return had.card;
@@ -2527,16 +2533,16 @@ function smallLine(points) {
   const top = Math.max(...points, 1e-9), at = points.map((v, i) => [i / (points.length - 1) * 120, 92 - v / top * 84]), end = at.at(-1);
   return shape("svg", { class: "line-of", viewBox: "0 0 120 100", preserveAspectRatio: "none", "aria-hidden": "true" }, shape("path", { d: pathOf(at) }), shape("path", { class: "end", d: "M" + end + "h0" }));
 }
-function barOf(id, n) {
+function barOf(id, n, may) {
   const fill = el("i", "");
-  fill.style.width = Math.max(2, Math.min(100, n.value / (n.may || FIVE[id][2]) * 100)) + "%";
+  fill.style.width = Math.max(2, Math.min(100, n.value / (may[id] || FIVE[id][2]) * 100)) + "%";
   return el("span", "bar-of", fill);
 }
 function oneOfFive(slug, c, id) {
   const n = c.numbers[id], [label, other] = FIVE[id], known = n.value !== null, [much, unit] = known ? amountOf(id, n.value) : ["\u2013", ""], isOpen = runsOpen.slug === slug && runsOpen.id === id;
   const b = button("gauge " + n.tone, "pulse/" + id, () => { runsOpen = isOpen ? { slug: "", id: "" } : { slug, id }; redraw("pulse"); },
     el("span", "what", label + " ", el("small", "", other)), el("span", "big num" + (known ? "" : " none"), much, unit ? el("small", "", unit) : null),
-    el("span", "word", known ? el("i", "") : null, n.word), known ? barOf(id, n) : el("span", ""), smallLine((c.trend[id] || []).map((p) => p.value)));
+    el("span", "word", known ? el("i", "") : null, n.word), known ? barOf(id, n, { memory: c.may.memory, disk: c.may.disk }) : el("span", ""), smallLine((c.trend[id] || []).map((p) => p.value)));
   b.setAttribute("aria-expanded", String(isOpen));
   return b;
 }
@@ -2564,8 +2570,13 @@ function whoMeasured(c) {
   const p = c.play, newest = [c.play, c.studio].filter(Boolean).sort((a, b) => a.at < b.at ? 1 : -1)[0];
   if (!newest) return null;
   if (newest !== p) return ["The studio measured it " + atTime(newest.at) + ".", c.from === "play" ? " How fast it is, you have felt yourself: you played it " + atTime(p.at) + "." : ""];
-  const told = p.real_card && !p.busy, worst = p.worst || {}, much = told && worst.where && worst.fps < p.fps * .8;
+  const told = p.real_card && !p.busy && isNumber(p.fps), worst = p.worst || {}, much = told && worst.where && worst.fps < p.fps * .8;
   return ["You played " + playedFor(p.seconds) + ", until " + when(p.at) + (told ? ": " + withUnit("fps", p.fps) + " pictures a second" : ""), much ? own(inPlace(worst.where) + " " + withUnit("fps", worst.fps)) : "", "."];
+}
+/* What it draws is the same on every computer, so it says something also where nobody knows how fast the game is. */
+function drawsLine(c) {
+  const line = c.studio || c.play, share = line && Math.max(line.draws / c.may.draws, line.triangles / c.may.triangles);
+  return c.from || !isNumber(share) ? null : el("p", "", "What it draws is " + (share <= .5 ? "little" : share <= 1 ? "well within what it may be" : "more than it should be") + ": " + number(line.draws) + " things in one picture. " + capital((c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name) + " may be given " + number(c.may.draws) + ".");
 }
 /* What has become much heavier with the newest piece. */
 const HEAVIER = { draws: ["it draws", "times as many things as before"], triangles: ["it draws", "times as much detail as before"], graphics: ["it needs", "times the room on the graphics card"], disk: ["it needs", "times the room on the disk"] };
@@ -2595,6 +2606,20 @@ function slowestBox(slug, c) {
     slowShot.state === "none" ? el("p", "soft small", "No picture of it could be made.") : slowShot.state === "asked" ? el("p", "soft small", "Its picture is being made. That takes a minute.")
       : c.slow && slowShot.state === "" ? button("link small", "pulse/slow", () => { slowShot.state = "asked"; askSlow(slug, of); redraw("pulse"); }, "Show me this moment") : null));
   return box;
+}
+
+/* What it shall run well on: the person says it, and what is too much is held against that (tools/weight.py). */
+const runsSaid = el("div", "answer");
+function runsOnBox(slug, c) {
+  const now = c.kinds.find((k) => k.id === c.for) || c.kinds[0];
+  const row = el("div", "runs-on", c.kinds.map((k) => {
+    const b = writer("", "pulse/for/" + k.id, capital(k.name.replace(/^an? /, "")), () => k === now ? null : send("/api/pulse", { project: slug, for: k.id }, { where: () => byId("pulse"), lost: "Look here again when the page is connected.", done: () => {} }));
+    b.setAttribute("aria-pressed", String(k === now));
+    return b;
+  }));
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "What it shall run well on");
+  return el("div", "shall", el("h3", "", "It shall run well on"), row, el("p", "soft small", now.means), runsSaid);
 }
 
 /* The switch beside "Play the game", for every game of the studio. */
@@ -2676,7 +2701,7 @@ section("pulse", () => {
   return [el("div", "room runs-room", el("header", "", heading("pulse", title), d.opens ? el("p", "", "The game opens. Its numbers come here as soon as you can play.") : null),
     el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
-    heavierLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, foot)];
+    drawsLine(c), heavierLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
 });
 
 // ==== what the game is made of: a shelf, and each model turning in one's hand ====
