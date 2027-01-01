@@ -69,6 +69,16 @@ class ReadTests(unittest.TestCase):
         self.assertNotIn("FRAGCOORD", points)
         self.assertNotIn("her", re.findall(r"\w+", points))
 
+    def test_far_hills_are_wooded_and_where_one_walks_nothing_stands_in_the_way(self):
+        """A wood to walk in is strewn thin. The tops that fill it from far away are not there within sixty metres, and only such a wood gets them."""
+        afar = text("Foliage").partition("string TrueAfar")[2].partition('}"; } }')[0]
+        none, _ = map(float, re.search(r"size = smoothstep\(([\d.]+) \+ [\d.]+ \* \w+, ([\d.]+) \+", afar).groups())
+        self.assertGreaterEqual(none, 60)
+        self.assertIn("if (_land != null && _firs.TryGetValue(mesh, out Color needles))", text("Ground"))  # only the trees of this look are in that list
+        self.assertIn("if (places.All.Length >= 30) Afar(places, needles);", text("Ground"))
+        self.assertEqual(text("Foliage").count("_firs[near] = "), 1)
+        self.assertIn("_firs[near] = ", text("Foliage").partition("Mesh Grown(")[2].partition("\n        }\n")[0])
+
     def test_a_tree_is_drawn_by_the_shader_for_trees_only_as_real_as_it_gets(self):
         self.assertIn("if (Style.Now.Real) return _trees[(kind, number, own)] = Grown(kind, number, own);", text("Village"))
         self.assertEqual(len(re.findall(r"Crown\.Shader\.Code = |HaloShader\.Code = ", text("Surfaces").partition("internal void Truly()")[2].partition("internal void Light(")[0])), 2)

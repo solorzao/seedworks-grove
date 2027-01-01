@@ -51,7 +51,7 @@ namespace Game.Runtime
                 for (int i = 0; i < 5; i++)
                 {
                     float turn = Mathf.Tau * (i + 0.6f * Any(i + 60)) / 5f, long_ = 0.45f + 0.4f * Any(i + 70); Vector3 way = new Vector3(Mathf.Sin(turn), 0f, Mathf.Cos(turn)), beside = new Vector3(way.Z, 0f, -way.X) * (Any(i + 80) - 0.5f) * 0.3f;
-                    Tube(bark.Darkened(0.1f), 0.055f, 0.016f, way * 0.07f + Vector3.Up * 0.2f, way * long_ * 0.5f + Vector3.Up * 0.035f, way * long_ + beside - Vector3.Up * 0.04f);
+                    Tube(bark.Darkened(0.1f), 0.06f, 0.014f, way * 0.1f + Vector3.Up * 0.13f, way * long_ + beside - Vector3.Up * 0.03f);
                 }
             }
             _grain = 2; Is = Made.Needles;
@@ -192,17 +192,17 @@ void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = t
         }
 
         private static string TrueAfar { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled, shadows_disabled;
-uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 color : source_color; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float now = 0.0;
-varying vec2 on; varying flat float any;
+uniform vec3 color : source_color; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float now = 0.0;
+varying vec2 on; varying flat float whose;
 " + Noise + Breeze + Painting + Looks + Stuff + @"
 void vertex() {
-  vec3 foot = MODEL_MATRIX[3].xyz, eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz; vec4 place = textureLod(map, foot.xz * fit.x + fit.y, 0.0); any = chance(foot.xz); vec2 to = eye.xz - foot.xz; float far = length(to); to /= max(0.1, far);
-  float size = smoothstep(62.0 + 24.0 * any, 78.0 + 24.0 * any, far) * smoothstep(2.0, 5.0, place.g) * smoothstep(0.3, 1.0, place.r - place.b) * step(1.0, place.r); on = vec2(UV.x, 1.0 - UV.y);
-  vec3 at = vec3(foot.x, place.r - 0.9, foot.z) + vec3(to.y, 0.0, -to.x) * (on.x - 0.5) * length(MODEL_MATRIX[0].xyz) * min(1.0, size * 3.0) + vec3(0.0, on.y * length(MODEL_MATRIX[1].xyz) * size, 0.0);
+  vec3 foot = MODEL_MATRIX[3].xyz, eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz; whose = chance(foot.xz); on = vec2(UV.x, 1.0 - UV.y);
+  vec2 to = eye.xz - foot.xz; float far = length(to), size = smoothstep(62.0 + 24.0 * whose, 78.0 + 24.0 * whose, far); to /= max(0.1, far);
+  vec3 at = foot + vec3(to.y, 0.0, -to.x) * (on.x - 0.5) * length(MODEL_MATRIX[0].xyz) * min(1.0, size * 3.0) + vec3(0.0, on.y * length(MODEL_MATRIX[1].xyz) * size - 0.9, 0.0);
   VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz; NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * vec3(to.x * 0.5, 1.0, to.y * 0.5));
 }
 void fragment() { // six trees beside each other, each of its own height, ragged where their branches end
-  float x = on.x * 6.0 + any, i = floor(x), one = chance(vec2(i, any * 97.0)), up = on.y / (0.5 + 0.5 * one), side = abs(fract(x) - 0.5 + 0.2 * (one - 0.5)), px = fwidth(x);
+  float x = on.x * 6.0, i = floor(x), one = chance(vec2(i, whose * 97.0)), up = on.y / (0.5 + 0.5 * one), side = abs(fract(x) - 0.5 + 0.2 * (one - 0.5)), px = fwidth(x);
   float wide = 0.5 * (1.0 - up) * (0.72 + 0.5 * mix(0.5, fract(up * 9.0 + one * 5.0), seen(0.5, px * 3.0))) + 0.03; if (up > 1.0 || side > wide) discard;
   if (!FRONT_FACING) NORMAL = -NORMAL;
   ALBEDO = dyed(color) * mix(vec3(1.18, 1.0, 0.7), vec3(1.0), smoothstep(0.0, 0.02, color.r - color.g)) * (0.3 + 0.45 * up) * (0.75 + 0.5 * one); ROUGHNESS = 0.9; SPECULAR = 0.1;
@@ -210,21 +210,32 @@ void fragment() { // six trees beside each other, each of its own height, ragged
         private static readonly Shader AfarShader = new Shader();
 
         /// <summary>A wood in which one can walk is strewn thin, and from far away its hills would be bare. So around each of its trees more are seen that are only there from seventy metres
-        /// on: cards with six of them, two triangles each, as a dark carpet with a ragged edge.</summary>
+        /// on, and so are some where nobody walks: on steep slopes, and on the hills behind the end of the land. They are cards with six trees, two triangles each: a dark carpet with a
+        /// ragged edge. Two kinds of trees have patches of their own.</summary>
         private void Afar(Game.Sim.Spots places, Color color)
         {
-            AfarShader.Code = TrueAfar; AfarShader.SetDefaultTextureParameter(UnevenName, _uneven);
-            ShaderMaterial material = new ShaderMaterial { Shader = AfarShader }; material.SetShaderParameter(ColorName, color); Fit(material); Goes(material);
-            QuadMesh card = new QuadMesh { Size = Vector2.One }; int each = Modest ? 3 : 5, n = 0;
-            MultiMesh many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = card, InstanceCount = places.All.Length * each };
-            foreach (Game.Sim.Spot place in places.All)
-                for (int k = 0; k < each; k++, n++)
+            List<Transform3D> all = new List<Transform3D>();
+            float half = _land.Wide / 2000f, apart = Modest ? 14f : 9f; int many = (int)((half + 190f) / apart), which = _afar++;
+            void Six(float x, float z, float high, int n) { all.Add(new Transform3D(Basis.Identity.Scaled(new Vector3(11f + 4f * Model.Part(n, 73), high * (1f + 0.4f * Model.Part(n, 74)), 1f)), new Vector3(x, High(x, z), z))); }
+            for (int n = 0; n < places.All.Length * (Modest ? 3 : 5); n++)
+            {
+                Game.Sim.Spot by = places.All[n % places.All.Length]; float turn = Mathf.Tau * Model.Part(n, 71), off = 3f + 9f * Model.Part(n, 72);
+                Six(by.X * 0.001f + off * Mathf.Cos(turn), by.Z * 0.001f + off * Mathf.Sin(turn), 0.045f * by.Size, n);
+            }
+            for (int j = -many; which < 2 && j <= many; j++)
+                for (int i = -many; i <= many; i++)
                 {
-                    float turn = k * 2.4f + 6.3f * Model.Part(n, 71), off = 3f + 9f * Model.Part(n, 72), size = place.Size * 0.01f;
-                    many.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(11f + 4f * Model.Part(n, 73), (4.2f + 1.6f * Model.Part(n, 74)) * size, 1f)), new Vector3(place.X * 0.001f + off * Mathf.Cos(turn), 0f, place.Z * 0.001f + off * Mathf.Sin(turn))));
+                    int n = (j + many) * 997 + i + many; float x = (i + Model.Part(n, 75)) * apart, z = (j + Model.Part(n, 76)) * apart;
+                    if (Wave(x / 46f + 21f, z / 46f) * 0.7f + Wave(x / 15f, z / 15f + 8f) * 0.3f > 0.5f == (which == 1)) continue;
+                    if ((Outside(x, z) > 0f || _land.Steep((int)(x * 1000f), (int)(z * 1000f)) > 60) && High(x, z) > 2f) Six(x, z, 6.2f, n);
                 }
-            AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(-Vector3.One * 5000f, Vector3.One * 10000f) });
+            MultiMesh trees = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new QuadMesh { Size = Vector2.One }, InstanceCount = all.Count };
+            for (int n = 0; n < all.Count; n++) trees.SetInstanceTransform(n, all[n]);
+            AfarShader.Code = TrueAfar; AfarShader.SetDefaultTextureParameter(UnevenName, _uneven);
+            ShaderMaterial material = new ShaderMaterial { Shader = AfarShader }; material.SetShaderParameter(ColorName, color); Goes(material);
+            AddChild(new MultiMeshInstance3D { Multimesh = trees, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(-Vector3.One * 5000f, Vector3.One * 10000f) });
         }
+        private int _afar; // so many kinds of trees have theirs
 
         private static string TrueStick { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 eye; uniform float square; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0;
