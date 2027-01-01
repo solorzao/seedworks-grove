@@ -1689,6 +1689,15 @@ def is_look(place, tid):
     return False
 
 
+def taken_by_them(place, tid, otherwise):
+    """Else Blocked: a ticket that makes new versions of a model goes on only when the person has taken one of them (C19)."""
+    if is_look(place, tid):
+        import versions  # here: it needs this file
+        if not any(one["ticket"] == tid and one["taken"] for one in versions.of(place.slug).values()):
+            raise Blocked("C19", "C19 human gates (P6): %s, for the person has taken no version yet, and which one goes into the game is theirs alone. Keep what "
+                          "is there with `python tools/models.py keep`, show it to them with `python tools/models.py ask`, and wait for their click." % otherwise)
+
+
 def no_sketch(place, *tids):
     """Raise Stop when one of these tickets is the sketch of a game."""
     for tid in tids:
@@ -2705,6 +2714,7 @@ def _to_say_yes_to(place, tid, otherwise):
     if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
         raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
                    "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
+    taken_by_them(place, tid, otherwise)
     copy = settled_copy(place, tid, "nobody could tell what the yes is for")
     main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
     own = own_commits(place, tip, main)
@@ -2802,6 +2812,7 @@ def land(place, tid, without_godot=False):
         if lacks:  # it could not go to done
             raise Blocked("C1", "C1 ticket contract (P1): %s, for nothing stands in these sections of the ticket: %s. Write "
                           "them first." % (otherwise, ", ".join(lacks)))
+        taken_by_them(place, tid, otherwise)
         copy = settled_copy(place, tid, "it cannot land")
         begun = under_way(place.top)
         if begun:
