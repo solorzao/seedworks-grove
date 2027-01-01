@@ -105,6 +105,17 @@ static class Program
             foreach ((int dx, int dz) in new[] { (M, 0), (-M, 0), (0, M), (0, -M) }) if (!In(x + dx, z + dz) && high.Dry(x + dx, z + dz) && high.Bed(x + dx, z + dz) < top - 200) runs++;
         }
         Console.WriteLine($"rim {wet > 700} {runs}");
+        Land over = new Land(300, 3, Land.Isle(0, 0, 1400, 8), Land.River(9, -160, 0, 160, 0)); // from edge to edge, where there is no sea
+        int bx2 = 0, bz2 = 0;
+        for (int t = 0; t < 9000; t++) over.Sail(ref bx2, ref bz2, 70, 0);
+        Console.WriteLine($"over {over.Rivers[0].High.Min() > 5 * M} {over.Water(149 * M, 0) > 5 * M} {bx2 > 100 * M && bx2 <= 150 * M}");
+        Land.Part[] steep = { Land.Isle(0, 0, 1400, 5), Land.Hill(-90, -110, 200, 60), Land.Hill(110, -60, 200, 45), Land.Hill(140, 60, 160, 24), Land.Lake(-90, -120, 30, 40), Land.Lake(30, 30, 70, 6),
+            Land.River(6, -90, -120, -60, -70, -20, -40, 20, -10, 30, 40), Land.River(7, 130, 40, 90, 70, 60, 90, 20, 100, 30, 40) };
+        Land alone = new Land(420, 23, steep), with = new Land(420, 23, steep.Append(Land.Path(3, 60, 130, 90, 100, 110, 50, 100, 0)).ToArray());
+        int cut = 0, wall = 0;
+        for (int j = 0; j <= with.Cells; j++) for (int i = 0; i <= with.Cells; i++) if (alone.Corner(i, j) >= alone.WaterAt(i, j) && with.Corner(i, j) < with.WaterAt(i, j)) cut++;
+        foreach (Land.Course stream in alone.Rivers) for (int i = 1; i < stream.High.Length; i++) wall = Math.Max(wall, stream.High[i - 1] - stream.High[i]);
+        Console.WriteLine($"steep {with.Bridges.Count} {cut} {wall}");
         Console.WriteLine($"nowhere {Wrong(() => Made(Land.River(9, 0, -110, 20, -60)))}");
         Console.WriteLine($"uphill {Wrong(() => Made(Land.Lake(0, -110, 40, 17), Land.Lake(0, 60, 30, 2), Land.River(9, 0, 60, 20, -40, 0, -110)))}");
     }
@@ -149,6 +160,14 @@ class RiverTests(unittest.TestCase):
 
     def test_nobody_walks_over_the_end_of_a_land_without_a_sea(self):
         self.assertEqual(self.said["end"], "0")
+
+    def test_a_river_goes_over_the_edge_as_high_as_the_land_is_and_a_boat_stays(self):
+        self.assertEqual(self.said["over"], "True True True")
+
+    def test_a_path_cuts_no_bank_and_a_steep_river_is_no_wall_of_water(self):
+        bridges, cut, wall = map(int, self.said["steep"].split())
+        self.assertEqual((bridges, cut), (1, 0))
+        self.assertLess(wall, 1000)
 
     def test_a_field_has_even_rows_down_the_slope_and_leaves_paths_and_water_free(self):
         self.assertEqual(self.said["rows"], "True True True True True 1000")
