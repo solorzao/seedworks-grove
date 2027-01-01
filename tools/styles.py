@@ -140,9 +140,9 @@ def views_of(data):
     return [(one + [float(SHINES)])[:3] for one in lamps[:MOST_LAMPS]], near[0], wrong
 
 
-def _apart(data):
-    """(the drawing without its words, its words alone or "", the lines that Godot has to write into them). What words lie on goes with them, as in a game:
-    dark words on a speech bubble could not be read any more where the style makes the bubble dark."""
+def _apart(data, boards=True):
+    """(the drawing without its words, its words alone or "", the lines that Godot has to write into them). boards: what words lie on goes with them, as in
+    a game: dark words on a speech bubble could not be read any more where the style makes the bubble dark."""
     shapes, lines = letters.drawn(data)
     if not lines:
         return shapes.decode("utf-8"), "", []
@@ -165,7 +165,7 @@ def _apart(data):
                 part.remove(inside)
         return len(part) > 0 or (word(part) or part in front) == words
     for root, words in ((alone, True), (without, False)):
-        keep(root, words, {part for group in root.iter(letters.SVG + "g") for part in board(group)})
+        keep(root, words, {part for group in root.iter(letters.SVG + "g") for part in board(group)} if boards else ())
     return tuple(ElementTree.tostring(one, encoding="unicode") for one in (without, alone)) + (lines,)
 
 
@@ -182,7 +182,7 @@ def _seen(svg, box):
 def jobs(data, style, views, to, wide=WIDE, most=MOST):
     """What godot_styles.cs has to make of one drawing in one style. to: the file of a view."""
     lamps, near, _ = views_of(data)
-    shapes, words, lines = _apart(data)
+    shapes, words, lines = _apart(data, style != "pixel")  # a game in pixel art cuts its boards into steps (Words.cs), and here its pass does that
     font = styles()[style]["letters"] or letters.named(data)
     made = []
     for view in views:

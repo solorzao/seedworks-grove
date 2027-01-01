@@ -81,6 +81,8 @@ class ViewsTests(unittest.TestCase):
         for name, front in (("sky", False), ("part-0", False), ("part-8", False), ("tail", True), ("bubble", True)):
             self.assertEqual((not front, front), ('id="%s"' % name in without, 'id="%s"' % name in alone), name)
         self.assertLess(alone.index("bubble"), alone.index("@1@"))
+        for style, front in (("neon", True), ("pixel", False)):  # in pixel art it has to get its steps from the style
+            self.assertEqual(front, 'id="bubble"' in styles.jobs(raw(inside=bubble), style, ["whole"], str)[0]["said"], style)
 
     def test_the_near_view_is_drawn_anew_and_not_blown_up(self):
         near = styles.jobs(raw(), "book", ["near"], lambda view: view)[0]
