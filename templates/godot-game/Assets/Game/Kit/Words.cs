@@ -55,23 +55,6 @@ namespace Game.Runtime
             Say(words, x, y + size * 0.35f, size, new Color(Ink, show), 0.5f, false);
         }
 
-        /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up.
-        /// key: what begins the next round, "Space: once more".</summary>
-        public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float y = 262f)
-        {
-            float show = Mathf.Min(1f, ticks / 14f);
-            y += (1f - Ease.Back(ticks / 26f)) * 70f;
-            float Fits(string words, float size) { return Mathf.Min(size, size * 800f / Mathf.Max(1f, Wide(words, size))); } // smaller, if it is very long
-            float big = Fits(title, 32f), huge = Fits(number, 80f), small = Fits(under, 20f), low = Fits(best, 19f), last = Fits(key, 24f);
-            float wide = 80f + Mathf.Max(320f, Mathf.Max(Mathf.Max(Wide(title, big), Wide(number, huge)), Mathf.Max(Wide(under, small), Mathf.Max(Wide(best, low), Wide(key, last)))));
-            Rounded(new Rect2(x - wide * 0.5f, y - 138f, wide, 276f), 28f, show);
-            Say(title, x, y - 82f, big, new Color(Ink, show), 0.5f, false);
-            Say(number, x, y + 6f, huge, new Color(Gold, show), 0.5f, false);
-            Say(under, x, y + 36f, small, new Color(Ink, show * 0.85f), 0.5f, false);
-            Say(best, x, y + 68f, low, new Color(Ink, show * 0.7f), 0.5f, false);
-            if (ticks > 40) Say(key, x, y + 112f, last * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
-        }
-
         /// <summary>What somebody says: a board with their name, the line letter by letter, a sign when it goes on, and their picture, which Assets/Art
         /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". y: where its top is.</summary>
         public void Talk(string who, string says, int letters, float y = 24f)
@@ -97,7 +80,7 @@ namespace Game.Runtime
         }
 
         /// <summary>The name of the picture of who speaks: talk-old-badger.</summary>
-        public static string Face(string who) { return "talk-" + who.Trim().ToLowerInvariant().Replace(' ', '-'); }
+        private static string Face(string who) { return "talk-" + who.Trim().ToLowerInvariant().Replace(' ', '-'); }
 
         /// <summary>A line as the board of Talk breaks it. It has room for three rows of 590 units, and this holds for a line with a picture beside it.</summary>
         public static List<string> Rows(string says)
@@ -110,6 +93,23 @@ namespace Game.Runtime
                 else rows.Add(word);
             }
             return rows;
+        }
+
+        /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up.
+        /// key: what begins the next round, "Space: once more".</summary>
+        public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float y = 262f)
+        {
+            float show = Mathf.Min(1f, ticks / 14f);
+            y += (1f - Ease.Back(ticks / 26f)) * 70f;
+            float Fits(string words, float size) { return Mathf.Min(size, size * 800f / Mathf.Max(1f, Wide(words, size))); } // smaller, if it is very long
+            float big = Fits(title, 32f), huge = Fits(number, 80f), small = Fits(under, 20f), low = Fits(best, 19f), last = Fits(key, 24f);
+            float wide = 80f + Mathf.Max(320f, Mathf.Max(Mathf.Max(Wide(title, big), Wide(number, huge)), Mathf.Max(Wide(under, small), Mathf.Max(Wide(best, low), Wide(key, last)))));
+            Rounded(new Rect2(x - wide * 0.5f, y - 138f, wide, 276f), 28f, show);
+            Say(title, x, y - 82f, big, new Color(Ink, show), 0.5f, false);
+            Say(number, x, y + 6f, huge, new Color(Gold, show), 0.5f, false);
+            Say(under, x, y + 36f, small, new Color(Ink, show * 0.85f), 0.5f, false);
+            Say(best, x, y + 68f, low, new Color(Ink, show * 0.7f), 0.5f, false);
+            if (ticks > 40) Say(key, x, y + 112f, last * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
         }
 
         /// <summary>A rounded board of its own, for what the others do not have.</summary>
