@@ -8,7 +8,8 @@
 # It can also play the recording over and over, as somebody does who begins a new round each time, so that one sees what a game takes more and more of.
 # Then it says "@ holds <round> <tick> <ticks of all rounds> <nodes> <lost> <objects> <resources> <card> <program> <fresh>" at the same moments of each (tools/growth.py).
 # The last three are KB: what lies on the graphics card, where there is one, and what the program took when that round began, and how much of it C# had made since it
-# cleared away last. Where the time is too short for all rounds, it goes only so far in each of them as it comes.
+# cleared away last. Each round has its share of the time, and where that is too short for the whole recording it goes only as far as it comes. The shares are not equal,
+# so that one can tell what each new round leaves behind from what comes with the time.
 # At the end it says "@ made <number> <what> under <what>" for the nodes of which there are more than after the first third.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --every=<ticks> --until=<tick> --seconds=<at most>
@@ -20,7 +21,7 @@ const STRIDE := 300  # ticks at most in one frame on the way. Between two of the
 const AWAY := Vector2i(-20000, -20000)  # nobody has to see this window while they work
 const OLDER := "res://Assets/Game/StudioPulse.cs"  # godot_pulse.cs, in the copy of a game that has no Pulse.cs of its own
 const PATIENCE := 600  # frames without a step of the recorded game
-const MOMENTS := 6  # of each round, at which one looks what the game holds
+const MOMENTS := 12  # of the whole recording, at which one looks what the game holds
 const NO_CARD := ["llvmpipe", "softpipe", "swiftshader", "basic render"]  # programs that draw in place of one: then its memory is the program's own. As in Pulse.cs
 const HELD: Array[Performance.Monitor] = [Performance.OBJECT_NODE_COUNT, Performance.OBJECT_ORPHAN_NODE_COUNT, Performance.OBJECT_COUNT, Performance.OBJECT_RESOURCE_COUNT]
 
@@ -38,6 +39,7 @@ var _began := 0  # when the seconds began that count, by the clock
 var _rounds := 0
 var _round := 0
 var _before := 0  # the ticks of the rounds before this one
+var _ends := 0  # when this one is over by the clock, also when the recording is not
 var _were := {}  # the nodes there were after the first third: so many of each kind
 
 
@@ -112,8 +114,10 @@ func _process(_delta: float) -> bool:
 
 ## Each tick has a frame of its own here, as when somebody plays: what goes by Godot's own clock clears away by the frame. Only nothing is drawn, so it goes quicker.
 func _again_and_again() -> bool:
+	var now := Time.get_ticks_msec()
 	if _began == 0:
-		_began = Time.get_ticks_msec()
+		_began = now
+		_ends = now + 250 * _seconds  # the first one may take a quarter of it: nobody knows yet how long all of it takes, and everything is loaded there
 		RenderingServer.viewport_set_active(root.get_viewport_rid(), false)
 	if _drawn >= _next:
 		var holds := HELD.map(func(what: Performance.Monitor) -> int: return int(Performance.get_monitor(what)))
@@ -122,22 +126,19 @@ func _again_and_again() -> bool:
 		var card := 0 if NO_CARD.any(func(one: String) -> bool: return one in drawn_by) else int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1024)
 		print("@ holds %d %d %d %s %d %d %d" % [_round, _drawn, _before + _drawn, " ".join(holds), card, program.x, program.y])
 		_next = _drawn + _until / MOMENTS + 1
-	var left := _began + 1000 * _seconds - Time.get_ticks_msec()
-	var late := left <= 0
-	if _drawn < _until and not late and (_round > 0 or left > 750 * _seconds):
+	if _drawn < _until and now < _ends:
 		return false
 	_before += _drawn
 	_round += 1
-	if _round == 1:  # now one knows how long a tick takes here. A tenth stays over, for it may go slower later
-		_until = mini(_drawn, int(.9 * _drawn * left / maxi(1, _rounds - 1) / maxi(1, 1000 * _seconds - left)))
 	if _round == maxi(1, _rounds / 3):
 		_were = _nodes()
-	if late or _round >= _rounds:
+	if _round >= _rounds:
 		var are := _nodes()
 		for kind: String in are:
-			if not _were.is_empty() and are[kind] - _were.get(kind, 0) >= _round / 2:
+			if are[kind] - _were.get(kind, 0) >= _round / 2:
 				print("@ made %d %s" % [are[kind] - _were.get(kind, 0), kind])
 		return true
+	_ends = now + int((_began + 1000 * _seconds - now) / float(_rounds - _round) * (.5 if (_rounds - _round) % 2 == 1 else 1.5))
 	for node in root.find_children("*", "", true, false):
 		if node.has_method(&"Restart") and &"Seed" in node:
 			node.call(&"Restart", node.get(&"Seed"))  # as the pause does it

@@ -40,8 +40,9 @@ _MADE = re.compile(r"^@ made (\d+) (.+)$", re.M)
 NAMES = ("round", "tick", "ticks", "nodes", "lost", "objects", "resources", "card", "program", "fresh")  # of a line of godot_pulse.gd; the last three in KB
 
 
-def climbs(points, least):
-    """So much more with every minute, or 0.0 when it does not go up steadily. points: [(minute, value)], the oldest first."""
+def climbs(points, least, whole=None):
+    """So much more with every minute, or 0.0 when it does not go up steadily. points: [(minute, value)], the oldest first. whole: the minutes of the
+    recording, when each point is the beginning of a round."""
     steps = [(after - before, later - earlier) for (earlier, before), (later, after) in zip(points, points[1:])]
     minutes, half = points[-1][0] - points[0][0], len(points) // 2
     usual = (points[-1][1] - points[0][1]) / minutes
@@ -51,17 +52,28 @@ def climbs(points, least):
         return 0.0
     largest = max(steps, key=lambda step: step[0] - step[1] * usual)
     more = points[-1][1] - points[0][1] - largest[0]
-    return min(more / (minutes - largest[1]), ends) if more >= least else 0.0
+    return min(more / (minutes - largest[1]), ends) * (_in_whole_rounds(steps, whole) if whole else 1.0) if more >= least else 0.0
 
 
-def _made(points, minutes, least, things, card):
+def _in_whole_rounds(steps, whole):
+    """The share of it that is left when each round is as long as the recording. On a slow computer all are shorter, and what a game does not clear away when a new
+    one begins would count many times over. What comes with the time is the more the longer a round was, and the other is not."""
+    usual, middle = statistics.fmean(took for _, took in steps), statistics.fmean(more for more, _ in steps)
+    spread = sum((took - usual) ** 2 for _, took in steps)
+    if usual >= whole or spread < len(steps) * (usual / 10) ** 2:
+        return 1.0
+    with_time = min(max(0.0, sum((took - usual) * (more - middle) for more, took in steps) / spread), middle / usual)
+    return (with_time + (middle - with_time * usual) / whole) * usual / middle
+
+
+def _made(points, minutes, least, things, card, whole=None):
     """The result out of the parts, each {"at": minute, and what there was}. The graphics card's memory comes on top where it has one of its own."""
     def of(name):
         its = [(one["at"], one[name]) for one in points if one.get(name) is not None]
         return its if len(its) == len(points) else []
     memory = [(at, value - one["lies"] + (one.get("graphics") or 0 if card else 0)) for one, (at, value) in zip(points, of("memory"))]
-    out = {"minutes": round(minutes, 1), "memory": round(climbs(memory, least), 1) if memory else None}
-    return out | {name: round(more, 1) for name in COUNTED for more in [climbs(of(name), things) if of(name) else 0.0] if more}
+    out = {"minutes": round(minutes, 1), "memory": round(climbs(memory, least, whole), 1) if memory else None}
+    return out | {name: round(more, 1) for name in COUNTED for more in [climbs(of(name), things, whole) if of(name) else 0.0] if more}
 
 
 def _middle(values):
@@ -107,20 +119,21 @@ def of_seconds(rows, card, least, things):
     return _made(points, len(rows) / 60, least, things, card)
 
 
-def of_rounds(said, least, things):
-    """How it went while the same recording was played over and over. said: what Godot has printed."""
+def of_rounds(said, ticks, least, things):
+    """How it went while the same recording, of so many ticks, was played over and over. said: what Godot has printed."""
     rounds = collections.defaultdict(list)
     for line in _HOLDS.findall(said):
         one = dict(zip(NAMES, map(int, line.split())))
         rounds[one["round"]].append(one)
-    whole = [its for _, its in sorted(rounds.items()) if len(its) == max(map(len, rounds.values()))]
-    lies = list(itertools.accumulate((its[0]["fresh"] / 1024 for its in whole), max))
-    points = [{"at": its[0]["ticks"] / 3600, "memory": its[0]["program"] / 1024, "lies": lies[n], "graphics": its[0]["card"] / 1024,
-               **{name: statistics.fmean(one[name] for one in its) for name in COUNTED}} for n, its in enumerate(whole)]
-    fair, minutes = points[len(points) // 3:], whole[-1][-1]["ticks"] / 3600 if whole else 0
-    if len(fair) < PARTS or minutes * 60 < LONG:
+    rounds = [its for _, its in sorted(rounds.items())]
+    lies = list(itertools.accumulate((its[0]["fresh"] / 1024 for its in rounds), max))
+    begins, minutes = max(1, len(rounds) // 3), rounds[-1][-1]["ticks"] / 3600 if rounds else 0
+    if len(rounds) - begins < PARTS or minutes * 60 < LONG:
         return None
-    made = {**_made(fair, minutes, least, things, True), "rounds": len(whole)}
+    same = min(map(len, rounds[begins:]))  # a slow computer does not come equally far in each of them
+    fair = [{"at": its[0]["ticks"] / 3600, "memory": its[0]["program"] / 1024, "lies": lies[begins + n], "graphics": its[0]["card"] / 1024,
+             **{name: statistics.fmean(one[name] for one in its[:same]) for name in COUNTED}} for n, its in enumerate(rounds[begins:])]
+    made = {**_made(fair, minutes, least, things, True, ticks / 3600), "rounds": len(rounds)}
     more = ["%s %s" % (count, what) for count, what in _MADE.findall(said)]
     return made | ({"made": more} if more and (made.get("nodes") or made.get("lost")) else {})
 
