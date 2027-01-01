@@ -59,6 +59,8 @@ namespace SimTests
             T("Runner: every documented invocation is accepted", RunnerAcceptsDocumentedArguments),
             T("Runner: unknown arguments and conflicting modes are refused", RunnerRefusesBadArguments),
             T("Runner: --seeds refuses duplicates and non-numbers", RunnerRefusesBadSeeds),
+            T("Play: the stand-in plays a round, and its recording ends the same way", PlayedRoundIsATape),
+            T("Play: a round of the stand-in never becomes one of the game's own tapes", PlayedRoundStaysOutOfTheGame),
         };
 
         public static int RunAll()
@@ -721,6 +723,8 @@ namespace SimTests
                 new[] { "--record-sample=out.json" },
                 new[] { "--record-sample=out.json", "--tuning=t.json" },
                 new[] { "--tuning-defaults" },
+                new[] { "--play=round.json" },                          // tools/godot_run.py picture --played
+                new[] { "--play=round.json", "--seed=2", "--ticks=900", "--tuning=t.json" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600" },
                 new[] { "--measure", "--seeds=1,2,3", "--ticks=3600", "--tuning=t.json" },
                 new[] { "--tuning=t.json", "--ticks=3600", "--seeds=1", "--measure" }, // order does not matter
@@ -749,6 +753,8 @@ namespace SimTests
                 new[] { "--smoke", "--measure", "--seeds=1", "only one" },
                 new[] { "--replay=a.json", "--smoke", "only one" },
                 new[] { "--replay=a.json", "--record-sample=b.json", "only one" },
+                new[] { "--play=a.json", "--record-sample=b.json", "only one" },
+                new[] { "--play", "--play" },
                 new[] { "--tuning-defaults", "--measure", "--seeds=1", "only one" },
                 new[] { "--record-sample=b.json", "--tuning-defaults", "only one" },
                 new[] { "--replay=a.json", "--replay=b.json", "--replay" },
@@ -816,6 +822,52 @@ namespace SimTests
             List<string> parts = new List<string>();
             foreach (KeyValuePair<string, long> kv in counters) parts.Add(kv.Key + "=" + kv.Value);
             return string.Join(" ", parts);
+        }
+
+        // ---------------------------------------------------------------- a round of the stand-in
+        private static void PlayedRoundIsATape()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "round-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                string whole = Played("--play=" + file);
+                Tape tape = Tape.Load(file);
+                Check(tape.Ticks >= 600 && tape.Entries.Count > 0, "a round has at least ten seconds, and something is done in it: " + whole);
+                Check(whole.StartsWith("PLAYED seed=1 ticks=" + tape.Ticks + " rounds=") && whole.Contains(" hash=" + HashOf(tape)), "the line says something else than the tape: " + whole);
+                foreach (string name in GameFactory.CounterNames()) Check(whole.Contains(" " + name + "="), "the line lacks the counter " + name + ": " + whole);
+                Equal(whole, Played("--play=" + file), "the same seed");
+                tape.Ticks = 300;
+                Check(Played("--play=" + file, "--ticks=300").Contains(" ticks=300 ") && HashOf(Tape.Load(file)) == HashOf(tape), "300 ticks are not the beginning of the same round");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        private static void PlayedRoundStaysOutOfTheGame()
+        {
+            string root = FindProjectRoot();
+            foreach (string inside in new[] { "tests/tapes/sample.json", "tests/tapes/round.json", "game.json", ".studio/../tests/a.json", "a/.studio/b.json" })
+                Check(Program.NoPlaceForARound(Path.Combine(root, inside)) != null, "--play writes to " + inside);
+            Check(Program.NoPlaceForARound(Path.Combine(root, ".studio", "round.json")) == null, "--play refuses .studio");
+            Check(Program.NoPlaceForARound("round.txt") != null, "--play writes something else than a .json file");
+        }
+
+        private static string Played(params string[] args)
+        {
+            TextWriter real = Console.Out;
+            StringWriter said = new StringWriter();
+            try
+            {
+                Console.SetOut(said);
+                Equal(0, Program.Main(args), "exit code of " + string.Join(" ", args));
+            }
+            finally
+            {
+                Console.SetOut(real);
+            }
+            return said.ToString().Trim();
         }
     }
 }

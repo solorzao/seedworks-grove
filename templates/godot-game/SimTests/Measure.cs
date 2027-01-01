@@ -2,6 +2,11 @@
 // Rule: this file is the game's own, like Tests.cs. It says who plays the game when nobody is at the keys. Program.cs lets the
 // stand-in play one match for each seed and reports the game's counters, so an experiment can compare sets of values.
 // Same seed + same ticks + same tuning => same counters, every time.
+// The pictures and the film of a whole round are made of what it does, too: python tools/godot_run.py picture <game> --played
+//
+// The stand-in of the quick sketch (Assets/Sim/StandIn.cs in its copy) fits in here. Its Play becomes StandIn, with
+// `const int hand = 1;` as the first line (the fair one) and its tables beside it, its Over becomes Over, and what it
+// knows of the sketch's rules gets the names of the real ones.
 //
 // Protected by control C5: the builder role may not edit this file.
 
@@ -33,6 +38,10 @@ namespace SimTests
             if (off > StandInDeadZone) doing.Add(new Command(1, "move", 1));
             if (off < -StandInDeadZone) doing.Add(new Command(1, "move", -1));
         }
+
+        // This Pong goes on and on, so two minutes of it are played. A game whose rounds end says here when one is over, until the next
+        // has begun. Then a whole round is played and the beginning of the next, which the stand-in begins with the key for it:
+        //     public static bool Over(ISimulation game) { return ((FrogGame)game).Phase == Phase.Over; }
 
         /// <summary>
         /// Fill the tape with a player who looks at nothing: here one that holds a direction for a few dozen ticks, then
