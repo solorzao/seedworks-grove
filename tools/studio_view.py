@@ -920,7 +920,7 @@ def _history(events):
     if any(e.get("type") == "project.created" for e in events):
         return []
     return ["The event log does not say when this game was made, so a part of its history is missing: a stage you "
-            "approved, a gate that waits or a check may not be shown here. The log is %s. If no older copy of it is left, "
+            "approved, a decision that waits or a check may not be shown here. The log is %s. If no older copy of it is left, "
             "this game needs a project.created line, with a time (ts) before that of all its other lines."
             % _text(str(studio_events.log_path()), 400)]
 
