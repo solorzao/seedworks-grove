@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""What a game is made of: its people, animals, buildings and things, its drawings, its sounds and tunes, each with a picture out of the game itself.
+
+Controls: none of its own. It looks at a copy of the game and writes only below .studio/models of the game.
+Principles: P5 (evidence: a picture is the thing itself, out of the running game), P6 (the person judges how it looks).
+
+  python tools/models.py list <game_dir> [--json]      what it is made of, each with its id and the place in the code that makes it
+  python tools/models.py show <game_dir> [<id> ...]    makes the pictures that are missing or out of date, or those of these ids anew
+
+Both let the real game play its recording once, in a copy, without a picture of it, and change nothing in it. A game needs no list of its things: who stands
+in its Space is asked where he was made, and that line of the game's own file gives the name. The same line many times is one thing with a count. The
+drawings of Assets/Art are put together as the game draws them, and the sounds are those of `godot_run.py sounds`. tools/godot_models.cs does that.
+
+.studio/models/models.json says what there is, and the pictures lie beside it, a folder for each id: turn.webp, a sheet of 24 sides, the front first,
+poses.webp, how somebody stands, walks, sits and feels, and sound.wav. They are made once, and again only for what has changed. What a list names and
+what has no picture yet has "turn", "poses" and "sound" all null.
+Python stdlib only.
+"""
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402,F401  (it also takes the `--as <role>` that a hook puts into an agent's command)
+import godot_run  # noqa: E402
+import records  # noqa: E402
+
+SCRIPT = Path(__file__).resolve().parent / "godot_models.cs"
+IN_COPY = "Assets/Game/StudioModels.cs"
+MODELS = ".studio/models"
+LIMIT = 540  # seconds, for an agent's shell ends after 600. What is there by then is kept, and the next go makes only the rest
+DRAWS = re.compile(r"(?m)^(\s*public void Draw\(string name, Vector2 at, float turn[^)]*\)\s*\{)")  # in Assets/Game/Art.cs
+SAYS = " StudioModels.Drew(name, at, turn, stretch, tint);"
+KINDS = {"people": "People", "animals": "Animals", "buildings": "Buildings", "things": "Things", "drawings": "Drawings", "sounds": "Sounds", "music": "Music"}
+
+
+def _print_of(folder, names):
+    return hashlib.sha256(json.dumps([[name, hashlib.sha256((folder / name).read_bytes()).hexdigest()] for name in names]).encode()).hexdigest()[:16]
+
+
+def print_of(game):
+    """A fingerprint of all that could make a picture look different: what the game draws, sounds and does, and this tool."""
+    names = [name for name in godot_run._names(game) if name.startswith("Assets/") and not name.startswith(("Assets/Tests/", "Assets/Editor/"))
+             and not name.endswith((".uid", ".import"))]
+    return hashlib.sha256((_print_of(game, names) + _print_of(SCRIPT.parent, [SCRIPT.name])).encode()).hexdigest()[:16]
+
+
+def _kit(game):
+    """Of the kit and this tool: when they change, everybody may walk in another way."""
+    return _print_of(game, [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs")]) + _print_of(SCRIPT.parent, [SCRIPT.name])
+
+
+def read(game_dir):
+    """models.json of a game, or None when nobody has made it yet."""
+    try:
+        said = json.loads((Path(game_dir) / MODELS / "models.json").read_text(encoding="utf-8"))
+        return said if isinstance(said, dict) and isinstance(said.get("models"), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def up_to_date(game_dir):
+    """Is every picture there, and of the game as it is now?"""
+    said = read(game_dir)
+    return bool(said) and said.get("of") == print_of(Path(game_dir)) and all(one["turn"] or one["poses"] or one["sound"] for one in said["models"])
+
+
+def being_made(game_dir):
+    """Is somebody making the pictures of this game at this moment?"""
+    folder = Path(game_dir) / MODELS
+    if not folder.is_dir():
+        return False
+    try:
+        with records.locked(folder / "models.json", 0):
+            return False
+    except OSError:
+        return True
+
+
+def _recording(game, work, report):
+    """A recording in which as much as possible comes up: that of a played round, or what there is."""
+    its = game / godot_run.ROUND
+    if its.is_file() and its.stat().st_mtime >= max((path.stat().st_mtime for path in (game / "Assets/Sim").glob("*.cs")), default=0):
+        return its
+    walk = game / ".studio/walk.json"
+    others = [path for path in (walk, *sorted((game / "tests/tapes").glob("*.json"))) if path.is_file()]
+    try:
+        if not (game / "Assets/Sim/Sketch.cs").is_file():
+            tape, _, _ = godot_run._round(game, work, None, 1, lambda line: None)
+            others.append(Path(tape))
+        elif its.is_file():
+            others.append(its)
+    except (godot_run.Problem, OSError):
+        pass  # then what there is has to do
+
+    def ticks(path):
+        try:
+            return int(json.loads(path.read_text(encoding="utf-8-sig"))["ticks"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return 0
+    best = max(others, key=ticks, default=None)
+    if best is None or not ticks(best):
+        report("There is no recording of this game, so only what is there from its beginning is found")
+        return None
+    return best
+
+
+def _laid(to):
+    """Lay the tool into the copy, and let Art say what it draws."""
+    shutil.copyfile(SCRIPT, to / IN_COPY)
+    art = to / "Assets/Game/Art.cs"
+    if art.is_file():
+        text = art.read_bytes().decode("utf-8", "surrogateescape")
+        found = DRAWS.search(text)
+        if found and "stretch" in found[1] and "tint" in found[1]:
+            art.write_bytes((text[:found.end()] + SAYS + text[found.end():]).encode("utf-8", "surrogateescape"))
+
+
+def make(game_dir, ids=None, into=None, draw=True, report=print):
+    """Let the game begin in a copy and make the pictures that are missing or out of date, or those of `ids` anew. Returns what models.json then
+    says. Each one lies there as soon as it is made. `into`: another folder than .studio/models of the game, for a version of a model."""
+    game, godot = godot_run._game(game_dir, True), godot_run._godot()
+    godot_run._its_own_copy(game)
+    folder = Path(into) if into else game / MODELS
+    folder.mkdir(parents=True, exist_ok=True)
+    with records.locked(folder / "models.json", 1), godot_run._Work() as work:
+        since = time.monotonic()
+        of, kit = print_of(game), _kit(game)
+        said = {"made": "", "of": of, "models": []}
+        old = {one["id"]: one for one in ((read(game) or {}).get("models", ()) if not into else ())}
+        prints = {key: one.get("print", "") for key, one in old.items() if _files(folder, one)}
+        (work / "had.json").write_text(json.dumps(prints), encoding="utf-8")
+        out = work / "out"
+        out.mkdir()
+        tape = _recording(game, work, report)
+        godot_run._must(godot_run.prepare(godot, game, work / "game", keep=True, tape=True, sounds=(game / godot_run.KIT / "Waves.cs").is_file(), models=_laid))
+        also = godot_run._apart(work / "home")
+        if tape:
+            held = godot_run._Recorded(tape, lambda line: None)
+            also = {**held.put_into(work / "game", work / "home"), "STUDIO_TICKS": str(held.ticks)}
+
+        def save():
+            said["made"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            records.write_atomic(folder / "models.json", (json.dumps(said, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+
+        def listen(line):
+            word, _, rest = line.removeprefix("@ ").partition(" ") if line.startswith("@ ") else ("", "", "")
+            if word == "list":
+                for one in json.loads(rest):
+                    before = old.get(one["id"], {})
+                    said["models"].append({**one, **{key: before.get(key) for key in ("turn", "poses", "sound")}, "size": before.get("size", ""), "print": before.get("print", "")})
+                save()
+            elif word == "model":
+                one = json.loads(rest)
+                for path in sorted((out / one["id"]).glob("*")):
+                    (folder / one["id"]).mkdir(exist_ok=True)
+                    new = folder / one["id"] / (path.name + ".new")
+                    shutil.copyfile(path, new)
+                    records._past_a_meeting(lambda: new.replace(folder / one["id"] / path.name))
+                for there in said["models"]:
+                    if there["id"] == one["id"]:
+                        there.update({key: value for key, value in one.items() if value is not None})
+                save()
+                report("%s (%s)%s" % (one["name"], one["id"], "" if one["turn"] or one["poses"] or one["sound"] else ": as it was"))
+            elif word == "amiss":
+                report("No picture of %s: %s" % tuple(rest.split(" ", 1)))
+        ran = godot_run.run([*godot_run._screen(), godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
+                             "--resolution", "960x540", "--fixed-fps", "60", "--script", "res://" + IN_COPY, "--", "--out=%s" % out, "--had=%s" % (work / "had.json"), "--kit=" + kit,
+                             *(["--only=" + ",".join(ids)] if ids else []), *([] if draw else ["--list"])], work / "game", LIMIT, listen, also=also)
+        ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
+        problem = godot_run.verdict(ran, "the game")
+        if problem and not said["models"]:
+            raise godot_run.Problem(problem, godot_run._said(ran))
+        if problem:
+            report("Not all of it was made: " + problem)
+        if not into:
+            there = {one["id"] for one in said["models"]}
+            for gone in folder.iterdir():  # what the game no longer has, but never a version that somebody may still take
+                if gone.is_dir() and gone.name not in there and said["models"] and not any(path.is_dir() for path in gone.iterdir()):
+                    shutil.rmtree(gone, ignore_errors=True)
+        if not said["models"]:
+            save()
+        report("%d in all, after %d seconds" % (len(said["models"]), time.monotonic() - since))
+        return said
+
+
+def _files(folder, one):
+    """Do all pictures of this one lie there?"""
+    names = [name for key, name in (("turn", "turn.webp"), ("poses", "poses.webp"), ("sound", "sound.wav")) if one.get(key)]
+    return bool(names) and all((folder / one["id"] / name).is_file() for name in names)
+
+
+def told(said):
+    """What a game is made of, in lines."""
+    lines = []
+    for kind, title in KINDS.items():
+        some = [one for one in said["models"] if one["kind"] == kind]
+        if some:
+            lines.append(title)
+            lines += ["  %-18s %s%s%s   %s" % (one["id"], one["name"], " x %d" % one["count"] if one["count"] > 1 else "", ", " + one["size"] if one["size"] else
+                                                ", %s seconds" % one["sound"]["seconds"] if one["sound"] else "", one["from"]) for one in some]
+    return lines or ["Nothing was found that this game is made of: no Space in three dimensions, no drawings in Assets/Art and no sounds."]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="What a game is made of, and its pictures.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    one = sub.add_parser("list", help="what the game is made of, with the place in the code that makes each")
+    one.add_argument("game_dir")
+    one.add_argument("--json", action="store_true", help="as models.json has it")
+    one = sub.add_parser("show", help="make the pictures that are missing or out of date, in .studio/models of the game")
+    one.add_argument("game_dir")
+    one.add_argument("ids", nargs="*", help="only these, and anew")
+    args = ap.parse_args(argv)
+    try:
+        game = godot_run._game(args.game_dir, True)
+        if args.command == "list":
+            said = read(game)
+            if not said or said.get("of") != print_of(game):
+                said = make(game, draw=False, report=lambda line: print(line, file=sys.stderr))
+            print(json.dumps(said, indent=1, ensure_ascii=False) if args.json else "\n".join(told(said)))
+            return 0
+        if not args.ids and up_to_date(game):
+            print("The pictures show the game as it is: %s" % (game / MODELS))
+            return 0
+        said = make(game, args.ids or None)
+        unknown = set(args.ids) - {one["id"] for one in said["models"]}
+        if unknown:
+            print("PROBLEM: there is no %s in this game. `python tools/models.py list` says what there is" % " and no ".join(sorted(unknown)), file=sys.stderr)
+            return 1
+        return 0
+    except records.Busy:
+        print("PROBLEM: somebody is making the pictures of this game at this moment", file=sys.stderr)
+        return 1
+    except (godot_run.Problem, OSError) as e:
+        if getattr(e, "said", ""):
+            print(godot_run._shortened(e.said), file=sys.stderr)
+        print("PROBLEM: %s" % e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
