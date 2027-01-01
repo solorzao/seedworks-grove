@@ -19,7 +19,7 @@ namespace Game.Runtime
 {
     public sealed partial class Model
     {
-        /// <summary>An outline (x to the right, y up) drawn along many places: a rail, a wall, a pipe. Each of its edges is seen from its right side; round: seen as one curve.</summary>
+        /// <summary>An outline (x to the right, y up) drawn along many places: a rail, a wall, a pipe. Each of its edges is seen from its right side: a floor goes from the right to the left.</summary>
         public void Swept(Color color, IReadOnlyList<Transform3D> way, params Vector2[] outline)
         {
             Transform3D place = Place;
@@ -147,14 +147,14 @@ namespace Game.Runtime
                 for (int i = 0; i < way.Count; i++) way[i] = back.AffineInverse() * way[i];
                 Model m = new Model();
                 float half = Mathf.Max(1.3f, line.Wide / 2000f - 0.5f);
-                m.Swept(Ballast, way, new Vector2(-half - 0.9f, -0.9f), new Vector2(-half, -0.2f));
-                m.Swept(Ballast.Darkened(0.06f), way, new Vector2(-half, -0.2f), new Vector2(half, -0.2f));
-                m.Swept(Ballast, way, new Vector2(half, -0.2f), new Vector2(half + 0.9f, -0.9f));
+                m.Swept(Ballast, way, new Vector2(-half, -0.2f), new Vector2(-half - 0.9f, -0.9f));
+                m.Swept(Ballast.Darkened(0.06f), way, new Vector2(half, -0.2f), new Vector2(-half, -0.2f));
+                m.Swept(Ballast, way, new Vector2(half + 0.9f, -0.9f), new Vector2(half, -0.2f));
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    m.Swept(Iron, way, new Vector2(side * 0.5f - 0.045f, -0.14f), new Vector2(side * 0.5f - 0.035f, 0f));
-                    m.Swept(Iron.Lightened(0.4f), way, new Vector2(side * 0.5f - 0.035f, 0f), new Vector2(side * 0.5f + 0.035f, 0f));
-                    m.Swept(Iron, way, new Vector2(side * 0.5f + 0.035f, 0f), new Vector2(side * 0.5f + 0.045f, -0.14f));
+                    m.Swept(Iron, way, new Vector2(side * 0.5f - 0.035f, 0f), new Vector2(side * 0.5f - 0.045f, -0.14f));
+                    m.Swept(Iron.Lightened(0.4f), way, new Vector2(side * 0.5f + 0.035f, 0f), new Vector2(side * 0.5f - 0.035f, 0f));
+                    m.Swept(Iron, way, new Vector2(side * 0.5f + 0.045f, -0.14f), new Vector2(side * 0.5f + 0.035f, 0f));
                 }
                 Put(m, back.Origin);
                 int many = (int)((to - from) / 1000f / Sleeper);
@@ -176,9 +176,9 @@ namespace Game.Runtime
                 Vector3 origin = way[way.Count / 2].Origin;
                 for (int i = 0; i < way.Count; i++) way[i] = new Transform3D(way[i].Basis, way[i].Origin - origin);
                 Model m = new Model();
-                m.Swept(color.Darkened(0.15f), way, new Vector2(-half - 0.7f, -0.7f), new Vector2(-half, 0f));
-                m.Swept(color, way, new Vector2(-half, 0f), new Vector2(half, 0f));
-                m.Swept(color.Darkened(0.15f), way, new Vector2(half, 0f), new Vector2(half + 0.7f, -0.7f));
+                m.Swept(color.Darkened(0.15f), way, new Vector2(-half, 0f), new Vector2(-half - 0.7f, -0.7f));
+                m.Swept(color, way, new Vector2(half, 0f), new Vector2(-half, 0f));
+                m.Swept(color.Darkened(0.15f), way, new Vector2(half + 0.7f, -0.7f), new Vector2(half, 0f));
                 Put(m, origin);
             }
             Carries(line, stone ?? Stone);
@@ -194,7 +194,7 @@ namespace Game.Runtime
                 Vector3 origin = way[0].Origin;
                 for (int i = 0; i < way.Count; i++) way[i] = new Transform3D(way[i].Basis, way[i].Origin - origin);
                 Model m = new Model();
-                m.Swept(Iron, way, new Vector2(-0.04f, -0.06f), new Vector2(0f, 0f), new Vector2(0.04f, -0.06f), new Vector2(-0.04f, -0.06f));
+                m.Swept(Iron, way, new Vector2(0.04f, -0.06f), new Vector2(0f, 0f), new Vector2(-0.04f, -0.06f), new Vector2(0.04f, -0.06f));
                 Put(m, origin);
             }
             for (int s = every * 500; s < line.Long; s += every * 1000)
@@ -265,7 +265,7 @@ namespace Game.Runtime
                 {
                     Vector2 P(float x, float y) { return new Vector2(side * x, y); }
                     Vector2[] edge = { P(0f, -1f), P(half + 0.18f, -1f), P(half + 0.18f, -0.62f), P(half, -0.55f), P(half, 0.3f), P(half + 0.08f, 0.32f), P(half + 0.08f, 0.45f), P(half - 0.36f, 0.45f), P(half - 0.36f, 0.32f), P(half - 0.28f, 0.3f), P(half - 0.28f, -0.6f) };
-                    if (side > 0) Array.Reverse(edge);
+                    if (side < 0) Array.Reverse(edge);
                     m.Swept(stone.Lightened(0.06f), way, edge);
                 }
             }
@@ -316,7 +316,6 @@ namespace Game.Runtime
             List<Vector2> vault = new List<Vector2> { new Vector2(Half - 0.5f, -1f) };
             for (int k = 0; k <= 8; k++) vault.Add(new Vector2((Half - 0.5f) * Mathf.Cos(Mathf.Pi * k / 8f), Top - Arch1 + (High1 - 0.4f - Top + Arch1) * Mathf.Sin(Mathf.Pi * k / 8f)));
             vault.Add(new Vector2(-Half + 0.5f, -1f));
-            vault.Reverse();
             m.Place = Transform3D.Identity;
             m.Swept(stone.Darkened(0.05f), way, vault.ToArray());
             Put(m, stands.Origin);
