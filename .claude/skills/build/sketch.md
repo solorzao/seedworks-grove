@@ -7,7 +7,7 @@ Make a small game of a person's idea, quick but whole, in the look they chose: t
 **The clock.** Look at `date` when you begin. At 15 minutes hand over what can be played. Start no picture after minute 12, if there is one.
 
 ## The order of the work
-1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>` (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, no more: `python tools/kit.py <copy> stage words sounds` names every helper, and `docs/kit/*.webp` show them. The copy is a small game of a dot and stars, with pause, settings and gamepad. A town, or houses to go into: first `python tools/sketch.py town <copy>`, a whole one. Their words count most, above all those about an earlier sketch.
+1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>` (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, no more: `python tools/kit.py <copy> stage words sounds` names every helper, and `docs/kit/*.webp` show them. The copy is a small game of a dot and stars, with pause, settings and gamepad. A town, or houses to go into: first `python tools/sketch.py town <copy>`. Their words count most, above all those about an earlier sketch.
 2. **Rules and stand-in, both at one go**: `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`. Only the rules it needs: a beginning, an end, a new round.
    - `click` is 1, and 0 when it is let go. `point_x` and `point_y` are places in the picture, or beyond its edges. When a camera moves, the rules keep its place and add it.
    - The first key begins the round, without a title page. A round takes half a minute to two.
@@ -28,8 +28,8 @@ Make a small game of a person's idea, quick but whole, in the look they chose: t
 7. **Build it**: `dotnet build <copy>/Game.csproj -v q` names what does not build. After every change, before every picture. No `sync`.
 8. **Look at it**, three times at most, never two at once:
    - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it: are the words there, is it the picture they chose?
-   - The last one without `--ticks`, unless the first took longer than three minutes: nine moments, into the next round, and the film they see first. One is enough: after a later change the studio makes a new one itself.
-   - Mend at one go what cannot be played to the end or read, or looks broken. Then once more. What is only not beautiful yet goes into your answer: the real game does it right.
+   - The last one without `--ticks`, unless the first took longer than three minutes: nine moments, into the next round, and the film they see first. One is enough: after a change the studio makes a new one itself.
+   - Mend at one go what cannot be played or read, or looks broken. Then once more. What is only not beautiful yet goes into your answer: the real game does it right.
    - After a change of the rules first `try` again: it writes the round anew.
 9. **Hand it over**: Assumptions true? Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
 
