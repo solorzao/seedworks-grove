@@ -228,6 +228,8 @@ class PageTests(PageCase):
         self.assertIn("The harbour: 41 pictures a second.", self.shown(card(tone="fair")))
         self.assertNotIn("Show me this moment", self.shown(card(tone="fair")))
         self.assertIn("Show me this moment", self.shown(card(tone="fair", slow=True)))
+        seen = self.shown(card(tone="fair", slow=True), "const pick = () => JSON.stringify(sections.find((s) => s.id === 'pulse').pick()); drawn('pulse'); const was = pick(); slowShot.state = 'there'; return pick() !== was;")
+        self.assertTrue(seen, "else the page never draws the picture when it has come")
 
     def test_what_became_much_heavier_is_said_with_its_piece(self):
         grown = {"number": "draws", "was": 200, "now": 1200, "piece": "T-0001", "name": "The harbour", "at": ""}

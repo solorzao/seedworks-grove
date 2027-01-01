@@ -2686,7 +2686,7 @@ async function watchLive() {
 section("pulse", () => {
   const g = pulseGame(), p = studio.playing, its = g && p && p.project === g.slug && !p.sketch && drafts[PLAYED] !== p.since ? p.state : "";
   if (g && g.pulse.live && !onAir.timer) onAir.timer = setTimeout(watchLive, 0);
-  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, its, numbers: !!studio.numbers, card: cardOfRuns(g), apart: !isLarge(g.slug) && studio.screen };
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, its, numbers: !!studio.numbers, card: cardOfRuns(g), shot: slowShot.state, apart: !isLarge(g.slug) && studio.screen };
 }, (d) => {
   const c = d.card, title = d.many ? "How " + d.title + " runs" : "How it runs", foot = d.apart ? el("div", "to-play", commandButton("btn small", "pulse/play", "Play the game", "play", d.slug), numbersSwitch("pulse"), numbersSaid) : null;
   if (d.live) {
