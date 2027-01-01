@@ -26,7 +26,7 @@ globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; 
 globalThis.fetch = () => new Promise(() => {});
 """
 PRETEND = """
-const really = send;
+const really = send, reallyFocus = focusOn;
 el = (tag, cls, ...kids) => {
   const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
     addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
@@ -106,7 +106,7 @@ class TestANewPerson(PageCase):
         self.assertEqual(self.ask([sent, held], code), [True, False], "the button leads to a switch that is not there")
 
     def test_what_a_switch_means_unfolds_beside_it_and_stays_open(self):
-        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const all = drawn('plans'), folds = all.filter((n) => n.tag === 'details');
+        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const lines = drawn('plans').filter((n) => n.tag === 'details'), folds = lines.map((line) => line.kids.find((n) => n.tag === 'details'));
             return [said(shut), folds.map((n) => [!!n.open, n.kids.some((k) => String(k.textContent).includes('some of the work was for nothing'))])];"""
         (title, folds), = self.ask([self.studio({}, plans=self.PLANS)], code)
         self.assertEqual((title, folds), ("What it means to begin without it", [[True, True], [False, False]]))
@@ -184,7 +184,7 @@ class TestTheSky(PageCase):
         self.assertIn("A builder is at work on ", line)  # who is at work stays
         stands = [dict(state="failed"), dict(state="silent"), dict(state="asking"), dict(paused=RUN["at"]), dict(state="ended"), dict(said=[])]
         self.assertEqual([got[0] for got in self.ask([self.studio(dict(dict(said=told), **run)) for run in stands], sky)], [""] * len(stands))  # "a builder is mending them now" would not be true
-        self.assertIn('studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)]', self.page)
+        self.assertIn('h1, el("p", "f", line), type, rest, sketchWords(), awayWords(), lookDown(), tell, saysWords())', self.page)  # below what somebody looks for who has half a minute
 
     def test_its_sentences_are_whole_also_without_a_time_or_a_full_stop(self):
         bare = [dict(NEXT[0], text="Go on with the ticket Jump")]
@@ -1088,7 +1088,7 @@ class TestPlaying(PageCase):
     def test_who_writes_or_reads_below_the_picture_of_an_open_card_keeps_their_place_when_it_comes(self):
         """A first picture pushed the note that somebody was writing out of the window. And who stood on the button of the film stood nowhere."""
         code = "render = function render() {" + self.script.split("\nfunction render() {")[1].split("\n}")[0] + """};
-          CSS = { escape: String }; sections.length = 0; followPath = showDrawer = looked = syncWrites = reading = () => null; Object.assign(SHEET, { ...PAGE, by: () => null }); globalThis.innerHeight = 800;
+          CSS = { escape: String }; sections.length = 0; followPath = showDrawer = looked = syncWrites = reading = arrange = () => null; Object.assign(SHEET, { ...PAGE, by: () => null }); globalThis.innerHeight = 800;
           const out = [], at = (top) => ({ isConnected: true, dataset: {}, top, getBoundingClientRect() { return { top: this.top }; } });
           for (const [note, brief, writes, onFilm] of [[300, 200, true], [300, -50, false], [900, 200, false], [300, 200, false, true]]) {
             const a = at(note), b = at(brief), film = at(0), card = { contains: (n) => n === a || n === film }, focus = [];

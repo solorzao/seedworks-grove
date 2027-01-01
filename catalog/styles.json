@@ -36,6 +36,6 @@
   "model": {"name": "Photographed miniature", "says": "A model landscape on a table, photographed from close by.", "for": "deep", "letters": "",
     "draw": ["A camera that looks down a little, at something near: what lies before and behind it gets soft.", "Small things that one likes to look at: a cart, pots, a bench."]},
   "real": {"name": "As real as it gets", "says": "True stone, wood and water in true light. It needs a good graphics card.", "for": "deep", "letters": "",
-    "draw": ["Light makes the picture: a low sun from the side, or lamps in wet streets.", "People small in the picture: their faces stay simple.",
+    "draw": ["Light makes the picture: a low sun from the side, or lamps in wet streets.", "People may come as near as two metres: they have a face, hands and clothes that hang.",
       "It is made for three dimensions. A flat drawing cannot become real."]}
 }

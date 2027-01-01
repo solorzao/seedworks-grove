@@ -18,7 +18,7 @@ namespace Game.Runtime
     {
         private struct One { public string Words; public Rect2 Box; public Color Color; public float Size; public int Order; public bool Screen; } // of a bar or dial Words is its name, if it has said it
         private const float Least = 13f, Large = 18.5f, Plain = 4.5f, Less = 3f; // units of 960 x 540, where letters as heavy as these count as large; what words need, and what large ones and bars need
-        private static readonly StringName Meta = "studio_marks";
+        private static readonly StringName Meta = "studio_marks", Worked = "studio_worked"; // the second: how many seconds this program has used the processor, for when the game is timed
         private static List<One> _now = new List<One>(), _last = new List<One>();
         private static List<One> _bars = new List<One>(), _were = new List<One>();
         private static List<(Rect2 Box, bool Face)> _free = new List<(Rect2, bool)>();
@@ -28,7 +28,11 @@ namespace Game.Runtime
         {
             ulong frame = Engine.GetProcessFrames();
             if (frame == _frame) return;
-            if (_frame == ulong.MaxValue) Engine.Singleton.SetMeta(Meta, Callable.From<Image, string>(Look));
+            if (_frame == ulong.MaxValue)
+            {
+                Engine.Singleton.SetMeta(Meta, Callable.From<Image, string>(Look));
+                Engine.Singleton.SetMeta(Worked, Callable.From(() => System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds));
+            }
             (_now, _last, _bars, _were) = (_last, _now, _were, _bars);
             _now.Clear(); _bars.Clear(); _free.Clear();
             _frame = frame;

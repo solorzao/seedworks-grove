@@ -555,12 +555,46 @@ def _wrong_styles(choices, game_dir):
             out.append("'styles' of the choice %r must be a list such as [\"water\", \"pixel\"], the suggested one first and each once" % c.get("id"))
         elif game_dir is not None:
             out += ["there is no style %r. There are: %s" % (one, ", ".join(styles.styles())) for one in names if one not in styles.styles()]
-            lacks = [one for one in names if not all(_print_of(game_dir, view) for view in _seen_in(c["picture"], one))]
-            if lacks:
-                out.append("%s is not drawn in: %s. First: python tools/styles.py show <game> %s --in %s" % (c["picture"], ", ".join(lacks), Path(str(c["picture"])).stem, ",".join(lacks)))
+            out += _not_drawn(str(c["picture"]), names, game_dir)
             if c["picture"] == SCENE and REAL not in names:  # only when it is asked: one that stands on the page already stays there
                 out.append("%s is shown in %r each time, so that nobody has to ask for it: python tools/styles.py show <game> %s --in %s, and then \"styles\": %s" % (
                     SCENE, REAL, Path(SCENE).stem, REAL, json.dumps([*names, REAL])))
+    return out
+
+
+def _not_drawn(picture, names, game_dir):
+    """What is in the way of asking in which of these styles a picture is to be, in sentences. They see it whole in the first one, in another, and a scene in
+    `real`. The rest is being drawn right now and comes onto the card, or cannot be drawn on this computer, and then the card says so."""
+    stem = Path(picture).stem
+    waits = {one: styles.waits_for(game_dir, [Path(file).name for file in _seen_in(picture, one)]) for one in names}
+    lacks, first = [one for one in names if styles.NOBODY in waits[one].values()], waits[names[0]].get(Path(_seen_in(picture, names[0])[0]).name)
+    draws = "python tools/styles.py show <game> %s --in %s"
+    if lacks:
+        return ["%s is not drawn in: %s. First: %s" % (picture, ", ".join(lacks), draws % (stem, ",".join(lacks)))]
+    if first:
+        return ["%s cannot be drawn in %s on this computer, so another one is suggested and stands first" % (picture, names[0])]
+    return [] if styles.enough(game_dir, [(stem, one) for one in names]) else [
+        "too little of %s is drawn yet. They see it whole in two styles at least, the first one among them%s. This says when that is there: %s" % (
+            picture, ", and in %s" % REAL if picture == SCENE else "", draws % (stem, ",".join(names)))]
+
+
+def _too_much_here(spec, game_dir, project, known, events):
+    """Why another style has to stand first, in sentences: the one that does is too much for this very computer, and they are shown one that is not
+    (tools/speed.py). They may take it all the same, and the card says how it runs. One that they have asked for themselves stays where it is, and so does every
+    one in a game that is to be for a better computer."""
+    import sketch  # these need this file themselves
+    import speed
+    import weight
+    import wish
+    told = sorted((q for q in known.values() if q["project"] == project and q["answered"]), key=lambda q: q["answered"])
+    theirs, out = {sketch.liked(known.values(), project), REAL if wants_real(told) or wish.for_real(project, events) else ""}, []
+    for c in [c for f in spec["fields"] for c in f["choices"] if c.get("styles")] if weight.kind_of(game_dir) != weight.KINDS[-1] else []:
+        stem, names = Path(c["picture"]).stem, c["styles"]
+        runs = {style: one for (_, style), one in speed.looks(game_dir, [(stem, one) for one in names]).items()}
+        here = sorted((one for one in names if runs.get(one, {}).get("tone") in ("good", "fair")), key=lambda one: runs[one]["tone"] != "good")
+        if runs.get(names[0], {}).get("tone") == "poor" and here and names[0] not in theirs:
+            out.append("%s would stand first in %s, and that is too much for this computer: about %d pictures a second. Let one stand first that runs here: %s. They can take "
+                       "the other one all the same, and the card says how it runs" % (c["picture"], names[0], max(1, round(runs[names[0]]["fps"])), ", ".join(here)))
     return out
 
 
@@ -687,6 +721,22 @@ def _drawn_from(question):
     return [*ways(question), LINE] if ways(question) else []
 
 
+def draw_on():
+    """What the open cards still lack is drawn on when nobody is at it any more: the computer was switched off meanwhile, and the card would say that it cannot be drawn."""
+    for q in everything().values():
+        home = _home(q["project"]) if q["state"] == OPEN and _in_styles(q) else None
+        if home and styles.NOBODY in styles.waits_for(home, [Path(name).name for name in _in_styles(q)]).values():
+            styles.begin(home, [])
+
+
+def other(home, names, texts):
+    """Those of these texts and pictures that are not what they were when they were shown. A picture that was still being drawn then is no other one when it is there."""
+    def same(name):
+        was, now = texts.get(name), _print_of(home, name)
+        return was == now or was == "" and name.startswith(styles.MADE + "/")
+    return [name for name in names if not same(name)]
+
+
 def changed(question):
     """The names of the texts and pictures of a question that are not what they were when it was asked."""
     import running  # here: a program that only asks needs none of it
@@ -695,7 +745,7 @@ def changed(question):
         shown = [name for name in shown if not records.is_ticket_id(Path(name).stem)]  # a ticket changes while it is built, before their yes
     try:
         home = _home(question["project"]) if shown else None
-        lost = [name for name in shown if question["texts"].get(name) != _print_of(home, name)]
+        lost = other(home, shown, question["texts"])
         return lost if LINE not in lost or ways(question) or not _by_themselves(question) else [name for name in lost if name != LINE]
     except (Refused, OSError):  # nobody can read them now
         return shown
@@ -1363,8 +1413,9 @@ def read(events):
             continue
         elif e["type"] == "question.answered":
             if e.get("actor") == "human" and found[qid]["state"] == OPEN and not answer_problems(found[qid], data.get("answers")):
-                found[qid].update(state=ANSWERED, unheard={}, answers=_whole_answers(found[qid], data["answers"]),
-                                  answered=text_of(e.get("ts")))
+                late = data["late"] if isinstance(data.get("late"), dict) else {}
+                found[qid].update(state=ANSWERED, unheard={}, answers=_whole_answers(found[qid], data["answers"]), answered=text_of(e.get("ts")),
+                                  texts={name: was or text_of(late.get(name)) for name, was in found[qid]["texts"].items()})
         elif e["type"] == "question.left_out":
             if isinstance(data.get("fields"), list):
                 found[qid]["left_out"] += [fid for fid in found[qid]["answers"] if fid in data["fields"] and fid not in found[qid]["left_out"]]
@@ -1534,6 +1585,9 @@ def ask(project, spec, game_dir=None):
             import sketch  # it needs this file itself
             if sketch.liked(known.values(), project) != REAL:
                 raise Refused("'suggest' names one of the pictures. %r is only suggested to somebody who has said that they like it" % REAL)
+        too_much = _too_much_here(spec, game_dir, project, known, events) if game_dir else []
+        if too_much:
+            raise Refused("; ".join(too_much))
         same = next((q["id"] for q in known.values() if q["state"] == OPEN
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:
@@ -1589,6 +1643,11 @@ def answer(qid, answers, seen=None):
             kept = ". What you wrote is kept for it" if any(one["words"].strip() for one in answers.values()) else ""
             raise Refused("what you were shown with this question has changed since you were asked, so an answer to it does not count. "
                           "The studio will ask again" + kept)
+        home, taken = _home(question["project"]) if _in_styles(question) else None, [
+            name for f in question["fields"] for one in [answers.get(f["id"], {})] if one.get("style") for name in _seen_in(_chosen(f, one, "picture"), one["style"])]
+        if taken and not _print_of(home, taken[0]):
+            raise Refused("this picture is not there yet, so it cannot be taken. Wait until it is, or take another one")
+        late = {name: _print_of(home, name) for name in taken if question["texts"].get(name) == ""}  # they came while the card was open: these are the ones that they saw
         note, lines = _decision(question, answers), in_words(question, answers)
         if note is not None:  # before the answer: when the program dies in between, the form is still open and can be sent once more
             _written(fc.emit("gate.decided", short("Human approved: %s gate, in the answer to %s%s" % (FIRST, qid, " (%s)" % note if note else "")),
@@ -1598,7 +1657,7 @@ def answer(qid, answers, seen=None):
             lines.sort(key=lambda one: one[0] != label)  # the line is cut off behind, and this must be in it
         said = "; ".join("%s: %s" % one for one in lines) or "nothing to say"
         event = _written(fc.emit("question.answered", short("%s %s" % (question["title"], said)), project=question["project"], actor="human",
-                                 control="C19", data={"question": qid, "answers": answers}))
+                                 control="C19", data=dict({"question": qid, "answers": answers}, **({"late": late} if late else {}))))
     _safely(_then, qid)  # the answer stands: whatever goes wrong from here on, `show` names what is left, and `close` does it
     return event
 
@@ -1607,6 +1666,8 @@ def _then(qid):
     question = _asked(qid)
     if _clicked(question):
         _act(question)
+    if _in_styles(question) and not any(one.get("style") for one in question["answers"].values()):
+        _safely(lambda: styles.begin(_home(question["project"]), [], only=True))  # they took none of these, so nobody waits for the rest
     outcome = _nothing_left(question)
     if outcome and any(one[0] == "take-model" for one in _clicked(question)):
         import versions  # here, for it needs this file
