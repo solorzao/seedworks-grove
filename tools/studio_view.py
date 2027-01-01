@@ -1163,15 +1163,16 @@ def _chosen(dir_):
 
 def _sketch(dir_, asked):
     """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
-    those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is."""
+    those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is. `assumed`: what its builder had to choose."""
     try:
         there = sketch.of(dir_)
         if there:
             return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
-                    "film": godot_run.film_in(there["copy"] / godot_run.FILM), "alone": sketch.made_alone(asked, dir_, there["ticket"])}
+                    "film": godot_run.film_in(there["copy"] / godot_run.FILM), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
+                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])]}
         making = sketch.making(dir_)
         return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None,
-                           "alone": sketch.made_alone(asked, dir_, making["ticket"])}
+                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": []}
     except (OSError, ValueError):  # the game says itself what is damaged in it
         return None
 

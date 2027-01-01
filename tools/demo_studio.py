@@ -59,6 +59,7 @@ import question  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import running  # noqa: E402
+import sketch  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
 import wish  # noqa: E402
@@ -349,6 +350,7 @@ def _bee(root):
         rows[y][x] = "y"
         moments += [["".join(row) for row in rows]] * 3
     _film(copy, moments)
+    (copy / sketch.ASSUMED).write_text("A round ends after a minute, for nobody has said how it ends.\nEvery flower gives the same honey.\n", encoding="utf-8", newline="\n")
     path = game / "tickets" / (tid + ".md")
     path.write_text(records.set_front_matter(records.read_text(path), "stage", "done"), encoding="utf-8", newline="\n")
     _event("ticket.moved", "%s: review -> done" % tid, slug, "producer", ticket=tid, data={"title": SKETCH, "from": "review", "to": "done"})

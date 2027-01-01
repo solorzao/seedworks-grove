@@ -1882,7 +1882,7 @@ section("playing", () => {
       || ["You played ", p.sketch ? ["the sketch of ", own(short(p.title))] : name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
     p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + " kept with the game.")) : null,
-    p.state === "closed" ? [p.variant || p.sketch ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
+    p.state === "closed" ? [p.sketch ? assumedIn(gameOf(p.project)) : p.variant ? null : lookOf(gameOf(p.project), "played"), howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
 
@@ -1960,6 +1960,8 @@ function talkOf(slug, tid = "") {
   node.append(box, el("div", "acts", send), el("div", "answer"));
   return sketchTalk = node;
 }
+/* What its builder had to choose, for nobody has said it. It stands right above the room for what should be different. */
+const assumedIn = (g) => { const s = playable(g), some = s && s.assumed || []; return some.length ? [el("p", "", "What the studio has assumed:"), el("ul", "prose", some.map((line) => el("li", "", line)))] : null; };
 const unsentTalk = (slug) => !!drafts[talkKey(slug)] || !!sketchTalk && sketchTalk.of === slug && document.activeElement === sketchTalk.box.area;
 /* Its window was closed while somebody was writing here, so nothing stands on the desk about it: what went wrong in it stands here. */
 const sketchTrouble = (slug) => { const p = studio.playing; return p && p.sketch && p.state === "closed" && p.project === slug && !talksAbove(slug) && drafts[PLAYED] !== p.since ? p.said || [] : []; };
@@ -1978,7 +1980,7 @@ function sketchBox(g, above) {
     idea,
     el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
-    above ? null : talkOf(g.slug, s.ticket), said);  // what comes above the box would push it away from under their hands
+    above ? null : [assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
 }
 
 /* One of the pictures of how a game may look, which an agent has drawn. It is a file of its own, and never a part of this page. */

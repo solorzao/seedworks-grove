@@ -26,6 +26,7 @@ import records  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
 import studio_events  # noqa: E402
+import studio_view  # noqa: E402
 import ticket  # noqa: E402
 import wish  # noqa: E402
 import worktree  # noqa: E402
@@ -397,6 +398,20 @@ class CopyTests(Repos):
         self.assertEqual(("T-0003", copy), (there["ticket"], there["copy"]))
         self.assertTrue(there["done"])
         self.assertIn("T-0003 is there to be played: ", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+
+    def test_what_its_builder_had_to_choose_is_read_line_by_line_and_comes_to_the_page(self):
+        copy = self.made()
+        self.assertEqual([], sketch.assumed(copy))
+        write(copy, {sketch.ASSUMED: "\ufeff- A round  ends after a minute.\r\n\r\n* The mouse <b>steers</b>.\n" + "More.\n" * 9})
+        self.assertEqual(["A round ends after a minute.", "The mouse <b>steers</b>.", "More.", "More.", "More."], sketch.assumed(copy))
+        self.assertEqual([], studio_view._sketch(self.game, [])["assumed"], "while it is made nobody can play it")
+        write(copy / ".studio", {"look.png": "x"})
+        self.yes("save", "T-0003", "-m", "More")
+        self.assertEqual(0, self.done()[0])
+        self.assertEqual("A round ends after a minute.", studio_view._sketch(self.game, [])["assumed"][0])
+        order = (REPO / ".claude/skills/build/sketch.md").read_text(encoding="utf-8")
+        self.assertIn("`<copy>/%s`" % sketch.ASSUMED, order)
+        self.assertLess(len(order), 6000)
 
     def test_it_never_lands_and_no_ticket_begins_on_it(self):
         self.made()

@@ -795,6 +795,17 @@ class TestPlaying(PageCase):
         self.assertEqual(played, [["/api/play", {"project": "demo", "sketch": True}]])
         self.assertIn("The sketch of ", desk)
 
+    def test_what_the_studio_has_assumed_stands_right_above_the_room_for_what_should_be_different(self):
+        code = self.SKETCH + """g.sketch = { ...there, assumed: ["A round ends after a minute.", "The <b>mouse</b> steers."] }; const grove = see().words;
+          studio.playing = { project: "demo", variant: "", sketch: true, state: "closed", since: "a", until: "", said: [], bundles: 0 }; const desk = said(drawn("playing")), beside = see().words;
+          studio.playing = null; talk.here = false; g.sketch = there; return [grove, desk, beside, see().words];"""
+        grove, desk, beside, nothing = self.ask([self.studio(dict(state="working"))], code)[0]
+        what = "What the studio has assumed:A round ends after a minute.The <b>mouse</b> steers."
+        self.assertIn(what + "What would you like to be different?", grove)
+        self.assertIn(what, desk)
+        self.assertNotIn(what, beside)  # once is enough
+        self.assertNotIn("assumed", nothing)
+
     def test_after_its_window_was_closed_there_is_one_room_for_words(self):
         code = self.SKETCH + """g.sketch = there; const room = find(drawn("games"), "sketch/demo/words"); room.value = "A bigger"; room.on.input();
           const stands = (state, since) => { studio.playing = { project: "demo", variant: "", sketch: true, state, since, until: "", said: [], bundles: 0 }; const all = drawn("playing"); return [all && said(all), all && find(all, "sketch/demo/words") && howBox.area.value, see().room]; };

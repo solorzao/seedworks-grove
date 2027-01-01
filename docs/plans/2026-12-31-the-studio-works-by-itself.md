@@ -166,8 +166,8 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
   (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
-  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
-  its copy. `news` has the kind `sketch.there` while it can be played.
+  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film", "alone", "assumed"}`, its first sketch (`tools/sketch.py`). `alone` is true when it was begun before the person had answered what the game is. `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
+  its copy. `assumed`: what its builder had to choose because nobody has said it, out of `Assets/ASSUMED.txt` there, five sentences at most. `news` has the kind `sketch.there` while it can be played.
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
 ### `dashboard/server.py`
@@ -226,7 +226,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.
 - Beside a sketch that is `alone`: "Made from your idea alone. Your answers are not in it yet."
 - The first sketch of a game. While it is made, the picture that they have chosen or a quiet place, "A first sketch of your game is being made", and since when. When it is there, its film stands in that place, with "Play the sketch" and
-  room for what they would like to be different, which goes the way of every wish (`played`, about its ticket). The sky and the news say it first of all: "You can play your game for the first time". After its window was closed the page asks once,
+  room for what they would like to be different, right below what the studio has assumed, which goes the way of every wish (`played`, about its ticket). The sky and the news say it first of all: "You can play your game for the first time". After its window was closed the page asks once,
   there where the window stood. When the game has a picture of its own, one quiet line with the button is left, until the copy is gone.
 
 ### The skill `run-studio`

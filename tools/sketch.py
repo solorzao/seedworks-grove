@@ -28,6 +28,7 @@ way. What is odd about the numbers is said, and stops nothing.
 
 `of(game_dir)` is the sketch of a game, the newest ticket of this kind in stage `done` whose copy is there:
 {"ticket": "T-0001", "copy": Path to the game in the copy, "done": when, as the log has it, or ""}, or None.
+`assumed(copy)`: what its builder had to choose because nobody has said it, out of Assets/ASSUMED.txt there, five sentences at most.
 `making(game_dir)` is the one that is being made: {"ticket": "T-0001", "stage": "building", "since": when its ticket was written, or ""}, or None.
 
 Python stdlib only.
@@ -59,6 +60,7 @@ BUILD_LIMIT, PLAY_LIMIT = 180, 60  # seconds, on a computer that is busy. They t
 SHOWN = 8  # errors of the compiler
 WHAT = ("Hook", "Core loop")  # the headings of docs/concept.md that say what the game is
 WAITED = 300  # seconds that the first form stands open before the idea alone has to do
+ASSUMED, SENTENCES = "Assets/ASSUMED.txt", 5  # in the copy: what its builder had to choose, for nobody has said it. One sentence in each line
 ALONE = "Made from your idea alone. Your answers are not in it yet."
 STAND_IN = """Assets/Sim/StandIn.cs has to hold this, in the namespace Game.Sim:
   public static class StandIn
@@ -105,6 +107,16 @@ def of(game_dir):
         if copy:
             return {"ticket": tid, "copy": copy, "done": _when(game_dir, tid, "ticket.moved", "done")}
     return None
+
+
+def assumed(copy):
+    """What the builder of the sketch in this copy had to choose, a sentence each. The person reads them beside the sketch."""
+    path = Path(copy) / ASSUMED
+    try:
+        lines = [records.one_line(line).lstrip("-*").strip() for line in records.read_text(path).splitlines()] if path.is_file() and not path.is_symlink() else []
+    except OSError:
+        return []
+    return [line for line in lines if line][:SENTENCES]
 
 
 def making(game_dir):
