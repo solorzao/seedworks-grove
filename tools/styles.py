@@ -64,7 +64,8 @@ SHINES, MOST_LAMPS = 130, 16  # units, when a drawing does not say how far a lam
 FLAMES = ("ffc27a", "fff0c0")  # what shines in the evening: tools/godot_styles.cs
 NEAR = (320, 180, 320)  # the middle, when a drawing does not say where to look
 PLAIN, MOST_BOARD = {letters.SVG + name for name in ("path", "rect", "circle", "ellipse", "polygon", "polyline", "line")}, 5  # what a speech bubble is made of
-STILL, LIMIT, TURN = 300, 3600, 600  # seconds: for one picture, which takes about one without a graphics card, for all of one start, and to wait for another one
+# Seconds: for one picture, which takes about two without a graphics card; for Godot to close after the last one; for all of one start; and to wait for another one
+STILL, CLOSES, LIMIT, TURN = 600, 20, 3600, 600
 __doc__ %= SHINES, MOST_BOARD
 
 
@@ -250,21 +251,29 @@ def draw(wanted, scene=None):
     for one in wanted:
         starts.setdefault(one.get("style", "") if scene is not None else "", []).append(one)
     with _project(godot, scene) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
-        file = Path(work) / "jobs.json"
+        file, left = Path(work) / "jobs.json", set()
+
+        def watch(line):
+            left.difference_update([line.partition("@ made ")[2] or line.partition("@ cannot ")[2]])
+            return None if left else CLOSES
         for some in starts.values():
             file.write_text(json.dumps(some), encoding="utf-8")
+            left.update(one["to"] for one in some)
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
-                                place / "game", LIMIT, quiet=STILL, also=godot_run._apart(place / "home"))
+                                place / "game", LIMIT, watch=watch, quiet=STILL, also=godot_run._apart(place / "home"))
+            if ran.code is None and not left:
+                ran.code = 0  # every picture is there, and on a busy computer Godot takes long to close
             late = late or ran.code is None
+            left.clear()
             made |= {line[7:] for line in ran.out.splitlines() if line.startswith("@ made ")}
             ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
             problem = godot_run.verdict(ran, "Godot")
             wrong += [problem] if problem else []
-    left = [Path(one["to"]).name for one in wanted if one["to"] not in made]
-    if late and left:
-        return wrong + ["there was no time for %d of %d pictures: %s. Ask for these alone, with --in and --views" % (len(left), len(wanted), ", ".join(left))]
-    return wrong + ["%s: Godot cannot draw it" % name for name in left]
+    missing = [Path(one["to"]).name for one in wanted if one["to"] not in made]
+    if late and missing:
+        return wrong + ["there was no time for %d of %d pictures: %s. Ask for these alone, with --in and --views" % (len(missing), len(wanted), ", ".join(missing))]
+    return wrong + ["%s: Godot cannot draw it" % name for name in missing]
 
 
 def _leaves_it_out(game):
