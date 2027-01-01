@@ -38,7 +38,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
   tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
   CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
-  what the agents that grade it are told, the engine catalog or the game template. Who works on the studio
+  what the agents that grade it are told, the engine catalog or the game template. Nor does one write a studio.json
+  anywhere in a studio: it holds the limits that stop an agent (C14), and the nearest one counts. Who works on the studio
   itself is the conversation, or an agent of another kind ("system"). The studio is every folder
   above the file that holds a studio.json, the one this hook runs from, and a ticket's copy that is
   no game itself: it is a copy of the studio's own repository, and what lies there becomes the
@@ -120,7 +121,8 @@ GODOT_SUFFIXES = (".tscn", ".scn", ".tres", ".res", ".lmbake", ".import", ".uid"
 GODOT_FILES = ("project.godot", "project.binary", "export_presets.cfg", "override.cfg")
 GODOT_DIR = ".godot"
 REMAP = ".remap"  # C24 too: what Godot makes only in an exported game, and nobody in the game's folder
-BUILDER_FILES = ("game.json", "studio.json")
+SETTINGS = "studio.json"
+BUILDER_FILES = ("game.json", SETTINGS)
 BUILD_FILES = ("global.json", "nuget.config")  # with BUILD_SUFFIXES, any folder: how the tests are built (C5)
 BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp", ".user")
 GIT_ATTRIBUTES = ".gitattributes"  # any folder: how git brings two changes of a file together (C5)
@@ -600,6 +602,10 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
         return ("C3", "C3 spec change control (P1, P2): role %r may not write %s. Every agent that works in the "
                 "folder reads it as its instructions, also the ones that grade the work. If something in it is wrong, "
                 "stop and escalate to tech-lead or the human." % (role, p.name))
+
+    if name == SETTINGS and guarded and not builder:  # the builder writes none anywhere, see below
+        return ("C3", "C3 spec change control (P1, P3): role %r may not edit studio.json. It holds the studio's settings and the limits that "
+                "stop an agent (C14), also yours, and belongs to the human. If one is wrong, say so in your answer." % role)
 
     folders = GUARD_DIRS if builder else tuple(folder for folder in GUARD_DIRS if folder != KEPT_LOG[0])
     if guards_the_studio(parts, guarded, roots, folders):

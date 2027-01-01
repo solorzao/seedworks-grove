@@ -439,7 +439,8 @@ class DecisionTests(InProcess):
     def test_no_studio_role_writes_the_studios_own_files(self):
         """An agent of another kind does: it works on the studio itself, for the conversation."""
         for rel in ("hooks/protect_tests.py", "tools/checks.py", "tests/test_x.py", "catalog/godot/ui.json", "templates/docs/x.md", "dashboard/server.py",
-                    ".claude/settings.json", ".claude/agents/qa.md", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", "hooks", ".claude"):
+                    ".claude/settings.json", ".claude/agents/qa.md", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", "hooks", ".claude",
+                    "studio.json", "notes/studio.json", "games/pong/studio.json"):  # the nearest one holds the limits that stop an agent (C14)
             for place in ("", CopyTests.COPY):  # in a ticket's copy it becomes the studio's when the ticket lands
                 with self.subTest(path=place + rel):
                     self.assertEqual({role: self.control(place + rel, role) for role in STUDIO_ROLES}, dict.fromkeys(STUDIO_ROLES, "C3"))
