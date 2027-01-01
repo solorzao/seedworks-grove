@@ -93,6 +93,11 @@ class TestTheLine(PageCase):
         sign = story.sign_of(LINE)
         self.assertEqual(got[2], [["/api/story", {"project": "demo", "sign": sign, "moment": "the-storm", "do": "say", "name": "The great storm"}]])
 
+    def test_in_another_way_what_stays_as_it_is_is_not_called_planned(self):
+        """The draft knows nothing of what is built."""
+        code = self.page.split("\nfunction wayLine(")[1].split("\n}\n")[0]
+        self.assertLess(code.index("m.state = !m.mark && g.story"), code.index("aroundIt(story)"))
+
     def test_to_take_a_moment_out_is_asked_once_more(self):
         got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = ""; const acts = actsOf(g, g.story, m);
             let asked = ""; askTwice = (row, question, yes) => { asked = question; yes.on.click({ detail: 0 }); };
