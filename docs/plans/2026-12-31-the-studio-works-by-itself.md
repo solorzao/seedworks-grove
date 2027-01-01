@@ -294,8 +294,9 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. Before them stands what is being made now, since when, and since when it is being checked, or mended because something was found.
   A line says what the last pieces took on this computer, and before the first one that it can take an hour or two.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
-- "Your yes to a plan": whether the studio waits for it, what the other way means, and the button for it. In the card of a plan a tick says the same together with the yes.
-  Below it the same for what they wish in their own words. "Built at once, as you said it" names what was begun so, until it is built.
+- "How the studio works with you": a line for each setting, shut, with how it stands in a few words: "Your yes to a plan", the same for what they wish in their own words, whether this computer is kept awake, and whether the browser tells them
+  when there is something to play or to answer. It unfolds where it is to what it means and its button, and stays open as long as they leave it open. When the computer may fall asleep while the studio works, or messages were refused, its line says so.
+  Whatever leads to a setting (`focusOn`) opens its line first. In the card of a plan a tick says the same as the first line together with the yes. "Built at once, as you said it" names what was begun so, until it is built.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was. The button, the one for a program to give away and the picture of the game are there once something of the game itself is (`built`): a ticket that is no sketch
   is done, or its files are not those of the small game in the template any more.
