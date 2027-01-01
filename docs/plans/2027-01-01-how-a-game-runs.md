@@ -62,7 +62,8 @@ window lies wholly under others. A person who goes to another window pauses the 
 - `take <game> [--seconds 20]`: the studio measures: it builds the game, starts it, and its stand-in or its richest walk plays it in real time. Then it weighs
   what lies on the disk. It adds one line to the game's record. `--piece T-0012` says which piece it was for.
 - `show <game>`: the card in words, for an agent: the newest numbers, what has become heavier since when, and what is beyond what the game may take.
-- `read(file)` puts a file of section 3 together; `card(game_dir)` is what the page shows; `after(game_dir, piece)` begins a measuring behind a landing, in the background,
+- `read(file)` puts a file of section 3 together; `keep(game_dir, measured, "play")` adds it to the record, with the time, the piece that came last and the disk, and writes
+  the event; `card(game_dir)` is what the page shows (the head of the tool says what is in it); `after(game_dir, piece)` begins a measuring behind a landing, in the background,
   at low priority for everything but the game itself, never two at a time.
 
 The record is `.studio/pulse.jsonl` in the game's folder: one line for each measuring, newest last, the last 200.
@@ -73,6 +74,8 @@ The record is `.studio/pulse.jsonl` in the game's folder: one line for each meas
   pictures a second, as a person would have them. `played` says who played ("the stand-in", "the walk home"), and `.studio/pulse/studio.json` is that recording.
 - `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
 - `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
+  `work`: what the studio has lying around for this game (kept builds, pictures, copies of pieces). `code` and `rest` are the other kinds of the game's files.
+- `others`: percent of the processor that other programs took meanwhile, `null` where nobody can say it. From 25 on the line says `"busy": true`.
 - A busy computer measures too little. With the processor full of other work (`busy` in the line) times are kept and not compared, and the page does not call the
   game slow for them. `draws`, `triangles`, `nodes`, `graphics`, `rules_ms` in relation to an empty game and `disk` are steady, and comparisons rest on them.
 
