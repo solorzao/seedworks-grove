@@ -4405,7 +4405,8 @@ class RealDotnetTests(Base):
         self.assertIn("PROBLEM tuning.json differs from E-0002's applied values (paddle_speed)", out)
 
     def test_the_skills_worked_example_is_what_the_tools_print(self):
-        """Its commands, typed one after the other in a new game, print what stands below them, to the last number. The person
+        """Its commands, typed one after the other in a new game, print what stands below them, to the last number but for how many files
+        and tests a new game has: these two grow with the template, and the example is of one day. The person
         is shown the printed table, and the numbers in the sentences about it are worked out from the record here. The lines for
         git save all that was written."""
         text, typed = EXAMPLE.read_text(encoding="utf-8").replace("games/feel-test", "games/pong-exp"), []
@@ -4434,11 +4435,14 @@ class RealDotnetTests(Base):
                 {"experiment": experiment, "ticket": ticket, "checks": checks}[tool].main(shlex.split(rest) + list(more))
             return out.getvalue().replace(str(self.root.resolve()), "/...").replace("\\", "/")
 
+        def on_any_day(words):
+            return re.sub(r"(?<=\()\d+(?= Sim files\))|(?<=\ball )\d+(?= tests passed)", "N", words)
+
         def shown(*lines, whole=True):
             """These commands stand in one block of the example, and what they print in the next. Returns what they print."""
             typed.extend(lines)
             printed = "".join(map(said, lines))
-            self.assertIn("```\n%s\n```\n\n```\n%s%s" % ("\n".join(lines), printed, "```\n" if whole else ""), text)
+            self.assertIn(on_any_day("```\n%s\n```\n\n```\n%s%s" % ("\n".join(lines), printed, "```\n" if whole else "")), on_any_day(text))
             return printed
 
         def tool(*lines):

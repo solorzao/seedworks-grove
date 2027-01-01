@@ -68,7 +68,13 @@ namespace Game.Runtime
             public Aloud(Art art) { _art = art; _was = art.Loud; art.Loud = 1f; }
             public void Dispose() { _art.Loud = _was; }
         }
-        private Color? Seen(Color? tint) { return Loud >= 1f ? tint : new Color(tint ?? Colors.White, (tint ?? Colors.White).A * Loud); }
+        private Color? Faded(Color? tint)
+        {
+            if (Loud >= 1f) return tint;
+            Color all = tint ?? Colors.White;
+            all.A *= Loud;
+            return all;
+        }
         internal const float Mark = 131072f; // pixels: see Kit/Light.cs
         internal bool Marked; // while it is night
         internal bool Floats; // as snow does
@@ -147,7 +153,7 @@ namespace Game.Runtime
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
             Place(at, turn, stretch);
-            _on.DrawTextureRect(picture.Texture, picture.Box, false, Seen(tint));
+            _on.DrawTextureRect(picture.Texture, picture.Box, false, Faded(tint));
             Place(Vector2.Zero);
         }
 
@@ -173,7 +179,7 @@ namespace Game.Runtime
             Place(at);
             for (int i = 0; i < 3; i++)
                 _on.DrawTextureRectRegion(picture.Texture, new Rect2(to[i], box.Position.Y, to[i + 1] - to[i], box.Size.Y),
-                    new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), Seen(tint));
+                    new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), Faded(tint));
             Place(Vector2.Zero);
         }
 

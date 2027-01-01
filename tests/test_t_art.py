@@ -43,9 +43,9 @@ class TemplateTests(Base):
         self.assertEqual(program._origins(TEMPLATE)[1], [])
 
     def test_the_class_fits_every_game(self):
-        """The puzzle with the pipes has tests that no file names the game of the template any more, and that no colour comes from outside its own list."""
+        """The puzzle with the pipes has tests that no file names the game of the template any more, and that no colour comes from outside its own list. White changes nothing."""
         art = (TEMPLATE / "Assets/Game/Art.cs").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r"(?i)\b(?:pong|balls?|paddles?)\b|\bColors\.|new Color\b", art), [])
+        self.assertEqual(re.findall(r"(?i)\b(?:pong|balls?|paddles?)\b|\bColors\.(?!White\b)|new Color\b", art), [])
 
     def test_the_technical_line_waits_for_f3(self):
         overlay = (TEMPLATE / "Assets/Game/DebugOverlay.cs").read_text(encoding="utf-8")
