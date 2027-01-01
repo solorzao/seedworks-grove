@@ -55,6 +55,27 @@ Jory: Snow.
 
 ## Jory, at the fountain
 Jory: Never.
+
+## Hnane, in the rain
+Hanne: Two letters changed places.
+
+## hanne, when it snows
+Hanne: Two mistakes in one heading.
+
+## Hanne, at night
+Hanne: I sleep.
+
+## Hanne, at the fountain, in the evening
+Hanne: I was here at noon.
+
+## Jory, at night
+Jory: I go from the tavern to my bed now.
+
+## Jory, before Hanne got the letter, after Hanne got the letter
+Jory: Both.
+
+## Jory, in the afternoon
+Jroy: Who am I?
 """
 PROGRAM = """using System;
 using System.Collections.Generic;
@@ -116,6 +137,19 @@ static class Program
             }
             Say("day at " + pace, wrong, least, longest, jumps, same, been.Count, one.Day, one.Hour / 1000);
         }
+
+        // Who begins anew begins as the first time, and more people sit down at a fountain than have room on its edge.
+        Lives first = Town(), anew = Town();
+        first.Start(8); anew.Start(8);
+        for (int t = 0; t < 3000; t++) anew.Step(Away, Away);
+        anew.Start(8);
+        Say("begun again", State(first) == State(anew));
+        Lives full = new Lives(Hill, Houses, Fountain, Wood).Place("the fountain", 2 * M, 11 * M);
+        for (int i = 0; i < 14; i++) full.Has("Guest " + i, "0 the lamp", "12 the fountain: sits");
+        full.Start(12);
+        int close = 99999;
+        foreach (Person who in full.All) foreach (Person near in full.All) if (near.Number < who.Number) close = Math.Min(close, Far(near, who));
+        Say("fourteen sit", full.Validate(), close, full.All.Count(who => who.High == 450) >= 4);
 
         // What is late comes late, and whoever sleeps finds everybody where they belong.
         Lives town = Town();
@@ -238,6 +272,14 @@ class LivesTests(unittest.TestCase):
         self.assertEqual(self.said["at four"], "looks at the sea sits True 1")
         self.assertEqual(self.said["next morning"], "True fishes 2")
 
+    def test_who_begins_anew_begins_as_the_first_time(self):
+        self.assertEqual(self.said["begun again"], "True")
+
+    def test_who_finds_no_room_on_the_edge_sits_beside_it_and_not_in_somebodys_lap(self):
+        wrong, close, edge = self.said["fourteen sit"].split()
+        self.assertEqual((wrong, edge), ("-", "True"))
+        self.assertGreater(int(close), 600)
+
     def test_who_is_near_is_greeted_once_and_who_is_asked_stands_still_and_goes_on_afterwards(self):
         self.assertEqual(self.said["greets"], "1")
         self.assertEqual(self.said["she stands still"], "True Hanne, the first time True 90 True")
@@ -252,9 +294,11 @@ class LivesTests(unittest.TestCase):
 
     def test_every_mistake_in_the_headings_and_on_the_page_is_named(self):
         faults = self.all("fault")
-        for words in ('nobody is called "Hane"', 'nothing in the game ever says that "Jory lost the ring"', 'nobody understands "when it snows"', 'Jory is never at "the fountain"'):
+        for words in ('nobody is called "Hane"', 'nothing in the game ever says that "Jory lost the ring"', 'nobody understands "when it snows"', 'Jory is never at "the fountain"',
+                      'nobody is called "Hnane"', 'nobody is called "hanne"', '"## Hanne, at night": Hanne is in a house', 'in the evening": Hanne is not at "the fountain" at that time',
+                      'it cannot be before and after "Hanne got the letter"', 'Jory says nothing in "## Jory, in the afternoon", only Jroy'):
             self.assertEqual(sum(words in fault for fault in faults), 1, (words, faults))
-        self.assertEqual(len(faults), 4, faults)
+        self.assertEqual(len(faults), 10, faults)
         refused = self.all("refused")
         for words, found in zip(('nobody knows that "Hanne got a letter" can happen', 'there is no such place', "has to begin with an hour", "no house is called Bo"), refused, strict=True):
             self.assertIn(words, found)
