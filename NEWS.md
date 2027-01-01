@@ -8,7 +8,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - Less waiting: what was only slow because your computer is busy is tried once more and not taken for broken, and what was found wrong with a piece is still known after a break.
 - The film of your game on the page shows the moment that matters, such as the lamp that burns at last, and no longer any ten seconds.
 - The film of your game on the page is twice as sharp, and when it ends it goes over into the picture of its fullest moment.
-- A game that tells a story opens with its name over the first seconds, in its own letters, and ends with a quiet card and not like a score board. What somebody says takes up no more of the picture than its words need.
+- A game that tells a story opens with its name in its own letters and ends with a quiet card, not with a score. What somebody says takes up no more of the picture than its words need.
 - The page tells you in the studio's own words what it is at, and shows what is being made now before it is checked.
 - You decide whether the studio asks once more before it builds what you wish in your own words. When it need not, your page says what is being built, and you can stop it there.
 - One visit is enough more often: beside the decision about a stage the page asks what your game needs after it.

@@ -113,7 +113,7 @@ MESSAGES = {
     "Permission to use Bash with command ... has been denied": ("tests/test_n_settings.py", "Permission to use Bash with command ... has been denied"),
     **{line: ("templates/godot-game/SimTests/Walk.cs", *pieces) for line, pieces in {  # lines of a walk, and where its head shows such
         "x to 560000": ("x to 560000",), "again each 50 until talk = 0": ("again each 50 until talk = 0",), "again": ("again",),
-        "x 1 until found grows": ("x 1 until ", " grows"), "wait 25": ("wait ",), "mark the lamp burns": ("mark the lamp burns",),
+        "x 1 until found grows": ("x 1 until ", " grows"), "wait 25": ("wait ",), "mark the lamp burns": ("mark the lamp burns",), "mark film": ("mark film",),
         "mark at the bridge": ("mark ",), "go to lamp": ("go to lamp",), "go to -17 -23": ("go to -17 -23",), "3 times:": ("3 times:",)}.items()},
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
@@ -1259,7 +1259,7 @@ class RunTests(Words):
         self.assertIn("Take it back", self.item("answered"))
         self.assertIn("`--leave-out <field>`", self.item("answered"))
         self.assertIn("`--leave-out <field>`", self.first["then"])
-        for rule in ("What still needs the yes to a request gets no `into`", "Say nothing of other cards", "Look at the list once more right before `ask`"):
+        for rule in ("What still needs the yes to a request gets no `into`", "Say nothing of other cards", "Look at the list right before `ask`"):
             self.assertIn(rule, asks)
 
     def test_a_wish_that_has_to_wait_is_taken_up_and_a_draft_remembers_it(self):
