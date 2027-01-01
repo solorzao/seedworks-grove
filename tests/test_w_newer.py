@@ -407,6 +407,16 @@ class ServerTests(NewerCase):
         self.assertIn("raise ValueError", (self.studio / name).read_text(encoding="utf-8"), "nothing that came in is taken back")
         self.assertEqual(len(self.log()), 1)
 
+    def test_a_new_server_that_fails_after_it_has_shown_that_it_can_work_gives_the_place_back(self):
+        name = "dashboard/server.py"
+        put(self.public, {name: (self.public / name).read_text(encoding="utf-8").replace("    _take_up()\n", "    raise ValueError\n")}, "A newer server")
+        old, before = self.start()
+        self.assertEqual(self.ask("POST", "/api/newer", {"seen": before["newer"]["id"]})[0], 200)
+        after = self.view(lambda v: v["new_page"] == "fails")
+        self.assertEqual((after["started"], after["current"]), (before["started"], False))
+        old.terminate()  # and it can be ended as before
+        self.assertNotEqual(old.wait(20), 0)
+
     def half_new(self):
         """The computer went off while git wrote: one tool is there by half, one is new, and git's lock is still there."""
         new = put(self.public, {"tools/studio_view.py": "VALUE = 1\n", "tools/worktree.py": "VALUE = 1\n", "tools/b.py": "new\n"}, "Theirs")
@@ -471,6 +481,7 @@ class PageTests(PageCase):
         poll = self.page.split("\nasync function poll(")[1].split("\n}\n")[0]
         self.assertIn('if (older && body.new_page) [trouble, again] = [body.new_page === "fails" ? NO_START : COMES, ""];', poll)
         self.assertIn("if (studio && studio.new_page && body.started !== studio.started) return location.reload();", poll)
+        self.assertIn('if (body.new_page === "fails") coming = null;', poll)
 
 
 class DoorTests(unittest.TestCase):
@@ -486,6 +497,33 @@ class DoorTests(unittest.TestCase):
             with mock.patch.object(server, "_tried", server._on_disk()):
                 server._look_for_newer(over, srv)  # nothing has changed since: it is not tried every minute
         self.assertEqual(tried.call_count, 2)
+
+    def test_a_new_server_that_was_only_too_slow_is_tried_again_after_a_while(self):
+        over, srv = mock.Mock(**{"wait.return_value": True}), mock.Mock(newer=False)
+        slow = subprocess.TimeoutExpired("server.py", server.TRY)
+        with mock.patch.multiple(server, _new_page="fails", _tried=None, _try_at=0, _newer=None), mock.patch.object(server.newer, "ask"), \
+                mock.patch.object(server.newer, "found", return_value=None), \
+                mock.patch.object(server.subprocess, "run", side_effect=[slow, mock.Mock(returncode=0)]) as run:
+            self.assertFalse(server._can_start())
+            server._look_for_newer(over, srv)
+            self.assertEqual(run.call_count, 1, "not at once")
+            with mock.patch.object(server.time, "monotonic", return_value=time.monotonic() + 700):
+                server._look_for_newer(over, srv)
+        self.assertIs(srv.newer, True)
+
+    def test_the_old_server_goes_on_only_when_the_new_one_failed_soon_and_nobody_ended_it(self):
+        def after(seconds, *ended):
+            clock = mock.Mock(**{"monotonic.side_effect": [0] + 9 * [seconds]})
+            with mock.patch.object(server.subprocess, "Popen", return_value=mock.Mock(**{"wait.side_effect": ended})), \
+                    mock.patch.object(server.signal, "signal") as signals, mock.patch.object(server, "time", clock):
+                port = server._the_new_one("127.0.0.1", 1)
+            self.assertIs(signals.call_args.args[1], signals.return_value, "and it can be ended as before")
+            return port
+        self.assertIs(after(5, 1), False)
+        self.assertIs(after(server.DOOR + 1, 1), True, "it has waited for the port in vain")
+        for ended in ((5, 0), (5, KeyboardInterrupt, 1), (3600, 1)):
+            with self.assertRaises(SystemExit):
+                after(*ended)
 
     def test_the_new_server_comes_also_when_the_page_was_closed_before_its_answer(self):
         body = b'{"seen": "%s"}' % (b"a" * 40)

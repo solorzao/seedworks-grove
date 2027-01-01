@@ -141,9 +141,11 @@ _window = None  # the game's window that was opened last: see `play`
 STARTED = factory_common._now()  # the page knows a new server by it
 ASK_AGAIN = 4 * 3600  # seconds from one question for a newer studio to the next
 _newer = None  # what it has: see `_look_for_newer`
+DOOR = 30  # seconds that a new server waits for the port of the one before it
 TRY = 30  # seconds that a new server may take to show that it can work
 _new_page = ""  # "starting" while the one that lies on the disk shows that, "fails" when it could not
 _tried = None  # the files as they were then
+_try_at = float("inf")  # when it is tried once more although they are the same: it was only too slow, or another program had the port
 
 
 def _written(file):
@@ -169,13 +171,16 @@ def _on_disk():
 
 def _can_start():
     """Whether the server that lies on the disk now can take the place of this one. Else nobody would have a page any more."""
-    global _tried
-    _tried = _on_disk()
+    global _tried, _try_at
+    _tried, _try_at = _on_disk(), float("inf")
     try:
         return subprocess.run([sys.executable, str(HERE / "server.py"), "--try"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=TRY, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    except subprocess.TimeoutExpired:  # perhaps the computer had much to do
+        _try_at = time.monotonic() + 600
+    except OSError:
+        pass
+    return False
 
 
 def _host_of(value):
@@ -514,7 +519,7 @@ def _look_for_newer(over, srv):
             due += ASK_AGAIN
             newer.ask()
         _newer = newer.found()
-        if _new_page == "fails" and _on_disk() != _tried and _can_start():  # somebody has mended it
+        if _new_page == "fails" and (_on_disk() != _tried or time.monotonic() >= _try_at) and _can_start():  # somebody has mended it
             srv.newer = True
             return srv.shutdown()
         if over.wait(60):
@@ -981,17 +986,24 @@ def _at_the_door(host, port, wait):
 
 def _the_new_one(host, port):
     """Start the server that lies on the disk now, in the place of this one, and wait for it. So it is a child of whoever started this one, and
-    ends with it. Returns its exit code."""
+    ends with it. Returns only when that one has failed soon, although it had shown that it can work: whether it was the port that it never got."""
+    began, stopped = time.monotonic(), []
     new = subprocess.Popen([sys.executable, str(HERE / "server.py"), "--host", host, "--port", str(port), "--again"])
-    signal.signal(signal.SIGTERM, lambda *_: new.terminate())
+    before = signal.signal(signal.SIGTERM, lambda *_: (stopped.append(True), new.terminate()))
     while True:
         try:
-            return new.wait()
+            code = new.wait()
+            break
         except KeyboardInterrupt:  # Ctrl-C reaches the new one too, and it ends
-            pass
+            stopped.append(True)
+    if code == 0 or stopped or time.monotonic() - began > 2 * DOOR:
+        raise SystemExit(code)
+    signal.signal(signal.SIGTERM, before)
+    return time.monotonic() - began >= DOOR
 
 
 def main(argv=None):
+    global _new_page, _tried, _try_at
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8788)
     ap.add_argument("--host", default="127.0.0.1")
@@ -1017,7 +1029,7 @@ def main(argv=None):
     for port in range(args.port, min(args.port + PORTS, 65536)):
         page = "http://%s:%d/" % (at, port)
         try:
-            srv = _at_the_door(args.host, port, 30 if args.again else 0)
+            srv = _at_the_door(args.host, port, DOOR if args.again else 0)
             break
         except OSError as e:
             why, there = e, _runs_there(at, port) if args.open else None
@@ -1048,18 +1060,27 @@ def main(argv=None):
     if args.open and screen():  # beside the server: some browsers hold up whoever opens them, and wait for the page themselves
         threading.Thread(target=webbrowser.open, args=("http://%s:%d/" % (at, srv.server_address[1]),), daemon=True).start()
     _take_up()
-    over = threading.Event()
-    threading.Thread(target=_look_for_newer, args=(over, srv), daemon=True).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        over.set()
-        srv.server_close()
-    if srv.newer is True:
+    while True:
+        over = threading.Event()
+        threading.Thread(target=_look_for_newer, args=(over, srv), daemon=True).start()
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            over.set()
+            srv.server_close()
+        if srv.newer is not True:
+            return
         print("A newer studio was brought in. The new dashboard takes the place of this one.", flush=True)
-        raise SystemExit(_the_new_one(args.host, srv.server_address[1]))
+        port = srv.server_address[1]
+        _try_at = time.monotonic() + 600 if _the_new_one(args.host, port) else float("inf")
+        _new_page, _tried = "fails", _on_disk()
+        try:
+            srv = _at_the_door(args.host, port, DOOR)
+        except OSError as e:
+            raise SystemExit("Port %d cannot be used any more (%s), so there is no dashboard now. Start it anew: python dashboard/server.py" % (port, e))
+        print("The new dashboard did not start, so this one goes on. Ctrl-C stops it.", flush=True)
 
 
 if __name__ == "__main__":

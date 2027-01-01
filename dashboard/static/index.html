@@ -949,7 +949,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .now-body .look :is(img, canvas) { max-height: 280px; }
 .look canvas { cursor: pointer; background: var(--ink); }
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
-.look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):has(.link[hidden]) { display: none; }  /* neither a picture nor a film */
+.look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }  /* neither a picture nor a film */
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 </style>
 </head>
@@ -1601,6 +1601,7 @@ async function poll() {
       : loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];
     if (older && body.new_page) [trouble, again] = [body.new_page === "fails" ? NO_START : COMES, ""];
     if (!answer.ok) throw new Error(trouble);
+    if (body.new_page === "fails") coming = null;  // the old one is back
     if (studio && studio.new_page && body.started !== studio.started) return location.reload();
     if (coming && body.started !== coming.started) return location.reload();  // the new server answers. What is typed here is kept
     // A button that is drawn again while it is pressed loses the click, so the new state waits for it, a second at most.

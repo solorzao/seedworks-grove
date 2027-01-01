@@ -1026,6 +1026,7 @@ class TestPlaying(PageCase):
         self.assertEqual(mp4, [False, [["video/mp4 4", "Frog the pond 2026-12-31.mp4"]], ["Saving\u2026", "pause", "resume", 0, 6, "stopped"], 1, frames, [640, 360], "Save the film"])
         self.assertEqual(webm[1], [["video/webm 4", "Frog the pond 2026-12-31.webm"]])
         self.assertEqual((none[0], none[1]), (True, []))
+        self.assertIn(".look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }", self.page, "without that button the film still shows")
         self.assertEqual((broken[1], broken[-1]), ([], "It could not be saved. Try again"))
 
 
