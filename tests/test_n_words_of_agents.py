@@ -1375,10 +1375,10 @@ class RunTests(Words):
 
     def test_nobody_builds_or_tests_again_what_every_new_game_has(self):
         """The frog and the owl had tickets for a pause, for sounds and for the best number. Now each game begins with them."""
-        for text, pieces in (("builder", ("Write none of this a second time", "`Assets/Game/Kit/Stage.cs`", "`Frame.Wear`", "`Best.Take`", "pictures and sounds the ticket asks for in `Assets/`, `Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
+        for text, pieces in (("builder", ("Write none of this a second time", "`python tools/kit.py <copy> stage frame best inputsource`", "`python tools/kit.py <copy> space`", "`Frame.Wear`", "`Best.Take`", "pictures and sounds the ticket asks for in `Assets/`, `Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
                                           "all of it is in your copy under the game's own names", "A game without `Assets/Game/Kit` is older")),
-                             ("a sketch", ("`Assets/Game/Kit/Stage.cs`", "a `Tune` in the mood", "`Frame.Wear`", "`Best.Take(points)` once", "`Assets/ABOUT.txt`")),
-                             ("qa", ("the pause with its settings, the best score, the gamepad, faults of sounds. Never write one of those again", "picture <copy> --played",
+                             ("a sketch", ("`python tools/kit.py <copy> stage words sounds`", "a `Tune` in the mood", "`Frame.Wear`", "`Best.Take(points)` once", "`Assets/ABOUT.txt`")),
+                             ("qa", ("the pause with its settings, the best score, the gamepad, faults of sounds. Never write one of those again", "`python tools/kit.py <copy> everygame`", "picture <copy> --played",
                                      "with the sketch's stand-in in `SimTests/StandIn.cs`", "`Played`", "godot_run.py sounds <copy>")),
                              ("designer", ("Only where they say `No round was played` do you see ten seconds of somebody who looks at nothing",)),
                              ("reviewer", ("something that every game has built a second time",))):
