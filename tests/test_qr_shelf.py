@@ -179,6 +179,12 @@ class TestMakingThePictures(Room, RouteBase):
         self.said.write_text("The pictures show the game as it is: x\n", encoding="utf-8")
         self.assertEqual(self.room()["trouble"], "")
 
+    def test_pictures_that_somebody_else_makes_are_being_made_as_well(self):
+        self.lay()
+        self.assertFalse(self.room()["making"])
+        with studio_view.models.records.locked(self.top / "models.json"):
+            self.assertTrue(self.room()["making"])
+
     def test_a_game_that_is_not_there_has_none(self):
         self.assertEqual([self.ask("POST", "/api/models", {"project": p})[0] for p in ("nobody", "studio", "../x", 3)], [404, 400, 400, 400])
         self.assertEqual(self.started, [])

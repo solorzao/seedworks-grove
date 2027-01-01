@@ -54,6 +54,7 @@ import game_schema  # noqa: E402
 import godot_run  # noqa: E402
 import grow  # noqa: E402
 import map_schema  # noqa: E402
+import models  # noqa: E402
 import older  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -1361,7 +1362,7 @@ def _models(dir_, slug, asked, told, events, tickets):
         out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "print": one["print"], "versions": [v["id"] for v in one["versions"]],
                     "taken": _text(its.get("taken"), 10),
                     "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
-    return {"made": whole["made"], "making": False, "models": out}
+    return {"made": whole["made"], "making": models.being_made(dir_), "models": out}
 
 
 PIECES = 5  # so many of the last ones say how long one takes
