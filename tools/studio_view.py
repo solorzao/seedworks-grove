@@ -62,6 +62,7 @@ import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import star  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import styles  # noqa: E402
@@ -1401,14 +1402,14 @@ def _newest(slug, at, its_sketch):
     return "/api/picture?project=%s&at=%s%s" % (slug, at or of_sketch, "&sketch=1" if of_sketch else "") if at or of_sketch else ""
 
 
-def _star(dir_, slug, now):
-    """The north star of a game: the style that the person has taken, its three views, and `now`, the address of the newest picture of the game itself.
-    None while they have taken none."""
+def _star(dir_, slug, now, events=()):
+    """The north star of a game: the style that the person has taken, its three views, `now`, the address of the newest picture of the game itself, and `said`,
+    what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has. None while they have taken none."""
     files, known = styles.star(dir_), _known_styles()
     if not files:
         return None
     name = styles.chosen(dir_)
-    return dict(known[name], style=name, now=now, views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
+    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
 
 
 NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
@@ -1502,7 +1503,7 @@ def build():
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
-                   "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]))) if g["slug"] in sketches else None,
+                   "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
                    "styles": _piece(None, lambda g=g: in_styles(g["dir"], g["slug"])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],

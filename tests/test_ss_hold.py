@@ -13,6 +13,7 @@ from studio_case import REPO, a_run, on_the_page
 import question
 import star
 import studio_events
+import studio_view
 import styles
 
 DIRECTION = (REPO / "templates/docs/direction.md").read_text(encoding="utf-8")
@@ -51,6 +52,11 @@ class Stars(test_a_worktree.Repos):
     def all_of_it(self):
         """The files of the star as they are now: none, or some bytes."""
         return [star._bytes(self.game / name) for name in (styles.STYLE, *("docs/star/%s.webp" % view for view in styles.VIEWS), "docs/direction.md")]
+
+    def beside(self, copy):
+        """As if `styles.py beside` had just laid both into one picture."""
+        (copy / ".studio").mkdir(exist_ok=True)
+        (copy / styles.BESIDE).write_bytes(b"both")
 
     def ask(self):
         return question.ask("pong", {"title": "How shall your game look?", "then": "Build it.", "fields": [{
@@ -191,7 +197,8 @@ class ItHolds(Stars):
         self.yes("save", "T-0001", "-m", "Red", role="builder")
         self.move("T-0001", "review")
         self.move("T-0001", "qa")
-        self.yes("verify", "T-0001", role="qa")
+        self.beside(copy)
+        self.yes("verify", "T-0001", "--star", "close", role="qa")
         self.yes("land", "T-0001")
         self.assertEqual(styles.chosen(self.game), "pixel")
         self.assertEqual(star.faults(self.game), [])
@@ -237,6 +244,53 @@ class ItHolds(Stars):
             with self.subTest(command=command):
                 ran = self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root)})
                 self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+
+
+class HowCloseItIs(Stars):
+    def setUp(self):
+        super().setUp()
+        self.taken()
+
+    def handed_over(self, tid="T-0001"):
+        """A piece that waits for QA's yes."""
+        self.yes("create", tid)
+        copy = self.copy_of(tid)
+        test_a_worktree.write(copy, {"Assets/Game/%s.cs" % tid[2:]: "class View { int red; }\n"})
+        self.move(tid, "building")
+        self.yes("save", tid, "-m", "Red", role="builder")
+        self.move(tid, "review")
+        self.move(tid, "qa")
+        return copy
+
+    def said(self):
+        view = on_the_page(studio_view.build)
+        return next(g for g in view["games"] if g["slug"] == "pong")["star"]["said"]
+
+    def test_qa_says_it_with_the_yes_and_nobody_has_to_guess(self):
+        copy = self.handed_over()
+        self.no("verify", "T-0001", "--star", "close", role="qa", says="nobody has looked at the game beside its north star")
+        self.beside(copy)
+        self.no("verify", "T-0001", role="qa", says="Say it behind --star")
+        self.no("verify", "T-0001", "--star", "paler", role="qa", says="one sentence for the person")
+        os.utime(copy / styles.BESIDE, (1, 1))
+        self.no("verify", "T-0001", "--star", "close", role="qa", says="as it is saved now")
+
+    def test_the_person_reads_it_when_the_piece_is_in_their_game(self):
+        self.assertIsNone(self.said())
+        for tid, words, reads in (("T-0001", "the houses are paler than in your picture", "The houses are paler than in your picture."), ("T-0002", "Close.", "")):
+            self.beside(self.handed_over(tid))
+            before = self.said()
+            self.yes("verify", tid, "--star", words, role="qa")
+            self.assertEqual(self.said(), before, "it is not in their game yet")
+            self.yes("land", tid)
+            self.assertEqual(self.said(), reads)
+        self.taken("pixel", "a")
+        self.assertIsNone(self.said(), "that was said about another style")
+
+    def test_the_person_themselves_and_a_game_without_a_star_are_not_asked(self):
+        self.handed_over()
+        self.yes("verify", "T-0001")
+        self.assertEqual(star.held(self.root / "games" / "blocks", None, 0), (None, ""))
 
 
 if __name__ == "__main__":

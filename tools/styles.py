@@ -47,6 +47,7 @@ READY = ".studio/styles"  # in the studio: the project that draws them
 SAMPLES = STUDIO / "dashboard/static/styles"
 SCENE, SAMPLE = "scene", STUDIO / "templates/scene/sample"
 STYLE, STAR = "Assets/STYLE.txt", "docs/star"
+BESIDE = ".studio/beside.png"
 WIDE, MOST = 960, 120 * 1024  # of a picture that the person chooses from: points, and bytes
 SAMPLE_WIDE, SAMPLE_MOST = 800, 70 * 1024
 STAR_WIDE, STAR_MOST = 1280, 250 * 1024
@@ -91,8 +92,8 @@ def star(game_dir):
     return found if chosen(game_dir) and all(path.is_file() for path in found) else []
 
 
-def says(style):
-    """What Assets/STYLE.txt says for a game in this style."""
+def says(style, data=None):
+    """What Assets/STYLE.txt says for a game in this style. data: the drawing that it is taken with."""
     return style + "\n"
 
 

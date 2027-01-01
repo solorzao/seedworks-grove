@@ -5,7 +5,8 @@ Principles: P6 (the person decides), P5 (what they saw is what is kept), P3 (enf
 
 `take` lays all of it in one go, or nothing: Assets/STYLE.txt, the three pictures of docs/star as the person saw them, the lines "The style:" and "The
 picture:" under "Look" of docs/direction.md, and the event. Then it commits these, so that no piece of work waits for it and every new copy has it.
-`faults` is what C7 of tools/checks.py asks: do the places agree, and has the person taken this very star?
+`faults` is what C7 of tools/checks.py asks: do the places agree, and has the person taken this very star? `held` is what QA says of the game beside it with
+its yes (tools/worktree.py verify --star), and `last_said` what the person reads of that on their page.
 Python stdlib only.
 """
 import contextlib
@@ -73,13 +74,14 @@ def _on_page(text, name, picture, known):
     stands = question._as_said(question._stands(text[begins:ends])).splitlines()
     was = [line.strip() for line in stands if drafts.LINE.fullmatch(line.strip())][-1:]
     said = "\n".join(line for line in stands if line.strip() not in known and not drafts.LINE.fullmatch(line.strip())).strip()
-    picture = [SHOWS + "%s/%s.svg" % (drafts.FOLDER, picture)] if picture and picture != "scene" else was
+    picture = [SHOWS + "%s/%s" % (drafts.FOLDER, "scene.cs" if picture == "scene" else picture + ".svg")] if picture else was
     return question._put(text, LOOK[1], "\n\n".join(filter(None, (said, "\n".join([SAYS + name, *picture])))))
 
 
 def take(game_dir, style, picture=None, answer=None):
     """The person takes this style for their game, as they saw it: the picture of docs/drafts in it, or without one the game itself as `again` has drawn it.
     Returns the data of the event, or None when it is the star already. Raises Refused."""
+    import drafts
     import question
     import styles
     game, known = Path(game_dir).resolve(), styles.styles()
@@ -105,7 +107,8 @@ def take(game_dir, style, picture=None, answer=None):
             after = _on_page(text, name, picture, {SAYS + one["name"] for one in known.values()})
         except question.Refused as e:
             raise Refused("It could not be written down in %s: %s" % (LOOK[0], e)) from None
-        new = {game / styles.STYLE: styles.says(style).encode("utf-8"), page: after.encode("utf-8"),
+        drawn = drafts.file_of(game, picture) if picture else drafts.chosen(game)
+        new = {game / styles.STYLE: styles.says(style, _bytes(drawn) if drawn and drawn.suffix == ".svg" else None).encode("utf-8"), page: after.encode("utf-8"),
                **{game / styles.STAR / (view + ".webp"): one for view, one in zip(styles.VIEWS, seen)}}
         was = {file: _bytes(file) for file in new}
         data = {"style": style, "picture": picture or "", "was": (_lines(was[game / styles.STYLE]) or [""])[0], "answer": answer or "", "sign": sign(_lines(new[game / styles.STYLE]), seen)}
@@ -123,8 +126,23 @@ def take(game_dir, style, picture=None, answer=None):
                 with contextlib.suppress(OSError):
                     records.write_atomic(file, what) if what is not None else file.unlink()
             raise Refused("Nothing was changed, because it could not be written down: %s" % why)
-    _commit(game, [*new], name)
+    _commit(game, [*new, *_letters(game)], name)
     return data
+
+
+def letters_of(game):
+    """The name of the letters that go with the star of a game, "" when it has none or its style leaves that open."""
+    import styles
+    return styles.styles()[styles.chosen(game)]["letters"] if styles.star(game) else ""
+
+
+def _letters(game):
+    """Give the game the letters of its style, as far as it has none of somebody else's. Returns the files that may be new."""
+    import letters
+    with contextlib.suppress(OSError):
+        if letters_of(game) and letters.lay(game, letters_of(game)):
+            return [game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")]
+    return []
 
 
 def _commit(game, files, name):
@@ -173,3 +191,49 @@ def faults(game_dir):
         if sign(text, pictures) not in theirs:
             wrong.append("%s and %s are not as the person has taken them" % (styles.STYLE, styles.STAR))
     return [one + instead for one in wrong]
+
+
+# ---------------------------------------------------------------- the game beside it
+
+CLOSE, MOST_SAID = "close", 140
+
+
+def held(copy_game, said, since):
+    """(what the person is to read: "" when the game is close to its star, what is missing, in a sentence) of what somebody says about the two beside each other.
+    since: when the looks of the game were saved last, in seconds. (None, "") for a game without a star."""
+    import styles
+    game = Path(copy_game)
+    if not styles.star(game):
+        return None, ""
+    how = "`python tools/styles.py beside %s` shows both in one picture" % fc.typed(game)
+    try:
+        seen = (game / styles.BESIDE).stat().st_mtime >= since
+    except OSError:
+        seen = False
+    if not seen:
+        return None, "nobody has looked at the game beside its north star as it is saved now: %s. Open it, and say with --star what you see" % how
+    said = records.one_line(said or "")
+    if not said:
+        return None, "the person wants to know how close the game is to its north star (%s). Say it behind --star: %s, or what is different, in one short sentence, " \
+                     "such as --star \"The houses are paler than in your picture.\"" % (how, CLOSE)
+    if said.lower().rstrip(".") == CLOSE:
+        return "", ""
+    if len(said) > MOST_SAID or " " not in said:
+        return None, "--star is one sentence for the person, at most %d signs, or %s" % (MOST_SAID, CLOSE)
+    return said[:1].upper() + said[1:].rstrip(".") + ".", ""
+
+
+def last_said(events, slug):
+    """What the person reads of the newest piece in their game beside the star: "" for close, a sentence, or None while nobody has said anything."""
+    last, of = None, {}
+    for e in events:
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        if e.get("project") != slug:
+            continue
+        if e.get("type") == "style.taken":
+            last, of = None, {}  # what was said was said about another one
+        elif e.get("type") == "ticket.verified" and isinstance(data.get("star"), str):
+            of[e.get("ticket")] = data["star"]
+        elif e.get("type") == "ticket.landed":
+            last = of.pop(e.get("ticket"), last)
+    return last

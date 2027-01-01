@@ -4769,7 +4769,8 @@ const starSaid = el("div", "answer"), MOMENTS = [["1", "As it is now"], ["2", "A
 function starBox(g) {
   const { star, styles } = g;
   if (!star && !styles) return null;
-  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), Object.assign(el("img"), { src: star.views[0], alt: "" })), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."))] : null;
+  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), Object.assign(el("img"), { src: star.views[0], alt: "" })), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."),
+    star.said === "" ? el("p", "soft small", "The studio has held the newest piece beside it: close to your north star.") : star.said ? el("p", "soft small", "The studio has held the newest piece beside it. What is different: ", el("span", "f", star.said)) : null)] : null;
   if (seen) seen[0].setAttribute("aria-label", "Your north star, " + star.name + ". See it beside the game");
   const ask = (label, cls) => writer(cls, "styles/look", label, () => send("/api/styles", { project: g.slug, do: "show" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} }));
   return el("div", "star-box", seen && el("div", "star", ...seen), !styles ? null
