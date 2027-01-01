@@ -25,9 +25,9 @@ _space.Figure(Build.Grown, 2, hair: Hair.Long);
 _space.Figure(Build.Grown, 2, hair: Hair.Bun);
 _space.Figure(Build.Child, 2, hair: Hair.Braids);
 _space.Figure(Build.Stout, 2, hair: Hair.Bald, beard: true);
-_space.Figure(Build.Grown, 5, hat: Hat.Cap);
-_space.Figure(Build.Child, 5, hat: Hat.Wool, hats: red, scarf: red);
-_space.Figure(Build.Grown, 5, hat: Hat.Straw);
+_space.Figure(Build.Grown, 13, hat: Hat.Cap);
+_space.Figure(Build.Child, 13, hat: Hat.Wool, hats: red, scarf: red);
+_space.Figure(Build.Grown, 13, hat: Hat.Straw);
 _space.Figure(Build.Grown, 9, coat: blue, skirt: red);
 _space.Figure(Build.Grown, 9, coat: gold, trousers: brown);
 _space.Figure(Build.Grown, 9, holds: Holds.Basket);
@@ -102,8 +102,8 @@ _space.Tree(at, Trees.Round, 2);   // 3.0 wide, 3.4 high, 3.1 deep
 _space.Tree(at, Trees.Round, 3);   // 3.3 wide, 3.5 high, 3.3 deep
 _space.Tree(at, Trees.Fir, 1);   // 2.1 wide, 3.9 high, 2.2 deep
 _space.Tree(at, Trees.Fir, 2);   // 2.4 wide, 3.8 high, 2.4 deep
-_space.Tree(at, Trees.Birch, 1);   // 1.7 wide, 3.8 high, 1.6 deep
-_space.Tree(at, Trees.Birch, 2);   // 1.7 wide, 3.9 high, 1.6 deep
+_space.Tree(at, Trees.Birch, 1);   // 1.5 wide, 3.9 high, 1.6 deep
+_space.Tree(at, Trees.Birch, 2);   // 1.7 wide, 3.9 high, 1.7 deep
 _space.Grass(grass);
 _space.Grass(grass, gold);
 _space.Strew(Isle.Cove.Strew(5, 60, -14, -24, 40), _space.TreeMesh(Trees.Birch, 2));
@@ -124,9 +124,9 @@ Land.Bay(0, 30, 90)
 Land.Hill(0, -10, 130, 20), Land.Cliff(0, 45, 90)
 Land.Path(3, -70, 40, -20, 0, 20, 20, 80, -40)
 Land.Lake(0, 0, 70, 3)
-Land.River(8, -60, -90, -20, 0, 20, 100)
-Land.River(8, -60, -90, 0, 0, 20, 100), Land.Ford(0, 0)
-Land.River(10, 0, -100, 0, 0, 10, 100), Land.Path(3, -80, 10, 0, 0, 80, 10)
+Land.River(8, -60, -90, -20, 0, 20, 130)
+Land.River(8, -60, -90, 0, 0, 20, 130), Land.Ford(0, 0)
+Land.River(10, 0, -90, 0, 0, 10, 130), Land.Path(3, -80, 10, 0, 0, 80, 10)
 _space.Land(Isle.Cove, grass, sand, rock, path); _space.Sea(shallow, deep);
 _space.Build(Isle.Village);
 ```
@@ -146,6 +146,7 @@ _space.Hour(18.8f);
 _space.Hour(19.7f);
 _space.Hour(21f);
 _space.Hour(24f);
+_space.Sky("sky", "hills");
 Weather.Snow(1f);
 Weather.Rain(1f);
 Weather.Leaves(1f);
@@ -185,7 +186,7 @@ _space.Follow(_space.At(5000, 21000), 30f, tall: 0.33f, horizon: 0.4f);
 _space.Between(_girl.Head, _man.Head);
 _space.Show(new Vector3(0f, 3f, 5f), 40f);
 _space.Open(new Vector3(0f, 3f, 5f), 60f, false);
-_space.Along(Isle.Line, S(0.2f), 7f, 4f, 2.5f);
+_space.Along(Isle.Line, g.Train.At, 7f, 4f, 2.5f);
 _space.Window(_coach, _coach.In(-300, 0, 1.25f), _coach.In(6000, 800, 1f));
 ```
 
@@ -217,14 +218,14 @@ _space.Card("star", 1.5f, new Vector3(0f, 0.8f, 0f));
 
 ## light
 
-Two dimensions: what is drawn, night and lamps (in Paint)
+Two dimensions: what is drawn, night and lamps (in Paint), and the camera (in Live)
 
-![Two dimensions: what is drawn, night and lamps (in Paint)](light.webp)
+![Two dimensions: what is drawn, night and lamps (in Paint), and the camera (in Live)](light.webp)
 
 ```csharp
 Art.Draw("dot", here);
 Art.Draw("fir", here, 0.3f, new Vector2(2f, 1.4f), gold);
-Art.DrawLong("fir", here, -2f, 2f, 200f);
+Art.DrawLong("log", here, -10f, 10f, 200f);
 Art.DrawInto("star", new Rect2(380f, 170f, 200f, 200f));
 Fill(blue, gold);
 Art.Fill("sky");
@@ -237,7 +238,11 @@ Lamp(new Vector2(470f, 380f), 260f, gold);
 Lamp(new Vector2(190f, 390f), 200f, red); Lamp(new Vector2(700f, 380f), 220f, gold, strong: 0.7f);
 Art.Glow(new Vector2(470f, 400f), 200f, gold);
 Art.Bright = true; Art.Draw("star", here); Art.Bright = false;
-Art.Place(here, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 60f, new Color(0f, 0f, 0f, 0.3f)); Art.Place(Vector2.Zero);
+Art.Place(foot, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 60f, new Color(0f, 0f, 0f, 0.3f)); Art.Place(Vector2.Zero);
+Glide(new Vector2(690f, 330f));
+Show(new Vector2(690f, 330f), 500f);
+Between(new Vector2(470f, 400f), new Vector2(560f, 410f));
+Open(new Vector2(690f, 330f), 400f, false);
 ```
 
 ## weather
@@ -278,7 +283,7 @@ Words.Talk("Star", "Good night.", 99, y: 380);
 Words.End("All three stars!", "340", "points", "Your best so far!", "Space: once more", 90);
 Words.End("The light is home", "", "and the owl sleeps", "", "Space: from the beginning", 90);
 Words.Rounded(new Rect2(330f, 190f, 300f, 160f), 18f);
-Words.Clear(new Vector2(480, 490), 60);
+Words.Clear(new Vector2(480f, 490f), 60f);
 ```
 
 ## dots
@@ -294,7 +299,7 @@ Dots.Ring(here, gold);
 Dots.Rise("+2", here, gold);
 Dots.Fly(here, there, gold);
 Dots.Leave(here, white);
-Dots.Dot(here, 12f, gold);
+Dots.Dot(there, 12f, gold);
 Dots.Arrow(here - new Vector2(0f, 24f));
 Dots.Key(here - new Vector2(0f, 24f), "sit down");
 Dots.Fill(here - new Vector2(0f, 60f), 55f, 70f, 16f, gold);

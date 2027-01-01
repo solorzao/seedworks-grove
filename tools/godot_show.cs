@@ -130,7 +130,7 @@ namespace Game.Runtime
         public bool Deep, Measured;
         public Action Begin, Live, Paint, Write;
         public Func<Node3D> Of; // what the camera looks at. Without it all that the line has made
-        public Func<(Vector3 Look, Vector3 From)> View; // or from where it looks
+        public Func<(Vector3 Look, Vector3 From)> View; // or what it looks at, and from where as seen from there
         public bool Own; // the line moves the camera itself
         public float Hour = 10f, Fov = 30f;
         public Color? Floor = new Color("9dbb78");
@@ -147,7 +147,7 @@ namespace Game.Runtime
         private static readonly Color red = new Color("c8553d"), blue = new Color("3f6fa3"), green = new Color("5b8a4a"), brown = new Color("8a5a38"), gold = new Color("ffcf5a"), white = new Color("f3ead8"), grey = new Color("8d8a86"),
             wood = new Color("a9794d"), grass = new Color("86ad5a"), sand = new Color("e6d3a0"), rock = new Color("9a9188"), path = new Color("cdb489"), dark = new Color("232c5c"), shallow = new Color("5fb9b4"), deep = new Color("2b6f9a");
         private static readonly Vector3 at = Vector3.Zero;
-        private static readonly Vector2 here = new Vector2(480f, 270f), there = new Vector2(640f, 210f);
+        private static readonly Vector2 here = new Vector2(480f, 270f), there = new Vector2(640f, 210f), foot = new Vector2(480f, 360f);
         private Vector3 place { get { return new Vector3((Tick - Shot.Ticks) * 0.03f, 0f, 0f); } } // somebody walks, and is in the middle when the picture is taken
 
         private Space _space;
@@ -156,6 +156,7 @@ namespace Game.Runtime
         private Boat _boat;
         private Wagon _engine, _coach, _cart;
         private Node3D _thing;
+        private ((int At, int Speed) Train, int Turn) g; // what a game's rules would say
         private ShowSheet _sheet;
         private int _mine; // the first child of the space that the line has made
 
@@ -221,7 +222,7 @@ namespace Game.Runtime
                 _mine = _space.GetChildCount();
             }
             Shot.Begin?.Invoke();
-            _space?.Hour(Shot.Hour);
+            if (Shot.Hour >= 0f) _space?.Hour(Shot.Hour);
         }
 
         protected override void Live()
@@ -251,7 +252,7 @@ namespace Game.Runtime
             if (Shot.Measured) Size = $"{all.Size.X:0.0} wide, {all.Size.Y:0.0} high, {all.Size.Z:0.0} deep";
             ShowSheet sheet = Sheets.First(one => one.Shots.Contains(Shot));
             Vector3 back = sheet.From.Normalized(), right = Vector3.Up.Cross(back).Normalized(), up = back.Cross(right), look = all.GetCenter();
-            float y = Mathf.Tan(Mathf.DegToRad(Shot.Fov) * 0.5f) * 0.92f, x = y * sheet.Wide / sheet.High, far = 0.3f;
+            float y = Mathf.Tan(Mathf.DegToRad(Shot.Fov) * 0.5f) * 0.96f, x = y * sheet.Wide / sheet.High, far = 0.3f;
             if (sheet.Tall > 0f && Shot.Of == null) return (new Vector3(0f, sheet.Tall * 0.47f, 0f), back * (sheet.Tall * 0.5f / y));
             bool Fits()
             {
@@ -282,7 +283,8 @@ namespace Game.Runtime
         {
             foreach ((float x, float size) in new[] { (80f, 1.3f), (190f, 0.9f), (330f, 1.1f), (640f, 1f), (760f, 1.4f), (900f, 0.95f) }) Art.Draw("fir", new Vector2(x, Hill(x) + 6f), 0f, new Vector2(size, size));
         }
-        private void Meadow() { Fill(new Color("7e9ccf"), new Color("b8cfe0")); Ground(x => 330f, new Color("7ba05c"), new Color("4f7a4c")); Art.Draw("dot", here, 0f, new Vector2(0.7f, 0.7f)); }
+        private void Day() { Fill(new Color("7e9ccf"), new Color("b8cfe0")); Ground(x => 330f, new Color("7ba05c"), new Color("4f7a4c")); }
+        private void Meadow() { Day(); Art.Draw("dot", here, 0f, new Vector2(0.7f, 0.7f)); }
         private static float Hill(float x) { return 430f + 16f * Mathf.Sin(x * 0.011f); }
 
         private void Lay(Land land, bool trees = true)
@@ -310,14 +312,14 @@ namespace Game.Runtime
             _girl.Go(_space.At(5000, 21000));
             _boat = _space.Boat(new Vector3(18f, 0f, 46f), 200f);
         }
-        private (Vector3, Vector3) Shore() { return (new Vector3(3f, 5f, 8f), new Vector3(20f, 9f, 42f)); }
+        private (Vector3, Vector3) Shore() { return (new Vector3(3f, 5f, 8f), new Vector3(24f, 11f, 50f)); }
 
         private static class Isle
         {
             public static readonly Land Cove = new Land(260, 7, Land.Isle(0, -60, 250, 4), Land.Hill(-60, -70, 130, 26), Land.Hill(70, -95, 110, 18), Land.Flat(0, 8, 46, 2), Land.Bay(30, 70, 60), Land.Path(3, 0, 34, 2, 8, -10, -20, -40, -50));
             public static readonly Spots Village = new Spots(0, Spot.House("Hanne", -8500, 8000, 25, 3), Spot.House("Ole", 10500, 4000, -20, 5), Spot.House("Ida", -4000, -9000, 10, 2), Spot.Post("the lamp", 3800, 15500), Spot.Bench("the bench", -2500, 19000, 20));
             public static readonly Track Line = new Track(4, 40, Track.Stop("the harbour", -150, 40, 60), Track.Via(-60, 30), Track.Via(20, -10), Track.Stop("the vineyard", 110, 30, 60));
-            public static readonly Land Valley = new Land(420, 5, Land.Isle(0, 0, 900, 8), Land.Hill(65, 0, 90, 34), Land.River(10, -40, -150, -30, -20, -44, 160), Land.Rail(Line));
+            public static readonly Land Valley = new Land(420, 5, Land.Isle(0, 0, 900, 8), Land.Hill(65, 0, 90, 34), Land.River(10, -40, -150, -30, -20, -50, 240), Land.Rail(Line));
             public static readonly Track Ropeway = new Track(3, 900, Track.Via(-40, 10, 12), Track.Via(0, 0, 18), Track.Via(40, -12, 30));
         }
 
@@ -325,7 +327,7 @@ namespace Game.Runtime
 
         public ShowPic()
         {
-            Sheet("people", "People: _space.Figure(...), and what they show and do", 8, 180, 236, new Vector3(0.34f, 0.12f, 1f), 2.05f);
+            Sheet("people", "People: _space.Figure(...), and what they show and do", 8, 180, 236, new Vector3(0.34f, 0.12f, 1f), 2.15f);
             Deep(() => _space.Figure(Build.Child, 3));
             Deep(() => _space.Figure(Build.Grown, 3));
             Deep(() => _space.Figure(Build.Old, 3));
@@ -339,9 +341,9 @@ namespace Game.Runtime
             Deep(() => _space.Figure(Build.Grown, 2, hair: Hair.Bun));
             Deep(() => _space.Figure(Build.Child, 2, hair: Hair.Braids));
             Deep(() => _space.Figure(Build.Stout, 2, hair: Hair.Bald, beard: true));
-            Deep(() => _space.Figure(Build.Grown, 5, hat: Hat.Cap));
-            Deep(() => _space.Figure(Build.Child, 5, hat: Hat.Wool, hats: red, scarf: red));
-            Deep(() => _space.Figure(Build.Grown, 5, hat: Hat.Straw));
+            Deep(() => _space.Figure(Build.Grown, 13, hat: Hat.Cap));
+            Deep(() => _space.Figure(Build.Child, 13, hat: Hat.Wool, hats: red, scarf: red));
+            Deep(() => _space.Figure(Build.Grown, 13, hat: Hat.Straw));
             Deep(() => _space.Figure(Build.Grown, 9, coat: blue, skirt: red));
             Deep(() => _space.Figure(Build.Grown, 9, coat: gold, trousers: brown));
             Deep(() => _space.Figure(Build.Grown, 9, holds: Holds.Basket));
@@ -358,7 +360,7 @@ namespace Game.Runtime
             Does(() => _man.Feels = "whispers", Man);
             Does(() => _man.Feels = "points", Man);
             Does(() => _man.Feels = "waves", Man);
-            Does(() => _man.Wants = true, Man);
+            Does(() => _man.Wants = true, Man).Of = () => _man;
             Does(() => _girl.Go(place), Girl);
             Does(() => _girl.Take(), Girl, 20);
             Does(() => _girl.Reach(), Girl, 26);
@@ -366,7 +368,7 @@ namespace Game.Runtime
             Does(() => _girl.Eyes = new Vector3(3f, 2.5f, 1.5f), Girl);
             Does(() => _man.Gives(_thing, _girl), () => { Man(); Girl(); _man.Go(new Vector3(-0.42f, 0f, 0f), at); _girl.Go(new Vector3(0.42f, 0f, 0f), at); _thing = _space.Ball(0.08f, red, at, _man.Hand); }, 20);
 
-            Sheet("houses", "What stands there: houses, what lies before them, light and signs", 5, 280, 186);
+            Sheet("houses", "What stands there: houses, what lies before them, light and signs", 5, 280, 186, new Vector3(0.45f, 0.22f, 1f));
             Deep(() => _space.House(at, 15f, 1), size: true);
             Deep(() => _space.House(at, 15f, 2), size: true);
             Deep(() => _space.House(at, 15f, 3), size: true);
@@ -390,7 +392,7 @@ namespace Game.Runtime
             Deep(() => _space.Glint(new Vector3(0f, 0.5f, 0f)));
             Deep(() => _space.Lamp(new Vector3(0f, 1.6f, 1.5f), 8f, gold), () => { Man(); _thing = _space.Tree(new Vector3(1.6f, 0f, -1f), Trees.Round, 2); }, hour: 22f);
 
-            Sheet("nature", "Animals, trees, and what is strewn", 5, 280, 186);
+            Sheet("nature", "Animals, trees, and what is strewn", 5, 280, 186, new Vector3(0.45f, 0.2f, 1f));
             Deep(() => _space.Animal(Beast.Dog), size: true);
             Deep(() => _space.Animal(Beast.Fox), size: true);
             Deep(() => _space.Animal(Beast.Cat), size: true);
@@ -413,6 +415,7 @@ namespace Game.Runtime
                 Deep(() => _space.Grass(grass, gold), Ground3),
                 Deep(() => _space.Strew(Isle.Cove.Strew(5, 60, -14, -24, 40), _space.TreeMesh(Trees.Birch, 2)), Ground3),
                 Deep(() => _space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), bush), Ground3) }) { one.Floor = null; one.View = Low; one.Fov = 46f; }
+            _sheet.Shots[17].View = () => (_space.At(-14000, -24000, 2f), new Vector3(10f, 12f, 22f));
 
             Sheet("land", "Land and water: new Land(200, 7, Land.Isle(0, 0, 420, 4), and then one of these, in metres)", 4, 352, 198);
             Laid(() => [Land.Isle(0, 0, 150, 6)], 190f);
@@ -422,12 +425,13 @@ namespace Game.Runtime
             Laid(() => [Land.Hill(0, -10, 130, 20), Land.Cliff(0, 45, 90)]);
             Laid(() => [Land.Path(3, -70, 40, -20, 0, 20, 20, 80, -40)]);
             Laid(() => [Land.Lake(0, 0, 70, 3)]);
-            Laid(() => [Land.River(8, -60, -90, -20, 0, 20, 100)]);
-            Laid(() => [Land.River(8, -60, -90, 0, 0, 20, 100), Land.Ford(0, 0)], 50f);
-            Laid(() => [Land.River(10, 0, -100, 0, 0, 10, 100), Land.Path(3, -80, 10, 0, 0, 80, 10)], 60f, 0.5f);
+            Laid(() => [Land.River(8, -60, -90, -20, 0, 20, 130)]);
+            Laid(() => [Land.River(8, -60, -90, 0, 0, 20, 130), Land.Ford(0, 0)], 50f);
+            Laid(() => [Land.River(10, 0, -90, 0, 0, 10, 130), Land.Path(3, -80, 10, 0, 0, 80, 10)], 60f, 0.5f);
             Deep(() => { _space.Land(Isle.Cove, grass, sand, rock, path); _space.Sea(shallow, deep); });
             Deep(() => _space.Build(Isle.Village), Ground3);
             foreach (ShowShot one in _sheet.Shots.Skip(10)) { one.Floor = null; one.Fov = 40f; }
+            _sheet.Shots[0].Begin = () => Lay(new Land(260, 7, Land.Isle(0, 0, 150, 6)));
             _sheet.Shots[10].View = () => (new Vector3(0f, 0f, 5f), new Vector3(60f, 70f, 170f)); _sheet.Shots[11].View = () => (new Vector3(0f, 3f, 4f), new Vector3(8f, 13f, 32f));
 
             Sheet("sky", "The hour: _space.Hour(...), and weather over three dimensions (in Paint)", 4, 352, 198);
@@ -444,6 +448,7 @@ namespace Game.Runtime
             Hours(() => _space.Hour(19.7f), 19.7f);
             Hours(() => _space.Hour(21f), 21f);
             Hours(() => _space.Hour(24f), 24f);
+            Hours(() => _space.Sky("sky", "hills"), -1f);
             Hours(() => Weather.Snow(1f), 9f, true);
             Hours(() => Weather.Rain(1f), 16f, true);
             Hours(() => Weather.Leaves(1f), 17.5f, true);
@@ -465,6 +470,7 @@ namespace Game.Runtime
             Runs(() => _cart = _space.Cart(Isle.Line, brown), () => _cart, 0.12f);
             Runs(() => _thing = _space.Halt(Isle.Line, "the harbour"), () => _thing, 0f);
             Runs(() => _space.Road(Isle.Line, path), null, 0f, () => { _space.Land(Isle.Valley, grass, sand, rock, path); _space.Sea(shallow, deep); });
+            _sheet.Shots[5].View = () => (_thing.GlobalPosition + new Vector3(0f, 1.5f, 0f), new Vector3(5f, 4f, -15f)); // from the train's side
             _sheet.Shots[6].Live = null; _sheet.Shots[6].View = _sheet.Shots[0].View;
             Runs(() => _cart = _space.Cabin(Isle.Ropeway, red), () => _cart, 0f, () => { Valley(); _space.Rope(Isle.Ropeway, 40); }).Live = () => _cart.Go(Isle.Ropeway.Long / 2);
             ShowShot mast = Runs(() => _space.Rope(Isle.Ropeway, 40), null, 0f);
@@ -474,7 +480,7 @@ namespace Game.Runtime
             posts.Live = null; posts.Own = true; posts.Fov = 50f; posts.Live = () => _space.Along(Isle.Line, S(0.2f), 6f, 6f, 2.5f);
 
             Sheet("camera", "The camera, each in Live as long as it lasts", 4, 352, 198);
-            void Train() { Valley(); _engine = _space.Engine(Isle.Line, green); _coach = _space.Coach(Isle.Line, red); }
+            void Train() { g.Train.At = S(0.2f); Valley(); _engine = _space.Engine(Isle.Line, green); _coach = _space.Coach(Isle.Line, red); }
             ShowShot Camera(Action line, Action begin, float hour = 9f, Action also = null, [CallerArgumentExpression(nameof(line))] string words = "")
             {
                 return Add(new ShowShot { Deep = true, Own = true, Floor = null, Fov = 50f, Hour = hour, Ticks = 150, Begin = begin, Live = also + line }, words);
@@ -486,8 +492,8 @@ namespace Game.Runtime
             Camera(() => _space.Between(_girl.Head, _man.Head), Two);
             Camera(() => _space.Show(new Vector3(0f, 3f, 5f), 40f), Place);
             Camera(() => _space.Open(new Vector3(0f, 3f, 5f), 60f, false), Place, also: () => _space.Follow(_space.At(5000, 21000))).Ticks = 60;
-            void Goes() { _engine.Go(S(0.2f) - 3400); _coach.Go(S(0.2f) - 12700); }
-            Camera(() => _space.Along(Isle.Line, S(0.2f), 7f, 4f, 2.5f), Train, also: Goes);
+            void Goes() { _engine.Go(g.Train.At - 3400); _coach.Go(g.Train.At - 12700); }
+            Camera(() => _space.Along(Isle.Line, g.Train.At, 7f, 4f, 2.5f), Train, also: Goes);
             Camera(() => _space.Window(_coach, _coach.In(-300, 0, 1.25f), _coach.In(6000, 800, 1f)), Train, also: Goes);
 
             Sheet("shapes", "Shapes of your own: Model m = new Model(); these; _space.Put(m, at);", 5, 280, 186);
@@ -509,11 +515,11 @@ namespace Game.Runtime
             Deep(() => _space.Put(new SphereMesh(), _space.Soft(gold, 1f), new Vector3(0f, 0.5f, 0f)), hour: 22f);
             Deep(() => _space.Card("star", 1.5f, new Vector3(0f, 0.8f, 0f)));
 
-            Sheet("light", "Two dimensions: what is drawn, night and lamps (in Paint)", 4, 352, 198);
-            Flat(() => Art.Draw("dot", here));
-            Flat(() => Art.Draw("fir", here, 0.3f, new Vector2(2f, 1.4f), gold));
-            Flat(() => Art.DrawLong("fir", here, -2f, 2f, 200f));
-            Flat(() => Art.DrawInto("star", new Rect2(380f, 170f, 200f, 200f)));
+            Sheet("light", "Two dimensions: what is drawn, night and lamps (in Paint), and the camera (in Live)", 4, 352, 198);
+            Flat(() => Art.Draw("dot", here), Day);
+            Flat(() => Art.Draw("fir", here, 0.3f, new Vector2(2f, 1.4f), gold), Day);
+            Flat(() => Art.DrawLong("log", here, -10f, 10f, 200f), Day);
+            Flat(() => Art.DrawInto("star", new Rect2(380f, 170f, 200f, 200f)), Day);
             Flat(() => Fill(blue, gold));
             Flat(() => Art.Fill("sky"));
             Flat(() => Art.Row("hills", 0f), () => Art.Fill("sky"));
@@ -525,7 +531,15 @@ namespace Game.Runtime
             Flat(() => { Lamp(new Vector2(190f, 390f), 200f, red); Lamp(new Vector2(700f, 380f), 220f, gold, strong: 0.7f); }, () => Night(dark, 0.9f), Wood);
             Flat(() => Art.Glow(new Vector2(470f, 400f), 200f, gold), Wood);
             Flat(() => { Art.Bright = true; Art.Draw("star", here); Art.Bright = false; }, () => { Night(dark, 0.9f); Wood(); });
-            Flat(() => { Art.Place(here, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 60f, new Color(0f, 0f, 0f, 0.3f)); Art.Place(Vector2.Zero); }, Meadow);
+            Flat(() => { Art.Place(foot, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 60f, new Color(0f, 0f, 0f, 0.3f)); Art.Place(Vector2.Zero); }, Day,
+                () => Art.Draw("dot", foot - new Vector2(0f, 30f)));
+
+            void Pair() { Wood(); Art.Draw("star", new Vector2(560f, 410f)); }
+            ShowShot Looks(Action line, [CallerArgumentExpression(nameof(line))] string words = "") { return Add(new ShowShot { Paint = Pair, Live = line, Ticks = 150 }, words); }
+            Looks(() => Glide(new Vector2(690f, 330f)));
+            Looks(() => Show(new Vector2(690f, 330f), 500f));
+            Looks(() => Between(new Vector2(470f, 400f), new Vector2(560f, 410f)));
+            Looks(() => Open(new Vector2(690f, 330f), 400f, false)).Ticks = 60;
 
             Sheet("weather", "Two dimensions: weather, last in Paint", 4, 352, 198);
             void Dusk() { Night(dark, 0.75f); Lamp(new Vector2(470f, 400f), 240f, gold); Wood(); }
@@ -554,7 +568,9 @@ namespace Game.Runtime
             Said(() => Words.End("All three stars!", "340", "points", "Your best so far!", "Space: once more", 90));
             Said(() => Words.End("The light is home", "", "and the owl sleeps", "", "Space: from the beginning", 90));
             Said(() => Words.Rounded(new Rect2(330f, 190f, 300f, 160f), 18f));
-            Said(() => Words.Line("The line glides away from it"), live: () => Words.Clear(new Vector2(480f, 490f), 60f)).Words = "Words.Clear(new Vector2(480, 490), 60);";
+            ShowShot clear = Said(() => Words.Clear(new Vector2(480f, 490f), 60f)); // the line lies lower without it, over the star
+            clear.Live = clear.Write; clear.Write = () => Words.Line("The line makes room for the star");
+            clear.Paint += () => Art.Draw("star", new Vector2(480f, 490f));
 
             Sheet("dots", "What answers at once (from Live, but Dot, Arrow, Key and Fill from Paint)", 5, 280, 158);
             Once(() => Dots.Burst(here, gold), 12);
@@ -565,7 +581,7 @@ namespace Game.Runtime
             ShowShot trail = Once(() => Dots.Leave(here, white), 1);
             trail.Live = () => { if (Tick % 3 == 0) Dots.Leave(here + new Vector2((Tick - 40) * 3f, 10f * Mathf.Sin(Tick * 0.3f)), white); };
             foreach (ShowShot one in new[] {
-                Flat(() => Dots.Dot(here, 12f, gold), () => { Meadow(); }),
+                Flat(() => Dots.Dot(there, 12f, gold), Meadow),
                 Flat(() => Dots.Arrow(here - new Vector2(0f, 24f)), Meadow),
                 Flat(() => Dots.Key(here - new Vector2(0f, 24f), "sit down"), Meadow),
                 Flat(() => Dots.Fill(here - new Vector2(0f, 60f), 55f, 70f, 16f, gold), Meadow) }) one.Zoom = 2.4f;
