@@ -1514,7 +1514,7 @@ def in_styles(dir_, slug):
         about = NOW.fullmatch(file.stem)
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
-    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if len(found.get(name, ())) == 3]}
+    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
 
 
 KNOWS_STYLES = "Assets/Game/Kit/Style.cs"
