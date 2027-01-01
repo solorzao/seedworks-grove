@@ -263,6 +263,13 @@ class ThePage(PageCase):
             return [now(), await press("set-a"), await press("style-pixel"), await press("set-b"), said([find(all, "take/look").up || f.node]).includes("One sees b")];""", choices=two)
         self.assertEqual(got, [["a-water-whole", "b-pixel-whole"], ["a-water-whole", "b-pixel-whole"], ["a-pixel-whole", "b-pixel-whole"], ["a-pixel-whole", "b-pixel-whole"], True])
 
+    def test_a_picture_with_one_style_only_offers_no_others(self):
+        two = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": of} for n, of in (("a", ["water"]), ("b", ["pixel", "water"]))]
+        got = self.drawn("""const row = (n) => [n].flat(9).map((one) => one && one.kids ? /strip-of/.test(one.cls) ? one : row(one.kids) : null).flat(9).filter(Boolean);
+            const offers = () => [row(all)[0], find(all, "easel/look/two")].map((one) => !one.hidden), alone = offers();
+            find(all, "easel/look/set-b").on.click({}); await wait(); return [alone, offers()];""", choices=two, suggest="a")
+        self.assertEqual(got, [[False, False], [True, True]])
+
     def test_what_they_chose_is_shown_in_its_style_as_soon_as_there_is_a_star(self):
         code = """const game = { slug: "demo", title: "Demo", chosen: { name: "b", at: "1" } }; return [chosenShot(game, "x").src, chosenShot({ ...game, star: { views: ["/star"] } }, "x").src];"""
         drawing, star = self.ask([self.card()[0]], code)[0]

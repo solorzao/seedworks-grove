@@ -1024,7 +1024,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .strip-of .thumbs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (min-width: 561px) {
   .pics .thumb { grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; padding: 5px; text-align: left; }
-  .strip-of .thumbs:not(:has(> :nth-child(6):last-child)) { grid-template-columns: repeat(auto-fit, minmax(min(30%, 90px), 1fr)); }  /* of six none stands alone in a second row */
+  .strip-of .thumbs:has(> :nth-child(4)):not(:has(> :nth-child(6):last-child)) { grid-template-columns: repeat(auto-fit, minmax(min(30%, 90px), 1fr)); }  /* of six none stands alone in a second row */
   .easel-look { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .easel-look .thumbs { grid-template-columns: repeat(3, minmax(0, 120px)); }
   .easel-look .easel-more { flex-direction: column; }
@@ -1068,7 +1068,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large .easel-big figcaption { padding: 12px 20px 8px; }
 #large .easel-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 28px; align-items: end; padding: 6px 20px 16px; }
 #large .easel-foot .thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-#large .easel-foot .thumb { flex: 0 0 104px; font-size: var(--t-xs); }
+#large .easel-foot .thumb { flex: 0 1 104px; min-width: 84px; font-size: var(--t-xs); }
 #large .thumb img { border-color: #fff; }
 #large .thumb[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--yours); }
 #large .easel :focus-visible { outline-color: #fff; }
@@ -1086,6 +1086,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   #large .easel-foot .thumb { flex-basis: 84px; }
   #large .easel-big figcaption { padding: 10px 16px 6px; }
   #large .easel-row > b { display: none; }
+  #large .two figcaption p > span, #large .two .easel-take small { display: none; }  /* two stand above each other: the room is for what one compares */
 }
 /* ==== the game itself, large, and how it has grown ==== */
 #show { margin-bottom: 40px; }
@@ -5564,7 +5565,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     return { node, img, b, says, act };
   });
   const openLarge = () => showEasel(key, sets, s, take, draw, views);
-  const thumb = (what, label, press) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label)); img.alt = ""; b.img = img; return b; };
+  const thumb = (what, label, press) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label.replace(/-/g, "-\u2060"))); img.alt = ""; b.img = img; return b; };  // no line ends within cut-outs
   const pressed = (b, yes) => b.setAttribute("aria-pressed", String(yes));
   const eye = views.map(([view, label]) => thumb("view-" + view, label, () => { s.view = view; draw(); }));
   let small = [], of = -1;
@@ -5594,7 +5595,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address) onShow(b.img, address); pressed(b, views[i][0] === s.view); });
     pics.forEach((b, i) => { onShow(b.img, Object.values(sets[i].styles[i === s.set ? s.at : firstOf(sets[i], s)].views)[0]); pressed(b, i === s.set); });
     about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
-    both.hidden = list.length < 2;
+    both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
     said.textContent = [...(pics.length ? [set.name] : []), list[s.at].name, views.find(([view]) => view === s.view)[1]].join(", ");
     if (isLargeNow) for (const b of [...small, ...pics]) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
