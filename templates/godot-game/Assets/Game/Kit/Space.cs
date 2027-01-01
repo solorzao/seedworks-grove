@@ -76,6 +76,8 @@ void fragment() {
         private Vector2 _lean;
         private bool _placed;
 
+        public Space() { Night = 0f; } // the windows of the one before may still be lit
+
         public override void _Ready()
         {
             GetViewport().Msaa3D = Viewport.Msaa.Msaa4X;
