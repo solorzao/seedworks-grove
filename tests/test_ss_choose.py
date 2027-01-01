@@ -254,7 +254,7 @@ class ThePage(PageCase):
     def test_the_card_begins_with_what_is_suggested_and_its_button_sends_picture_and_style_together(self):
         code = """const before = said(all); find(all, "take/look").on.click({}); await new Promise((done) => setTimeout(done, 5)); return [before, drafts["wait/question/demo/Q-1"], sent];"""
         words, kept, sent = self.drawn(code)
-        for one in ("drawn by the game itself", "Look A", "Look B", "suggested", "Make it look like this", "In the evening", "Close", "Compare two", "None of them"):
+        for one in ("drawn by the game itself", "Look A", "Look B", "suggested", "Make it look like this", "In the evening", "From close by", "Compare two", "None of them"):
             self.assertIn(one, words)
         self.assertEqual({k: v for k, v in json.loads(kept)["look"].items() if v}, {"choice": "b", "style": "water"})
         self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "b", "style": "water"}])
@@ -287,10 +287,10 @@ class ThePage(PageCase):
 
     REAL = {"id": "real", "label": "As real as it gets", "means": "Not drawn, but built", "picture": "", "styles": []}
 
-    def with_real(self, code, views=("/r1", "/r2", "/r3"), **look):
+    def with_real(self, code, views=("/r1", "/r2", "/r3"), styles=("water", "pixel"), **look):
         """The card of a game with drawings, on which the look that no drawing shows can be chosen too."""
         self.known = {"real": {"name": "As real as it gets", "says": "True stone", **({"views": list(views)} if views else {})}}
-        own = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": ["water", "pixel"]} for n in "ab"]
+        own = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": list(styles)} for n in "ab"]
         return self.drawn(code, choices=[*own, self.REAL, {"id": "none", "label": "None of them", "means": "Say what you miss", "styles": []}], **look)
 
     def test_what_is_real_stands_among_their_pictures_with_an_example_that_is_plainly_none_of_theirs(self):
@@ -312,6 +312,15 @@ class ThePage(PageCase):
     def test_the_click_on_it_takes_no_picture_and_no_style(self):
         sent = self.with_real("""find(all, "easel/look/set-real").on.click({}); await wait(); find(all, "take/look").on.click({}); await wait(); return sent;""")
         self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "real"}])
+
+    def test_beside_pictures_without_styles_it_has_its_example_too(self):
+        words, shows, large = self.with_real("""const b = find(all, "answer/look/real"), words = said([b]); find(all, "larger/look/real").on.click({}); await wait(); return [words, b.kids[0].shows, said([large])];""",
+                                             styles=[])
+        for one in ("As real as it gets", "An example of the studio\u2019s, not your game yet", "Not drawn, but built"):
+            self.assertIn(one, words)
+            self.assertIn(one, large)
+        self.assertEqual(shows, "/r1")
+        self.assertIn("From close by", large)
 
     def test_without_the_example_it_can_be_chosen_all_the_same(self):
         words, there, tab = self.with_real("""return [said(all), find(all, "answer/look/real") !== null, find(all, "easel/look/set-real")];""", views=())
