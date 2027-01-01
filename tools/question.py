@@ -154,7 +154,8 @@ HALF = "a character in it is broken, often a cut-off emoji. Take it out, then se
 MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
 # What one reads and answers in two minutes. This is a choice and no law: of 44 answers in three test games 8 of 10 had words of the person's own where at most 150
-# words stood above the questions, 20 of 27 with up to 300, and 2 of 7 with more. Five of six cards with more than three questions got theirs as well, with 350 to 1540 words in them
+# words stood above the questions, 20 of 27 with up to 300, and 2 of 7 with more. Five of six cards with more than three questions got theirs as well, with 350 to
+# 1540 words in them
 MOST_QUESTIONS, MOST_ABOVE, MOST_IN_THEM = 3, 150, 250
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")

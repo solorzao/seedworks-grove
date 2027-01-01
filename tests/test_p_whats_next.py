@@ -1682,7 +1682,7 @@ class StageTests(NextBase):
             self.assertNotIn(said, self.one("parts")["how"])
         for path in files:
             path.with_suffix(".away").rename(path)
-        whole = 'Nothing has to be built for %s: each begins with the choice "What is there is enough"'
+        whole = 'Nothing has to be built for %s: one field with the choice "What is there is enough"'
         self.assertIn("In the game already is a part of first-minute, menus, music-and-sound and saved-progress", self.one("parts")["how"])
         self.assertIn(whole % "menus and saved-progress", self.one("parts")["how"])
         self.mark("milestone", needed="no")

@@ -583,9 +583,8 @@ def _approve(project_dir, rid, path, req, raw, words=None):
     more = added(project_dir, req)
     if more:
         data["added"] = more
-    unlogged = _log("request.approved", "%s %s: %s" % (
-        rid, "approved, with their yes in %s" % words if clicked else "begun at once, out of their own words" if words else "approved", choice["technique"]),
-                    project_dir, data, actor="system" if words else None)
+    how = "approved, with their yes in %s" % words if clicked else "begun at once, out of their own words" if words else "approved"
+    unlogged = _log("request.approved", "%s %s: %s" % (rid, how, choice["technique"]), project_dir, data, actor="system" if words else None)
     sys.stdout.write("%s: %s\n%s: created %s\n%s" % (rid, "begun" if words else "approved", rid, ", ".join(created), unlogged))
     if old is not None:
         _retire(project_dir, old[0], old[1], rid)
