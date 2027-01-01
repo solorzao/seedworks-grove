@@ -505,7 +505,7 @@ class JudgeBase(MalformedBase):
 
 
 class BuilderIdentityFileTests(JudgeBase):
-    """C3: the builder may not write game.json (the game's identity) or studio.json (settings, budgets)."""
+    """C3: the builder may not write game.json (the game's identity), and no agent of the studio studio.json (settings, budgets)."""
 
     def test_game_json_at_the_game_root(self):
         self.assert_blocked(self.game / "game.json", "C3")
@@ -561,7 +561,10 @@ class BuilderIdentityFileTests(JudgeBase):
         for role in OTHER_ROLES:
             with self.subTest(role=role):
                 self.assert_allowed(self.game / "game.json", role)
-                self.assert_allowed(self.root / "studio.json", role)
+                if role == "human":
+                    self.assert_allowed(self.root / "studio.json", role)
+                else:  # the limits that stop an agent stand there
+                    self.assert_blocked(self.root / "studio.json", "C3", role=role)
 
     def test_an_unknown_role_is_the_builder(self):
         """A STUDIO_ROLE that names no role must not lift a rule: it is held to the builder's."""
