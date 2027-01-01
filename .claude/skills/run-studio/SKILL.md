@@ -15,7 +15,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (times are UTC).
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its line says where to begin, "The items" the rest. What `git status --short` shows at first is of one that was cut off: make nothing twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then again from 2.
-4. Nothing left: end the turn with one or two plain sentences, which the page shows to the person: what was found or made, what comes next, no ids, files or commands. A hook refuses it without a bell. When all waits for the person and they were not told yet, first send one PushNotification: the game, and what they can do now. Never for progress.
+4. Nothing left: end the turn with one or two plain sentences, which the page shows them: what was found or made, what comes next, no ids, files, commands. A hook refuses it without a bell. When all waits for the person and they were not told yet, first send one PushNotification: the game, and what they can do now. Never for progress.
 
 An item is over when its work is committed, agents are at work on it, or an open question names it in `about`.
 
@@ -91,9 +91,9 @@ When the first form has no answer for five minutes, both come from the idea alon
 **next**: mend first what its line says holds the game back. Else one question with the choices: a part put off, one not good enough yet, the decision about this stage, which can also stop the game, or a rest. Then the marks, a draft or `gate`.
 
 ## Instead of asking
-Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. Before your first question read the beginning of `tools/question.py` and the seven in `.claude/skills/run-studio/examples.md`.
-- As few as possible. What is not theirs (below) you decide, and say so where they read it.
-- No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards: they may be gone. Look at the list again before `ask`.
+Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. Before your first question read the beginning of `tools/question.py` and `.claude/skills/run-studio/examples.md`.
+- As few as possible. What is not theirs ("What stays theirs") you decide, and say so where they read it.
+- No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards: they may be gone. Look at the list once more right before `ask`.
 - It stands on its own, for they have forgotten all: which game, how far it is, what hangs on it. Plain words, no ids.
 - One form for all that belongs to one thing, also where a skill says "One question per message".
 - Choices, each with what it means for the game (`means`), a suggestion where there is one (`suggest`, and why in the text), and room for their own words (`words`: "may").
