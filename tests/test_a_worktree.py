@@ -1957,7 +1957,7 @@ class LandTests(Repos):
                 begun = (Path(__file__).resolve().parents[1] / "templates/godot-game" / name).read_bytes().decode("utf-8")
 
                 def with_tests(*names):
-                    text = begun.replace("        };\n", "".join(entry % (one, one.title()) for one in names) + "        };\n", 1)
+                    text = begun.replace("\n        };\n", "\n" + "".join(entry % (one, one.title()) for one in names) + "        };\n", 1)  # the head shows a list, too
                     return text[:-len("    }\n}\n")] + "".join("\n        private void %s()\n        {\n        }\n" % one.title() for one in names) + "    }\n}\n"
                 self.both_add(name, begun, with_tests("blue"), with_tests("red"))
                 self.assertIn("Both stay, one after the other.\n", self.yes("land", "T-0002"))
