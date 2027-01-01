@@ -76,7 +76,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Sounds", "Space", "Stage", "Tune", "Waves", "Words"})
+                         {"Dots", "Ease", "Light", "Sounds", "Space", "Stage", "Tune", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -312,6 +312,17 @@ public sealed partial class KeysTest : SceneTree
             Root.Size = new Vector2I(400, 900); await Frames(3);
             Look("a narrow window shows as much of a scene from the left to the right", wide.X < 960f && space.On(aside).DistanceTo(wide) < 1f);
             space.Free(); sounds.Free();
+
+            Evening evening = new Evening { Runner = _runner }; Root.AddChild(evening); await Frames(3);
+            Vector2 near = evening.Near, far = evening.Away, moon = evening.Moon;
+            Look("nothing of the night is there when nobody asks for it", evening.Material == null);
+            evening.Dark = true; evening.Go(100f); await Frames(3);
+            Look("what lies far away goes along with the camera by only its part", evening.Moon.DistanceTo(moon) < 0.01f
+                && Mathf.Abs((evening.Away - far).X / (evening.Near - near).X - 0.3f) < 0.001f && evening.Near.X < near.X);
+            Look("a lamp is lit, and the night has gone when nobody asks for it any more", evening.Material != null);
+            evening.Dark = false; await Frames(3);
+            Look("and the day is as it was", evening.Material == null);
+            evening.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
             Settings.Load(OS.GetUserDataDir());
@@ -320,6 +331,22 @@ public sealed partial class KeysTest : SceneTree
             Quit(0);
         }
         catch (Exception e) { GD.PrintErr("ERROR: " + e.Message); Quit(1); }
+    }
+
+    private sealed partial class Evening : Stage
+    {
+        public bool Dark;
+        public Vector2 Near, Away, Moon;
+        public void Go(float by) { Look.X += by; }
+        protected override void Live() { }
+        protected override void Paint()
+        {
+            if (Dark) { Night(Colors.Navy); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange); }
+            Art.Far(0f); Moon = Art.Stage.Origin;
+            Art.Far(0.3f); Away = Art.Stage.Origin; Ground(x => 300f + 0.1f * x, Colors.White, Colors.Gray); Art.Row("hills", 0f); Art.Strew(new[] { "star", "dot" }, 7, 90f, x => 300f);
+            Weather.Snow(); Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;
+        }
+        protected override void Write() { Words.Line("as bright as ever"); }
     }
 
     private async Task Frames(int many) { for (int i = 0; i < many; i++) await ToSignal(this, SceneTree.SignalName.ProcessFrame); }

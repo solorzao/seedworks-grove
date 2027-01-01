@@ -46,12 +46,26 @@ namespace Game.Runtime
         /// <summary>The whole window in units of the draft: larger than the draft when it has another shape.</summary>
         public Rect2 Window { get { return Stage.AffineInverse() * _on.GetViewportRect(); } }
 
+        /// <summary>True for what shines by itself: Night leaves it as it is, until this is false again. A window, a flame, the lantern.</summary>
+        public bool Bright { get { return _bright; } set { _bright = value; Place(Vector2.Zero); } }
+
+        /// <summary>A round spot, white in its middle, that ends softly at its edge.</summary>
+        public ImageTexture Round { get { return _round ??= Spot(); } }
+
+        internal const float Mark = 131072f; // pixels: see Kit/Light.cs
+        internal bool Marked; // while it is night
+        internal bool Floats; // as snow does
+        private bool _bright;
+        private float _share; // 0 is lit as the world is, 1 to 3 lies further and further from the lamps
+        private ImageTexture _round;
+        private Transform2D _near = Transform2D.Identity; // the world itself
+
         /// <summary>Draws on this node, in its _Draw. One for each node, made in its _Ready.</summary>
         public Art(CanvasItem on)
         {
             _on = on;
             on.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps; // else what is shown much smaller than it was made flickers
-            on.TreeExiting += () => { Forget(); Free(); };
+            on.TreeExiting += () => { Forget(); Free(); _round?.Dispose(); _round = null; };
         }
 
         /// <summary>First in every _Draw: a draft of this size stands in the middle of the window, as large as it fits.</summary>
@@ -75,14 +89,27 @@ namespace Game.Runtime
                 _settled = pixels;
             }
             _pixels = pixels;
-            Stage = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
+            Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
+            _share = 0f;
+            Bright = false;
+        }
+
+        /// <summary>From here on all that is drawn goes along with the camera by only this part: 0 stands still like the moon, 0.3 are hills far away, 1 is the
+        /// world again, 1.3 are leaves in front. Its places are those of the world while the camera looks at the middle of the first picture.</summary>
+        public void Far(float part)
+        {
+            Vector2 still = _on.GetViewportRect().Size * 0.5f - new Vector2(Runtime.Stage.W, Runtime.Stage.H) * 0.5f * _near.Scale;
+            Stage = new Transform2D(0f, _near.Scale, 0f, still.Lerp(_near.Origin, part));
+            _share = Mathf.Round(3f * Mathf.Clamp(1f - part, 0f, 1f));
             Place(Vector2.Zero);
         }
 
         /// <summary>From here on the node's own DrawCircle, DrawPolyline and so on are around this place, turned (radians) and stretched.</summary>
         public void Place(Vector2 at, float turn = 0f, Vector2? stretch = null)
         {
-            _on.DrawSetTransformMatrix(Stage * new Transform2D(turn, stretch ?? Vector2.One, 0f, at));
+            Transform2D there = Stage * new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+            if (Marked) there.Origin.Y += Mark * (_bright ? -1f : Floats ? 4f : _share);
+            _on.DrawSetTransformMatrix(there);
         }
 
         /// <summary>A picture at this place: turned, stretched (-1 mirrors) and tinted (white with less alpha fades it).</summary>
@@ -118,6 +145,70 @@ namespace Game.Runtime
             Rect2 window = Window, box = Find(name).Box;
             float by = Mathf.Max(window.Size.X / box.Size.X, window.Size.Y / box.Size.Y);
             Draw(name, window.GetCenter() - box.GetCenter() * by, 0f, new Vector2(by, by), tint);
+        }
+
+        /// <summary>A picture again and again beside itself, over the whole window: hills, a wood, a fence. Every other one is turned round, so that
+        /// they always fit together; mirror: false leaves that out. The one in the middle lies where Draw(name, (x, y)) would put it.</summary>
+        public void Row(string name, float y, float x = 0f, float size = 1f, bool mirror = true, Color? tint = null)
+        {
+            Rect2 window = Window, box = Find(name).Box;
+            float step = box.Size.X * size - 1f / _pixels, first = x + box.Position.X * size; // a pixel over each other, else a thin line shows between them
+            for (int i = Mathf.FloorToInt((window.Position.X - first) / step); first + i * step < window.End.X; i++)
+            {
+                bool round = mirror && (i & 1) != 0;
+                Draw(name, new Vector2(first + i * step + (round ? box.End.X : -box.Position.X) * size, y), 0f, new Vector2(round ? -size : size, size), tint);
+            }
+        }
+
+        /// <summary>Strews these pictures over the whole width, or between from and to, about so far apart: never at equal distances, some smaller, some
+        /// turned round. The same number gives the same places each time. path: how high each place lies, such as that of Ground.
+        /// The windows of a house as a picture of their own, with the same number and Bright, lie exactly in the houses.</summary>
+        public void Strew(string[] names, int number, float apart, Func<float, float> path, float from = -1e6f, float to = 1e6f, float size = 1f, float smaller = 0.35f, Color? tint = null)
+        {
+            Rect2 window = Window;
+            float room = 0f;
+            foreach (string name in names) room = Mathf.Max(room, size * Mathf.Max(-Find(name).Box.Position.X, Find(name).Box.End.X));
+            float left = Mathf.Max(from, window.Position.X - room), right = Mathf.Min(to, window.End.X + room);
+            for (int i = Mathf.FloorToInt(left / apart) - 1; i * apart < right; i++)
+            {
+                float x = (i + 0.14f + 0.72f * Any(number, i, 1)) * apart, its = size * (1f - smaller * Any(number, i, 2));
+                if (x < left || x > right) continue;
+                Draw(names[(int)(Any(number, i, 3) * names.Length)], new Vector2(x, path(x)), 0f, new Vector2(Any(number, i, 4) < 0.5f ? -its : its, its), tint);
+            }
+        }
+
+        /// <summary>Light in the air: a soft round shine of this colour, that ends so far from its middle. The night leaves it bright.</summary>
+        public void Glow(Vector2 at, float far, Color color)
+        {
+            bool was = _bright;
+            Bright = true;
+            _on.DrawTextureRect(Round, new Rect2(at.X - far, at.Y - far, far * 2f, far * 2f), false, color);
+            Bright = was;
+        }
+
+        /// <summary>Anything from 0 to 1, and always the same for the same numbers.</summary>
+        public static float Any(int number, int i, int of)
+        {
+            uint n = unchecked((uint)number * 374761393u + (uint)i * 668265263u + (uint)of * 2246822519u);
+            n = unchecked((n ^ n >> 13) * 1274126177u);
+            n = unchecked((n ^ n >> 16) * 2654435761u);
+            return (n >> 8) / 16777216f;
+        }
+
+        private static ImageTexture Spot()
+        {
+            const int Size = 64;
+            byte[] bytes = new byte[Size * Size * 4];
+            for (int i = 0; i < Size * Size; i++)
+            {
+                Vector2 at = new Vector2(i % Size + 0.5f, i / Size + 0.5f) / (Size * 0.5f) - Vector2.One;
+                float near = Mathf.Max(0f, 1f - at.LengthSquared());
+                bytes[4 * i] = bytes[4 * i + 1] = bytes[4 * i + 2] = 255;
+                bytes[4 * i + 3] = (byte)Mathf.RoundToInt(255f * near * near);
+            }
+            using Image image = Image.CreateFromData(Size, Size, false, Image.Format.Rgba8, bytes);
+            image.GenerateMipmaps();
+            return ImageTexture.CreateFromImage(image);
         }
 
         /// <summary>Words as sharp as the pictures. Their line begins, has its middle or ends at this place. Returns where they are in the draft.</summary>

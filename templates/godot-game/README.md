@@ -83,7 +83,7 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 ## The kit: words, dots, sounds and a tune
 
 A view stands on `Assets/Game/Kit/Stage.cs`. The head of that file is one page that names every helper: words and numbers, dots that fly,
-springs, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
+springs, night and lamps, hills that lie far away, snow and rain, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
 game as it is, under a name of its own in `Boot.cs`, with its pictures and its `Assets/ABOUT.txt`. Sounds and music are made of a formula, without a file:
 
 ```csharp

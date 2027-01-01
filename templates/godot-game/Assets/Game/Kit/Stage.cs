@@ -9,6 +9,12 @@
 //   Fill(above, below)         the whole window in a colour; Art.Fill("sky") does it with a picture     Edges(color)   beside a picture that ends at 960 x 540
 // Art (the pictures of Assets/Art/*.svg, cut out of the chosen draft; their 0,0 is where they are put and turned; more at the head of Art.cs)
 //   Art.Draw("bee", at, turn, stretch, tint)   Art.DrawLong(...)       Art.Place(at); then Godot's own DrawLine, DrawPolyline ... around that place
+//   Art.Far(0.3f)   what follows goes along with the camera by only 0.3: hills far away. 1 is the world again, 1.3 leaves in front, 0 the moon
+//   Art.Row("hills", y)   beside itself over the whole window      Art.Strew(Trees, 7, 90f, path)   pictures strewn about 90 apart along a path, by the number 7
+//   Ground(path, above, below, rim)   the ground below a line, as wide as the window: private static float Hill(float x) => 400f + 20f * Mathf.Sin(x * 0.01f);
+// Night, lamps, weather (in Paint. Paint the world as by day, and the night makes it dark)
+//   Night(color, 0.8f) first, then Lamp(at, far, color, strong: 0 to 1): warm around it, as many as you like. Words and flying Dots stay bright. What glows by itself: Art.Bright = true; draw it; Art.Bright = false;
+//   Art.Glow(at, far, color)   a soft shine in the air      Weather.Snow(1f, wind: -0.3f)  Rain(1f)  Leaves(1f)  Sparks(1f)  Fireflies(1f)  Mist(y, 1f)   after the world
 //   Art.Place(at, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 30f, color); Art.Place(Vector2.Zero);   a flat shadow: Place stretches, too
 // Words (Words.Open, Shade, Board, Ink, Gold are its colours, set in Begin: take them from the draft. The pause wears Board, Ink and Gold)
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
@@ -29,7 +35,7 @@
 // Space (three dimensions, behind all of that)
 //   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
 //   then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
-//   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
+//   Lamp(at, far, color)   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
 //   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
 //   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
 //
@@ -51,6 +57,8 @@ namespace Game.Runtime
         protected Words Words;
         /// <summary>What flies, spreads and points, in the world.</summary>
         protected Dots Dots;
+        /// <summary>What is in the air: snow, rain, leaves, mist.</summary>
+        protected Weather Weather;
         protected readonly Sounds Sounds = new Sounds();
 
         /// <summary>The place that the camera looks at, and how near: 1 shows 960 x 540.</summary>
@@ -63,6 +71,10 @@ namespace Game.Runtime
 
         private int _seen;
         private float _shake;
+        private Light _light;
+        private bool _dark;
+        private Color _night;
+        private int _lamps;
 
         /// <summary>Once, when all of the above is there.</summary>
         protected virtual void Begin() { }
@@ -89,6 +101,54 @@ namespace Game.Runtime
                 new[] { above, above, end, end });
         }
 
+        /// <summary>In Paint, before anything that is Far or Bright: what is white becomes this colour where no lamp is. dark: 0 is day, 1 the colour itself.</summary>
+        protected void Night(Color color, float dark = 0.8f)
+        {
+            _light ??= new Light();
+            _night = Colors.White.Lerp(color, Mathf.Clamp(dark, 0f, 1f));
+            _dark = Art.Marked = Words.Screen.Marked = true;
+            Art.Place(Vector2.Zero);
+        }
+
+        /// <summary>In Paint: a lamp at this place, that shines so far. strong (0 to 1) lights it slowly; flicker: how much it does so by itself. What is drawn
+        /// after it lies in front of its shine, and is lit all the same.</summary>
+        protected void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f)
+        {
+            float i = ++_lamps * 2.4f;
+            strong *= 1f - flicker * (1f + Mathf.Sin(Tick * 0.13f + i) * Mathf.Sin(Tick * 0.31f + i * 2f));
+            if (strong <= 0f) return;
+            Transform2D stage = Art.Stage;
+            if (_dark) _light.Add(stage * at, far * stage.Scale.X, color * strong);
+            Art.Glow(at, far * 0.55f, new Color(color, 0.22f * strong));
+        }
+
+        /// <summary>In Paint: the ground below a line, as wide as the window and down to its foot. above: its colour at the line, below: 160 units further
+        /// down; rim: a soft line along it, such as snow that lies there.</summary>
+        protected void Ground(System.Func<float, float> path, Color above, Color below, Color? rim = null, float thick = 5f)
+        {
+            const float Step = 12f;
+            Rect2 all = Art.Window;
+            int first = Mathf.FloorToInt(all.Position.X / Step), many = Mathf.CeilToInt(all.End.X / Step) - first + 1;
+            Vector2[] line = new Vector2[many], points = new Vector2[many * 3];
+            Color[] colors = new Color[many * 3];
+            int[] corners = new int[(many - 1) * 12];
+            for (int i = 0; i < many; i++)
+            {
+                float x = (first + i) * Step, y = path(x);
+                line[i] = new Vector2(x, y);
+                points[3 * i] = line[i]; points[3 * i + 1] = new Vector2(x, y + 160f); points[3 * i + 2] = new Vector2(x, Mathf.Max(y + 160f, all.End.Y));
+                colors[3 * i] = above; colors[3 * i + 1] = colors[3 * i + 2] = below;
+                for (int k = 0; i > 0 && k < 2; k++)
+                {
+                    int at = (i - 1) * 12 + k * 6, a = 3 * (i - 1) + k, b = 3 * i + k;
+                    corners[at] = a; corners[at + 1] = corners[at + 3] = b; corners[at + 2] = corners[at + 5] = a + 1; corners[at + 4] = b + 1;
+                }
+            }
+            Art.Place(Vector2.Zero);
+            RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), corners, points, colors);
+            DrawPolyline(line, rim ?? above, thick, true);
+        }
+
         /// <summary>First in Write, for a picture that ends at its edges: what a window of another shape shows beside it gets this colour.</summary>
         protected void Edges(Color color)
         {
@@ -105,6 +165,7 @@ namespace Game.Runtime
             Art = new Art(this);
             Words = new Words(this);
             Dots = new Dots(this, Art);
+            Weather = new Weather(this, Art);
             AddChild(Sounds);
             Begin();
             Frame.Wear(Words.Board, Words.Ink, Words.Gold); // the pause is a board of this game, too
@@ -120,6 +181,7 @@ namespace Game.Runtime
                 Tick++;
                 _shake *= 0.88f;
                 Dots.Step();
+                Weather.Step();
                 Live();
                 Sounds.Step();
             }
@@ -132,12 +194,22 @@ namespace Game.Runtime
             Vector2 window = GetViewportRect().Size;
             float scale = Mathf.Max(0.001f, Mathf.Min(window.X / W, window.Y / H));
             Vector2 shaken = new Vector2(Mathf.Sin(Tick * 2.1f), Mathf.Cos(Tick * 2.9f)) * _shake;
+            _dark = Art.Marked = Words.Screen.Marked = false;
+            _lamps = 0;
+            _light?.Clear();
             Art.Begin(window * 0.5f - (Look + shaken) * scale * Zoom, scale * Zoom);
             Words.Screen.Begin(new Vector2(W, H));
+            Words.Screen.Bright = true;
             Words.Tick = Tick;
             Paint();
+            Art.Far(1f);
+            Art.Bright = true;
             Dots.Draw(Words);
             Write();
+            if (_dark) _light.Reckon(_night, window);
+            Material = _dark ? _light.Material : null;
+            // What is marked lies far outside for Godot, until the shader has moved it back: so it is always drawn
+            RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), _dark, new Rect2(Vector2.Zero, window));
         }
     }
 }
