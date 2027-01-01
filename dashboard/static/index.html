@@ -2847,11 +2847,13 @@ async function pointAt(from, slug, what) {
     held.picture = asPicture(canvas);
   } else { canvas.width = old.naturalWidth; canvas.height = old.naturalHeight; on.drawImage(old, 0, 0); }
   const hold = el("div", "on-it", canvas), spots = el("div", "spots");
+  const away = button("link", "point/away", () => { pins.sent(); panel.close(); }, "Take it all away");  // the next time they see the picture of then
   let kept = !!old;
   const pins = pinning({ name: "point-", key: () => key, side: () => 0, to: () => {}, seen: () => "", spots: (pinned) => spots.replaceChildren(...pinned()),
     asks: "Click on what you mean, or say it in your own words", lacks: "Click on what you mean first, or write something.", then: (now) => {
       const any = !!(now.words || now.pins.length);
       from.textContent = pointedWords(key);
+      away.hidden = !any;
       if (any === kept) return;
       kept = any;
       try {
@@ -2878,7 +2880,8 @@ async function pointAt(from, slug, what) {
   };
   openPanel(from, "Point at something", held.name + (studio.games.length > 1 ? ", " + g.title : ""), el("div", "answer"),
     el("div", "pointing undecided", el("div", "points", hold, spots), el("div", "talk", pins.list, pins.words, pins.lack)),
-    el("div", "decide", writer("btn go", "point/send", "Tell the studio", tell)));
+    el("div", "decide", writer("btn go", "point/send", "Tell the studio", tell), away));
+  away.hidden = !drafts[key];
   pins.open();
 }
 
