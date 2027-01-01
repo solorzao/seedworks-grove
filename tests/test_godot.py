@@ -3399,7 +3399,8 @@ func _initialize() -> void:
             ended.out = ended.out.replace("FRAME\n", "")
             return ended
         pictures = []
-        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None), mock.patch.object(godot_run, "run", run):
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None), mock.patch.object(godot_run, "run", run), \
+                mock.patch.object(godot_run, "PICTURE_LIMIT", 450):  # one of them gives every tick its frame
             for settles in (godot_run.AT_REST, 100000):
                 file = self.tmp / "picture.gd"
                 file.write_text(script.replace(there, there + '\tprint("FRAME")\n'), encoding="utf-8", newline="\n")

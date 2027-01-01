@@ -130,6 +130,13 @@ was written and tested for C# 9.
   `picture` puts only the window's viewport to sleep, until the last 5 frames: 2400 ticks of such a game took 6 seconds and
   not 155, and the picture was the same to the byte. GPU particles, a `VisibleOnScreenNotifier` and a `SubViewport` live off
   the drawing. Where there is one, every frame is drawn.
+- A frame in which nothing is drawn still costs: Godot asks the view to paint, and the picture is thrown away. Of a recorded game `picture`
+  therefore takes up to 300 ticks in one frame, where nobody looks: the rules make a step, and everything that the game has written itself gets its
+  `_Process` as in a frame of its own, so the view knows afterwards what it would know. The fox of a test game stood at tick 10300 after 338 frames
+  and 12 seconds of the processor, and after 10301 frames and 92 seconds before. Figures, camera, light, snow and letters stood where they had stood. Only
+  the soft edge of one drawing was up to 20 of 255 different: `Art` keeps a drawing in the size in which it was asked for first.
+  What Godot moves itself (a `Tween`, a `Timer`, particles, a shader's `TIME`) stands still meanwhile. So the last 300 ticks before a moment have a
+  frame each where the code of a game names one of these, and the last 60 where it does not, as the whole kit does not.
 - In three dimensions such a frame of 1152 by 648 takes the processor 0.6 to 0.8 seconds, and the flat part of it 0.15. Smoother edges
   (MSAA) are 0.3 of it. So without a graphics card `picture` draws one frame before each moment and not 5, unless a light needs several
   until it is right, and the three dimensions of the film at half the width and height and without MSAA. The moments were the same to the
