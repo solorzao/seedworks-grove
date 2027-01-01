@@ -90,7 +90,7 @@ namespace Game.Runtime
         /// <summary>A ball (size: how far to the side, up, and to the front), with its middle there. bumps 0.15 and a number make a stone or the crown of a tree of it.</summary>
         public void Pebble(Color color, Vector3 at, Vector3 size, float bumps = 0f, int number = 0, int fine = 2)
         {
-            (Vector3[] ball, int[] corners) = Sphere(Style.Now.Folded ? Math.Min(fine, 1) : fine);
+            (Vector3[] ball, int[] corners) = Sphere(Style.Now.Folded ? Math.Max(1, fine - 1) : fine);
             Vector3[] made = new Vector3[ball.Length], normals = new Vector3[ball.Length];
             Vector3 one = new Vector3(2.1f + Part(number, 1), 1.9f + Part(number, 2), 2.3f + Part(number, 3)), many = one * 2.1f;
             float begin = 6f * Part(number, 4);
@@ -364,6 +364,7 @@ void fragment() {
   float t = tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun));
   vec3 c = COLOR.rgb;
   if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);
+  if (FOLD > 0.0 && stands > 0.5 && UV.y > 0.001) c *= 0.88 + 0.24 * chance(floor(there.xz * 5.0) + floor(there.y * 4.0)); // folded: the faces of a crown differ a little
   vec3 dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);
   ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3)) * shade;
   EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.47, 0.12) * 1.7 * UV.x * night;

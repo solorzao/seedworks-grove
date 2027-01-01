@@ -376,10 +376,13 @@ def _run(kind, now):
     if kind == "none":
         return
     at = lambda **ago: (now - datetime.timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: E731
-    state = {"held": "resting", "silent": "working"}.get(kind, kind)
-    why = {"asking": "May I run this command: git status", "failed": "The usage limit is reached. It is lifted at 6 pm."}.get(kind, "")
+    state, ends = {"held": "resting", "silent": "working"}.get(kind, kind), datetime.datetime.now() + datetime.timedelta(hours=3)
+    limit = "You've hit your session limit \u00b7 resets %d:%02d%s" % (ends.hour % 12 or 12, ends.minute, "am" if ends.hour < 12 else "pm")
+    why = {"asking": "May I run this command: git status", "failed": limit}.get(kind, "")
     running.note(session="demo", since=at(hours=5), at=at(hours=2) if kind == "silent" else at(), state=state, here=False, why=why,
-                 asked=[{"agent": "", "why": why}], helpers=0, left=[], bell={"at": at(), "pid": 0} if state == "resting" else {}, rung={}, nudged=0)
+                 asked=[{"agent": "", "why": why, "tool": "Bash"}], failing=at(hours=1) if kind == "failed" else "",
+                 stops={"kind": "limit", "until": at(hours=-3), "again": at(hours=-1)} if kind == "failed" else {},
+                 helpers=0, left=[], bell={"at": at(), "pid": 0} if state == "resting" else {}, rung={}, nudged=0)
     if kind == "held":
         running.pause()
 

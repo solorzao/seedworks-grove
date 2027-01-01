@@ -18,6 +18,11 @@ static readonly Spots Village = new Spots(0, Spot.House("Hanne", -8500, 8000, 25
 static readonly Track Line = new Track(4, 40, Track.Stop("the harbour", -150, 40, 60), Track.Via(-60, 30), Track.Via(20, -10), Track.Stop("the vineyard", 110, 30, 60));
 static readonly Land Valley = new Land(420, 5, Land.Isle(0, 0, 900, 8), Land.Hill(65, 0, 90, 34), Land.River(10, -40, -150, -30, -20, -50, 240), Land.Rail(Line));
 static readonly Track Ropeway = new Track(3, 900, Track.Via(-40, 10, 12), Track.Via(0, 0, 18), Track.Via(40, -12, 30));
+static readonly Streets Harbour = new Streets(7, Streets.Market("the market", 0, 8, 26, 20, 9), Streets.Square("the quay", 0, 62, 56, 9, 2), Streets.Street(4, -8, 62, -12, 40, -6, 12),
+    Streets.Terrace(4, 0, -28, 42, -26), Streets.Shop("the bakery", -13, 12), Streets.Home("Hanne", -12, 44), Streets.Tower("the clock tower", 13, 0));
+static readonly Land Town = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
+static readonly Chamber Workshop = new Chamber("Hanne", 7000, 4600, Trade.Clocks, Chamber.Door(-2500), Chamber.Window(-300), Chamber.Window(1300), Chamber.Workbench(-600, 90), Chamber.Stove(2500),
+    Chamber.Clock(-1400), Chamber.Shelf(0, 270), Chamber.Table(600, 300), Chamber.Chair(600, 1100, 180), Chamber.Lamp(600, 300));
 static Mesh bush { get { Model m = new Model(); m.Pebble(green, new Vector3(0f, 0.35f, 0f), new Vector3(0.42f, 0.42f, 0.42f), 0.15f, 3); return m.Mesh(); } }
 static Model model { get { Model m = new Model(); m.Block(wood, new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.16f, 2.6f)); m.Turned(brown, new Vector3(0f, 0.63f, 0f), 0.05f, new Vector2(0.4f, 0f), new Vector2(0.52f, 0.5f), new Vector2(0.4f, 1f)); return m; } }
 static List<Transform3D> way { get { return Enumerable.Range(0, 13).Select(i => i * 0.13f).Select(a => new Transform3D(new Basis(Vector3.Up, -a), new Vector3(3f * Mathf.Cos(a) - 2f, 0.5f, 3f * Mathf.Sin(a) - 1.5f))).ToList(); } }
@@ -76,13 +81,13 @@ What stands there: houses, what lies before them, light and signs
 ![What stands there: houses, what lies before them, light and signs](houses.webp)
 
 ```csharp
-_space.House(at, 15f, 1);   // 7.0 wide, 6.7 high, 5.9 deep
-_space.House(at, 15f, 2);   // 6.4 wide, 8.7 high, 5.7 deep
-_space.House(at, 15f, 3);   // 7.1 wide, 6.8 high, 6.7 deep
-_space.House(at, 15f, 4);   // 5.4 wide, 6.3 high, 6.0 deep
-_space.House(at, 15f, 5);   // 5.3 wide, 9.1 high, 5.5 deep
-_space.House(at, 15f, 6, wide: 9f, floors: 1);   // 10.6 wide, 8.9 high, 7.3 deep
-_space.House(at, 15f, 6, floors: 2);   // 5.9 wide, 8.8 high, 6.1 deep
+_space.House(at, 15f, 1);   // 7.0 wide, 5.9 high, 5.9 deep
+_space.House(at, 15f, 2);   // 6.4 wide, 7.8 high, 5.7 deep
+_space.House(at, 15f, 3);   // 7.1 wide, 5.9 high, 6.7 deep
+_space.House(at, 15f, 4);   // 5.4 wide, 5.4 high, 6.0 deep
+_space.House(at, 15f, 5);   // 5.3 wide, 8.2 high, 5.5 deep
+_space.House(at, 15f, 6, wide: 9f, floors: 1);   // 10.6 wide, 8.0 high, 7.3 deep
+_space.House(at, 15f, 6, floors: 2);   // 5.9 wide, 7.9 high, 6.1 deep
 _space.House(at, 15f, 3, wall: white, roof: blue);
 _space.Hour(21.5f); _space.House(at, 15f, 5);
 Space.HouseModel(m, 7, deep: 8f);
@@ -147,13 +152,56 @@ Land.River(8, -60, -90, 0, 0, 20, 130), Land.Ford(0, 0)
 Land.River(10, 0, -90, 0, 0, 10, 130), Land.Path(3, -80, 10, 0, 0, 80, 10)
 _space.Land(Isle.Cove, grass, sand, rock, path); _space.Sea(shallow, deep);
 _space.Build(Isle.Village);
+_space.SnowAbove(12f);
+_space.Autumn(-20f, -20f, 120f);
+_space.Flowers(10f, 14f, 40f, gold, white);
+_space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Vine));
+_space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Corn));
+_space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Tulip));
+_space.Strew(Isle.Cove.Rows(-14, -20, 30, 24, 0, 1500, 800), _space.CropMesh(Crops.Lavender));
+_boat.Position = _space.Afloat(0, 0);
+```
+
+## town
+
+A town, rooms, a band, and dials on things
+
+![A town, rooms, a band, and dials on things](town.webp)
+
+```csharp
+_space.Town(Isle.Harbour);
+_space.Hour(20.5f); _space.Town(Isle.Harbour);
+_space.People(day, 24);
+_space.Stall(at, 0f, 1);   // 2.8 wide, 2.8 high, 1.7 deep
+_space.Stall(at, 0f, 3);
+_space.Well(at);   // 3.7 wide, 3.0 high, 3.7 deep
+_space.In(rooms, _girl);
+_space.Hour(21f); _space.In(rooms, _girl);
+_space.Room(Isle.Workshop, gold, brown);
+_man.Plays(song, Plays.Accordion);
+_man.Plays(song, Plays.Tuba);
+_man.Plays(song, Plays.Fiddle);
+_space.Put(Model.Instrument(Plays.Accordion), at);
+_space.Put(Model.Instrument(Plays.Clarinet), at);
+_space.Put(Model.Instrument(Plays.Fiddle), at);
+_space.Put(Model.Instrument(Plays.Flute), at);
+_space.Put(Model.Instrument(Plays.Trumpet), at);
+_space.Put(Model.Instrument(Plays.Tuba), at);
+_space.Put(Model.Instrument(Plays.Guitar), at);
+_space.Put(Model.Instrument(Plays.Piano), at);
+_space.Put(Model.Instrument(Plays.Glockenspiel), at);
+_space.Put(Model.Instrument(Plays.Drum), at);
+_space.Gauge(at, 0.3f, from: 0.3f, to: 0.8f).Shows = 0.6f;
+_space.Thermometer(at, 0.9f).Shows = 0.7f;
+_space.Clock(at, 0.4f).Shows = 17.5f;
+m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f);
 ```
 
 ## sky
 
-The hour: _space.Hour(...), and weather over three dimensions (in Paint)
+The hour: _space.Hour(...), and what falls and floats in three dimensions (once in Begin it stays)
 
-![The hour: _space.Hour(...), and weather over three dimensions (in Paint)](sky.webp)
+![The hour: _space.Hour(...), and what falls and floats in three dimensions (once in Begin it stays)](sky.webp)
 
 ```csharp
 _space.Hour(6.3f);
@@ -165,10 +213,11 @@ _space.Hour(19.7f);
 _space.Hour(21f);
 _space.Hour(24f);
 _space.Sky("sky", "hills"); _space.Air.FogLightColor = new Color("f2957f");
-Weather.Snow(1f);
-Weather.Rain(1f);
-Weather.Leaves(1f);
-_space.Hour(21f); Weather.Fireflies(1f);
+_space.Snow(1f);
+_space.Rain(1f);
+_space.Leaves(1f);
+_space.Hour(21f); _space.Fireflies(1f);
+_space.Mist(1.5f, 1f);
 ```
 
 ## air
@@ -244,6 +293,7 @@ m.Pebble(gold, new Vector3(0f, 0.6f, 0f), new Vector3(0.9f, 0.6f, 0.6f));
 m.Pebble(rock, new Vector3(0f, 0.5f, 0f), new Vector3(0.9f, 0.6f, 0.7f), 0.15f, 4);
 m.Tube(brown, 0.16f, 0.05f, at, new Vector3(0.2f, 0.8f, 0f), new Vector3(1f, 1.3f, 0f));
 m.Cloth(red, 0.3f, new Vector3(-1f, 2f, 0f), new Vector3(1f, 2f, 0f), new Vector3(1f, 0.6f, 0f), new Vector3(-1f, 0.6f, 0f));
+m.Leaf(green, 0.3f, at, new Vector3(0.3f, 0.8f, 0f), new Vector3(0.9f, 1f, 0f));
 m.Swept(grey, way, Model.Rect(0.6f, 0.9f));
 _space.Ball(0.5f, red, new Vector3(0f, 0.5f, 0f));
 _space.Box(new Vector3(1.6f, 1f, 1f), blue, new Vector3(0f, 0.5f, 0f));
@@ -321,6 +371,11 @@ Words.End("All three stars!", "340", "points", "Your best so far!", "Space: once
 Words.End("The light is home", "", "and the owl sleeps", "", "Space: from the beginning", 90);
 Words.Rounded(new Rect2(330f, 190f, 300f, 160f), 18f);
 Words.Clear(new Vector2(480f, 490f), 60f);
+Words.Bar("Fire", 0.6f, 34f, 112f, from: 0.35f, to: 0.85f);
+Words.Strip(0.5f, new[] { ("Vineyard", 0f), ("Forest", 0.4f), ("Sea", 1f) });
+Words.Dial("Steam", 0.7f, 880f, 470f, number: "7 bar", from: 0.2f);
+Words.Name("Lise", new Vector2(470f, 360f), near: true);
+Book.Land(Isle.Town); Book.Name("The quay", 0f, 62f); Book.Show(g.Journal);
 ```
 
 ## dots
