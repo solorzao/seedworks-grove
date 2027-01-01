@@ -50,8 +50,8 @@ DRAWS = re.compile(r"(?m)^(\s*public void Draw\(string name, Vector2 at, float t
 SAYS = " StudioModels.Drew(name, at, turn, stretch, tint);"
 KINDS = {"people": "People", "animals": "Animals", "buildings": "Buildings", "things": "Things", "drawings": "Drawings", "sounds": "Sounds", "music": "Music"}
 SCENE = re.compile(r"(?i)\w.* (?:by|on|at|near|beside|behind|under|in) (?:the|a|an) (\w.*)")  # a method that builds the place of somebody: CatOnTheWell
-DOES = re.compile(r"(?i)(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
-MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])s$", ""))  # a hundred trees are "Tree", and there are a hundred of it
+DOES = re.compile(r"(?i)^(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
+MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])(?<!ve)s$", ""))  # a hundred trees are "Tree", and there are a hundred of it. Leaves stay leaves
 
 
 def called(name, kind, count=1):

@@ -1203,6 +1203,14 @@ def _chosen(dir_):
         return None
 
 
+def _is_sketch(dir_, tid):
+    """Was this ticket the first sketch of its game? One that cannot be read any more is none."""
+    try:
+        return records.split_front_matter(records.read_text(dir_ / "tickets" / (tid + ".md")))[0].get("kind") == ticket.SKETCH_KIND
+    except (OSError, ValueError):
+        return False
+
+
 def seen_on(dir_, which, at, second=None):
     """What is to be seen on a picture of a game at which the person pointed, in a sentence for the agent that looks at the same moment again, or None when there is no
     such picture. which: as `about` of their wish names it (tools/wish.py). at: when the picture was made that they saw. second: how far the film had come, if it was one."""
@@ -1216,12 +1224,14 @@ def seen_on(dir_, which, at, second=None):
     there = sketch.of(dir_) if which != "now" and which not in held else None
     if which == "now":
         look, film = dir_ / godot_run.LOOK, godot_run.film_of(dir_)
-        last = next((tid for tid in sorted(held, reverse=True) if album.same(dir_, tid)), "")
+        last = next((tid for tid in sorted(set(held) - {album.BEFORE}, reverse=True) if album.same(dir_, tid)), "")
         says = "the game as it is now" + (", with %s in it" % last if last else "")
     elif there and there["ticket"] == which:
         look, film, says = there["copy"] / godot_run.LOOK, godot_run.film_of(there["copy"]), "the first sketch, %s" % which
     elif which in held:
-        look, film, says = held[which]["file"], held[which]["film"], "the game as it was when %s had come into it" % which
+        look, film = held[which]["file"], held[which]["film"]
+        says = ("the game as it was before its pictures were kept" if which == album.BEFORE else "the first sketch, %s" % which if _is_sketch(dir_, which)
+                else "the game as it was when %s had come into it" % which)
     else:
         return None
     try:
