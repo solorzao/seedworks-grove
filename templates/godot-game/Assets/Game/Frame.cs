@@ -2,6 +2,7 @@
 //
 //   Escape, or Start on a gamepad   the game stands still, its sounds too, and a panel lies over it. It goes on from the same tick
 //   M, F11                          sound off and on, the whole screen and back, at any time. Settings.cs keeps what was set
+//   F1                              the board with the numbers of how the game runs (Pulse.cs)
 //   F2                              other numbers for the game, when the studio has opened its window (Trying.cs)
 //   by itself                       it pauses when the window loses the keyboard, or the gamepad is pulled out, while a person plays
 //
@@ -29,7 +30,7 @@ namespace Game.Runtime
 
         // What these do is the same in every game. Who is given the game reads the same words beside it (tools/program.py).
         public static readonly (string Key, string Does)[] Own =
-            { ("Escape", "pause and settings"), ("M", "sound off and on"), ("F11", "the whole screen"), ("F9", "report a problem") };
+            { ("Escape", "pause and settings"), ("M", "sound off and on"), ("F11", "the whole screen"), ("F9", "report a problem"), ("F1", "how the game runs") };
         private const string Maker = "Made with Seedworks Grove";
 
         private static readonly string Title = ProjectSettings.GetSetting("application/config/name").AsString();

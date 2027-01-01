@@ -5,6 +5,7 @@ import base64
 import json
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -221,8 +222,17 @@ class TestThePage(Room, PageCase):
         self.assertEqual(self.ask([self.room(making=making, models=view) for making in (False, True)], code), [["No picture yetCat", "No sound yetSea"], ["Being madeCat", "Being madeSea"]])
         self.assertIn('m && (hasFace(m) ? "there" : v.making ? "making" : "none")]', self.page, "and the tile is drawn anew when that changes")
 
+    def test_why_nothing_was_found_comes_from_the_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            top = Path(tmp) / ".studio/models"
+            top.mkdir(parents=True)
+            for models_, why in (([], "It paints with plain shapes."), ([model("hanne")], None)):
+                (top / "models.json").write_text(json.dumps({"made": "2027-01-01T10:00:00Z", "why": "It paints with plain shapes.", "models": models_}), encoding="utf-8")
+                self.assertEqual(studio_view._models(Path(tmp), "demo", [], [], [], []).get("why"), why)
+
     def test_a_game_in_which_nothing_was_found_says_so(self):
-        (words,) = self.ask([self.room(models=[])], "return said(drawn('models'));")
+        (words, its_own) = self.ask([self.room(models=[]), self.room(models=[], why="It paints with plain shapes.")], "return said(drawn('models'));")
+        self.assertIn("It paints with plain shapes. What should look different you can tell the studio", its_own, "the tool knows why: tools/models.py")
         self.assertIn("This game draws its whole picture at once, so there is no single person, thing or sound in it to show here.", words)
         self.assertIn("in your own words", words)
 
@@ -232,13 +242,14 @@ class TestThePage(Room, PageCase):
 
     def test_its_words_are_kept_for_each_version_and_a_pin_without_words_is_not_sent(self):
         self.assertIn('key = (version) => "model/" + slug + "/" + m.id + "/" + version;', self.page)
-        self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
+        self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify({ ...now, of: its.of }) : "");', self.page)
         send = self.page.split("  const sendAll = async () => {")[1].split("\n  };\n")[0]
         self.assertLess(send.index("if (!pins.ready()) return;"), send.index("return say("))
 
     def test_to_take_an_older_one_is_a_wish_and_decides_nothing(self):
         bench = self.page.split("\nfunction benchOf(")[1].split("\n}\n")[0]
-        self.assertEqual(bench.count('send("/api/'), 1)
+        self.assertIn(("/api/models", "project: slug, id: m.id, name "), re.findall(r'send\("(/api/\w+)", \{ ([^}]*)', bench))  # what they call it: no decision either
+        self.assertEqual(bench.count('send("/api/'), 2)
         self.assertIn('send("/api/wish", { project: slug, kind: "model"', bench)
 
     def test_the_sides_have_names_for_somebody_who_cannot_see_them(self):

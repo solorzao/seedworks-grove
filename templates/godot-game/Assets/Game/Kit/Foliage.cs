@@ -7,6 +7,26 @@ using Godot;
 
 namespace Game.Runtime
 {
+    public sealed partial class Model
+    {
+        /// <summary>Something that grows: a round lump, or as real as it gets a handful of twigs or petals where its skin would be.</summary>
+        internal void Bush(Color color, Vector3 at, Vector3 size, float rough, int number, int fine = 2)
+        {
+            if (!Style.Now.Real) { Pebble(color, at, size, rough, number, fine); return; }
+            Made was = Is; Is = Made.Leaves;
+            float wide = (size.X + size.Y + size.Z) / 3f, leaf = Mathf.Clamp(wide * 0.42f, 0.055f, 0.15f);
+            int many = Mathf.Clamp((int)(2.6f * wide * wide / (leaf * leaf)), 7, 46);
+            for (int i = 0; i < many; i++)
+            {
+                float y = 1f - 1.7f * (i + 0.5f) / many, turn = i * 2.4f + number, r = Mathf.Sqrt(1f - y * y), own = Part(number * 31 + i, 8);
+                Vector3 way = new Vector3(Mathf.Cos(turn) * r, y, Mathf.Sin(turn) * r), side = way.Cross(new Vector3(Part(i, 9) - 0.5f, 1.2f, Part(i, 10) - 0.5f)).Normalized(), up = side.Cross((way + Vector3.Up * 0.5f).Normalized()).Normalized();
+                float s = leaf * (0.8f + 0.6f * own);
+                Twig(color.Darkened(0.3f * (1f - y) * 0.5f).Lightened(0.1f * own), at + way * size * (0.72f + 0.3f * own), (way + Vector3.Up * 0.3f).Normalized(), side * s, up * s);
+            }
+            Is = was;
+        }
+    }
+
     public sealed partial class Space
     {
         private static string TrueGrass { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled;

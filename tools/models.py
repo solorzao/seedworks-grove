@@ -10,7 +10,8 @@ Principles: P5 (evidence: a picture is the thing itself, out of the running game
 New versions of a model are made with `begin`, `keep`, `ask`, `take` and `versions`: tools/versions.py.
 
 Both let the real game play its recording once, in a copy, without a picture of it, and change nothing in it. A game needs no list of its things: who stands
-in its Space is asked where he was made, and that line of the game's own file gives the name. The same line many times is one thing with a count. The
+in its Space is asked where he was made, and that line of the game's own file gives the name. The same line many times is one thing with a count, or a
+few kinds when these look different: the first says how many kinds there are, the others are `like` it. "more" says how many things are not in the list. The
 drawings of Assets/Art are put together as the game draws them, and the sounds are those of `godot_run.py sounds`. tools/godot_models.cs does that.
 
 .studio/models/models.json says what there is, and the pictures lie beside it, a folder for each id: turn.webp, a sheet of 24 sides, the front first,
@@ -23,6 +24,8 @@ quiet computer one takes two or three seconds, on a very busy one it took 38. Wh
 Python stdlib only.
 """
 import argparse
+import colorsys
+import contextlib
 import hashlib
 import json
 import re
@@ -36,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402,F401  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
 import records  # noqa: E402
+import running  # noqa: E402
 import styles  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_models.cs"
@@ -49,8 +53,14 @@ DRAWS = re.compile(r"(?m)^(\s*public void Draw\(string name, Vector2 at, float t
 SAYS = " StudioModels.Drew(name, at, turn, stretch, tint);"
 KINDS = {"people": "People", "animals": "Animals", "buildings": "Buildings", "things": "Things", "drawings": "Drawings", "sounds": "Sounds", "music": "Music"}
 SCENE = re.compile(r"(?i)\w.* (?:by|on|at|near|beside|behind|under|in) (?:the|a|an) (\w.*)")  # a method that builds the place of somebody: CatOnTheWell
-DOES = re.compile(r"(?i)(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
-MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])s$", ""))  # a hundred trees are "Tree", and there are a hundred of it
+DOES = re.compile(r"(?i)^(?:close|make|build|add|create) (?=\w)")  # CloseLamp draws the lamp from near
+MANY = ((r"(?<=\w\w)ies$", "y"), (r"(?<=sh|ch|ss)es$", ""), (r"(?<=x)es$", ""), (r"(?<=\w\w[^siu])(?<!ve)s$", ""))  # a hundred trees are "Tree", and there are a hundred of it. Leaves stay leaves
+
+
+MORE = "The game has %d more things than these. What matters most was taken first, so these are small ones"
+LITTLE = ("far", "near", "small", "big", "large", "back", "front", "left", "right", "middle", "other", "open", "dark", "lit")  # says where or how, and not what
+OF_KIT = {"Post": "Street lamp", "Halt": "Railway stop", "Drum": "Round thing"}  # what one sees of a piece of the kit whose name says little
+HUES = ((0.03, "red"), (0.11, "orange"), (0.18, "yellow"), (0.45, "green"), (0.7, "blue"), (0.82, "purple"), (0.94, "pink"), (2, "red"))
 
 
 def called(name, kind, count=1):
@@ -63,20 +73,56 @@ def called(name, kind, count=1):
     return one[:1].upper() + one[1:]
 
 
-def _told_apart(models):
-    """What each is called. Of two of the same name a later drawing has what its file says beyond that, and everything else its number."""
-    names = []
+def _statement(game, where):
+    """What stands in the game's own code at "Assets/Game/HarbourView.cs:244", until the statement ends. "" for what is no such place."""
+    name, _, line = where.rpartition(":")
+    try:
+        lines = (Path(game) / name).read_text(encoding="utf-8-sig", errors="replace").splitlines()[int(line) - 1:][:7] if game and name.endswith(".cs") else []
+    except (OSError, ValueError):
+        return ""
+    last = next((n for n, text in enumerate(lines) if re.sub(r"//.*", "", text).rstrip().endswith((";", "{"))), len(lines))
+    return " ".join(re.sub(r"//.*", "", text).strip() for text in lines[:last + 1])
+
+
+def colour(code):
+    """The word for "f5f0e6", as one says it of a cat."""
+    red, green, blue = (int(code[n:n + 2], 16) / 255 for n in (0, 2, 4))
+    hue, light, full = colorsys.rgb_to_hls(red, green, blue)
+    if light > 0.84 or light > 0.74 and full < 0.35:
+        return "white"
+    if light < 0.16 or light < 0.28 and full < 0.2:
+        return "black"
+    if full < 0.14:
+        return "grey"
+    warm = hue < 0.14 or hue > 0.94
+    return "brown" if warm and light < 0.5 and full < 0.62 else next(word for ends, word in HUES if hue < ends)
+
+
+def _told_apart(models, game=None):
+    """What each is called. Where the name in the code says little, the drawing's file says more, or the piece of the kit that it is. Of two of the same name
+    a drawing has what its file says beyond that, an animal or a thing its colour, and everything else its number."""
+    names, plain = [], []
     for one in models:
         name = one["name"] if one["kind"] in ("sounds", "music") or not re.search(r"-\d+$", one["id"]) else re.sub(r" \d+$", "", one["name"])
-        name = plain = called(name, one["kind"], one["count"])
+        family = one.get("like") or one["id"]
+        name = called(name, one["kind"], sum(other["count"] for other in models if family in (other["id"], other.get("like"))))
+        words = " ".join(word for word in Path(one["from"]).stem.split("-") if len(word) > 1)
+        if one["kind"] == "drawings" and name.lower() in LITTLE and words.lower().startswith(name.lower() + " "):
+            name = words[:1].upper() + words[1:]
+        plain.append(OF_KIT.get(name, name) if one["kind"] in ("things", "buildings") and ".%s(" % name in _statement(game, one["from"]) else name)
+    for one, name in zip(models, plain):
+        twins = [other for other, its in zip(models, plain) if (other["kind"], its) == (one["kind"], name)]
         if one["kind"] == "drawings" and (one["kind"], name) in names:
             words = " ".join(word for word in Path(one["from"]).stem.split("-") if len(word) > 1)
             name += ", " + words[len(name):].strip() if words.lower().startswith(name.lower() + " ") else ""
-            plain = name
-        number = 1
+        elif one["kind"] in ("animals", "things", "buildings") and len(twins) > 1 and not any(other.get("like") for other in twins):
+            tints = {other["id"]: colour(other["tint"]) if re.fullmatch("[0-9a-f]{6}", other.get("tint", "")) else "" for other in twins}
+            mine = tints[one["id"]]
+            name = "%s %s" % (mine.capitalize(), name.lower()) if mine and list(tints.values()).count(mine) == 1 else name
+        number, first = 1, name
         while (one["kind"], name) in names:
             number += 1
-            name = "%s %d" % (plain, number)
+            name = "%s %d" % (first, number)
         names.append((one["kind"], name))
     return [name for _, name in names]
 
@@ -86,10 +132,11 @@ def _print_of(folder, names):
 
 
 def print_of(game):
-    """A fingerprint of all that could make a picture look different: what the game draws, sounds and does, and this tool."""
+    """A fingerprint of all that could make a picture look different: what the game draws, sounds and does, and this tool. When only the tool has given
+    other names, the list is made anew, and each picture stays: what it goes by is its own print, with `_kit`."""
     names = [name for name in godot_run._names(game) if name.startswith("Assets/") and not name.startswith(("Assets/Tests/", "Assets/Editor/"))
              and not name.endswith((".uid", ".import"))]
-    return hashlib.sha256((_print_of(game, names) + _print_of(SCRIPT.parent, [SCRIPT.name])).encode()).hexdigest()[:16]
+    return hashlib.sha256((_print_of(game, names) + _print_of(SCRIPT.parent, [SCRIPT.name, Path(__file__).name])).encode()).hexdigest()[:16]
 
 
 def _kit(game):
@@ -126,13 +173,19 @@ def being_made(game_dir):
         return True
 
 
+def _rules(game):
+    return _print_of(game, sorted("Assets/Sim/" + path.name for path in (game / "Assets/Sim").glob("*.cs")))
+
+
 def _recording(game, work, report):
-    """A recording in which as much as possible comes up: that of a played round, or what there is."""
-    its = game / godot_run.ROUND
-    if its.is_file() and its.stat().st_mtime >= max((path.stat().st_mtime for path in (game / "Assets/Sim").glob("*.cs")), default=0):
+    """A recording in which as much as possible comes up: that of a played round, or what there is. A ticket's copy has none of its own, for git does not
+    keep them, so it takes those of its game while the rules are the same: else what comes late in the game would be missing in there."""
+    home = factory_common.own_game(game)
+    home = home if home and _rules(home) == _rules(game) else game
+    its = next((path for path in (game / godot_run.ROUND, home / godot_run.ROUND) if path.is_file()), game / godot_run.ROUND)
+    if its.is_file() and its.stat().st_mtime >= max((path.stat().st_mtime for path in (its.parent.parent / "Assets/Sim").glob("*.cs")), default=0):
         return its
-    walk = game / ".studio/walk.json"
-    others = [path for path in (walk, *sorted((game / "tests/tapes").glob("*.json"))) if path.is_file()]
+    others = [path for top in dict.fromkeys((game, home)) for path in (top / ".studio/walk.json", *sorted((top / "tests/tapes").glob("*.json"))) if path.is_file()]
     try:
         if not (game / "Assets/Sim/Sketch.cs").is_file():
             tape, _, _ = godot_run._round(game, work, None, 1, lambda line: None)
@@ -173,10 +226,12 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
     godot_run._its_own_copy(game)
     folder = Path(into) if into else game / MODELS
     folder.mkdir(parents=True, exist_ok=True)
-    with records.locked(folder / "models.json", 1), godot_run._Work() as work:
+    with records.locked(folder / "models.json", 1), godot_run._Work() as work, contextlib.ExitStack() as stack:
+        with contextlib.suppress(records.Busy):  # somebody waits for these, so they wait for nothing. But what comes later waits for them
+            stack.enter_context(running.in_line())
         since = time.monotonic()
         of, kit = print_of(game), _kit(game)
-        said = {"made": "", "of": of, "why": "", "models": []}
+        said = {"made": "", "of": of, "why": "", "more": 0, "models": []}
         old = {one["id"]: one for one in ((read(game) or {}).get("models", ()) if not into else ())}
         out, made, amiss = work / "out", set(), set()
         out.mkdir()
@@ -193,10 +248,12 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
 
         def listen(line):
             word, _, rest = line.removeprefix("@ ").partition(" ") if line.startswith("@ ") else ("", "", "")
-            if word == "list":
+            if word == "more":
+                said["more"] = int(rest)
+            elif word == "list":
                 said["models"] = [{**one, **{key: old.get(one["id"], {}).get(key) for key in ("turn", "poses", "sound")},
                                    **{key: old.get(one["id"], {}).get(key, "") for key in ("size", "print", "of")}} for one in json.loads(rest)]
-                for one, name in zip(said["models"], _told_apart(said["models"])):
+                for one, name in zip(said["models"], _told_apart(said["models"], game)):
                     one["name"] = name
                 save()
             elif word == "model":
@@ -248,6 +305,8 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
             report("PROBLEM: %d of %d have no picture yet, and a new go made none: %s" % (len(left), len(said["models"]), problem or "the time was not enough for one"))
         elif problem:
             report("Meanwhile " + problem)
+        if said["more"]:
+            report(MORE % said["more"])
         report("%d in all, after %d seconds" % (len(said["models"]), time.monotonic() - since))
         return said
 
@@ -266,7 +325,10 @@ def told(said):
         if some:
             lines.append(title)
             lines += ["  %-18s %s%s%s   %s" % (one["id"], one["name"], " x %d" % one["count"] if one["count"] > 1 else "", ", " + one["size"] if one["size"] else
-                                                ", %s seconds" % one["sound"]["seconds"] if one["sound"] else "", one["from"]) for one in some]
+                                                ", %s seconds" % one["sound"]["seconds"] if one["sound"] else "",
+                                                one["from"] + (", another kind of %s" % one["like"] if one.get("like") else "")) for one in some]
+    if said.get("more"):
+        lines.append(MORE % said["more"])
     return lines or [said.get("why") or "Nothing was found in this game that could be shown one by one."]
 
 

@@ -48,23 +48,25 @@ class TestPageFile(unittest.TestCase):
 
     def test_it_loads_nothing_from_anywhere(self):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
-        own = "`url(#${id})`"  # the colours of the curve below the story: a part of this very page, and its name is a number of the script
-        self.assertEqual((self.page.count(own), self.page.count('const id = "felt-" + (map.nr = map.nr || ++feelings.nr)')), (2, 1))
+        own = "`url(#${id})`"  # the colours of the road of the story: a part of this very page, and its name is a number of the script
+        self.assertEqual((self.page.count(own), self.page.count('id = "road-" + ++roadOf.nr')), (1, 1))
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page.replace(own, ""))
         # The pictures of a game, from this server: how it looks, those of its album, its film, and how it may look. The others show one of these that is on the page already.
         # What the server says stands in the address only as a value
         # `address` is that of a model's sheet or sound, and filePart makes each of them
         # `onShow` is given what the server has named: the pictures in several styles, and the star
-        self.assertEqual(self.page.count('el("img")'), 7 + 7)
+        self.assertEqual(self.page.count('el("img")'), 8 + 8)
         self.assertIn('const filePart = (slug, id, version, what) => "/api/model?project=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id) + "&version=" + encodeURIComponent(version)', self.page)
-        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
+        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/pointed?project=" + encodeURIComponent(w.project) + "&wish=" + encodeURIComponent(w.id)',
+                                                                   '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
                                                                    '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id))',
                                                                    'address; return it.decode().then(() => it, () => null); }', 'address',
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"',
                                                                    'm.shot ? "/api/picture?project=" + encodeURIComponent(g.slug) + "&moment=" + encodeURIComponent(m.id) + "&at=" + encodeURIComponent(m.shot) : "/api/draft?project=" + encodeURIComponent(g.slug) + "&name=" + encodeURIComponent(m.picture)',
-                                                                   'from.src', 'byKey(keyFor("answer")).querySelector("img").src',
+                                                                   'from.src', 'img.shows = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; }',
+                                                                   'byKey(keyFor("answer")).querySelector("img").src',
                                                                    'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
 
     def test_the_game_stands_large_before_all_that_was_settled(self):
@@ -336,7 +338,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_it_asks_only_the_routes_that_the_server_has(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
-                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model", "/api/styles"})
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model", "/api/styles", "/api/pulse", "/api/pointed"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
@@ -402,7 +404,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_the_mouse_presses_nothing_that_came_under_it_by_itself(self):
         """The lines over the open card went and it moved up, or a gate took the place of what the page suggests: a click that was
         meant for the note, or for "Start that", approved a gate. And where only the click was stopped, the first space that was typed did."""
-        self.assertIn("\n.path.moved button { pointer-events: none; }", self.page)
+        self.assertIn("\n.path.moved button, .path.moved ~ .wide button { pointer-events: none; }", self.page)
         self.assertIn(', path = byId("waiting").parentNode;\n', self.page)
         follow = self.made("followPath")
         steps = ['const idle = open === "next" && !chosen;', "if (idle && handy()) return;", "if (chosen || at(open) < 0) open = ", "  held = at(open) < 0 ? null : ", 'if (idle && held) path.classList.add("moved");']
@@ -1433,7 +1435,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "plans", "begun", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity", "faults", "newer", "show", "story", "tried", "models"]))
+                                                "requests", "experiments", "health", "activity", "faults", "newer", "show", "story", "tried", "models", "pulse"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])

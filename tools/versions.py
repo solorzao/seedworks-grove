@@ -1,7 +1,7 @@
 """From what the person says about a model to new versions of it, and into the game: the half of tools/models.py that writes.
 
 Controls: C1 (the ticket says what is wanted), C12 (it is made in a copy of its own), C3 and C19 (which version goes into the game is the person's word
-alone), C16 (event log: model.begun, model.kept, model.taken).
+alone), C16 (event log: model.begun, model.kept, model.taken, model.named).
 Principles: P4 (small reversible steps), P5 (every version stays), P6 (the person decides).
 
   python tools/models.py begin <game> hanne --wish W-1a2b3c                 the first round, or the next one, for what they said about hanne
@@ -46,6 +46,7 @@ MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 VERSION = re.compile(r"(%s)/([0-9]{1,3}[a-z])" % MODEL.pattern)
 MOST_SAYS = 200
 STAYS = "as-it-is"  # the choice that leaves the model as it is
+ONCE_MORE = "Your game has changed since this one was made, so it cannot go in as it is. The studio makes it once more, and it may look a little different. Then it goes into your game."
 ORDER = ("first", "second", "third", "fourth", "fifth")
 
 
@@ -68,11 +69,12 @@ def _about(slug, events=None):
 
 def of(slug, events=None):
     """{model: {"ticket": the newest, "round", "from": what the next version begins at, "versions": [{"version", "says", "from", "commit", "ticket"}],
-    "taken": the one that they took last, "laid": whether it lies in the copy, "said": their words of the newest round}}."""
+    "taken": the one that they took last, "laid": whether it lies in the copy, "said": their words of the newest round,
+    "took": [(version, ticket)], all that they ever took}}."""
     found = {}
     for e in _about(slug, events):
         data = wt.data_of(e)
-        one = found.setdefault(str(data.get("model")), {"ticket": "", "round": 0, "from": "", "versions": [], "taken": "", "laid": False, "said": ""})
+        one = found.setdefault(str(data.get("model")), {"ticket": "", "round": 0, "from": "", "versions": [], "taken": "", "laid": False, "said": "", "took": []})
         if e["type"] == "model.begun":
             one.update(ticket=e.get("ticket"), round=data.get("round", 1), said=data.get("said", ""), taken="", laid=False, **{"from": data.get("from", "")})
         elif e["type"] == "model.kept":
@@ -81,6 +83,7 @@ def of(slug, events=None):
             one["from"] = data.get("next", "")
         else:
             one.update(ticket=e.get("ticket"), taken=data.get("version", ""), laid=bool(data.get("laid")))
+            one["took"].append((one["taken"], one["ticket"]))
     return found
 
 
@@ -95,14 +98,61 @@ def newest(one):
     return sorted((v for v in one["versions"] if int(v["version"][:-1]) == one["round"]), key=lambda v: v["version"])
 
 
+def in_the_game(game, one):
+    """The version that the game has: the one that was taken last of those whose ticket is done, else ""."""
+    def landed(tid):
+        with contextlib.suppress(OSError):
+            meta = records.split_front_matter(records.read_text(Path(game) / "tickets" / ("%s.md" % tid)))[0]
+            return bool(meta) and meta.get("stage") == "done" and not ticket_tool.given_up(meta)
+        return False
+    return next((version for version, tid in reversed(one["took"] if one else ()) if version and tid and landed(tid)), "")
+
+
+MOST_NAME = 40
+
+
+def named(slug, events=None):
+    """{model: the name that the person has given it}, since a game was last begun under this name."""
+    found = {}
+    for e in fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events:
+        if e.get("project") == slug and e.get("type") == "project.created":
+            found = {}
+        elif e.get("project") == slug and e.get("type") == "model.named" and e.get("actor") == "human":
+            found[wt.data_of(e).get("model")] = wt.data_of(e).get("name")
+    return {model: name for model, name in found.items() if isinstance(model, str) and isinstance(name, str) and name}
+
+
+def name_it(game, model, name):
+    """The person calls a model so from now on, and "" takes their name for it back. Raises Refused and wt.Blocked."""
+    slug, name = wt.slug_of(Path(game).resolve()), records.one_line(name)
+    refused = fc.not_the_person("A name for %s" % model)
+    if refused:
+        fc.emit("control.blocked", "C19 human gates (P6): " + refused, project=slug, actor=fc.current_role(), control="C19", status="blocked")
+        raise wt.Blocked("C19", "C19 human gates (P6): " + refused)
+    if not _listed(game, model):
+        raise Refused("this is not there any more. Look at what the game is made of once more")
+    if len(name) > MOST_NAME:
+        raise Refused("a name has at most %d characters" % MOST_NAME)
+    if name != named(slug).get(model, ""):
+        was = name_of(game, model)
+        question._written(fc.emit("model.named", "%s is called %s" % (was, name) if name else "%s has the name again that the game gives it" % was, project=slug, actor="human", control="C19",
+                                  data={"model": model, "name": name}))
+
+
 def taken_by(slug, qid):
     """The versions that were taken with the answer to this question."""
     return {"%s/%s" % (wt.data_of(e).get("model"), wt.data_of(e).get("version")) for e in _about(slug) if e["type"] == "model.taken" and wt.data_of(e).get("answer") == qid}
 
 
+def once_more(slug, qid):
+    """What becomes of a version that they took with this answer and that does not fit onto the game any more, in words for them, else ""."""
+    found = next((wt.data_of(e) for e in _about(slug) if e["type"] == "model.taken" and wt.data_of(e).get("answer") == qid and not wt.data_of(e).get("laid")), None)
+    return found and ONCE_MORE or ""
+
+
 def name_of(game, model):
     """What the person knows it by."""
-    return str(_listed(game, model).get("name") or model.replace("-", " ").capitalize())
+    return str(named(wt.slug_of(Path(game).resolve())).get(model) or _listed(game, model).get("name") or model.replace("-", " ").capitalize())
 
 
 def _listed(game, model):
@@ -291,10 +341,16 @@ def _lay(place, copy, model, version):
     commit = version_of(place.slug, "%s/%s" % (model, version))["commit"]
     if not wt.commit_of(place.top, commit):
         return False  # it was made on another computer, and has not come from there
-    if wt.git(copy.folder, "cherry-pick", "--no-commit", commit, fine=None).code:
-        wt.git(copy.folder, "reset", "-q", "--hard")
-        return False
-    return True
+    if not wt.git(copy.folder, "cherry-pick", "--no-commit", commit, fine=None).code:
+        return True
+    wt.git(copy.folder, "reset", "-q", "--hard")
+    there = in_the_game(place.game, of(place.slug).get(model))  # each version is all in which it differs from the game without any: so the one that is in there goes out first
+    for way in (["revert", "--no-commit", version_of(place.slug, "%s/%s" % (model, there))["commit"]], ["cherry-pick", "--no-commit", commit]) if there and there != version else ():
+        if wt.git(copy.folder, *way, fine=None).code:
+            wt.git(copy.folder, "reset", "-q", "--hard")
+            return False
+    wt.git(copy.folder, "revert", "--quit", fine=None)  # else git waits for the end of it
+    return bool(there) and there != version
 
 
 def _seen_already(models, copy_game, model):
@@ -395,20 +451,24 @@ def ask(game, model, some=()):
     """Show versions to the person: those of the newest round, or these. Returns the question's id. Raises wt.Stop or question.Refused."""
     place = wt.find_place(game)
     one, name = of(place.slug).get(model), name_of(game, model)
-    shown = [v for v in one["versions"] if v["version"] in some] if one and some else newest(one) if one else []
+    there = in_the_game(place.game, one)
+    shown = [v for v in one["versions"] if v["version"] in some] if one and some else [v for v in newest(one) if v["version"] != there] if one else []
+    if there and (there in some or not shown):
+        raise Refused("%s/%s is in the game already, so nobody has to choose it" % (model, there))
     if not shown or len(shown) < len(set(some)):
         raise Refused("there is no such version of %s yet" % model)
     goes_on = _open(place.game, one)
     if goes_on in wt.MAY_LAND:
         raise Refused("%s is on its way into the game with the one that they took" % one["ticket"])
-    choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The new one", "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
+    new = "new " if goes_on else ""  # one that was made earlier is none
+    choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The %sone" % (new or "other "), "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
                 "decides": ["take-model %s/%s" % (model, v["version"])], "outcome": "%s goes into your game like this, as soon as it is checked." % name} for n, v in enumerate(shown[:5])]
-    leaves = {"id": STAYS, "label": "Leave %s as it is now" % name, "outcome": "%s stays as it is. The new versions are kept, and you can take one later." % name}
+    leaves = {"id": STAYS, "label": "Leave it as it is now", "means": "The new versions are kept" if len(shown) > 1 else "The new version is kept", "outcome": "%s stays as before. The new versions are kept, and you can take one later." % name}
     if goes_on:
         leaves["decides"] = ["give-up " + one["ticket"]]
     return question.ask(place.slug, {
         "title": "Which one shall it be: %s" % name, "about": ["%s %s" % (place.slug, one["ticket"])] if goes_on else [],
-        "text": "%s from what you said. Nothing of it is in your game yet." % ("Here is a new version, made" if len(shown) == 1 else "Here are %s new versions, made" % {2: "two", 3: "three"}.get(len(shown), len(shown))),
+        "text": "%s from what you said. Nothing of it is in your game yet." % ("Here is a %sversion, made" % new if len(shown) == 1 else "Here are %s %sversions, made" % ({2: "two", 3: "three"}.get(len(shown), len(shown)), new)),
         "fields": [{"id": "version", "label": "Which one do you like best?", "choices": [*choices, leaves], "words": "may",
                     "help": "Shall something still be different? Click the one that comes closest and write what. Then there are newer versions of it first, and nothing goes into your game yet."}],
         "then": "They wrote something, so nothing was taken. What they want to be different is the next round, from the version that they clicked:  python tools/models.py begin %s %s "
@@ -472,6 +532,26 @@ def given_up(game, tid):
     if wt.is_look(place, tid) and wt.copy_for(place, tid).folder.is_dir():
         with _quietly():
             wt.remove(place, tid)
+
+
+def landed(game, tid):
+    """The version that they took is in the game: its pictures are those of the game now, without a new start of it. One that the builder had to make once
+    more may look different, so its pictures are made by the next `show`."""
+    for model, one in of(wt.slug_of(Path(game).resolve())).items():
+        if one["ticket"] != tid or not one["taken"] or not one["laid"]:
+            continue
+        top = Path(game) / FOLDER
+        about = records.read_json(top / model / one["taken"] / "version.json")[0]
+        with contextlib.suppress(records.Busy), records.locked(top / "models.json", 1):
+            whole = records.read_json(top / "models.json")[0]
+            there = next((m for m in whole["models"] if isinstance(m, dict) and m.get("id") == model), None) if isinstance(whole, dict) and isinstance(whole.get("models"), list) else None
+            if there is None or not isinstance(about, dict) or not any(about.get(key) for key in ("turn", "poses", "sound")):
+                continue
+            for path in (top / model / one["taken"]).iterdir():
+                if path.suffix in (".webp", ".wav"):
+                    records.write_atomic(top / model / path.name, path.read_bytes())
+            there.update({key: about[key] for key in ("turn", "poses", "sound", "size") if about.get(key)}, print="%s-%s" % (tid, one["taken"]))
+            records.write_atomic(top / "models.json", (json.dumps(whole, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
 # --------------------------------------------------------------------------- the commands

@@ -24,7 +24,8 @@ pictures of the star are those that the person has seen, and not new ones.
 
 catalog/styles.json holds the styles. What draws them is the template's own Assets/Game/Kit/Style.cs and the classes beside it: tools/godot_styles.cs puts
 a drawing under them in a project that lies ready in .studio/styles/ of the studio, so the second time needs no build. Words lie in front of a style and
-stay sharp, as in a game, in the letters of the style, or in those of the drawing when it has none.
+stay sharp, as in a game, in the letters of the style, or in those of the drawing when it has none. A speech bubble goes in front with its words: these are
+the plain shapes, %d at most, in the group that the words stand in.
 
 Python stdlib only.
 """
@@ -56,14 +57,15 @@ SCENE, SAMPLE = "scene", STUDIO / "templates/scene/sample"
 STYLE, STAR = "Assets/STYLE.txt", "docs/star"
 BESIDE = ".studio/beside.png"
 WIDE, MOST = 1280, 240 * 1024  # of a picture that the person chooses from, and of the star: points, and bytes
-SAMPLE_WIDE, SAMPLE_MOST = 800, 69 * 1024
+SAMPLE_WIDE, SAMPLE_MOST = 800, 60 * 1024  # of the studio's own examples: eleven styles in three views stay under 2 MB
 CELL = 480  # points of a picture on a sheet
 SCENE_FILE = drafts.FOLDER + "/scene.cs"
 SHINES, MOST_LAMPS = 130, 16  # units, when a drawing does not say how far a lamp does, and so many lamps at most
 FLAMES = ("ffc27a", "fff0c0")  # what shines in the evening: tools/godot_styles.cs
 NEAR = (320, 180, 320)  # the middle, when a drawing does not say where to look
-LIMIT, TURN = 540, 600  # seconds for Godot, which takes about one for each picture without a graphics card, and to wait for another one
-__doc__ %= SHINES
+PLAIN, MOST_BOARD = {letters.SVG + name for name in ("path", "rect", "circle", "ellipse", "polygon", "polyline", "line")}, 5  # what a speech bubble is made of
+STILL, LIMIT, TURN = 300, 3600, 600  # seconds: for one picture, which takes about one without a graphics card, for all of one start, and to wait for another one
+__doc__ %= SHINES, MOST_BOARD
 
 
 # ---------------------------------------------------------------- the styles
@@ -138,7 +140,8 @@ def views_of(data):
 
 
 def _apart(data):
-    """(the drawing without its words, its words alone or "", the lines that Godot has to write into them)"""
+    """(the drawing without its words, its words alone or "", the lines that Godot has to write into them). What words lie on goes with them, as in a game:
+    dark words on a speech bubble could not be read any more where the style makes the bubble dark."""
     shapes, lines = letters.drawn(data)
     if not lines:
         return shapes.decode("utf-8"), "", []
@@ -147,16 +150,21 @@ def _apart(data):
     def word(part):
         return re.fullmatch(r"@\d+@", part.get("d", "")) is not None
 
-    def keep(part, words):
+    def board(group):
+        """What the words of this group lie on: the plain shapes in it. Where there are many, it is a house with a sign and no speech bubble."""
+        under = [part for part in group if part.tag in PLAIN and not word(part)]
+        return under if len(under) <= MOST_BOARD and any(len(part) and all(word(one) for one in part) for part in group) else []
+
+    def keep(part, words, front):
         """Does anything stay of this part? What is defined stays in both."""
         if part.tag in (letters.SVG + "defs", letters.SVG + "style"):
             return True
         for inside in list(part):
-            if not keep(inside, words):
+            if not keep(inside, words, front):
                 part.remove(inside)
-        return len(part) > 0 or word(part) == words
-    keep(alone, True)
-    keep(without, False)
+        return len(part) > 0 or (word(part) or part in front) == words
+    for root, words in ((alone, True), (without, False)):
+        keep(root, words, {part for group in root.iter(letters.SVG + "g") for part in board(group)})
     return tuple(ElementTree.tostring(one, encoding="unicode") for one in (without, alone)) + (lines,)
 
 
@@ -238,7 +246,7 @@ def draw(wanted, scene=None):
         raise godot_run.Problem(godot_run.NO_GODOT)
     for one in wanted:
         Path(one["to"]).parent.mkdir(parents=True, exist_ok=True)
-    starts, wrong, made = {}, [], set()
+    starts, wrong, made, late = {}, [], set(), False
     for one in wanted:
         starts.setdefault(one.get("style", "") if scene is not None else "", []).append(one)
     with _project(godot, scene) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
@@ -247,12 +255,16 @@ def draw(wanted, scene=None):
             file.write_text(json.dumps(some), encoding="utf-8")
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
-                                place / "game", LIMIT, also=godot_run._apart(place / "home"))
+                                place / "game", LIMIT, quiet=STILL, also=godot_run._apart(place / "home"))
+            late = late or ran.code is None
             made |= {line[7:] for line in ran.out.splitlines() if line.startswith("@ made ")}
             ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
             problem = godot_run.verdict(ran, "Godot")
             wrong += [problem] if problem else []
-    return wrong + ["%s: Godot cannot draw it" % Path(one["to"]).name for one in wanted if one["to"] not in made]
+    left = [Path(one["to"]).name for one in wanted if one["to"] not in made]
+    if late and left:
+        return wrong + ["there was no time for %d of %d pictures: %s. Ask for these alone, with --in and --views" % (len(left), len(wanted), ", ".join(left))]
+    return wrong + ["%s: Godot cannot draw it" % name for name in left]
 
 
 def _leaves_it_out(game):

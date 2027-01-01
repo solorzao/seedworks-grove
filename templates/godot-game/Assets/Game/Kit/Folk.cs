@@ -334,8 +334,7 @@ namespace Game.Runtime
                 Build.Stout => (0.60f, 0.60f, 0.30f, 0.215f, -0.04f),
                 _ => (0.74f, 0.54f, 0.20f, 0.20f, 0.02f),
             };
-            bool grown = Style.Now.Real && !Style.Now.Small; // no toy: a head as people have it, and no painted cheeks
-            if (grown) _size *= 0.74f;
+            if (Grown) _size *= 0.74f;
             _hip = _wide * 0.5f;
             _high = Legs + _torso + 2.9f * _size;
             _flat = build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f;
@@ -355,8 +354,8 @@ namespace Game.Runtime
             Model eyes = new Model(), mouth = new Model();
             for (int side = -1; side <= 1; side += 2)
             {
-                eyes.Pebble(Dark, new Vector3(side * 0.37f, 0f, 0f) * _size, new Vector3(0.095f, grown ? 0.085f : 0.15f, 0.05f) * _size);
-                eyes.Glow = -0.6f; eyes.Pebble(Colors.White, new Vector3(side * 0.37f + 0.035f, 0.06f, 0.045f) * _size, new Vector3(0.032f, 0.04f, 0.015f) * _size, 0f, 0, 1); eyes.Glow = 0f;
+                eyes.Pebble(Dark, new Vector3(side * (Grown ? 0.32f : 0.37f), 0f, 0f) * _size, new Vector3(0.095f, Grown ? 0.075f : 0.15f, 0.05f) * _size);
+                eyes.Glow = -0.6f; eyes.Pebble(Colors.White, new Vector3(side * (Grown ? 0.32f : 0.37f) + 0.035f, Grown ? 0.025f : 0.06f, 0.045f) * _size, new Vector3(0.032f, 0.04f, 0.015f) * (Grown ? 0.5f : 1f) * _size, 0f, 0, 1); eyes.Glow = 0f;
             }
             mouth.Pebble(new Color("8c3b3b"), Vector3.Zero, new Vector3(0.14f, 0.11f, 0.04f) * _size, 0f, 0, 1);
             _eyes = Part(eyes, new Vector3(0f, 0.95f, 0.85f) * _size, _neck);
@@ -387,6 +386,9 @@ namespace Game.Runtime
             Model.Who = null;
             if (holds != Holds.Nothing) Part(Held(holds), Vector3.Zero, Hand);
         }
+
+        /// <summary>No toy, but somebody who stands between true houses: a head as people have it, with a jaw and a nose, and no painted cheeks.</summary>
+        private static bool Grown { get { return Style.Now.Real && !Style.Now.Small; } }
 
         private Model Torso(Build build, Color coat, Color? scarf, Color? skirt)
         {
@@ -424,13 +426,15 @@ namespace Game.Runtime
             Model m = new Model();
             float r = _size;
             Vector3 At(float x, float y, float z) { return new Vector3(x, y, z) * r; }
-            m.Pebble(skin, Vector3.Zero, At(0.96f, 1f, 0.93f), 0f, 0, 3);
-            m.Pebble(skin.Lerp(new Color("e07a5f"), Style.Now.Real ? 0.08f : 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
+            float w = Grown ? 0.85f : 1f; // narrower
+            m.Pebble(skin, Vector3.Zero, At(0.96f * w, 1f, 0.93f), 0f, 0, 3);
+            if (Grown) { m.Pebble(skin, At(0f, -0.43f, 0.2f), At(0.58f, 0.62f, 0.66f), 0f, 0, 3); m.Tube(skin, 0.045f * r, 0.095f * r, At(0f, 0.14f, 0.87f), At(0f, -0.16f, 0.96f)); }
+            else m.Pebble(skin.Lerp(new Color("e07a5f"), 0.3f), At(0f, -0.13f, 0.95f), At(0.13f, 0.12f, 0.13f), 0f, 0, 1);
             for (int side = -1; side <= 1; side += 2)
             {
-                m.Pebble(skin, At(side * 0.95f, -0.04f, 0f), At(0.12f, 0.2f, 0.15f), 0f, 0, 1);
-                if (!Style.Now.Real || Style.Now.Small) m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
-                m.Tube(hair.Darkened(0.15f), 0.028f * r, 0.022f * r, At(side * 0.26f, 0.3f, 0.895f), At(side * 0.38f, 0.335f, 0.855f), At(side * 0.5f, 0.29f, 0.795f));
+                m.Pebble(skin, At(side * 0.95f * w, -0.04f, 0f), At(0.12f, 0.2f, 0.15f), 0f, 0, 1);
+                if (!Grown) m.Pebble(skin.Lerp(new Color("e8705a"), 0.34f), At(side * 0.53f, -0.27f, 0.715f), At(0.17f, 0.1f, 0.035f), 0f, 0, 1);
+                m.Tube(hair.Darkened(0.15f), 0.028f * r, 0.022f * r, At(side * 0.26f * w, 0.3f, 0.895f), At(side * 0.38f * w, 0.335f, 0.855f), At(side * 0.5f * w, 0.29f, 0.795f));
                 if (style == Hair.Braids)
                 {
                     m.Tube(hair, 0.17f * r, 0.13f * r, At(side * 0.82f, 0f, -0.35f), At(side * 1.16f, -0.35f, -0.25f), At(side * 1.2f, -0.95f, -0.12f));
@@ -439,12 +443,12 @@ namespace Game.Runtime
                 }
                 if (beard) m.Pebble(hair, At(side * 0.17f, -0.3f, 0.9f), At(0.21f, 0.09f, 0.11f), 0f, 0, 1);
             }
-            if (style == Hair.Bald) m.Pebble(hair, At(0f, -0.02f, -0.2f), At(1.03f, 0.42f, 0.9f), 0f, 0, 2);
-            else m.Pebble(hair, At(0f, 0.2f, -0.17f), At(1.05f, 0.98f, 1f), 0.02f, Number, 3);
+            if (style == Hair.Bald) m.Pebble(hair, At(0f, -0.02f, -0.2f), At(1.03f * w, 0.42f, 0.9f), 0f, 0, 2);
+            else m.Pebble(hair, At(0f, 0.2f, -0.17f), At(1.05f * w, 0.98f, 1f), 0.02f, Number, 3);
             if (style == Hair.Long) m.Pebble(hair, At(0f, -0.55f, -0.36f), At(1.08f, 1.45f, 0.62f), 0f, 0, 2);
             if (style == Hair.Bun) m.Pebble(hair, At(0f, 0.95f, -0.72f), At(0.42f, 0.4f, 0.4f), 0.05f, Number, 2);
             if (beard) m.Pebble(hair, At(0f, -0.62f, 0.47f), At(0.68f, 0.62f, 0.5f), 0.04f, Number, 2);
-            else m.Tube(new Color("a8504a"), 0.022f * r, 0.022f * r, At(-0.17f, -0.4f, 0.845f), At(0f, -0.46f, 0.845f), At(0.17f, -0.4f, 0.845f));
+            else m.Tube(Grown ? skin.Lerp(new Color("7a3a34"), 0.55f) : new Color("a8504a"), 0.022f * r, 0.022f * r, At(-0.17f, -0.4f, 0.845f), At(0f, Grown ? -0.42f : -0.46f, Grown ? 0.87f : 0.845f), At(0.17f, -0.4f, 0.845f));
             m.Place = Model.Turn(At(0f, 0.42f, -0.06f), 0f, -7f);
             if (hat == Hat.Cap)
             {

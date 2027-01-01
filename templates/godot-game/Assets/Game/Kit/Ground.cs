@@ -245,6 +245,18 @@ void fragment() {
         }
         private readonly List<Spot> _homes = new List<Spot>();
 
+        /// <summary>The street or the square on which the one is whom the camera follows, or the nearest house with a name, or null. For Pulse.cs.</summary>
+        internal string Near()
+        {
+            if (_followed < 0) return null;
+            int x = Mathf.RoundToInt(_her.X * 1000f), z = Mathf.RoundToInt(_her.Z * 1000f), least = 40000;
+            foreach (Streets town in _towns) foreach (Streets.Way one in town.Ways) if (!string.IsNullOrEmpty(one.Name) && one.Off(x, z, 0, out _, out _) <= 0) return one.Name;
+            string found = null;
+            foreach (Spot one in _homes)
+                if (!string.IsNullOrEmpty(one.Name) && one.Far(x, z) < least) (least, found) = (one.Far(x, z), one.Name);
+            return found;
+        }
+
         /// <summary>One shape at all these places, drawn as a few things however many they are. Without a material it has the one of the shape.
         /// What is small is left out far away. sink: so far it stands in the ground, for slopes.</summary>
         public void Strew(Spots places, Mesh mesh, Material material = null, float sink = 0.05f)
@@ -381,7 +393,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         public void Grass(Color grass, Color? flower = null)
         {
             if (Style.Now.Real) GrassShader.Code = TrueGrass;
-            Meadows(grass, grass, Style.Now.Real ? 42000 : 9000, 0);
+            Meadows(grass, grass, !Style.Now.Real ? 9000 : Modest ? 14000 : 42000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
         }
 
@@ -414,6 +426,48 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
                 many.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, chance.NextInt(628) * 0.01f), new Vector3(chance.NextInt(5600) * 0.01f, 0f, chance.NextInt(5600) * 0.01f)));
             AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 CustomAabb = new Aabb(-Vector3.One * 5000f, Vector3.One * 10000f) }); // it is always where the camera is
+        }
+
+        private static readonly Shader TuftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled, cull_disabled;
+uniform vec3 color : source_color; uniform vec3 flower : source_color; uniform float now = 0.0; uniform vec3 sun = vec3(0.6, 0.9, 0.4);
+varying vec3 c;
+" + Noise + @"
+void vertex() {
+  vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, foot = MODEL_MATRIX[3].xyz;
+  float by = COLOR.r * COLOR.r * 0.16 * (0.5 + sin(now * 1.7 + at.x * 0.3 + at.z * 0.22) * 0.6 + sin(now * 3.9 + at.x * 1.3) * 0.25);
+  VERTEX = (inverse(MODEL_MATRIX) * vec4(at + vec3(by, 0.0, by * 0.4), 1.0)).xyz;
+  float wide = bumps(foot.xz * 0.045), patch_ = bumps(foot.xz * 0.19 + 7.0); // the colour of the ground there, and lighter at the tips
+  c = mix(color, color * vec3(1.28, 1.12, 0.62), smoothstep(0.45, 0.8, wide) * 0.75);
+  c = mix(c, color * vec3(0.62, 0.82, 0.86), smoothstep(0.52, 0.78, patch_) * 0.55) * (0.86 + 0.5 * COLOR.r);
+  c = mix(c, flower, COLOR.g);
+  c *= mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * sun.y); NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * vec3(0.0, 1.0, 0.0)); }
+void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" };
+
+        /// <summary>One tuft of grass for Strew, as games have it that were begun before there was Grass, which costs less and covers all the land.</summary>
+        public Mesh Tuft(Color grass, Color? flower = null)
+        {
+            List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
+            List<Color> colors = new List<Color>();
+            List<int> corners = new List<int>();
+            void Point(Vector3 at, float up, float blossom) { points.Add(at); normals.Add(Vector3.Up); colors.Add(new Color(up, blossom, 0f)); corners.Add(corners.Count); }
+            for (int i = 0; i < 7; i++)
+            {
+                float turn = i * 2.4f, high = 0.28f + 0.16f * ((i * 5) % 7) / 7f;
+                Vector3 way = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)), side = new Vector3(-way.Z, 0f, way.X) * 0.035f, foot = way * (0.05f + 0.028f * i), tip = foot + way * 0.12f + Vector3.Up * high;
+                Point(foot - side, 0f, 0f); Point(foot + side, 0f, 0f); Point(tip, 1f, 0f);
+                if (flower == null || i % 3 != 0) continue;
+                for (int k = 0; k < 5; k++) // a blossom of five petals, seen from above and from the side
+                {
+                    Vector3 a = new Vector3(Mathf.Cos(k * 1.257f), 0.35f, Mathf.Sin(k * 1.257f)) * 0.085f, b = new Vector3(Mathf.Cos(k * 1.257f + 0.95f), 0.35f, Mathf.Sin(k * 1.257f + 0.95f)) * 0.085f;
+                    Point(tip, 1f, 0.75f); Point(tip + a, 1f, 1f); Point(tip + b, 1f, 1f);
+                }
+            }
+            ArrayMesh made = Shape(points, normals, colors, corners);
+            ShaderMaterial material = new ShaderMaterial { Shader = TuftShader };
+            material.SetShaderParameter(ColorName, grass); material.SetShaderParameter(FlowerName, flower ?? grass);
+            made.SurfaceSetMaterial(0, material);
+            Goes(material);
+            return made;
         }
 
         /// <summary>Puts there what the rules have built (Assets/Sim/Land.cs), the very same that stops who walks: houses, lanterns, benches, boats.</summary>

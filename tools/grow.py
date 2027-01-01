@@ -254,7 +254,10 @@ def lay(game, name, given, changed, base, numbers=()):
                 continue
             was = base(path)
             if here != was and not any(b"\0" in one for one in (here, was or b"", data)):  # letters and pictures cannot be put together: the sketch's own, which they have seen
-                data, twice = older._merged(here, was or b"", data, False)
+                try:
+                    data, twice = older._merged(here, was or b"", data, False)
+                except OSError:  # one file is no reason to go without the others
+                    twice = True
                 if twice:
                     own.append(path)
                     continue
@@ -327,6 +330,13 @@ def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=(),
             *("- `%s` of the sketch is called `%s` here, for the game has another `%s`. It does what it did." % (one, new, one) for one, new in (other or {}).items()),
             *("- `%s` of the sketch was not taken: it had changed the same lines as the newer one. Whoever needs its change brings it over." % path for path in own),
             *("- At the beginning %s" % line for line in wrong)]
+
+
+def not_laid(tid, where, why):
+    """The same when nothing of it could be laid in."""
+    return ["The sketch %s could not be laid in, and the copy is as if there were none. Why: %s" % (tid, why),
+            "- It lies in `%s`. Before anything else its rules (`%s`), its view, its pictures, sounds and words are brought over from there by hand: "
+            "the person has played it, and it is what they said yes to. qa: its stand-in (`%s`) belongs into `SimTests/StandIn.cs`." % (where, RULES, STAND_IN)]
 
 
 def main(argv=None):

@@ -80,6 +80,7 @@ float reach(float much) { return much; }
                 string its = Look(one, "fill") ?? fill, line = Look(one, "stroke") ?? stroke;
                 float thick = Number(Look(one, "stroke-width"), wide), much = seen * Number(Look(one, "opacity"), 1f);
                 Transform2D here = there * Moved((string)one.Attribute("transform"));
+                if (here.Determinant() == 0f) continue; // nothing of it is seen
                 if (kind == "g" || kind == "svg") { Lay(one, here, its, line, thick, much, thin, whole); continue; }
                 if (!Shapes.Contains(kind) || much < Solid) continue;
                 bool filled = Card(its, Look(one, "fill-opacity"), thin) && kind != "line", drawn = Card(line, Look(one, "stroke-opacity"), thin);
@@ -88,7 +89,8 @@ float reach(float much) { return much; }
                 if (size >= whole) continue; // the ground of the whole drawing, such as a sky: it has no edge that one sees
                 size = Mathf.Min(size, 400f);
                 float air = Mathf.Clamp((filled ? size : thick * by * 2f) * 0.05f, 0.3f, 4.5f);
-                Vector2 off = here.AffineInverse().BasisXform(new Vector2(0.75f, 0.5f) * air);
+                // A shape may be turned by itself. Its shadow lies outside of that, and so falls to the same side as all others
+                Vector2 off = there.AffineInverse().BasisXform(new Vector2(0.75f, 0.5f) * air);
                 XElement shadow = new XElement(Svg + "g", new XAttribute("transform", "translate(" + Text(off.X) + " " + Text(off.Y) + ")"));
                 int rings = air < 0.8f ? 2 : 7; // so many together look soft, and cost less than a blur
                 for (int i = 0; i < rings; i++) shadow.Add(Copy(one, filled, (drawn ? thick : 0f) + (i + 0.5f) / rings * 4f * air / by, "#140c28", 1f - Mathf.Pow(0.56f, 1f / rings)));
