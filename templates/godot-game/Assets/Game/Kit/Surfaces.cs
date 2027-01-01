@@ -299,7 +299,9 @@ vec3 heaven(vec3 d, bool clouded) {
   float a = lumps(q) + 0.05 * hills(q * 21.0) - 0.025, b = lumps(q + to), there = smoothstep(0.52, 0.72, a) * smoothstep(0.0, 0.16, y), dense = smoothstep(0.52, 0.86, a), shadow = smoothstep(0.45, 0.85, b);
   vec3 lit_ = light * (0.062 + 0.05 * forward * (1.0 - dense)), shade_ = light * 0.02 + vec3(0.1, 0.13, 0.19) * day + vec3(0.006, 0.01, 0.02);
   vec3 cloud_ = mix(lit_, shade_, clamp(0.15 + 0.85 * shadow * dense + 0.25 * dense, 0.0, 1.0)) + vec3(0.2, 0.28, 0.45) * 0.03 * dark;
-  return mix(c, mix(cloud_, c, 0.5 * exp(-y * 9.0)), there * 0.93);
+  float late = smoothstep(0.3, 0.05, sun.y) * (1.0 - dark * 0.6), glows = dot(light, vec3(0.03, 0.015, 0.0)); // in the evening: rose where the last light comes through at the edge, and grey within
+  cloud_ = mix(cloud_, mix(vec3(1.0, 0.45, 0.42) * glows * (0.75 + 0.8 * forward), vec3(0.09, 0.088, 0.118) * (0.4 + 2.2 * glows), clamp(1.25 * dense + 0.35 * shadow, 0.0, 1.0)), late);
+  return mix(c, mix(cloud_, c, 0.5 * exp(-y * 9.0)), there * mix(0.93, 0.8, late));
 }
 ";
         private static string TrueHeaven { get { return @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
@@ -308,9 +310,9 @@ varying vec3 way;
 void vertex() { way = mat3(MODEL_MATRIX) * VERTEX; }
 void fragment() { ALBEDO = heaven(normalize(way), true); }"; } }
 
-        private static string TrueAbove { get { return @"shader_type sky;
+        private static string TrueAbove { get { return @"shader_type sky; uniform float strong = 1.0;
 " + Noise + Rough_ + Air_ + @"
-void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = d.y > 0.0 ? min(c, vec3(4.0)) : c * vec3(0.3, 0.27, 0.22); }"; } }
+void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * vec3(0.3, 0.27, 0.22)) / strong; }"; } }
 
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
@@ -343,7 +345,7 @@ void fragment() {
         // ---- the light ----
 
         private ShaderMaterial _above;
-        private static readonly StringName WetName = "wet", UnevenName = "uneven";
+        private static readonly StringName WetName = "wet", UnevenName = "uneven", StrongName = "strong";
         private static ImageTexture _uneven;
 
         /// <summary>Hills in hills, without a seam where it begins again: red has four sizes of them, green only the largest, of which there are 64 on a side.</summary>
@@ -460,6 +462,10 @@ void fragment() {
             if (_shone.DistanceTo(sun + moon) + Mathf.Abs(_was - Dark) < 0.01f) return;
             _shone = sun + moon; _was = Dark;
             _above.SetShaderParameter(SunName, sun); _above.SetShaderParameter(MoonName, moon); _above.SetShaderParameter(DarkPart, Dark);
+            // while the sky is still light the eye sees what it lights: dark green, brown, a red coat. In the night less of it, and there the lamps say what one sees.
+            // Godot has no number for that alone: this one makes the sky in the mist as bright again, which the shader takes back
+            float strong = Style.Now.Small ? 1f : Mathf.Lerp(1f + 2.2f * (1f - Mathf.SmoothStep(0.05f, 0.4f, sun.Y)), 1.7f, Mathf.SmoothStep(0.72f, 1f, Dark));
+            Air.BackgroundEnergyMultiplier = strong; _above.SetShaderParameter(StrongName, strong);
         }
         private Vector3 _shone;
         private float _was = -9f;
