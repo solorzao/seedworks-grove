@@ -119,23 +119,25 @@ namespace Game.Runtime
         /// <summary>So much higher is the ground so far before it.</summary>
         private protected float Rise(float far) { return Under(_to + new Basis(Vector3.Up, Yaw) * Vector3.Back * far); }
 
-        /// <summary>Two parts of a leg from the hip to the ankle, with the knee to the front (1) or to the back (-1). Gives back where the ankle has come to.</summary>
+        /// <summary>Two parts of a leg from the hip to the ankle, with the knee to the front (1) or to the back (-1). Gives back where the ankle has come to.
+        /// Who turns around at once has one leg too far behind for a moment: it gets a little longer, which nobody sees, and the foot does not slip.</summary>
         private protected static Vector3 Bend(Node3D upper, Node3D lower, Vector3 hip, Vector3 ankle, float a, float b, float knee)
         {
             Vector3 way = ankle - hip;
-            float far = Mathf.Clamp(way.Length(), Mathf.Abs(a - b) + 0.01f, (a + b) * 0.998f);
+            float far = Mathf.Clamp(way.Length(), Mathf.Abs(a - b) + 0.01f, (a + b) * 1.4f), more = Mathf.Max(1f, far / ((a + b) * 0.998f));
+            a *= more; b *= more;
             way = way.Normalized();
             Vector3 front = (Vector3.Back - way * way.Z).Normalized() * knee;
             float along = (a * a - b * b + far * far) / (2f * far);
             Vector3 middle = hip + way * along + front * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
-            Hang(upper, hip, middle); Hang(lower, middle, hip + way * far);
+            Hang(upper, hip, middle, more); Hang(lower, middle, hip + way * far, more);
             return hip + way * far;
         }
 
-        private static void Hang(Node3D limb, Vector3 from, Vector3 to) // it is made so that it hangs down from its beginning
+        private static void Hang(Node3D limb, Vector3 from, Vector3 to, float more) // it is made so that it hangs down from its beginning
         {
             Vector3 up = (from - to).Normalized(), right = up.Cross(Vector3.Back).Normalized();
-            limb.Transform = new Transform3D(new Basis(right, up, right.Cross(up)), from);
+            limb.Transform = new Transform3D(new Basis(right, up * more, right.Cross(up)), from);
         }
 
         protected static MeshInstance3D Part(Model model, Vector3 at, Node3D under)

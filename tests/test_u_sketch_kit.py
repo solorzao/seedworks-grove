@@ -463,17 +463,20 @@ public sealed partial class KeysTest : SceneTree
             }
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
             Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
-            Figure climber = space.Figure(Build.Child, 4); climber.Ground = (x, z) => 0.5f * z + 0.1f * Mathf.Sin(x);
             float off = 0f, drag = 0f, even = 0f;
-            for (int i = 0; i < 700; i++) // up a hill, down again, across it, and then along a jetty above it
+            foreach (float pace in new[] { 1f, 1.0125f }) // with the second one she turns around just when one leg is far behind
             {
-                float way = i < 300 ? i * 0.045f : 13.5f - Mathf.Min(i - 300, 200) * 0.06f, x = Mathf.Max(0, i - 500) * 0.04f;
-                climber.Go(new Vector3(x, climber.Ground(x, way) + (i < 600 ? 0f : 1f), way)); climber.Step(i);
-                Vector3[] are = { climber.GetChild<Node3D>(3).GlobalPosition, climber.GetChild<Node3D>(6).GlobalPosition };
-                int stands = new Vector2(are[0].X - were[0].X, are[0].Z - were[0].Z).Length() < new Vector2(are[1].X - were[1].X, are[1].Z - were[1].Z).Length() ? 0 : 1;
-                if (i > 5 && i < 600) { drag = Mathf.Max(drag, new Vector2(are[stands].X - were[stands].X, are[stands].Z - were[stands].Z).Length()); off = Mathf.Max(off, Mathf.Abs(are[stands].Y - 0.045f - climber.Ground(are[stands].X, are[stands].Z))); }
-                if (i > 680) even = Mathf.Max(even, Mathf.Abs(are[stands].Y - 0.045f - climber.Position.Y));
-                were = are;
+                Figure climber = space.Figure(Build.Child, 4); climber.Ground = (x, z) => 0.5f * z + 0.1f * Mathf.Sin(x);
+                for (int i = 0; i < 700; i++) // up a hill, down again, across it, and then along a jetty above it
+                {
+                    float way = pace * (i < 300 ? i * 0.045f : 13.5f - Mathf.Min(i - 300, 200) * 0.06f), x = Mathf.Max(0, i - 500) * 0.04f;
+                    climber.Go(new Vector3(x, climber.Ground(x, way) + (i < 600 ? 0f : 1f), way)); climber.Step(i);
+                    Vector3[] are = { climber.GetChild<Node3D>(3).GlobalPosition, climber.GetChild<Node3D>(6).GlobalPosition };
+                    int stands = new Vector2(are[0].X - were[0].X, are[0].Z - were[0].Z).Length() < new Vector2(are[1].X - were[1].X, are[1].Z - were[1].Z).Length() ? 0 : 1;
+                    if (i > 5 && i < 600) { drag = Mathf.Max(drag, new Vector2(are[stands].X - were[stands].X, are[stands].Z - were[stands].Z).Length()); off = Mathf.Max(off, Mathf.Abs(are[stands].Y - 0.045f - climber.Ground(are[stands].X, are[stands].Z))); }
+                    if (i > 680) even = Mathf.Max(even, Mathf.Abs(are[stands].Y - 0.045f - climber.Position.Y));
+                    were = are;
+                }
             }
             GD.Print("on a slope a standing foot moved by ", drag, " at most and was ", off, " off the ground, on a jetty ", even);
             Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.02f && off < 0.035f && even < 0.035f);
