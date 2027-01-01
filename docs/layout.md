@@ -214,6 +214,8 @@ Assets/
                              Kit/Indoors.cs draws the rooms with their light, Kit/Furniture.cs what stands in them,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kit/Town.cs a town, and leads the camera through its alleys,
+                             Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
+                             are stone, wood, glass, water, leaves and light as they are, for RealStyle.cs,
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
                              Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the

@@ -152,6 +152,7 @@ void fragment() {
             }
             Shine();
             Dusk(Dark);
+            if (_above != null) { Light(from, Dark); Above(sun, moon); }
             Daylight(); // and in the room where one is
         }
 
@@ -212,6 +213,7 @@ void fragment() {
             if (tick == _seen) return;
             _seen = tick;
             Clearing(tick);
+            if (Style.Now.Small) Focus();
             foreach (ShaderMaterial one in _goes) one.SetShaderParameter(NowName, tick / 60f);
             Floating(eye);
             if (_lamps.Count == 0) return;
