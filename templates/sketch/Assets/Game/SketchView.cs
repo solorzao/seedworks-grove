@@ -27,7 +27,6 @@ namespace Game.Runtime
             Sounds.Sing(Night);
         }
 
-        public override void _Input(InputEvent what) { InputSource.Hear(what); }
 
         protected override void Live()
         {

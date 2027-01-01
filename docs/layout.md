@@ -102,6 +102,7 @@ tools/
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
+  godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
@@ -192,6 +193,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows: of several moments the one on which most is to be seen. Not in git |
 | `<the game in a sketch's copy>/Assets/ASSUMED.txt` | the agent `builder` | what it had to choose because nobody has said it, a sentence in each line. The page shows the first five beside the sketch |
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
+| `<game>/.studio/round.json` | `tools/godot_run.py` (`picture --played`) | the round that the game's own stand-in has played for the last such picture. It is no tape of the game's, and no check reads it. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |

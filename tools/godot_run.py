@@ -32,6 +32,13 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  one picture. Without a file that is .studio/looks.png, and the moment on
                                                  which most is to be seen alone .studio/look.png, and when --ticks is not given
                                                  either, the last ten seconds .studio/film.png, which the page shows as a film.
+  python tools/godot_run.py picture <game_dir> [<file.png>] --played [--seed 2] [--ticks 120,300,480]
+                                                 The same of a real round: the game's own stand-in (SimTests/Measure.cs) plays
+                                                 it from the beginning to the end and into the next, or for two minutes when
+                                                 the game does not say when a round is over. .studio/round.json in the game keeps it.
+                                                 The same seed is the same round, so a moment of it can be asked for again.
+                                                 When the stand-in cannot play, or nothing comes of it, it says so and shows
+                                                 tests/tapes/sample.json.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
                                                  how long, how loud and how high it is, and what would be heard as a fault, such
@@ -164,8 +171,12 @@ SOUNDS = Path(__file__).resolve().parent / "godot_sounds.cs"
 SOUNDS_SCRIPT, EAR, KIT = "Assets/Tests/StudioSounds.cs", "Assets/Tests/Ear.cs", "Assets/Game/Kit"  # where it lies in the copy, and what it needs there
 HEARD = ".studio/sounds.png"  # where the picture of a game's sounds lies
 SOUNDS_LIMIT = 120  # seconds, which takes about 3
+PLAY = Path(__file__).resolve().parent / "godot_play.cs"  # lets the stand-in of an older game play
+ROUND = ".studio/round.json"  # what the stand-in did, of --played. It is no tape of the game's: nobody has recorded it
+SAMPLE = "tests/tapes/sample.json"
+PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
@@ -208,6 +219,8 @@ _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
+_PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
+_ROUND_BY_ITSELF = re.compile(r"\bvoid StandIn\s*\(\s*ISimulation\b"), re.compile(r"\bRun\s*\(\s*int \w+,\s*int \w+,\s*Tuning \w+\s*\)")  # now, and in older games
 _FILMED = re.compile(r"^@ film (\d+)\n", re.M)  # and how many lie in the film
 _SOUND = re.compile(r"^@ (sound|wrong) (.*)", re.M)  # godot_sounds.cs says one of a sound, and the other of what is wrong with it
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
@@ -1684,6 +1697,84 @@ class _Recorded(_Values):
         return {"STUDIO_TAPE": str(self.path), **_apart(home)}
 
 
+def _player(game, home):
+    """Build the program that lets the game's own stand-in play, in the folder `home`, or take it from the last time. Returns its file. The
+    game's tests stay out of it, and its own Program.cs, too: an older one cannot do it."""
+    its = [path for path in sorted((game / "SimTests").glob("*.cs")) if path.name not in ("Program.cs", "Tests.cs", "EveryGame.cs")]
+    text = "\n".join(path.read_text(encoding="utf-8-sig") for path in its)
+    asked, whole = (shape.search(text) for shape in _ROUND_BY_ITSELF)
+    if not asked and not whole:
+        raise Problem("SimTests/Measure.cs holds no stand-in that could play")
+    (home / "SimTests").mkdir(parents=True)
+    shutil.copytree(game / "Assets/Sim", home / "Assets/Sim")
+    for path in (*its, TEMPLATE / "SimTests/SimTests.csproj", TEMPLATE / "SimTests/Program.cs" if asked else PLAY):
+        shutil.copyfile(path, home / "SimTests" / path.name)
+    if asked:  # without the tests, which that program would begin when it is asked for nothing
+        (home / "SimTests/EveryGame.cs").write_text("namespace SimTests { static class EveryGame { public static int RunAll() { return 1; } } }", encoding="utf-8")
+    else:
+        step, world = TAPE_PLACES["Assets/Sim/World.cs"][0], home / "Assets/Sim/World.cs"
+        text = world.read_text(encoding="utf-8-sig")
+        if text.count(step) != 1:
+            raise Problem(f"nobody can see what its stand-in does: `{step}` has to stand in Assets/Sim/World.cs exactly once")
+        world.write_text(text.replace(step, step + " { SimTests.StudioPlay.Saw(this, commands); StudioStep(commands); } private void StudioStep("
+                                      "IReadOnlyList<Command> commands)"), encoding="utf-8")
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise Problem("dotnet was not found")
+
+    def make():
+        ran = run([dotnet, "build", "SimTests/SimTests.csproj", "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false",
+                   "--artifacts-path", home / "made", *factory_common.DOTNET_BUILD_ALONE], home, PLAY_BUILD_LIMIT)
+        shutil.rmtree(home / "made/obj", ignore_errors=True)
+        if ran.code is None:
+            return f"its stand-in was not built within {PLAY_BUILD_LIMIT} seconds"
+        return "its stand-in does not build: " + (build_errors(ran.out + "\n" + ran.err, home) or (ran.out + ran.err).strip()[-300:]) if ran.code else None
+    try:
+        _must(_once(game / SHELF, "played", lambda: sum_of(dotnet_here(home), _prints(home, everything(home))), home, make))
+    except OSError:  # a program holds a file of the shelf
+        _must(make())
+    return home / "made/bin/SimTests/debug/SimTests.dll"
+
+
+def _round(game, work, seed, last, report):
+    """Let the game's stand-in play a round, into ROUND, and say how it went. `last`: the last moment that is asked for. Without a seed it is the
+    first of three rounds in which something is counted. Returns the file with the recording, or that of SAMPLE, which was all there was before, and the
+    stretches of ticks in which a round was over."""
+    its, tape, shipped = game / ROUND, work / "round.json", game / "Assets/tuning.json"
+    its.parent.mkdir(exist_ok=True)
+    records._past_a_meeting(lambda: its.unlink(missing_ok=True))  # an older one would show another game
+    try:
+        program = _player(game, work / "play")
+
+        def go(seed, *more):
+            ran = run([shutil.which("dotnet"), program, f"--play={tape}", f"--seed={seed}", *([f"--tuning={shipped}"] if shipped.is_file() else []), *more],
+                      work, PLAY_LIMIT)
+            said = _PLAYED.search(ran.out)
+            if ran.code != 0 or not said:
+                raise Problem("its stand-in stopped: " + ((ran.err or ran.out).strip()[-300:] or f"it was not done within {PLAY_LIMIT} seconds"))
+            return said
+        for one in (1, 2, 3) if seed is None else (seed,):
+            said = go(one)
+            if re.search(r"=(?!0\b)", said[5]):
+                break
+        else:
+            if seed is None:
+                raise Problem("nothing came of it in three rounds: " + said[5].strip())
+        if last > int(said[2]):
+            said = go(one, f"--ticks={last}")
+        if not json.loads(tape.read_text(encoding="utf-8"))["commands"]:
+            raise Problem("its stand-in did nothing")
+    except (Problem, OSError, UnicodeError) as e:
+        if not (game / SAMPLE).is_file():
+            raise Problem(f"no round was played: {e}. There is no {SAMPLE} either") from e
+        report(f"No round was played, so this is {SAMPLE}: {e}")
+        return game / SAMPLE, []
+    shutil.copyfile(tape, its)
+    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()), {
+        "-": "The game does not say when a round is over (Over in SimTests/Measure.cs). ", "0": "No round came to its end. "}.get(said[3], ""), its))
+    return its, [range(int(since), int(until or said[2]) + 1) for since, until in re.findall(r"(\d+)-(\d*)", said[4] or "")]
+
+
 def _with_tape(game):
     """What the two places in a game are to be, so that it can play a recorded game: {name: text}."""
     found = {}
@@ -1885,12 +1976,23 @@ def _is_film_of(path, of):
     return False
 
 
-def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say):
+def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say, played=False, seed=None):
     """Play a copy of the game for so many ticks, with nobody at the keys or as it was recorded in `tape`, and save what its window
     shows then. `ticks` is one number or a list of them. On Windows and on a Mac the window opens for a moment. Returns a Problem
     when something was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong. When the drawing
-    crashes without a graphics card, it is tried once more. When the time is nearly up, the moments that are there are saved."""
+    crashes without a graphics card, it is tried once more. When the time is nearly up, the moments that are there are saved.
+    With `played` the tape is a round that the game's own stand-in plays first."""
     game, godot = _game(game_dir), _godot()
+    if played and (tape or tuning or variant) or seed is not None and not played:
+        raise Problem("--played makes a recording of its own, so it goes without --tape and --variant. --seed is for --played alone")
+    ends = []
+    if played:
+        if (game / "Assets/Sim/Sketch.cs").is_file():
+            raise Problem(f"this is a quick sketch. `python tools/sketch.py try` lets its stand-ins play, and then --tape {ROUND} in it shows a round")
+        _its_own_copy(game)
+        _with_tape(game)
+        with _Work() as work:
+            tape, ends = _round(game, work, seed, max(ticks if isinstance(ticks, list) else [ticks or 1]), report)
     if tape and (tuning or variant):
         raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
     values = _Recorded(tape, report) if tape else _Values(tuning, variant, report)
@@ -1928,6 +2030,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                f"--seconds={limit - PICTURE_SAVING}",
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
+               *([f"--ended={','.join(str(n) for n in ticks if any(n in end for end in ends))}"] if alone and ends else []),
                *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
                *values.given]
         also = values.put_into(work / "game", work / "home") if tape else _apart(work / "home")
@@ -2031,6 +2134,8 @@ def main(argv=None):
             p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {LOOK}, and {LOOKS} for several moments)")
             p.add_argument("--ticks", type=_moments, help="how long the game plays before that; 60 are a second (default 60). Several, such as "
                            "120,300,480, come into one picture")
+            p.add_argument("--played", action="store_true", help="let the game's own stand-in play a round first, and show that")
+            p.add_argument("--seed", type=int, help="with --played: another round")
             p.add_argument("--tape", help=f"a recorded game to play, such as one of tests/tapes/ (without --ticks: {MOMENTS} moments of it)")
         if name == "sounds":
             p.add_argument("--waves", help="a folder outside the game for each sound as a .wav file")
@@ -2057,7 +2162,7 @@ def main(argv=None):
         elif args.command == "sounds":
             sounds(args.game_dir, args.waves)
         else:
-            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape))
+            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape, *([_say, args.played, args.seed] if args.played or args.seed is not None else [])))
         return 0
     except (Problem, OSError) as e:
         if getattr(e, "said", ""):

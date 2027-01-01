@@ -309,6 +309,13 @@ before anything is approved; a variant with `paddle_speed` 0 gives:
 PROBLEM E-0003: variant b: tuning: paddle_speed must be from 1 to 90000
 ```
 
+**A round of the stand-in, to look at.** The same stand-in plays a whole round for the picture and the film of the game
+(from the studio's folder). What it did lies in `.studio/round.json`, which is none of the game's own tapes:
+
+```powershell
+python tools/godot_run.py picture <game> --played
+```
+
 **The runner.** From this folder:
 
 ```powershell

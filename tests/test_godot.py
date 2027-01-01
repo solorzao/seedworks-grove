@@ -2187,6 +2187,15 @@ class PictureTests(TempFolder):
         self.assertNotIn(film.resolve(), [path.resolve() for path in written])
         self.assertEqual([path.name for path in film.parent.glob("film*")], ["film.png"])
 
+    def test_a_round_of_the_stand_in_is_shown_and_the_end_of_it_is_not_the_picture_of_the_game(self):
+        """The panel at the end of a round hid the game, and more was to be seen on it than anywhere else."""
+        played = mock.Mock(return_value=(self.tape(), [range(40, 70), range(150, 201)]))
+        with mock.patch.object(self, "file", None), mock.patch.object(godot_run, "_round", played):
+            self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], played=True, seed=3))
+        self.assertEqual(played.call_args.args[2:4], (3, 1))
+        self.assertIn("--ended=44,66,155,177,200", self.cmd)
+        self.assertEqual(godot_run.film_in(self.game / godot_run.FILM)["moments"], 34)
+
     def test_a_recorded_game_is_played_with_its_own_values_and_not_with_those_of_the_game(self):
         (self.game / "Assets/tuning.json").write_text('{"paddle_speed": 5}', encoding="utf-8")
 

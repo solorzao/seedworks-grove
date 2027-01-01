@@ -11,12 +11,15 @@
 //                                                          their defaults, and its counter names
 //   dotnet run --project SimTests -- --measure --seeds=1,2,3 --ticks=3600
 //                                                          one "MEASURE seed=1 <counter>=.. ..." line per seed (C27)
+//   dotnet run --project SimTests -- --play=.studio/round.json   the stand-in plays a whole round and the beginning of
+//                                                          the next, and that is written down as a tape. One line says how it
+//                                                          went. To see it: python tools/godot_run.py picture <game> --played
 //
-//   --tuning=<file> gives --smoke, --record-sample and --measure a set of tuning values
+//   --tuning=<file> gives --smoke, --record-sample, --measure and --play a set of tuning values
 //   ({"<name>": 900}); absent means the game's defaults. A replayed tape carries its own.
 //
-// At most one mode per run: --replay, --record-sample, --smoke, --measure or
-// --tuning-defaults; none runs the unit tests. Options: --ticks=N, --seed=N (--smoke),
+// At most one mode per run: --replay, --record-sample, --smoke, --measure, --play or
+// --tuning-defaults; none runs the unit tests. Options: --ticks=N, --seed=N (--smoke, --play),
 // --seeds=A,B,C (--measure), --expect-hash=H (--replay), --tuning=<file>.
 // Anything else (a misspelt or repeated argument, two modes, --tuning with a
 // mode that takes none, a seed listed twice) prints "ERROR: ..." on stderr and
@@ -26,6 +29,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using Game.Sim;
 
@@ -66,6 +70,8 @@ namespace SimTests
                 string tuningPath = Arg(args, "--tuning");
                 Tuning tuning = tuningPath != null ? Tuning.Load(tuningPath) : Tuning.Default;
                 if (record != null) return RecordSample(record, tuning);
+                string play = Arg(args, "--play");
+                if (play != null) return Play(play, IntArg(args, "--seed", 1), Arg(args, "--ticks"), tuning);
                 if (Array.IndexOf(args, "--measure") >= 0)
                 {
                     return RunMeasure(Arg(args, "--seeds"), Arg(args, "--ticks"), tuning);
@@ -198,9 +204,7 @@ namespace SimTests
         private static int RunMeasure(string seedList, string ticksText, Tuning tuning)
         {
             List<int> seeds = ParseSeeds(seedList);
-            int ticks = 3600;
-            if (ticksText != null && (!int.TryParse(ticksText, NumberStyles.None, CultureInfo.InvariantCulture, out ticks) || ticks < 1))
-                throw new ArgumentException("--ticks must be a whole number of at least 1, got '" + ticksText + "'");
+            int ticks = ticksText == null ? 3600 : ParseTicks(ticksText);
 
             // Measure everything first: a failure on any seed prints no partial table.
             List<string> lines = new List<string>();
@@ -218,12 +222,85 @@ namespace SimTests
             return 0;
         }
 
+        // ------------------------------------------------------------ a round of the stand-in
+        private const int TwoMinutes = 7200, Longest = 10800;   // of a game that does not say when a round is over, and of a round that never is
+        private const int Least = 600;                          // a round that is over at once is followed by more of them
+        private const int Looks = 150, GivesUp = 450, Next = 90; // the end is looked at, no new round begins, and the new one has begun
+
+        /// <summary>The stand-in plays one whole round and the beginning of the next, or <paramref name="ticks"/> of the very same game. After the end it waits a moment, as a person does.</summary>
+        private static int Play(string path, int seed, string ticksText, Tuning tuning)
+        {
+            string refused = NoPlaceForARound(path);
+            if (refused != null) throw new ArgumentException(refused);
+            int asked = ticksText == null ? 0 : ParseTicks(ticksText);
+            Func<ISimulation, bool> says = RoundIsOver();
+            int most = asked > 0 ? asked : says == null ? TwoMinutes : Longest;
+            Tape tape = new Tape();
+            tape.Seed = seed;
+            tape.Tuning = tuning;
+            World world = GameFactory.CreateWorld(seed, tuning);
+            Rng chance = new Rng(seed ^ 0x57A4D); // as in Measured
+            List<Command> batch = new List<Command>();
+            List<string> ends = new List<string>();             // from which tick until which a round was over: "300-451"
+            bool over = false;
+            for (int since = 0; world.Tick < most; since++)
+            {
+                if (says != null && says(world.Sim) != over)
+                {
+                    over = !over;
+                    since = 0;
+                    if (over) ends.Add(world.Tick + "-");
+                    else ends[ends.Count - 1] += world.Tick;
+                }
+                if (asked == 0 && ends.Count > 0 && world.Tick >= Least && since >= (over ? GivesUp : Next)) break;
+                batch.Clear();
+                if (!over || since >= Looks) Measure.StandIn(world.Sim, world.Tick, chance, batch);
+                foreach (Command command in batch) tape.Add(world.Tick, command);
+                world.Step(batch);
+                string problem = world.Sim.Validate();
+                if (problem != null) throw new InvalidOperationException("tick " + world.Tick + ": " + problem);
+            }
+            tape.Ticks = world.Tick;
+            string hash = world.StateHash();
+            if (tape.Replay().StateHash() != hash)
+                throw new InvalidOperationException("the round, played again from its recording, goes another way: something changes the game besides the commands");
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+            tape.Save(path);
+            StringBuilder line = new StringBuilder("PLAYED seed=" + seed + " ticks=" + tape.Ticks + " rounds=" + (says == null ? "-" : ends.Count.ToString()));
+            if (ends.Count > 0) line.Append(" over=").Append(string.Join(",", ends));
+            line.Append(" hash=").Append(hash);
+            foreach (KeyValuePair<string, long> kv in Measure.Counters(world.Sim)) line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
+            Console.WriteLine(line);
+            return 0;
+        }
+
+        /// <summary>Over in Measure.cs, or null in a game that has none: it is not asked for by its name, for older games are played with this file too.</summary>
+        private static Func<ISimulation, bool> RoundIsOver()
+        {
+            MethodInfo over = typeof(Measure).GetMethod("Over");
+            return over == null ? null : (Func<ISimulation, bool>)Delegate.CreateDelegate(typeof(Func<ISimulation, bool>), over);
+        }
+
+        /// <summary>Why a round of the stand-in may not be written there, or null. In a game it goes into .studio: nobody has recorded it, so it is none of the tapes in tests/.</summary>
+        public static string NoPlaceForARound(string path)
+        {
+            string full = Path.GetFullPath(path), inside = "";
+            if (!full.EndsWith(".json", StringComparison.Ordinal)) return "--play writes a .json file, and not " + path;
+            for (string folder = full; folder != null; folder = Path.GetDirectoryName(folder))
+            {
+                if (File.Exists(Path.Combine(folder, "game.json")))
+                    return inside == ".studio" ? null : "--play writes into the game's .studio folder or outside of the game, and not to " + path;
+                inside = Path.GetFileName(folder);
+            }
+            return null;
+        }
+
         // ------------------------------------------------------------ arg helpers
         private static readonly string[] ModeFlags = { "--smoke", "--measure", "--tuning-defaults" };   // written bare
-        private static readonly string[] ModeOptions = { "--replay", "--record-sample" };               // written --name=value
+        private static readonly string[] ModeOptions = { "--replay", "--record-sample", "--play" };     // written --name=value
         private static readonly string[] Options = { "--ticks", "--seed", "--seeds", "--expect-hash", "--tuning" };
-        private static readonly string[] TuningModes = { "--smoke", "--record-sample", "--measure" };
-        private const string ModeList = "--replay, --record-sample, --smoke, --measure, --tuning-defaults";
+        private static readonly string[] TuningModes = { "--smoke", "--record-sample", "--measure", "--play" };
+        private const string ModeList = "--replay, --record-sample, --smoke, --measure, --play, --tuning-defaults";
 
         /// <summary>
         /// What is wrong with the command line, or null when it is one this program
@@ -254,7 +331,7 @@ namespace SimTests
             if (modes.Count > 1) return "only one of " + ModeList + " can be given, got " + string.Join(" and ", modes);
             if (tuning && (modes.Count == 0 || Array.IndexOf(TuningModes, modes[0]) < 0))
             {
-                return "--tuning is only used by --smoke, --record-sample and --measure"
+                return "--tuning is only used by --smoke, --record-sample, --measure and --play"
                     + (modes.Count == 0 ? "; no mode was given" : ", not by " + modes[0]);
             }
             return null;
@@ -276,6 +353,14 @@ namespace SimTests
                 seeds.Add(seed);
             }
             return seeds;
+        }
+
+        private static int ParseTicks(string text)
+        {
+            int ticks;
+            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ticks) || ticks < 1)
+                throw new ArgumentException("--ticks must be a whole number of at least 1, got '" + text + "'");
+            return ticks;
         }
 
         private static string Arg(string[] args, string name)
