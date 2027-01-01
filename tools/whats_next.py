@@ -921,9 +921,10 @@ def _story(view, asked, slug, place, folder, roles, tickets, news):
     last = news[-1]["ts"] if news else ""
     if news and "tech-lead" not in roles and _still(slug):
         out.append((["changed"], "See what your change in the story means for your game", (
-            "The tech-lead agent, in the background, for %s and its task \"A change in the story\". What the person has changed: %s. All of it: python tools/story.py show %s. "
+            "The tech-lead agent, in the background, for %s and its task \"A change in the story\". What the person has changed: %s. All of it: python tools/story.py show %s, and once it is saved "
+            "git log -p -3 -- %s/docs/story.txt. "
             "Their click is the sign-off for it. Commit what the agent has written, hand what it says about a ticket in work to whoever builds that, and then, in these words: "
-            "%s\"%s\" --set until=%s") % (place, "; ".join(map(_told_of, news[-12:])), place, tells, FOLLOWED, last)))
+            "%s\"%s\" --set until=%s") % (place, "; ".join(map(_told_of, news[-12:])), place, place, tells, FOLLOWED, last)))
     wishes = sorted((w for w in view.get("wishes", []) if (w["project"], w["kind"], w["state"]) == (slug, "story", wish.WAITS)), key=lambda w: w["made"])
     if not wishes or "designer" in roles or not _still(slug) or "%s %s" % (slug, wishes[0]["id"]) in _in_hand(view):
         return out
