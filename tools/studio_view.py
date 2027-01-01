@@ -1488,16 +1488,22 @@ def _models(dir_, slug, asked, told, events, tickets):
 STYLED = re.compile(r"(?:[a-z]{1,2}|scene|now)-[a-z][a-z0-9]*-(?:whole|evening|near|[1-3])")
 
 
+STATIC = Path(__file__).resolve().parent.parent / "dashboard" / "static"
+FIRST = ("water", "real", "pixel")  # of the gallery, which shows three at a time: so far apart can the look of a game be, and what is real is found without looking for it
+
+
+def _example(name, static):
+    """The addresses of the studio's own pictures in a style, in all views, or [] when one of them is missing."""
+    files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in styles.VIEWS]
+    return ["/styles/%s?at=%d" % (file.name, file.stat().st_mtime) for file in files] if all(file.is_file() for file in files) else []
+
+
 def gallery(static):
     """Every style with the studio's own example of it, for whoever begins a game: [{"id", "name", "says", "for", "views": [their addresses]}].
     One without all its pictures is not among them."""
-    out = []
-    for name, one in styles.styles().items():
-        files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in styles.VIEWS]
-        if all(file.is_file() for file in files):
-            out.append({"id": name, "name": _text(one["name"], 60), "says": _text(one["says"], 300), "for": one["for"],
-                        "views": ["/styles/%s?at=%d" % (file.name, file.stat().st_mtime) for file in files]})
-    return out
+    known = styles.styles()
+    return [{"id": name, "name": _text(known[name]["name"], 60), "says": _text(known[name]["says"], 300), "for": known[name]["for"], "views": views}
+            for name in sorted(known, key=lambda name: FIRST.index(name) if name in FIRST else len(FIRST)) for views in [_example(name, static)] if views]
 
 
 def style_file(name, view=""):
@@ -1507,9 +1513,12 @@ def style_file(name, view=""):
     return Path(styles.MADE, name + ".webp") if STYLED.fullmatch(name) else None
 
 
-def _known_styles():
-    """{short name: its name, and what one sees}, for the cards that show pictures in them."""
-    return {name: {"name": _text(one["name"], 60), "says": _text(one["says"], 300)} for name, one in styles.styles().items()}
+def _known_styles(static=STATIC):
+    """{short name: its name, and what one sees}, for the cards that show pictures in them. `real` has the studio's own example with it: no drawing shows that look,
+    so the card of a game with drawings shows the example instead."""
+    known = {name: {"name": _text(one["name"], 60), "says": _text(one["says"], 300)} for name, one in styles.styles().items()}
+    views = _example("real", static)
+    return {**known, "real": {**known["real"], "views": views}} if views and "real" in known else known
 
 
 def _newest(slug, at, its_sketch):
