@@ -68,7 +68,7 @@ Read their idea as for the pictures, above all what they say about places, figur
 - Each place tells one piece of it, and a piece changes what one thought after the last one. Somebody who has seen two places wants to see the third.
 - What the player does is part of it: the thing that they do in every place means something else once they know.
 - The end is seen and not explained: one picture, in which something is different from the first.
-- This studio can build it in days: a few figures who stand and speak in short lines, things to find, carry and light, places that change. No film scenes, no crowd, no choice that splits the story in two.
+- This studio can build it in days: a handful of people with a name who have a day of their own, others who only pass by, houses that one goes into, things to find, carry and light, places that change, and now and then an answer that somebody remembers. No film scenes, and no choice that splits the story in two: whatever one answers, the end is the same place, and somebody there says or does something else.
 - The three differ in what is behind it, and not in their names. One is the nearest to their words, one is what you would tell, one is what they did not think of.
 
 ### Your answer

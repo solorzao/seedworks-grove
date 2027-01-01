@@ -974,6 +974,7 @@ class TruthTests(Words):
 
     def test_every_word_in_code_font_is_one_the_code_knows(self):
         written = {words[words.index("--type") + 1] for words, _, _ in tool_lines()["studio_events"] if "--type" in words}  # by these texts
+        written |= {p.stem.lower() for p in (REPO / GAME / "Assets").rglob("*.cs")}  # tools/kit.py takes a file by its name
         for span in self.of("word", "words"):
             with self.subTest(span):
                 word = filled(span).rstrip(":").split("=")[0].split(": ")[-1].removeprefix("data.")
