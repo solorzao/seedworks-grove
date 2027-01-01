@@ -1037,7 +1037,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 /* the same as large as the window */
 #large:has(.easel) { overflow: hidden; }
 #large .easel { height: 100%; grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
-#large .easel-big { min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 4px; background: #000; }
+#large .easel-big { min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 16px; background: var(--ink); }
 #large .easel-big figure { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 0; background: var(--ink); }
 #large .easel-big img { height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; cursor: default; }
 #large .easel-big figcaption { padding: 12px 20px 8px; }
@@ -4660,6 +4660,8 @@ function settledLine(p) {
     about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
 }
 // ==== styles: how the whole game is drawn ====
+/* Puts a picture there that the server has named, and only when it is another one: a picture that is set anew flickers. */
+const onShow = (img, address, says) => { if (img.getAttribute("src") !== address) img.src = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; };
 /* One moment in several styles. One of them is large. Whoever goes on to another one looks at the same place in it: only so one sees what is different.
    sets: [{id, name, styles: [{id, name, says, hint, views: {whole, evening, near: an address}}]}], a set for each picture that was drawn.
    s: where one is, {set, at, view, other}: `other` is the one beside it, or -1. It is the same on the card and in the large window.
@@ -4691,7 +4693,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     }
     (two ? [s.other, s.at] : [s.at]).forEach((i, n) => {
       const one = list[i], { img, b, says, act } = shown[n], address = one.views[s.view] || Object.values(one.views)[0];
-      if (img.getAttribute("src") !== address) img.src = address;
+      onShow(img, address);
       img.alt = [set.name, one.name, views.find(([view]) => view === s.view)[1]].filter(Boolean).join(", ");
       b.replaceChildren(one.name, ...(one.hint ? [" ", el("span", "hint", one.hint)] : []));
       says.textContent = one.says;
@@ -4699,8 +4701,8 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     });
     node.classList.toggle("two", two);
     fill(big, shown.slice(0, two ? 2 : 1).map((one) => one.node));
-    small.forEach((b, i) => { const address = list[i].views[s.view] || Object.values(list[i].views)[0]; if (b.img.getAttribute("src") !== address) b.img.src = address; pressed(b, i === s.at || two && i === s.other); });
-    eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address && b.img.getAttribute("src") !== address) b.img.src = address; pressed(b, views[i][0] === s.view); });
+    small.forEach((b, i) => { const address = list[i].views[s.view] || Object.values(list[i].views)[0]; onShow(b.img, address); pressed(b, i === s.at || two && i === s.other); });
+    eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address) onShow(b.img, address); pressed(b, views[i][0] === s.view); });
     pics.forEach((b, i) => pressed(b, i === s.set));
     both.hidden = list.length < 2;
     word.textContent = two ? "Show one" : "Compare two";
@@ -4743,10 +4745,8 @@ function galleryBox() {
     if (!list.length) return;
     const sets = [{ id: "all", name: "", styles: list.map((one) => ({ ...one, hint: "", views: Object.fromEntries(VIEWS.map(([view], i) => [view, one.views[i]])) })) }], s = { set: 0, at: 0, view: "whole", other: -1 };
     const tiles = list.map((one, i) => {
-      const img = el("img"), b = button("thumb", "gallery/" + one.id, () => { s.at = i; s.view = "whole"; s.other = -1; showEasel("gallery", sets, s, like, tell); large.from = () => "gallery/" + list[s.at].id; },
+      const img = onShow(el("img"), one.views[0]), b = button("thumb", "gallery/" + one.id, () => { s.at = i; s.view = "whole"; s.other = -1; showEasel("gallery", sets, s, like, tell); large.from = () => "gallery/" + list[s.at].id; },
         img, el("span", "liked", icon("i-check", 12), "You like this one"), el("span", "f", el("b", "", one.name), el("small", "", one.says)));
-      img.alt = "";
-      img.src = one.views[0];
       return b;
     });
     const tell = () => tiles.forEach((b, i) => { const yes = drafts[LIKED] === list[i].id; b.setAttribute("aria-pressed", String(yes)); b.setAttribute("aria-label", list[i].name + ". " + list[i].says + (yes ? " You like this one." : "") + " See it large"); });
@@ -4769,7 +4769,7 @@ const starSaid = el("div", "answer"), MOMENTS = [["1", "As it is now"], ["2", "A
 function starBox(g) {
   const { star, styles } = g;
   if (!star && !styles) return null;
-  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), Object.assign(el("img"), { src: star.views[0], alt: "" })), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."),
+  const seen = star ? [button("star-pic", "star/" + g.slug, () => showStar(g), onShow(el("img"), star.views[0])), el("div", "", el("h3", "", "Your north star"), el("p", "", el("b", "f", star.name), ". All that is built is drawn like this."),
     star.said === "" ? el("p", "soft small", "The studio has held the newest piece beside it: close to your north star.") : star.said ? el("p", "soft small", "The studio has held the newest piece beside it. What is different: ", el("span", "f", star.said)) : null)] : null;
   if (seen) seen[0].setAttribute("aria-label", "Your north star, " + star.name + ". See it beside the game");
   const ask = (label, cls) => writer(cls, "styles/look", label, () => send("/api/styles", { project: g.slug, do: "show" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} }));
@@ -4805,12 +4805,11 @@ function otherStyles(g) {
 }
 /* The star on the left, the game on the right. */
 function showStar(g) {
-  const { star } = g, views = VIEWS.map(([view], i) => [view, star.views[i]]), img = el("img"), now = star.now ? el("img") : null, h = heading("large", "Your north star, " + star.name), eye = VIEWS.map(([view, label], i) => {
-    const small = Object.assign(el("img"), { src: views[i][1], alt: "" }), b = button("thumb", "star/view-" + view, () => turn(i), small, el("span", "", label));
+  const { star } = g, img = el("img"), now = star.now ? onShow(el("img"), star.now, "The game as it is now") : null, h = heading("large", "Your north star, " + star.name), eye = VIEWS.map(([view, label], i) => {
+    const small = onShow(el("img"), star.views[i]), b = button("thumb", "star/view-" + view, () => turn(i), small, el("span", "", label));
     return b;
   });
-  const turn = (i) => { img.src = views[i][1]; img.alt = "Your north star, " + star.name + ", " + VIEWS[i][1]; eye.forEach((b, n) => b.setAttribute("aria-pressed", String(n === i))); };
-  if (now) Object.assign(now, { src: star.now, alt: "The game as it is now" });
+  const turn = (at) => { onShow(img, star.views[at], "Your north star, " + star.name + ", " + eye[at].textContent); eye.forEach((b, n) => b.setAttribute("aria-pressed", String(n === at))); };
   h.classList.add("sr");
   large.from = () => "star/" + g.slug;
   large.onclick = large.onkeydown = null;

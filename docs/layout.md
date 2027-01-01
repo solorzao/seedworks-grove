@@ -56,6 +56,7 @@ catalog/
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
+  static/styles/             the studio's own example in every style, three pictures each, as `tools/styles.py samples` has drawn it: the gallery where a new game begins
 docs/
   layout.md                  this page
   engine-seams.md            what was copied from Seedworks Studio, what differs, what we learned about Godot
@@ -171,12 +172,13 @@ These are made while the studio runs and are not in git:
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts. With `--program` also Godot's own part of a finished program, for each kind of computer that one was made for |
 | `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The name holds the version: the day, with a letter when the game has changed since the one before on that day. In the `.zip` lies `READ ME.txt`. The `.txt` beside it says whether it was started, what somebody might want to add, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
-| `.studio/play.json`, `program.json`, `models.json` | the game's window that the dashboard opened last, and the finished program that it began to make, and the pictures of a game's models, for a server that is started after that (`dashboard/server.py`) |
+| `.studio/play.json`, `program.json`, `models.json`, `styles.json` | the game's window that the dashboard opened last, and the finished program that it began to make, the pictures of a game's models, and those of a game in other styles, for a server that is started after that (`dashboard/server.py`) |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |
 | `.studio/program-<letters>.log` | what `tools/program.py` printed when the dashboard started it last |
 | `.studio/models-<letters>.log` | what `tools/models.py show` printed when the dashboard started it last |
+| `.studio/styles-<letters>.log` | what `tools/styles.py again` printed when the dashboard started it last |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `verify` or `land` runs the checks on it (C12) |
@@ -364,7 +366,8 @@ One JSON object per line:
 | `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py`, `tools/question.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note`, `question` when it was given in the first form, and `parts`, those that a yes on the page has made done (a `map.done` each) |
 | `question.asked` | `tools/question.py` | `ask`: a question stands on the dashboard | `question`, `title`, `text`, `fields`, `show`, `texts` (a fingerprint of each text in `show`, of each picture, and of each way for the story with the story itself), `play`, `about`, `then` |
-| `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`) |
+| `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`, and `style` when they took a picture in one) |
+| `style.taken` | `dashboard/server.py` | the person took one of the styles in which they have seen their game (C19) | `style`, its short name in `catalog/styles.json` |
 | `question.left_out` | `tools/question.py` | `write --leave-out`: words that answer nothing stay off the person's page | `question`, `fields` (their ids) |
 | `model.begun` | `tools/versions.py` | `begin`: a round of new versions begins, from a wish or an answer | `model`, `round`, `from` (the version of an earlier round that it begins at), `said` (the wish or the answer) |
 | `model.kept` | `tools/versions.py` | `keep`: a version is kept. The newest with the same name counts | `model`, `version` (`1a`), `says`, `from`, `commit` (all its difference from the game), `next` (the version that the next one begins at) |
@@ -418,16 +421,18 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), whether the studio waits for the yes to a plan, and which questions about one it does not wait for (`plans`), whether this computer is kept awake, and when it slept (`awake`), since when this server runs (`started`), and how the newer one stands that is to take its place (`new_page`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
-| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` those of a piece that is being made. With `&moment=<id>` the picture of a moment of its story |
+| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` those of a piece that is being made. With `&moment=<id>` the picture of a moment of its story. With `&style=b-pixel-whole` a picture of it in a style, and with `&star=whole` its star (`tools/styles.py`) |
 | `GET /api/story` | with `?project=<slug>&draft=story-1a`: a way the story could go, in the shape of `games[].story` of `GET /api/studio`, and of each moment whether it is new, different, moved or gone |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `GET /api/models` | with `?project=<slug>`: what the game is made of, its `.studio/models/models.json` (`tools/models.py`), and with each model the `version.json` of its versions |
 | `GET /api/model` | with `?project=<slug>&id=hanne&version=1a&what=turn`: one file of a model, the sheet with all its sides (`what=turn`), how it stands and moves (`what=poses`) or its sound (`what=sound`). Without a `version` it is the one in the game |
+| `GET /api/styles` | every style with its name, what one sees in it, and the addresses of the studio's own example in it: the whole, the evening, near |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB |
 | `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`) |
+| `POST /api/styles` | `project`, `do`. With `show` it draws moments of the game itself in other styles, in the background (`tools/styles.py again`). With `take` and `style` the person takes one of those that they have seen: it is the star of their game from then on |
 | `POST /api/story` | one change of theirs in the story of a game (C3, `tools/story.py` `change`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan, and to a wish in their own words, and whether it keeps the computer awake: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`, `wishes-at-once`, `wishes-ask-first`, `awake-on`, `awake-off`, `awake-on-battery`) |
