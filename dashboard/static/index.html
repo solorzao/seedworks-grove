@@ -1128,7 +1128,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large .easel-big figure { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; background: var(--ink); }
 #large .example { margin: 0; border-radius: 0; background: #fff; color: var(--ink); text-align: center; }
 #large .easel-big img { grid-row: 2; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; cursor: default; }
-#large .easel-big figcaption { padding: 12px 20px 8px; }
+#large .easel-big figcaption { grid-row: 3; padding: 12px 20px 8px; }
 #large .easel-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 28px; align-items: end; padding: 6px 20px 16px; }
 #large .easel-foot .thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 #large .easel-foot .thumb { flex: 0 1 104px; min-width: 84px; font-size: var(--t-xs); }
@@ -1143,6 +1143,10 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large .pics .thumb[aria-pressed="true"] { border-color: var(--yours); background: var(--yours); color: var(--ink); box-shadow: none; }
 #large .pics img, #large .two .pics { display: none; }
 #large .easel-row > b { font-size: var(--t-sm); font-weight: 700; }
+@media (min-width: 861px) {  /* two beside each other share their rows, so that both pictures are at one height, whatever stands above and below them */
+  #large .two .easel-big { grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 0; }
+  #large .two .easel-big figure { grid-row: span 3; grid-template-rows: subgrid; }
+}
 @media (max-width: 860px) {
   .gallery > header > div:last-child { display: none; }  /* there one swipes */
   #large .easel-foot { grid-template-columns: minmax(0, 1fr); padding: 4px 16px 14px; }
