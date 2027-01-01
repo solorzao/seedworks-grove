@@ -30,6 +30,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -217,7 +218,7 @@ def begin(game, model, wid=None, qid=None, begins=""):
                     records.write_atomic(file, ticket_tool.fill_section(records.read_text(file), "Acceptance criteria", wanted).encode("utf-8"), own_temp=True)
             else:
                 tid = _new_ticket(place.game, model, wanted)
-            wt.note(place, tid, "model.begun", "%s, round %d: %s" % (name_of(game, model), round_, brief(words)), model=model, round=round_, said=source, **{"from": begins})
+            wt.note(place._replace(role="system"), tid, "model.begun", "%s, round %d: %s" % (name_of(game, model), round_, brief(words)), model=model, round=round_, said=source, **{"from": begins})
         if ticket_tool.stage_now(place.game, tid) == "backlog":
             _moved(place.game, tid, "ready")
         _commit(place, tid, "round %d of %s" % (round_, model))
@@ -276,14 +277,40 @@ def _lay(place, copy, model, version):
     return True
 
 
+def _seen_already(models, copy_game, model):
+    """What `show` has made of this model in the copy, when nothing that could make it look different was written since. Else None."""
+    said = models.read(copy_game)
+    made = [path.stat().st_mtime for path in (Path(copy_game) / FOLDER / model).glob("*.*") if path.suffix in (".webp", ".wav")]
+    written = [path.stat().st_mtime for one in ticket_tool.LOOKS for path in (Path(copy_game) / one).rglob("*") if path.is_file()]
+    return said if said and made and min(made) > max(written, default=0) and said.get("of") == models.print_of(Path(copy_game)) else None
+
+
 def _pictures(copy_game, model, into):
-    """The pictures of a model as it is in this copy, into a folder. Returns a sentence when there are none, else ""."""
+    """The pictures of a model as it is in this copy, into a folder. Returns (what models.json says of them, a sentence when there are none). Raises wt.Stop
+    when the game does not begin with it: nobody is shown a version that does not run."""
+    import godot_run  # here, as the next one: only this needs them
     try:
         import models
-        make = models.show_version
-    except (ImportError, AttributeError):
-        return "There are no pictures of it: this studio cannot make them yet."
-    return make(copy_game, model, into) or ""
+    except ImportError:
+        models = None
+    if not models or not fc.godot_bin():
+        return {}, "There are no pictures of it: %s." % ("there is no Godot on this computer" if models else "this studio cannot make them yet")
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            said = _seen_already(models, copy_game, model)
+            if said:  # the builder has looked at it as it is now, and nothing is drawn twice
+                folder = Path(copy_game) / FOLDER
+            else:
+                said = models.make(copy_game, [model], folder, report=lambda line: None)
+        except godot_run.Problem as e:
+            raise Refused("the game does not begin with it, so it was not kept: %s\n%s" % (e, getattr(e, "said", "")[-2000:]))
+        one = next((m for m in said["models"] if m["id"] == model), None)
+        if one is None:
+            raise Refused("the game has no %s any more with this, so it was not kept. The names come from its code: leave that of this one as it is" % model)
+        for path in (Path(folder) / model).glob("*"):
+            shutil.copyfile(str(path), str(into / path.name))
+        seen = {key: one[key] for key in ("turn", "poses", "sound", "size") if one.get(key)}
+        return seen, "" if any(one.get(key) for key in ("turn", "poses", "sound")) else "No picture of it could be made."
 
 
 def keep(copy_game, model, letter, says, begins=""):
@@ -319,13 +346,17 @@ def keep(copy_game, model, letter, says, begins=""):
     into = game / FOLDER / model / version
     shutil.rmtree(str(into), ignore_errors=True)
     into.mkdir(parents=True)
-    lacks = _pictures(copy.game, model, into)
+    try:
+        seen, lacks = _pictures(copy.game, model, into)
+    except BaseException:
+        shutil.rmtree(str(into), ignore_errors=True)
+        raise
     with _quietly():
         wt.save(place, tid, ["%s/%s: %s" % (model, version, says)])
         commit = wt.commit_of(copy.folder, "HEAD")
         wt.git(copy.folder, "read-tree", "--reset", "-u", old)
         wt.save(place, tid, ["%s/%s is kept, and the copy is as it was" % (model, version)])
-    data = {"version": version, "says": says, "from": one["from"], "ticket": tid}
+    data = {"version": version, "says": says, "from": one["from"], "ticket": tid, **seen}
     records.write_atomic(into / "version.json", (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     wt.note(place, tid, "model.kept", "%s/%s: %s" % (model, version, says), model=model, version=version, says=says, commit=commit, next=begins, **{"from": one["from"]})
     _lay(place, copy, model, begins)
@@ -463,10 +494,8 @@ def main(argv):
         else:
             print("\n".join(told(a.game, a.model)) or "There is no version yet.")
     except (wt.Stop, question.Refused, records.Busy, OSError) as e:
-        return wt.ended(e, "models.py " + a.cmd, None) if not isinstance(e, question.Refused) else _stop(e)
+        if isinstance(e, wt.Blocked):
+            return wt.ended(e, "models.py " + a.cmd, wt.find_place(a.game))
+        print("STOP %s" % e, file=sys.stderr)
+        return 1
     return 0
-
-
-def _stop(e):
-    print("STOP %s" % e, file=sys.stderr)
-    return 1
