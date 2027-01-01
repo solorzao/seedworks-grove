@@ -264,6 +264,7 @@ void fragment() {
             float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, places.Every > 0 ? 260f : 60f, 2000f), piece = seen < 200f ? 24f : 60f;
             if (material == null && mesh.SurfaceGetMaterial(0) == Painted) material = Standing;
             if (places.Every > 0) Till(places);
+            if (_firs.Contains(mesh)) foreach (Spot place in places.All) Needles(new Vector3(place.X, 0f, place.Z) * 0.001f, 1.4f + 0.02f * place.Size);
             if (mesh.GetAabb().Size.Y > 1.2f) mesh = Coarser(mesh); // small flowers would lose their blossoms first, and a field its colour
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
             foreach (Spot place in places.All)
@@ -397,6 +398,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
             if (Style.Now.Real) GrassShader.Code = TrueGrass;
             Meadows(grass, grass, !Style.Now.Real ? 9000 : Modest ? 14000 : 42000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
+            if (Style.Now.Real) Sticks(Modest ? 900 : 2600);
         }
 
         private void Meadows(Color grass, Color flower, int count, int blossoms)
@@ -551,6 +553,7 @@ float torn(vec3 p) { return 0.5 + 0.25 * sin(p.x * 3.1 + 2.0 * sin(p.y * 2.3 + p
         private void Clearing(int tick)
         {
             if (tick - _followed > 1) _wider = Mathf.MoveToward(_wider, 1f, 0.02f);
+            Litters();
             _clear = Mathf.MoveToward(_clear, tick - _followed <= 1 && Camera.Position.DistanceTo(_stood) < 0.1f ? 1f : 0f, 0.05f);
             foreach (ShaderMaterial one in _goes) { one.SetShaderParameter(HerName, new Vector4(_her.X, _her.Y, _her.Z, _clear)); if (_towns.Count > 0) one.SetShaderParameter(LensName, _room < 0f ? 1f : 0.35f); } // between two walls less of them
         }

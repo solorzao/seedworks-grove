@@ -1,0 +1,140 @@
+"""A wood at dusk, as real as it gets: whoever one steers is seen behind a tree, and no tree consists of dots; the glow of a lantern lies behind who carries it;
+and under a sky that is still light a wood is dark green and brown, and not black.
+
+The first class only reads the kit. The second builds the small game of a sketch with a scene of its own, and counts the points of its pictures.
+"""
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from studio_case import GODOT, REPO
+import godot_run
+import palette
+from test_ss_real import text
+from test_u_sketch_kit import lay
+
+TICKS = {"alone": 34, "behind a tree": 70, "glow": 106, "dusk": 142, "night": 178}
+SCENE = '''using Game.Sim;
+using Godot;
+namespace Game.Runtime
+{
+    public sealed partial class SketchView : Stage
+    {
+        private static readonly Land Flat = new Land(160, 3, Land.Isle(0, 0, 500, 3));
+        private Space _space; private Figure _her; private Node3D _before, _light; private readonly System.Collections.Generic.List<Node3D> _wood = new System.Collections.Generic.List<Node3D>();
+        private Vector3 On(float x, float z) { return new Vector3(x, _space.High(x, z), z); }
+        protected override void Begin()
+        {
+            _space = new Space(); AddChild(_space);
+            _space.Land(Flat, new Color("8f8049"), new Color("a8977a"), new Color("77736f"), new Color("8a7a66"));
+            _her = _space.Figure(Build.Grown, 3, coat: new Color("b5322b"), holds: Holds.Lantern);
+            _before = _space.Tree(On(0.15f, 3f), Trees.Fir, 2);
+            for (int i = 0; i < 40; i++) _wood.Add(_space.Tree(On(-14f + 0.7f * i, -9f - i * 7 % 11), Trees.Fir, i));
+        }
+        protected override void Live()
+        {
+            int part = Tick / 36;
+            _before.Visible = part == 1;
+            foreach (Node3D one in _wood) one.Visible = part >= 3;
+            _space.Hour(part < 2 ? 12f : part < 4 ? 19.5f : 23.5f);
+            _her.Go(On(0f, 0f), On(-3f, -1f));
+            _space.Follow(On(0f, 0f), 0f, 0.4f, 0.3f);
+        }
+        protected override void Paint() { }
+        protected override void Write() { }
+    }
+}
+'''
+
+
+def red(colour):
+    return colour[0] > 50 and colour[0] > 1.7 * colour[1] and colour[0] > 1.7 * colour[2]
+
+
+class ReadTests(unittest.TestCase):
+    def test_only_as_real_as_it_gets_an_opening_is_no_dots(self):
+        """The other looks keep each point of their pictures."""
+        said = re.search(r"static string Clear \{ get \{ return (.*?); \} \}", text("Ground"), re.S)[1]
+        real, _, other = said.partition("Style.Now.Real")[2].partition(" : ")
+        self.assertNotIn("FRAGCOORD", real)
+        self.assertEqual(other.strip(), '"FRAGCOORD.xy) > 0.0) discard;")')
+
+    def test_a_twig_goes_as_a_whole_and_never_from_the_shadow(self):
+        crown = text("Foliage").partition("string TrueCrown")[2].partition('}"; } }')[0]
+        vertex, _, points = crown.partition("void fragment()")
+        self.assertIn("if (distance(eye, INV_VIEW_MATRIX[3].xyz) < 0.01) {", vertex)
+        self.assertIn("inway(middle, eye, her.xyz,", vertex)  # all four corners of a twig ask for the same place
+        self.assertNotIn("FRAGCOORD", points)
+        self.assertNotIn("her", re.findall(r"\w+", points))
+
+    def test_a_tree_is_drawn_by_the_shader_for_trees_only_as_real_as_it_gets(self):
+        self.assertIn("if (Style.Now.Real) return _trees[(kind, number, own)] = Grown(kind, number, own);", text("Village"))
+        self.assertEqual(len(re.findall(r"Crown\.Shader\.Code = |HaloShader\.Code = ", text("Surfaces").partition("internal void Truly()")[2].partition("internal void Light(")[0])), 2)
+
+
+@unittest.skipUnless(GODOT, "Godot is not there")
+class DrawnTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.folder, True)
+        game = lay(cls.folder / "game")
+        (game / "Assets/Game/SketchView.cs").write_text(SCENE, encoding="utf-8")
+        wrong = godot_run.prepare(GODOT, game, cls.folder / "made")
+        if wrong:
+            raise AssertionError(wrong)
+        cls.seen = {}
+        for style in ("toy", "real"):
+            to = cls.folder / style
+            to.mkdir()
+            ran = godot_run.run([*godot_run._screen(), GODOT, "--path", cls.folder / "made", "--resolution", "640x360", "--audio-driver", "Dummy", "--fixed-fps", "60",
+                                 "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to), "--ticks=" + ",".join(str(t) for t in TICKS.values())],
+                                cls.folder, 900, also={**godot_run._apart(cls.folder / "home"), "STUDIO_STYLE": style})
+            wrong = godot_run.verdict(ran, style)
+            if "Forward+" not in ran.out:
+                raise unittest.SkipTest("Godot draws in its simpler way here, which has no depth to read")
+            if wrong:
+                raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
+            cls.seen[style] = {name: Picture(to / (str(tick) + ".png")) for name, tick in TICKS.items()}
+
+    def test_whoever_one_steers_is_seen_behind_a_tree_and_not_through_dots(self):
+        seen = self.seen["real"]
+        self.assertGreater(seen["alone"].many(red), 800)
+        self.assertGreater(seen["behind a tree"].many(red), 0.85 * seen["alone"].many(red))
+        self.assertLess(seen["behind a tree"].holes(), 0.02 * seen["behind a tree"].many(red))
+        self.assertGreater(self.seen["toy"]["behind a tree"].holes(), 0.04 * self.seen["toy"]["behind a tree"].many(red))  # which is what this count finds
+
+    def test_the_coat_of_who_carries_a_lantern_keeps_its_red_in_the_glow(self):
+        seen = self.seen["real"]
+        self.assertGreater(seen["glow"].many(red), 0.6 * seen["alone"].many(red))
+
+    def test_under_the_evening_sky_a_wood_is_not_black_and_at_night_it_is_darker(self):
+        dusk, night = (self.seen["real"][name].wood() for name in ("dusk", "night"))
+        self.assertGreater(dusk, 24)
+        self.assertLess(night, dusk)
+
+
+class Picture:
+    def __init__(self, png):
+        points = list(palette.points_of(png))
+        self.rows = [points[y * 640:y * 640 + 640] for y in range(360)]
+
+    def many(self, such):
+        """How many of the points in the middle, where she stands, are such ones."""
+        return sum(such(colour) for row in self.rows[60:] for colour in row[200:440])
+
+    def holes(self):
+        """Points in her coat that are not hers, each alone among those that are: what is seen through dots has hundreds of them."""
+        rows = self.rows
+        return sum(not red(rows[y][x]) and red(rows[y - 1][x]) + red(rows[y + 1][x]) + red(rows[y][x - 1]) + red(rows[y][x + 1]) >= 3 for y in range(60, 359) for x in range(200, 440))
+
+    def wood(self):
+        """How bright the trees behind her are, of 255: the darkest half of what is beside her, above the ground."""
+        there = sorted(max(colour) for row in self.rows[90:150] for colour in row[:200] + row[440:])
+        return sum(there[:len(there) // 2]) / (len(there) // 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

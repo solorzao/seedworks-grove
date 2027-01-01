@@ -131,7 +131,7 @@ void vertex() {
   float h = high(foot), wide = bumps(foot * 0.045), patch_ = bumps(foot * 0.19 + 7.0), any = chance(foot * 31.0);
   float steep = length(vec2(high(foot + vec2(1.5, 0.0)) - h, high(foot + vec2(0.0, 1.5)) - h)) / 1.5; vec4 place = textureLod(map, foot * fit.x + fit.y, 0.0);
   float size = smoothstep(0.5, 0.3, distance(foot, eye.xz) / square) * smoothstep(1.2, 1.7, h) * smoothstep(0.75, 0.5, steep) * smoothstep(0.1, 0.9, place.g) * (0.45 + 1.1 * patch_) * (0.55 + 0.9 * any);
-  size *= smoothstep(0.35, 0.8, h - place.b) * (1.0 - place.a) * (1.0 - white(vec3(foot.x, h, foot.y))); size *= mix(1.0, smoothstep(0.52, 0.66, bumps(foot * 0.09 + 40.0)), flowers);
+  size *= smoothstep(0.35, 0.8, h - place.b) * (1.0 - abs(place.a) * (0.6 + 0.4 * step(0.35, any))) * (1.0 - white(vec3(foot.x, h, foot.y))); size *= mix(1.0, smoothstep(0.52, 0.66, bumps(foot * 0.09 + 40.0)), flowers);
   vec3 at = vec3(foot.x, h - 0.02, foot.y) + mat3(MODEL_MATRIX) * VERTEX * size;
   float blows = gust(foot), by = COLOR.r * COLOR.r * 0.11 * size * blows * (0.7 + sin(now * 1.7 + at.x * 0.3 + at.z * 0.22) * 0.6 + sin(now * 3.9 + at.x * 1.3 + any * 6.0) * 0.3);
   VERTEX = (inverse(MODEL_MATRIX) * vec4(at + wind * by - vec3(0.0, 0.6 * by * length(wind), 0.0), 1.0)).xyz;
@@ -164,6 +164,73 @@ void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = t
         }
 
         // ---- needles ----
+
+        private readonly HashSet<Mesh> _firs = new HashSet<Mesh>();
+        private bool _littered;
+
+        /// <summary>Around the foot of a spruce or a larch lie its needles, and little grass grows there: in the map of the land that is less than nothing where a field is more.</summary>
+        private void Needles(Vector3 at, float far)
+        {
+            if (_places == null) return;
+            int side = _land.Cells + 1; float cell = _land.Cell * 0.001f, half = _land.Wide * 0.0005f;
+            for (int j = Math.Max(0, (int)((at.Z - far + half) / cell)); j < side && j * cell - half < at.Z + far; j++)
+                for (int i = Math.Max(0, (int)((at.X - far + half) / cell)); i < side && i * cell - half < at.X + far; i++)
+                {
+                    int n = (j * side + i) * 8 + 6; float was = (float)BitConverter.ToHalf(_places, n), off = new Vector2(i * cell - half - at.X, j * cell - half - at.Z).Length() / far;
+                    if (was <= 0f && off < 1f) BitConverter.TryWriteBytes(_places.AsSpan(n), (Half)Mathf.Max(-1f, was - 1.1f * (1f - off)));
+                }
+            _littered = true;
+        }
+
+        /// <summary>Once a tick: what has fallen since the last one.</summary>
+        private void Litters()
+        {
+            if (!_littered) return;
+            _littered = false;
+            using Image image = Image.CreateFromData(_land.Cells + 1, _land.Cells + 1, false, Image.Format.Rgbah, _places);
+            _map.Update(image);
+        }
+
+        private static string TrueStick { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled;
+uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 eye; uniform float square; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0;
+varying vec3 tint; uniform float now = 0.0;
+" + Noise + Breeze + Painting + Looks + @"
+void vertex() {
+  vec2 foot = MODEL_MATRIX[3].xz; foot += square * floor((eye.xz - foot) / square + 0.5); vec4 place = textureLod(map, foot * fit.x + fit.y, 0.0); float any = chance(foot * 31.0);
+  vec2 lean = vec2(textureLod(map, (foot + vec2(1.0, 0.0)) * fit.x + fit.y, 0.0).r, textureLod(map, (foot + vec2(0.0, 1.0)) * fit.x + fit.y, 0.0).r) - place.r;
+  float size = smoothstep(0.5, 0.36, distance(foot, eye.xz) / square) * step(0.04 + any * 0.5, -place.a) * smoothstep(0.15, 0.3, place.g) * (0.45 + 1.1 * fract(any * 17.0)) * (1.0 - white(vec3(foot.x, place.r, foot.y)));
+  vec3 off = mat3(MODEL_MATRIX) * VERTEX * size; VERTEX = (inverse(MODEL_MATRIX) * vec4(vec3(foot.x, place.r + dot(lean, off.xz) + 0.006, foot.y) + off, 1.0)).xyz;
+  tint = mix(vec3(0.055, 0.04, 0.03), vec3(0.16, 0.13, 0.1), fract(any * 7.0)) * (0.6 + 0.6 * COLOR.r);
+}
+void fragment() { ALBEDO = tint; ROUGHNESS = mix(0.9, 0.4, wet); SPECULAR = 0.2; }"; } }
+
+        /// <summary>Dead twigs on the needles around whoever looks: each a bent stick with two or three thinner ones.</summary>
+        private void Sticks(int count)
+        {
+            List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>(); List<Color> colors = new List<Color>(); List<int> corners = new List<int>();
+            void Stick(Vector3 a, Vector3 b, float wide, float thin)
+            {
+                Vector3 way = (b - a).Normalized(), side = way.Cross(Vector3.Up).Normalized(), up = side.Cross(way);
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector3 one = side * Mathf.Cos(k * 2.094f) + up * Mathf.Sin(k * 2.094f), two = side * Mathf.Cos(k * 2.094f + 2.094f) + up * Mathf.Sin(k * 2.094f + 2.094f);
+                    foreach ((Vector3 at, Vector3 look) in new[] { (a + one * wide, one), (b + one * thin, one), (b + two * thin, two), (a + one * wide, one), (b + two * thin, two), (a + two * wide, two) })
+                    { points.Add(at); normals.Add(look); colors.Add(new Color(0.5f + 0.5f * look.Y, 0f, 0f)); corners.Add(corners.Count); }
+                }
+            }
+            Vector3 middle = new Vector3(0.02f, 0.016f, 0.03f);
+            Stick(new Vector3(-0.2f, 0.004f, 0f), middle, 0.0075f, 0.006f); Stick(middle, new Vector3(0.23f, 0.01f, -0.02f), 0.006f, 0.0025f);
+            Stick(middle, new Vector3(0.1f, 0.05f, 0.13f), 0.004f, 0.0018f); Stick(new Vector3(-0.09f, 0.01f, 0.015f), new Vector3(-0.03f, 0.02f, -0.12f), 0.004f, 0.0018f);
+            StickShader.Code = TrueStick;
+            ShaderMaterial material = new ShaderMaterial { Shader = StickShader };
+            material.SetShaderParameter(SquareName, Meadow); Fit(material); _meadows.Add(material); Goes(material);
+            MultiMesh many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Shape(points, normals, colors, corners), InstanceCount = count };
+            Game.Sim.Rng chance = new Game.Sim.Rng(count);
+            for (int i = 0; i < count; i++)
+                many.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, chance.NextInt(628) * 0.01f), new Vector3(chance.NextInt(5600) * 0.01f, 0f, chance.NextInt(5600) * 0.01f)));
+            AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(-Vector3.One * 5000f, Vector3.One * 10000f) });
+        }
+        private static readonly Shader StickShader = new Shader();
 
         /// <summary>Which branches stand in the way of the eye: between it and whom the camera follows they are parted, as by a hand, and right before the lens there are none.
         /// Each twig goes as a whole, back along its branch to the trunk, and each a little sooner or later than the next. The shadows stay as they are.</summary>
@@ -237,6 +304,7 @@ void fragment() {
         {
             ArrayMesh near = Grow(kind, number, own, false).Mesh(), far = Grow(kind, number, own, true).Mesh();
             if (kind == Trees.Fir) { near.SurfaceSetMaterial(0, Crown); far.SurfaceSetMaterial(0, Crown); }
+            if (kind == Trees.Fir) _firs.Add(near);
             _rough[near] = far;
             Coarse.Add(near, near);
             return near;
