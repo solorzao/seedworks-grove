@@ -121,6 +121,7 @@ def _call(word):
     """Finds in code what `seen` names. What is made may stand there as `Band Song = new(...)`, too, and where a game has a method of that name it is none of these."""
     its = re.escape(word.removeprefix("new ").removesuffix(" ="))
     if word.startswith("new "):
+        its += r"(?:<[^<>()]*>)?"
         return re.compile(r"\bnew\s+%s\s*\(|(?<![\w.])%s\??\s+\w+\s*(?:\{[^}]*\}\s*)?=\s*new\s*\(" % (its, its))
     return re.compile(("" if word.startswith(".") else r"(?<![\w.])(?<!\bvoid )") + its + (r"\s*=(?!=)" if word.endswith(" =") else r"\s*\("))
 
@@ -129,7 +130,7 @@ def offers(text, word):
     """Is what `seen` names declared in this text of the kit? An older kit can have the file, and lack what has come into it since."""
     its = re.escape(re.split(r"[ .]", word.removesuffix(" ="))[-1])
     return bool(re.search(r"\bChoices\b" if word == ">" else r"\bpublic\b[^;={(]*\b%s\s*[=;{]" % its if word.endswith(" =")
-                          else r"\b(class|public|protected|internal)\b[^;=(]*\b%s\s*[({:\n]" % its, text))
+                          else r"\b(class|public|protected|internal)\b[^;=(]*\b%s\s*[({:<\n]" % its, text))
 
 
 def _written(game):

@@ -96,7 +96,7 @@ namespace Game.Sim
             _step = (int)Land.Root((long)_first.Dx * _first.Dx + (long)_first.Dz * _first.Dz);
 
             Add("start", _first.X, _first.Z);
-            foreach (Type type in Assembly.GetExecutingAssembly().GetTypes().Where(type => (type.Namespace ?? "").StartsWith("Game") && type != typeof(Land)).OrderBy(type => type.FullName, StringComparer.Ordinal))
+            foreach (Type type in Assembly.GetExecutingAssembly().GetTypes().Where(type => (type.Namespace ?? "").StartsWith("Game") && type != typeof(Land) && !type.ContainsGenericParameters).OrderBy(type => type.FullName, StringComparer.Ordinal))
             {
                 FieldInfo[] all = type.GetFields(Fixed);
                 if (all.Any(field => field.FieldType == typeof(Land)) && !all.Any(field => ReferenceEquals(field.GetValue(null), _first.On))) continue; // of another land

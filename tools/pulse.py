@@ -494,9 +494,9 @@ def _over_and_over(godot, work, values, also, report):
     rounds, ran = max(ROUNDS, math.ceil(GOES_ON * 3600 / values.ticks)), None
     while not ran:
         _wait_for_them(report)
-        ran = _undisturbed(_godot_line(godot, work, "--fixed-fps", "60", [f"--rounds={rounds}", f"--until={values.ticks}", f"--seconds={AT_MOST}"]), work, AT_MOST + 120, values.listen, also)
+        ran = _undisturbed(_godot_line(godot, work, "--fixed-fps", "60", [f"--rounds={rounds}", f"--until={values.ticks}", f"--seconds={AT_MOST}"]), work, AT_MOST + 300, values.listen, also)
     problem = values.verdict(ran)
-    made = None if problem else growth.of_rounds(ran.out, *_least())
+    made = None if problem else growth.of_rounds(ran.out, values.ticks, *_least())
     report("Whether it needs more with every minute one plays, nobody can say: %s" % (problem or "this computer was too slow for it") if not made else
            "Played it over and over, %s times, %s minutes of play. %s" % (made["rounds"], made["minutes"], growth.in_words(made)))
     return made or {"memory": None}
@@ -658,7 +658,7 @@ def told(game_dir):
     lines.append("Memory: %s, and %s on the graphics card. The code throws away %s a second" % (many(line.get("memory"), " MB"), many(line.get("graphics"), " MB"), many(line.get("garbage"), " KB")))
     grows = _growth(all_of(game_dir), its["for"])[0]
     if grows:
-        lines.append("%s, %s: %s" % ("The same recording %s times over" % grows["grows"]["rounds"] if grows["by"] == "studio" else "While somebody played",
+        lines.append("%s, %s: %s" % ("The same recording %s times over" % grows["grows"].get("rounds") if grows["by"] == "studio" else "While somebody played",
                                      "%s minutes of play" % weight.number(grows["grows"]["minutes"]), growth.in_words(grows["grows"])))
     disk = its["disk"]
     lines.append("On the disk: %s MB (%s). Beside it %s MB that the studio works with%s" % (

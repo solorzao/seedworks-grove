@@ -510,7 +510,7 @@ def _with_real(spec, game_dir):
 
 def wants_real(told):
     """Did they click `real` beside the drawings that they were shown last? That is no look yet: a scene is built, and they are asked about that one."""
-    return [q["answers"].get(f["id"], {}).get("choice") for q in told for f in q["fields"] if _has_pictures(f)][-1:] == [REAL]
+    return [(one.get("choice"), _chosen(f, one, "picture")) for q in told for f in q["fields"] if _has_pictures(f) for one in [q["answers"].get(f["id"], {})]][-1:] == [(REAL, "")]
 
 
 def _wrong_pictures(field, choices, game_dir):
@@ -587,7 +587,7 @@ def _too_much_here(spec, game_dir, project, known, events):
     import weight
     import wish
     told = sorted((q for q in known.values() if q["project"] == project and q["answered"]), key=lambda q: q["answered"])
-    theirs, out = {sketch.liked(known.values(), project), REAL if wants_real(told) or wish.for_real(project, events) else ""}, []
+    theirs, out = {sketch.liked(known.values(), project), REAL if wants_real(told) or wish.for_real(project, wish.read(events).values(), ()) else ""}, []
     for c in [c for f in spec["fields"] for c in f["choices"] if c.get("styles")] if weight.kind_of(game_dir) != weight.KINDS[-1] else []:
         stem, names = Path(c["picture"]).stem, c["styles"]
         runs = {style: one for (_, style), one in speed.looks(game_dir, [(stem, one) for one in names]).items()}
@@ -1766,10 +1766,12 @@ def _pages_with(question):
         same = _stands(here) == _stands(asked)  # an older question has the comment below them in it too
         if _has_pictures(f):
             picture, same = _chosen(f, one, "picture"), records.fingerprint(here) == question["texts"].get(LOOK)
-            # "None of these" is no look. The style is the one that the game has: what they have clicked now, `_act` takes after this, or they took another one since
-            has = styles.chosen(home)
-            chosen = chosen if picture else ""
-            line = "\n".join((["The style: " + styles.styles()[has]["name"]] if has else []) + (["The picture: " + picture] if picture else []))
+            # "None of these" is no look. But it takes none away from a game that has one, when all that they saw is a scene of it (tools/wish.py, for_real).
+            # The style is the one that the game has: what they have clicked now, `_act` takes after this, or they took another one since
+            has, (before, its) = styles.chosen(home), _apart(here)
+            keeps = [line for line in its.splitlines() if drafts.LINE.fullmatch(line) and not line.endswith(SCENE)] if not picture and pictures(question) == [SCENE] else []
+            chosen = chosen if picture else before.removesuffix(now).strip() if keeps else ""
+            line = "\n".join((["The style: " + styles.styles()[has]["name"]] if has else []) + (["The picture: " + picture] if picture else keeps))
         elif f["into"] == LOOK:
             before, line = _apart(here)
             same = _stands(before) == _stands(asked)

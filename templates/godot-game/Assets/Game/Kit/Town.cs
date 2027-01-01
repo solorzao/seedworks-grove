@@ -1,6 +1,7 @@
 // A town of the rules (Assets/Sim/Streets.cs) in the picture. One line in Begin, after the land:   _space.Town(Isle.Harbour);
 // Cobbles, steps, walls, houses, shops, lamps, stalls: all that stops who walks, where it stops them. It is drawn as a few things however many houses there are,
 // windows and lamps are lit by the Hour, and the clock of a tower shows it. _space.Follow(her, g.Turn) finds its way through the alleys by itself.
+//   _space.Town(Isle.Harbour, walls: new[] { white, sand }, roofs: new[] { red }, cloths: new[] { blue }, lean: 2f);      few colours, and houses that stand crooked
 //   _space.Stall(at, turn, 3)      _space.Well(at)      one of them alone, in a village
 // A house is TownHouse: look there, and at Village.cs, before you draw one of your own.
 
@@ -69,6 +70,8 @@ void fragment() {
         private static readonly Color[] Tiles = { new Color("b5553f"), new Color("a24b3c"), new Color("8a4a44"), new Color("c06a45"), new Color("5b6b80"), new Color("9c5a3d") };
         private static readonly Color[] Cloths = { new Color("c8503f"), new Color("3f7a86"), new Color("d29a3a"), new Color("5d8a5a"), new Color("7d5a8c") };
         private const int Chunk = 28; // metres: what stands in one of these squares is drawn as one
+        private Color[] _plaster = Plaster, _tiles = Tiles, _cloths = Cloths; // those of the town that was drawn last
+        private float _crooked;
 
         private readonly List<Streets> _towns = new List<Streets>();
 
@@ -83,11 +86,13 @@ void fragment() {
             }
         }
 
-        /// <summary>Draws a town of the land that was drawn before: its streets, its houses, and what stands in them.</summary>
-        public void Town(Streets town)
+        /// <summary>Draws a town of the land that was drawn before: its streets, its houses, and what stands in them. walls, roofs, cloths: its colours, as many as you like.
+        /// lean: by how many degrees a house may stand crooked, each in its own way; 2 is an old town.</summary>
+        public void Town(Streets town, Color[] walls = null, Color[] roofs = null, Color[] cloths = null, float lean = 0f)
         {
             if (_land == null || !_land.Towns.Contains(town)) throw new InvalidOperationException("a town is drawn on the land that it was made with: Land.Town(...) among its parts, and _space.Land(...) before _space.Town(...)");
             _towns.Add(town);
+            (_plaster, _tiles, _cloths, _crooked) = (walls ?? Plaster, roofs ?? Tiles, cloths ?? Cloths, lean);
             ShaderMaterial cobbles = new ShaderMaterial { Shader = CobbleShader };
             Goes(cobbles);
             Blocks pieces = new Blocks();
@@ -315,16 +320,16 @@ void fragment() {
                 if (foot < 0f) foot = -2f;
                 (Model m, Model small) = pieces.At(middle.X, middle.Z);
                 m.Place = small.Place = Model.Turn(new Vector3(middle.X, top, middle.Z), Mathf.RadToDeg(Mathf.Atan2(-out_.X, -out_.Z)));
-                Color tone = garden ? Plaster[Mathf.PosMod(number, Plaster.Length)].Lerp(Stone, 0.55f) : Stone.Lightened(0.08f * Model.Part(number, i));
+                Color tone = garden ? Pick(_plaster, number).Lerp(Stone, 0.55f) : Stone.Lightened(0.08f * Model.Part(number, i));
                 m.Block(tone, new Vector3(0f, foot - top, 0f), new Vector3(along + 0.04f, high + top - foot, thick), 0.03f);
-                m.Block(garden ? Tiles[Mathf.PosMod(number, 4)] : Slab, new Vector3(0f, high - 0.03f, 0f), new Vector3(along + 0.06f, 0.13f, thick + 0.16f), 0.04f);
+                m.Block(garden ? Pick(_tiles, Mathf.PosMod(number, 4)) : Slab, new Vector3(0f, high - 0.03f, 0f), new Vector3(along + 0.06f, 0.13f, thick + 0.16f), 0.04f);
                 if (garden && Model.Part(number, i + 40) < 0.6f) // ivy, and a bush that looks over it
                     for (int k = 0; k < 4; k++) small.Bush(Leaf.Darkened(0.12f * Model.Part(number + k, i)), new Vector3((Model.Part(number, i + k) - 0.5f) * along, high + 0.2f - 0.45f * k, 0.12f), new Vector3(0.5f, 0.34f, 0.24f), 0.16f, number + i + k, 1);
                 if (quay && (i / 5) % 4 == 2) m.Turned(Forged, new Vector3(0f, high + 0.08f, 0f), 0.03f, new Vector2(0.17f, 0f), new Vector2(0.12f, 0.1f), new Vector2(0.11f, 0.38f), new Vector2(0.2f, 0.45f), new Vector2(0.18f, 0.55f));
                 if (!garden && !quay && Model.Part(number, i + 7) < 0.3f) // flowers on the wall
                 {
                     small.Turned(new Color("b5654a"), new Vector3(0f, high + 0.1f, 0f), 0.02f, new Vector2(0.12f, 0f), new Vector2(0.17f, 0.24f));
-                    for (int k = 0; k < 5; k++) small.Bush(k % 2 == 0 ? Leaf : Cloths[Mathf.PosMod(number + i, 3) * 2 % 5].Lightened(0.15f), new Vector3(0.13f * (k - 2), high + 0.42f + 0.06f * (k % 2), 0.04f * (k % 3)), Vector3.One * 0.13f, 0.1f, k, 1);
+                    for (int k = 0; k < 5; k++) small.Bush(k % 2 == 0 ? Leaf : Pick(_cloths, Mathf.PosMod(number + i, 3) * 2).Lightened(0.15f), new Vector3(0.13f * (k - 2), high + 0.42f + 0.06f * (k % 2), 0.04f * (k % 3)), Vector3.One * 0.13f, 0.1f, k, 1);
                 }
                 i = j;
             }
@@ -332,18 +337,24 @@ void fragment() {
 
         // ---- the houses ----
 
+        /// <summary>One of these colours, and the next house has the one so many steps farther on in the list.</summary>
+        private static Color Pick(Color[] all, int number, int step) { return Pick(all, all.Length % step == 0 ? number : number * step); }
+
         /// <summary>A house between two others into m, and what is only seen from near into small. Gives back where its smoke comes out.</summary>
-        private static Vector3 TownHouse(Model m, Model small, Spot one, bool shop, bool lamp, bool left, bool other)
+        private Vector3 TownHouse(Model m, Model small, Spot one, bool shop, bool lamp, bool left, bool other)
         {
             int number = one.Number, floors = one.Floors;
             float wide = one.Wide / 1000f - 0.02f, deep = one.Deep / 1000f, face = 0.5f * deep, middle = one.Door / 1000f;
             float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number, what)); }
             Transform3D stands = m.Place;
+            if (_crooked > 0f) // around its doorstep: to one side, and a little forward or back, so that no front lies in the one beside it. A shop has its clock and its sign on a straight wall
+                stands *= new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(Any(60, -_crooked, _crooked))) * new Basis(Vector3.Right, Mathf.DegToRad(shop ? 0f : Any(61, -0.35f * _crooked, 0.5f * _crooked))), new Vector3(0f, 0f, face)) * new Transform3D(Basis.Identity, new Vector3(0f, 0f, -face));
             void To(Transform3D place) { m.Place = small.Place = place; }
+            To(stands);
             int kind = (int)(Model.Part(number, 50) * 10f); // 0-2 beams, 3-5 plain, 6-7 a gable of steps, 8-9 its long side to the street
             bool beams = kind < 3, stepped = kind == 6 || kind == 7, side = kind > 7;
-            Color walls = Plaster[Mathf.PosMod(number * 3, Plaster.Length)], tiles = Tiles[Mathf.PosMod(number * 5, Tiles.Length)], shutter = Shutters[Mathf.PosMod(number * 2, Shutters.Length)];
-            if (beams) walls = Plaster[Mathf.PosMod(number, 2) * 6].Lightened(0.15f);
+            Color walls = Pick(_plaster, number, 3), tiles = Pick(_tiles, number, 5), shutter = Shutters[Mathf.PosMod(number * 2, Shutters.Length)];
+            if (beams) walls = Pick(_plaster, Mathf.PosMod(number, 2) * 6).Lightened(0.15f);
             float ground = 2.85f, each = 2.45f, high = ground + each * (floors - 1) + 0.25f, across = side ? deep : wide, along = side ? wide : deep, steep = side ? Any(5, 0.8f, 1f) : Any(5, 1.15f, 1.5f), top = high + 0.5f * across * steep;
 
             (m.Walls, m.Tiles) = (walls, tiles);
@@ -459,10 +470,10 @@ void fragment() {
         }
 
         /// <summary>A wide window with what is sold there, an awning in stripes and a sign that says it without a word.</summary>
-        private static void ShopFront(Model m, Model small, Spot one, float wide, float face, float door)
+        private void ShopFront(Model m, Model small, Spot one, float wide, float face, float door)
         {
             int number = one.Number;
-            Color paint = Shutters[Mathf.PosMod(number * 3 + 1, Shutters.Length)].Darkened(0.08f), stripe = Cloths[Mathf.PosMod(number, Cloths.Length)];
+            Color paint = Shutters[Mathf.PosMod(number * 3 + 1, Shutters.Length)].Darkened(0.08f), stripe = Pick(_cloths, number);
             float side = door > 0f ? -1f : 1f, left = door > 0f ? -0.5f * wide + 0.2f : door + 0.75f, right = door > 0f ? door - 0.75f : 0.5f * wide - 0.2f, middle = 0.5f * (left + right), glass = right - left;
             m.Block(paint, new Vector3(0f, 0.02f, face), new Vector3(wide - 0.1f, 2.62f, 0.14f), 0.03f);
             m.Glow = 1f; m.Block(Pane.Lightened(0.15f), new Vector3(middle, 0.72f, face + 0.05f), new Vector3(glass, 1.5f, 0.06f), 0.01f);
@@ -474,7 +485,7 @@ void fragment() {
             for (int i = 0; i <= panes; i++) small.Slat(Cream, new Vector3(left + glass * i / panes, 0.7f, face + 0.06f), new Vector3(0.06f, 1.56f, 0.08f));
             small.Block(Cream, new Vector3(middle, 1.68f, face + 0.06f), new Vector3(glass, 0.06f, 0.08f), 0.015f);
             small.Block(Cream, new Vector3(middle, 0.62f, face + 0.12f), new Vector3(glass + 0.16f, 0.1f, 0.3f), 0.03f);
-            for (int i = 0; i < panes * 2; i++) small.Pebble(Cloths[(number + i) % 5].Lightened(0.25f), new Vector3(left + glass * (i + 0.5f) / (panes * 2), 0.8f, face + 0.14f), new Vector3(0.11f, 0.1f, 0.08f), 0.12f, i, 1);
+            for (int i = 0; i < panes * 2; i++) small.Pebble(Pick(_cloths, number + i).Lightened(0.25f), new Vector3(left + glass * (i + 0.5f) / (panes * 2), 0.8f, face + 0.14f), new Vector3(0.11f, 0.1f, 0.08f), 0.12f, i, 1);
             Transform3D stands = m.Place;
             int stripes = Mathf.Max(4, Mathf.RoundToInt((glass + 0.3f) / 0.3f));
             m.Place = stands * new Transform3D(new Basis(Vector3.Right, 0.52f), new Vector3(middle, 2.45f, face + 0.5f));
@@ -565,10 +576,10 @@ void fragment() {
 
         // ---- over the street, and in it ----
 
-        private static void ArchModel(Model m, Streets.Across one) // so high that the camera of Follow goes through below its lantern
+        private void ArchModel(Model m, Streets.Across one) // so high that the camera of Follow goes through below its lantern
         {
             float wide = one.Wide / 1000f + 0.5f; Transform3D stands = m.Place;
-            Color walls = Plaster[Mathf.PosMod(one.Number * 3, Plaster.Length)], tiles = Tiles[Mathf.PosMod(one.Number, 4)];
+            Color walls = Pick(_plaster, one.Number, 3), tiles = Pick(_tiles, Mathf.PosMod(one.Number, 4));
             (m.Walls, m.Tiles) = (walls, tiles);
             m.Cut(walls, new Vector3(0f, 2.7f, 0f), 2.1f, 0.03f, new Vector2(0.5f * wide, 0f), new Vector2(0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 0f),
                 new Vector2(-0.42f * wide, 0.5f), new Vector2(-0.27f * wide, 0.9f), new Vector2(0f, 1.1f), new Vector2(0.27f * wide, 0.9f), new Vector2(0.42f * wide, 0.5f));
@@ -583,7 +594,7 @@ void fragment() {
             Lit(m, new Vector3(0f, 3.15f, 0f), 1f); m.Tube(Forged, 0.02f, 0.02f, new Vector3(0f, 3.55f, 0f), new Vector3(0f, 3.9f, 0f));
         }
 
-        private static void Washing(Model m, Streets.Across one)
+        private void Washing(Model m, Streets.Across one)
         {
             float wide = one.Wide / 1000f + 0.1f, high = 4.7f + 0.5f * Model.Part(one.Number, 1);
             Vector3 Rope(float t) { return new Vector3((t - 0.5f) * wide, high - 0.9f * t * (1f - t), 0f); }
@@ -592,7 +603,7 @@ void fragment() {
             for (int i = 0; i < many; i++)
             {
                 float t = (i + 0.5f) / many, half = 0.26f / wide * (0.8f + 0.5f * Model.Part(one.Number, i)), down = 0.55f + 0.5f * Model.Part(one.Number, i + 20);
-                Color cloth = i % 2 == 0 ? new Color("fbf6ea") : Cloths[(one.Number + i) % 5].Lightened(0.2f);
+                Color cloth = i % 2 == 0 ? new Color("fbf6ea") : Pick(_cloths, one.Number + i).Lightened(0.2f);
                 m.Sway = 0.05f;
                 m.Cloth(cloth, 0.07f, Rope(t - half) + Vector3.Down * down, Rope(t + half) + Vector3.Down * down, Rope(t + half), Rope(t - half));
                 m.Sway = 0f;
@@ -602,10 +613,10 @@ void fragment() {
         /// <summary>A stall of a market with its awning. The number: what it sells, and in which colours.</summary>
         public MeshInstance3D Stall(Vector3 at, float turn = 0f, int number = 1) { Model m = new Model(); StallModel(m, number); return Put(m, at, turn); }
 
-        private static void StallModel(Model m, int number)
+        private void StallModel(Model m, int number)
         {
             Transform3D stands = m.Place;
-            Color stripe = Cloths[Mathf.PosMod(number, 5)], wood = new Color("a98a68");
+            Color stripe = Pick(_cloths, number), wood = new Color("a98a68");
             m.Block(wood, new Vector3(0f, 0.1f, 0.15f), new Vector3(2.5f, 0.68f, 0.95f), 0.03f);
             for (int i = 0; i < 8; i++) m.Block(wood.Darkened(0.05f + 0.1f * Model.Part(number, i)), new Vector3(-1.09f + 0.312f * i, 0.08f, 0.64f), new Vector3(0.28f, 0.7f, 0.04f), 0.01f);
             m.Block(wood.Lightened(0.12f), new Vector3(0f, 0.78f, 0.18f), new Vector3(2.62f, 0.07f, 1.12f), 0.02f);

@@ -21,6 +21,9 @@ import shelf  # noqa: E402
 PICTURES, SHEETS = REPO / "dashboard/static" / shelf.PICTURES, REPO / "docs/kit"
 MOST, ALL = 30 * 1024, 1024 * 1024  # bytes: of a picture, and of all of them
 PONG = ("Assets/Sim/Pong/PongGame.cs", "Assets/Game/PongView.cs")
+# These pictures show a thing with a call that is not one by which it is seen: what the line below each of them says
+OTHERWISE = {"hills": ["_space.Hour(17f)"], "places": ["_space.Land(Isle.Cove", "_space.Town(Isle.Harbour)", "_space.SnowAbove"], "animals": ["_dog.Go(place)"], "railway": ["_space.Along(Isle.Line"],
+             "tune": ["Plays.Guitar"], "sounds": ["_space.Gull"], "kept": ["_space.House(at"], "points": ["Words.End("]}
 
 
 class TheList(unittest.TestCase):
@@ -68,14 +71,20 @@ class TheList(unittest.TestCase):
         self.assertLessEqual(sum(sizes.values()), ALL)
         self.assertEqual({file.name for file in PICTURES.iterdir()}, {name + ".webp" for name in sizes})
 
-    def test_each_is_cut_from_a_place_on_a_sheet_that_is_there(self):
-        sheets = {name: lines.count("\n") for name, lines in re.findall(r"(?ms)^## (\w+)\n.*?```csharp\n(.*?)```", (SHEETS / "README.md").read_text(encoding="utf-8"))}
+    def test_each_is_cut_from_the_picture_on_a_sheet_that_shows_it(self):
+        """Somebody puts a new picture into the middle of a sheet: those behind it move on, and the numbers here name others from then on."""
+        sheets = {name: lines.splitlines() for name, lines in re.findall(r"(?ms)^## (\w+)\n.*?```csharp\n(.*?)```", (SHEETS / "README.md").read_text(encoding="utf-8"))}
         for thing in self.things:
             with self.subTest(thing["id"]):
                 self.assertRegex(thing["picture"], r"\A(\w+( \d+)+( |\Z))*\Z")
+                lines = []
                 for sheet, places in re.findall(r"([a-z]+)((?: \d+)+)", thing["picture"]):
                     self.assertTrue((SHEETS / (sheet + ".webp")).is_file(), sheet)
-                    self.assertTrue(all(0 < int(at) <= sheets[sheet] for at in places.split()), thing["picture"])
+                    self.assertTrue(all(0 < int(at) <= len(sheets[sheet]) for at in places.split()), thing["picture"])
+                    lines += [sheets[sheet][int(at) - 1] for at in places.split()]
+                for n, line in enumerate(lines):
+                    its = OTHERWISE[thing["id"]][n] in line if thing["id"] in OTHERWISE else shelf.has(thing, line, "")
+                    self.assertTrue(its, "the line below this picture makes something else. Has it moved on the sheet? " + line)
 
     def test_every_file_of_the_kit_that_it_names_is_there_and_has_the_calls_by_which_it_is_seen(self):
         for thing in self.things:
@@ -139,6 +148,8 @@ class TheCalls(unittest.TestCase):
         for code in ("x = new Band(Mood.Merry, 7);", "private static readonly Band Song = new(Mood.Merry, 7);", "public Band Song { get; } = new();", "public Band Song { get; } = new Band();"):
             self.assertTrue(self.sees("new Band", code), code)
         self.assertFalse(self.sees("new Band", "public Band Song; Bandage b = new();"))
+        for code in ("Houses = new Houses<TownHouse>();", "public Houses<TownHouse> All { get; } = new();"):
+            self.assertTrue(self.sees("new Houses", code), code)
 
     def test_a_value_that_is_set(self):
         self.assertTrue(self.sees(".Called =", '_lise.Called = "";'))
@@ -220,7 +231,7 @@ class ThePage(PageCase):
         whole = shelf.on_page(REPO / "dashboard/static")
         for one in whole["things"]:
             one["has"] = one["id"] in has
-        return self.ask([self.studio(**more)], """const plain = el; el = (...all) => Object.assign(plain(...all), { style: { setProperty() {} }, focus() {} }); canHave.demo = Object.assign(%s, { asking: true }); const its = () => drawn("can-have"), key = "can-have/demo";
+        return self.ask([self.studio(**more)], """const plain = el; el = (...all) => Object.assign(plain(...all), { style: { setProperty() {} }, focus() {}, matches: () => false }); canHave.demo = Object.assign(%s, { asking: true }); const its = () => drawn("can-have"), key = "can-have/demo";
             const tags = (nodes, tag) => [nodes].flat(9).flatMap((n) => n && n.kids ? [...(n.tag === tag ? [n] : []), ...tags(n.kids, tag)] : []); %s""" % (json.dumps(whole), code))[0]
 
     def test_it_stands_folded_with_three_pictures_as_its_door(self):
@@ -237,6 +248,13 @@ class ThePage(PageCase):
         self.assertEqual((rows, pictures), (len(whole["groups"]), len(shelf.of())))
         self.assertEqual(len(marked), 1)
         self.assertIn("A railway", marked[0])
+
+    def test_from_the_box_for_a_wish_a_link_leads_to_it(self):
+        code = """const link = () => find(drawn("tell"), "tell/shelf"), got = [!!link()]; let went = 0; focusOn = () => { went += 1; };
+            link().on.click({}); got.push(opened.has(key), went); toWhom = "studio"; got.push(!!link()); toWhom = "demo"; got.push(!!link()); canHave.demo.things = []; got.push(!!link()); return got;"""
+        there, unfolded, went, studio, game, none = self.shelf(code)
+        self.assertEqual((there, unfolded, went), (True, True, 1))
+        self.assertEqual((studio, game, none), (False, True, False), "only for the game that the shelf is about, and only when there is something to look at")
 
     def test_a_click_makes_a_wish_and_it_goes_the_way_of_every_wish(self):
         code = """let body = null, where = null; openPanel = (from, title, under, ...rest) => { where = [title, under]; body = rest; };
@@ -263,6 +281,14 @@ class ThePage(PageCase):
         (first, *rest), many = self.shelf(code)
         self.assertEqual(first, [0] + [-1] * (many - 1))
         self.assertEqual(rest, [[1, False], [many - 1, False], [many - 1, False], [0, False], [0, False], [0, True]])
+
+    def test_what_the_keyboard_reaches_is_seen_whole_and_nothing_moves_below_the_mouse(self):
+        code = """opened.add(key); const row = tags(its(), "ul")[0], tiles = tags(row, "button"), went = []; globalThis.requestAnimationFrame = (f) => f();
+            tiles.forEach((b, i) => Object.assign(b, { offsetLeft: 20 + i * 220, offsetWidth: 208 })); Object.assign(row, { offsetLeft: 20, scrollLeft: 0, clientWidth: 500, scrollTo: (to) => went.push(to.left) });
+            const reach = (i, keys) => { went.length = 0; tiles[i].matches = (what) => keys && what === ":focus-visible"; tiles[i].on.focus(); return [...went]; };
+            return [reach(1, true), reach(2, true), reach(2, false)];"""
+        seen, in_part, mouse = self.shelf(code)
+        self.assertEqual((seen, in_part, mouse), ([], [435], []))
 
     IDEA = """let body = null, over_ = null, asked = []; const real = el, whole = canHave.demo; askShelf = (slug) => { asked.push(slug); return Promise.resolve(whole); };
         el = (tag, cls, ...kids) => { const n = real(tag, cls, ...kids); if (cls === "panel-all") over_ = n; return n; }; openPanel = (from, title, under, ...rest) => { body = rest.flat(9); };

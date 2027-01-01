@@ -69,7 +69,8 @@ Beside `how.jsonl` lies then `how.tape.json`, the recording of the round in whic
 - `take <game> [--seconds 20]`: the studio measures: it builds the game, starts it, and its stand-in or its richest walk plays it in real time. Then it weighs
   what lies on the disk. It adds one line to the game's record. `--piece T-0012` says which piece it was for.
 - `take <game> --grows` also plays the same recording over and over, as somebody does who begins anew each time: twelve times at least, and twelve minutes of play. Nothing is drawn meanwhile, so that
-  takes half a minute for a small game, and at most five. Where the computer is too slow for that, it goes only so far in each round as the time allows. After a landing this is done by itself
+  takes half a minute for a small game, and at most five. Where the computer is too slow for that, it goes only so far in each round as the time allows, in every second one three
+  times as far as in the others: so one can tell what comes with the time from what each new round leaves behind, and a busy computer makes no game look worse. After a landing this is done by itself
   when it is time for it: when nobody has looked yet, when the game grew too much the last time or while somebody played since, and when five pieces have come in since.
 - `show <game>`: the card in words, for an agent: the newest numbers, what has become heavier since when, and what is beyond what the game may take.
 - `read(file)` puts a file of section 3 together; `keep(game_dir, measured, "play")` adds it to the record, with the time, the piece that came last and the disk, and writes

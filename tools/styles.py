@@ -528,7 +528,7 @@ def begin(game_dir, pairs, only=False):
         its["never"] = {name: why for name, why in its["never"].items() if name not in again and name.partition("-")[0] not in anew}
     left, ready = bool(_starts(game)), _askable(game, pairs) == set(names)
     if left and not at_work(game):
-        factory_common.on_its_own([Path(__file__).resolve(), "go-on", game], game / SAID)
+        factory_common.on_its_own([Path(__file__).resolve(), "go-on", game], game / SAID, waited_for=True)
     return left, ready
 
 

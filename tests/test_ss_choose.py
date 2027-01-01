@@ -231,7 +231,7 @@ class TheRoutes(Drawn, RouteBase):
         code, _, raw = self.ask("POST", "/api/wish", {"project": "demo", "kind": "wish", "text": "As real as it gets.", "title": "", "about": wish.REAL})
         self.assertEqual((code, real()), (200, "asked"))
         shown = {"project": "demo", "state": question.OPEN, "asked": "2999", "texts": {question.SCENE: "1"}}
-        self.assertEqual(studio_view._with_real({}, self.game, "demo", [shown], [])["real"], "", "the scene waits for their word")
+        self.assertEqual(studio_view._with_real({}, self.game, "demo", [], [shown], [])["real"], "", "the scene waits for their word")
         view.write_text("_space = new Space();", encoding="utf-8")
         self.assertEqual(real(), "", "it can be drawn in that look itself")
         view.unlink()

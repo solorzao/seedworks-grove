@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -100,7 +101,7 @@ class TheOrder(GameCase):
         """The rest is drawn by a program of its own, which goes on behind them."""
         goes, threads, seen = threading.Event(), [], []
 
-        def program(words, said):
+        def program(words, said, waited_for):
             out = open(said, "w", encoding="utf-8")
             self.addCleanup(out.close)
 
@@ -235,7 +236,7 @@ class AskedWhileTheyAreDrawn(TalkBase):
         knows_styles(self.game)
         self.all = [("scene", style) for style in ("toy", "wood", "real", "comic")]
         self.started = []
-        p = mock.patch.object(factory_common, "on_its_own", lambda words, said: self.started.append([str(one) for one in words[1:]]))
+        p = mock.patch.object(factory_common, "on_its_own", lambda words, said, waited_for: self.started.append([str(one) for one in words[1:]]))
         p.start()
         self.addCleanup(p.stop)
 
@@ -386,6 +387,21 @@ class AskedWhileTheyAreDrawn(TalkBase):
         self.assertEqual({Path(name).stem for name, was in texts.items() if was == "" and name.startswith(styles.MADE)}, {
             "scene-%s-%s" % (style, view) for _, style in self.all for view in styles.VIEWS if (style, view) not in [("toy", WHOLE), ("wood", WHOLE), ("real", WHOLE)]})
         self.assertTrue(json.dumps(texts))
+
+
+@unittest.skipUnless(hasattr(os, "PRIO_PROCESS"), "only Linux and Mac can say it of a program that runs")
+class WhoGoesFirst(unittest.TestCase):
+    def test_what_somebody_waits_for_does_not_step_back_behind_the_studios_other_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tells, here = Path(folder) / "tells.py", os.getpriority(os.PRIO_PROCESS, 0)
+            tells.write_text("import os, time\ntime.sleep(0.5)\nprint(os.getpriority(os.PRIO_PROCESS, 0), flush=True)\n", encoding="utf-8")
+            for waited_for, goes in ((True, here), (False, max(here, 10))):
+                said = Path(folder) / ("said-%s.txt" % waited_for)
+                factory_common.on_its_own([tells], said, waited_for=waited_for)
+                until = time.monotonic() + 60
+                while not said.read_text(encoding="utf-8").endswith("\n") and time.monotonic() < until:
+                    time.sleep(0.05)
+                self.assertEqual(str(goes), said.read_text(encoding="utf-8").strip())
 
 
 class WhatThePageHears(RouteBase):
