@@ -219,7 +219,7 @@ class LandTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in ("Land.cs", "Rng.cs", "Valley.cs"):
+        for name in ("Land.cs", "Rng.cs", "Valley.cs", "Streets.cs"):
             shutil.copy(SIM / name, folder)
         (folder / "land.csproj").write_text(PROJECT, encoding="utf-8")
         (folder / "Program.cs").write_text(PROGRAM, encoding="utf-8")

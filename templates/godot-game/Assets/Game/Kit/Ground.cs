@@ -311,6 +311,8 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
                 Built.Post => Post(at, one.Turn),
                 Built.Bench => Bench(at, one.Turn),
                 Built.Boat => Boat(at, one.Turn),
+                Built.Stall => Stall(at, one.Turn, one.Number),
+                Built.Well => Well(at, one.Turn),
                 _ => throw new ArgumentException("only what Spot.House and its kin have made is built; for the rest there is Strew"),
             };
         }
@@ -343,8 +345,9 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
             float below = Mathf.Atan((2f * feet - 1f) * half), down = Mathf.Atan((1f - 2f * horizon) * half);
             float far = Person / (2f * tall * half), up = Mathf.Max(0.8f, far * Mathf.Tan(below + down));
             if (Ease.Ago) { _up = -1f; _placed = false; return; } // it begins anew when somebody looks again
-            if (_up < 0f) { _behind = turn; _up = up; }
-            float away = Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
+            if (_up < 0f) { _behind = turn; _up = up; _room = -1f; }
+            bool alley = Alley(who, turn, ref far, ref up);
+            float away = alley ? 0f : Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
             _behind += away * (Mathf.Abs(away) > 150f ? 0.004f : 0.03f); // who comes towards it is seen from the front for a while
             Vector3 back = new Vector3(-Mathf.Sin(Mathf.DegToRad(_behind)), 0f, Mathf.Cos(Mathf.DegToRad(_behind))), head = who + Vector3.Up * 1.3f;
             float needs = up;
@@ -354,8 +357,8 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
                 Vector3 there = head + back * far * part;
                 needs = Mathf.Max(needs, 1.3f + (Mathf.Max(0f, High(there.X, there.Z)) + 0.7f - head.Y) / part);
             }
-            _up = Mathf.Lerp(_up, needs, needs > _up ? 0.12f : 0.03f);
-            float near = Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)), ahead = far * near + 3f; // under a steep wall it comes nearer, too
+            _up = Mathf.Lerp(_up, needs, needs > _up || alley ? 0.12f : 0.03f);
+            float near = alley ? 1f : Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)), ahead = far * near + 3f; // under a steep wall it comes nearer, too
             float tilt = Mathf.Atan(_up / (far * near)) - below; // she stays where she stands in the picture, and the horizon when nothing is in the way
             Vector3 look = who - back * 3f + Vector3.Up * (_up - ahead * Mathf.Tan(tilt));
             Glide(look, back * ahead + Vector3.Up * (_up + who.Y - look.Y), 0.14f);

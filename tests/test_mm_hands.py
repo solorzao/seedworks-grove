@@ -119,7 +119,7 @@ class HandsTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in ("Touch.cs", "Doings.cs", "Land.cs", "Valley.cs", "Track.cs", "StateWriter.cs", "Rng.cs"):
+        for name in ("Touch.cs", "Doings.cs", "Land.cs", "Valley.cs", "Streets.cs", "Track.cs", "StateWriter.cs", "Rng.cs"):
             shutil.copyfile(SIM / name, folder / name)
         (folder / "Try.csproj").write_text(PROJECT, encoding="utf-8")
         (folder / "Program.cs").write_text(PROGRAM, encoding="utf-8")

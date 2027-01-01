@@ -22,6 +22,8 @@
 //   _coach = _space.Coach(Isle.Line, red)   Engine(...)  Cart(...)  Cabin(...)  Wagon(Isle.Line, 3f, model, 0.35f) a thing of your own   in Live: _coach.Go(g.Train.At - 12000)
 //   _coach.Takes(_girl); _girl.Go(_coach.In(g.Right, g.Ahead)): she is in there and goes along   Out(_girl)   World(place): where that is outside
 //   in Live (Ride.cs): _space.Along(Isle.Line, g.Train.At, 7f, 4f, 2.5f)   the camera beside it     Window(_coach, from, to)   out of its window     _rolls.Live(Sounds, g.Train)   its sounds
+// A town (Town.cs)   Assets/Sim/Streets.cs is a town on a page: squares and streets, and houses along them by themselves. Only what counts has a name
+//   _space.Town(Isle.Harbour)   after Land: cobbles, steps, houses, shops, lamps, a market. Follow finds its way through the alleys     Stall(at, turn, 3)  Well(at)  one of them alone
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
 //   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Sits, Eyes, Wants, Take(), Reach()
 //   _girl.Says(g.Talk, "Girl")   in Live: she talks while it is her line, and her body shows how: "Girl (looks away): ..."   Feels = "sad", PointsAt, Gives(thing, _man)

@@ -184,7 +184,8 @@ Assets/
                              each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs). Touch.cs is what answers a press
                              (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call).
                              Journal.cs is what one wants, knows and has said, and how much of the map one has seen.
-                             Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train
+                             Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train,
+                             Streets.cs a town with its streets, squares and houses
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
@@ -193,6 +194,7 @@ Assets/
                              sounds, Bandstand.cs a figure that plays one,
                              Kit/Choices.cs shows what one can answer, Kit/Book.cs is the journal (Chart.cs its map, Ink.cs the pen for both),
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
+                             Kit/Town.cs a town, and leads the camera through its alleys,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed

@@ -98,7 +98,7 @@ class TrackTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in [*(path.name for path in SIM.glob("Land*.cs")), "Valley.cs", "Track.cs", "Rng.cs", "StateWriter.cs"]:
+        for name in [*(path.name for path in SIM.glob("Land*.cs")), "Valley.cs", "Streets.cs", "Track.cs", "Rng.cs", "StateWriter.cs"]:
             shutil.copy(SIM / name, folder)
         (folder / "track.csproj").write_text(PROJECT, encoding="utf-8")
         (folder / "Program.cs").write_text(PROGRAM, encoding="utf-8")

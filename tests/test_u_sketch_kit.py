@@ -27,7 +27,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Bandstand.cs", "Folk.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Bandstand.cs", "Folk.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Town.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -88,7 +88,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Band", "Bandstand", "Book", "Chart", "Choices", "Dots", "Ease", "Folk", "Gauge", "Ground", "Hour", "Ink", "Instruments", "Light", "Marks", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Valley", "Village", "Waves", "Weather", "Words"})
+                         {"Band", "Bandstand", "Book", "Chart", "Choices", "Dots", "Ease", "Folk", "Gauge", "Ground", "Hour", "Ink", "Instruments", "Light", "Marks", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Town", "Tune", "Valley", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
