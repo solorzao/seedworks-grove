@@ -465,7 +465,7 @@ def _of_game(view, asked, slug, title, state, folder):
     parted = {r["id"]: r["part"] for r in requests["list"]}
 
     def parts_of(t):
-        return set(records.parts_in(t["part"]) or [parted.get(t["request_ref"], "")])
+        return set(map_schema.parts_in(t["part"]) or [parted.get(t["request_ref"], "")])
 
     asked_at = {r["id"]: r["asked"] for r in requests["list"]}
     asked_at.update({e.get("ticket"): e.get("ts") or "" for e in studio_view.sound_events()
@@ -913,7 +913,7 @@ def _built(ticket, tickets, requests, torn, aside):
 def _noes(slug, part, tickets, requests, since):
     """What the person has said no to in this part, and nothing after it: the same must not be put before them once more."""
     of = {r["id"]: [r["part"]] for r in requests}
-    of.update({t["id"]: records.parts_in(t["part"]) or of.get(t["request_ref"], []) for t in tickets})
+    of.update({t["id"]: map_schema.parts_in(t["part"]) or of.get(t["request_ref"], []) for t in tickets})
     said = [((e.get("data") or {}).get("request") if e["type"] == "request.rejected" else e.get("ticket"), e.get("ts") or "", (e.get("data") or {}).get("reason"))
             for e in studio_view.sound_events() if e.get("project") == slug
             and (e["type"] == "request.rejected" or e["type"] == "ticket.moved" and (e.get("data") or {}).get("given_up"))]

@@ -37,7 +37,7 @@ from pathlib import Path
 import catalog_schema
 import records
 import request_schema
-from ticket import FINISHED_STAGES, given_up  # which tickets are finished or given up has one home: tools/ticket.py
+from ticket import FINISHED_STAGES, given_up, parts_in  # which tickets are finished or given up, and what they build, has one home: tools/ticket.py
 
 MAP_FILE = "game-map.json"
 STAGES = ("concept", "slice", "milestone", "release")  # the gate names: studio_events.GATES
@@ -463,7 +463,7 @@ def labels(requests, tickets):
     """
     found = [(rid, _request_part(requests, rid)) for rid in requests]
     found += [(tid, part) for tid, text in tickets.items() if not isinstance(text, OSError)
-              for part in records.parts_in(records.split_front_matter(text)[0].get("part"))]
+              for part in parts_in(records.split_front_matter(text)[0].get("part"))]
     return sorted((rid, label) for rid, label in found if label)
 
 
@@ -510,7 +510,7 @@ def work_by_part(requests, tickets):
         if _retired(requests, ref) or given_up(meta) and not fault:
             continue
         stage = meta.get("stage", "backlog").strip().lower()
-        for part in records.parts_in(meta.get("part")) or filter(None, [_request_part(requests, ref)]):
+        for part in parts_in(meta.get("part")) or filter(None, [_request_part(requests, ref)]):
             add(part, "finished" if stage in FINISHED_STAGES and not fault else "open", tid)
     for rid in sorted(requests):
         part = _request_part(requests, rid)

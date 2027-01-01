@@ -1070,7 +1070,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("const SLUG = /%s$/;" % re.search(r'^SLUG_RE = re\.compile\(r"(.+)\\Z"\)', rule, re.M).group(1), self.page)
         card = self.made("gateCard")
         self.assertIn('listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name ', card)
-        self.assertIn('SLUG.test(slug) ? el("div", "note", label, note) : null', card)
+        self.assertIn('SLUG.test(slug) ? el("div", "note", named, label, note) : null', card)
         self.assertIn("foot(SLUG.test(slug) ? row : null, ", card)  # no button that is always refused
 
     def test_a_brief_is_read_without_the_signs_it_is_written_with(self):
