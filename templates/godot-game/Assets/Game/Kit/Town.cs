@@ -481,7 +481,7 @@ void fragment() {
             m.Is = Made.Cloth;
             for (int i = 0; i < stripes; i++) m.Slat(i % 2 == 0 ? stripe : Cream, new Vector3((i + 0.5f - stripes * 0.5f) * (glass + 0.3f) / stripes, 0f, 0f), new Vector3((glass + 0.3f) / stripes, 0.05f, 1.1f));
             m.Place = stands;
-            for (int i = 0; i < stripes; i++) m.Pebble(i % 2 == 0 ? stripe : Cream, new Vector3(middle + (i + 0.5f - stripes * 0.5f) * (glass + 0.3f) / stripes, 2.17f, face + 0.97f), new Vector3(0.5f * (glass + 0.3f) / stripes, 0.13f, 0.025f), 0f, 0, 1);
+            for (int i = 0; i < stripes; i++) m.Scallop(i % 2 == 0 ? stripe : Cream, new Vector3(middle + (i + 0.5f - stripes * 0.5f) * (glass + 0.3f) / stripes, 2.17f, face + 0.97f), new Vector3(0.5f * (glass + 0.3f) / stripes, 0.13f, 0.025f));
             m.Is = Made.Guessed;
 
             float x = -side * (0.5f * wide - 0.15f); // the sign hangs out into the street on the side of the door
@@ -618,7 +618,7 @@ void fragment() {
             m.Is = Made.Cloth;
             for (int i = 0; i < 9; i++) m.Slat(i % 2 == 0 ? stripe : Cream, new Vector3((i - 4f) * 0.31f, 0f, 0f), new Vector3(0.31f, 0.05f, 1.75f));
             m.Place = stands;
-            for (int i = 0; i < 9; i++) m.Pebble(i % 2 == 0 ? stripe : Cream, new Vector3((i - 4f) * 0.31f, 1.95f, 0.93f), new Vector3(0.155f, 0.15f, 0.03f), 0f, 0, 1);
+            for (int i = 0; i < 9; i++) m.Scallop(i % 2 == 0 ? stripe : Cream, new Vector3((i - 4f) * 0.31f, 1.95f, 0.93f), new Vector3(0.155f, 0.15f, 0.03f));
             m.Is = Made.Guessed;
             Color[] goods = Mathf.PosMod(number, 3) switch { 0 => new[] { new Color("e08a35"), new Color("c9453a"), new Color("8fae45") }, 1 => new[] { new Color("d9a35f"), new Color("c4854a"), new Color("e8c48a") }, _ => new[] { new Color("e58fb0"), new Color("f2c14e"), new Color("f6f0e2") } };
             for (int k = 0; k < 3; k++)
