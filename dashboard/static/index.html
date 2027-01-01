@@ -1864,8 +1864,8 @@ section("plans", () => studio.plans || null, ({ at_once }) => {
   if (!letBegin || letBegin.at_once !== at_once) letBegin = Object.assign(writer("btn small", "plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", () => send("/api/run", { do: at_once ? "plans-ask-first" : "plans-at-once" },
     { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} })), { at_once });
   return [heading("plans", "Your yes to a plan"),
-    el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "The studio shows you the plan of a game, and builds nothing of it before your yes."),
-    el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED),
+    el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "Before the studio builds a game it shows you its plan: how the game works, and what is built first. It builds nothing of it before your yes."),
+    el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time."),
     el("div", "acts", letBegin), plansSaid];
 });
 

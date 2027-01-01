@@ -115,7 +115,8 @@ with `at_once`: the last one counts, for every game. So it goes with their repos
   `docs/spec.md` in `show`. It holds none of the tickets in its `about`, and a ticket in its `show` may change. After an answer that is no yes nothing new begins until the changed plan stands there: other rules or other
   tickets than the ones they said no to. What is begun goes on, also when it is switched off again.
 - Its card says by itself that the studio has begun with it. The question reads the same either way.
-- The studio comes to the second gate without the person: `gate` does not wait there for what they say after playing, nor for what is missing in the first stage. Both stand on the page beside it. What is not
+- The studio comes to the second gate without the person: `gate` does not wait there for what they say after playing, nor for what is missing in the first stage. Both stand on the page beside it. A part that
+  the map calls not started holds it only until the person was asked about it, for one ticket often builds several. A question that only asks about something in the plan holds nothing. What is not
   built, blocked or a wish without its yes holds the gate as ever, and a part that nobody has decided about.
 
 ### `tools/whats_next.py`
