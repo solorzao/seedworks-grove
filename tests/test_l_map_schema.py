@@ -159,15 +159,15 @@ class MapRuleTests(unittest.TestCase):
 
     def test_what_every_new_game_has_of_a_part_is_proved_by_a_file_and_asks_no_more_than_before(self):
         def brings(**its):
-            return problems_of(lambda m: m["parts"][0].update(brought=dict({"proof": "Assets/Game/Frame.cs", "has": "Escape pauses."}, **its)))
+            return problems_of(lambda m: m["parts"][0].update(brought=dict({"proof": ["Assets/Game/Frame.cs"], "has": "Escape pauses."}, **its)))
         self.assertEqual([brings(), brings(ask=[]), brings(ask=["Only this?"], whole=True)], [[], [], []])
-        for its, field in (({"proof": ""}, "'proof'"), ({"has": "two\nlines"}, "'has'"), ({"whole": "yes"}, "'whole'"), ({"more": 1}, "'more'"),
+        for its, field in (({"proof": "Frame.cs"}, "'proof'"), ({"proof": []}, "'proof'"), ({"unless": "Frame.M"}, "'unless'"), ({"has": "two\nlines"}, "'has'"), ({"whole": "yes"}, "'whole'"), ({"more": 1}, "'more'"),
                            ({"ask": "Only this?"}, "'ask'"), ({"ask": ["1?", "2?", "3?", "4?"]}, "'ask'")):
             with self.subTest(**its):
                 found = brings(**its)
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(field, found[0])
-        self.assertEqual(problems_of(lambda m: m["parts"][0].update(brought="all")), ["part 'idea': 'brought' must be an object {proof, has, ask, whole}"])
+        self.assertEqual(problems_of(lambda m: m["parts"][0].update(brought="all")), ["part 'idea': 'brought' must be an object {proof, has, unless, ask, whole}"])
 
     def test_no_fixed_number_of_parts(self):
         self.assertEqual(problems_of(lambda m: m.update(parts=m["parts"][:1])), [])
@@ -313,7 +313,7 @@ class MapContentTests(unittest.TestCase):
         self.assertTrue({"menus", "music-and-sound", "saved-progress"} <= {p["id"] for p in some})
         for part in some:
             with self.subTest(part=part["id"]):
-                self.assertIsNotNone(ms.brought(part, template), "the template has no %s" % part["brought"]["proof"])
+                self.assertIsNotNone(ms.brought(part, template), "the template has not all of %s" % part["brought"]["proof"])
                 self.assertLessEqual(len("".join(ms.questions(part, template))), len("".join(part["starter_questions"])))
         menus = ms.part_by_id(ms.load_map(), "menus")
         self.assertFalse([q for q in ms.questions(menus, template) if "pause" in q or "loud" in q])
@@ -321,6 +321,29 @@ class MapContentTests(unittest.TestCase):
         for key in ("Escape", "M", "F11"):
             self.assertIn('("%s", ' % key, frame)
             self.assertIn(key, menus["brought"]["has"])
+
+    def test_a_game_without_the_pause_or_with_its_key_switched_off_is_never_told_of_it(self):
+        template = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
+        parts = ms.load_map()["parts"]
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "game"
+            shutil.copytree(template / "Assets", game / "Assets")
+            frame, view = game / "Assets" / "Game" / "Frame.cs", game / "Assets" / "Game" / "PongView.cs"
+            whole = {p["id"] for p in parts if ms.has_already(p, game)}
+
+            def told(line):
+                view.write_text("class V { void Begin() { %s\n } }\n" % line, encoding="utf-8")
+                return {p["id"]: ms.has_already(p, game) for p in parts if ms.has_already(p, game)}
+            for line in ("// Frame.Escape = false;", "Frame.Escape = true;", "if (Frame.Escape == false) return;"):
+                self.assertEqual(set(told(line)), whole, line)
+            left = told("Frame.Escape=false;")
+            self.assertNotRegex(" ".join(left.values()), "Escape|[Pp]ause")
+            self.assertEqual(set(left), {"controls", "placeholder-look-and-sound", "known-problems"})
+            self.assertNotRegex(" ".join(told("Frame.M = false;").values()), r"\bM\b")
+            told("")
+            frame.unlink()
+            self.assertEqual({p["id"] for p in parts if ms.has_already(p, game)}, {"known-problems"})
+            self.assertEqual(ms.questions(ms.part_by_id(ms.load_map(), "menus"), game), ms.part_by_id(ms.load_map(), "menus")["starter_questions"])
 
     def test_every_guide_of_the_real_map_is_a_real_topic(self):
         self.assertEqual(ms.guide_problems(ms.load_map(), "godot"), [])

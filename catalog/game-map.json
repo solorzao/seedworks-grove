@@ -163,7 +163,7 @@
       "guides": [],
       "often_not_needed_when": "You can skip this only if the player never presses anything while playing, such as a game that plays itself.",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
+        "proof": ["Assets/Game/Frame.cs"],
         "has": "A gamepad works as well as the arrow keys, the space bar and Enter."
       }
     },
@@ -204,8 +204,9 @@
       "guides": [],
       "often_not_needed_when": "If your game has no ending, such as a drawing or building toy, skip the ending and keep only one key that clears everything and starts over.",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
-        "has": "Escape holds the game still at any time, and from there a new round begins or the game closes."
+        "proof": ["Assets/Game/Frame.cs"],
+        "has": "Escape holds the game still at any time, and from there a new round begins or the game closes.",
+        "unless": ["Frame.Escape"]
       }
     },
     {
@@ -239,8 +240,9 @@
       "guides": [],
       "often_not_needed_when": "If your game is mainly about how it sounds, make one song for real now, and keep every other sound plain.",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
-        "has": "The studio makes the sounds itself, and M turns them off and on."
+        "proof": ["Assets/Game/Frame.cs"],
+        "has": "The studio makes the sounds itself, and M turns them off and on.",
+        "unless": ["Frame.M"]
       }
     },
     {
@@ -278,8 +280,9 @@
       "guides": [],
       "often_not_needed_when": "The game is for you alone and nobody else will ever play it.",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
-        "has": "Whoever presses Escape can read there what each key does."
+        "proof": ["Assets/Game/Frame.cs"],
+        "has": "Whoever presses Escape can read there what each key does.",
+        "unless": ["Frame.Escape"]
       }
     },
     {
@@ -317,8 +320,9 @@
       "guides": [],
       "often_not_needed_when": "A very small game needs only a way to start again and a way to quit, which the part \"One complete round: a start, an end, and a way to play again\" already gave it.",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
+        "proof": ["Assets/Game/Frame.cs"],
         "has": "Escape pauses: go on, begin again, how loud the sounds and the music are, the whole screen, close the game. M turns the sound off and on, F11 is the whole screen. The game also pauses by itself when its window is left.",
+        "unless": ["Frame.Escape", "Frame.M"],
         "whole": true,
         "ask": [
           "What should a person see first when the game opens: a start screen, or straight into play?",
@@ -389,8 +393,9 @@
       "answered_in": "docs/direction.md, heading Sound",
       "often_not_needed_when": "The game is meant to be played in silence; if you only want no music, keep the part and say \"no music\".",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
+        "proof": ["Assets/Game/Frame.cs"],
         "has": "The studio makes the sounds and a tune for your game itself. The sounds and the music each have their own loudness in the pause.",
+        "unless": ["Frame.Escape"],
         "ask": [
           "Which three sounds would you miss most if the game were silent?",
           "What mood should the music have: calm, tense, cheerful, strange? Or do you want no music?",
@@ -415,8 +420,9 @@
       "guides": [],
       "often_not_needed_when": "Your game has no best score, no levels to unlock and no settings the player can change.",
       "brought": {
-        "proof": "Assets/Game/Best.cs",
+        "proof": ["Assets/Game/Frame.cs", "Assets/Game/Best.cs"],
         "has": "What was set in the pause is there again the next time, and so is the best score when the game counts one.",
+        "unless": ["Frame.Escape"],
         "whole": true,
         "ask": [
           "What else should still be there tomorrow, such as finished levels or things collected?",
@@ -481,8 +487,9 @@
       ],
       "often_not_needed_when": "A game with one button, no text and no sound can skip the lines about keys, text and loudness, but always keeps the line about shaking and flashing.",
       "brought": {
-        "proof": "Assets/Game/Frame.cs",
+        "proof": ["Assets/Game/Frame.cs"],
         "has": "The sounds and the music each have their own loudness in the pause, and a gamepad works as well as the keys.",
+        "unless": ["Frame.Escape"],
         "ask": [
           "Should the player be able to choose other keys? That is a big job, and most first games skip it.",
           "Is there any text a player must read to play, and where does it appear?",
@@ -508,8 +515,9 @@
       "guides": [],
       "often_not_needed_when": "Skip this if the game was made only to learn and nobody else will ever install it.",
       "brought": {
-        "proof": "Assets/Game/About.cs",
+        "proof": ["Assets/Game/Frame.cs", "Assets/Game/About.cs"],
         "has": "Each finished program gets its version, an icon and a page to read by itself: how to start it, its keys, and how to remove it. The pause shows the version, and who made the game once you have given a name.",
+        "unless": ["Frame.Escape"],
         "ask": [
           "What kind of computer do the people have who will get it: Windows, Mac or Linux? If you already said this at an earlier stage, we show your answer and you only confirm it. Each further kind needs a build of its own, and someone who tries it on such a computer.",
           "How will people get it: a file you send them, or a web page where they download it? If you want a page, we will suggest one.",
@@ -535,7 +543,7 @@
       "guides": [],
       "often_not_needed_when": "Only skip this if nobody else will ever play the game.",
       "brought": {
-        "proof": "Assets/ABOUT.txt",
+        "proof": ["Assets/ABOUT.txt"],
         "has": "The list goes along with each finished program by itself, in the page to read.",
         "ask": [
           "What do you already know is wrong or unfinished in the game?",

@@ -189,8 +189,8 @@ the questions of this whole stage in one message."
   the hints that stand in the file:
   `<!-- Can the player lose? What does losing look like on screen? -->`.
   Then do what "When they say it is written" says.
-- **"Ask me everything"** ("ask it all at once"). Put the `starter_questions` of every part of this
-  stage that is needed and not done into one message: numbered, under the parts' titles, without
+- **"Ask me everything"** ("ask it all at once"). Put the starter questions that `show` prints
+  for every part of this stage that is needed and not done into one message: numbered, under the parts' titles, without
   those their words already answer. Say that short answers do, and so does "not sure", and that you
   write their answers in word for word unless they say otherwise. Write each answer in as above,
   show them the lines, hold each part against its `enough`, and ask one question for all of them:

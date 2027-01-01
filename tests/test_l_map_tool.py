@@ -418,7 +418,7 @@ class BroughtTests(MapBase):
         super().setUp()
         studio = small_map()
         next(p for p in studio["parts"] if p["id"] == "menus")["brought"] = {
-            "proof": "Assets/Game/Frame.cs", "has": "Escape pauses.", "ask": ["Is there a start screen?"], "whole": True}
+            "proof": ["Assets/Game/Frame.cs"], "has": "Escape pauses.", "ask": ["Is there a start screen?"], "whole": True}
         self.put_map(studio)
         self.proof = self.game / "Assets" / "Game" / "Frame.cs"
 
