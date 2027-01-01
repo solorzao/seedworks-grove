@@ -6,10 +6,11 @@
 # "@ measures <tick>" and "@ measured <tick>" where the seconds begin and end that count.
 #
 # It can also play the recording over and over, as somebody does who begins a new round each time, so that one sees what a game takes more and more of.
-# Then it says "@ holds <round> <tick> <ticks of all rounds> <nodes> <lost> <objects> <resources> <card> <program> <fresh>" at the same moments of each (tools/growth.py).
-# The last three are KB: what lies on the graphics card, where there is one, and what the program took when that round began, and how much of it C# had made since it
-# cleared away last. Each round has its share of the time, and where that is too short for the whole recording it goes only as far as it comes. The shares are not equal,
-# so that one can tell what each new round leaves behind from what comes with the time.
+# Then it says "@ holds <round> <tick> <ticks of all rounds> <nodes> <lost> <objects> <resources> <card> <program> <fresh> <kept>" at the same moments of each
+# (tools/growth.py). The last four are KB: what lies on the graphics card, where there is one, and what the program took when that round began, how much of it C# had made
+# since it cleared away last, and what C# holds when it has just cleared away. That one is 0 but for two rounds: the last one before those that count, and the very last.
+# Each round has its share of the time, and where that is too short for the whole recording it goes only as far as it comes. The shares are not equal, so that one can
+# tell what each new round leaves behind from what comes with the time.
 # At the end it says "@ made <number> <what> under <what>" for the nodes of which there are more than after the first third.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --every=<ticks> --until=<tick> --seconds=<at most>
@@ -59,7 +60,7 @@ func _initialize() -> void:
 		root.unfocusable = true
 		DisplayServer.window_set_position(AWAY)
 	if _rounds > 0:
-		Engine.set_meta(&"studio_rounds", Vector2i.ZERO)  # godot_tape.cs writes it there whenever a world is made
+		Engine.set_meta(&"studio_rounds", Vector3i.ZERO)  # godot_tape.cs writes it there whenever a world is made
 	var first := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	if first == null:
 		quit(1)  # Godot has said why
@@ -121,10 +122,10 @@ func _again_and_again() -> bool:
 		RenderingServer.viewport_set_active(root.get_viewport_rid(), false)
 	if _drawn >= _next:
 		var holds := HELD.map(func(what: Performance.Monitor) -> int: return int(Performance.get_monitor(what)))
-		var program: Vector2i = Engine.get_meta(&"studio_rounds")
+		var program: Vector3i = Engine.get_meta(&"studio_rounds")
 		var drawn_by := RenderingServer.get_video_adapter_name().to_lower()
 		var card := 0 if NO_CARD.any(func(one: String) -> bool: return one in drawn_by) else int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1024)
-		print("@ holds %d %d %d %s %d %d %d" % [_round, _drawn, _before + _drawn, " ".join(holds), card, program.x, program.y])
+		print("@ holds %d %d %d %s %d %d %d %d" % [_round, _drawn, _before + _drawn, " ".join(holds), card, program.x, program.y, program.z])
 		_next = _drawn + _until / MOMENTS + 1
 	if _drawn < _until and now < _ends:
 		return false
@@ -139,6 +140,7 @@ func _again_and_again() -> bool:
 				print("@ made %d %s" % [are[kind] - _were.get(kind, 0), kind])
 		return true
 	_ends = now + int((_began + 1000 * _seconds - now) / float(_rounds - _round) * (.5 if (_rounds - _round) % 2 == 1 else 1.5))
+	Engine.set_meta(&"studio_rounds", Vector3i(0, 0, int(_round == _rounds / 3 - 1 or _round == _rounds - 1)))
 	for node in root.find_children("*", "", true, false):
 		if node.has_method(&"Restart") and &"Seed" in node:
 			node.call(&"Restart", node.get(&"Seed"))  # as the pause does it
