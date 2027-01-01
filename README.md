@@ -188,8 +188,9 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | `/gate milestone`, `/gate release` | **you decide** twice more |
 
 **Every new game has some things from its first minute**, so you need not ask for them: small sounds and a quiet tune, a pause with the key Escape,
-where one sets how loud both are and lets the game fill the whole screen, a best score that is still there the next day, and a gamepad that works like the
-keys. The agents give all that the colours and the mood of your game. Nobody has listened to the sounds yet: programs have only measured them.
+where one sets how loud both are and lets the game fill the whole screen, and a gamepad that works like the keys. As soon as your game counts points,
+it can keep the best score for the next day, too. The agents give all that the colours and the mood of your game. Nobody has listened to the sounds
+yet: programs have only measured them.
 
 ## Play
 
