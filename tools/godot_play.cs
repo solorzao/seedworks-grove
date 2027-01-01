@@ -41,6 +41,7 @@ namespace SimTests
                 if (tape.Replay().StateHash() != hash) throw new InvalidOperationException("the round, played again from its recording, goes another way");
                 tape.Save(given["--play"]);
                 Console.WriteLine("PLAYED seed=" + seed + " ticks=" + tape.Ticks + " rounds=- hash=" + hash + counters);
+                foreach (string change in Walk.Changes(tape)) Console.WriteLine(change);
                 return 0;
             }
             catch (Exception ex)

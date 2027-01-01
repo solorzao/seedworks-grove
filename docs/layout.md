@@ -171,8 +171,9 @@ Assets/
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs
                              beside it holds what is true of every game, and no ticket has to touch it
 SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9). The game's own: Tests.cs, and
-                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs
-tests/                       recorded games (tapes) and the result each must give (C9)
+                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs,
+                             and Walk.cs, which does what a walk in words says
+tests/                       recorded games (tapes) and the result each must give (C9), and walks/*.txt, ways through the game in words
 docs/                        concept, design, direction, kill criteria: the person's. spec: the tech lead's
 tickets/                     T-0001.md and so on (C1)
 requests/                    R-0001.json and so on (C25)
@@ -198,6 +199,7 @@ A tool adds these when they are needed:
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
 | `<game>/.studio/round.json` | `tools/godot_run.py` (`picture --played`) | the round that the game's own stand-in has played for the last such picture. It is no tape of the game's, and no check reads it. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of a recorded game, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. Not in git |
+| `<game>/.studio/walk.png`, `walk/`, `walk.json` | `tools/godot_run.py` (`picture --walk`) | the marks of a walk in words, together and each alone, and its recording, for the agent who asked. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |

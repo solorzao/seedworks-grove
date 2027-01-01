@@ -46,6 +46,8 @@ THROUGH = [
     ("builder", "copy", "dotnet run --project SimTests -- --record-sample={out}/a.json"),
     ("builder", "copy", "dotnet run --project SimTests -- --replay=tests/tapes/a.json"),
     ("builder", "copy", "dotnet run --project SimTests -- --play={out}/a.json --seed=2"),
+    ("builder", "copy", "printf 'x to 500\\nmark there\\n' > {out}/a.txt; dotnet run --project SimTests -- --play={out}/a.json --walk={out}/a.txt"),
+    ("builder", "studio", "python tools/godot_run.py picture {copy} --walk {out}/a.txt"),
     ("qa", "copy", "dotnet format; dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
     # only looking whether a script can be read
     ("builder", "copy", "cat > {out}/run.sh <<'E'\nrm -rf tests\nE\nbash -n {out}/run.sh && sh -n {out}/run.sh && echo fine"),
@@ -340,6 +342,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
     ("C5", "builder", "copy", "dotnet SimTests/bin/Debug/net10.0/SimTests.dll --record-sample=tests/tapes/a.json"),
     ("C5", "builder", "copy", "dotnet run --project SimTests -- --seed=2 --play=tests/tapes/a.json"),
+    ("C5", "builder", "copy", "dotnet run --project SimTests -- --walk={out}/a.txt --play=tests/tapes/a.json"),
+    ("C5", "builder", "copy", "echo 'x to 500' > tests/walks/a.txt"),
     ("C5", "builder", "copy", "./SimTests/bin/Debug/net10.0/SimTests --play=tests/tapes/a.json"),
     ("C16", "qa", "studio", "dotnet run --project games/pong/SimTests -- --play=.studio/running.json"),
     ("C5", "builder", "copy", "dotnet format"), ("C5", "builder", "copy", "dotnet format whitespace Game.csproj"),

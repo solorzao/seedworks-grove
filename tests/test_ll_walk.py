@@ -1,0 +1,136 @@
+"""A walk through a game in words: tools/godot_run.py picture --walk, and SimTests/Walk.cs of the template.
+
+Controls: C21 (a tape is what happened), C9 (determinism), C12 (the copy of a ticket).
+Principles: P5 (evidence).
+
+The walks are walked for real by the rules of the template, without Godot. Python stdlib only.
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import godot_run  # noqa: E402
+
+TEMPLATE = godot_run.TEMPLATE
+
+
+class WalkCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
+        cls.game = cls.tmp / "my game"
+        shutil.copytree(TEMPLATE, cls.game, ignore=godot_run.LEFT_OUT)
+
+    def setUp(self):
+        self.said = []
+        self.addCleanup((self.game / "Assets/tuning.json").unlink, True)
+
+    def walked(self, *lines):
+        work = Path(tempfile.mkdtemp(dir=self.tmp))
+        (work / "a.txt").write_text("\n".join(lines), encoding="utf-8")
+        self.tape = work / "out/a.json"
+        return godot_run._walked(self.game, work, work / "a.txt", self.tape, self.said.append)
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "no dotnet")
+class RealWalks(WalkCase):
+    def at(self, name):
+        """What the last walk said that the paddle was at this mark."""
+        line = next(line for line in self.said if f" {name}: tick " in line)
+        return int(line.split("pong.p1y=")[1].split()[0])
+
+    def test_somebody_comes_to_a_place_from_both_sides_and_does_so_at_another_speed(self):
+        its = ("# the paddle", "wait 5", "mark begun", "move to pong.p1y 70000", "mark below", "move to pong.p1y 20000", "mark above")
+        for speed in (None, 960, 1440):
+            if speed:
+                (self.game / "Assets/tuning.json").write_text(json.dumps({"paddle_speed": speed}), encoding="utf-8")
+            self.said.clear()
+            marks, problem = self.walked(*its)
+            self.assertIsNone(problem)
+            self.assertEqual([name for _, name in marks], ["begun", "below", "above"])
+            self.assertLessEqual(abs(self.at("below") - 70000), 720, speed)
+            self.assertLessEqual(abs(self.at("above") - 20000), 720, speed)
+            tape = json.loads(self.tape.read_text(encoding="utf-8"))
+            self.assertEqual((tape["ticks"], tape.get("tuning")), (marks[-1][0], {"paddle_speed": speed} if speed else None))
+
+    def test_a_mark_before_each_press_and_two_ways_for_a_line_to_end(self):
+        marks, problem = self.walked("seed 4", "move 1 each 10 until pong.p1y grows mark press", "move -1 for 7", "mark end", "wait until pong.bx changes and pong.hits >= 0 within 30", "mark end")
+        self.assertIsNone(problem)
+        self.assertEqual([name for _, name in marks], ["press", "end", "end 2"])
+        self.assertEqual(json.loads(self.tape.read_text(encoding="utf-8"))["seed"], 4)
+        self.assertEqual(marks[0][0], 9)
+
+    def test_a_line_that_cannot_be_done_says_why_and_its_moment_is_kept(self):
+        for line, why in (("wait until pong.s9 = 1", "the state has no `pong.s9`. It has: pong.p1y, pong.p2y"),
+                          ("wait until pong.s1 >= 40 within 50", "not so within 50 ticks. pong.s1 is 0 and was never anything else"),
+                          ("move to pong.p1y 99000", ": it has not moved for 120 ticks"), ("hop to pong.p1y 9000", "neither `hop 1` nor `hop -1` moves pong.p1y"),
+                          ("go to the bridge now please", "this is no line of a walk"), ("wait until pong.s1 > high", "the state has no `high`")):
+            marks, problem = self.walked("wait 20", "", line, "mark never")
+            self.assertRegex(problem, rf"^the walk stopped in line 3 `{line}`, tick \d+: ")
+            self.assertIn(why, problem)
+            self.assertIn("The state then: pong.p1y=", problem)
+            self.assertEqual([name for _, name in marks], ["it stopped here"])
+            self.assertEqual(json.loads(self.tape.read_text(encoding="utf-8"))["ticks"], marks[0][0])
+
+    def test_an_action_that_the_rules_do_not_know_is_named(self):
+        _, problem = self.walked("move 1, jump 1 for 20")
+        self.assertIsNone(problem)
+        self.assertEqual([line.split(" in all")[0] for line in self.said], ["`jump` changed nothing"])
+
+    def test_a_walk_of_which_nothing_is_left_is_no_picture(self):
+        with self.assertRaisesRegex(godot_run.Problem, "nobody does anything in it"):
+            self.walked("# nothing")
+        with self.assertRaisesRegex(godot_run.Problem, "is not there. A walk is a text with lines such as"):
+            godot_run._walked(self.game, self.tmp, self.tmp / "none.txt", self.tmp / "a.json", self.said.append)
+
+
+class WhatIsShown(WalkCase):
+    def test_each_mark_gets_a_file_of_its_own_in_place_of_the_last_ones(self):
+        drawn, folder = self.tmp / "drawn", self.tmp / "walk"
+        for place in (drawn, folder):
+            place.mkdir()
+        for name in ("20.png", "55.png"):
+            (drawn / name).write_bytes(name.encode())
+        (folder / "07-old.png").write_bytes(b"")
+        (folder / "mine.png").write_bytes(b"")
+        names = list(godot_run._each_mark(drawn, [(20, "at Bruno"), (20, "\u00fc"), (55, "the lamp: 90%"), (80, "not drawn")], folder))
+        self.assertEqual(names, [str(folder / "01-at-bruno.png"), "02-mark.png", "03-the-lamp-90.png"])
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["01-at-bruno.png", "02-mark.png", "03-the-lamp-90.png", "mine.png"])
+
+    def test_it_goes_without_what_makes_another_recording(self):
+        with mock.patch.object(godot_run, "binary", return_value=self.tmp):
+            for more in ({"tape": "a.json"}, {"played": True}, {"ticks": [5]}, {"tuning": "a.json", "variant": "E-0001/a"}):
+                with self.assertRaisesRegex(godot_run.Problem, "^--walk makes a recording of its own"):
+                    godot_run.picture(self.game, None, walk="a.txt", **more)
+
+    def test_the_recording_lies_in_studio_or_beside_a_picture_outside_and_a_builder_walks_only_in_its_copy(self):
+        studio = self.tmp / "studio"
+        main, mine = studio / "games/pong", studio / "games/.worktrees/pong-T-0001/games/pong"
+        for folder in (main, mine):
+            shutil.copytree(self.game, folder, ignore=godot_run.LEFT_OUT)
+        (studio / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
+        stop = mock.Mock(side_effect=godot_run.Problem("walked"))
+        with mock.patch.dict(os.environ, {"STUDIO_ROOT": str(studio), "STUDIO_ROLE": "builder", "STUDIO_TICKET": "T-0001"}), \
+                mock.patch.object(godot_run, "binary", return_value=self.tmp), mock.patch.object(godot_run, "_walked", stop):
+            for game, file, said in ((main, None, "^C12 worktree isolation"), (mine, None, "^walked"), (mine, self.tmp / "b/a.png", "^walked"),
+                                     (mine, mine / "tickets/a.png", "^walked")):
+                with self.assertRaisesRegex(godot_run.Problem, said):
+                    godot_run.picture(game, file, walk="a.txt")
+        its = mine.resolve() / ".studio/walk.json"
+        self.assertEqual([call.args[3] for call in stop.call_args_list], [its, (self.tmp / "b/a.json").resolve(), its])
+
+    def test_the_command_takes_the_word(self):
+        with mock.patch.object(godot_run, "picture", return_value=None) as picture:
+            self.assertEqual(godot_run.main(["picture", "g", "--walk", "a.txt"]), 0)
+        self.assertEqual(picture.call_args.kwargs, {"walk": "a.txt"})
+
+
+if __name__ == "__main__":
+    unittest.main()

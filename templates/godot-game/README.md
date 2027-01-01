@@ -24,8 +24,9 @@ Assets/Scenes/   the boot scene: one node with Boot.cs on it, which builds every
 Assets/Editor/   scripts that let Godot change its own files (see "Written by Godot").
 Assets/Tests/    the boot test, run only in the Godot tier of the checks: BootTest.cs is this game's own, EveryGame.cs holds for every game.
 SimTests/        dotnet console project that compiles Assets/Sim directly and tests it. This game's own are Tests.cs and Measure.cs
-                 (who plays when nobody is at the keys); EveryGame.cs and Program.cs hold for every game and never need a change.
-tests/           tapes/*.json (recorded command tapes) and expected.json (their state hashes).
+                 (who plays when nobody is at the keys); EveryGame.cs, Program.cs and Walk.cs hold for every game and never need a change.
+tests/           tapes/*.json (recorded command tapes) and expected.json (their state hashes). walks/*.txt, when there are any: ways
+                 through the game in words, and every run of the tests walks them.
 experiments/     one record per experiment on the game's numbers (see "Finding the right numbers").
 bugs/            bug reports from F9 (see "Replaying a bug bundle").
 ```
@@ -325,6 +326,13 @@ PROBLEM E-0003: variant b: tuning: paddle_speed must be from 1 to 90000
 
 ```powershell
 python tools/godot_run.py picture <game> --played
+```
+
+**A walk in words.** What somebody does, in a few lines such as `x to 560000`, `again each 50 until talk = 0` and `mark the lamp
+burns`. The rules walk it, so it holds when a speed changes. `SimTests/Walk.cs` begins with all such lines:
+
+```powershell
+python tools/godot_run.py picture <game> --walk <file.txt>
 ```
 
 **The runner.** From this folder:
