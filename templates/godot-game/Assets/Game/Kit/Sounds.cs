@@ -43,7 +43,7 @@ namespace Game.Runtime
         private Melody _theme; // of the moment that is asked for, or played
         private AudioStreamPlayer _moment;
         private AudioStreamWav _bright;
-        private int _left; // ticks of it
+        private int _left, _asked = 9; // ticks of it, and ticks since somebody asked for one
 
         public override void _Ready() { _heard.Clear(); Held = false; Mix(); }
 
@@ -89,10 +89,12 @@ namespace Game.Runtime
         }
 
         /// <summary>Something great happens: the theme once, whole and bright, about ten seconds. The tune goes down for it and comes back after it, and a new
-        /// one that is asked for begins after it. While a moment is heard there is no second one.</summary>
+        /// one that is asked for begins after it. While a moment is heard there is no second one, and who asks in every tick hears it once.</summary>
         public void Moment(Melody theme)
         {
-            if (_theme != null) return;
+            bool still = _asked < 2;
+            _asked = 0;
+            if (_theme != null || still) return;
             _theme = theme;
             Count(theme);
         }
@@ -104,6 +106,7 @@ namespace Game.Runtime
             foreach ((float[] wave, AudioStreamPlayer voice) in _loops)
                 voice.VolumeDb = Mathf.Lerp(voice.VolumeDb, Db(_wanted.GetValueOrDefault(wave) * Whole), 0.2f);
             _wanted.Clear();
+            _asked++;
             Great();
             if (_rest > 0) _rest--;
             else if (_song?.Tune != _tune && _tune != null)
@@ -220,8 +223,10 @@ namespace Game.Runtime
 
         private static AudioStreamWav Wav(byte[] data, bool loop)
         {
+            int end = data.Length / 2;
+            if (loop && end > 0) { Array.Resize(ref data, data.Length + 2); data[^2] = data[0]; data[^1] = data[1]; } // Godot looks one number ahead: without it each round ends with a crack
             AudioStreamWav sound = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Waves.Rate, Data = data };
-            if (loop) { sound.LoopMode = AudioStreamWav.LoopModeEnum.Forward; sound.LoopEnd = data.Length / 2; }
+            if (loop) { sound.LoopMode = AudioStreamWav.LoopModeEnum.Forward; sound.LoopEnd = end; }
             return sound;
         }
     }

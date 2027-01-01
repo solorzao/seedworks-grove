@@ -170,6 +170,8 @@ namespace Game.Tests
             if (Shrill > 0.35f && Seconds > 0.1f) yield return "it is shrill: " + (int)(Shrill * 100f) + " % of it lies above 4500 Hz";
             // By its name: a game from before there were themes has a Tune without one, and this file is laid into its copy.
             if (Sound is Tune && Sound.GetType().GetMethod("Doubts")?.Invoke(Sound, null) is IEnumerable<string> odd) foreach (string what in odd) yield return what;
+            if (Loops && Sound is Tune && all.Any(one => one.Sound is Tune && !one.Loops) && Sound.GetType().GetField("Theme")?.GetValue(Sound) == null)
+                yield return "the game has a melody of its own, and this tune has nothing of it. Is there a `theme:`? Then the Melody has to stand above the tune, or it is not there yet";
             if (High < 90f) yield return "it is so low that the speakers of a laptop do not play it";
             if (!Loops && !(Sound is Tune) && Seconds > 4f) yield return "it lasts " + Said(Seconds) + " seconds. Is it meant for Sounds.Loop? Then make it with Waves.Loop";
         }
