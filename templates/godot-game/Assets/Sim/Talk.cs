@@ -87,13 +87,16 @@ namespace Game.Sim
                 else if (colon < 1 || colon == line.Length - 1) faults.Add("nobody says this, or it says nothing: \"" + line + "\". It has to be \"Name: words\"");
                 else
                 {
-                    string who = line.Substring(0, colon).Trim(), how = "";
+                    string who = line.Substring(0, colon).Replace('（', '(').Replace('）', ')').Trim(), how = ""; // as a Japanese or Chinese keyboard writes them
                     int open = who.IndexOf('(');
                     if (open >= 0)
                     {
                         how = who.Substring(open + 1).TrimEnd(')', ' ').Trim().ToLowerInvariant();
                         if (open == 0 || !who.EndsWith(")", StringComparison.Ordinal) || !((IList<string>)Ways).Contains(how))
+                        {
                             faults.Add("nobody can say it like this: \"" + line + "\". It has to be \"Name (" + Ways[0] + "): words\", and the ways are " + string.Join(", ", Ways));
+                            how = ""; // the game goes on, and shows nothing
+                        }
                         who = who.Substring(0, open).Trim();
                     }
                     found[found.Count - 1].Lines.Add(new Line(who, line.Substring(colon + 1).Trim(), how));

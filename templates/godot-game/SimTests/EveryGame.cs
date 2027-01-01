@@ -885,8 +885,11 @@ namespace SimTests
             read = Talk.Read("## A\nOld badger (looks away): The wind (did) it.\nOld badger ( Sad ) : Hm.\nOld badger: Yes (no).", out faults);
             Equal("looks away|sad|", read[0].Lines[0].How + "|" + read[0].Lines[1].How + "|" + read[0].Lines[2].How, "how it is said");
             Check(faults.Count == 0 && read[0].Lines.TrueForAll(line => line.Who == "Old badger") && read[0].Lines[0].Says == "The wind (did) it.", "how it is said belongs to the name or to the words");
-            Talk.Read("## A\nFox (cross): No.", out faults);
+            read = Talk.Read("## A\nFox (cross): No.", out faults);
             Check(faults.Count == 1 && new List<string>(Talk.Ways).TrueForAll(faults[0].Contains), "a way that nobody knows is no fault, or the sentence does not name the ways there are");
+            Equal("Fox|", read[0].Lines[0].Who + "|" + read[0].Lines[0].How, "a way that nobody knows comes to the figure, which refuses it in the middle of the game");
+            read = Talk.Read("## A\n狐（sad）: なぜ？", out faults);
+            Equal("狐|sad", read[0].Lines[0].Who + "|" + read[0].Lines[0].How, "a line with the brackets of a Japanese keyboard");
             Check(TwoNames(Talk.Read("## A\nFox: Yes.\n**Fox**: No.", out _)) != null && TwoNames(Talk.Read("## A\n???: Yes.\n...: No.\n狐: No.\n熊: No.", out _)) == null, "a sign beside a name hides that it is the same one, or two names are taken for one");
             foreach (string wrong in new[] { "## A\nno colon", "## A\nFox:", "## A\n: nobody", "## A\n## B\nFox: Yes.", "## A\nFox: Yes.\n## A\nFox: No.", "Fox: Yes.", "## A\nFox (sad: Yes.", "## A\n(sad): Yes.", "## A\nFox (sad) here: Yes.", "## A\nFox (): Yes.", "##A\nFox: Yes.\n## B\nFox: No.", "## A\nFox: Yes.\n##" })
             {
