@@ -91,7 +91,7 @@ def _value(line, what):
         return None
     value = line.get(what)
     if what in GROWTH:
-        its = line.get("grows") if isinstance(line.get("grows"), dict) else {}
+        its = line.get("grows") if isinstance(line.get("grows"), dict) and line["grows"].get("minutes") else {}
         value = its.get("memory") if what == "grows" else growth.piled(its) if line.get("by") == "studio" else None
     if what == "disk" and isinstance(value, dict):  # the finished program is what the person gives away; without one the game's folder
         value = value.get("program", value.get("game"))

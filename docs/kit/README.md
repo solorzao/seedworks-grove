@@ -23,6 +23,8 @@ static readonly Streets Harbour = new Streets(7, Streets.Market("the market", 0,
 static readonly Land Town = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
 static readonly Chamber Workshop = new Chamber("Hanne", 7000, 4600, Trade.Clocks, Chamber.Door(-2500), Chamber.Window(-300), Chamber.Window(1300), Chamber.Workbench(-600, 90), Chamber.Stove(2500),
     Chamber.Clock(-1400), Chamber.Shelf(0, 270), Chamber.Table(600, 300), Chamber.Chair(600, 1100, 180), Chamber.Lamp(600, 300));
+static readonly Chamber Bakery = new Chamber("Ole", 6000, 4400, Trade.Bakery, Chamber.Door(-2100), Chamber.Stove(1700, 0, 1900), Chamber.Clock(-400, name: "the clock"), Chamber.Window(-300, 90),
+    Chamber.Counter(-300, 700), Chamber.Shelf(300, 270), Chamber.Sacks(2300, 1500), Chamber.Lamp(300, 600));
 static Mesh bush { get { Model m = new Model(); m.Pebble(green, new Vector3(0f, 0.35f, 0f), new Vector3(0.42f, 0.42f, 0.42f), 0.15f, 3); return m.Mesh(); } }
 static Model model { get { Model m = new Model(); m.Block(wood, new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.16f, 2.6f)); m.Turned(brown, new Vector3(0f, 0.63f, 0f), 0.05f, new Vector2(0.4f, 0f), new Vector2(0.52f, 0.5f), new Vector2(0.4f, 1f)); return m; } }
 static List<Transform3D> way { get { return Enumerable.Range(0, 13).Select(i => i * 0.13f).Select(a => new Transform3D(new Basis(Vector3.Up, -a), new Vector3(3f * Mathf.Cos(a) - 2f, 0.5f, 3f * Mathf.Sin(a) - 1.5f))).ToList(); } }
@@ -195,6 +197,28 @@ _space.Gauge(at, 0.3f, from: 0.3f, to: 0.8f).Shows = 0.6f;
 _space.Thermometer(at, 0.9f).Shows = 0.7f;
 _space.Clock(at, 0.4f).Shows = 17.5f;
 m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f);
+```
+
+## clocks
+
+Clocks that go, strike and can be set: _space.Clock(...), and who is met in a house: Doors(...)
+
+![Clocks that go, strike and can be set: _space.Clock(...), and who is met in a house: Doors(...)](clocks.webp)
+
+```csharp
+_space.Clock(at, Clocks.Wall);   // 0.7 wide, 1.2 high, 0.2 deep
+_space.Clock(at, Clocks.Cuckoo);   // 0.7 wide, 1.6 high, 0.2 deep
+_space.Clock(at, Clocks.Case);   // 0.6 wide, 2.3 high, 0.4 deep
+_space.Clock(at, Clocks.Post);   // 0.9 wide, 3.6 high, 0.5 deep
+_space.Clock(at, Clocks.Door);   // 1.1 wide, 1.0 high, 0.9 deep
+_space.Clock(at, Clocks.Tower);   // 3.6 wide, 3.6 high, 0.3 deep
+clock.Strike(3);
+clock = _space.Clock("the clock tower");
+clock = _space.Clock("the bakery");
+clock.Turns(hands, _girl);
+clock.Turns(hands, _girl);   while she has hold of it
+_houses = Doors(g.Houses.All, _space, _girl); _space.People(g.Lives, 24, _houses.Who());
+Words.Watch(17.6f, 480f, 270f, 90f);
 ```
 
 ## sky

@@ -499,6 +499,7 @@ p + .made { margin-top: 18px; }
 :is(.desk, #games, #news) h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin-bottom: 12px; }
 .path > :is(.desk, #games), .path > .desk ~ #waiting, #pulse:not([hidden]) + #story { margin-top: 34px; }
 .path.wide > #pulse { margin-top: 0; }
+.desk ~ #games { margin-top: 24px; }
 .games { display: grid; gap: 12px; }
 .plot { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); overflow: clip; min-width: 0; }
 .game { display: grid; grid-template: 1fr auto auto 1fr / 44px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 10px 16px 12px 12px; }
@@ -2099,7 +2100,7 @@ const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () 
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
    else the one with the focus, else the first that starts in sight, else the one that fills it. The path goes before
-   the games beside it. In a
+   what stands beside it. In a
    long list the place is the line whose button has the pointer or the focus. Without one it is the first line in
    view, once the list starts above the window: new lines come in at the top. At the top of the page only an open card
    that is in use keeps its place, and nothing does when the drawer shows another game or tab. */
@@ -2113,7 +2114,7 @@ function reading(view) {
   const used = document.activeElement.getBoundingClientRect(), inUse = used.bottom > edge && used.top - edge < view.high();
   const first = (some) => some.find((b) => top(b) >= 0 && top(b) < view.high()) || some.find((b) => top(b) < 0 && b.getBoundingClientRect().bottom > edge);
   const box = boxes.find((b) => b.matches(":hover")) || (panel.open && boxes.find((b) => b.id === openedIn)) ||
-    (inUse && boxes.find((b) => b.contains(document.activeElement))) || first(boxes.filter((b) => !b.closest(".grove"))) || first(boxes);
+    (inUse && boxes.find((b) => b.contains(document.activeElement))) || first(boxes.filter((b) => oneColumn.matches || !b.closest(".grove"))) || first(boxes);
   if (!box) return null;
   const lines = [...box.querySelectorAll("[data-line]")];
   const line = lines.find((n) => n.matches(".open:hover") || n.querySelector("[data-key]:hover")) || (inUse && lines.find((n) => n.contains(document.activeElement))) ||
@@ -2467,7 +2468,7 @@ function awayWords() {
   return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
     slept ? el("p", "small num", "This computer was asleep from ", when(asleep.from), " to ", day(dateOf(asleep.from)) === day(dateOf(asleep.to)) ? clock(dateOf(asleep.to)) : when(asleep.to), ", and the studio with it.") : null,
     grown ? el("div", "sky-do", button("btn small first", "sky/game", () => lookAt(grown.slug), "Look at the game")) : null,
-    news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => focusOn(byId("news-h"), true), "See what is new")) : null];
+    news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => { const h = byId("news-h"); focusOn(h); h.scrollIntoView({ block: "start", behavior: smoothly() }); }, "See what is new")) : null];
 }
 /* What one can do when the studio has nothing left to do, beside telling it something. */
 function whatNext() {
