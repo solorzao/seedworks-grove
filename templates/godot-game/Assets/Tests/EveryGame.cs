@@ -1421,6 +1421,15 @@ namespace Game.Tests
             Dictionary<string, object> kept = (Dictionary<string, object>)MiniJson.Parse(File.ReadAllText(file));
             Dictionary<string, object> row = (Dictionary<string, object>)((List<object>)kept["numbers"]).Single();
             Check((string)row["name"] == first && Convert.ToInt32(row["now"]) == now && Convert.ToInt32(row["was"]) != now && ((string)row["words"]).Length > 0, "what was kept is not what was set");
+            if (numbers.Count > 8)
+            {
+                Rect2 more = Frame.Now.PlaceOf("More");
+                for (int i = 0; i < (numbers.Count - 1) / 8 + 1; i++) // through all pages, and the first one again
+                {
+                    await Click(more);
+                    Check(Frame.Now.Tries && Frame.Now.PlaceOf("More").IsEqualApprox(more), "on the next page More lies somewhere else, and who clicks twice is out of the panel");
+                }
+            }
             await Click(Frame.Now.PlaceOf("As it was"));
             Check(_runner.Tape.Tuning.Equals(own) && Settings.Folder == folder, "As it was does not put everything back");
             await Tap(Key.Escape);

@@ -230,8 +230,8 @@ namespace Game.Runtime
             if (!_grabbed)
             {
                 if (at.X < 0f || at.Y < 0f || at.X > Width || at.Y > Tall) { if (clicked) GoOn(); return; } // back into the game
-                int row = Enumerable.Range(0, Here + Presses.Length).LastOrDefault(i => at.Y >= Top(i), -1);
-                if (row < 0 || at.Y > Top(Here + Presses.Length)) return;
+                int row = Enumerable.Range(0, Here + Presses.Length).FirstOrDefault(i => at.Y >= Top(i) && at.Y < Top(i) + Deep(i), -1);
+                if (row < 0) return;
                 _row = row;
                 if (!clicked) return;
                 if (row >= Here) { Do(Presses[row - Here]); return; }
@@ -256,10 +256,13 @@ namespace Game.Runtime
         {
             int i = Array.FindIndex(_numbers, one => one.Name == name) - _page * OnOnePage;
             int row = i >= 0 && i < Here ? i : Here + Array.IndexOf(Presses, name);
-            return _art.Stage * new Rect2(Edge, Top(row), Width - 2f * Edge, Top(row + 1) - Top(row));
+            return _art.Stage * new Rect2(Edge, Top(row), Width - 2f * Edge, Deep(row));
         }
 
-        private float Top(int row) { return FirstSlider + Mathf.Min(row, Here) * Slot + Mathf.Max(0, row - Here) * Press + (row >= Here ? 8f : 0f); }
+        /// <summary>On each page the lines below the sliders lie at the same place, so that the mouse finds "More" where it has just clicked it.</summary>
+        private float Top(int row) { return FirstSlider + (row < Here ? row * Slot : Mathf.Min(OnOnePage, _numbers.Length) * Slot + (row - Here) * Press + 8f); }
+
+        private float Deep(int row) { return row < Here ? Slot : Press; }
 
         private void PaintTrying(Vector2 window)
         {
