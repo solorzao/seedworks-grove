@@ -134,6 +134,25 @@ static class Program
         }
         Console.WriteLine($"wall {past} {back} {still > 300}");
 
+        // A bank that is too steep only for the width of a hand, between two points of the net.
+        Land bank = new Land(160, 366, Land.Isle(0, 0, 320, 6), Land.Hill(-4, -8, 74, 5), Land.Hill(-20, -21, 76, 8), Land.Hill(-21, 31, 26, 17), Land.Flat(34, 7, 8, 6),
+            Land.Flat(11, 28, 28, 7), Land.Bay(17, -6, 55), Land.Bay(55, -31, 71), Land.Cliff(-54, -9, 54));
+        int kx = 28974, kz = -78055, k1 = 0;
+        for (; k1 < 9000 && bank.Way(kx, kz, 72129, 39866, 500, 75, out int dx, out int dz) && (dx != 0 || dz != 0); k1++) bank.Walk(ref kx, ref kz, dx, dz);
+        Console.WriteLine($"bank {Math.Abs(kx - 72129) <= 500 && Math.Abs(kz - 39866) <= 500}");
+
+        // Somebody goes on to one place, while others ask for 60 more: their way is not reckoned a second time.
+        Land small = new Land(60, 3, Land.Isle(0, 0, 90, 4));
+        long anew = 0;
+        for (int k = 0; k < 61; k++)
+        {
+            if (k > 0) small.Way(0, 0, (k % 8 - 4) * 2 * M, (k / 8 + 2) * 2 * M, 1000, 75, out _, out _);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            small.Way(0, 0, -15 * M, 0, 1000, 75, out _, out _);
+            if (k > 0) anew += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Console.WriteLine($"kept {anew < 50000} {anew}");
+
         int sx = -10 * M, sz = 140 * M, top = -9999;
         for (int t = 0; t < 3000; t++) { land.Sail(ref sx, ref sz, t % 900 < 450 ? 40 : -40, -80); top = Math.Max(top, land.Height(sx, sz)); }
         Console.WriteLine($"sail {top <= -700} {sz < 120 * M}");
@@ -238,6 +257,12 @@ class LandTests(unittest.TestCase):
 
     def test_one_comes_past_a_house_on_both_sides_and_stands_still_in_a_corner(self):
         self.assertEqual(self.said["wall"], "2 0 True")
+
+    def test_nobody_stands_still_before_a_bank_that_is_steep_for_the_width_of_a_hand(self):
+        self.assertEqual(self.said["bank"], "True")
+
+    def test_a_way_that_somebody_is_on_stays_reckoned_while_others_ask_for_many_places(self):
+        self.assertTrue(self.said["kept"].startswith("True"), self.said["kept"])
 
     def test_what_is_strewn_lies_right(self):
         self.assertEqual(self.said["strewn"], "True True True True True")

@@ -208,7 +208,7 @@ namespace Game.Sim
 
         /// <summary>The next step on foot to a place, to hand to Walk: straight or slantwise, as somebody with four keys goes. 0, 0 when x, z is within so far of it
         /// (500 at least). It goes round what stands there, on a path where that is not much longer, and is false when nobody can get there. Ask in every tick: the way to
-        /// a place is reckoned once and kept. So let it be a place, and not somebody who walks about.</summary>
+        /// a place is reckoned once and kept, for 32 places at a time. So let it be a place, and not somebody who walks about.</summary>
         public bool Way(int x, int z, int toX, int toZ, int within, int step, out int dx, out int dz, params Spots[] standing)
         {
             dx = dz = 0;
@@ -227,11 +227,9 @@ namespace Game.Sim
                     }
                 int side = (half == Wide ? Wide : 2 * half) / Grain + 1;
                 Net net = _nets.Find(one => one.Is(standing) && one.Left == left && one.Top == top && one.Side == side);
-                if (net == null)
-                {
-                    if (_nets.Count == 8) _nets.Clear();
-                    _nets.Add(net = new Net(this, standing, left, top, side));
-                }
+                if (net != null) _nets.Remove(net);
+                else if (_nets.Count == 8) _nets.RemoveAt(0); // only the one that nobody has asked for longest
+                _nets.Add(net ??= new Net(this, standing, left, top, side));
                 int way = net.To(toX, toZ, within).Next(x, z, Math.Max(1, step));
                 if (way >= 0) (dx, dz) = Along(way, step);
                 return way >= 0;
@@ -251,12 +249,14 @@ namespace Game.Sim
             public readonly Spots[] Standing;
             public readonly int Left, Top, Side;
             private readonly byte[] _free; // 0: nobody has looked yet
+            private readonly ushort[] _between; // the same for its eight threads: a bit when one is free, and one 8 higher when it is not
             private readonly Dictionary<(int, int, int), Goal> _goals = new Dictionary<(int, int, int), Goal>();
+            private long _asked;
 
             public Net(Land land, Spots[] standing, int left, int top, int side)
             {
                 Land = land; Standing = (Spots[])standing.Clone(); Left = left; Top = top; Side = side;
-                _free = new byte[Side * Side];
+                _free = new byte[Side * Side]; _between = new ushort[_free.Length];
             }
 
             public bool Is(Spots[] standing)
@@ -276,16 +276,35 @@ namespace Game.Sim
                 if (i < 0 || j < 0 || i >= Side || j >= Side) return false;
                 int n = j * Side + i, x = X(i), z = Z(j);
                 if (_free[n] == 0)
-                    _free[n] = (byte)(Land.Amiss(x - Room, z - Room, false, Standing) == 0 && Land.Amiss(x + Room, z + Room, false, Standing) == 0
+                    _free[n] = (byte)(Land.Amiss(x, z, false, Standing) == 0 && Land.Amiss(x - Room, z - Room, false, Standing) == 0 && Land.Amiss(x + Room, z + Room, false, Standing) == 0
                         && Land.Amiss(x + Room, z - Room, false, Standing) == 0 && Land.Amiss(x - Room, z + Room, false, Standing) == 0 ? 1 : 2);
                 return _free[n] == 1;
             }
 
+            /// <summary>Is there nothing thin between two free points, such as the edge of a bank?</summary>
+            public bool Between(int i, int j, int way)
+            {
+                int n = j * Side + i, free = 1 << way, shut = free << 8;
+                for (int part = 1; part < 6 && (_between[n] & (free | shut)) == 0; part++)
+                    if (Land.Amiss(X(i) + Right[way] * Grain * part / 6, Z(j) + Down[way] * Grain * part / 6, false, Standing) > 0) _between[n] |= (ushort)shut;
+                if ((_between[n] & shut) == 0) _between[n] |= (ushort)free;
+                return (_between[n] & free) != 0;
+            }
+
             public Goal To(int x, int z, int within)
             {
-                if (_goals.TryGetValue((x, z, within), out Goal goal)) return goal;
-                if (_goals.Count == Goals) _goals.Clear();
-                return _goals[(x, z, within)] = new Goal(this, x, z, within);
+                if (!_goals.TryGetValue((x, z, within), out Goal goal))
+                {
+                    if (_goals.Count == Goals) // only the one that nobody has asked for longest: the others are on their way
+                    {
+                        (int, int, int) oldest = default; long least = long.MaxValue;
+                        foreach (KeyValuePair<(int, int, int), Goal> one in _goals) if (one.Value.Asked < least) { least = one.Value.Asked; oldest = one.Key; }
+                        _goals.Remove(oldest);
+                    }
+                    _goals[(x, z, within)] = goal = new Goal(this, x, z, within);
+                }
+                goal.Asked = ++_asked;
+                return goal;
             }
         }
 
@@ -293,6 +312,7 @@ namespace Game.Sim
         /// does not hang on who asked before, or a game that is played again would go another way.</summary>
         private sealed class Goal
         {
+            public long Asked; // when, counted in questions
             private readonly Net _net;
             private readonly int[] _far;
             private readonly byte[] _way; // which of the eight directions leads on from there
@@ -332,7 +352,7 @@ namespace Game.Sim
                     for (int way = 0; way < 8; way++)
                     {
                         int a = i + Right[way], b = j + Down[way], far = _at + Stretch(i, j, way), to = b * _net.Side + a;
-                        if (!_net.Free(a, b) || far >= _far[to] || way > 3 && !(_net.Free(a, j) && _net.Free(i, b))) continue;
+                        if (!_net.Free(a, b) || far >= _far[to] || way > 3 && !(_net.Free(a, j) && _net.Free(i, b)) || !_net.Between(i, j, way)) continue;
                         Open(to, far);
                         _way[to] = (byte)(way ^ 2); // back
                     }
