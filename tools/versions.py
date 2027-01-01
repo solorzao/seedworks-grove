@@ -1,7 +1,7 @@
 """From what the person says about a model to new versions of it, and into the game: the half of tools/models.py that writes.
 
 Controls: C1 (the ticket says what is wanted), C12 (it is made in a copy of its own), C3 and C19 (which version goes into the game is the person's word
-alone), C16 (event log: model.begun, model.kept, model.taken).
+alone), C16 (event log: model.begun, model.kept, model.taken, model.named).
 Principles: P4 (small reversible steps), P5 (every version stays), P6 (the person decides).
 
   python tools/models.py begin <game> hanne --wish W-1a2b3c                 the first round, or the next one, for what they said about hanne
@@ -46,6 +46,7 @@ MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 VERSION = re.compile(r"(%s)/([0-9]{1,3}[a-z])" % MODEL.pattern)
 MOST_SAYS = 200
 STAYS = "as-it-is"  # the choice that leaves the model as it is
+ONCE_MORE = "Your game has changed since this one was made, so it cannot go in as it is. The studio makes it once more, and it may look a little different. Then it goes into your game."
 ORDER = ("first", "second", "third", "fourth", "fifth")
 
 
@@ -68,11 +69,12 @@ def _about(slug, events=None):
 
 def of(slug, events=None):
     """{model: {"ticket": the newest, "round", "from": what the next version begins at, "versions": [{"version", "says", "from", "commit", "ticket"}],
-    "taken": the one that they took last, "laid": whether it lies in the copy, "said": their words of the newest round}}."""
+    "taken": the one that they took last, "laid": whether it lies in the copy, "said": their words of the newest round,
+    "took": [(version, ticket)], all that they ever took}}."""
     found = {}
     for e in _about(slug, events):
         data = wt.data_of(e)
-        one = found.setdefault(str(data.get("model")), {"ticket": "", "round": 0, "from": "", "versions": [], "taken": "", "laid": False, "said": ""})
+        one = found.setdefault(str(data.get("model")), {"ticket": "", "round": 0, "from": "", "versions": [], "taken": "", "laid": False, "said": "", "took": []})
         if e["type"] == "model.begun":
             one.update(ticket=e.get("ticket"), round=data.get("round", 1), said=data.get("said", ""), taken="", laid=False, **{"from": data.get("from", "")})
         elif e["type"] == "model.kept":
@@ -81,6 +83,7 @@ def of(slug, events=None):
             one["from"] = data.get("next", "")
         else:
             one.update(ticket=e.get("ticket"), taken=data.get("version", ""), laid=bool(data.get("laid")))
+            one["took"].append((one["taken"], one["ticket"]))
     return found
 
 
@@ -96,11 +99,44 @@ def newest(one):
 
 
 def in_the_game(game, one):
-    """The version that the game has, since the ticket of the one that was taken last is done, else ""."""
-    with contextlib.suppress(OSError):
-        meta = records.split_front_matter(records.read_text(Path(game) / "tickets" / ("%s.md" % one["ticket"])))[0] if one and one["ticket"] and one["taken"] else {}
-        return one["taken"] if meta and meta.get("stage") == "done" and not ticket_tool.given_up(meta) else ""
-    return ""
+    """The version that the game has: the one that was taken last of those whose ticket is done, else ""."""
+    def landed(tid):
+        with contextlib.suppress(OSError):
+            meta = records.split_front_matter(records.read_text(Path(game) / "tickets" / ("%s.md" % tid)))[0]
+            return bool(meta) and meta.get("stage") == "done" and not ticket_tool.given_up(meta)
+        return False
+    return next((version for version, tid in reversed(one["took"] if one else ()) if version and tid and landed(tid)), "")
+
+
+MOST_NAME = 40
+
+
+def named(slug, events=None):
+    """{model: the name that the person has given it}, since a game was last begun under this name."""
+    found = {}
+    for e in fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events:
+        if e.get("project") == slug and e.get("type") == "project.created":
+            found = {}
+        elif e.get("project") == slug and e.get("type") == "model.named" and e.get("actor") == "human":
+            found[wt.data_of(e).get("model")] = wt.data_of(e).get("name")
+    return {model: name for model, name in found.items() if isinstance(model, str) and isinstance(name, str) and name}
+
+
+def name_it(game, model, name):
+    """The person calls a model so from now on, and "" takes their name for it back. Raises Refused and wt.Blocked."""
+    slug, name = wt.slug_of(Path(game).resolve()), records.one_line(name)
+    refused = fc.not_the_person("A name for %s" % model)
+    if refused:
+        fc.emit("control.blocked", "C19 human gates (P6): " + refused, project=slug, actor=fc.current_role(), control="C19", status="blocked")
+        raise wt.Blocked("C19", "C19 human gates (P6): " + refused)
+    if not _listed(game, model):
+        raise Refused("this is not there any more. Look at what the game is made of once more")
+    if len(name) > MOST_NAME:
+        raise Refused("a name has at most %d characters" % MOST_NAME)
+    if name != named(slug).get(model, ""):
+        was = name_of(game, model)
+        question._written(fc.emit("model.named", "%s is called %s" % (was, name) if name else "%s has the name again that the game gives it" % was, project=slug, actor="human", control="C19",
+                                  data={"model": model, "name": name}))
 
 
 def taken_by(slug, qid):
@@ -108,9 +144,15 @@ def taken_by(slug, qid):
     return {"%s/%s" % (wt.data_of(e).get("model"), wt.data_of(e).get("version")) for e in _about(slug) if e["type"] == "model.taken" and wt.data_of(e).get("answer") == qid}
 
 
+def once_more(slug, qid):
+    """What becomes of a version that they took with this answer and that does not fit onto the game any more, in words for them, else ""."""
+    found = next((wt.data_of(e) for e in _about(slug) if e["type"] == "model.taken" and wt.data_of(e).get("answer") == qid and not wt.data_of(e).get("laid")), None)
+    return found and ONCE_MORE or ""
+
+
 def name_of(game, model):
     """What the person knows it by."""
-    return str(_listed(game, model).get("name") or model.replace("-", " ").capitalize())
+    return str(named(wt.slug_of(Path(game).resolve())).get(model) or _listed(game, model).get("name") or model.replace("-", " ").capitalize())
 
 
 def _listed(game, model):
@@ -299,10 +341,16 @@ def _lay(place, copy, model, version):
     commit = version_of(place.slug, "%s/%s" % (model, version))["commit"]
     if not wt.commit_of(place.top, commit):
         return False  # it was made on another computer, and has not come from there
-    if wt.git(copy.folder, "cherry-pick", "--no-commit", commit, fine=None).code:
-        wt.git(copy.folder, "reset", "-q", "--hard")
-        return False
-    return True
+    if not wt.git(copy.folder, "cherry-pick", "--no-commit", commit, fine=None).code:
+        return True
+    wt.git(copy.folder, "reset", "-q", "--hard")
+    there = in_the_game(place.game, of(place.slug).get(model))  # each version is all in which it differs from the game without any: so the one that is in there goes out first
+    for way in (["revert", "--no-commit", version_of(place.slug, "%s/%s" % (model, there))["commit"]], ["cherry-pick", "--no-commit", commit]) if there and there != version else ():
+        if wt.git(copy.folder, *way, fine=None).code:
+            wt.git(copy.folder, "reset", "-q", "--hard")
+            return False
+    wt.git(copy.folder, "revert", "--quit", fine=None)  # else git waits for the end of it
+    return bool(there) and there != version
 
 
 def _seen_already(models, copy_game, model):
@@ -415,7 +463,7 @@ def ask(game, model, some=()):
     new = "new " if goes_on else ""  # one that was made earlier is none
     choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The %sone" % (new or "other "), "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
                 "decides": ["take-model %s/%s" % (model, v["version"])], "outcome": "%s goes into your game like this, as soon as it is checked." % name} for n, v in enumerate(shown[:5])]
-    leaves = {"id": STAYS, "label": "Leave it as it is now", "outcome": "%s stays as before. The new versions are kept, and you can take one later." % name}
+    leaves = {"id": STAYS, "label": "Leave it as it is now", "means": "The new versions are kept" if len(shown) > 1 else "The new version is kept", "outcome": "%s stays as before. The new versions are kept, and you can take one later." % name}
     if goes_on:
         leaves["decides"] = ["give-up " + one["ticket"]]
     return question.ask(place.slug, {

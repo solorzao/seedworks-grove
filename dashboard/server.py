@@ -42,6 +42,7 @@ Routes:
                       the last two minutes, now}, else null}. With &live=1 that alone: the page asks for it once a second
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
+  GET  /api/pointed?project=<slug>&wish=<W-id>   the picture with their numbers on it that came with what they have said
   GET  /api/models?project=<slug>   what a game is made of (tools/models.py), with what is said of each version
   GET  /api/model?project=<slug>&id=hanne&version=1a&what=turn   one of its files: all sides (turn), how it stands and moves (poses) or its sound (sound).
                       Without a version it is the one in the game
@@ -57,7 +58,7 @@ Routes:
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish.
                       About a picture of the game (`about`: "picture now") the same, with {at, second}: when it was made, and how far its film had come
-  POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show)
+  POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show). With {id, name} the person calls one of them so
   POST /api/pulse     {project, for: "laptop", "computer" or "gaming"} -> what the game shall run well on (tools/weight.py)
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
@@ -155,6 +156,7 @@ import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
+import versions  # noqa: E402
 import weight  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
@@ -899,6 +901,12 @@ class Handler(BaseHTTPRequestHandler):
                 return (200, _as_json(studio_view.models_of(game_dir), allow_nan=False)) if game_dir else (404, _as_json({"error": "no such game"}))
             name = studio_view.model_file(*(asked.get(k, [""])[0] for k in ("id", "version", "what")))
             return self._picture(game_dir if name else None, name)
+        if parts.path == "/api/pointed":
+            asked = parse_qs(parts.query)
+            game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            one = wish.everything().get(asked.get("wish", [""])[0]) if game_dir else None
+            seen = one and one["project"] == asked["project"][0] and wish.seen_by_them(game_dir, one)
+            return self._picture(game_dir if seen else None, seen and seen.relative_to(game_dir))
         if parts.path == "/api/draft":
             asked = parse_qs(parts.query)
             return self._draft(asked.get("project", [""])[0], asked.get("name", [""])[0])
@@ -931,6 +939,8 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, raw, "image/png"
                 if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
                     return 200, raw, "image/webp"
+                if raw.startswith(b"\xff\xd8\xff") and re.fullmatch(r"W-[0-9a-f]{6}\.jpg", file.name):  # of a browser that writes no WebP
+                    return 200, raw, "image/jpeg"
                 if raw.startswith(b"RIFF") and raw[8:12] == b"WAVE" and file.name == studio_view.MODEL_FILES["sound"]:
                     return 200, raw, "audio/wav"
         except (OSError, RuntimeError):  # RuntimeError: links in a circle, in an older Python
@@ -1006,7 +1016,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "body must be an object"})
         try:
             code, answer = route(body)
-        except (question.Refused, story.Refused, weight.Refused) as e:
+        except (question.Refused, story.Refused, weight.Refused, versions.Refused) as e:
             code, answer = 409, {"ok": False, "reason": _sentence(e)}
         except records.Busy as e:
             code, answer = 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
@@ -1191,6 +1201,12 @@ class Handler(BaseHTTPRequestHandler):
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
+        if "name" in body:
+            model, name = body.get("id"), body["name"]
+            if not _is_text(model) or not studio_view.MODEL_ID.fullmatch(model) or not _is_text(name) or len(name) > 200:
+                return 400, {"error": "invalid name"}
+            versions.name_it(game_dir, model, name)
+            return 200, {"ok": True}
         return make_models(project, game_dir)
 
     def _runs_on(self, body):

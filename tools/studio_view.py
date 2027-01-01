@@ -1416,19 +1416,20 @@ def _parts_of_model(one):
             "sound": {"seconds": sound} if isinstance(sound, (int, float)) and not isinstance(sound, bool) and 0 <= sound < 36000 else None}
 
 
-def models_of(dir_):
-    """`.studio/models/models.json` of a game (tools/models.py), each model with what its versions say, the first round first. {"made": "", "models": []} while there is none."""
+def models_of(dir_, events=None):
+    """`.studio/models/models.json` of a game (tools/models.py), each model with what its versions say, the first round first, and with the name that the person has
+    given it. {"made": "", "models": []} while there is none. events: of the log, when somebody has read it already."""
     top = dir_ / ".studio" / "models"
     try:
         whole = _dict(json.loads(records.read_text(top / "models.json")))
     except (OSError, ValueError):
         return {"made": "", "models": []}
-    out = {}
+    out, named = {}, versions.named(fc.game_slug(dir_), events)
     for one in _list(whole.get("models")):
         mid = _dict(one).get("id")
         if not isinstance(mid, str) or not MODEL_ID.fullmatch(mid) or one.get("kind") not in MODEL_KINDS:
             continue
-        its, versions = _parts_of_model(one), []
+        its, kept = _parts_of_model(one), []
         folders = [f.name for f in (top / mid).glob("*") if VERSION_ID.fullmatch(f.name)] if (top / mid).is_dir() else []
         for name in sorted(folders, key=lambda n: (int(n[:-1]), n[-1])):
             try:
@@ -1436,11 +1437,15 @@ def models_of(dir_):
             except (OSError, ValueError):  # it is being made
                 continue
             own = {k: v for k, v in _parts_of_model(about).items() if v}
-            versions.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
-        out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60), print=_text(one.get("print"), 60),
-                        count=one["count"] if isinstance(one.get("count"), int) else 1, versions=versions, **{"from": _text(one.get("from"), 300)})
+            kept.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
+        out[mid] = dict(its, id=mid, name=_text(named.get(mid) or one.get("name"), 120) or mid, named=mid in named, like=_text(one.get("like"), 60), kinds=_whole(one.get("kinds")), kind=one["kind"], size=_text(one.get("size"), 60), print=_text(one.get("print"), 60),
+                        count=_whole(one.get("count")), versions=kept, **{"from": _text(one.get("from"), 300)})
     why = "" if out else _text(whole.get("why"), 300)  # in a sentence, why there is nothing to show
-    return {"made": _text(whole.get("made"), 60), **({"why": why} if why else {}), "models": list(out.values())}
+    return {"made": _text(whole.get("made"), 60), **({"why": why} if why else {}), **({"more": whole["more"]} if out and _whole(whole.get("more"), 0) else {}), "models": list(out.values())}
+
+
+def _whole(value, without=1):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > without else without
 
 
 def model_file(mid, version, what):
@@ -1452,8 +1457,9 @@ def model_file(mid, version, what):
 
 def _models(dir_, slug, asked, told, events, tickets):
     """For the shelf on the page: what the game is made of, and how each stands. `state`: "choose" while new versions wait for the person, "asked" from
-    their words until the studio has taken them up, "making" while it is at them, also at the one that they took. `taken`: that one."""
-    whole, begun = models_of(dir_), versions.of(slug, events)
+    their words until the studio has taken them up, "making" while it is at them, also at the one that they took. `taken`: that one, and `anew` when the builder has to make
+    it once more, for the game has changed. `there`: the version that is in the game now."""
+    whole, begun = models_of(dir_, events), versions.of(slug, events)
     stages = {t["id"]: t["stage"] for t in tickets if not t["given_up"]}
     shown = {c.get("model", "").partition("/")[0] for q in asked if q["project"] == slug and q["state"] == question.OPEN for f in q["fields"] for c in f["choices"]}
     said = {w["about"].partition(" ")[2].partition("/")[0] for w in told if w["project"] == slug and w["kind"] == "model" and w["state"] == wish.WAITS}
@@ -1461,9 +1467,10 @@ def _models(dir_, slug, asked, told, events, tickets):
     for one in whole["models"]:
         mid, its = one["id"], begun.get(one["id"], {})
         out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "print": one["print"], "versions": [v["id"] for v in one["versions"]],
-                    "taken": _text(its.get("taken"), 10),
+                    "like": one["like"], "kinds": one["kinds"], "named": one["named"],
+                    "taken": _text(its.get("taken"), 10), "anew": bool(its.get("taken")) and not its.get("laid"), "there": versions.in_the_game(dir_, its),
                     "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
-    return {"made": whole["made"], "making": models.being_made(dir_), "models": out, **({"why": whole["why"]} if whole.get("why") else {})}
+    return {"made": whole["made"], "making": models.being_made(dir_), "models": out, **{key: whole[key] for key in ("why", "more") if whole.get(key)}}
 
 
 PIECES = 5  # so many of the last ones say how long one takes
@@ -1527,6 +1534,7 @@ def build():
     pictures = {g["slug"]: _album(g["dir"], g["slug"], events, states[g["slug"]], sketches[g["slug"]], {
         "at": _picture(g["dir"]) if shows[g["slug"]] else "", "film": godot_run.film_in(godot_run.film_of(g["dir"]))}) for g in games if g["slug"] in sketches}
     unsaved, taken_out = _unsaved(events)
+    dirs = {g["slug"]: g["dir"] for g in games if not g["problem"]}
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
                    "problems": problems + [_text(p, 600) for p in map_problems], "unsaved": unsaved, "taken_out": taken_out,
@@ -1555,6 +1563,6 @@ def build():
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         # what waits because of the studio itself. Nobody is asked about it, and it goes away with a newer studio
         "faults": [dict(one, text=_text(one["text"], 300)) for one in studio_events.faults(events)[0]],
-        "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
-        "wishes": sorted((w for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
+        "questions": _questions(asked, dirs),
+        "wishes": sorted((dict(w, seen=bool(dirs.get(w["project"]) and wish.seen_by_them(dirs[w["project"]], w))) for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
         "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}
