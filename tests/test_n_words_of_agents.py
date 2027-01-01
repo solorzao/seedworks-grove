@@ -1237,9 +1237,16 @@ class RunTests(Words):
 
     def test_what_the_person_gives_up_in_an_answer_names_that_answer(self):
         """In a run the tools refuse it without: the draft would stay, and the list would name it again after every answer."""
-        for command in ("request.py reject", "experiment.py abandon"):
-            line = next(span for span in code(self.item("answered")) if command in span)
-            self.assertTrue(line.endswith("--answer <Q-id>"), line)
+        self.assertIn("their click has done that (`decides`)", self.item("answered"))
+        self.assertIn('"decides": ["give-up T-0004"]', read(".claude/skills/run-studio/examples.md"))
+
+    def test_the_first_form_marks_the_parts_with_the_clicks_and_no_agent_does(self):
+        """Claude Code stopped the command that wrote a part down as done for the person, and the stage could not end."""
+        parts = {p["id"]: p["stage"] for p in json.loads(read("catalog/game-map.json"))["parts"]}
+        does = {one for f in self.first["fields"] if "gate" not in f for c in f.get("choices", []) for one in c.get("decides", [])}
+        named = {one.split()[1] for one in self.first["about"]} - {"concept"}
+        self.assertEqual({one for one in does if one.startswith("needed ")}, {"needed " + p for p in named})
+        self.assertEqual({one for one in does if one.startswith("done ")}, {"done " + p for p in named if parts[p] == "concept"})
         for kind in ("request", "experiment"):
             self.assertRegex(self.item(kind), r"a question about it, .*giv(e|ing) it up")
 
@@ -1265,7 +1272,7 @@ class RunTests(Words):
         """What the person says unasked after playing names no question, and tools/ticket.py takes no `done` without one in a run."""
         self.assertNotIn("step 5", self.item("wish"))
         self.assertIn("Whether it is done, the item `play` asks", self.item("wish"))
-        self.assertIn("`--answer <Q-id>` behind `done`", self.item("play"))
+        self.assertIn("each yes with `done T-0001`", self.item("play"))
         self.assertIn("`done` takes `--answer <Q-id>` there", TEXTS["/playtest"])
 
     def test_the_words_with_a_no_in_the_conversation_become_a_wish_too(self):

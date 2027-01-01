@@ -407,7 +407,7 @@ def _of_game(view, asked, slug, title, state, folder):
         elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
                 and _nothing_to_play(t, sound, aside):
             add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),
-                "Nothing is left of it to play. Whether this is given up too: %s" % _ask(slug, [t["id"]]))
+                "Nothing is left of it to play. Whether this is given up too: %s, and \"decides\": [\"give-up %s\"] for that choice" % (_ask(slug, [t["id"]]), t["id"]))
 
     # ---- experiments and requests
     by_id, other_values = {t["id"]: t for t in tickets["list"]}, newest("experiment.applied")
@@ -423,8 +423,8 @@ def _of_game(view, asked, slug, title, state, folder):
                 add("experiment" if status == "draft" else "pick" if picked else "try", [x["id"]],
                     'Ask you what becomes of the experiment "%s", which does not fit your game any more' % asks,
                     "The game's values have changed since it was opened, so it can go on no more: only a new one can. Say so, and %s. "
-                    "When they give it up: python tools/experiment.py abandon --project-dir %s %s --reason ' <their words>' --answer <Q-id>%s"
-                    % (_ask(slug, [i for i in (x["id"], x["ticket"], *of) if i]), place, x["id"],
+                    "The choice to give it up has \"decides\": [\"give-up %s\"]%s"
+                    % (_ask(slug, [i for i in (x["id"], x["ticket"], *of) if i]), x["id"],
                        ". The same question says what becomes of %s then, the wish that it was opened for: nobody asks about that once more. "
                        "It does so in the field %s" % (of[0], of[0].lower()) if of else ""))
         elif draft and left(x["id"], no["ts"]):
@@ -588,7 +588,7 @@ def _of_game(view, asked, slug, title, state, folder):
         whole = [r["id"] for r in rows if r["whole"] and not r["open"]]
         return (". In the game already is a part of %s: say so in the form, as show <part> does, and ask only for what it still asks" % _listed(
             [r["id"] for r in rows if r["has"]]) if any(r["has"] for r in rows) else "") + (
-            ". Nothing has to be built for %s: each begins with the choice \"What is there is enough\", suggested, which marks it needed and then done; "
+            ". Nothing has to be built for %s: each begins with the choice \"What is there is enough\", suggested, with \"decides\": [\"needed <part>\", \"done <part>\"]; "
             "\"play\": \"game\" lets them try it" % _listed(whole) if whole else "")
     began = max((g["ts"] for g in state["gates"]["stages"].values() if g["state"] == "approved"), default="")
     undecided = [] if said(stage) > began else parts(map_schema.DECIDE_LATER)
