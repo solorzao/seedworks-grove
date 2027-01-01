@@ -26,6 +26,9 @@ def lay(to):
     return to
 
 
+DEEP = ("Ground.cs", "Hour.cs", "Space.cs")  # the files of Kit that are for three dimensions
+
+
 class LaidTests(unittest.TestCase):
     def test_what_goes_away_is_in_the_template_and_nothing_names_it_afterwards(self):
         for name in AWAY:
@@ -64,19 +67,21 @@ class LaidTests(unittest.TestCase):
     def test_the_page_at_the_head_of_the_stage_names_every_helper_and_the_view_names_the_page(self):
         stage = (GAME / "Assets/Game/Kit/Stage.cs").read_text(encoding="utf-8")
         page = stage[:stage.index("using ")]
+        self.assertIn("at the head of Space.cs", page)  # what only a game in three dimensions needs stands on a page of its own
+        space = (GAME / "Assets/Game/Kit/Space.cs").read_text(encoding="utf-8").partition("using ")[0]
         self.assertIn("Kit/Stage.cs", (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8").partition("using ")[0])
         for file in sorted((GAME / "Assets/Game/Kit").glob("*.cs")):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
                     if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once")}:
-                        self.assertRegex(page, rf"\b{name}\(")
-        self.assertLess(len(page.splitlines()), 50)
+                        self.assertRegex(space if file.name in DEEP else page, rf"\b{name}\(")
+        self.assertLess(max(len(page.splitlines()), len(space.splitlines())), 50)
 
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Light", "Sounds", "Space", "Stage", "Tune", "Waves", "Weather", "Words"})
+                         {"Dots", "Ease", "Ground", "Hour", "Light", "PlaceView", "Sounds", "Space", "Stage", "Tune", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""

@@ -39,12 +39,8 @@
 //   Sounds.Moment(Fox)               something great: the game's own melody once, whole and bright.   static readonly Melody Fox = new Melody(4), above the tunes, and in each
 //                                    place the same melody in another mood: new Tune(Mood.Sad, 2, theme: Fox). The next tune is sung by one line, too: Sing lets the last one go
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
-// Space (three dimensions, behind all of that)
-//   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
-//   then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
-//   Lamp(at, far, color)   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
-//   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
-//   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+// Space (three dimensions, behind all of that: a scene, or a whole island to walk on, with its sea, its sky and the hour of its day)
+//   in Begin: _space = new Space(); AddChild(_space);   All its helpers stand on a page of their own, at the head of Space.cs: for a game in three dimensions
 //
 // The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
 

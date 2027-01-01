@@ -1,5 +1,17 @@
-// The world in three dimensions, behind everything that Paint and Write draw. Made in Begin of SketchView: _space = new Space(); AddChild(_space);
-// One unit is about a metre, y is up, and the camera looks towards -z. The rules stay flat: height is only for the eye.
+// The world in three dimensions, behind everything that Paint and Write draw: in Begin of the view: _space = new Space(); AddChild(_space);
+// One unit is about a metre, y is up, and the camera looks towards -z. Height is only for the eye, but on a Land (Ground.cs).
+// This page names all helpers. Space.cs is things and the camera; Ground.cs is land, sea, what is strewn and the camera that follows; Hour.cs is sun, sky, stars and lamps.
+//
+// A scene   in Begin: _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
+//   _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)   Put(mesh, _space.Soft(color), at): any other shape
+//   Lamp(at, far, color)   Group(at): things that move together   Card("tree", wide, at): a picture in the scene
+//   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
+//   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+// A world   Assets/Sim/Land.cs is hills, bays, paths and woods on a page that the rules walk on
+//   _space.Land(Isle.Island, grass, sand, rock)   Sea(shallow, deep)   At(g.X, g.Z): that place on the ground   High(x, z)
+//   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them, and Tuft(grass) is one to strew
+//   in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
+//   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill
 
 using System.Collections.Generic;
 using System.IO;
@@ -13,11 +25,11 @@ namespace Game.Runtime
 
         /// <summary>Light from the sun's side and shade on the other, whatever the lamp does: that is what makes a scene look painted.</summary>
         private static readonly Shader SoftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
-uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0;
+uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
 varying vec3 n;
 void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
-  float t = 0.5 + 0.5 * dot(normalize(n), normalize(vec3(0.6, 0.9, 0.4)));
+  float t = 0.5 + 0.5 * dot(normalize(n), sun);
   ALBEDO = t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, light, (t - 0.7) / 0.3);
   EMISSION = ALBEDO * glow; ROUGHNESS = 1.0; }" };
         private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "light", GlowName = "glow";
@@ -65,6 +77,7 @@ void fragment() {
             Vector2 window = GetViewport().GetVisibleRect().Size;
             float higher = Mathf.Max(1f, window.Y / Stage.H * Stage.W / Mathf.Max(1f, window.X));
             Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher));
+            Moves();
         }
 
         /// <summary>The sky: pictures of Assets/Art with viewBox="0 0 960 540", the farthest first, such as Sky("sky", "clouds").
@@ -111,6 +124,7 @@ void fragment() {
             made.SetShaderParameter(MidName, color);
             made.SetShaderParameter(LightName, color.Lightened(0.22f).Lerp(new Color("fff0b8"), 0.12f));
             made.SetShaderParameter(GlowName, glow);
+            Goes(made); // it takes the light of the hour, too
             return _soft[(color, glow)] = made;
         }
 
