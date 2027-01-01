@@ -279,6 +279,8 @@ class TheyTakeOne(Rounds):
         self.assertTrue(ticket.given_up(records.split_front_matter(records.read_text(self.game / "tickets/T-0003.md"))[0]))
         self.assertFalse(copy.exists())
         self.assertEqual(self.looks(self.game), LOOK)
+        for v in self.now()["versions"]:
+            self.assertIn("ticket/pong-T-0003", self.git("branch", "--contains", v["commit"]), "git throws away what no branch holds")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "what they decided")
         test_a_worktree.write(self.game, {"Assets/Game/View.cs": "class View { int later; }\n"})
