@@ -292,7 +292,7 @@ namespace Game.Sim
             private void Open(int n, int far) { _far[n] = far; _open[far % Lengths].Add(n); _left++; }
 
             /// <summary>From a point to the one beside it: on a path a third less.</summary>
-            private int Thread(int i, int j, int way) { return (_net.Land.FromPath(_net.At(i), _net.At(j)) <= 0 ? 2 : 3) * (way < 4 ? 5 : 7); }
+            private int Stretch(int i, int j, int way) { return (_net.Land.FromPath(_net.At(i), _net.At(j)) <= 0 ? 2 : 3) * (way < 4 ? 5 : 7); }
 
             private void Settle()
             {
@@ -304,7 +304,7 @@ namespace Game.Sim
                     int i = n % _net.Side, j = n / _net.Side;
                     for (int way = 0; way < 8; way++)
                     {
-                        int a = i + Right[way], b = j + Down[way], far = _at + Thread(i, j, way), to = b * _net.Side + a;
+                        int a = i + Right[way], b = j + Down[way], far = _at + Stretch(i, j, way), to = b * _net.Side + a;
                         if (!_net.Free(a, b) || far >= _far[to] || way > 3 && !(_net.Free(a, j) && _net.Free(i, b))) continue;
                         Open(to, far);
                         _way[to] = (byte)(way ^ 2); // back
