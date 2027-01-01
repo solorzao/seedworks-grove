@@ -46,9 +46,9 @@ namespace Game.Runtime
     {
         private static readonly Shader CobbleShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform vec3 stone : source_color = vec3(0.68, 0.64, 0.58); uniform vec3 sun = vec3(0.54, 0.81, 0.36);
-varying vec3 at; varying vec3 n;
-" + Noise + @"
-void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; n = NORMAL; }
+varying vec3 at; varying vec3 n; varying vec3 shade;
+" + Noise + Breeze + Painting + @"
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; n = NORMAL; shade = cloudy(at); }
 void fragment() {
   vec2 p = at.xz * 3.5 + 0.35 * vec2(bumps(at.xz * 0.7), bumps(at.zx * 0.7 + 9.0)), i = floor(p), f = fract(p), id = vec2(0.0);
   float one = 9.0, two = 9.0;
@@ -61,7 +61,7 @@ void fragment() {
   c *= mix(1.0, (0.84 + 0.3 * any) * mix(0.58, 1.06, joint), near * 0.9);
   c = mix(c, vec3(0.36, 0.43, 0.24), near * (1.0 - joint) * smoothstep(0.5, 0.75, bumps(at.xz * 0.35 + 20.0)) * 0.6); // grass between them here and there
   c *= COLOR.rgb;
-  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(normalize(n), sun)); ROUGHNESS = 1.0; }" };
+  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(normalize(n), sun)) * shade; ROUGHNESS = 1.0; }" + Lamps };
 
         private static readonly Color Forged = new Color("3a3f4a"), Slab = new Color("c9c1b2"), Beams = new Color("6b4a38"), Gold = new Color("e9bd55"), Leaf = new Color("6c9650");
         private static readonly Color[] Plaster = { new Color("f6ead6"), new Color("ecc98f"), new Color("f1d3c4"), new Color("c9dadd"), new Color("e4a784"), new Color("dfe3c8"), new Color("e8d9b8"), new Color("d98f78") };

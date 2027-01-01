@@ -21,6 +21,8 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - A long game is there again quickly where you closed it, also after hours and in three dimensions. Until then you see its name, and no empty window.
 - What somebody says no longer lies over what counts just now, such as the lamp that lights up: the board glides out of the way and comes back.
 - Worlds in three dimensions have rivers that flow, lakes in the hills, bridges, vineyards and fields, autumn woods and snow on the heights, and they go on in hills as far as you can see.
+- Worlds in three dimensions come nearer to the picture that you chose: lamps glow in the air, the shadows of clouds wander over the land, and the night is blue and not black.
+- Snow, rain, falling leaves, fireflies and mist all around you in three dimensions, steam and dust that stay behind in the wind, and flags and washing that move in it.
 - Less waiting: what was only slow because your computer is busy is tried once more and not taken for broken, and what was found wrong with a piece is still known after a break.
 - The film of your game on the page shows the moment that matters, such as the lamp that burns at last, and no longer any ten seconds.
 - The film of your game on the page is twice as sharp, and when it ends it goes over into the picture of its fullest moment.

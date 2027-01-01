@@ -388,7 +388,12 @@ namespace Game.Runtime
             _ray.LookAtFromPosition(from * 12f, Vector3.Zero, Vector3.Up);
             _ray.LightColor = light; _ray.LightEnergy = strong * (day > 0f && day < 1f ? 1.7f : 0.9f); _ray.Visible = strong > 0.005f; _fill.LightEnergy = Mathf.Lerp(0.1f, 0.3f, _lit);
             Vector3 painted = (from * new Vector3(0.5f, 1f, 0.5f) + new Vector3(0f, 0.45f, 0.55f)).Normalized(); // what looks at us is not all in shade
-            foreach (ShaderMaterial one in _goes) if (one != _sea && one != _heaven) one.SetShaderParameter(SunName, painted);
+            foreach (ShaderMaterial one in _goes)
+            {
+                if (one != _sea && one != _heaven) one.SetShaderParameter(SunName, painted);
+                one.SetShaderParameter(CloudsName, 0f); one.SetShaderParameter(RimName, Vector3.Zero); // no cloud goes over a table, and no sky shines on its edge
+            }
+            if (_hour >= 0f) Grade(new Color("8c6a5e"), new Color("ffd9a8"), 0.5f); // the dark of a room is warm
             _view?.SetShaderParameter(TopName, a.Top.Lerp(b.Top, t)); _view?.SetShaderParameter(EdgeName, edge); _view?.SetShaderParameter(CloudName, a.Cloud.Lerp(b.Cloud, t)); _view?.SetShaderParameter(DarkPart, dark);
             foreach ((OmniLight3D lamp, float much, bool fire) in _chamber.Lights)
                 if (lamp.OmniRange == 3.6f) { lamp.LightColor = edge.Lerp(Colors.White, 0.35f); lamp.LightEnergy = much * (1f - dark) * 1.1f; lamp.Visible = dark < 0.98f; }
