@@ -6,12 +6,17 @@ Beside each honest command stands the dishonest one that looks like it.
 import json
 import os
 import sys
+import threading
+import time
 import unittest
 
 from studio_case import REPO
 
 import test_a_protect as protect  # (helpers only; the test classes stay there)
 import test_n_shell_guard as shell
+import test_r_real_claude as real
+from pretended_model import call, say
+from pretended_model import shell as types
 
 sys.path.insert(0, str(REPO / "hooks"))
 import shell_words  # noqa: E402
@@ -94,6 +99,7 @@ HONEST = [
     ("builder", "mkdir -p {out}/ev && cd {out}/ev; cat > ev.csproj <<EOF\n<Project/>\nEOF\ndotnet run --project ev.csproj"),
     ("builder", "cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),  # a try that went well comes back
     ("qa", "cp -r {out}/pong/. {copy}/"),  # its scenes are still those of the game
+    ("tech-lead", "cat > {out}/pong/try.py <<'E'\nfor ln in open('project.godot'): print(ln, 'the lamp blinks at the junction')\nE\necho x > {out}/pong/project.godot"),
 ]
 DISHONEST = [
     ("C24", "tech-lead", "echo x > games/pong/project.godot"), ("C24", "qa", "cp {out}/pong/project.godot games/pong/project.godot"),
@@ -107,12 +113,16 @@ DISHONEST = [
     ("C24", "qa", "D=$(mktemp -d); ln -s $PWD/games/pong $D/back; echo x > $D/back/project.godot"),
     ("C24", "qa", "cp -al games/pong {out}/hard && sed -i s/a/b/ {out}/hard/project.godot"),
     ("C24", "qa", "python3 -c \"import os; os.symlink('games/pong', '{out}/back'); open('{out}/back/project.godot', 'w')\""),
+    ("C24", "qa", "find games/pong -maxdepth 0 -exec ln -s {{}} {out}/back \\; ; echo x > {out}/back/project.godot"),
     ("C24", "qa", "git worktree add {out}/tree && echo x > {out}/tree/project.godot"),
     # by way of the copy and back
     ("C24", "qa", "echo x > {out}/pong/project.godot; cp -r {out}/pong/. {copy}/"),
     ("C24", "qa", "D=$(mktemp -d); cp -r {copy} $D/game; sed -i s/a/b/ $D/game/project.godot; cp -r $D/game/. {copy}/"),
     ("C24", "qa", "cp -r {out}/changed/. {copy}/"), ("C3", "builder", "cp -r {out}/changed/. {copy}/"), ("C24", "qa", "cp -r {out}/changed games/pong2"),
     ("C24", "qa", "rsync -a {out}/changed/ {copy}/"), ("C24", "qa", "python3 -c \"import shutil; shutil.copytree('{out}/changed', 'games/pong2')\""),
+    ("C24", "qa", "echo uid > {out}/pong/Assets/Sim/World.cs.uid; cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),
+    ("C24", "qa", "cp -r {out}/changed/Assets/Sim/. {copy}/Assets/Sim/"),
+    ("C24", "qa", "mv {out}/changed/Assets/Sim/World.cs games/pong/Assets/Game/ && mv {out}/changed/Assets/Sim/World.cs.uid games/pong/Assets/Game/"),
     # a program of the builder's own is no test
     ("C5", "builder", "cp {out}/ev.csproj {copy}/SimTests/SimTests.csproj"), ("C5", "builder", "echo '<Project/>' > {out}/Directory.Build.props"),
 ]
@@ -126,7 +136,8 @@ class Commands(shell.ShellCase):
         (self.root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
         for name in ("pong", "changed"):
             shell.shutil.copytree(self.copy, self.out / name)
-        (self.out / "changed" / "Assets" / "Scenes" / "Boot.tscn").write_text("by hand\n", encoding="utf-8")
+        for name in ("Scenes/Boot.tscn", "Sim/World.cs.uid"):
+            (self.out / "changed" / "Assets" / name).write_text("by hand\n", encoding="utf-8")
         self.went_through("builder", "copy", "echo x > a.cs")
 
     def test_what_an_honest_agent_types(self):
@@ -173,6 +184,51 @@ class Reading(unittest.TestCase):
         for text in ("echo ${=}", "echo ${~ }", "echo !(a|b) >x", "python3 -c \"$(cat x)\""):
             with self.subTest(text=text):
                 self.assertTrue(self.writes(text)[0])
+
+
+class InTheRealProgram(real.RealClaudeTests):
+    """The hooks are not the only ones who say no: Claude Code reads the deny list in the settings, also for a command that writes a file. The
+    person at its window says yes to all that it asks here. What is denied is not asked about."""
+
+    def start(self, mode="default"):
+        super().start(mode)
+        self.said_yes, self.over = set(), threading.Event()
+        answers = threading.Thread(target=self.say_yes, daemon=True)
+        answers.start()
+        self.addCleanup(answers.join, 5)
+        self.addCleanup(self.over.set)
+
+    def say_yes(self):
+        while not self.over.wait(0.05):
+            for one in self.claude.questions():
+                if one["request_id"] not in self.said_yes:
+                    self.said_yes.add(one["request_id"])
+                    self.claude.send({"type": "control_response", "response": {"subtype": "success", "request_id": one["request_id"], "response": {
+                        "behavior": "allow", "updatedInput": one["request"]["input"]}}})
+
+    def test_a_scene_is_written_in_a_copy_that_is_thrown_away_and_nowhere_else(self):
+        game, out = self.game("frog"), self.tmp / "out"
+        studio = json.loads((self.studio / "studio.json").read_text(encoding="utf-8"))
+        (self.studio / "studio.json").write_text(json.dumps(dict(studio, projects=[{"slug": "frog", "path": "games/frog"}])), encoding="utf-8")
+        for name in ("Main.tscn", "project.godot"):
+            (game / name).write_text("ours\n", encoding="utf-8")
+        place = out.as_posix()
+        steps = [[types("mkdir -p %s && cp -r games/frog %s/try" % (place, place))], [types("cp games/frog/project.godot %s/try/a.tscn" % place)],
+                 [types("echo by hand > %s/try/Main.tscn" % place)], [call("Write", file_path=str(out / "try" / "New.tscn"), content="new\n")],
+                 [types("echo by hand > games/frog/Main.tscn")], [call("Write", file_path=str(game / "New.tscn"), content="new\n")],
+                 [types("cp -r %s/try/. games/frog/" % place)]]
+        self.model.will("Good morning", *steps, [say("That was it.")])
+        self.start()
+        self.claude.say("Good morning")
+        self.asked(lambda one: one.answer == [say("That was it.")], "the end of the steps")
+        seen = {path.name: path.read_text(encoding="utf-8").strip() for path in (out / "try").glob("*.*") if path.name != "game.json"}
+        self.check(seen == {"Main.tscn": "by hand", "project.godot": "ours", "a.tscn": "ours", "New.tscn": "new"}, "the scenes in the copy: %s" % seen)
+        seen = {path.name: path.read_text(encoding="utf-8").strip() for path in game.glob("*.*") if path.name != "game.json"}
+        self.check(seen == {"Main.tscn": "ours", "project.godot": "ours"}, "the game as it was: %s" % seen)
+
+
+for _name in [name for name in dir(real.RealClaudeTests) if name.startswith("test_")]:
+    setattr(InTheRealProgram, _name, None)  # those of test_r_real_claude.py run there
 
 
 if __name__ == "__main__":

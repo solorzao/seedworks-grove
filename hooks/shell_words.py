@@ -905,6 +905,7 @@ class Reader:
         self.power = False  # reading PowerShell or cmd, where a \\ parts the names of a path on every system
         self.exported = {}  # functions that a shell started here knows too: export -f
         self.unused = {}  # functions that nothing has called yet: name -> (function, world)
+        self.links = False  # it gives a file or a folder a second name: ln, cp -l
         self.fresh = []  # folders that mktemp makes: nobody knows the name, and nothing was there before
         self.mixed = set()  # texts whose lines come in an order that is not known: which of them `head` takes nobody can say
 
@@ -2560,6 +2561,7 @@ class Programs(Reader):
             return self.p_mkdir(Call("mkdir", ["mkdir"] + names, call.world, None))
         if call.name == "ditto" and has(found, "c", "x"):  # into an archive, or out of one
             return self.write("".join(names[1:][-1:]) + ("/" + SOME) * has(found, "x"), call.world)
+        self.links = self.links or call.name == "ln" or call.name == "cp" and has(found, "l", "link", "s", "symbolic-link") or has(found, "link-dest")
         into = last(found, "t", "target-directory") if call.name != "rsync" else None
         if into is None and len(names) < 2 or call.name == "rsync" and has(found, "n", "dry-run"):
             if call.name == "ln" and names:

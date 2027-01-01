@@ -19,7 +19,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   project.binary too: Godot takes the settings from it and not from project.godot when both are there.
   And *.remap, which nobody writes: Boot.tscn.remap puts another scene in the place of Boot.tscn, and
   Godot itself makes such a file only in a game that it exports.
-  Not so in a place where somebody only tries something, see below: there nothing of it comes into a game.
+  Not so in a place where somebody only tries something, see below: there nothing of it comes into a game. The deny list in
+  .claude/settings.json holds these files in the studio's own folder, and this hook everywhere else.
 - C16: for every role, deny writes to the event log (log/events.jsonl of the studio, and the files
   STUDIO_EVENTS and STUDIO_TRACE name) and to anything under a .studio/ directory. The log holds
   what the person decided. It is written by the factory's tools, never edited. What would stand in
@@ -137,8 +138,8 @@ A_PROGRAM = (" To try out the game you need no program of your own: `python tool
              "of your file say (the head of templates/godot-game/SimTests/Walk.cs has them all) and shows the state at each `mark`, and `dotnet run "
              "--project <copy>/SimTests -- --play=<your folder>/a.json` lets the stand-in play a round and keeps it, without a picture.")
 # A refusal says what one does instead: two agents who only wanted to try something gave it up, and the person said yes to what does not work.
-IN_A_COPY = (" To try something out, work in a copy of the game outside of the studio, with its path written out: there you may write "
-             "these files too.")
+IN_A_COPY = (" To try something out, work in a copy of the game outside of the studio: there these files may be written too, by a command that "
+             "names the place and makes no link.")
 MY_OWN = (" What you make for yourself, such as a recording or a sheet of pictures, goes into a folder of your own outside of the studio: the scratch "
           "folder that Claude Code names, or `mktemp -d`.")
 GIT_ATTRIBUTES = ".gitattributes"  # any folder: how git brings two changes of a file together (C5)

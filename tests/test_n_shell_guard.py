@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next", "newer")
+         "question", "wish", "running", "whats_next", "newer", "models")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -1974,17 +1974,15 @@ class HookTests(ShellCase):
         self.assertEqual(self.run_it("qa", "game", "rm Assets/Sim/Gone.cs.uid")[0], "through")
 
     def test_a_copy_to_try_something_in_is_made_anew(self):
-        """C24: such a copy of a game comes and goes as a whole. One file of Godot's in it is changed by nobody, as in the game."""
+        """C24: such a copy of a game comes and goes as a whole, and a file of Godot's in it is written like any other (test_rr_guard.py)."""
         (self.root / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
         shutil.copytree(self.real, self.out / "try")
         for who in ("builder", "qa", "helper", "person"):
             for command in ("cp -r Assets {out}/try/", "rm -rf {out}/try/* && cp -r . {out}/try/", "rm -rf {out}/try && cp -r . {out}/try",
-                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes"):
+                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes", "echo x > {out}/try/Assets/Scenes/Boot.tscn",
+                            "sed -i 's/a/b/' {out}/try/project.godot"):
                 with self.subTest(who=who, command=command):
                     self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "through")
-            for command in ("echo x > {out}/try/Assets/Scenes/Boot.tscn", "sed -i 's/a/b/' {out}/try/project.godot"):
-                with self.subTest(who=who, command=command):
-                    self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "C24")
         (self.real / "docs" / "concept.md").write_text("mine\n")
         shutil.copytree(self.root, self.out / "studio2")  # another studio is none, also behind one that is
         self.assertEqual(self.run_it("helper", "studio", self.fill("rm -rf {out}/studio2"))[0], "through")  # that agent works on the studio itself

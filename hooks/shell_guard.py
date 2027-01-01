@@ -100,8 +100,9 @@ TICKET = re.compile(r"T-[0-9]{4,}")
 COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
 SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
-# What gives a file or a folder a second name or makes a repository of it: when the command is judged it is not there yet.
-LINKS = re.compile(r"(?i)\bln\b|(?<!un)(?<!read)link|junction|\bmount\b|\bcp\b[^;|&\n]*\s-\w*[ls]|\bgit\b[^;|&\n]*\s(?:clone|worktree|init)\b")
+# What gives a file or a folder a second name, which is not there yet when the command is judged: for what shell_words.py does not follow.
+LINKS = re.compile(r"(?i)(?:sym(?:bolic)?|hard|mk)link|\bos\.link\b|\blinkSync\b|type\s+[\"']?junction\b|\bmount\s+-")
+REPOSITORY = ("clone", "worktree", "init")  # of git: what makes a repository of a folder, or another copy of this one
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
 RECORD = re.compile(r"[RET]-[0-9]{4,}\.(?:json|md)")
 ORDINARY = re.compile(r"[\w() +-][\w.() +-]*(\.[A-Za-z0-9]{1,9})")  # a name with an ending, without any sign that Windows reads in its own way
@@ -190,7 +191,7 @@ class Files:
         self.session, self.role, self.ticket, self.of_a_ticket, self.words, self.guard = session, role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
         self.gone, self.made, self.asks, self.fresh, self.sure = set(), set(), found.ask, found.fresh, True
-        self.leads_back = bool(LINKS.search(found.command)) or any(
+        self.leads_back = found.links or bool(LINKS.search(found.command)) or any(git.sub in REPOSITORY for git in found.gits) or any(
             w.source and w.kind == "write" and (not words.exact(w.source) or self.thrown_away(w.source)) and not self.thrown_away(self.meant(w.path))
             for w in found.writes)
         self.alone, self.takes = role == "human" and guard.alone(session), False  # takes: this write takes away what was there
@@ -292,7 +293,7 @@ class Files:
     def moved(self, path):
         """True if a file of this ending is moved in the same command: one that is made up is not."""
         ending = os.path.splitext(path)[1]
-        return any(gone.endswith(ending) and not (ending == ".import" and self.thrown_away(gone)) for gone in self.gone)
+        return any(gone.endswith(ending) and not self.thrown_away(gone) for gone in self.gone)  # there anybody may have written it
 
     def matters(self, folder):
         """True inside a studio, a game or a ticket's copy. Elsewhere the names of folders say nothing."""
@@ -323,7 +324,7 @@ class Files:
                 if self.tired():
                     return None if self.role != "builder" else self.too_many(top)
                 result = self.ask(top.rstrip("/") + below + "/" + name)
-                if tried and result and result[0] == "C24" and not name.lower().endswith(".uid") and not same(folder + "/" + name, result[2]):
+                if tried and result and result[0] == "C24" and not same(folder + "/" + name, result[2]):
                     return result
                 if result and (result[0] in NOT_BY_HAND or name.lower() in self.guard.PERSONS_PAGES) and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
