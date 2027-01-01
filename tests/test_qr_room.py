@@ -18,7 +18,8 @@ import models
 import records
 
 TEMPLATE = REPO / "templates" / "godot-game"
-HANNE = {"id": "hanne", "name": "Hanne", "kind": "people", "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "", "turn": None, "poses": None, "sound": None, "print": ""}
+HANNE = {"id": "hanne", "name": "Hanne", "kind": "people", "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "",
+         "turn": None, "poses": None, "sound": None, "print": ""}
 HOP = {**HANNE, "id": "sound-hop", "name": "Hop", "kind": "sounds", "from": "Hop"}
 TURN = {"steps": 24, "across": 6, "wide": 480, "high": 480}
 
@@ -81,6 +82,12 @@ class ModelsTests(Case):
         self.assertEqual((self.one("hanne")["turn"], self.one("hanne")["from"], self.one("sound-hop")["sound"]), (TURN, HANNE["from"], {"seconds": 1.2}))
         self.assertTrue(models.up_to_date(self.game))
         self.assertRegex(models.read(self.game)["made"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_two_of_the_same_name_are_told_apart(self):
+        bell = {**HANNE, "id": "bell", "name": "Bell", "kind": "drawings", "turn": TURN, "print": "a"}
+        said = self.made(bell, {**bell, "id": "bell-2"}, {**bell, "id": "tune-bell", "kind": "music"}, {**bell, "id": "bell-3"})
+        self.assertEqual([one["name"] for one in models.read(self.game)["models"]], ["Bell", "Bell 2", "Bell", "Bell 3"])
+        self.assertIn("Bell 2 (bell-2)", said)
 
     def test_what_is_as_it_was_keeps_its_pictures(self):
         self.made({**HANNE, "turn": TURN, "print": "a", "size": "1.5 m tall"})

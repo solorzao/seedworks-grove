@@ -60,7 +60,8 @@ def print_of(game):
 
 def _kit(game):
     """Of the kit and this tool: when they change, everybody may walk in another way."""
-    return _print_of(game, [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs")]) + _print_of(SCRIPT.parent, [SCRIPT.name])
+    its = [name for name in godot_run._names(game) if name.startswith(godot_run.KIT + "/") and name.endswith(".cs")]
+    return _print_of(game, its) + _print_of(SCRIPT.parent, [SCRIPT.name])
 
 
 def read(game_dir):
@@ -161,6 +162,9 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
             if word == "list":
                 said["models"] = [{**one, **{key: old.get(one["id"], {}).get(key) for key in ("turn", "poses", "sound")},
                                    **{key: old.get(one["id"], {}).get(key, "") for key in ("size", "print", "of")}} for one in json.loads(rest)]
+                names = [(one["kind"], one["name"]) for one in said["models"]]
+                for i, one in enumerate(said["models"]):  # two of the same name are told apart
+                    one["name"] += " %d" % (names[:i].count(names[i]) + 1) if names[i] in names[:i] else ""
                 save()
             elif word == "model":
                 one = json.loads(rest)
@@ -171,10 +175,10 @@ def make(game_dir, ids=None, into=None, draw=True, report=godot_run._say):
                     records._past_a_meeting(lambda: new.replace(folder / one["id"] / path.name))
                 for there in said["models"]:
                     if there["id"] == one["id"]:
-                        there.update({key: value for key, value in one.items() if value is not None}, of=of)
+                        there.update({key: value for key, value in one.items() if value is not None and key != "name"}, of=of)
+                        report("%s (%s)%s" % (there["name"], one["id"], "" if one["turn"] or one["poses"] or one["sound"] else ": as it was"))
                 made.add(one["id"])
                 save()
-                report("%s (%s)%s" % (one["name"], one["id"], "" if one["turn"] or one["poses"] or one["sound"] else ": as it was"))
             elif word == "amiss":
                 amiss.add(rest.partition(" ")[0])
                 report("No picture of %s: %s" % tuple(rest.split(" ", 1)))
