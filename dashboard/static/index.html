@@ -2466,7 +2466,7 @@ function whatNext() {
 function skyDo() {
   const run = runStands(), type = () => command("/run-studio");
   const tell = isEmpty() ? null : el("div", "sky-do", button("btn small to-tell", "sky/tell", () => focusOn(byKey("tell"), true), "Tell the studio"));
-  return !studio.run ? tell : hasNoWork() && !run.first ? [tell, whatNext()] : [run ? run.type ? el("div", "sky-do", type()) : null : el("div", "sky-do", el("p", "", "The studio can work by itself. Type this in Claude Code, " + inFolder() + ":"), type()), tell];
+  return [!studio.run ? null : hasNoWork() && !run.first ? whatNext() : run ? run.type ? el("div", "sky-do", type()) : null : el("div", "sky-do", el("p", "", "The studio can work by itself. Type this in Claude Code, " + inFolder() + ":"), type()), tell];
 }
 /* That nothing waits for them is said too: else they would have to go down the page to know. Where the biggest words say it already, or something cannot be read, it is not. */
 function restWords() {
