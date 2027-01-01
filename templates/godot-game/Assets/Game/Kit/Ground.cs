@@ -203,7 +203,7 @@ void fragment() {
             if (_land == null) return 0f;
             if (Outside(x, z) > 0f) return Hills(x, z);
             int ax = Mathf.RoundToInt(x * 1000f), az = Mathf.RoundToInt(z * 1000f);
-            foreach (Spot home in _homes) if (home.OnStep(ax, az)) return _land.Height(home.X, home.Z) / 1000f + 0.25f;
+            foreach (Spot home in _homes) if (home.OnStep(ax, az)) return _land.Stands(home, ax, az) / 1000f;
             return _land.Height(ax, az) / 1000f;
         }
         private readonly List<Spot> _homes = new List<Spot>();
@@ -316,15 +316,17 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         }
 
         // What is between the camera and who it follows, or right before the lens, is seen through: fine holes, more of them towards the middle.
-        // Shadows stay, and people never vanish (solid).
+        // Also the wall right behind which she walks, 0.3 m from her, and never what lies lower than her feet. Shadows stay, and people never vanish (solid).
         private const string Clears = @"
 uniform vec4 her = vec4(0.0); instance uniform float solid = 0.0;
-float clears(vec3 v, vec3 h, vec2 at) {
-  float before = smoothstep(0.7, 1.6, v.z - h.z), beside = length((v.xy * h.z / v.z - h.xy) * vec2(1.0, 0.8));
+float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
+  vec3 d = v - h; vec3 back = up * dot(h, up) - h;
+  float before = smoothstep(0.02, 0.14, dot(d, back) / max(0.01, length(back))) * smoothstep(-0.74, -0.64, dot(d, up));
+  float beside = length((v.xy * h.z / v.z - h.xy) * vec2(1.0, 0.8));
   float gone = max(before * (1.0 - smoothstep(0.9, 2.1, beside)), 1.0 - smoothstep(1.2, 3.0, -v.z)) * her.w * (1.0 - solid);
   return gone * 1.02 - fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))); }
 ";
-        private const string Clear = "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, FRAGCOORD.xy) > 0.0) discard;";
+        private const string Clear = "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, VIEW_MATRIX[1].xyz, FRAGCOORD.xy) > 0.0) discard;";
         private static readonly StringName HerName = "her", SolidName = "solid";
         private const float Person = 1.5f; // so many metres high, a child and a grown one
         private float _clear;

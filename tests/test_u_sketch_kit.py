@@ -3,6 +3,7 @@
 The first class only reads. The second lets .NET play the rules and listens to the sounds as numbers, without Godot. The last one
 plays the small game in the real Godot, with keys and clicks as a person gives them. Each is left out where its program is not there.
 """
+import math
 import re
 import shutil
 import tempfile
@@ -225,6 +226,44 @@ static class Program
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
+class _Vec(tuple):
+    """As much of a shader's vec2, vec3 and vec4 as Ground.cs needs to say what is seen through."""
+    def __add__(self, o): return _Vec(a + b for a, b in zip(self, o))
+    def __sub__(self, o): return _Vec(a - b for a, b in zip(self, o))
+    def __mul__(self, o): return _Vec(a * b for a, b in zip(self, o if isinstance(o, tuple) else (o,) * len(self)))
+    def __truediv__(self, o): return self * (1 / o)
+    def __getattr__(self, name): return self["xyzw".index(name)] if len(name) == 1 else _Vec(self["xyzw".index(one)] for one in name)
+
+
+def seen_through(way):
+    """Of 1, how much of what lies so far from the middle of the girl (right, up, towards the camera) is holes, by the words of the shader itself."""
+    body = re.search(r"float clears\((.*?)\) \{(.*?)\}", (GAME / "Assets/Game/Kit/Ground.cs").read_text("utf-8"), re.S)
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a))))
+    down = math.radians(15)  # the camera is 11 m away and looks down so much
+    turned = lambda v: _Vec((v[0], v[1] * math.cos(down) - v[2] * math.sin(down), v[1] * math.sin(down) + v[2] * math.cos(down)))
+    h = _Vec((0, -1, -11))
+    names = {"v": h + turned(way), "h": h, "up": turned((0, 1, 0)), "at": _Vec((0, 0)), "her": _Vec((0, 0, 0, 1)), "solid": 0, "dot": dot, "max": max,
+             "length": lambda a: math.sqrt(dot(a, a)), "smoothstep": smooth, "fract": lambda a: a % 1, "vec2": lambda *a: _Vec(a)}
+    for line in " ".join(body.group(2).split()).split(";"):
+        if line.strip().startswith("return"):
+            return names["gone"]
+        what, _, says = line.strip().partition("=")
+        names[what.split()[-1]] = eval(says.strip(), {}, names)
+
+
+class SeenThroughTests(unittest.TestCase):
+    def test_a_wall_right_behind_which_she_walks_does_not_hide_her(self):
+        for up in (-0.5, 0, 0.6):
+            self.assertGreater(seen_through((0, up, 0.3)), 0.99, f"the wall is 0.3 m from her, as near as the rules let her, {up} from her middle")
+            self.assertGreater(seen_through((0, up, 0.15)), 0.99, "a window stands out from it")
+            self.assertGreater(seen_through((0.2, up + 1, 3)), 0.99, "3 m nearer, on the line to the camera")
+
+    def test_what_is_beside_her_or_behind_her_or_under_her_feet_stays_whole(self):
+        for way in ((0, 0, -0.3), (0.5, 1, -0.3), (4, 0, 3), (0, -0.8, 0.5), (0.3, -0.9, 3)):
+            self.assertLess(seen_through(way), 0.01, way)
+
+
 class PlayedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
