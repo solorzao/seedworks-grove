@@ -276,6 +276,31 @@ class Program(Base):
         self.make()
         self.assertIn("KEYS\nF9: report a problem\n\n", self.readme().decode("utf-8"))  # and no pause that an older game does not have
 
+    def test_read_me_has_no_rubbish_in_whatever_way_about_was_saved(self):
+        text = "Ein B\u00e4r fliegt.\r\n\r\nKeys\r\nSpace: fly\r\n\r\nMade by\r\n\u00c4nne\r\n\r\nKnown problems\r\n- \r\n\x00\x01\x1b\r\n"
+        for saved in ("utf-8", "utf-8-sig", "utf-16", "cp1252"):  # Notepad offers all of them
+            with self.subTest(saved):
+                (self.game / program.ABOUT).write_bytes(text.encode(saved))
+                self.make()
+                words = self.readme().decode("utf-8")
+                self.assertIn("\n\nEin B\u00e4r fliegt.\n\nHOW TO START IT\n", words)
+                self.assertIn("\nKEYS\nSpace: fly\n\nHOW TO GET RID OF IT\n", words)
+                self.assertIn("\nMade by \u00c4nne\n", words)
+
+    def test_read_me_names_no_key_that_the_game_has_taken_from_the_frame(self):
+        self.write("Assets/Game/Frame.cs", "//   Frame.M = false;   the same for M\n")
+        self.write("Assets/Game/View.cs", "void _Ready()\n{\n    Frame.Escape = false;\n}\n")
+        self.make()
+        self.assertIn("\nKEYS\nM: sound off and on\nF11: the whole screen\nF9: report a problem\n\n", self.readme().decode("utf-8"))
+
+    def test_on_windows_it_says_which_of_two_files_of_the_same_name_is_the_program(self):
+        self.make("--for", "windows")  # Explorer hides .exe and .pck
+        self.assertIn("the program Frog the Hop, the one with the picture. ", " ".join(self.readme("windows").decode("utf-8-sig").split()))
+
+    def test_a_name_that_is_cut_does_not_end_in_a_blank(self):  # Windows makes no such folder
+        self.write("game.json", json.dumps({"slug": "demo", "title": "a" * 59 + " b", "godot_version": "4.8.0"}))
+        self.assertIn("a" * 59 + " for Linux, ", self.make()[1])
+
     def test_a_game_that_has_changed_on_the_same_day_gets_a_letter(self):
         versions = []
         for self.commit, kind in (("0a1b2c3", "linux"), ("0a1b2c3", "windows"), ("0a1b2c3", "linux"), ("4d5e6f7", "linux"), ("4d5e6f7+changes", "linux"),
