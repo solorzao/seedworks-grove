@@ -27,7 +27,7 @@ import records  # noqa: E402
 
 ALBUM = ".studio/album"
 BEFORE = "before"  # in the place of a ticket: how an older game looked when its album began
-MOST = 4_000_000  # bytes of one file. One picture came to 35 KB, and a film with much falling snow to 1.5 MB
+MOST = 4_000_000  # bytes of one file. One picture came to 35 KB, and a film with much falling snow to 1.7 MB
 _NAME = re.compile(r"(T-[0-9]+|before)(?:\.film-([1-9]\d{0,3})-([1-9]\d?)-([1-9]\d?))?\.(?:webp|png)")
 
 
