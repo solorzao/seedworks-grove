@@ -358,9 +358,15 @@ def card(game_dir):
         "computer": {"name": newest.get("computer", ""), "card": newest.get("card", ""), "real_card": newest.get("real_card") is True} if newest else None}
 
 
+PROGRAMS = ["/bin/ps", "-A", "-ww", "-o", "pid=", "-o", "time=", "-o", "comm="]  # a Mac's, and what it says: "  143  12:05.93 /usr/libexec/logd"
+ALL, NOBODY = (0, ""), (0, "the system itself")  # the second: what no program there stands for, the system's own work and that of programs that have gone meanwhile
+SHADERS = "MTLCompilerService"  # a Mac has this program make ready what somebody else's pictures are drawn with
+
+
 def _clock():
-    """(seconds that the processors of this computer have worked, seconds that there were) since it was started, or None where nobody can say it."""
-    with contextlib.suppress(OSError, ValueError, AttributeError, IndexError):
+    """(seconds that the processors of this computer have worked, seconds that there were) since it was started, or None where nobody can say it. On a Mac the first is
+    {program: its seconds}, for some programs work there for the one that is timed (`_others`)."""
+    with contextlib.suppress(OSError, ValueError, AttributeError, IndexError, subprocess.SubprocessError):
         import ctypes
         if os.name == "nt":
             idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
@@ -371,23 +377,53 @@ def _clock():
             system, ticks, count = ctypes.CDLL("/usr/lib/libSystem.dylib"), (ctypes.c_uint * 4)(), ctypes.c_uint(4)  # user, system, idle, nice
             if system.host_statistics(system.mach_host_self(), 3, ticks, ctypes.byref(count)):
                 return None
-            return sum(ticks) - ticks[2], sum(ticks)
+            programs = subprocess.run(PROGRAMS, capture_output=True, text=True, errors="replace", timeout=20, check=True).stdout
+            return {**_programs(programs), ALL: (sum(ticks) - ticks[2]) / 100}, sum(ticks) / 100
         ticks = [int(one) for one in Path("/proc/stat").read_text(encoding="ascii").split("\n", 1)[0].split()[1:9]]
         return sum(ticks) - ticks[3] - ticks[4], sum(ticks)
 
 
-def _others(one, other, own):
+def _programs(said):
+    """{(its number, its name): the seconds that it has worked}, out of what PROGRAMS says."""
+    found = {}
+    for number, time_, name in (line.split(None, 2) for line in said.splitlines() if len(line.split(None, 2)) == 3):
+        seconds = 0.0
+        for part in time_.replace(",", ".").split(":"):
+            seconds = 60 * seconds + float(part)
+        found[int(number), name.strip().rpartition("/")[2]] = seconds
+    return found
+
+
+def _worked(one, other):
+    """{program: the seconds that it worked between these two clocks}. Where nobody tells them apart, it is ALL of them."""
+    if not isinstance(one[0], dict):
+        return {ALL: other[0] - one[0]}
+    each = {program: max(0.0, seconds - one[0].get(program, 0.0)) for program, seconds in other[0].items() if program != ALL}
+    return {**each, NOBODY: max(0.0, other[0][ALL] - one[0][ALL] - sum(each.values()))}
+
+
+def _others(one, other, own, brief=False):
     """Percent of the processor that others took between these two, when the game took `own` of it. None when nobody can say it."""
     if not one or not other or other[1] <= one[1] or own is None:
         return None
-    return round(max(0.0, 100.0 * (other[0] - one[0]) / (other[1] - one[1]) - own))
+    took = sum(seconds for program, seconds in _worked(one, other).items() if program[1] != SHADERS and not (brief and program == NOBODY))
+    return round(max(0.0, 100.0 * took / (other[1] - one[1]) - own))
 
 
-def beside(one, other, own):
+def beside(one, other, own, brief=False):
     """What a line says of the other programs: what they took between these two clocks, and whether that was so much that its times do not count.
-    own: what the game took in each second."""
-    others = _others(one, other, statistics.fmean(own) if own else None)
+    own: what the game took in each second. brief: there was only a second between them, in which hardly a program comes and goes. What a Mac's system did itself
+    was its work for the card then, and that is the game's."""
+    others = _others(one, other, statistics.fmean(own) if own else None, brief)
     return {"others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
+
+
+def busiest(one, other, most=5):
+    """Who worked most between these two clocks, "mds_stores 41 %, Godot 20 %", or "" where nobody tells them apart."""
+    of_each = {}
+    for (_, name), seconds in (_worked(one, other) if one and other and other[1] > one[1] else {}).items():
+        of_each[name] = of_each.get(name, 0) + 100.0 * seconds / (other[1] - one[1])
+    return ", ".join("%s %d %%" % (name, round(of_each[name])) for name in sorted(of_each, key=of_each.get, reverse=True)[:most] if name and of_each[name] >= 0.5)
 
 
 def _step_back():

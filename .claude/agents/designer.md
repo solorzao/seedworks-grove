@@ -36,6 +36,7 @@ When you are to draw from the idea alone, nobody has answered the first question
 - Three pictures, three first styles: each is drawn by the rules of its own, and looks well in the others too. A picture with fine lines is lost in `pixel`, and one without light and dark is lost in `wood`.
 - When you are told that the person likes a style, it is the first of all three, and they differ in light, colours and mood. When it is made for three dimensions only (`real`, `toy`, `facets`, `model`), you draw nothing and build a scene from the start, with that style first.
 - When they have named a style in their own words ("like an old console"), that counts just as much.
+- Where a graphics card draws, `show` also says how each style runs on this very computer. One that is "too much" here does not come first while another runs, unless they have asked for it. Behind the first it may stand: the game may be for a better computer.
 
 Draw plainly: shapes and colours, no paper, no square points and no rough edges of your own, for those come with the style.
 
