@@ -6,7 +6,7 @@
 //   Pass      a shader over the finished picture, before the words come: Screen is its head
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Dress     once, in three dimensions: the sun, the air, outlines
-//   Each      in every frame: numbers that the pass needs
+//   Each      in every frame: numbers that the pass needs, out of the view
 
 using System;
 using System.Collections.Generic;
@@ -35,7 +35,7 @@ namespace Game.Runtime
         internal virtual string Light { get { return Plain; } }
 
         internal virtual void Dress(Space space) { }
-        internal virtual void Each(ShaderMaterial pass, int tick) { }
+        internal virtual void Each(ShaderMaterial pass, Stage stage) { }
 
         /// <summary>tone: how light becomes dark, from 0 to 1. facing: which way a surface looks, in the world. reach: how much of a lamp or of the sun is there.</summary>
         protected const string Plain = @"
@@ -90,10 +90,10 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
         public override void _Draw()
         {
             Vector2 window = GetViewportRect().Size;
-            int tick = (GetParent() as Stage)?.Tick ?? 0;
+            Stage stage = GetParent<Stage>();
             _pass.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)) * GetViewportTransform().Scale.X);
-            _pass.SetShaderParameter(NowName, tick / 60f);
-            Style.Now.Each(_pass, tick);
+            _pass.SetShaderParameter(NowName, stage.Time);
+            Style.Now.Each(_pass, stage);
             DrawRect(new Rect2(Vector2.Zero, window), Colors.White);
         }
     }
