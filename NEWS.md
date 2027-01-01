@@ -7,6 +7,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 - At most three questions on a card, and shorter ones. One click on what would do your game good is your whole yes to it. What you say about the sketch changes the plan before anything is built.
 - The studio can now try a change in a copy of your game before it asks for your yes, and tells you what it has seen there and what it has only worked out.
+- The studio asks you only about your game. When something in the studio itself does not work, it goes on with something else, and your page says in one line what waits for a newer studio.
 - Your page shows what your game is made of: every person, animal, building, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - The story of your game stands on its page as a line with branches: where it parts, how strong each moment feels, what is in the game already. A click opens a moment, and there you change it or ask for other ways it could go.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.

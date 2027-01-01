@@ -1227,7 +1227,7 @@ class RunTests(Words):
         (self.root / "studio.json").write_text('{"projects": [{"slug": "frog", "path": "games/frog"}]}', encoding="utf-8")
         shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
         for name in self.plan["show"]:
-            (self.frog / name).write_text("x\n", encoding="utf-8")
+            (self.frog / name).write_text("---\nstage: backlog\n---\n" if name.startswith("tickets/") else "x\n", encoding="utf-8")
         for n, point in enumerate(self.good["fields"][:-1], 1):  # the click is the yes to a draft, so there is one
             (self.frog / "requests").mkdir(exist_ok=True)
             (self.frog / "requests" / ("R-000%d.json" % n)).write_bytes(records.request_bytes({"id": "R-000%d" % n, "status": "draft", "ask": point["label"], "tickets": []}))

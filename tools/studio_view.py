@@ -1446,6 +1446,8 @@ def build():
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
+        # what waits because of the studio itself. Nobody is asked about it, and it goes away with a newer studio
+        "faults": [dict(one, text=_text(one["text"], 300)) for one in studio_events.faults(events)[0]],
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": sorted((w for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
         "agents": agents, "working": working, "worked": log["worked"], "took": _took(events, log["worked"]), "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

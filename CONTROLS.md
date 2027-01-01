@@ -152,6 +152,11 @@ somebody who sets out to deceive.
   request that comes from another page, but it cannot
   tell an agent's shell command from the person's click. The shell guard and the tools stop the agents they can see. A
   click counts only for what the page showed: when somebody changed it in between, it is refused.
+- **C3, C19** while the studio works by itself: about its own programs, limits, settings and files it asks you nothing.
+  `tools/question.py` refuses a question that names them, one whose yes would not go through at that moment, and a second one
+  about a piece when the last answer came to nothing and nothing is new since. It goes by the words, so a question that
+  says the same in others still comes. What is put aside for such a reason stands on the page until the studio is newer
+  (`python tools/studio_events.py fault`). Whether that one mends it, only the next try shows.
 - **C19** while the studio works by itself: the conversation reads your answer and acts on it, and no tool sees whether it has
   understood you. That nobody is there stands in `.studio/run.json`. The guards stop whoever wants to change that file, but not
   a script that was written before. What you type into that conversation counts as your word, as in any other. A question that
