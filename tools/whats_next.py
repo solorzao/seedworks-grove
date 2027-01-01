@@ -1219,8 +1219,9 @@ def _in_styles(folder, place):
         lacks += [] if there[name] else [name]
     begins = "The scene is there: docs/drafts/scene.cs. Commit it. " if names == [drafts.SCENE] else "The three are there: python tools/drafts.py show %s. Commit them. " % place
     if lacks:
-        begins += "First python tools/styles.py show %s %s --in <those that the designer has named>, or four to six that fit: %s. Only when Godot cannot do that they are shown " \
-            "without styles. " % (place, " ".join(lacks), ", ".join(styles.fits(names == [drafts.SCENE])))
+        begins += "First python tools/styles.py show %s %s --in <those that the designer has named>, or four to six that fit: %s. Only when Godot cannot do that %s. " % (
+            place, " ".join(lacks), ", ".join(styles.fits(names == [drafts.SCENE])),
+            "the designer draws three pictures and takes scene.cs away" if names == [drafts.SCENE] else "they are shown without styles")
     return begins + "".join("%s is drawn in %s. " % (name, ", ".join(some)) for name, some in there.items() if some) + (
         "Each choice with a picture gets its \"styles\" in the question, four to six, first the one that the designer suggests for it. ")
 
@@ -1250,7 +1251,7 @@ def _drafts(folder, place, told, tickets, form=None, nobody=False):
     names = [name for name in drafts.set_of(number if fresh == there and there else number + 1) if name not in there]  # none that they have seen is drawn over
     return "Draw %s of how your game may look%s" % ("three other pictures" if seen else "three pictures", FROM_IDEA if nobody else ""), (
         "The designer agent, in the background, for %s: %s in docs/drafts%s. Go on with the next item meanwhile" % (
-            place, _listed([n + ".svg" for n in names]), "" if there else ", or scene.cs alone when the game has three dimensions")
+            place, _listed([n + ".svg" for n in names]), "" if there else ", or only scene.cs when the game has three dimensions")
         + (_why_anew(folder, told) if seen else "")
         + (". python tools/question.py show %s has their words, and it gets them" % told[-1]["id"] if told else ""))
 

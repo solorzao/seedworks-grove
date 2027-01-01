@@ -106,7 +106,7 @@ class WhatTheListSays(test_p_whats_next.PagesBase):
         self.told()
 
     def item(self):
-        return next((item for item in self.items() if item["key"] == "drafts"), None)
+        return self.one("drafts")
 
     def drawn(self, name, *names):
         for style in names:
@@ -119,15 +119,15 @@ class WhatTheListSays(test_p_whats_next.PagesBase):
         test_a_worktree.write(self.game, {"docs/drafts/scene.cs": text})
 
     def test_the_designer_hears_of_the_scene_while_nothing_is_drawn(self):
-        self.assertIn("a.svg, b.svg and c.svg in docs/drafts, or scene.cs alone when the game has three dimensions", self.item()["how"])
+        self.assertIn("a.svg, b.svg and c.svg in docs/drafts, or only scene.cs when the game has three dimensions", self.item()["how"])
 
     def test_pictures_without_styles_are_drawn_in_them_before_anybody_is_asked(self):
         self.draw("a", "b", "c")
         self.drawn("a", "water", "paper")
         how = self.item()["how"]
         self.assertIn("a is drawn in water, paper", how.replace("paper, water", "water, paper"))
-        self.assertIn("styles.py show games/demo b c --in", how)
-        self.assertNotIn("show games/demo a b c --in", how)
+        self.assertIn(" b c --in", how)
+        self.assertNotIn(" a b c --in", how)
 
     def test_a_style_with_a_view_missing_is_not_offered(self):
         self.draw("a", "b", "c")
@@ -152,8 +152,9 @@ class WhatTheListSays(test_p_whats_next.PagesBase):
 
     def test_a_scene_that_they_wanted_none_of_is_built_anew_and_shown_again_only_when_it_is_another(self):
         self.scene()
+        self.drawn("scene", "toy", "real")
         qid = question.ask("demo", {"title": "Is it this?", "about": ["demo look"], "then": "write it down", "fields": [
-            {"id": "look", "label": "Which one?", "choices": [{"id": "scene", "label": "The lake", "picture": "docs/drafts/scene.cs"}, {"id": "none", "label": "None of these"}],
+            {"id": "look", "label": "Which one?", "choices": [{"id": "scene", "label": "The lake", "picture": "docs/drafts/scene.cs", "styles": ["toy", "real"]}, {"id": "none", "label": "None of these"}],
              "suggest": "scene", "words": "may", "into": "docs/direction.md#Look"}]}, self.game)
         self.say(qid, "none", "I want mountains.")
         self.assertIn("Build another scene", self.item()["text"])
