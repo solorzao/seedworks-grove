@@ -60,9 +60,9 @@ Finish: answer with the tickets that are ready, and say which of them can be bui
 
 ## Rules
 - Acceptance criteria are observable and testable; QA will turn them into tests.
-- Your numbers are first values, and a wrong one is soon changed. Write no program of your own that tries them out: that is a second game beside the game, it took up to eleven minutes, and the person waits for the first tests. What has to hold in every round, such as that nothing flies where nobody can reach it, is an Acceptance criterion, and QA's tests prove it with the game's own rules.
+- Your numbers are first values. Write no program of your own that tries them out: the person waits for the first tests. What has to hold in every round, such as that nothing flies where nobody can reach it, is an Acceptance criterion, and QA's tests prove it with the game's own rules.
 - Prefer small tickets over one large one (P4), but do not cut up what one builder can do at one go in the same files. What replaces a rule, a number or words that another ticket of the same plan builds is no ticket of its own: its lines go into that one.
-- A ticket that brings what every new game has changes the whole game: it goes first and alone, before a larger one, and the later ones bring their own lines into `Assets/Sim/Numbers.cs`.
+- A ticket that brings what every new game has changes the whole game: it goes first and alone, and later ones bring their own lines into `Assets/Sim/Numbers.cs`.
 - Tickets made from a request arrive with Acceptance criteria and Out of scope filled in. Check them against the request before moving them to ready; a `human` outcome stays a playtest item, never a test.
 - Never change a ticket's kind.
 - A ticket of kind `tuning` with an `experiment_ref` was created by the human's decision in `/experiment` (`tools/experiment.py decide`); it cannot be made with `tools/ticket.py new`. Review it against `experiments/E-####.json`: its Acceptance criteria name each value the chosen variant changes. Keep those lines word for word (add below them if needed), then hand it to QA, who moves it to building and runs `python tools/experiment.py apply --project-dir <game> E-####`. You may run `apply` yourself in QA's place, with the checks output pasted as Evidence.

@@ -1377,6 +1377,19 @@ class LineTests(NextBase):
         self.emit("ticket.moved", ticket="T-0001", data={"from": "qa", "to": "building"})
         self.assertEqual(self.on()[0], ["T-0001"], "it was sent back")
 
+    def test_what_changes_the_whole_game_does_not_wait_for_a_ticket_that_waits_for_it(self):
+        """It was blocked, the person has answered, and the next one has its tests already: each would wait for the other."""
+        rid = self.approved()
+        offer = mock.patch.object(whats_next.older, "is_offer", lambda req: bool(req) and req["id"] == rid)
+        offer.start()
+        self.addCleanup(offer.stop)
+        self.ticket("T-0004", "ready", request=rid, kind="godot-test")  # the one that the request made
+        self.ticket("T-0001", "ready")
+        self.ticket("T-0003", "done")
+        self.begun("T-0002", "T-0004")
+        self.qa_saved("T-0002")
+        self.assertEqual(self.one("build")["ids"], ["T-0004"])
+
     def test_one_that_is_handed_over_itself_is_looked_at_at_once_and_then_waits_until_the_one_before_it_is_in_the_game(self):
         """Two finished tickets stood still for 16 and 18 minutes."""
         self.begun("T-0001")
