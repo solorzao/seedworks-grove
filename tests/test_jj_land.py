@@ -1,11 +1,17 @@
-"""The land that the rules walk on: templates/godot-game/Assets/Sim/Land.cs. .NET plays with a small island, without Godot. Left out where there is no .NET."""
+"""The land that the rules walk on: templates/godot-game/Assets/Sim/Land.cs, and tools/godot_run.py land, which shows one from above and answers in words.
+.NET plays with a small island, without Godot. Left out where there is no .NET."""
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from studio_case import REPO
+
+sys.path.insert(0, str(REPO / "tools"))
+import godot_run  # noqa: E402
 
 SIM = REPO / "templates/godot-game/Assets/Sim"
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
@@ -175,6 +181,87 @@ class LandTests(unittest.TestCase):
 
     def test_directions_are_whole_numbers(self):
         self.assertEqual(self.said["ahead"], "0 1000 -1000 500")
+
+
+# A small game of somebody's own, as the rules of any game with a land: nothing in it says anything for the tool.
+GAME = """using System;
+using System.Collections.Generic;
+namespace Game.Sim
+{
+    public static class Shore
+    {
+        public static readonly Land Ground = new Land(120, 5, Land.Isle(0, 0, 80, 4), Land.Path(3, 0, 25, 0, -20));
+        public static readonly Spots Huts = new Spots(2500, new Spot(0, -6000), new Spot(12000, 4000));
+        public static readonly Spots Stones = new Spots(1500, Ring());
+        public const int MillX = 0, MillZ = -15000, WellX = -18000, WellZ = 0;
+        private static Spot[] Ring()
+        {
+            Spot[] all = new Spot[24];
+            for (int k = 0; k < 24; k++) all[k] = new Spot(WellX + 6 * Land.Sin(k * 15), WellZ + 6 * Land.Sin(k * 15 + 90));
+            return all;
+        }
+    }
+
+    public sealed class Stroll : ISimulation
+    {
+        public int X, Z, DogX;
+        public void Start(Rng rng) { X = 1000; Z = 20000; DogX = 5000; }
+        public void Step(IReadOnlyList<Command> commands, Rng rng)
+        {
+            int dz = 15000, x = 0, z = 0;
+            Shore.Ground.Walk(ref DogX, ref dz, 10, 0, Shore.Huts);
+            foreach (Command command in commands) if (command.Action == "x") x = command.Value; else if (command.Action == "y") z = command.Value;
+            if (x != 0 || z != 0) Shore.Ground.Walk(ref X, ref Z, x * 80, z * 80, Shore.Huts, Shore.Stones);
+        }
+        public string Validate() { return null; }
+        public void Write(StateWriter w) { w.Int("x", X); w.Int("z", Z); w.Int("dog.x", DogX); w.Int("dog.z", 15000); }
+    }
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
+class FromAboveTests(unittest.TestCase):
+    """What an agent asks who has to choose a place."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.game = Path(tempfile.mkdtemp()) / "game"
+        cls.addClassCleanup(shutil.rmtree, cls.game.parent, True)
+        shutil.copytree(godot_run.TEMPLATE, cls.game, ignore=godot_run.LEFT_OUT)
+        shutil.rmtree(cls.game / "Assets/Sim/Pong")
+        factory, land = cls.game / "Assets/Sim/GameFactory.cs", cls.game / godot_run.LAND
+        factory.write_text(factory.read_text(encoding="utf-8").replace("using Game.Sim.Pong;\n", "").replace("new PongGame(tuning)", "new Stroll()").replace(
+            "PongGame.TuningDefaults()", "new KeyValuePair<string, int>[0]").replace("(string[])PongGame.CounterNames.Clone()", "new string[0]"), encoding="utf-8")
+        (cls.game / "Assets/Sim/Stroll.cs").write_text(GAME, encoding="utf-8")
+        (cls.game / godot_run.SAMPLE).unlink()
+        text = land.read_text(encoding="utf-8")  # a game that began before there was a way
+        land.write_text(text[:text.index("        // ---- the way to a place ----")] + text[text.index("        // ---- how it is made ----"):], encoding="utf-8")
+
+    def asked(self, **more):
+        said = []
+        godot_run.land(self.game, report=said.append, **more)
+        return "\n".join(said)
+
+    def test_each_place_that_the_rules_name_is_there_and_how_one_gets_to_it(self):
+        lines = {line.split(":")[0]: line for line in self.asked().splitlines()}
+        self.assertTrue({"start 1 20", "Huts 1 0 -6", "Huts 2 12 4", "Mill 0 -15", "Well -18 0", "dog 5 15"} <= set(lines), lines)
+        self.assertFalse([name for name in lines if name.startswith("Stones")], "many of one thing are drawn, and not named")
+        self.assertRegex(lines["Mill 0 -15"], r"m high, \d+ steep, on the path, seen from \d+ of \d+ places on the path, .* \d+(\.\d)? m on foot from start to ")
+        self.assertIn("NO WAY there on foot from start", lines["Well -18 0"])
+        raw = (self.game / godot_run.SEEN).read_bytes()
+        self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertGreater(min(struct.unpack(">2I", raw[16:24])), 900, "large enough to read")
+
+    def test_one_asks_for_two_places_by_name_or_in_metres(self):
+        said = self.asked(start=["mill"], to=["8", "20.5"], file=self.game.parent / "a.png")
+        self.assertRegex(said, r"(?m)^From 0 -15 to 8 20\.5: (3[6-9]|4\d)(\.\d)? m on foot from Mill to 1 m before it, \d+ ticks$")
+        self.assertTrue((self.game.parent / "a.png").is_file())
+        said = self.asked(to=["-18", "0"])
+        self.assertRegex(said, "NO WAY there on foot from start. The nearest place to it that one comes to is .*, [78](\\.\\d)? m away")
+        self.assertIn(", INSIDE of something that stands there", self.asked(to=["0", "-7"]))
+        with self.assertRaisesRegex(godot_run.Problem, "no place is called `the pub`. Two numbers in metres, such as -15 6, or one of: start, "):
+            self.asked(to=["the", "pub"])
 
 
 if __name__ == "__main__":

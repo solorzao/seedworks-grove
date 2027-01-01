@@ -52,6 +52,13 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  every mark: together in .studio/walk.png and each alone and large in .studio/walk/. When
                                                  a line cannot be done it says why, what the state was then, and shows that moment as well.
                                                  The recording lies in .studio/walk.json, or beside <file.png> outside of the studio.
+  python tools/godot_run.py land <game_dir> [<file.png>] [--from <place>] [--to <place>] [--place 2]
+                                                 A land that one walks on (Assets/Sim/Land.cs), from above, without Godot: heights, water, paths,
+                                                 what is too steep, what stands there, where one cannot get to, and all places that the rules have
+                                                 a name for, with a line every 10 or 20 metres. In words, of each place: how high and steep it is there,
+                                                 how far on foot from the start, and from how much of the path it is seen. With --from or --to only
+                                                 of these two, and the way between them: by a name that the other answer gave, or in metres, as in
+                                                 `--to -15 6`. --place is the second of several places. Without a file it is .studio/land.png.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
                                                  how long, how loud and how high it is, and what would be heard as a fault, such
@@ -191,9 +198,10 @@ PLAY = Path(__file__).resolve().parent / "godot_play.cs"  # lets the stand-in of
 ROUND = ".studio/round.json"  # what the stand-in did, of --played. It is no tape of the game's: nobody has recorded it
 WALK, WALKED = "SimTests/Walk.cs", ".studio/walk.png"  # what plays a walk, of the template, and where its pictures lie
 SAMPLE = "tests/tapes/sample.json"
-PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
+MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
+PLAY_LIMIT, PLAY_BUILD_LIMIT, LAND_LIMIT = 60, 180, 180  # seconds. They take about one, ten and two
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "played", "walked", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
@@ -2200,6 +2208,37 @@ def along(game_dir, file=None, place=0, report=_say):
     report(f"Saved: {file} ({wide} units from the left end to the right one{more}). A moon goes along with whoever walks, so there can be several.")
 
 
+def land(game_dir, file=None, to=None, start=None, place=0, report=_say):
+    """One picture of a land from above, and what there is to say about its places in words. to, start: a name or two numbers, as the words of a command line."""
+    game = _game(game_dir)
+    file = Path(file or game / SEEN).resolve()
+    if file.suffix != ".png":
+        raise Problem(f"{file.name} does not end in .png, and nothing else is written")
+    _its_own_copy(file.parent)
+    its = (game / LAND).read_text(encoding="utf-8-sig") if (game / LAND).is_file() else ""
+    made = "        // ---- how it is made ----\n"
+    if "bool Way(" not in its:  # an older one: its own land, and the way over it that new games have
+        new = (TEMPLATE / LAND).read_text(encoding="utf-8")
+        its = its.replace("\r\n", "\n").replace(made, new[new.index("        // ---- the way to a place ----\n"):new.index(made)] + made, 1)
+    walks = re.compile(r"(public bool Walk\(ref int x, ref int z, int dx, int dz, params Spots\[\] standing\)\s*\{)")
+    if not its:
+        raise Problem(f"this game has no land that one walks on ({LAND}). To see it:  python tools/godot_run.py picture {factory_common.typed(Path(game_dir))} --played")
+    if len(walks.findall(its)) != 1:
+        raise Problem(f"nobody can see who walks there: Walk has to stand in {LAND} as in {LAND} of a new game")
+    with _Work() as work:
+        program = _rules_with(game, work / "land", (MAP,), {"../" + LAND: walks.sub(r"\1 StudioLand.Seen(this, x, z, dx, dz, standing);", its)}, "land", "what looks at its land")
+        given = {"--picture": work / "land.png", "--tape": game / SAMPLE, "--tuning": game / "Assets/tuning.json", "--place": place or None,
+                 "--from": start and " ".join(start), "--to": to and " ".join(to)}
+        ran = run([shutil.which("dotnet"), program, *(f"{name}={value}" for name, value in given.items() if value and not (isinstance(value, Path) and name != "--picture" and not value.is_file()))],
+                  work, LAND_LIMIT)
+        if ran.code != 0:
+            raise Problem(f"this was not done within {LAND_LIMIT} seconds" if ran.code is None else re.sub(r"^ERROR: ", "", (ran.err or ran.out).strip()[:3000]))
+        report(ran.out.strip())
+        file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(work / "land.png", file)
+    report(f"Saved: {file}")
+
+
 def _each_mark(drawn, marks, folder):
     """Lay the picture of each mark into `folder`, in place of those of the last walk. Returns their names."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -2267,6 +2306,7 @@ def main(argv=None):
                        ("play", "open the game in a window"),
                        ("boot", "run the boot test alone"),
                        ("picture", "save what the game looks like, with nobody at the keys or in a recorded game"),
+                       ("land", "a land that one walks on, from above and in words: can one get there, how far is it, from where is it seen"),
                        ("sounds", "list the game's sounds, what would be heard as a fault in them, and draw them")):
         p = sub.add_parser(name, help=text)
         p.add_argument("game_dir")
@@ -2284,6 +2324,11 @@ def main(argv=None):
                            "in a game with several the number of the place")
             p.add_argument("--tape", help=f"a recorded game to play, such as one of tests/tapes/ (without --ticks: {MOMENTS} moments of it)")
             p.add_argument("--walk", help="a text that says what somebody does, in lines such as `x to 560000` and `mark the lamp burns`: shows each mark")
+        if name == "land":
+            p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {SEEN})")
+            p.add_argument("--from", dest="start", nargs="+", metavar="PLACE", help="a name, or two numbers in metres (default: where one begins)")
+            p.add_argument("--to", nargs="+", metavar="PLACE", help="the same: can one walk there, how far is it, from where is it seen")
+            p.add_argument("--place", type=int, default=0, metavar="NUMBER", help="in a game with several places the number of this one")
         if name == "sounds":
             p.add_argument("--waves", help="a folder outside the game for each sound as a .wav file")
         if name in ("play", "picture"):
@@ -2308,6 +2353,8 @@ def main(argv=None):
             print(f"The boot test: {count} passed" + (", and the others were not played: C8 plays them all" if args.only else "") + crashed + note)
         elif args.command == "sounds":
             sounds(args.game_dir, args.waves)
+        elif args.command == "land":
+            land(args.game_dir, args.file, args.to, args.start, args.place)
         elif args.along is not None:
             if args.ticks or args.tape or args.played or args.seed is not None or args.variant:
                 raise Problem("--along goes alone: it shows a place as it is when one comes there")
