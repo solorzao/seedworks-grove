@@ -67,6 +67,29 @@ class WhatTheSketchWears(test_ss_hold.Stars):
         drafts.dress(self.game, self.copy)
         self.assertIsNone(self.worn())
 
+    def test_it_wears_what_they_have_asked_for_themselves_from_its_first_picture(self):
+        """Somebody had asked for a game as real as it gets, and played a toy world half an hour later: nobody had shown them pictures yet, so the sketch wore no style."""
+        with mock.patch.object(sketch, "liked", return_value="real"):
+            self.assertEqual(drafts.style_of(self.game), ("real", False))
+            told = drafts.dress(self.game, self.copy)
+            self.assertEqual(self.worn(), ["real", "suggested: yes"])
+            self.assertIn("the person has asked for", told[0])
+            self.assertIsNone(self.worn(self.game))
+            self.assertIn("It wears this style from the start: As real as it gets (real), which the person has asked for", sketch._worn(self.game)[0])
+            self.assertIn("three dimensions", sketch._worn(self.game)[0])
+            qid = self.ask()
+            self.assertEqual(drafts.style_of(self.game), ("water", False), "what stands first on the card that they look at")
+            self.click(qid, "b", "pixel")
+            self.assertEqual(self.worn()[0], "pixel")
+        self.assertIn("which the person has taken", sketch._worn(self.game)[0])
+
+    def test_who_wants_none_of_these_keeps_what_they_have_asked_for(self):
+        qid = question.ask("pong", {"title": "How shall your game look?", "then": "Build it.", "fields": [{
+            "id": "look", "label": "Which picture is it?", "into": "docs/direction.md#Look", "words": "may", "suggest": "a",
+            "choices": [{"id": "a", "label": "Picture a", "picture": "docs/drafts/a.svg", "styles": ["water", "pixel"]}, {"id": "none", "label": "None of these"}]}]}, game_dir=self.game)
+        self.click(qid, "none", "", "I want it as real as it gets.")
+        self.assertEqual(drafts.style_of(self.game), ("real", False))
+
     def test_the_click_dresses_the_sketch_that_is_being_made(self):
         qid = self.ask()
         drafts.dress(self.game, self.copy)
@@ -236,6 +259,38 @@ class WhatTheyLiked(test_p_whats_next.PagesBase):
         with mock.patch.object(wish, "everything", return_value={"W-0001": {"id": "W-0001", "about": "style nothing-of-ours"}}):
             self.assertEqual(sketch.liked(its, "demo"), "")
         self.assertEqual(styles.chosen(self.game), "")
+
+    def test_a_style_that_they_name_in_their_own_words_counts_as_much(self):
+        its = [{"project": "demo", "fields": [{"choices": [{"id": "yes", "wish": "W-0001"}]}]}]
+
+        def liked(text, about="", *answers):
+            told = [{"project": "demo", "answered": "2027-01-01T10:0%d" % n, "fields": [{"id": "a", "choices": []}], "answers": {"a": {"words": words}}} for n, words in enumerate(answers)]
+            with mock.patch.object(wish, "everything", return_value={"W-0001": {"id": "W-0001", "about": about, "text": text}}):
+                return sketch.liked(its + told, "demo")
+        self.assertEqual(liked("A game that looks as real as it gets, in the mountains."), "real")
+        self.assertEqual(liked("A game about a snail."), "")
+        self.assertEqual(liked("A game that looks as real as it gets.", "style pixel"), "pixel", "a click among the examples is the clearer word")
+        self.assertEqual(liked("A game about a snail.", "", "I want it as real as it gets.", "Her name is Mia."), "real")
+        self.assertEqual(liked("A pixel art game.", "", "Rather like a comic book look."), "comic")
+        self.assertEqual(liked("A realistic look, please.", "", "No, not so realistic."), "")
+
+    def test_what_names_a_style_and_what_does_not(self):
+        self.assertEqual(set(styles.NAMED), set(styles.styles()))
+        for text, name in (
+                ("I want a game that looks as real as it gets, like a walk in the mountains. I look after an old hut.", "real"), ("An ultrarealistic racing game", "real"),
+                ("Photo-realistic graphics, please.", "real"), ("Make it realistic.", "real"), ("It should look like a film", "real"), ("A wood that looks real", "real"),
+                ("Es soll fotorealistisch aussehen", "real"), ("as real as it gets, not like a comic", "real"), ("a pixel art platformer", "pixel"), ("An 8-bit shooter", "pixel"),
+                ("It should look like an old console game", "pixel"), ("a watercolor adventure about a snail", "water"), ("low-poly island", "facets"), ("drawn like a comic", "comic"),
+                ("It looks like an old woodcut", "wood"), ("It looks as if cut out of cardboard", "paper"), ("a diorama of a harbour", "model"), ("neon lines in the dark", "neon"),
+                ("as in a children\u2019s book style", "book"), ("a toy world", "toy"),
+                # what the game is about is no look, and neither is what they do not want
+                ("a farm game with realistic weather", ""), ("a racing game with realistic physics and cartoon graphics", ""), ("Neon city at night, you deliver parcels", ""),
+                ("You look after a toy shop", ""), ("a comic story about a cow", ""), ("You find the story book in the cellar", ""), ("You take photos of birds.", ""),
+                ("You realise that the style of the letters is hers", ""), ("a surrealistic look", ""), ("not pixel art", ""), ("It doesn\u2019t need to look realistic", ""),
+                ("less realistic graphics", ""), ("anything but pixel art", ""), ("pixel art or watercolour, I don't know", ""), ("", "")):
+            with self.subTest(text=text):
+                self.assertEqual(styles.named(text), name)
+        self.assertEqual([styles.named(text, "real") for text in ("more mountains", "pixel art after all", "not so realistic, please", "a comic or pixel art look")], ["real", "pixel", "", ""])
 
     def test_a_style_for_one_kind_of_game_says_so_and_what_to_do_where_it_does_not_fit(self):
         said = sketch.liked_in_words("paper")

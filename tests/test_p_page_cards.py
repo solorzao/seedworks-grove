@@ -194,6 +194,15 @@ class TestCards(unittest.TestCase):
         self.assertEqual([one.split(" Nothing is sent")[0] for one in lack], ["Choose one of these, or say it in your own words.", "Write something here.", ""])
         self.assertEqual((sent, focus, after), ([], "answer/idea/pond", ["", "Write something here.", ""]))
 
+    def test_words_below_pictures_are_not_sent_before_one_knows_which_picture_they_mean(self):
+        empty, wrote, before, sent = self.run_page("""ask({ fields: [{ ...FIELDS[0], id: "look", label: "Which one?", help: "", must: true, words: "may", choices: [
+                { id: "a", label: "By day", means: "", text: "", picture: "docs/drafts/a.svg" }, { id: "none", label: "None of these", means: "", text: "", picture: "" }] }] });
+            const c = draw(questionStop(studio.waiting[0])); press(c, "answer/send"); say(lack(c)[0]); type(c, "I love it.", "look"); press(c, "answer/send"); say(lack(c)[0]); say(sent);
+            press(c, "answer/look/none"); press(c, "answer/send"); say(sent.map((one) => one[1].answers));""")
+        self.assertEqual(empty, "Take one of the pictures, or \u201cNone of these\u201d.")
+        self.assertEqual(wrote, "Take one of the pictures too, or \u201cNone of these\u201d. Your words alone do not say which one you mean.")
+        self.assertEqual((before, sent), ([], [{"look": {"choice": "none", "words": "I love it."}}]))
+
     def test_who_sends_half_of_the_answers_is_told_that_nothing_went_out_and_what_is_kept(self):
         first, other, later, sent = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send"); say(lack(c)[0]); say(lack(c)[1]);
             press(c, "answer/look/flat"); say(lack(c)); say(sent);""")
