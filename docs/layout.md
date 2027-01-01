@@ -571,6 +571,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_GOES_ON` | `tools/goes_on.py` | the folder of the run that this program belongs to |
 | `STUDIO_PULSE` | `tools/godot_run.py` (`play`), `tools/pulse.py` | the file into which the game writes each second how it runs (`Assets/Game/Pulse.cs`), and beside it, when its window is closed, `<the same name>.tape.json`, the recording with the slowest moment |
 | `STUDIO_BOARD` | the dashboard, for a game that it starts | `1`: the board that F1 shows is there from the beginning |
+| `STUDIO_STYLE` | `tools/styles.py` (`again`), for the pictures in which the person compares | the style in which the game draws itself this once (`Assets/Game/Kit/Style.cs`), in place of the one in its `Assets/STYLE.txt` |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_PID` | Claude Code | its process: what waits in the background for a conversation ends when that is gone |

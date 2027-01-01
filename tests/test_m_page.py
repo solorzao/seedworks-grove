@@ -64,7 +64,8 @@ class TestPageFile(unittest.TestCase):
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"',
                                                                    'm.shot ? "/api/picture?project=" + encodeURIComponent(g.slug) + "&moment=" + encodeURIComponent(m.id) + "&at=" + encodeURIComponent(m.shot) : "/api/draft?project=" + encodeURIComponent(g.slug) + "&name=" + encodeURIComponent(m.picture)',
-                                                                   'from.src', 'byKey(keyFor("answer")).querySelector("img").src',
+                                                                   'from.src', 'img.shows = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; }',
+                                                                   'byKey(keyFor("answer")).querySelector("img").src',
                                                                    'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
 
     def test_the_game_stands_large_before_all_that_was_settled(self):
