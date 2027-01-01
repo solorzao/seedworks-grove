@@ -27,7 +27,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Air.cs", "Bandstand.cs", "Folk.cs", "Furniture.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Indoors.cs", "Lives.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Town.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Air.cs", "Bandstand.cs", "Foliage.cs", "Folk.cs", "Furniture.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Indoors.cs", "Lives.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Surfaces.cs", "Town.cs", "Valley.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):

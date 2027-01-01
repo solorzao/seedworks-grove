@@ -285,7 +285,7 @@ void fragment() {
             if (!(mesh is ArrayMesh shape) || shape.GetSurfaceCount() != 1 || shape.SurfaceGetPrimitiveType(0) != Mesh.PrimitiveType.Triangles || shape.SurfaceGetArrayIndexLen(0) < 600) return mesh;
             if (Coarse.TryGetValue(mesh, out Mesh there)) return there;
             ImporterMesh made = new ImporterMesh();
-            made.AddSurface(Mesh.PrimitiveType.Triangles, mesh.SurfaceGetArrays(0), null, null, mesh.SurfaceGetMaterial(0), "shape");
+            made.AddSurface(Mesh.PrimitiveType.Triangles, mesh.SurfaceGetArrays(0), null, null, mesh.SurfaceGetMaterial(0), "shape", Style.Now.Real ? (ulong)Model.WithMade : 0);
             made.GenerateLods(60f, 25f, new Godot.Collections.Array());
             there = made.GetSurfaceLodCount(0) > 0 ? made.GetMesh() : mesh;
             Coarse.Add(mesh, there);
@@ -306,6 +306,7 @@ void fragment() {
                 Vector3[] at = all[(int)Mesh.ArrayType.Vertex].AsVector3Array(), up = all[(int)Mesh.ArrayType.Normal].AsVector3Array();
                 Color[] own = all[(int)Mesh.ArrayType.Color].AsColorArray();
                 Vector2[] uv = all[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+                float[] stuff = Style.Now.Real ? all[(int)Mesh.ArrayType.Custom0].AsFloat32Array() : Array.Empty<float>(); // what it is made of
                 int[] corners = all[(int)Mesh.ArrayType.Index].AsInt32Array();
                 Dictionary<Vector3I, (Vector3 sum, int many)> cells = new Dictionary<Vector3I, (Vector3, int)>();
                 Dictionary<(Vector3I, Color, int), int> points = new Dictionary<(Vector3I, Color, int), int>();
@@ -340,7 +341,8 @@ void fragment() {
                 some[(int)Mesh.ArrayType.Vertex] = places; some[(int)Mesh.ArrayType.Normal] = normals; some[(int)Mesh.ArrayType.Index] = left.ToArray();
                 if (own.Length > 0) some[(int)Mesh.ArrayType.Color] = kept.ConvertAll(one => own[one.of]).ToArray();
                 if (uv.Length > 0) some[(int)Mesh.ArrayType.TexUV] = kept.ConvertAll(one => uv[one.of]).ToArray();
-                made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, some);
+                if (stuff.Length > 0) some[(int)Mesh.ArrayType.Custom0] = Model.Of(stuff, kept.ConvertAll(one => one.of));
+                made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, some, null, null, stuff.Length > 0 ? Model.WithMade : 0);
                 made.SurfaceSetMaterial(made.GetSurfaceCount() - 1, mesh.SurfaceGetMaterial(surface));
             }
             return _rough[mesh] = made;
@@ -377,7 +379,8 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         /// It costs the same on an island of any size.</summary>
         public void Grass(Color grass, Color? flower = null)
         {
-            Meadows(grass, grass, 9000, 0);
+            if (Style.Now.Real) GrassShader.Code = TrueGrass;
+            Meadows(grass, grass, Style.Now.Real ? 42000 : 9000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
         }
 
@@ -387,7 +390,8 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
             List<Color> colors = new List<Color>();
             List<int> corners = new List<int>();
             void Point(Vector3 at, float up, float blossom) { points.Add(at); normals.Add(Vector3.Up); colors.Add(new Color(up, blossom, 0f)); corners.Add(corners.Count); }
-            for (int i = 0; i < 6; i++)
+            if (Style.Now.Real) Blades((at, look, up, blossom, shade) => { points.Add(at); normals.Add(look.Normalized()); colors.Add(new Color(up, blossom, shade)); corners.Add(corners.Count); }, blossoms);
+            else for (int i = 0; i < 6; i++)
             {
                 float turn = i * 2.4f, high = 0.3f + 0.16f * ((i * 5) % 7) / 7f;
                 Vector3 way = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)), side = new Vector3(-way.Z, 0f, way.X) * 0.035f, foot = way * (0.04f + 0.03f * i), tip = foot + way * 0.12f + Vector3.Up * high;

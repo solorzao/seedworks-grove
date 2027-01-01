@@ -20,6 +20,7 @@ namespace Game.Runtime
         private static readonly Dictionary<string, Func<Style>> All = new Dictionary<string, Func<Style>>
         {
             ["pixel"] = () => new PixelStyle(), ["comic"] = () => new ComicStyle(), ["water"] = () => new WaterStyle(), ["wood"] = () => new WoodStyle(),
+            ["real"] = () => new RealStyle(), ["model"] = () => new ModelStyle(),
         };
 
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
@@ -33,6 +34,10 @@ namespace Game.Runtime
 
         /// <summary>How painted things take the light, in the language of Godot's shaders.</summary>
         internal virtual string Light { get { return Plain; } }
+
+        /// <summary>Is everything made of something: stone, wood, glass ... (Surfaces.cs)?</summary>
+        internal virtual bool Real { get { return false; } }
+        internal virtual bool Small { get { return false; } } // and is it all a model on a table?
 
         internal virtual void Dress(Space space) { }
         internal virtual void Each(ShaderMaterial pass, int tick) { }
