@@ -175,7 +175,13 @@ namespace Game.Runtime
                 m.Tube(white, 0.11f, 0.05f, new Vector3(0f, -0.3f, 0f), new Vector3(0.05f, 1.2f, 0f), new Vector3(Any(1, -0.15f, 0.15f), 3.2f, 0.05f));
                 for (int i = 0; i < 5; i++) m.Pebble(bark.Darkened(0.4f), new Vector3(0.03f, 0.3f + 0.42f * i, 0.085f - 0.008f * i), new Vector3(0.06f, 0.025f, 0.02f), 0f, 0, 1);
                 m.Sway = 0.06f;
-                for (int i = 0; i < 5; i++) m.Pebble(leaves.Lerp(new Color("d9c45a"), 0.3f).Lightened(0.05f * i), new Vector3(Any(i, -0.35f, 0.35f), 2.0f + 0.5f * i, Any(i + 9, -0.3f, 0.3f)), new Vector3(0.72f, 0.58f, 0.66f) * (1f - 0.11f * i), 0.14f, number + i, 2);
+                leaves = leaves.Lerp(new Color("d9c45a"), 0.3f);
+                m.Pebble(leaves, new Vector3(0.05f, 2.9f, 0f), new Vector3(0.7f, 1.3f, 0.66f), 0.13f, number, 3);
+                for (int i = 0; i < 6; i++) // and round it smaller ones, as its twigs hang
+                {
+                    float turn = i * 2.4f + Any(3, 0f, 6f), off = 0.5f - 0.05f * i;
+                    m.Pebble(leaves.Lightened(0.03f * i), new Vector3(0.05f + off * Mathf.Cos(turn), 1.95f + 0.34f * i, off * Mathf.Sin(turn)), new Vector3(0.4f, 0.52f, 0.4f) * (1f - 0.06f * i), 0.13f, number * 7 + i, 2);
+                }
             }
             else
             {
@@ -286,10 +292,7 @@ namespace Game.Runtime
             Model m = new Model();
             PostModel(m);
             Node3D made = Put(m, at, turn);
-            Lamplight shine = new Lamplight { Of = this, Position = new Vector3(0f, 2.5f, 0f), OmniRange = 7f, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
-            made.AddChild(shine);
-            _lamps.Add((shine, 1.7f)); // so it lies on the water, too
-            Alive(shine);
+            Shines(new Vector3(0f, 2.5f, 0f), 7f, made);
             return made;
         }
 
@@ -297,6 +300,15 @@ namespace Game.Runtime
         {
             m.Turned(new Color("3a3f4a"), Vector3.Zero, 0.03f, new Vector2(0.17f, -0.2f), new Vector2(0.15f, 0.14f), new Vector2(0.06f, 0.24f), new Vector2(0.045f, 2.35f));
             Lit(m, new Vector3(0f, 2.3f, 0f), 1.25f);
+        }
+
+        /// <summary>The light around a lantern, so far: when Night comes, and on the water, too.</summary>
+        private void Shines(Vector3 at, float far, Node3D under)
+        {
+            Lamplight shine = new Lamplight { Of = this, Position = at, OmniRange = far, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
+            under.AddChild(shine);
+            _lamps.Add((shine, 1.7f));
+            Alive(shine);
         }
 
         private Mesh _smoke;

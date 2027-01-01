@@ -130,6 +130,7 @@ void fragment() {
         {
             foreach (KeyValuePair<(Color, float), Material> one in _soft)
                 if (one.Key.Item2 > 0f) ((ShaderMaterial)one.Value).SetShaderParameter(GlowName, one.Key.Item2 * (0.1f + 1.3f * Dark));
+            _lamps.RemoveAll(one => !IsInstanceValid(one.Lamp)); // somebody with a lantern in the hand has gone
             foreach ((OmniLight3D lamp, float strong) in _lamps) { lamp.LightEnergy = strong * Dark; lamp.Visible = Dark > 0.02f; }
         }
 
