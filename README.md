@@ -65,6 +65,19 @@ snowy valley where all the lights have gone out". The village is in the game and
 
 ![The page. Large, a game in the snow at night: a fox with a lantern stands before a hedgehog, who says: I am Bruno. I used to light the big lamp here every evening. Below it, How it has grown: the first sketch and the picture that was chosen. Beside it, What the studio does next, with a button that holds it, and a box for a wish](docs/pictures/dashboard.png)
 
+**When your game tells something,** its story stands on that page too, as a line with branches: which moments there are and who is in them, what each
+of them feels like, after how many minutes one comes to them, and which are built. This is the story of the same fox. A click on a moment changes it, or
+asks for other ways in which it could go. The studio draws them beside the one you have, and nothing changes before you take one:
+
+![The story of The Lantern Fox as a line from left to right. In the village three things are found in any order, each with a small picture out of the game, then the village shines. After it come the forest and the old mill. Below it runs a curve with words: quiet, funny, glad, tender. At the bottom: 5 in your game, 1 being built now, 8 planned](docs/pictures/story.png)
+
+**And you can pick up what it is made of.** Turn a person, an animal or a house, click the spot that bothers you and say what should be different. The
+studio makes new versions of it, you look at them beside the old one, and the one that you take comes into the game. These are the people on the girl's island:
+
+![The page shows Girl, Hanne and Jory, each on a small round stand. Hanne is large, with a lantern in her hand. A yellow 1 on her skirt says: A little shorter, please. A 2 on her face says: She may smile more. Below that a button: Make new versions](docs/pictures/models.png)
+
+Both are new. Their pictures come out of the games of the trials, but the studio's agents have not yet changed a story or a model for anybody.
+
 ## Get it running
 
 **1. Let Claude get it.** Open Claude Code in the folder where your projects lie, or in a new and empty one:
