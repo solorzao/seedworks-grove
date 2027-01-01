@@ -2578,12 +2578,15 @@ function walkTale(map, e) {
 }
 const layTales = (all) => { for (const box of all.querySelectorAll(".tale-box")) box.place(); };
 new ResizeObserver(() => layTales(document)).observe(document.querySelector(".path"));
+const shutMore = () => opened.delete("story/more");
 function openMoment(id) {
+  shutMore();
   Object.assign(tale, { open: tale.open === id ? "" : id, doing: "", said: "" });
   redraw("story");
   if (tale.open) intoView(tale.moment);
 }
 function goMoment(id) {
+  shutMore();
   Object.assign(tale, { open: id, doing: "", said: "" });
   redraw("story");
   toStation(id);
@@ -2606,6 +2609,7 @@ function doIt(what) {  // open one of the small forms below a moment, or shut it
 function changeStory(g, m, what, then, says) {
   return send("/api/story", { project: g.slug, sign: g.story.sign || "", moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
     for (const key of Object.keys(drafts)) if (key.startsWith("story/" + g.slug + "/" + m.id + "/") && !key.endsWith("/ask")) keepNote(key, "");
+    shutMore();
     Object.assign(tale, { open: then ? answer.moment || m.id : "", then: then ? answer.moment || m.id : "", doing: "", said: says });
     redraw("story");
   } });
@@ -2741,14 +2745,14 @@ section("story", () => { const g = taleGame(); return g && { slug: g.slug, title
     box.style.maxHeight = long && !d.all && !m ? "640px" : "";
     whole.hidden = tall || !(over || d.whole);
     goes.textContent = over ? "It goes on to the right" : "";
-    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; toStation(id); focusOn(map.at[id]); }
+    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; toStation(id); setTimeout(() => focusOn(map.at[id])); }  // when all is drawn: see render
   };
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", own(d.title)), heading("story", story.title || "The story"), story.about ? el("p", "f", story.about) : null), whole),
     box, under, el("div", "tale-far", el("span", "marks", far.map((state) => el("span", "", el("i", state, state === "planned" ? null : icon(state === "there" ? "i-check" : "i-hammer", 10)), count(state) + " " + IS[state]))), goes), beside, noticed),
     (story.wrong || []).length ? mendBox("A part of this story cannot be read.", story.wrong.map(([row, says]) => "Line " + row + ": " + says), d.slug) : null];
 });
-/* A form in the moment grows while somebody writes in it, and on a phone the line goes on below it. */
-new MutationObserver(() => { if (tale.map && tale.map.moment) layTale(tale.map, true); }).observe(byId("story"), { subtree: true, attributes: true, attributeFilter: ["open"] });
+/* What unfolds in the moment makes it higher, and on a phone the line goes on below it. */
+byId("story").addEventListener("toggle", () => { if (tale.map && tale.map.moment) layTale(tale.map, true); }, true);
 
 /* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */
 function lookOnCard(slug, place, first) {
