@@ -411,6 +411,56 @@ class ShowTests(MapBase):
                     self.assertEqual((rc, err), (0, ""))
 
 
+class BroughtTests(MapBase):
+    """What every new game has from its first day. Only the file that proves it makes it so."""
+
+    def setUp(self):
+        super().setUp()
+        studio = small_map()
+        next(p for p in studio["parts"] if p["id"] == "menus")["brought"] = {
+            "proof": "Assets/Game/Frame.cs", "has": "Escape pauses.", "ask": ["Is there a start screen?"], "whole": True}
+        self.put_map(studio)
+        self.proof = self.game / "Assets" / "Game" / "Frame.cs"
+
+    def bring(self):
+        self.proof.parent.mkdir(parents=True, exist_ok=True)
+        self.proof.write_text("// the pause", encoding="utf-8")
+
+    def test_a_game_from_before_hears_of_none_of_it(self):
+        self.assertEqual(self.ok("show"), FRESH)
+        self.assertTrue(self.ok("show", "menus").endswith("\nStarter questions:\n1. First question about menus?\n2. Second question?\n3. Third question?\n"))
+        self.assertNotIn("already", self.ok("show", "menus") + self.ok("brief", "--gate", "milestone"))
+
+    def test_a_new_game_is_told_of_it_and_asked_only_for_the_rest(self):
+        self.bring()
+        said = "Escape pauses. Nothing has to be built, unless you want more.\n"
+        self.assertIn("no ticket builds it:\n- menus: " + said, self.ok("show"))
+        self.assertTrue(self.ok("show", "menus").endswith("In the game already: %s\nStarter questions:\n1. Is there a start screen?\n" % said))
+        brief = self.ok("brief", "--gate", "milestone")
+        self.assertIn("there to be tried\n- " + said, brief)
+        self.assertIn("Waits for a later stage, but for what is in the game already: ", brief)
+        for pid in IDS[:IDS.index("menus")]:
+            self.ok("mark", pid, "not-needed", "--reason", "it is a toy")
+        self.assertIn("In the game already: " + said, self.ok("next"))
+
+    def test_what_is_there_is_done_by_the_persons_word_alone_and_without_a_ticket(self):
+        self.bring()
+        self.assertEqual(self.parts()["menus"], LATER)
+        self.ok("mark", "menus", "needed")
+        self.assertEqual(self.ok("done", "menus"), "menus: done for the milestone stage\n")
+
+    def test_a_ticket_for_what_is_there_is_told_so(self):
+        def new():
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(game_map.ticket.main(["new", "--project-dir", str(self.game), "--title", "A pause", "--part", "menus"]), 0)
+            return out.getvalue(), err.getvalue()
+        self.assertEqual(new(), ("T-0001\n", ""))
+        self.bring()
+        self.assertEqual(new(), ("T-0002\n", "NOTE menus. In the game already: Escape pauses. Nothing has to be built, unless you want more. "
+                                 "A ticket is only for what goes beyond that.\n"))
+
+
 class NextTests(MapBase):
     def test_the_first_undecided_part_with_its_questions(self):
         self.assertEqual(self.ok("next"), NEXT_IDEA)

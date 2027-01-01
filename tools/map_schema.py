@@ -4,6 +4,10 @@ Controls: C28 (map contract: enforced by checks.py and tools/game_map.py).
 Principles: P1 (a written contract before code), P3 (machine-checked, not trusted),
 P6 (humans judge what machines can't: only the person marks a part).
 
+A part may say what every new game has of it from its first day (`brought`): `has` in plain words, `proof`, the file of the
+game without which it does not hold, `ask`, the questions that are left then, and `whole` when nothing has to be built for it.
+A game from before has no such file, and hears of none of it.
+
 Two files. catalog/game-map.json is the studio's: the same parts for every game, each in the
 stage where it first has to exist. <game>/game-map.json is one game's: for each part, whether
 the game needs it, the person's reason when it does not, and the stage the person said it was
@@ -57,7 +61,7 @@ WHY_NEXT = {
 _MAP_KEYS = ("version", "words", "stages", "parts")
 _STAGE_KEYS = ("id", "title", "leaves_out")
 _PART_TEXT = ("what", "why", "enough", "often_not_needed_when")
-_PART_KEYS = ("id", "stage", "title") + _PART_TEXT + ("starter_questions", "guides", "answered_in")
+_PART_KEYS = ("id", "stage", "title") + _PART_TEXT + ("starter_questions", "guides", "answered_in", "brought")
 _STAGE_LIST = ", ".join(STAGES)
 _SLUG_RULE = "lowercase letters, digits and dashes"
 _FILE_KEYS = ("map_version", "parts")
@@ -165,8 +169,44 @@ def validate_map(game_map):
                             % (label, _SLUG_RULE))
         if "answered_in" in part and not _text(part["answered_in"]):
             problems.append("%s: 'answered_in' must be a non-empty string when it is given" % label)
+        if "brought" in part:
+            problems += _brought_problems(part, "%s: 'brought'" % label)
     problems += catalog_schema._unique_ids(parts, "parts")
     return problems
+
+
+def _brought_problems(part, label):
+    its, asked = part["brought"], part.get("starter_questions")
+    if not isinstance(its, dict):
+        return ["%s must be an object {proof, has, ask, whole}" % label]
+    problems = _unknown_keys(its, ("proof", "has", "ask", "whole"), label)
+    problems += ["%s: '%s' must be one plain line" % (label, field) for field in ("proof", "has") if not _one_line(its.get(field))]
+    if not isinstance(its.get("whole", True), bool):
+        problems.append("%s: 'whole' must be true or false" % label)
+    ask = its.get("ask", [])
+    if not isinstance(ask, list) or not all(_text(q) for q in ask) or isinstance(asked, list) and len(ask) > len(asked):
+        problems.append("%s: 'ask' must list questions, and no more of them than 'starter_questions'" % label)
+    return problems
+
+
+def brought(part, game_dir):
+    """What this game has of a part from its first day, or None: the file that proves it is not there, or there is nothing to prove."""
+    its = part.get("brought")
+    try:
+        return its if its and (Path(game_dir) / its["proof"]).is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def has_already(part, game_dir):
+    """The same in words, or "". They read alike in a terminal, in a brief and on the dashboard."""
+    its = brought(part, game_dir)
+    return its["has"] + (" Nothing has to be built, unless you want more." if its.get("whole") else "") if its else ""
+
+
+def questions(part, game_dir):
+    """The starter questions of a part, without those that the game answers already."""
+    return (brought(part, game_dir) or {}).get("ask", part["starter_questions"])
 
 
 def map_path(catalog_root=None):

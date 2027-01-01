@@ -3526,7 +3526,7 @@ function nextStep() {
   if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,
     "You look at the game as a whole, and say whether it " + (n < studio.stages.length ? "goes on to the next stage." : "is finished."), "Ask for it", null, commandButton(go, "next/gate", "Ask for the gate", "gate", slug, stage), whole);
   const [label, name] = NEXT_BUTTON[part.state] || ["Start that", "start"];
-  return Object.assign(say(untouched(s) ? "To begin with" : "Suggested next", part.title, untouched(s) ? "You are asked about it, and answer in your own words." : map.why, "Look", [el("p", "f", opening(map.what, 360)), map.has_file ? null : el("p", "soft small", "This game has no map of its own yet. The first mark makes it.")],
+  return Object.assign(say(untouched(s) ? "To begin with" : "Suggested next", part.title, untouched(s) ? "You are asked about it, and answer in your own words." : map.why, "Look", [el("p", "f", opening(map.what, 360)), part.has ? el("p", "", "In the game already: ", part.has) : null, map.has_file ? null : el("p", "soft small", "This game has no map of its own yet. The first mark makes it.")],
     commandButton(go, "next/start", label, name, slug, part.title), name === "finished" ? commandButton("btn", "next/play", "Play the game", "play", slug) : untouched(s) ? commandButton("btn", "next/tailor", "Go through all parts", "tailor", slug) : null, whole), { on: part.id });
 }
 /* It suggests, and does not ask: so it stands behind what waits, folded, and is open only when nothing does. */
@@ -3854,6 +3854,7 @@ section("map", () => {
         const next = r.id === d.map.next, change = commandButton("link small", "part/" + r.id, "Change", "change", d.slug, r.title);
         return el("li", STATE_CHIP[r.state][0] + (next ? " next-up" : ""),
           el("span", "t", r.title, " ", next ? el("span", "hint", "Suggested next") : null), stateChip(r), change,
+          r.has ? el("div", "more", "In the game already: ", r.has) : null,
           r.reason ? el("div", "more", longText("span", "", r.reason, "reason/" + d.slug + "/" + r.id, "Your reason: ")) : null,
           r.open.length && NAMES_OPEN_WORK.includes(r.state) ? el("div", "more", "Open: ", ids(r.open, 8), ".") : null);
       })));

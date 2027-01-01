@@ -38,7 +38,8 @@ Before your first message, read the worked example beside this file,
    (or `reject`, `kill`). A part with open work has `; open:` and the ids of that work at the
    end of its line, also for a part still `decide later` or `not needed`, and for one that is
    `done for this stage`: its state stays the person's mark.
-   `python tools/game_map.py show --project-dir <game> <part>` prints one part in full.
+   `python tools/game_map.py show --project-dir <game> <part>` prints one part in full. What it
+   calls `In the game already` every new game has from its first day: see "What the game has already".
 3. **Read the words.** `catalog/game-map.json` holds one plain line for each studio word
    (`words`), the stages, and the parts. It is your only source for what a part means. Do not
    add advice of your own about what a game needs.
@@ -65,16 +66,25 @@ Send one message, in this order, then stop and wait.
    beside the stage's title: "you have already decided to go on from this stage", "you sent
    this stage back" or "you decided to stop the game here".
 3. One short line for each state word that appears, from the table above.
-4. The suggestion: the part's title, its `what` in one sentence, and the reason from the
+4. In one sentence what the game has already, when `show` lists some: "Escape pauses, M turns the
+   sound off."
+5. The suggestion: the part's title, its `what` in one sentence, and the reason from the
    tool's last line, in plain words (for `decide later`: it is the first part in order that
    nobody has decided yet). Say that any other part may be picked.
-5. One question, last: "Shall we start with that, or would you rather look at another part?"
+6. One question, last: "Shall we start with that, or would you rather look at another part?"
 
 Do not explain every part. When the person asks about one, give its `what`, `why` and
 `enough` in one or two sentences each, and its `often_not_needed_when` line.
 
 If the tool's last line says nothing is suggested, say so in one sentence and ask which part
 they would like to look at.
+
+**What the game has already.** Say it in the tool's words wherever you ask about such a part, and ask
+only what is left: the starter questions are always those that `show` prints for this game. Where it
+says that nothing has to be built, suggest exactly that, as one question: "<what is there>. Is that
+enough, or do you want more?" "Enough" marks the part needed and then done, with no request and no
+ticket; what more they want is a request's words; "decide later" stays. It stays their
+own word: how it plays, only they can say.
 
 **The end of a stage.** A stage is ready for its decision when at least one of its parts is
 `done for this stage` and none is `not started`, `in progress` or `work finished`. Take the
@@ -168,7 +178,7 @@ the questions of this whole stage in one message."
 - **"I will type them"** (in a cloud session). Say which heading their lines go under and wait.
   Write what they then type under it, unedited, and show them the lines you wrote. Then do what
   "When they say it is written" says.
-- **"Ask me".** Ask the part's `starter_questions` one per message, in the map's wording.
+- **"Ask me".** Ask the part's starter questions one per message, in the map's wording.
   After the last one, give every question back with their answer under it, in their own words,
   unedited, and say which answer goes under which heading. Then ask one question: "Shall I write
   these under <heading> in <file> exactly as you said them, or will you write it yourself?
@@ -362,7 +372,7 @@ yours".
      nothing and say that they can come back after trying it, by typing /map. If they say it
      is not good enough, mark nothing and do what "Not good enough" below says.
    - `not started`, in a later stage: say that no work is recorded for this part and ask
-     whether they still mean it. Their clear yes decides.
+     whether they still mean it. Their clear yes decides. Where nothing has to be built, "enough" is that yes.
 2. `python tools/game_map.py done --project-dir <game> <part>` prints
    `<part>: done for the <stage> stage`.
 3. Tell them it is recorded, that they can reopen it by saying so, and that the gate of a

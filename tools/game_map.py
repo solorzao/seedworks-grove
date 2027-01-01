@@ -44,6 +44,9 @@ writes) and prints `gate decision recorded: <decision>` under the title of each 
 one, so nobody is told again to decide a stage they have already decided. Only a decision of the
 person's counts, as in tools/studio_events.py state.
 
+What every new game has of a part from its first day stands in the map too (map_schema.brought). `show`, `next` and `brief`
+say it for a game that has the file which proves it, and leave out the questions that are answered with it.
+
 A request or a ticket file that nobody can read may hold open work on any part. `show`, `next`,
 `brief` and `affected` name each such file, `check` reports it, and `done` is refused until it can
 be read.
@@ -217,7 +220,7 @@ def _state_shown(row):
     return shown + _open_shown(row)
 
 
-def _detail(studio, row, unread, first_line, reason=None):
+def _detail(project_dir, studio, row, unread, first_line, reason=None):
     part = map_schema.part_by_id(studio, row["id"])
     stage = next(s for s in studio["stages"] if s["id"] == part["stage"])
     lines = [first_line, "Stage: %s" % stage["title"], "State: %s" % _state_shown(row)]
@@ -230,9 +233,17 @@ def _detail(studio, row, unread, first_line, reason=None):
         lines.append("Where the answer goes: %s" % part["answered_in"])
     if part["guides"]:
         lines.append("Guides: %s" % ", ".join(part["guides"]))
-    lines += ["", "Starter questions:"]
-    lines += ["%d. %s" % (n, q) for n, q in enumerate(part["starter_questions"], 1)]
+    there = map_schema.has_already(part, project_dir)
+    lines += ["In the game already: %s" % there] if there else []
+    asked = map_schema.questions(part, project_dir)
+    lines += ["", "Starter questions:"] if asked else []
+    lines += ["%d. %s" % (n, q) for n, q in enumerate(asked, 1)]
     return "\n".join(lines)
+
+
+def _there(project_dir, studio):
+    """[(part, what this game has of it from its first day, in words)], in map order."""
+    return [(part, has) for part in studio["parts"] for has in [map_schema.has_already(part, project_dir)] if has]
 
 
 def _gate_decisions(project_dir):
@@ -270,7 +281,7 @@ def show(project_dir, part=None):
         row = _find(all_rows, part)
         if row is None:
             return 1
-        print(_detail(studio, row, unread, "Part: %s" % _named(row)))
+        print(_detail(project_dir, studio, row, unread, "Part: %s" % _named(row)))
         return 0
     pick = map_schema.next_part(all_rows)
     decided = _gate_decisions(project_dir)
@@ -286,6 +297,10 @@ def show(project_dir, part=None):
             if row["stage"] != stage["id"]:
                 continue
             print("  %s %-19s  %s%s" % ("->" if row is pick else "  ", row["state"], _named(row), _open_shown(row)))
+    there = _there(project_dir, studio)
+    if there:
+        print("\nIn the game already, as in every new one. Nobody is asked for it, and no ticket builds it:")
+        print("\n".join("- %s: %s" % (part["id"], has) for part, has in there))
     print("")
     if unread:
         print("\n".join(_unread_lines(unread) + [""]))
@@ -308,7 +323,7 @@ def next_part(project_dir):
     if pick is None:
         print("\n".join([NOTHING_LEFT] + _unread_lines(unread)))
         return 0
-    print(_detail(studio, pick, unread, "Suggested next: %s" % _named(pick), map_schema.WHY_NEXT[pick["state"]]))
+    print(_detail(project_dir, studio, pick, unread, "Suggested next: %s" % _named(pick), map_schema.WHY_NEXT[pick["state"]]))
     return 0
 
 
@@ -340,6 +355,11 @@ def brief(project_dir, gate):
     for row in all_rows:
         if row["stage"] == gate:
             print(line(row))
+    there = _there(project_dir, studio)
+    mine = [has for part, has in there if part["stage"] == gate]
+    if mine:
+        print("In the game already, as in every new one, and there to be tried")
+        print("\n".join("- %s" % has for has in mine))
     earlier = [row for row in all_rows if row["stage"] in order[:at]
                and (row["state"] != map_schema.NOT_NEEDED or row["open"])]  # not needed, yet work is open: shown
     if earlier:
@@ -348,7 +368,7 @@ def brief(project_dir, gate):
             print(line(row))
     for said in _unread_lines(unread):
         print(said)
-    print("Waits for a later stage: %s" % studio["stages"][at]["leaves_out"])
+    print("Waits for a later stage%s: %s" % (", but for what is in the game already" if there else "", studio["stages"][at]["leaves_out"]))
     print("Unfinished parts do not stop the gate. You decide.")
     return 0
 
@@ -511,7 +531,8 @@ def done(project_dir, part, stage=None, answer=None):
         _emit(project_dir, "map.done", "%s: done for the %s stage" % (part, for_stage),
               {"part": part, "stage": for_stage}, answer)
         print("%s: done for the %s stage" % (part, for_stage))
-        if not row["finished"] and own != order[0]:  # first-stage parts are answered by documents
+        if not row["finished"] and own != order[0] and not (  # first-stage parts are answered by documents
+                map_schema.brought(map_schema.part_by_id(studio, part), project_dir) or {}).get("whole"):
             print("note: no finished work is labelled with this part")
         return 0
 

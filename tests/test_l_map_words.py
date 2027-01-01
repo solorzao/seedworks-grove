@@ -353,6 +353,14 @@ class WiringTests(unittest.TestCase):
             self.assertIn("Never mark a part", text)
             self.assertIn("makes check C28 fail until the human reopens the part", text)
 
+    def test_no_agent_plans_or_asks_for_what_the_game_has_already(self):
+        said = "In the game already"  # the tool's own words, by which each finds it
+        self.assertIn(said, read(ROOT / "tools" / "game_map.py"))
+        self.assertIn("`%s`" % said, flat(SKILL))
+        self.assertIn("the starter questions are always those that `show` prints", flat(SKILL))
+        self.assertIn("`show` lists what this game has already", read(TECH_LEAD))
+        self.assertIn("in the game already goes into the playtest instructions too", read(PRODUCER))
+
     def test_the_builders_refusal_is_explained_for_a_whole_session_too(self):
         """With STUDIO_ROLE set in the terminal the person's own conversation meets the line that was written for an agent."""
         row = next(line for line in told().splitlines() if line.startswith("| `BLOCKED [C3]"))

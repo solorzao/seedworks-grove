@@ -1,7 +1,7 @@
 # Example: the first map of a falling-blocks game
 
 The conversation is written by hand to show its shape. The commands and their output are
-from a real run of `tools/game_map.py` and `tools/request.py` on 2026-12-25 against a game
+from a real run of `tools/game_map.py` and `tools/request.py` on 2027-01-01 against a game
 scaffolded from the template at `games/block-drop`, in the studio's own folder.
 
 Setup: `games/block-drop`, scaffolded from the template a minute ago and committed. Every part
@@ -48,6 +48,18 @@ Finished and ready to give to other people
      decide later         A copy of the game other people can install, with a version number and credits (installable-build)
      decide later         Known problems written down (known-problems)
 
+In the game already, as in every new one. Nobody is asked for it, and no ticket builds it:
+- controls: A gamepad works as well as the arrow keys, the space bar and Enter.
+- one-round: Escape holds the game still at any time, and from there a new round begins or the game closes.
+- placeholder-look-and-sound: The studio makes the sounds itself, and M turns them off and on.
+- first-minute: Whoever presses Escape can read there what each key does.
+- menus: Escape pauses: go on, begin again, how loud the sounds and the music are, the whole screen, close the game. M turns the sound off and on, F11 is the whole screen. The game also pauses by itself when its window is left. Nothing has to be built, unless you want more.
+- music-and-sound: The studio makes the sounds and a tune for your game itself. The sounds and the music each have their own loudness in the pause.
+- saved-progress: What was set in the pause is there again the next time, and so is the best score when the game counts one. Nothing has to be built, unless you want more.
+- accessibility-basics: The sounds and the music each have their own loudness in the pause, and a gamepad works as well as the keys.
+- installable-build: Each finished program gets its version, an icon and a page to read by itself: how to start it, its keys, and how to remove it. The pause shows the version, and who made the game once you have given a name.
+- known-problems: The list goes along with each finished program by itself, in the page to read.
+
 Suggested next: The idea in two lines, and who it is for (idea)
 Nobody has said yet whether this game needs it.
 ```
@@ -63,6 +75,8 @@ four steps a game goes through, and each ends with a decision that only you make
 in front of "The idea in two lines, and who it is for")*
 
 "Decide later" means nobody has said yet whether this game needs it.
+
+Every new game has something already: Escape pauses it, M turns the sound off, and a gamepad works.
 
 Suggested next: **the idea in two lines, and who it is for**. *(the part's `what`, one
 sentence.)* It is the first part in order that nobody has decided yet. It is only a

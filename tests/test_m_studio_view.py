@@ -1044,7 +1044,14 @@ class TestMap(ViewBase):
         studio_map = map_schema.read_map()[0]
         rows = map_schema.rows(studio_map, map_schema.read_game_map(self.game, studio_map)[0],
                                request_schema.load_all(self.game)[0], request_schema.read_tickets(self.game))
-        self.assertEqual((got["rows"], got["next"]), (rows, map_schema.next_part(rows)["id"]))
+        self.assertEqual((got["rows"], got["next"]), ([dict(row, has=r["has"], whole=r["whole"]) for row, r in zip(rows, got["rows"])], map_schema.next_part(rows)["id"]))
+
+    def test_what_every_new_game_has_of_a_part_stands_beside_it_once_the_game_has_its_file(self):
+        (self.game / "Assets" / "Game" / "Best.cs").unlink()
+        rows = {r["id"]: (r["has"], r["whole"]) for r in self.demo()["map"]["rows"]}
+        self.assertEqual((rows["saved-progress"], rows["idea"]), (("", False), ("", False)))  # a game from before has no Best.cs
+        self.assertRegex(rows["menus"][0], "^Escape pauses.*Nothing has to be built, unless you want more.$")
+        self.assertEqual((rows["menus"][1], rows["controls"][1]), (True, False))
 
     def test_a_broken_map_leaves_the_rest_alone(self):
         self.new()
