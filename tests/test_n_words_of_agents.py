@@ -532,7 +532,8 @@ class WayTests(Words):
         self.assertEqual([("reviewer", "review verdict: changes requested", words), ("qa", "QA verdict: no", words)],
                          [(e["actor"], e["summary"], e["data"]["findings"]) for e in notes])
         self.assertNotIn("opens twice", str([studio_view._shown_event(e) for e in notes]), "the person reads what the game can do, and not this")
-        self.assertIn("A no has its words in the same line (`findings`)", TEXTS["/build"])
+        self.assertIn("A no has its words in the same line (`findings`): when no builder has saved after it", TEXTS["/build"],
+                      "QA is at work at the same time, and a test that it saves makes no finding of the reviewer's old")
 
     def test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up(self):
         """A builder thinks that a test is wrong. What it has is saved, others work in the copy, and a fresh one goes on there."""
