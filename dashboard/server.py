@@ -49,6 +49,8 @@ Routes:
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show)
+  POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
+                      the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
                       "awake-on", "awake-off" or "awake-on-battery"} -> tools/running.py
   POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
@@ -856,7 +858,7 @@ class Handler(BaseHTTPRequestHandler):
             self._drain_body()
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
-                 "/api/wish": self._wish, "/api/run": self._run, "/api/play": self._play,
+                 "/api/wish": self._wish, "/api/story": self._change_story, "/api/run": self._run, "/api/play": self._play,
                  "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/newer": self._bring}.get(self._address().path)
         if route is None:
             self._drain_body()
@@ -884,7 +886,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "body must be an object"})
         try:
             code, answer = route(body)
-        except question.Refused as e:
+        except (question.Refused, story.Refused) as e:
             code, answer = 409, {"ok": False, "reason": _sentence(e)}
         except records.Busy as e:
             code, answer = 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
@@ -1049,6 +1051,21 @@ class Handler(BaseHTTPRequestHandler):
         if game_dir is None:
             return 404, {"error": "no such game"}
         return make_models(project, game_dir)
+
+    def _change_story(self, body):
+        project, sign = body.get("project"), body.get("sign")
+        if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
+            return 400, {"error": "invalid project"}
+        if not isinstance(sign, str) or not sign:
+            return 400, {"error": "invalid sign"}
+        for name in ("do", "moment", "name", "text", "feels", "says", "other"):
+            if not _is_text(body.get(name, "")):
+                return 400, {"error": "invalid " + name}
+        game_dir = studio_view.game_dir(project)
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        story.change(game_dir, body, sign)
+        return 200, {"ok": True, "moment": story.id_of(body["name"]) if body.get("name") else body.get("moment", "")}
 
     def _run(self, body):
         do = body.get("do")
