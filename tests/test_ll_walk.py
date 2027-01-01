@@ -96,6 +96,24 @@ class RealWalks(WalkCase):
             self.assertIn(why, problem)
             self.assertLessEqual(len(self.said), 41)
 
+    def test_to_a_place_without_saying_what_moves_shows_the_line_that_does(self):
+        _, problem = self.walked("wait 5", "move to pong.by")
+        self.assertIn("So say what it moves: `move to <name> pong.by`, with one of pong.p1y, ", problem)
+
+    def test_what_has_gone_from_the_state_is_waited_for_and_what_never_was_there_is_named(self):
+        """A ship that has sailed away leaves the list, and the next one takes its place."""
+        rules, line = next((path, line) for path in (self.game / "Assets/Sim").rglob("*.cs") for line in path.read_text(encoding="utf-8").splitlines(True)
+                           if 'w.Int("pong.p1y"' in line)
+        was = rules.read_text(encoding="utf-8")
+        self.addCleanup(rules.write_text, was, encoding="utf-8")
+        rules.write_text(was.replace(line, line + '            if (_seen++ / 20 % 2 == 0) w.Int("ship", _seen);\n').replace(
+            "public void Write(StateWriter w)", "private int _seen;\n        public void Write(StateWriter w)"), encoding="utf-8")
+        marks, problem = self.walked("wait until ship > 50", "mark back", "wait until ship > 9000 within 30")
+        self.assertEqual(marks[0][1], "back")
+        self.assertRegex(problem, r"line 3 .* not so within 30 ticks. ship is ")
+        _, problem = self.walked("wait 5", "wait until boat > 50")
+        self.assertIn("the state has no `boat`. It has: ", problem)
+
     def test_a_walk_of_which_nothing_is_left_is_no_picture(self):
         with self.assertRaisesRegex(godot_run.Problem, "nobody does anything in it"):
             self.walked("# nothing")
