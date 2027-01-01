@@ -37,7 +37,7 @@ void fragment() {
     sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); beside[n_++] = n; } }
   vec3 h = abs(texture(screen, at + vec2(3.0, 0.0) * one).rgb - texture(screen, at - vec2(3.0, 0.0) * one).rgb), v = abs(texture(screen, at + vec2(0.0, 3.0) * one).rgb - texture(screen, at - vec2(0.0, 3.0) * one).rgb);
   h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
-  c = few(goes && mod(i.x + i.y, 2.0) > 0.5 ? other : first, sum / all);
+  c = sum / all; c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
   if (!goes && rough < 0.15) { // a single point in a surface that is nearly plain is no star and no eye, only a grain
     for (int k = 0; k < 4; k++) beside[k] = few(first, beside[k]);
     if (c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c; }
@@ -59,7 +59,16 @@ void fragment() {
             window.SizeChanged += Small;
             space.TreeExiting += () => { window.SizeChanged -= Small; window.Scaling3DScale = 1f; };
             Small();
+            space.Over(People);
         }
+
+        /// <summary>A dark line around who walks there, one point wide, and a little light on them: so they are told from a wall of their own colour, and at night.</summary>
+        private const string People = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, depth_test_disabled, depth_draw_never, cull_disabled;
+" + Space.Seen + @"
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
+void fragment() {
+  vec3 face; float far; vec4 l = lines(SCREEN_UV, VIEWPORT_SIZE, 1.0, INV_PROJECTION_MATRIX, face, far);
+  ALBEDO = mix(vec3(0.006, 0.005, 0.012), vec3(0.8, 0.7, 0.6), l.w); ALPHA = mix(l.z * 0.85, 0.08, l.w); }";
 
         internal override void Each(ShaderMaterial pass, int tick)
         {
