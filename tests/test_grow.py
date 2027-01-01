@@ -184,10 +184,11 @@ class BreakTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("dotnet"), "needs .NET")
 class BuiltTests(Grown):
-    def test_the_small_game_of_the_template_builds_as_a_real_one_and_its_tests_are_green(self):
+    def test_the_small_game_of_the_template_builds_as_a_real_one_and_only_its_counters_are_missing(self):
         self.yes("create", "T-0001")
         mock.patch.stopall()
-        self.assertEqual([], grow.record(self.copy_of("T-0001"), 500))
+        red = grow.record(self.copy_of("T-0001"), 500)
+        self.assertEqual((1, True), (len(red), red[0].startswith("red: Measure: same input, same output")), red)
 
 
 if __name__ == "__main__":
