@@ -354,6 +354,7 @@ def _line(theme):
 
 KEYS = """using System;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Game.Runtime;
 using Game.Sim;
@@ -423,13 +424,16 @@ public sealed partial class KeysTest : SceneTree
 
             Evening evening = new Evening { Runner = _runner }; Root.AddChild(evening); await Frames(3);
             Vector2 near = evening.Near, far = evening.Away, moon = evening.Moon;
-            Look("nothing of the night is there when nobody asks for it", evening.Material == null);
+            Look("nothing of the night is there when nobody asks for it, and what the view has set for itself stays", evening.Material == evening.Own);
+            Look("however late the first snow is drawn, its wind has blown from the beginning", evening.Ticks > 60 && Mathf.Abs(evening.Blown + 0.6 * evening.Ticks) < 0.01);
             evening.Dark = true; evening.Go(100f); await Frames(3);
             Look("what lies far away goes along with the camera by only its part", evening.Moon.DistanceTo(moon) < 0.01f
                 && Mathf.Abs((evening.Away - far).X / (evening.Near - near).X - 0.3f) < 0.001f && evening.Near.X < near.X);
-            Look("a lamp is lit, and the night has gone when nobody asks for it any more", evening.Material != null);
+            Look("a lamp is lit, and the night has gone when nobody asks for it any more", evening.Material != evening.Own);
+            Look("two lamps that are too strong make no dark spot where they meet", evening.Dimmest >= 0f);
+            Look("Lamp and Bright leave the place where it is", evening.There == new Vector2(70f, 80f));
             evening.Dark = false; await Frames(3);
-            Look("and the day is as it was", evening.Material == null);
+            Look("and the day is as it was", evening.Material == evening.Own);
             evening.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
@@ -444,15 +448,22 @@ public sealed partial class KeysTest : SceneTree
     private sealed partial class Evening : Stage
     {
         public bool Dark;
-        public Vector2 Near, Away, Moon;
+        public Vector2 Near, Away, Moon, There;
+        public readonly Material Own = new CanvasItemMaterial();
+        public int Ticks { get { return Tick; } }
+        public double Blown { get { return Of<double[]>(Weather, "_blown")[0]; } }
+        public float Dimmest { get { return Of<float[]>(Of<Light>(this, "_light"), "_red").Min(); } } // of what is still dark: less than nothing turns round
+        private static T Of<T>(object it, string name) { return (T)(it is Stage ? typeof(Stage) : it.GetType()).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(it); }
+        protected override void Begin() { Material = Own; }
         public void Go(float by) { Look.X += by; }
         protected override void Live() { }
         protected override void Paint()
         {
-            if (Dark) { Night(Colors.DarkBlue); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange); }
+            if (Dark) { Night(Colors.DarkBlue); Art.Place(new Vector2(70f, 80f)); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange, 1.5f); Art.Bright = true; Art.Bright = false; There = Art.There.Origin; }
             Art.Far(0f); Moon = Art.Stage.Origin;
             Art.Far(0.3f); Away = Art.Stage.Origin; Ground(x => 300f + 0.1f * x, Colors.White, Colors.Gray); Art.Row("hills", 0f); Art.Strew(new[] { "star", "dot" }, 7, 90f, x => 300f);
-            Weather.Snow(); Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;
+            if (Tick > 0) Weather.Snow();
+            Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;
         }
         protected override void Write() { Words.Line("as bright as ever"); }
     }

@@ -18,7 +18,7 @@ namespace Game.Runtime
         private readonly Art _art;
         private readonly List<One> _some = new List<One>();
         private readonly double[] _blown = new double[6], _fallen = new double[6]; // how far, so that another wind never makes them jump
-        private readonly float[] _wind = new float[6];
+        private readonly float?[] _wind = new float?[6];
         private int _tick;
 
         public Weather(CanvasItem on, Art art) { _on = on; _art = art; }
@@ -26,15 +26,22 @@ namespace Game.Runtime
         internal void Step()
         {
             _tick++;
-            for (int i = 0; i < 6; i++) _blown[i] += _wind[i];
+            for (int i = 0; i < 6; i++) _blown[i] += _wind[i] ?? 0f;
             _fallen[Snows] += 1.1; _fallen[Rains] += 15.0; _fallen[Leafs] += 1.3; _fallen[Glows] -= 0.9;
+        }
+
+        /// <summary>The first time it has blown like this from the beginning, for how soon a game draws is not the same each time.</summary>
+        private void Blow(int kind, float wind)
+        {
+            if (_wind[kind] == null) _blown[kind] = (double)wind * _tick;
+            _wind[kind] = wind;
         }
 
         /// <summary>Flakes, small and many far away, large and soft in front.</summary>
         public void Snow(float much = 1f, float wind = -0.3f, Color? color = null)
         {
             Color white = color ?? new Color(0.96f, 0.98f, 1f);
-            _wind[Snows] = wind * 2f;
+            Blow(Snows, wind * 2f);
             for (int deep = 0; deep < 4; deep++)
             {
                 float far = 0.4f + 0.35f * deep, size = 2.1f + 1.1f * deep + (deep == 3 ? 3f : 0f);
@@ -48,7 +55,7 @@ namespace Game.Runtime
         public void Rain(float much = 1f, float wind = -0.2f, Color? color = null)
         {
             Color pale = color ?? new Color(0.75f, 0.85f, 1f, 0.5f);
-            _wind[Rains] = wind * 15f;
+            Blow(Rains, wind * 15f);
             for (int deep = 0; deep < 3; deep++)
             {
                 float far = 0.5f + 0.4f * deep;
@@ -66,7 +73,7 @@ namespace Game.Runtime
         public void Leaves(float much = 1f, float wind = -0.6f, Color? color = null)
         {
             Color of = color ?? new Color("d9822b");
-            _wind[Leafs] = wind * 2.4f;
+            Blow(Leafs, wind * 2.4f);
             for (int deep = 0; deep < 3; deep++)
             {
                 float size = 4f + 2.5f * deep;
@@ -87,7 +94,7 @@ namespace Game.Runtime
         public void Sparks(float much = 1f, float wind = 0.2f, Color? color = null)
         {
             Color hot = color ?? new Color("ff9a3c");
-            _wind[Glows] = wind * 2f;
+            Blow(Glows, wind * 2f);
             for (int deep = 0; deep < 3; deep++)
             {
                 Spread(Glows, 0.6f + 0.35f * deep, much * (22 - 4 * deep), 0.7f + 0.35f * deep, 22f);
@@ -116,7 +123,7 @@ namespace Game.Runtime
         public void Mist(float y, float much = 1f, float wind = 0.15f, Color? color = null)
         {
             Color pale = color ?? new Color(0.85f, 0.9f, 1f);
-            _wind[Mists] = wind * 2f;
+            Blow(Mists, wind * 2f);
             for (int deep = 0; deep < 3; deep++)
             {
                 Spread(Mists, 0.5f + 0.35f * deep, 5f, 0.6f + 0.4f * deep, 0f, 420f);
