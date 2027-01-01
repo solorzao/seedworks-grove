@@ -171,6 +171,25 @@ Weather.Leaves(1f);
 _space.Hour(21f); Weather.Fireflies(1f);
 ```
 
+## air
+
+What something gives off, and what the wind moves: in Begin, and how much of it in Live
+
+![What something gives off, and what the wind moves: in Begin, and how much of it in Live](air.webp)
+
+```csharp
+_trail = _space.Steam(top);
+_trail.Puff(2f);
+_space.Hour(21.5f); _trail = _space.Sparks(top);
+_trail = _space.Spray(new Vector3(0f, 0.3f, 0f));
+_trail = _space.Dust(at, _thing);
+_trail = _space.Foam(at, _boat);
+_space.Roof(new Vector3(3f, 2.3f, 2f), at);
+_space.Flag(at, red, 3f);
+_space.Washing(new Vector3(-2f, 0f, 0f), new Vector3(2f, 0f, 0f), 3);
+_space.Wind = new Vector2(3f, 0.4f);
+```
+
 ## rails
 
 What runs on a way: a train, a cart, a cable car, a road

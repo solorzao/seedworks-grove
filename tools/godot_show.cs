@@ -158,6 +158,7 @@ namespace Game.Runtime
         private Animal _dog, _fox;
         private Boat _boat;
         private Wagon _engine, _coach, _cart;
+        private Trail _trail;
         private Node3D _thing;
         private ((int At, int Speed) Train, int Turn) g; // what a game's rules would say
         private ShowSheet _sheet;
@@ -437,7 +438,7 @@ namespace Game.Runtime
             _sheet.Shots[0].Begin = () => Lay(new Land(260, 7, Land.Isle(0, 0, 150, 6)));
             _sheet.Shots[10].View = () => (new Vector3(0f, 0f, 5f), new Vector3(60f, 70f, 170f)); _sheet.Shots[11].View = () => (new Vector3(0f, 3f, 4f), new Vector3(8f, 13f, 32f));
 
-            Sheet("sky", "The hour: _space.Hour(...), and weather over three dimensions (in Paint)", 4, 352, 198);
+            Sheet("sky", "The hour: _space.Hour(...), and what falls and floats in three dimensions (once in Begin it stays)", 4, 352, 198);
             void Hours(Action line, float hour, bool paint = false, [CallerArgumentExpression(nameof(line))] string words = "")
             {
                 ShowShot made = Add(new ShowShot { Deep = true, Floor = null, Hour = hour, Fov = 42f, Begin = Place, Paint = paint ? line : null, View = Shore }, words);
@@ -455,10 +456,36 @@ namespace Game.Runtime
             ShowShot still = _sheet.Shots[8]; // for a scene without a land: the picture has to reach down to where the ground ends, and the mist has its colour there
             still.Floor = green; still.Begin = () => { Man(); _space.Tree(new Vector3(-2.6f, 0f, -2f), Trees.Round, 2); _space.Tree(new Vector3(3.4f, 0f, -5f), Trees.Fir, 2); _space.Bench(new Vector3(1.6f, 0f, 0f)); };
             still.View = () => (new Vector3(0f, 2.6f, 0f), new Vector3(0f, -1.3f, 9f));
-            Hours(() => Weather.Snow(1f), 9f, true);
-            Hours(() => Weather.Rain(1f), 16f, true);
-            Hours(() => Weather.Leaves(1f), 17.5f, true);
-            Hours(() => Weather.Fireflies(1f), 21f, true);
+            void Falls(Action line, float hour, [CallerArgumentExpression(nameof(line))] string words = "")
+            {
+                Add(new ShowShot { Deep = true, Floor = null, Hour = hour, Fov = 42f, Ticks = 120, Begin = Place + line, View = Shore }, words);
+            }
+            Falls(() => _space.Snow(1f), 9f);
+            Falls(() => _space.Rain(1f), 16f);
+            Falls(() => _space.Leaves(1f), 17.5f);
+            Falls(() => _space.Fireflies(1f), 21f);
+            Falls(() => _space.Mist(1.5f, 1f), 7f);
+
+            Sheet("air", "What something gives off, and what the wind moves: in Begin, and how much of it in Live", 5, 280, 186, new Vector3(0.35f, 0.16f, 1f));
+            void Chimney() { _space.Drum(0.28f, 0.36f, 1.6f, rock, new Vector3(0f, 0.8f, 0f)); }
+            ShowShot Gives(Action line, Action begin, float far, Vector3 look, Action live = null, float hour = 10f, [CallerArgumentExpression(nameof(line))] string words = "")
+            {
+                return Add(new ShowShot { Deep = true, Hour = hour, Ticks = 150, Begin = begin + line, Live = live, View = () => (look, new Vector3(0.35f, 0.16f, 1f).Normalized() * far) }, words);
+            }
+            Vector3 top = new Vector3(0f, 1.6f, 0f), high = new Vector3(0.6f, 2.2f, 0f);
+            Gives(() => _trail = _space.Steam(top), Chimney, 8f, high);
+            Gives(() => _trail.Puff(2f), () => { Chimney(); _trail = _space.Steam(top); _trail.Much = 0.1f; }, 8f, high).Live = () => { if (Tick % 36 == 0) _trail.Puff(2f); };
+            Gives(() => _trail = _space.Sparks(top), Chimney, 6f, high, hour: 21.5f);
+            Gives(() => _trail = _space.Spray(new Vector3(0f, 0.3f, 0f)), () => _space.Drum(0.5f, 0.6f, 0.3f, rock, new Vector3(0f, 0.15f, 0f)), 5f, new Vector3(0f, 0.9f, 0f));
+            void Rolls(float fast) { _thing.Position = new Vector3((Tick - 150) * fast, 0f, 0f); }
+            Gives(() => _trail = _space.Dust(at, _thing), () => { _thing = _space.Group(at); Model m = new Model(); m.Block(brown, new Vector3(0f, 0.9f, 0f), new Vector3(1.8f, 0.7f, 1.1f)); foreach (float x in new[] { -0.55f, 0.55f }) m.Tube(dark, 0.38f, 0.38f, new Vector3(x, 0.38f, -0.62f), new Vector3(x, 0.38f, 0.62f)); _space.Put(m, at, 0f, _thing); },
+                7f, new Vector3(-1f, 0.8f, 0f), () => Rolls(0.05f));
+            Gives(() => _trail = _space.Foam(at, _boat), () => { _boat = _space.Boat(at, 90f, sail: red); }, 11f, new Vector3(-1.2f, 1.4f, 0f), () => { _boat.Position = new Vector3((Tick - 150) * 0.06f, 0f, 0f); }).Floor = deep;
+            Gives(() => _space.Roof(new Vector3(3f, 2.3f, 2f), at), () => { _space.Rain(3f); Man(); Model m = new Model(); m.Block(wood, new Vector3(0f, 2.35f, 0f), new Vector3(3f, 0.1f, 2f)); foreach (float x in new[] { -1.4f, 1.4f }) m.Block(brown, new Vector3(x, 1.15f, -0.9f), new Vector3(0.12f, 2.3f, 0.12f)); _space.Put(m, at); },
+                7f, new Vector3(0f, 1.3f, 0f), hour: 16f);
+            Gives(() => _space.Flag(at, red, 3f), null, 6f, new Vector3(0.4f, 1.7f, 0f));
+            Gives(() => _space.Washing(new Vector3(-2f, 0f, 0f), new Vector3(2f, 0f, 0f), 3), null, 6f, new Vector3(0f, 1.2f, 0f));
+            Gives(() => _space.Wind = new Vector2(3f, 0.4f), () => { _space.Flag(new Vector3(-1.2f, 0f, 0f), blue, 3f); _space.Tree(new Vector3(1.4f, 0f, -0.6f), Trees.Birch, 2); }, 8f, new Vector3(0.2f, 1.8f, 0f));
 
             Sheet("rails", "What runs on a way: a train, a cart, a cable car, a road", 4, 352, 198);
             void Valley() { _space.Land(Isle.Valley, grass, sand, rock, path); _space.Sea(shallow, deep); _space.Rails(Isle.Line); }
