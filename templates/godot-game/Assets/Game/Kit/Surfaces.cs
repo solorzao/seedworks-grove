@@ -10,7 +10,7 @@ using Godot;
 namespace Game.Runtime
 {
     /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair }
+    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn }
 
     public sealed partial class Model
     {
@@ -125,12 +125,13 @@ void vertex() {
 void fragment() {
   " + Clear + @"
   float what = floor(is + 0.02), grown = floor(fract(is + 0.02) * 10.0);
-  vec3 c = COLOR.rgb, f = abs(normalize(cross(dFdx(onto), dFdy(onto)) + 1e-9));
+  vec3 given = clamp(COLOR.rgb, 0.0, 1.0), c = given, f = abs(normalize(cross(dFdx(onto), dFdy(onto)) + 1e-9));
   if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);
   c = dyed(linear(c));
   vec2 q = f.y > max(f.x, f.z) ? onto.xz : f.x > f.z ? onto.zy : onto.xy, far = vec2(there.x + there.z * 0.8, there.y + (there.z - there.x) * 0.1);
   float px = max(length(dFdx(q)), length(dFdy(q))), rough = 0.85, h = 0.0, glass = 0.0, iron = 0.0, sheen = 0.4, up = normalize(n).y; vec3 through = vec3(0.0), face = NORMAL;
-  float wide = lumps(far * 0.45), fine = seen(0.03, px);
+  float wide = lumps(far * 0.45), fine = seen(0.03, px), slant = smoothstep(0.1, 0.28, f.y) * smoothstep(0.985, 0.9, f.y); // slant: the edge between what stands and what lies
+  bool leaps = length(dFdx(q)) + length(dFdy(q)) > 2.5 * (length(dFdx(onto)) + length(dFdy(onto))); // here one side ends and another begins: there is no step between them
   if (what == 1.0) { // plaster: clouds in it, streaks where the rain runs, hair cracks, damp at the foot, and here and there the bricks
     float runs = lumps(vec2(far.x * 3.1, far.y * 0.33)), grit = lumps(q * 16.0), soft = lumps(q * 2.3);
     c *= 0.78 + 0.34 * wide + 0.1 * (soft - 0.5); c = mix(c, c * vec3(0.55, 0.51, 0.45), smoothstep(0.5, 0.8, runs) * 0.55);
@@ -144,7 +145,7 @@ void fragment() {
     rough = 0.94;
   } else if (what == 2.0) { // cut stone, laid in rows
     vec2 size = vec2(0.58, 0.29), s = q / size; s.x += chance(vec2(floor(s.y), 5.0)); s += 0.05 * (vec2(hills(q * 5.0), hills(q * 5.0 + 8.0)) - 0.5); vec2 i = floor(s), e = min(fract(s), 1.0 - fract(s)) * size;
-    float grit = lumps(q * 9.0), joint = mix(1.0, smoothstep(0.003, 0.018, min(e.x, e.y)), seen(0.12, px)), any = chance(i + 2.0);
+    float grit = lumps(q * 9.0), joint = mix(1.0, smoothstep(0.003 - px, max(0.018, px * 1.5), min(e.x, e.y)), seen(0.12, px) * (1.0 - slant)), any = chance(i + 2.0);
     c *= (0.72 + 0.42 * any) * (0.75 + 0.45 * grit) * mix(0.36, 1.0, joint); c *= mix(vec3(1.0), mix(vec3(1.06, 0.98, 0.88), vec3(0.94, 1.0, 1.06), fract(any * 7.0)), 0.8);
     h = (0.016 * joint + 0.013 * grit) * seen(0.06, px); c = mix(c, vec3(0.075, 0.1, 0.03) * (0.6 + 0.8 * grit), smoothstep(0.56, 0.72, wide + 0.25 * up * up * step(0.0, up) + 0.14 * (1.0 - joint)) * 0.75); rough = 0.88;
   } else if (what == 3.0) { // tiles of burnt clay, each over the one below it
@@ -154,7 +155,7 @@ void fragment() {
     c *= mix(1.0, (0.62 + 0.66 * any) * mix(0.34, 1.0, smoothstep(0.0, 0.2, e.y)) * mix(0.5, 1.0, smoothstep(0.0, 0.1, side)), close);
     c = mix(c, c * vec3(0.62, 0.6, 0.62), step(0.8, fract(any * 13.0)) * close); c *= 0.7 + 0.5 * lumps(q * 8.0);
     c = mix(c, vec3(0.11, 0.12, 0.045), smoothstep(0.54, 0.74, wide + 0.1 * hills(q * 9.0)) * 0.6); // moss
-    h = (0.026 * sin(3.1416 * e.x) + 0.03 * e.y * smoothstep(1.0, 0.94, e.y) + 0.004 * lumps(q * 20.0)) * close; rough = 0.8;
+    h = (0.026 * sin(3.1416 * e.x) + 0.03 * e.y * smoothstep(1.0, 1.0 - max(0.06, px * 7.0), e.y) + 0.004 * lumps(q * 20.0)) * close; rough = 0.8;
   } else if (what == 4.0) { // wood, its grain the long way
     float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y, across = onto.x + onto.y + onto.z - along;
     float grain = lumps(vec2(across * 34.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), knot = lumps(vec2(across * 7.0, along * 0.9));
@@ -169,8 +170,12 @@ void fragment() {
     vec2 w = q * 420.0; float weave = sin(w.x) * sin(w.y) * seen(0.016, px), fold = hills(vec2(onto.x * 9.0 + onto.z * 9.0, onto.y * 2.2)), falls_ = 0.006;
     if (grown == 5.0) { fold = 0.5 + 0.5 * sin(atan(onto.x, onto.z) * 13.0 + 5.0 * hills(vec2(onto.y * 1.3, 3.0))); falls_ = length(onto.xz) * (0.008 + 0.05 * smoothstep(0.25, -0.2, onto.y)); }
     c *= 0.8 + 0.1 * weave + 0.22 * fold; h = weave * 0.0006 + fold * falls_; rough = 1.0; through = c * 0.35 * step(0.0005, abs(UV.y));
-  } else if (what == 9.0) { c = pow(c, vec3(0.9, 0.92, 0.95)) * (0.96 + 0.1 * lumps(q * 30.0)); rough = 0.5; through = vec3(0.045, 0.012, 0.007); h = lumps(q * 130.0) * 0.0006 * fine;
-  } else if (what == 12.0) { float strand = hills(vec2((onto.x + onto.z) * 210.0, onto.y * 14.0)); c *= 0.5 + 0.75 * mix(0.5, strand, seen(0.012, px)); rough = 0.5; h = strand * 0.0012 * fine;
+  } else if (what == 9.0) { c = pow(c, vec3(0.95, 1.0, 1.02)) * (0.72 + 0.1 * lumps(q * 30.0)); rough = 0.5; through = vec3(0.07, 0.02, 0.011); h = lumps(q * 130.0) * 0.0006 * fine;
+  } else if (what == 12.0) { float strand = hills(vec2((onto.x + onto.z) * 210.0, onto.y * 14.0)); c *= 0.34 + 0.72 * mix(0.5, strand, seen(0.012, px)); rough = 0.5; h = strand * 0.0012 * fine;
+  } else if (what == 13.0) { c = given * given; rough = 0.06; sheen = 0.6; // an eye is wet
+  } else if (what == 14.0) { // what somebody wears: woven, and creased where it has been sat on
+    vec2 w = q * 1700.0; float weave = (0.5 + 0.5 * sin(w.x + w.y)) * seen(0.004, px), crease = hills(vec2(onto.x * 7.0 + onto.z * 5.0, onto.y * 8.0 + onto.x * 3.0)), worn_ = lumps(q * 7.0);
+    c *= 0.74 + 0.14 * weave + 0.14 * crease + 0.16 * worn_; h = weave * 0.0002 + (crease * 0.008 + lumps(q * 26.0) * 0.0016) * fine; rough = 0.95; sheen = 0.25;
   } else if (what == 10.0) { // a twig with its leaves
     float there_ = 0.0, tone_ = 0.0; vec2 v = onto.xy;
     for (int i = 0; i < 9; i++) {
@@ -187,10 +192,10 @@ void fragment() {
   } else { c *= 0.84 + 0.18 * lumps(q * 3.0) + 0.1 * wide; h = lumps(q * 14.0) * 0.0015 * fine; rough = 0.56; }
   if (small > 0.5 && glass < 0.5) { // cardboard and plaster with paint on them: strokes of a brush, edges where it has come off, and varnish
     vec2 b = what < 10.0 || what > 11.0 ? q : vec2(0.0); float stroke = hills(vec2(b.x * 5.0 + 0.7 * hills(b * 2.0), b.y * 46.0)) * 0.6 + hills(vec2(b.x * 9.0, b.y * 90.0)) * 0.4;
-    vec3 paint = pow(linear(COLOR.rgb), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
+    vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
     c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * 0.006 * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
   float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
-  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = bent(face, VERTEX, h);
+  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h);
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
 }"; } }
 

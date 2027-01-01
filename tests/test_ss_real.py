@@ -3,6 +3,7 @@
 The first class only reads the kit. The second builds the small game of a sketch with a scene in which there is one of each kind of thing, and lets Godot read its shaders.
 """
 import json
+import math
 import re
 import shutil
 import tempfile
@@ -16,14 +17,15 @@ from test_u_sketch_kit import lay
 KIT = REPO / "templates/godot-game/Assets/Game/Kit"
 
 # One of each kind of thing on a land with a shore, beside each other before the camera
-SCENE = '''using Game.Sim;
+SCENE = '''using System;
+using Game.Sim;
 using Godot;
 namespace Game.Runtime
 {
     public static class Shore { public static readonly Land Land = new Land(120, 5, Game.Sim.Land.Isle(0, 0, 60, 4), Game.Sim.Land.Path(3, -20, -10, 20, -10)); public static readonly Spots Wood = Land.Strew(1, 12, 0, -14, 30); }
     public sealed partial class SketchView : Stage
     {
-        private Space _space; private Figure _man;
+        private Space _space; private Figure _man; private readonly System.Collections.Generic.List<Figure> _all = new System.Collections.Generic.List<Figure>();
         protected override void Begin()
         {
             _space = new Space(); AddChild(_space); _space.Hour(15f);
@@ -35,6 +37,13 @@ namespace Game.Runtime
             _space.Ball(0.5f, Colors.Tomato, _space.At(-2000, 3000, 0.5f)); _space.Animal(Beast.Dog).Go(_space.At(-3000, 4000));
             _man = _space.Figure(Build.Old, 2, coat: new Color("2b3040"));
             _space.Rain(0.5f);
+            foreach (Build build in System.Enum.GetValues<Build>()) // and somebody of each kind, with each hair, each hat and everything that one can wear and hold
+                foreach (Hair hair in System.Enum.GetValues<Hair>())
+                {
+                    int i = _all.Count;
+                    Figure one = _space.Figure(build, i, hair: hair, hat: (Hat)(i % 4), scarf: i % 3 == 0 ? Colors.Red : null, beard: i % 5 == 0, skirt: i % 2 == 0 ? Colors.Navy : null, holds: (Holds)(i % 4));
+                    one.Go(_space.At(-8000 + 800 * i, 6000)); _all.Add(one);
+                }
             // Godot reads a shader only when somebody asks for it, and not every one is needed here
             foreach (System.Reflection.FieldInfo one in typeof(Space).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic))
                 if ((one.GetValue(null) as Shader ?? (one.GetValue(null) as ShaderMaterial)?.Shader) is Shader shader) { shader.GetRid(); GD.Print("read " + one.Name); }
@@ -43,7 +52,24 @@ namespace Game.Runtime
         {
             _space.Hour(Tick < 20 ? 15f : 22f);
             _man.Go(_space.At(0, 4000));
+            string[] ways = Talk.Ways;
+            for (int i = 0; i < _all.Count; i++) { _all[i].Feels = Tick < 8 ? "" : ways[i % ways.Length]; _all[i].Talks = Tick > 30; if (Tick == 7) Tells(i, _all[i]); }
             _space.Camera.LookAtFromPosition(new Vector3(-2f, 8f, 17f), new Vector3(-1f, 4f, -2f), Vector3.Up);
+        }
+        /// <summary>Where its hand and its face are, and how many points it is made of: none may be nowhere, or far away from it.</summary>
+        private static void Tells(int i, Figure one)
+        {
+            int points = 0; float far = 0f;
+            void Count(Node under)
+            {
+                if (under is MeshInstance3D { Mesh: ArrayMesh mesh } at)
+                    for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+                        foreach (Vector3 p in (Vector3[])mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex]) { points++; far = p.IsFinite() ? Mathf.Max(far, (at.GlobalTransform * p).DistanceTo(one.GlobalPosition)) : 999f; }
+                foreach (Node next in under.GetChildren()) Count(next);
+            }
+            Count(one);
+            Vector3 hand = one.ToLocal(one.Hand.GlobalPosition);
+            GD.Print(FormattableString.Invariant($"stands {i} {hand.X:0.000} {hand.Y:0.000} {hand.Z:0.000} {one.Head.Y - one.Position.Y:0.000} {far:0.000} {points}"));
         }
         protected override void Paint() { }
         protected override void Write() { }
@@ -120,13 +146,24 @@ class ReadByGodotTests(unittest.TestCase):
         ran = godot_run.run([GODOT, "--headless", "--path", self.folder / "made", "--audio-driver", "Dummy", "--fixed-fps", "60", "--quit-after", "60", *more],
                             self.folder, 300, also={**godot_run._apart(self.folder / "home"), "STUDIO_STYLE": style})
         self.read = set(re.findall(r"^read (\w+)", ran.out, re.M))
+        self.people = [[float(n) for n in one.split()] for one in re.findall(r"^stands ([-\d. ]+)$", ran.out, re.M)]
         return godot_run.verdict(ran, style or "the toy world")
 
     def test_a_scene_with_one_of_each_thing_starts_in_both_and_no_shader_is_wrong(self):
+        people = {}
         for style in ("", "real", "model"):
             with self.subTest(style=style):
                 self.assertIsNone(self.start(style))
+                people[style] = self.people
                 self.assertLessEqual({"PaintedShader", "SoftShader", "GroundShader", "CobbleShader", "SkyShader", "SeaShader", "GrassShader", "FallShader", "Smokes"}, self.read)
+        self.assertEqual(len(people["real"]), 20)
+        self.assertEqual(people["real"], people["model"])
+        for toy, true in zip(people[""], people["real"]): # what a game reckons with is nearly where it was: the hand, and how high somebody is
+            with self.subTest(person=int(toy[0])):
+                self.assertLess(math.dist(toy[1:4], true[1:4]), 0.16)
+                self.assertLess(abs(toy[4] - true[4]), 0.16)
+                self.assertLess(true[5], 2.2)
+                self.assertLess(true[6], 40000)
 
     def test_a_wrong_shader_would_have_been_said(self):
         wrong = self.folder / "wrong.gd"
