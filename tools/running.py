@@ -10,6 +10,7 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
   python tools/running.py plans at-once | ask-first    whether it begins with the plan of a game before their yes: theirs too, for every game
   python tools/running.py wishes at-once | ask-first   whether it builds what they wish in their own words without a second yes: the same
   python tools/running.py awake on | off | on-battery  whether this computer is kept awake while the studio works, or also on battery: the same
+  python tools/running.py numbers on | off     whether a game shows how it runs while they play it from the page: the same
 
 One conversation of Claude Code runs the studio (the skill run-studio). It does what tools/whats_next.py names, puts every
 question on the dashboard, and rests when nothing is left that can go on without the person. A bell wakes it (whats_next.py --bell): a program in the
@@ -50,6 +51,7 @@ Whether the studio waits for the person's yes to a plan stands in the kept log a
 counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first. `wishes.set` says the
 same of what they wish in their own words (tools/request.py `begin`). Neither says anything about the other.
 Whether the computer is kept awake stands there as `awake.set` with `how`, and without one it is (tools/awake.py).
+Whether the numbers are shown while they play stands there as `numbers.set` with `on`, and without one they are not.
 
 Python stdlib only.
 """
@@ -447,6 +449,11 @@ def awake(events=None):
     return _said_last("awake.set", events, "how", lambda value: isinstance(value, str) and value in AWAKE) or "on"
 
 
+def numbers(events=None):
+    """Does the person want to see how a game runs while they play it from the page?"""
+    return bool(_said_last("numbers.set", events, "on"))
+
+
 def _said_last(kind, events, key="at_once", sound=lambda value: isinstance(value, bool)):
     """What the person has said last in an event of this kind, None when they never did."""
     return next((e["data"][key] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
@@ -468,6 +475,12 @@ def set_wishes(at_once):
 def set_awake(how):
     """Write down whether this computer is kept awake. Returns why not, or None."""
     return _set("awake.set", "Whether the studio keeps this computer awake", awake, how, AWAKE[how], "how")
+
+
+def set_numbers(on):
+    """Write down whether they want to see how a game runs while they play it. Returns why not, or None."""
+    return _set("numbers.set", "Whether a game shows its numbers while the person plays", numbers, on,
+                "the numbers of a game are %s while you play it from the page" % ("shown" if on else "not shown"), "on")
 
 
 def _set(kind, what, now, value, words, key="at_once"):
@@ -547,6 +560,7 @@ def main(argv=None):
     for name in ("plans", "wishes"):
         sub.add_parser(name).add_argument("how", choices=["at-once", "ask-first"])
     sub.add_parser("awake").add_argument("how", choices=list(AWAKE))
+    sub.add_parser("numbers").add_argument("how", choices=["on", "off"])
     args = ap.parse_args(argv)
     if args.cmd in ("begin", "end"):
         why = begin() if args.cmd == "begin" else end(args.why)
@@ -566,6 +580,12 @@ def main(argv=None):
               "The studio asks you once more before it builds a wish of yours. What is begun goes on." if args.cmd == "wishes" else
               "When it works by itself, the studio begins with each plan at once, in every game." if args.how == "at-once" else
               "The studio waits for the yes to each plan. What is begun goes on.")
+    elif args.cmd == "numbers":
+        refused = set_numbers(args.how == "on")
+        if refused:
+            print("BLOCKED [C19] %s" % refused, file=sys.stderr)
+            return 1
+        print("From now on a game %s how it runs while you play it from the page." % ("shows" if args.how == "on" else "does not show"))
     elif args.cmd == "awake":
         refused = set_awake(args.how)
         if refused:
