@@ -56,6 +56,7 @@ import os
 import re
 import signal
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -793,7 +794,7 @@ class Server(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        socketserver.TCPServer.server_bind(self)  # the library's own asks the network for this computer's name, and some Macs wait half a minute for it
 
     def verify_request(self, request, client_address):
         """Only this computer is answered, whatever --host says: another one can write "localhost" in its Host line."""
