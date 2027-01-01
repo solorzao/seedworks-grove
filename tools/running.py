@@ -40,6 +40,7 @@ background that ends as soon as there is something new to do.
   newer      a newer studio was brought in since it read its rules (tools/newer.py), and whats_next.py has not told it yet
   failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
+  said       the last words of its last turns for the person, the newest last: [{"at", "text"}]. The page shows them (hooks/keep_going.py)
 .studio/paused is there while the person wants nothing new begun.
 
 Whether the studio waits for the person's yes to a plan stands in the kept log and in no file: `plans.set` with `at_once`, and the last one
@@ -52,6 +53,7 @@ import datetime
 import json
 import os
 import platform
+import re
 import sys
 import time
 from pathlib import Path
@@ -65,6 +67,10 @@ SIGN = 60           # seconds without a sign after which a bell that waited is g
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
 HANGS = 3600        # seconds after which an agent that is still at work holds nothing back any more: it may never end
+MOST_SAID, LONGEST_SAID = 10, 320  # turns whose words are kept, and characters of one
+_LINK, _ADDRESS = re.compile(r"\[([^\]]*)\]\([^)]*\)"), re.compile(r"(?:\s*:|\s+at)?\s*[(<]?\bhttps?://[^\s,;)>]*[^\s,;)>.:!?][)>]?")
+_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+_NOT_FOR_THEM = re.compile(r"`|\b[TRQEW]-[0-9a-f]{4,}\b|\bpython3? |\b[\w-]+\.(?:py|md|cs|jsonl?|html|tscn)\b|(?<![\w/])/[a-z]+(?:-[a-z]+)*\b")  # an id, a command, a file
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
@@ -133,6 +139,35 @@ def note(only=None, **changes):
     Returns what it says then, {} when nothing was written. Raises OSError when it cannot be written.
     """
     return _change(lambda run: None if only is not None and not mine(run, only) else dict(run, **changes))
+
+
+def in_short(words):
+    """One or two whole sentences of what the conversation said, as the page shows them: without signs of markup, the address of the page (they are on
+    it), and every sentence that only Claude Code needs. "" when nothing is left."""
+    kept = []
+    for line in _ADDRESS.sub("", _LINK.sub(r"\1", re.sub(r"```.*?(?:```|$)", "", words, flags=re.S))).splitlines():
+        if _ITEM.match(line) and kept:  # what stands before a list says enough
+            break
+        line = " ".join(re.sub(r"\*\*|__|^\s*#+\s", "", _ITEM.sub("", line, count=1)).split())
+        if line and line[-1] not in ".!?\u2026\"\u201d')":
+            line = line.rstrip(":;,") + "."
+        kept += [one for one in re.split(r"(?<=[.!?\u2026])\s+|(?<=[.!?\u2026][\"\u201d')])\s+", line) if one and not _NOT_FOR_THEM.search(one)]
+    short = " ".join(kept[:2])
+    short = short if len(short) <= LONGEST_SAID else "".join(kept[:1])
+    return short if len(short) <= LONGEST_SAID else short[:LONGEST_SAID - 4].rsplit(" ", 1)[0] + " ..."
+
+
+def said(run):
+    return [one for one in run["said"] if isinstance(one, dict) and all(isinstance(one.get(k), str) for k in ("at", "text"))] \
+        if isinstance(run.get("said"), list) else []
+
+
+def says(who, words):
+    """The conversation `who` ends a turn with these words. Raises OSError."""
+    words = in_short(words) if isinstance(words, str) else ""
+    if words:
+        _change(lambda run: dict(run, said=[*said(run), {"at": fc._now(), "text": words}][-MOST_SAID:])
+                if mine(run, who) and words not in [one["text"] for one in said(run)[-1:]] else None)
 
 
 def _print(message):
@@ -328,14 +363,14 @@ def went_on(who, agent, call=None, yes=False):
 
 
 def status():
-    """How the studio stands, for the page: {"state", "since", "at", "why", "until", "paused", "stuck", "gone"}. Never raises.
+    """How the studio stands, for the page: {"state", "since", "at", "why", "until", "paused", "stuck", "gone", "said"}. Never raises.
 
     state: "none" (it has never worked by itself here), "ended", "failed", "working", "asking" (Claude Code shows a question in its
     own window), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
     that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
     person wants nothing new begun, or "". stuck: it was woken again and again for the same things and does not get on with them.
     gone: it is silent, for its Claude Code is not there any more. until: when the question in the window gets a no if nobody
-    answers, "" when it stands there until the person comes.
+    answers, "" when it stands there until the person comes. said: as in run.json.
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
@@ -348,7 +383,7 @@ def status():
     known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
     return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
             "why": str(why or ""), "until": one.get("until") or "" if state == ASKING else "",
-            "paused": paused(), "gone": gone,
+            "paused": paused(), "gone": gone, "said": said(run),
             "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 
 
@@ -427,7 +462,7 @@ def begin():
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
                 "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut,
-                "windows": dict(list(windows.items())[-5:]), "rung": {}, "nudged": 0}
+                "windows": dict(list(windows.items())[-5:]), "rung": {}, "nudged": 0, "said": said(run) if again else []}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:

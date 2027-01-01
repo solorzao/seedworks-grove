@@ -68,6 +68,16 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("large: isLarge(selected),", self.page)
         self.assertIn("at ? [d.large ? null : lookOf(g), sketchBox(g, d.above),", self.page)
 
+    def test_what_is_being_made_stands_apart_and_says_that_nobody_has_checked_it(self):
+        """The real game could be seen for an hour in the copy of its ticket, and the page showed the old sketch."""
+        show = self.page.split('\nsection("show", ')[1].split("\n});\n")[0]
+        self.assertLess(show.index('": being made now, not checked yet"'), show.index('el("div", "shown"'))  # before what can be played, and not among it
+        being = self.page.split("\nfunction inMaking(")[1].split("\n}\n")[0]
+        for words in ('one.what', 'when(one.since) ? " since "', "if (one.same && one.film)"):
+            self.assertIn(words, being)
+        self.assertNotIn("playGame", being)
+        self.assertIn('(one.stage ? "&making=" : "&piece=")', self.page)
+
     def test_a_picture_that_cannot_be_seen_gives_its_place_to_the_next_one(self):
         """The name of the game stood there large above nothing, and "How it has grown" above an empty row."""
         part = self.page.split("\nconst MOST_SHOTS")[1].split("\nconst nameOfShot")[0]
@@ -86,14 +96,13 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("older.slug === g.slug && older.last === lastOf(g) && album.find(", self.page)
 
     def test_how_long_a_piece_takes_is_what_was_measured_here(self):
-        """The page said 10 to 30 minutes, whatever this computer had taken for the last five of them."""
-        self.assertIn("const TOLD = 3;\n", self.page)
+        """The page said 10 to 30 minutes, and the first pieces took 93 and 122."""
         if shutil.which("node"):
-            script = self.page.split("\nconst TOLD")[1].split("\nsection(")[0]
-            said = subprocess.run(["node", "-e", 'const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");\nconst TOLD' + script
-                                   + "\nfor (const took of [[], [5, 9], [14, 36, 15], [7, 7, 7]]) console.log(howLong(took));"], capture_output=True, text=True, encoding="utf-8", timeout=60)
-            usual = "A piece of a game usually takes 10 to 30 minutes."
-            self.assertEqual((said.stdout.splitlines(), said.stderr), ([usual, usual, "On this computer the last 3 pieces took 14 to 36 minutes each.",
+            script = self.page.split("\nconst howLong")[1].split("\n/* ")[0]
+            said = subprocess.run(["node", "-e", 'const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");\nconst howLong' + script
+                                   + "\nfor (const took of [[], [93], [5, 9], [14, 36, 15], [7, 7, 7]]) console.log(howLong(took));"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual((said.stdout.splitlines(), said.stderr), (["The first piece of a game can take an hour or two.", "The last piece took 93 minutes here.",
+                                                                        "On this computer the last 2 pieces took 5 to 9 minutes each.", "On this computer the last 3 pieces took 14 to 36 minutes each.",
                                                                         "On this computer the last 3 pieces took 7 minutes each."], ""))
 
     def test_it_speaks_of_godot(self):

@@ -109,7 +109,8 @@ person has just typed something there.
 - `hooks/keep_going.py`, Stop, in the conversation of the run only (no `agent_id`): when a bell is among `background_tasks` (a running shell whose command holds
   `whats_next.py` and `--bell`), it notes `state` resting, `helpers` (how many other tasks run; the dashboard's server and the game's window do not count) and
   `left` (the keys of the items there are, as far as `whats_next.py` had named them to it: `seen`), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
-  at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone.
+  at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone. The last words of the turn (`last_assistant_message`)
+  come into `said` (`running.says`): one or two whole sentences, without markup, and without those that only Claude Code needs. `run.said` of `/api/studio` has the last ten, the newest last.
 - The same file, StopFailure: `state` failed, `why` what the input says of the error, `failing` since when the turns fail one after the other ("" after one that ended well).
   It waits in the background then (`asyncRewake`) and wakes the conversation by ending with 2: after 10 minutes, then after as long again as it has been failing, an hour at most, for as long as
   every turn fails. Not while the person holds the studio, and not when the run ended or went on before. SessionEnd: `state` ended. Where no hook could note that (closed with its terminal, killed, the computer went off), run.json knows
@@ -202,6 +203,9 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each entry of `games` gets `album`: `[{"id", "what", "sketch", "ts", "at", "film"}]`, a picture of each step that the game has made, the newest first
   (`tools/album.py`, `<game>/.studio/album/`). `id`: `now`, a ticket, `before` (the look that an older game had when its album began) or `draft`, the
   picture that the person has chosen. A piece whose picture is missing is not in it.
+- And `making`: `[{"id", "what", "stage", "since", "moved", "back", "at", "film", "same"}]`, its tickets in building, review or qa, but no sketch. `since`: when its building began, `moved`: when it came into
+  this stage, `back`: `review` or `qa` when that has sent it back to its builder, else "". `at` and `film` are of the picture in its copy, "" and null while there is none that looks
+  different from the game. `same`: only its film does.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.webp` says it of itself
   (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away. "Save the film" makes a file of it in the browser (mp4, else webm), twice through, where the browser can.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
@@ -225,7 +229,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
 | `POST /api/newer` | `{seen}`, the `id` of `newer` | `newer.bring`, and then the server lets a new one take its place |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
-| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.webp`, only when it is a PNG or a WebP. With `&sketch=1` those in the copy of the sketch. With `&piece=T-0001` the ones of that piece in the album, a WebP or a PNG |
+| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.webp`, only when it is a PNG or a WebP. With `&sketch=1` those in the copy of the sketch. With `&piece=T-0001` the ones of that piece in the album, a WebP or a PNG. With `&making=T-0001` those in the copy of a ticket in building, review or qa |
 | `GET /api/draft?project=<slug>&name=a` | | `<game>/docs/drafts/a.svg`, only when `drafts.problems` finds nothing, with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` |
 
 `playing`: `null`, or `{"project", "variant", "sketch": true or false, "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
@@ -262,12 +266,12 @@ browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` befor
 When a run is on (`run.state` is working, resting, asking, failed or silent, or it is paused), the page is where everything is done, and no card tells the person to copy a line into Claude Code. When none is on, everything is as it was,
 and one card in front says how to let the studio work by itself: `/run-studio`.
 
-- The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck. While there is no game and no idea was sent, it asks for the first one.
+- The sky says how it stands: at work (the studio's own last words with their time, the ones before behind a button, and who is at work), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck. While there is no game and no idea was sent, it asks for the first one.
 - Who comes back after half an hour or more reads in the sky what was done since they last looked, or why nothing was, and how long the studio worked in that time. The list of it, "While you were away", stands
   before "What the studio does next" until they put it away or have been away again: then it begins where they left. The browser keeps when a hand was on the page last.
   Where a piece went into a game that has a picture, a button leads to it, "Look at the game". Of what was decided only the newest stands on the path, the rest behind a button.
-- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes,
-  and after three pieces what the last ones took on this computer.
+- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. Before them stands what is being made now, since when, and since when it is being checked, or mended because something was found.
+  A line says what the last pieces took on this computer, and before the first one that it can take an hour or two.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - "Your yes to a plan": whether the studio waits for it, what the other way means, and the button for it. In the card of a plan a tick says the same together with the yes.
 - A new game: its name and what it is, in their own words.
@@ -282,7 +286,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
 - The game that changed last stands large on the wide side, with its film and the button that opens it: first when nothing waits for the person, else
   below what waits. "How it has grown" shows the other pictures of its album, small and with their names, and a click makes one large. While it stands
-  there its card in the grove shows no picture.
+  there its card in the grove shows no picture. Above it, in a frame of its own, stands what its tickets look like that are in the making: "being made now, not checked yet", each with its title and since when.
 - The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
   that landed (`tools/worktree.py land` keeps it), of a round that the stand-in played, with its time. Without one the picture that they have chosen stands there, "This is how it is to look", and without that nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.

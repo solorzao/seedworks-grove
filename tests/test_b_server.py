@@ -944,6 +944,20 @@ class TestWhatThePageGets(TellBase):
         for piece in ("T-0003", "../look", "T-0002.webp", "%2e%2e/look.png", "before"):
             self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=%s" % piece)[0], 404, piece)
         self.assertEqual(self.ask("GET", "/api/picture?project=other&piece=T-0002")[0], 404)
+        tickets, made = self.game / "tickets", self.game.parent / ".worktrees" / "demo-T-0007" / "games" / "demo"
+        tickets.mkdir(exist_ok=True)
+        (made / ".studio").mkdir(parents=True)
+        (made / "game.json").write_text("{}", encoding="utf-8")
+        for name in ("look", "film"):
+            (made / ".studio" / (name + ".png")).write_bytes(b"\x89PNG\r\n\x1a\nmaking " + name.encode())
+        for stage, kind, given in (("building", "code", 200), ("review", "code", 200), ("qa", "code", 200), ("done", "code", 404), ("ready", "code", 404), ("building", "sketch", 404)):
+            (tickets / "T-0007.md").write_text("---\nid: T-0007\nstage: %s\nkind: %s\n---\n" % (stage, kind), encoding="utf-8")
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=T-0007")[0], given, (stage, kind))
+        (tickets / "T-0007.md").write_text("---\nid: T-0007\nstage: qa\nkind: code\n---\n", encoding="utf-8")
+        self.assertEqual([self.ask("GET", "/api/picture?project=demo&making=T-0007" + more)[2][8:] for more in ("", "&film=1")], [b"making look", b"making film"])
+        for tid in ("T-0008", "../demo", "T-0007/..", "%2e%2e", "demo-T-0007"):
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&making=" + tid)[0], 404, tid)
+        self.assertEqual(self.ask("GET", "/api/picture?project=other&making=T-0007")[0], 404)
         look.write_bytes(b"<svg>no picture of ours</svg>")
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.unlink()

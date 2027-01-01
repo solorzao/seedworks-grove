@@ -7,7 +7,8 @@ never breaks anything: exit 0, but where it wakes the conversation. What it want
 - Stop: the conversation wants to rest. With a bell that waits (`python tools/whats_next.py --bell`, in the background) it may, and what it
   leaves behind is noted for the bell. Without one nothing would ever wake it, so it is sent back to set one, MOST times in a row;
   then the run counts as failed. When that cannot be counted, it may rest at once. What Claude Code will send at a set time is noted
-  too, for it comes as if the person had typed it.
+  too, for it comes as if the person had typed it. Its last words are for the person, and nobody looks into its window: they are noted for
+  the page (running.says). Those with which it only sets its bell say nothing.
 - StopFailure: its turn ended with an error, such as the usage limit. This one runs in the background ("asyncRewake") and waits: SOON,
   then longer each time, up to LATE. It ends with 2 then, and that wakes the conversation. When that fails as well, the next one waits.
 - SessionEnd: it was closed.
@@ -170,6 +171,9 @@ def main():
     elif call.get("agent_id"):
         return None
     elif event == "Stop":
+        if not running.read().get("nudged"):
+            with contextlib.suppress(OSError):
+                running.says(who, call.get("last_assistant_message"))
         return stop(running, now, call, who)
     elif event == "StopFailure":
         said = next(filter(None, (text(call.get(key)) for key in ("last_assistant_message", "error_details", "error"))), "")

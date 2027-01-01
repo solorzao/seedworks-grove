@@ -135,6 +135,18 @@ class TestTheSky(PageCase):
                 self.assertIn(line, is_line)
                 self.assertEqual("/run-studio" in below, run["state"] in ("failed", "silent"))
 
+    def test_the_studios_own_words_stand_there_with_their_time(self):
+        """It said "2 builders are at work" for 49 minutes, and what they were at stood in Claude Code's window alone."""
+        told = [{"at": "2026-12-31T07:%d:00.000Z" % m, "text": text} for m, text in ((40, "The harbour is built."), (54, "Testing found <b>three</b> faults."))]
+        sky = "const all = (open) => { opened[open ? 'add' : 'delete']('says'); return said([saysWords()]); }; return [all(false), all(true), when(%s), said([standing().line])];" % json.dumps(told[1]["at"])
+        words, every, at, line = self.ask([self.studio(dict(said=told), working=[AGENT])], sky)[0]
+        self.assertEqual(words, at + " Testing found <b>three</b> faults.What it said before")
+        self.assertIn("The harbour is built.", every)
+        self.assertIn("A builder is at work on ", line)  # who is at work stays
+        stands = [dict(state="failed"), dict(state="silent"), dict(state="asking"), dict(paused=RUN["at"]), dict(state="ended"), dict(said=[])]
+        self.assertEqual([got[0] for got in self.ask([self.studio(dict(dict(said=told), **run)) for run in stands], sky)], [""] * len(stands))  # "a builder is mending them now" would not be true
+        self.assertIn('studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)]', self.page)
+
     def test_its_sentences_are_whole_also_without_a_time_or_a_full_stop(self):
         bare = [dict(NEXT[0], text="Go on with the ticket Jump")]
         runs = dict(state="failed", at=""), dict(state="silent", at=""), dict(state="resting", stuck=True), dict(state="working")
@@ -163,13 +175,26 @@ class TestTheSky(PageCase):
         self.assertEqual(["usually within a few minutes" in words for words in got], [True, False, False])
 
     def test_how_long_a_piece_takes_is_said_while_one_is_being_built_and_goes_on(self):
-        for stage, words in (("ready", ""), ("building", "usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open and the computer awake.")):
+        for stage, words in (("ready", ""), ("building", "The first piece of a game can take an hour or two. You can close this page meanwhile. Leave Claude Code open and the computer awake.")):
             view = self.studio({})
             view["game"]["demo"]["tickets"]["list"] = [{"id": "T-0001", "title": "Jump", "stage": stage, "kind": "feature", "request_ref": None, "experiment_ref": None}]
             goes, held = self.ask([dict(view, working=[AGENT]), dict(view, run=dict(RUN, paused=RUN["at"]))], "return said(drawn('ahead'));")
             with self.subTest(stage=stage):
-                self.assertEqual(("usually takes" in goes, "usually takes" in held), (bool(words), False))
+                self.assertEqual(("an hour or two" in goes, "an hour or two" in held), (bool(words), False))
                 self.assertIn(words, goes)
+
+    def test_since_when_a_piece_is_in_the_making_and_who_sent_it_back_is_said(self):
+        one = {"id": "T-0002", "what": "The harbour", "stage": "building", "since": "2026-12-31T07:12:00.000Z", "moved": "2026-12-31T07:12:00.000Z", "back": "", "at": "", "film": None, "same": False}
+        cases = [({}, "since A"), ({"back": "qa", "moved": "2026-12-31T07:53:00.000Z"}, "since A; testing found something, and it is being mended since B"),
+                 ({"back": "review", "moved": "2026-12-31T07:53:00.000Z"}, "since A; the review found something, and it is being mended since B"),
+                 ({"stage": "qa", "moved": "2026-12-31T07:53:00.000Z"}, "since A; it is being checked since B"), ({"since": "", "moved": ""}, "")]
+        views = []
+        for more, _ in cases:
+            views.append(self.studio({}))
+            views[-1]["games"][0]["making"] = [dict(one, **more)]
+        code = "return [said(drawn('ahead')), when('2026-12-31T07:12:00.000Z'), when('2026-12-31T07:53:00.000Z')];"
+        for (_, words), (ahead, a, b) in zip(cases, self.ask(views, code)):
+            self.assertIn("Being made now:The harbour" + words.replace("since A", "since " + a).replace("since B", "since " + b) + "And then:", ahead)
 
     def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
         runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]
