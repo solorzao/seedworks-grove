@@ -24,8 +24,9 @@
 //                                                 Words.Boards = true puts a board under each: over a bright or restless picture
 //   Every language, but no emoji: these lie over each other or are missing. Draw an SVG
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
-//   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters)   somebody speaks, on a board at the top (y: 380 puts it below). All that is said stands in Assets/Talk.txt
-//                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says.
+//   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters, how: g.Talk.How)   somebody speaks, on a board at the top (y: 380 puts it below). All that is said stands in Assets/Talk.txt
+//                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says,
+//                                                 and talk-badger-sad.svg when the line begins "Badger (sad): ". The other ways stand at the head of Talk.cs.
 //                                                 It lies over what stands at the top: draw numbers and hints there only while !g.Talk.On
 //   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
 // Dots (in the world; from Live, but Dot, Arrow and Under from Paint)

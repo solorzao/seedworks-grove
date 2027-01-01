@@ -488,6 +488,64 @@ public sealed partial class KeysTest : SceneTree
             for (int i = 0; i < 90; i++) { sits.Go(Vector3.Zero); sits.Sits = 0.45f; sits.Step(i); }
             float hem = sits.GetChild(0).GetChildren().OfType<MeshInstance3D>().Min(part => (part.GlobalTransform * part.Mesh.GetAabb()).Position.Y);
             Look("a skirt does not hang to the ground when she sits", hem > 0.25f);
+            Words words = new Words(_runner.GetParent().FindChildren("*", "Node2D", true, false).OfType<Node2D>().First());
+            Look("a face that fits comes first, then the plain one, then none", words.Face("Owl", "looks away") == "talk-owl-looks-away" && words.Face("Owl", "sad") == "talk-owl" && words.Face("Fox", "sad") == "" && words.Face("Owl", "") == "talk-owl");
+
+            Node3D[] Joints(Figure one) { return new[] { one.GetChild(0).GetChild<Node3D>(1), one.Hand, one.GetChild(0).GetChildren().OfType<MeshInstance3D>().Last().GetChild<Node3D>(0) }; } // the head, a hand, an elbow
+            float[] Stance(string way, Build build, float sits, Holds holds = Holds.Nothing)
+            {
+                Figure one = space.Figure(build, 6, holds: holds);
+                Vector3[] shoes = null;
+                for (int i = 0; i < 120; i++)
+                {
+                    one.Go(new Vector3(20f, 0f, 20f)); one.Sits = sits; one.Feels = i < 30 ? "" : way; one.Step(i);
+                    Vector3[] now = { one.GetChild<Node3D>(3).GlobalPosition, one.GetChild<Node3D>(6).GlobalPosition };
+                    if (i >= 30 && sits == 0f) for (int k = 0; k < 2; k++) shift = Mathf.Max(shift, now[k].DistanceTo(shoes[k]));
+                    shoes = now;
+                }
+                return Joints(one).SelectMany(part => new[] { part.GlobalPosition, 0.3f * part.GlobalBasis.Z }).SelectMany(at => new[] { at.X, at.Y, at.Z }).ToArray();
+            }
+            float shift = 0f, least = 9f;
+            foreach ((Build build, float sits, Holds holds) in new[] { (Build.Child, 0f, Holds.Nothing), (Build.Stout, 0f, Holds.Lantern), (Build.Old, 0.45f, Holds.Nothing) })
+            {
+                float[][] all = Talk.Ways.Prepend("").Select(way => Stance(way, build, sits, holds)).ToArray();
+                for (int a = 0; a < all.Length; a++) for (int b = 0; b < a; b++) least = Mathf.Min(least, all[a].Zip(all[b], (x, y) => Mathf.Abs(x - y)).Max());
+            }
+            GD.Print("two ways differ by ", least, " at least, and the feet moved by ", shift);
+            Look("each way is seen in the body, also of who sits or holds something, and the feet stay where they are", least > 0.1f && shift < 0.001f);
+            string wrong = "";
+            try { girl.Feels = "cross"; } catch (ArgumentException e) { wrong = e.Message; }
+            Look("a way that nobody knows is refused with the names of all", Talk.Ways.All(wrong.Contains));
+
+            Figure gives = space.Figure(Build.Stout, 1, holds: Holds.Lantern), takes = space.Figure(Build.Child, 2);
+            Node3D bowl = space.Group(Vector3.Zero, gives);
+            float jump = 0f; Vector3 lay = Vector3.Zero;
+            for (int i = 0; i < 160; i++)
+            {
+                gives.Go(new Vector3(40f, 0f, 0f), new Vector3(41.4f, 0f, 0f)); takes.Go(new Vector3(41.4f, 0f, 0f), new Vector3(40f, 0f, 0f));
+                if (i == 60) gives.Gives(bowl, takes);
+                gives.Step(i); takes.Step(i);
+                if (i > 75) jump = Mathf.Max(jump, bowl.GlobalPosition.DistanceTo(lay));
+                lay = bowl.GlobalPosition;
+            }
+            GD.Print("what is given moves by ", jump, " in a tick at most");
+            Look("what somebody gives is in the other's hand, and did not jump there", bowl.GetParent() == takes.Hand && bowl.Position.Length() < 0.02f && jump < 0.12f);
+
+            Figure stands = space.Figure(Build.Grown, 9), comes = space.Figure(Build.Child, 10);
+            stands.Position = new Vector3(60f, 0f, 0f); // nobody gives it a Go
+            float lives = 0f, turned = 0f, slips = 0f;
+            Node3D head = Joints(stands)[0]; Vector3 was = Vector3.Zero, foot = Vector3.Zero;
+            for (int i = 0; i < 900; i++)
+            {
+                comes.Go(new Vector3(i < 600 ? 70f : 70f - Mathf.Min(8.5f, (i - 600) * 0.05f), 0f, 1.5f));
+                stands.Step(i); comes.Step(i);
+                if (i == 30) { was = head.GlobalPosition; foot = stands.GetChild<Node3D>(3).GlobalPosition; }
+                if (i > 30 && i < 600) lives = Mathf.Max(lives, head.GlobalPosition.DistanceTo(was));
+                if (i > 30) slips = Mathf.Max(slips, stands.GetChild<Node3D>(3).GlobalPosition.DistanceTo(foot));
+                if (i == 800) turned = head.GlobalBasis.Z.Dot((comes.Head - stands.Head).Normalized());
+            }
+            GD.Print("who stands about moves the head by ", lives, ", the foot by ", slips, ", and looks at who comes by ", turned);
+            Look("who stands about stays where it was put, shifts its weight, and looks at whoever comes near", stands.Position.X == 60f && lives > 0.01f && lives < 0.2f && slips < 0.001f && turned > 0.9f);
             Model house = new Model(); Space.HouseModel(house, 3);
             Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
             Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);
@@ -558,6 +616,8 @@ class InGodotTests(unittest.TestCase):
         game = lay(folder / "a game")
         (game / "Assets/Tests").mkdir()
         (game / "Assets/Tests/KeysTest.cs").write_text(KEYS, encoding="utf-8")
+        for name in ("talk-owl", "talk-owl-looks-away"):
+            (game / "Assets/Art" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 160"><circle cx="74" cy="80" r="60" fill="#a98"/></svg>', encoding="utf-8")
         self.assertIsNone(godot_run.prepare(GODOT, game, folder / "made"))
         ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=60,
                                    log=folder / "godot.log", also=godot_run._apart(folder / "home"))
