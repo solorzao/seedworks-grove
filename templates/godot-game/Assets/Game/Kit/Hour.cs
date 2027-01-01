@@ -112,6 +112,7 @@ void fragment() {
             }
             Shine();
             Dusk(Dark);
+            Daylight(); // and in the room where one is
         }
 
         private void Goes(ShaderMaterial one) { _goes.Add(one); _stale = true; }

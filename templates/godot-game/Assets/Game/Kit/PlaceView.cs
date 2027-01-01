@@ -66,14 +66,14 @@ namespace Game.Runtime
     {
         private readonly Dictionary<Type, PlaceView> _views = new Dictionary<Type, PlaceView>();
         private PlaceView _place;
-        private float _gone;   // how dark the way from one place to the next is
+        internal float Gone;  // how dark the way from one place to the next is
         private int _named = -1000; // since when its name stands there
 
         /// <summary>First in Live, in a game with several places: how the place looks where one is. On the way to another it gets dark, and light again there.</summary>
         protected PlaceView Way(Places places)
         {
             const float Half = Places.Takes / 2;
-            _gone = places.Going == 0 ? 0f : Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(places.Going - Half) / Half);
+            Gone = places.Going == 0 ? 0f : Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(places.Going - Half) / Half);
             if (_place?.At == places.Here) return _place;
             Type of = places.Here.GetType();
             if (!_views.TryGetValue(of, out PlaceView next))
@@ -94,10 +94,10 @@ namespace Game.Runtime
 
         private void PaintWay()
         {
-            if (_gone > 0f)
+            if (Gone > 0f)
             {
                 Words.Screen.Place(Vector2.Zero);
-                DrawRect(Words.Screen.Window, new Color(Words.Shade.Darkened(0.6f), _gone));
+                DrawRect(Words.Screen.Window, new Color(Words.Shade.Darkened(0.6f), Gone));
             }
             float since = Tick - _named, show = Mathf.Min(Mathf.Clamp(since / 25f, 0f, 1f), Mathf.Clamp((170f - since) / 40f, 0f, 1f));
             if (show > 0f) Words.Say(_place.At.Name, W * 0.5f, 200f - 8f * Ease.Out(since / 60f), 54, new Color(Words.Ink, show), 0.5f);

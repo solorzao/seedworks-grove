@@ -62,6 +62,16 @@ STUCK = """namespace Game.Sim
     }
 }
 """
+HOUSE = """namespace Game.Sim
+{
+    public sealed class Shed : Room
+    {
+        public override int Number { get { return 2; } }
+        public override string Name { get { return "The shed"; } }
+        public override bool Apart { get { return true; } }
+    }
+}
+"""
 MEASURE = """using System.Collections.Generic;
 using Game.Sim;
 namespace SimTests
@@ -138,6 +148,22 @@ class RealPlaces(unittest.TestCase):
         self.assertRegex(said, r'the stand-in does not come to the end of "The hall" in ten minutes\. It has stood still since tick \d{2,3}, at x 900, and still presses `x 1`\. '
                                r"When a person gets on from there, the fault is in SimTests/Measure\.cs, which is QA's: hand it back\. It is left like this:")
         self.assertIn('no recorded game stays in "The hall" until it is done. One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/hall.json --place=3', said)
+
+    def test_a_house_is_no_station_on_the_way_and_leads_back_to_its_door(self):
+        self.build()
+        for name, place in (("sample", ()), ("attic", ("--place=5",))):
+            self.play("--record-sample=tests/tapes/%s.json" % name, *place)
+        before = {name: self.hash(name) for name in ("sample", "attic")}
+        (self.game / "Assets/Sim/Shed.cs").write_text(HOUSE, encoding="utf-8")
+        game = self.game / "Assets/Sim/Stroll.cs"
+        text = game.read_text(encoding="utf-8")
+        inside = text.replace("X = Places.Way > 0 ? 100 : 900;", "X = Places.Door ?? (Places.Way > 0 ? 100 : 900);").replace(
+            "            ((Room)", '            foreach (Command command in commands) if (command.Action == "again") Places.Into(2, X);\n            ((Room)')
+        self.assertEqual(inside.count("Places.Door") + inside.count("Places.Into"), 2)
+        game.write_text(inside, encoding="utf-8")
+        self.build()
+        self.assertEqual(before, {name: self.hash(name) for name in before})  # a recorded game that never went in
+        self.assertIn("PASS  Places: in each of them the stand-in comes to its end", self.play())
 
     def test_a_stand_in_that_presses_no_key_any_more_is_named_and_not_the_game(self):
         """Two builders moved the lights of their game to sixty other places because of one."""

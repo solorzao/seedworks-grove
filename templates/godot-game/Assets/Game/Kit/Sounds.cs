@@ -10,7 +10,7 @@ namespace Game.Runtime
     public sealed partial class Sounds : Node
     {
         private const float Whole = 0.5f, Song = 0.4f; // how loud the loudest sound may be, and a tune under it
-        private static readonly StringName EffectsBus = "Effects", MusicBus = "Music"; // Godot's two volumes, both lead to the one of the whole
+        private static readonly StringName EffectsBus = "Effects", MusicBus = "Music", OutsideBus = "Outside"; // Godot's volumes, all lead to the one of the whole, Outside through the effects
 
         private static readonly Dictionary<object, int> _heard = new Dictionary<object, int>();
         private static float _effects = 1f, _music = 1f;
@@ -25,6 +25,17 @@ namespace Game.Runtime
         public static bool Held;
         /// <summary>What was played before is being played again, unheard (SimRunner.Take): only a tune is remembered.</summary>
         public static bool Silent;
+
+        /// <summary>She is in a room: what sounds outside comes through the walls.</summary>
+        internal bool Indoors
+        {
+            set
+            {
+                int outside = AudioServer.GetBusIndex(OutsideBus);
+                AudioServer.SetBusEffectEnabled(outside, 0, value);
+                AudioServer.SetBusVolumeDb(outside, value ? -5f : 0f);
+            }
+        }
 
         /// <summary>For tests: how often this sound or tune was played since the game began. A loop counts each tick in which it is to be heard.</summary>
         public static int Heard(object sound) { return _heard.GetValueOrDefault(sound); }
@@ -45,7 +56,7 @@ namespace Game.Runtime
         private AudioStreamWav _bright;
         private int _left, _asked = 9; // ticks of it, and ticks since somebody asked for one
 
-        public override void _Ready() { _heard.Clear(); Held = false; Mix(); }
+        public override void _Ready() { _heard.Clear(); Held = false; Mix(); Indoors = false; }
 
         /// <summary>Plays a sound once. pitch 1.1 is a little higher: for the third coin in a row. loud: 0 to 1. Each time it is a hair higher or lower.</summary>
         public void Play(float[] wave, float pitch = 1f, float loud = 0.5f)
@@ -61,13 +72,14 @@ namespace Game.Runtime
             Count(wave);
         }
 
-        /// <summary>In each tick in which it is to be heard: how loud a loop is now (0 to 1), and how high. It begins and ends gently by itself.</summary>
-        public void Loop(float[] wave, float loud, float pitch = 1f)
+        /// <summary>In each tick in which it is to be heard: how loud a loop is now (0 to 1), and how high. It begins and ends gently by itself.
+        /// In a room (Indoors.cs) it comes from outside and is muffled; inside: true is what sounds in there, such as a fire.</summary>
+        public void Loop(float[] wave, float loud, float pitch = 1f, bool inside = false)
         {
             if (Silent) return;
             if (!_loops.TryGetValue(wave, out AudioStreamPlayer voice))
             {
-                _loops[wave] = voice = Voice(EffectsBus);
+                _loops[wave] = voice = Voice(inside ? EffectsBus : OutsideBus);
                 voice.Stream = Made(wave, true);
                 voice.VolumeDb = -80f;
                 voice.Play();
@@ -255,7 +267,11 @@ namespace Game.Runtime
         {
             if (AudioServer.GetBusIndex(MusicBus) < 0)
             {
-                foreach (StringName name in new[] { EffectsBus, MusicBus }) { AudioServer.AddBus(); AudioServer.SetBusName(AudioServer.BusCount - 1, name); }
+                foreach (StringName name in new[] { EffectsBus, MusicBus, OutsideBus }) { AudioServer.AddBus(); AudioServer.SetBusName(AudioServer.BusCount - 1, name); }
+                int outside = AudioServer.BusCount - 1;
+                AudioServer.SetBusSend(outside, EffectsBus);
+                AudioServer.AddBusEffect(outside, new AudioEffectLowPassFilter { CutoffHz = 420f, Resonance = 0.4f });
+                AudioServer.SetBusEffectEnabled(outside, 0, false);
                 // Eight bells at once would be far too loud. Together they get no louder than one alone may be.
                 AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -6f });
             }
