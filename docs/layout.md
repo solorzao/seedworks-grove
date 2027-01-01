@@ -61,7 +61,7 @@ dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
   static/styles/             the studio's own example in every style, three pictures each, as `tools/styles.py samples` has drawn it: the gallery where a new game begins
-  static/shelf/              the pictures of catalog/shelf.json, one for each thing, cut from the sheets in docs/kit: "What your game can have" on the page
+  static/shelf/              the pictures of catalog/shelf.json, one for each thing: "What your game can have" on the page. `python tools/kit.py shelf` cuts them from the sheets in docs/kit
 docs/
   layout.md                  this page
   engine-seams.md            what was copied from Seedworks Studio, what differs, what we learned about Godot
