@@ -171,6 +171,38 @@ class WhatIsShown(WalkCase):
         self.assertTrue(self.said[1].endswith(f". The recording: {file.resolve().with_suffix('.json')}"), self.said[1])
         self.assertTrue(str(problem).startswith("the walk stopped in line 3"), problem)
 
+    def test_the_mark_film_begins_the_film_of_the_page_and_the_fullest_mark_in_it_is_its_picture(self):
+        engine, png = self.tmp / "godot", b"\x89PNG\r\n\x1a\n" + b"x" * 60
+        engine.write_text("", encoding="utf-8")
+        look, film = (self.game / name for name in (godot_run.LOOK, godot_run.FILM))
+        self.addCleanup(shutil.rmtree, look.parent, True)
+        for marks, stopped, first, ended in (([(20, "at Bruno"), (800, "film"), (1000, "the lamp burns"), (1900, "the end")], None, 800, "20,800,1900"),
+                                             ([(20, "at Bruno"), (1700, "Film")], None, 1406, "20"),
+                                             ([(20, "at Bruno"), (800, "film"), (900, "it stopped here")], "the walk stopped", None, None),
+                                             ([(20, "at Bruno"), (800, "a film")], None, None, None)):
+            def walked(game, work, walk, to, report):
+                to.parent.mkdir(exist_ok=True)
+                to.write_text('{"seed": 1, "ticks": 2000, "commands": [[40, 1, "move", 1]]}', encoding="utf-8")
+                return marks, stopped
+
+            def godot(cmd, cwd, timeout, watch, also=None):
+                self.given = dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
+                watch("tape: seed 1, 2000 ticks")
+                for name in ("picture", "fullest", "film"):
+                    if name in self.given:
+                        Path(self.given[name]).write_bytes(png)
+                return godot_run.Ran(0, "Godot Engine v4.8.stable.mono.official.ab\n@ fullest 1000\n", "", 1)
+            shutil.rmtree(look.parent, True)
+            with mock.patch.object(godot_run, "binary", return_value=engine), mock.patch.object(godot_run, "_walked", walked), \
+                    mock.patch.object(godot_run, "prepare", lambda godot, game, to, keep, tape: (to / "Assets").mkdir(parents=True)), \
+                    mock.patch.object(godot_run, "_screen", return_value=[]), mock.patch.object(godot_run, "run", godot):
+                godot_run.picture(self.game, None, walk="a.txt", report=self.said.append)
+            with self.subTest(marks):
+                self.assertEqual((film.exists(), look.exists(), godot_run.shows_play(look)), (bool(first),) * 3)
+                if first:
+                    ticks = self.given["film-ticks"].split(",")
+                    self.assertEqual((ticks[0], ticks[-1], len(ticks), self.given.get("ended")), (str(first), str(first + 594), 100, ended))
+
     def test_it_goes_without_what_makes_another_recording(self):
         with mock.patch.object(godot_run, "binary", return_value=self.tmp):
             for more in ({"tape": "a.json"}, {"played": True}, {"ticks": [5]}, {"tuning": "a.json", "variant": "E-0001/a"}):
