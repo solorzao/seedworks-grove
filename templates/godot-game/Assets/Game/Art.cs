@@ -9,6 +9,8 @@
 // - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words. A shadow that was a feDropShadow is a shape of
 //   its own, dark, half seen and a little lower, and a glow a radialGradient that ends in stop-opacity="0".
 // - What moves by itself is a file of its own: the wing beside the bee, the light beside the lamp.
+// - icon.svg is for the window, the taskbar and the file of the finished program: square, the whole icon with its ground, and so plain that it
+//   can still be told at 16 pixels. Nobody has to make it: without it `tools/program.py` draws one from the figure that is called like the game.
 
 using System;
 using System.Collections.Generic;

@@ -211,6 +211,10 @@ one put `--for windows`, `--for mac` or `--for linux` behind the line. The first
 in all, or 220 MB for a Mac, and names the line that does it. The `.zip` lies in the folder `programs` in here. It is kept only
 when the program ran without an error. One for another kind of computer cannot be started here, so try it on such a computer first.
 
+In it lies `READ ME.txt`, for your friend: how to start the game, its keys, known problems and who made it. What stands in it about the
+game comes from the game's file `Assets/ABOUT.txt`, and the studio says what is still missing there. Nobody is named before you have said
+which name you want. The program has an icon out of the game's own pictures. Its version is the day.
+
 Your friend unpacks it and opens the game in it. Windows may say that it has protected the PC, because nobody has signed the
 program, and that would cost money: press "More info", then "Run anyway". A Mac refuses it the first time: open System Settings,
 Privacy & Security, and press "Open Anyway". The file `LICENSES.txt` stays with the program. When the studio names pictures or

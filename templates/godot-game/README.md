@@ -150,7 +150,14 @@ Nothing of this needs a ticket. `Assets/Game/Frame.cs` says at its head what a g
 * A gamepad is as good as the arrow keys, Space and Enter. `InputSource.cs` tells the rules of it as of keys, so it is on the tape.
 * `Assets/ABOUT.txt` tells somebody who plays what the game is, its keys and who made it. The pause reads it (`About.cs`).
 
-`Frame.Wear(paper, ink, glow)` in the `_Ready` of the view gives the panel the colours of the game.
+`Frame.Wear(paper, ink, glow)` in the `Begin` of the view gives the panel the colours of the game.
+
+## Giving the game away
+
+`python tools/program.py make <this game dir>` makes a program for somebody who has nothing of all this. In its `.zip` lies `READ ME.txt`. What
+stands in it about the game comes from `Assets/ABOUT.txt`: one or two sentences, then the headings `Keys`, `Made by` and `Known problems`, each on a
+line of its own, and what is missing is left out. Nobody is named who does not stand under `Made by`, so write a name there only when the person
+has said it. The icon is made from the figure in `Assets/Art` that is called like the game. Draw `Assets/Art/icon.svg` if it should be another one.
 
 ## Replaying a bug bundle (C21)
 

@@ -4,6 +4,7 @@
 // only through Godot, see tools/godot_setup.gd).
 
 using System;
+using System.IO;
 using Godot;
 
 namespace Game.Runtime
@@ -31,6 +32,7 @@ namespace Game.Runtime
         public override void _Ready()
         {
             RenderingServer.SetDefaultClearColor(Colors.Black);
+            ShowIcon();
 
             SimRunner runner = new SimRunner();
             runner.Name = RunnerName;
@@ -63,6 +65,16 @@ namespace Game.Runtime
             // frees them now, while the game waits, and not at some moment while it runs (fault 2 again).
             GC.Collect();
             GC.WaitForPendingFinalizers();
+        }
+
+        /// <summary>The window shows Assets/Art/icon.svg, when there is one. A finished program shows its icon without this, too.</summary>
+        private static void ShowIcon()
+        {
+            using Stream file = typeof(Boot).Assembly.GetManifestResourceStream("Art/icon");
+            if (file == null) return;
+            using StreamReader reader = new StreamReader(file);
+            using Image image = new Image();
+            if (image.LoadSvgFromString(reader.ReadToEnd(), 2f) == Error.Ok) DisplayServer.SetIcon(image); // else the checks say what is wrong
         }
 
         /// <summary>

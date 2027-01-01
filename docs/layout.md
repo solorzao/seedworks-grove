@@ -138,7 +138,7 @@ These are made while the studio runs and are not in git:
 | `.studio/sketch/<slug>-T-0001/` | what `tools/sketch.py try` has built of a sketch's rules, so that it builds only what has changed. It can be deleted |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts. With `--program` also Godot's own part of a finished program, for each kind of computer that one was made for |
-| `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The `.txt` beside it says whether it was started, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
+| `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The name holds the version: the day, with a letter when the game has changed since the one before on that day. In the `.zip` lies `READ ME.txt`. The `.txt` beside it says whether it was started, what somebody might want to add, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
@@ -183,6 +183,8 @@ A tool adds these when they are needed:
 |-------|------------|------------|
 | `<game>/game-map.json` | `tools/new_game.py`, `tools/game_map.py` | which parts of `catalog/game-map.json` this game needs, why not, and what is done |
 | `<game>/Assets/tuning.json` | `tools/experiment.py` (`apply`) | the numbers the game plays with. Without it: the defaults in the rules |
+| `<game>/Assets/ABOUT.txt` | the template, the agent `builder` | what somebody who plays reads: what the game is, its keys, who made it, known problems. `tools/program.py` makes `READ ME.txt` of it |
+| `<game>/Assets/Art/icon.svg` | the agent `builder` | the game's icon, when somebody has drawn one. Without it `tools/program.py` makes one from the game's pictures |
 | `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |

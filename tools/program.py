@@ -7,12 +7,21 @@ in a copy: tools/godot_program.gd). Principles: P3 (enforce, don't ask), P5 (evi
   python tools/program.py make <game_dir> [--for windows|mac|linux]
 
 Without --for it is for the computer that this runs on. The .zip lies in programs/, in the studio's folder. Git does not look there,
-and the person finds it: Finder hides .studio/. Beside it lies a text of the same name that says whether it was started, and what
-whoever gets it has to press.
+and the person finds it: Finder hides .studio/. Beside it lies a text of the same name that says whether it was started, what somebody
+might still want to add, and what whoever gets it has to press.
+
+In the .zip lies READ ME.txt: what the game is, how to start it, its keys, known problems, who made it, and how to get rid of it. The game's
+own words in it come from Assets/ABOUT.txt, a text that begins with one or two sentences about the game. Then come the headings `Keys` (a line
+for each, with a colon), `Made by` and `Known problems`, each on a line of its own. What is missing is left out, and nobody is named whose
+name does not stand there.
+The version is the day, in Assets/VERSION.txt of the program and in its name. When the game has changed since the one that was made earlier
+on that day, it gets a letter: 2027-01-01b.
+The icon is Assets/Art/icon.svg: a whole picture, square, that can still be told at 16 pixels. Without it Godot draws one from the figure in
+Assets/Art that is called like the game or has the most in it, or from the first letter of the game's name (tools/godot_program.gd).
 
 A pass is only what was seen. The .zip is unpacked into an empty folder and started there without a window, with nothing of Godot, .NET
 or the studio in its environment. It has to run for some seconds, print no error, and say with which values it plays, which only the game's
-own code does. One that fails is not kept. One for another kind of computer cannot be started here, and the tool says so.
+own code does. READ ME.txt and the icon are read out of the .zip again. One that fails is not kept. One for another kind of computer cannot be started here, and the tool says so.
 
 It needs Godot's own part for that kind of computer (`python tools/setup_computer.py --program <kind>`), and .NET fetches its parts
 from nuget.org the first time. Nothing in the game's folder is changed. The boot test and what is no part of the game stay out.
@@ -28,11 +37,14 @@ import os
 import platform
 import re
 import shutil
+import struct
 import sys
+import textwrap
 import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
 import setup_computer  # noqa: E402
@@ -40,6 +52,11 @@ import setup_computer  # noqa: E402
 SCRIPT = Path(__file__).resolve().parent / "godot_program.gd"
 LICENCE = Path(__file__).resolve().parent.parent / "LICENSE"  # every game has parts of the template in it
 ORIGINS = "Assets/ORIGINS.txt"
+ABOUT = "Assets/ABOUT.txt"
+PONGS = LICENCE.parent / "templates" / "godot-game" / ABOUT  # a new game begins with these words, and they are about Pong
+HEADINGS = ("Keys", "Made by", "Known problems")
+README = "READ ME.txt"
+ICON = "program-icon.png"  # in the copy
 OF_SOMEBODY = set(".png .jpg .jpeg .webp .svg .bmp .tga .exr .hdr .wav .ogg .mp3 .ogv .ttf .otf .woff .woff2 .fnt .glb .gltf .obj .fbx .blend".split())
 KINDS = {  # -> (what Godot calls it, the processors that it is for, how the file ends that Godot makes, what .NET calls it)
     "windows": ("Windows Desktop", "x86_64", ".exe", "win-x64"),
@@ -48,13 +65,26 @@ KINDS = {  # -> (what Godot calls it, the processors that it is for, how the fil
 }
 HERE = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
 CALLED = {"windows": "Windows", "mac": "a Mac", "linux": "Linux"}
-PRESS = {  # nobody has signed the program, and that costs money each year
-    "windows": "Unpack the .zip and open the program in it. Windows may warn that it has protected the PC, because nobody has signed the "
-               "program: press \"More info\", then \"Run anyway\".",
-    "mac": "Unpack the .zip, move the game into the folder Applications and open it. The Mac refuses it the first time, because nobody has "
-           "signed the program: open System Settings, Privacy & Security, and press \"Open Anyway\" there.",
-    "linux": "Unpack the .zip and open the program in it. When nothing happens, allow in its properties that it is run as a program.",
+PRESS = {  # nobody has signed the program, and that costs money each year. {name} is the game's
+    "windows": ("Click the .zip with the right mouse button and press \"Extract All\". Do not start the game inside the .zip.",
+                "Open the folder that comes out of it, then the folder {name}, and in it the program {name}. Leave everything in that folder together.",
+                "Windows may warn that it has protected the PC, because nobody has signed the program: press \"More info\", then \"Run anyway\"."),
+    "mac": ("Open the .zip. A folder comes out of it.",
+            "Move the game {name} out of that folder into the folder Applications, and open it there.",
+            "The Mac refuses it the first time, because nobody has signed the program: open System Settings, Privacy & Security, and press "
+            "\"Open Anyway\" there."),
+    "linux": ("Unpack the .zip.",
+              "Open the folder {name} that comes out of it, and in it the program {name}.x86_64. Leave everything in that folder together.",
+              "When nothing happens, allow in the program's properties that it is run as a program."),
 }
+KEPT = {  # where games keep what they keep, and how somebody gets there
+    "windows": ("%APPDATA%/", "Hold the Windows key and press R, type this and press Enter:"),
+    "mac": ("~/Library/Application Support/", "In the Finder press Shift, Command and G, type this and press Enter:"),
+    "linux": ("~/.local/share/", "Open your files, press Ctrl and L, type this and press Enter:"),
+}
+FRAMES_KEYS = ("Escape: pause and settings", "M: sound off and on", "F11: the whole screen", "F9: report a problem")  # Assets/Game/Frame.cs
+ICO = (16, 32, 48, 64, 128, 256)  # the sizes that Godot takes for Windows, and what a Mac calls those that it wants
+ICNS = {"ic11": 32, "ic12": 64, "ic07": 128, "ic13": 256, "ic08": 256, "ic14": 512, "ic09": 512, "ic10": 1024}
 EXPORT_LIMIT = 1800  # seconds: .NET may have to fetch its parts first. Without that it takes half a minute, for a Mac longer
 FRAMES = 600  # so many the program plays by itself. Without a window Godot rests after each, so they take more than 4 seconds
 START_LIMIT = 90
@@ -92,6 +122,84 @@ def _origins(made):
     return text, [file.as_posix() for file in files if not {file.as_posix(), *(folder.as_posix() for folder in file.parents)} & set(known)]
 
 
+def about(path):
+    """What Assets/ABOUT.txt says: {"": [what the game is], and the lines under each heading that is there}. {} when it says nothing."""
+    text = path.read_text(encoding="utf-8-sig", errors="replace") if path.is_file() else ""
+    if PONGS.is_file() and text.split() == PONGS.read_text(encoding="utf-8-sig").split():
+        return {}  # nobody has written anything about this game yet
+    said, under = {}, ""
+    for line in filter(None, map(str.strip, text.splitlines())):
+        if line in HEADINGS:
+            under = line
+        else:
+            said.setdefault(under, []).append(line)
+    return said
+
+
+def _wrapped(line):
+    hang = re.match(r"\d\. |- |", line)[0]
+    return line if line.startswith(" ") else textwrap.fill(line, 78, subsequent_indent=" " * len(hang), break_long_words=False, break_on_hyphens=False)
+
+
+def readme(made, name, kind, version, home):
+    """The words of READ ME.txt. `home` is where the game keeps what it keeps, as Godot says it: "godot/app_userdata/My Game"."""
+    its = about(made / ABOUT)
+    framed = (made / "Assets/Game/Frame.cs").is_file()  # a game that was made earlier has keys of its own
+    keys = FRAMES_KEYS if framed else FRAMES_KEYS[-1:] if (made / "Assets/Game/BugReporter.cs").is_file() else ()
+    begins, get_there = KEPT[kind]
+    above, _, last = home.rpartition("/")
+    folder = (begins + (above if kind == "linux" else re.sub(r"^godot\b", "Godot", above))).rstrip("/")
+    parts = {"How to start it": [f"{i}. {step.format(name=name)}" for i, step in enumerate(PRESS[kind], 1)],
+             "Keys": [*its.get("Keys", []), *keys],
+             "Known problems": ["- " + line.lstrip("-* ") for line in its.get("Known problems", [])],
+             "How to get rid of it": ["1. Delete the game.", f"2. {get_there}", "   " + (folder.replace("/", "\\") if kind == "windows" else folder),
+                                      f"3. Delete the folder {last} in there. It holds " + (
+                                          "your best score, your settings and the problems that you have reported." if framed else "what the game has kept.")],
+             "About this program": [*(["Made by " + ", ".join(its["Made by"])] if its.get("Made by") else []), f"Version {version}, for {CALLED[kind]}",
+                                    "It has free programs of others in it. What their makers say stands in LICENSES.txt."]}
+    text = [name, "=" * len(name), "", *([_wrapped(" ".join(its[""])), ""] if its.get("") else [])]
+    for heading, lines in parts.items():
+        text += [heading.upper(), *map(_wrapped, lines), ""] if lines else []
+    return "\n".join(text)
+
+
+def _icons(folder):
+    """The pictures in this folder in one file, as Windows wants it and as a Mac does."""
+    data = {int(path.stem): path.read_bytes() for path in folder.glob("*.png")}
+    ico, at = struct.pack("<3H", 0, 1, len(ICO)), 6 + 16 * len(ICO)
+    for size in ICO:
+        ico += struct.pack("<4B2H2I", size % 256, size % 256, 0, 0, 1, 32, len(data[size]), at)
+        at += len(data[size])
+    pieces = b"".join(called.encode() + struct.pack(">I", 8 + len(data[size])) + data[size] for called, size in ICNS.items())
+    return ico + b"".join(data[size] for size in ICO), b"icns" + struct.pack(">I", 8 + len(pieces)) + pieces
+
+
+def _look_into(zipped, name, kind, words, icons):
+    """Raises Problem when somebody would get a program without READ ME, or with another icon than the game's."""
+    with zipfile.ZipFile(zipped) as z:
+        def only(ending):
+            found = [entry for entry in z.namelist() if entry.endswith("/" + ending)]
+            return z.read(found[0]) if len(found) == 1 else b""
+        if only(README).decode("utf-8-sig", errors="replace").replace("\r\n", "\n") != words:
+            raise godot_run.Problem(f"{README} does not lie in the .zip as it was written")
+        # Windows shows what is in the program itself, a Mac what lies beside it. On Linux only the window has a picture, out of the game's own files
+        holds = only({"windows": name + ".exe", "mac": "Contents/Resources/icon.icns", "linux": name + ".pck"}[kind])
+    sizes = {"windows": ICO, "mac": (), "linux": (256,)}[kind]
+    if not all(piece in holds for piece in [(icons / f"{size}.png").read_bytes() for size in sizes] or [_icons(icons)[1]]):
+        raise godot_run.Problem("the game's icon is not in the program that Godot has made")
+
+
+def _version(slug, commit):
+    """The day, and a letter when the game may have changed since the program that was made earlier on that day."""
+    day = datetime.date.today().isoformat()
+    for letter in ("", *"bcdefghijklmnopqrstuvwxyz"):
+        made = [path for kind in KINDS if (path := fc.studio_root() / "programs" / f"{slug}-{day}{letter}-{kind}.txt").is_file()]
+        if not made or re.fullmatch("[0-9a-f]+", commit) and all(
+                f"\nMade from: {commit}\n" in path.read_text(encoding="utf-8", errors="replace") for path in made):
+            break
+    return day + letter
+
+
 def _dotnets_licences(names):
     """The licence texts of the .NET that is in the program, out of the very packages that it came from."""
     ran = godot_run.run([shutil.which("dotnet"), "nuget", "locals", "global-packages", "--list"], Path.cwd(), 60)
@@ -109,21 +217,36 @@ def _dotnets_licences(names):
     return "\n\n".join(texts)
 
 
-def _export(godot, made, game, name, kind, work, report):
-    """Let Godot make the program out of a copy. Returns the folder that is to be packed."""
+def _export(godot, made, game, name, kind, version, draft, work, report):
+    """Let Godot make the program out of a copy. Returns (the folder that is to be packed, the words of READ ME, from what the icon was made)."""
     what, processors, ending, dotnets = KINDS[kind]
     options = {"custom_template/release": str(setup_computer.part(kind)), "binary_format/architecture": processors,
                "dotnet/include_debug_symbols": False}  # with them the program names the folders of this computer, and so its owner
-    settings = {}
+    icons = work / "icon"
+    icons.mkdir()
+    settings = {"application/config/icon": "res://" + ICON}  # the window shows it, and so does the taskbar
+    numbers = version[:10].replace("-0", "-").replace("-", ".")  # Windows and the Mac want nothing else
+    if kind == "windows":
+        four = f"{numbers}.{ord(version[10:] or 'a') - ord('a')}"
+        options |= {"application/icon": str(work / "icon.ico"), "application/product_name": name, "application/file_description": name,
+                    "application/company_name": ", ".join(about(made / ABOUT).get("Made by", [])),
+                    "application/file_version": four, "application/product_version": four}
     if kind == "mac":
         options |= {"application/bundle_identifier": "seedworks.grove." + re.sub(r"[^A-Za-z0-9-]", "-", game["slug"]),
+                    "application/icon": str(work / "icon.icns"), "application/version": numbers, "application/short_version": numbers,
                     "codesign/codesign": 1}  # Godot's own, without a name: a Mac with Apple's processor starts nothing without any
-        settings = {"rendering/textures/vram_compression/import_etc2_astc": True}  # Godot makes none for a Mac without
+        settings |= {"rendering/textures/vram_compression/import_etc2_astc": True}  # Godot makes none for a Mac without
     given = work / "program.json"
-    given.write_text(json.dumps({"platform": what, "options": options, "settings": settings, "licences": str(work / "godot.txt")}),
+    given.write_text(json.dumps({"platform": what, "options": options, "settings": settings, "licences": str(work / "godot.txt"),
+                                 "title": str(game["title"]), "draft": str(draft or ""), "icon": str(icons), "told": str(work / "told.json")}),
                      encoding="utf-8")
     godot_run._must(godot_run.verdict(godot_run.windowless(godot, made, "--script", str(SCRIPT), "--", str(given), timeout=120,
                                                            log=work / "1.log"), "writing how the program is made"))
+    told = json.loads((work / "told.json").read_text(encoding="utf-8"))
+    for file, data in zip(("icon.ico", "icon.icns"), _icons(icons)):
+        (work / file).write_bytes(data)
+    shutil.copyfile(icons / "256.png", made / ICON)
+    (made / "Assets" / "VERSION.txt").write_text(version + "\n", encoding="utf-8", newline="\n")
     (made / "Game.sln").write_text(SOLUTION, encoding="utf-8")
     godot_run._must(godot_run.import_assets(godot, made) or godot_run.build(made))  # Godot does not say why a build failed
     report(f"Making the program for {CALLED[kind]}. This takes a minute or two, and longer the first time, when .NET fetches its parts.")
@@ -148,7 +271,10 @@ def _export(godot, made, game, name, kind, work, report):
     if origins := _origins(made)[0]:
         texts.insert(1, "Pictures, sounds and fonts\n\n" + origins)
     (folder / "LICENSES.txt").write_text(("\n\n" + "=" * 100 + "\n\n").join(texts), encoding="utf-8", newline="\n")
-    return folder
+    words = readme(made, name, kind, version, told["home"])
+    # An old Notepad knows neither a line's end without \r nor, without the mark in front, a letter such as an umlaut
+    (folder / README).write_bytes(words.replace("\n", "\r\n").encode("utf-8-sig") if kind == "windows" else words.encode("utf-8"))
+    return folder, words, told["icon"]
 
 
 def _pack(folder, kind, to):
@@ -209,20 +335,22 @@ def make(game_dir, kind=HERE, report=godot_run._say):
     """Make the program. Returns (the .zip, the text that says what was seen)."""
     game = godot_run._game(game_dir, is_set_up=True)
     godot_run._must(godot_run._hidden(game))
-    about, godot = json.loads((game / "game.json").read_text(encoding="utf-8-sig")), godot_run._its_godot(game)
+    its, godot = json.loads((game / "game.json").read_text(encoding="utf-8-sig")), godot_run._its_godot(game)
     if not setup_computer.part(kind).is_file():
         raise godot_run.Problem(setup_computer.to_get_part(kind))
-    name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "", str(about["title"])).strip(" .")[:60] or about["slug"]  # what no system allows in a name
-    today = datetime.date.today().isoformat()
-    to = fc.studio_root() / "programs" / f"{about['slug']}-{today}-{kind}.zip"
+    name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "", str(its["title"])).strip(" .")[:60] or its["slug"]  # what no system allows in a name
+    commit = godot_run._commit(game)
+    version = _version(its["slug"], commit)
+    to = fc.studio_root() / "programs" / f"{its['slug']}-{version}-{kind}.zip"
     with godot_run._Work() as work:
         report("Preparing the game.")
         made, zipped = work / "game", work / to.name
-        commit = godot_run._commit(game)
         godot_run.copy(game, made)
         _strip(made)
-        unknown = _origins(made)[1]
-        _pack(_export(godot, made, about, name, kind, work, report), kind, zipped)
+        unknown, said = _origins(made)[1], about(made / ABOUT)
+        folder, words, icon = _export(godot, made, its, name, kind, version, drafts.chosen(game), work, report)
+        _pack(folder, kind, zipped)
+        _look_into(zipped, name, kind, words, work / "icon")
         if can_start(kind):
             report("Starting it once, without a window, as somebody would who has neither Godot nor .NET.")
             seen = f"It was started on this computer and ran for {start(zipped, kind, work):.0f} seconds without a window and without an error."
@@ -240,12 +368,17 @@ def make(game_dir, kind=HERE, report=godot_run._say):
                                     "take its place. Close it there, and make the program once more")
         finally:
             part.unlink(missing_ok=True)
-    also = "" if re.search(r'^config/icon="[^"]', (game / "project.godot").read_text(encoding="utf-8"), re.M) else (
-        "The game has no icon of its own, so the program shows Godot's.\n")
+    missing = [what for key, what in (("", "what the game is about"), ("Keys", "its keys"), ("Made by", "who made it")) if not said.get(key)]
+    also = f"{README} in it says how to start it" + (f", but not {' or '.join(missing)}. Tell Claude, if you want that in it" if missing else "") + "."
+    if not said.get("Known problems"):
+        also += " It names no known problem. If you know of one, tell Claude that too."
+    also += {"own": "", "figure": "\nIts icon was made from a picture of the game. Claude can draw one of its own, if you want another.",
+             "letter": "\nIts icon is a plain one, for the game has no picture that would do. Claude can draw one, if you want."}[icon] + "\n"
     if unknown:
         also += (f"Nobody has written down where these come from: {godot_run._few(unknown)}. Find out whether you may give them away "
                  "before you give away the program.\n")
-    text = f"{name} for {CALLED[kind]}, made on {today}.\n{seen}\n{also}For whoever gets it: {PRESS[kind]}\nMade from: {commit}\n"
+    press = " ".join(PRESS[kind]).format(name=name)
+    text = f"{name} for {CALLED[kind]}, version {version}.\n{seen}\n{also}For whoever gets it: {press}\nMade from: {commit}\n"
     to.with_suffix(".txt").write_text(text, encoding="utf-8", newline="\n")
     return to, text
 

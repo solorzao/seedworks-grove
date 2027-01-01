@@ -1,13 +1,15 @@
 """tools/program.py: a game becomes a program that somebody can be given (C8, C24).
 
-No Godot is started here. What Godot and the finished program did stands in docs/engine-seams.md, and these tests put their words into
+Godot is started here only to draw icons. What Godot and the finished program did stands in docs/engine-seams.md, and these tests put their words into
 the mouth of stand-ins: a program is kept only when it was seen to run, and it holds what belongs into it and nothing else.
 """
 import contextlib
 import io
 import json
 import os
+import struct
 import sys
+import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -44,8 +46,9 @@ class Program(Base):
         (runtime / "LICENSE.TXT").write_text("DOTNET'S OWN", encoding="utf-8")
         (runtime / "THIRD-PARTY-NOTICES.TXT").write_text("OF OTHERS", encoding="utf-8")
         self.seen, self.exported, self.said, self.deps, self.ran = {}, HEADER, HEADER + PLAYS, DEPS, 5.0
+        self.icon, self.godots_icon, self.commit = "figure", False, "0a1b2c3"
         for patch in (mock.patch.multiple(godot_run, windowless=self.windowless, run=self.run_, import_assets=lambda *_: None, build=lambda *_: None,
-                                          _its_godot=lambda game: "godot", _commit=lambda game: "0a1b2c3"),
+                                          _its_godot=lambda game: "godot", _commit=lambda game: self.commit),
                       mock.patch.object(setup_computer, "part", lambda kind: self.parts / setup_computer.PARTS[kind][0]),
                       mock.patch.object(program.shutil, "which", return_value="dotnet"),
                       mock.patch.object(program.platform, "machine", return_value="x86_64"), mock.patch.object(program, "HERE", "linux")):
@@ -57,17 +60,24 @@ class Program(Base):
         if args[0] == "--script":
             self.seen["given"] = json.loads(Path(args[-1]).read_text(encoding="utf-8"))
             Path(self.seen["given"]["licences"]).write_text("GODOT'S OWN", encoding="utf-8")
+            Path(self.seen["given"]["told"]).write_text('{"home": "godot/app_userdata/Frog", "icon": "%s"}' % self.icon, encoding="utf-8")
+            for size in (16, 32, 48, 64, 128, 256, 512, 1024):
+                (Path(self.seen["given"]["icon"]) / ("%d.png" % size)).write_bytes(b"picture of %d" % size)
             return godot_run.Ran(0, HEADER, "")
         self.seen["files"] = sorted(path.relative_to(made).as_posix() for path in made.rglob("*") if path.is_file())
-        out = Path(args[-1])
+        self.seen["version"] = (made / "Assets/VERSION.txt").read_text(encoding="utf-8")
+        out, options = Path(args[-1]), self.seen["given"]["options"]
+        shown = b"" if self.godots_icon else Path(options.get("application/icon") or made / program.ICON).read_bytes()
         if self.exported == HEADER and out.suffix == ".zip":
             with zipfile.ZipFile(out, "w") as z:
                 entry = zipfile.ZipInfo("Frog.app/Contents/MacOS/Frog")
                 entry.external_attr = 0o100755 << 16
                 z.writestr(entry, "x")
                 z.writestr("Frog.app/Contents/Resources/data_Game/Game.deps.json", self.deps)
+                z.writestr("Frog.app/Contents/Resources/icon.icns", shown)
         elif self.exported == HEADER:
-            out.write_text("x", encoding="utf-8")
+            out.write_bytes(b"MZ" + shown)
+            out.with_suffix(".pck").write_bytes(b"GDPC" + shown)
             (out.parent / "data_Game").mkdir()
             (out.parent / "data_Game" / "Game.deps.json").write_text(self.deps, encoding="utf-8")
         return godot_run.Ran(0, self.exported, "")
@@ -99,13 +109,15 @@ class Program(Base):
         code, out, err = self.make()
         self.assertEqual((code, err), (0, ""))
         self.assertEqual({path: path.read_bytes() for path in self.game.rglob("*") if path.is_file()}, before)
-        self.assertEqual(self.seen["files"], ["Assets/Game/Boot.cs", "Assets/levels.txt", "Game.csproj", "Game.sln", "project.godot"])
+        self.assertEqual(self.seen["files"], ["Assets/Game/Boot.cs", "Assets/VERSION.txt", "Assets/levels.txt", "Game.csproj", "Game.sln",
+                                              program.ICON, "project.godot"])
         self.assertEqual(self.made(), ["-linux.txt", "-linux.zip"])
         path = next((self.root / "programs").glob("*.zip"))
         self.assertTrue(out.endswith("The program: %s\n" % path), out)
         with zipfile.ZipFile(path) as z:
             modes = {entry.filename: entry.external_attr >> 16 & 0o777 for entry in z.infolist()}
-            self.assertEqual(modes, {"Frog the Hop/Frog the Hop.x86_64": 0o755, "Frog the Hop/data_Game/Game.deps.json": 0o644, "Frog the Hop/LICENSES.txt": 0o644})
+            self.assertEqual(modes, {"Frog the Hop/" + name: 0o644 if name != "Frog the Hop.x86_64" else 0o755 for name in (
+                "Frog the Hop.x86_64", "Frog the Hop.pck", "data_Game/Game.deps.json", "LICENSES.txt", "READ ME.txt")})
             texts = z.read("Frog the Hop/LICENSES.txt").decode("utf-8")
         for words in ("GODOT'S OWN", "DOTNET'S OWN", "OF OTHERS", program.LICENCE.read_text(encoding="utf-8")):
             self.assertIn(words, texts)
@@ -129,7 +141,7 @@ class Program(Base):
     def test_it_is_started_as_somebody_would_who_has_nothing_of_all_this(self):
         with mock.patch.dict(os.environ, DOTNET_ROOT="/usr/share/dotnet", GODOT_BIN="/opt/godot"):
             out = self.make()[1]
-        self.assertEqual(self.seen["beside"], ["Frog the Hop.x86_64", "LICENSES.txt", "data_Game"])
+        self.assertEqual(self.seen["beside"], ["Frog the Hop.pck", "Frog the Hop.x86_64", "LICENSES.txt", "READ ME.txt", "data_Game"])
         self.assertIn("--headless", self.seen["started"])
         self.assertEqual({self.seen["env"][name] for name in ("PATH", "DOTNET_ROOT", "GODOT_BIN", "STUDIO_ROOT")}, {""})
         self.assertNotIn(self.seen["env"]["HOME"], ("", os.environ.get("HOME")))
@@ -222,9 +234,123 @@ class Program(Base):
         with mock.patch.object(program.platform, "machine", return_value="aarch64"):
             self.assertIn("\nNobody has started it. ", self.make()[1])
 
+    def readme(self, kind="linux"):
+        with zipfile.ZipFile(next((self.root / "programs").glob("*-%s.zip" % kind))) as z:
+            return z.read("Frog the Hop/READ ME.txt")
+
+    def write(self, name, text):
+        (self.game / name).write_text(text, encoding="utf-8")
+
+    def test_read_me_says_what_whoever_gets_the_game_has_to_know(self):
+        self.write(program.ABOUT, "A frog hops\nover a river.\r\n\r\nKeys\nSpace: hop\n\nMade by\nAnn Ex\u00e4mple\n\nKnown problems\n- It is %s.\n" % ("wet " * 30))
+        self.write("Assets/Game/Frame.cs", "")
+        for kind, press, folder in (("linux", "Frog the Hop.x86_64", "~/.local/share/godot/app_userdata"), ("windows", "Run anyway", "%APPDATA%\\Godot\\app_userdata"),
+                                    ("mac", "Open Anyway", "~/Library/Application Support/Godot/app_userdata")):
+            with self.subTest(kind):
+                out = self.make("--for", kind)[1]
+                data = self.readme(kind)
+                self.assertEqual((data.startswith(b"\xef\xbb\xbf"), data.count(b"\r\n") == data.count(b"\n")), (kind == "windows",) * 2)  # the old Notepad
+                text = data.decode("utf-8-sig").replace("\r\n", "\n")
+                self.assertTrue(text.startswith("Frog the Hop\n============\n\nA frog hops over a river.\n\nHOW TO START IT\n1. "), text)
+                self.assertIn("\nKEYS\nSpace: hop\nEscape: pause and settings\nM: sound off and on\nF11: the whole screen\nF9: report a problem\n\nKNOWN PROBLEMS\n- It is wet", text)
+                self.assertIn("\n   %s\n3. Delete the folder Frog in there. " % folder, text)
+                self.assertIn(press, " ".join(text.split()))
+                self.assertRegex(text, r"\nMade by Ann Ex\u00e4mple\nVersion \d{4}-\d\d-\d\d, for ")
+                self.assertLess(max(map(len, text.split("\n"))), 79)
+                self.assertIn("\nREAD ME.txt in it says how to start it.\n", out)
+
+    def test_what_nobody_has_written_down_is_left_out_and_nobody_is_named(self):
+        pongs = self.tmp / "ABOUT.txt"
+        pongs.write_text("Two paddles.\n\nKeys\nW: up\n", encoding="utf-8")
+        for name, text in (("none", None), ("one that is empty", ""), ("the template's", "Two paddles.\r\n\r\nKeys\r\nW: up")):
+            with self.subTest(name), mock.patch.object(program, "PONGS", pongs):
+                if text is not None:
+                    self.write(program.ABOUT, text)
+                out, words = self.make()[1], self.readme().decode("utf-8")
+                for left_out in ("KEYS", "KNOWN PROBLEMS", "Made by", "paddles", "F9", "Escape"):
+                    self.assertNotIn(left_out, words)
+                self.assertIn("but not what the game is about or its keys or who made it. Tell Claude, ", out)
+                self.assertIn(" It names no known problem. If you know of one, tell Claude that too.\n", out)
+        (self.game / program.ABOUT).unlink()
+        self.write("Assets/Game/BugReporter.cs", "")
+        self.make()
+        self.assertIn("KEYS\nF9: report a problem\n\n", self.readme().decode("utf-8"))  # and no pause that an older game does not have
+
+    def test_a_game_that_has_changed_on_the_same_day_gets_a_letter(self):
+        versions = []
+        for self.commit, kind in (("0a1b2c3", "linux"), ("0a1b2c3", "windows"), ("0a1b2c3", "linux"), ("4d5e6f7", "linux"), ("4d5e6f7+changes", "linux"),
+                                  ("4d5e6f7+changes", "windows")):
+            self.make("--for", kind)
+            versions.append(self.seen["version"].strip()[10:])
+        self.assertEqual(versions, ["", "", "", "b", "c", "d"])
+        self.assertEqual(self.made(), ["-linux.txt", "-linux.zip", "-windows.txt", "-windows.zip", "b-linux.txt", "b-linux.zip", "c-linux.txt", "c-linux.zip",
+                                       "d-windows.txt", "d-windows.zip"])
+
+    def test_windows_shows_the_version_and_the_maker_that_stands_in_the_game(self):
+        self.make("--for", "windows")
+        self.assertRegex(self.seen["given"]["options"]["application/file_version"], r"^\d{4}\.[1-9]\d?\.[1-9]\d?\.0$")
+        self.assertEqual(self.seen["given"]["options"]["application/company_name"], "")
+        self.write(program.ABOUT, "A frog.\n\nMade by\nAnn Example\n")
+        self.make("--for", "windows")
+        self.assertEqual(self.seen["given"]["options"]["application/company_name"], "Ann Example")
+
+    def test_one_with_godots_icon_or_without_read_me_is_not_kept(self):
+        self.godots_icon = True
+        for kind in program.KINDS:
+            with self.subTest(kind):
+                code, _, err = self.make("--for", kind)
+                self.assertEqual((code, self.made()), (1, []))
+                self.assertIn("the game's icon is not in the program", err)
+        self.godots_icon = False
+        with mock.patch.object(program, "_pack", lambda folder, kind, to, pack=program._pack: ((folder / program.README).unlink(), pack(folder, kind, to))):
+            code, _, err = self.make()
+        self.assertEqual((code, self.made()), (1, []))
+        self.assertIn("READ ME.txt does not lie in the .zip as it was written", err)
+
+    def test_from_what_the_icon_was_made_is_said(self):
+        for self.icon, words in (("figure", "\nIts icon was made from a picture of the game. "), ("letter", "\nIts icon is a plain one, "), ("own", "")):
+            out = self.make()[1]
+            self.assertIn(words, out)
+        self.assertNotIn("icon", out)
+
     def test_without_godots_own_part_it_says_what_to_fetch_and_how_big_it_is(self):
         (self.parts / setup_computer.PARTS["windows"][0]).unlink()
         code, _, err = self.make("--for", "windows")
         self.assertEqual((code, self.seen), (1, {}))
         for words in ("type: python tools/setup_computer.py --program windows\n", "37 MB", "53 MB more from nuget.org", "Say to Claude that it may fetch that"):
             self.assertIn(words, err)
+
+
+@unittest.skipUnless(godot_run.binary(), "there is no Godot here")
+class Icon(Base):
+    """What tools/godot_program.gd draws. Whether it looks good was seen with eyes, for a frog, an owl, pancakes, ships and a race at breakfast."""
+
+    def drawn(self, title, **pictures):
+        """({size: the picture}, from what it was made)"""
+        made = self.tmp / ("game-%d" % len(list(self.tmp.iterdir())))
+        (made / "icon").mkdir(parents=True)
+        (made / "project.godot").write_text('config_version=5\n[application]\nconfig/name="A: b"\n', encoding="utf-8")
+        for name, inside in pictures.items():
+            (made / "Assets/Art").mkdir(parents=True, exist_ok=True)
+            (made / "Assets/Art" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">%s</svg>' % inside, encoding="utf-8")
+        given = made / "given.json"
+        given.write_text(json.dumps({"platform": "Linux", "options": {}, "settings": {}, "licences": str(made / "l.txt"), "title": title, "draft": "",
+                                     "icon": str(made / "icon"), "told": str(made / "told.json")}), encoding="utf-8")
+        ran = godot_run.windowless(godot_run.binary(), made, "--script", str(program.SCRIPT), "--", str(given), timeout=60, log=made / "log")
+        self.assertIsNone(godot_run.verdict(ran, "drawing the icon"))
+        told = json.loads((made / "told.json").read_text(encoding="utf-8"))
+        self.assertRegex(told["home"], r"^[Gg]odot/app_userdata/A- b$")  # Godot itself says under which name a game keeps its things
+        found = {int(path.stem): path.read_bytes() for path in (made / "icon").iterdir()}
+        self.assertEqual({size: struct.unpack(">2I", data[16:24]) for size, data in found.items()}, {size: (size, size) for size in {*program.ICO, *program.ICNS.values()}})
+        return found, told["icon"]
+
+    def test_it_is_the_games_own_or_the_figure_called_like_the_game_or_its_letter(self):
+        owl, mouse = '<circle r="30" fill="#e08020"/>', '<circle r="45" fill="#808890"/><circle r="9" fill="#fff"/><circle r="5" fill="#f00"/>'
+        alone = self.drawn("The Owls", owl=owl)
+        self.assertEqual(alone[1], "figure")
+        self.assertEqual(self.drawn("The Owls", owl=owl, mouse=mouse, glow='<circle r="49" fill="#fff" opacity="0.3"/>'), alone)
+        self.assertEqual(self.drawn("Night", owl=owl, mouse=mouse), self.drawn("Night", mouse=mouse))
+        self.assertEqual(self.drawn("The Owls", owl=owl, icon=mouse)[1], "own")
+        letters = [self.drawn(title) for title in ("Frog", "\u732b")]
+        self.assertEqual([of for _, of in letters], ["letter"] * 2)
+        self.assertNotEqual(letters[0][0], letters[1][0])
