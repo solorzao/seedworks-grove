@@ -725,8 +725,13 @@ namespace Game.Tests
             Root.AddChild(sounds);
             Melody theme = new Melody(4);
             Tune tune = new Tune(Mood.Sad, 3, theme: theme), next = new Tune(Mood.Merry, 3, theme: theme);
+            Sounds.Silent = true; // a game that goes on comes again through the great moment of an hour ago
+            sounds.Moment(theme);
+            for (int i = 0; i < 60; i++) sounds.Step();
+            Sounds.Silent = false;
             for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Sing(tune); sounds.Step(); await Seconds(0.01); }
             for (int i = 0; i < 60; i++) sounds.Step();
+            Check(Sounds.Heard(theme) == 0 && sounds.GetChildCount() == 1, "a game that was closed and goes on plays a great moment that is long over");
             AudioStreamPlayer under = (AudioStreamPlayer)sounds.GetChild(0);
             Check(under.VolumeDb > -15f, "the tune is not there");
             sounds.Moment(theme);
