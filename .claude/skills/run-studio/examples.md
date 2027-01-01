@@ -101,7 +101,25 @@ Only for a game with several places: whats_next.py names it, and gives the field
 }
 ```
 
+## Another way for your story
+Only for a game whose story stands on its page as a line, after they have pressed "Show me other ways": whats_next.py gives the field. Names and sentences are the designer's as they stand, what becomes better and what is lost. The page draws the line of each, so the text tells nothing of how they go.
+```json
+{
+ "title": "The Frog: which way shall your story go?",
+ "text": "You said that nothing ever goes wrong on the way to the last garden. The studio has drawn two ways in which something does. What is new, changed and gone is marked in each line.\n\nIt suggests the first: the frog has to ask for help there, and that is what the whole story is about.",
+ "fields": [
+  {"id": "way", "label": "Which way shall it go?", "help": "Click one. What should be different in it you can write below, and you see it drawn once more.", "suggest": "a", "words": "may",
+   "choices": [{"id": "a", "label": "The cup falls", "means": "The frog loses all it has carried, and has to ask once more. The quiet walk over the hill is lost", "story": "docs/drafts/story-1a.txt", "decides": ["take-story story-1a"], "outcome": "Your story goes like this from now on. The studio looks what that changes in your game."},
+               {"id": "b", "label": "The snail was first", "means": "Somebody else tells the frog the truth, and too early. The surprise at the pond is smaller", "story": "docs/drafts/story-1b.txt", "decides": ["take-story story-1b"], "outcome": "Your story goes like this from now on. The studio looks what that changes in your game."},
+               {"id": "none", "label": "Leave it as it is", "means": "Nothing changes", "outcome": "Your story stays as it was."}]}
+ ],
+ "about": ["frog ways", "frog W-1a2b3c"],
+ "then": "The game is games/frog. Their click has taken the way already, and whats_next.py names what it means for the plan. Only their words are left: the designer agent writes two or three more ways after them, from docs/story.txt as it is now (docs/drafts/story-2a.txt and so on), and you ask anew like this. Then close this one, and commit games/frog/docs and log/events.jsonl."
+}
+```
+
 ## The yes to the plan
+In a game that tells a story `docs/story.txt` stands first in `show`, and the card draws its line.
 The text says nothing about when building begins: the page does, for it can begin before the yes.
 Here the sketch was T-0001. What the person has said about it stands in the text as done: "You said that the cars come too fast. They are slower now." Without a sketch the line `play` and the sentence about it stay away.
 ```json
