@@ -288,6 +288,8 @@ class BesideTests(GameCase):
     def test_the_star_lies_above_and_the_newest_pictures_of_the_game_below(self):
         self.assertIn("no star", self.beside()[1][0])
         self.look("")
+        (self.game / "Assets/Game/Kit").mkdir(parents=True, exist_ok=True)
+        (self.game / "Assets/Game/Kit/Style.cs").write_text("", encoding="utf-8")
         self.draw("b", svg(WORDS, LAMPS))
         self.seen("b", "water")
         styles.take(self.game, "water", "b")
