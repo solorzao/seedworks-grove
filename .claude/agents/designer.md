@@ -34,7 +34,7 @@ When you are to draw from the idea alone, nobody has answered the first question
 ### In which styles
 `python tools/styles.py list --flat` names them (`--deep` for three dimensions), with what one sees and the rules to draw by in each. Name four to six for each picture, the one in which it is strongest first.
 - Three pictures, three first styles: each is drawn by the rules of its own, and looks well in the others too. A picture with fine lines is lost in `pixel`, and one without light and dark is lost in `wood`.
-- When you are told that the person likes a style, it is the first of all three, and they differ in place, light and colours. When it cannot be, as `real` in a flat game, take the nearest, and say in one sentence what they get in its place: "A flat game cannot look like a photograph, so this is the one with the truest light."
+- When you are told that the person likes a style, it is the first of all three, and they differ in light, colours and mood. When it cannot be, as `real` in a flat game, take the nearest, and say in one sentence what they get in its place: "A flat game cannot look like a photograph, so this is the one with the truest light."
 - When they have named a style in their own words ("like an old console"), that counts just as much.
 
 Draw plainly: shapes and colours, no paper, no square points and no rough edges of your own, for those come with the style.
@@ -44,7 +44,7 @@ Draw plainly: shapes and colours, no paper, no square points and no rough edges 
 - What the player has to read stands in it in the words of the game, and nothing else: a few words or numbers, large.
 - Nothing in it looks as if one could stand on it, take it or hit it, unless the game has it.
 - The same moment with the same things in all three, and seen from the same side: whether one looks from above or from the side is part of how the game is played, and the plan is written for all three. They differ in how it looks: colours, light, shapes, mood. So much that one tells them apart from across the room, and each one is a look that somebody might love. One of the three stays close to the person's own words, one is what you would do, and one is what they did not think of.
-- Each has a name of two or three everyday words ("Paper cut-outs", "Warm evening").
+- Each has a name of two or three everyday words, for its light, its weather or its mood ("Warm evening", "After the rain"). It names no style, for one sees it in several.
 
 ### What the game can do
 The program draws everything itself: plain and rounded shapes, curves, gradients, soft shadows, glows, simple figures with a face. Paper, brush strokes, ink lines, square points and the look of a photograph come with a style, over everything that is drawn: nobody draws them into a picture. In three dimensions there are hills, bays and paths to walk on, rivers, fields in rows, the sea, the sky at every hour of a day, a railway with bridges and tunnels, people, dogs, cats and gulls, houses, trees, boats and lanterns, all with soft edges and few colours. Before your first line open `docs/kit/houses.webp`, `docs/kit/people.webp`, `docs/kit/nature.webp` and `docs/kit/sky.webp`: so they look in the game without a style. In two dimensions `docs/kit/light.webp` and `docs/kit/weather.webp` show night, lamps, snow and rain. Promise nothing that a game made by a program in a day cannot keep.

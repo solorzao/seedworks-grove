@@ -54,19 +54,19 @@ After their yes, beside the pictures and the sketch: nothing waits for it. How b
 ```
 
 ## Which picture is it?
-Three pictures of the designer, in the order in which they lie beside each other, each in four to six `styles`, the one that suits it best first. `python tools/styles.py show` has drawn them, and the page shows each style from three sides: the whole, the evening, and near. The label is the name of the look and `means` one sentence of what one sees: both stand below the picture, and the label comes onto their page with the choice. Only the last choice, `none`, has no picture. In a game with three dimensions there is one scene, so one choice with a picture, `docs/drafts/scene.cs`, and `none`. When they have said that they like a style, the text says what became of that: "You liked pixel art: it comes first in all three", or that it does not fit, and what is nearest. The click takes picture and style, and writes both down.
+Three pictures of the designer, in the order in which they lie beside each other, each in four to six `styles`, the one that suits it best first. `python tools/styles.py show` has drawn them, and the page shows each style from three sides: the whole, the evening, and near. The label is the name of the picture, which tells its light, its weather or its mood and never a style, and `means` one sentence of what one sees: both stand below the picture, and the label comes onto their page with the choice. Only the last choice, `none`, has no picture. In a game with three dimensions there is one scene, so one choice with a picture, `docs/drafts/scene.cs`, and `none`. When they have said that they like a style, the text says what became of that: "You liked pixel art: it comes first in all three", or that it does not fit, and what is nearest. The click takes picture and style, and writes both down.
 ```json
 {
  "title": "The Frog: which of these is your game?",
  "text": "This is how your frog game could look. It is not built yet: these are three pictures of the same moment, and the game's own code has drawn each of them in several styles. Look at them in the evening and from close by, too. What you take is the star that your whole game follows.\n\nThe studio suggests the night, as a comic: the frog is the one bright thing in it, so nobody loses sight of it between the cars.\n\nNothing waits for your answer. Until it is there, the studio goes by the picture that it suggests.",
  "fields": [
   {"id": "look", "label": "Which one is it?", "help": "Below you can say what should be different in it.", "into": "docs/direction.md#Look", "suggest": "b", "words": "may",
-   "choices": [{"id": "a", "label": "Toy cars", "means": "A sunny road with round, shiny cars, and a green frog that looks up at you", "picture": "docs/drafts/a.svg",
-                "styles": ["book", "paper", "water", "pixel"], "outcome": "Your game is drawn like this from now on."},
+   "choices": [{"id": "a", "label": "Sunny road", "means": "A bright road with round, shiny cars, and a green frog that looks up at you", "picture": "docs/drafts/a.svg",
+                "styles": ["book", "paper", "water", "pixel"]},
                {"id": "b", "label": "Warm night", "means": "A dark blue road, headlights that glow, and a frog as yellow as a lamp", "picture": "docs/drafts/b.svg",
-                "styles": ["comic", "pixel", "water", "wood"], "outcome": "Your game is drawn like this from now on."},
-               {"id": "c", "label": "Paper cut-outs", "means": "Everything is cut out of coloured paper, with soft shadows below it", "picture": "docs/drafts/c.svg",
-                "styles": ["paper", "book", "water", "pixel"], "outcome": "Your game is drawn like this from now on."},
+                "styles": ["comic", "pixel", "water", "wood"]},
+               {"id": "c", "label": "After the rain", "means": "Puddles that mirror the sky, cars that splash, and a frog in a red raincoat", "picture": "docs/drafts/c.svg",
+                "styles": ["water", "paper", "book", "pixel"]},
                {"id": "none", "label": "None of these", "means": "Say below what is missing. You get three others"}]}
  ],
  "about": ["frog look"],
