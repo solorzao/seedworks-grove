@@ -56,7 +56,7 @@ namespace Game.Runtime
             if (way.Here != _chamber?.Of) Enter(way.Here == null ? null : The(way.Here));
             if (_chamber == null) return;
             _inside = View.Tick;
-            Looks(her.Position, way.Arrived);
+            Glances(her.Position, way.Arrived);
             Burns(View.Tick);
         }
 
@@ -86,7 +86,7 @@ namespace Game.Runtime
         {
             if (_chambers.TryGetValue(room, out Inner there)) return there;
             if (_apart == null) AddChild(_apart = new Node());
-            _heard ??= System.Threading.Tasks.Task.Run(() => Heard.Embers);
+            _heard ??= System.Threading.Tasks.Task.Run(() => new[] { Heard.Latch, Heard.Tock, Heard.Embers });
             (Color wall, Color floor) = room.Trade switch
             {
                 Trade.Clocks => (new Color("7fa097"), new Color("a87850")),
@@ -233,7 +233,7 @@ namespace Game.Runtime
                 Piece(at - half, at + half, 0f, x => foot, it.Wall); if (foot > 0f) Panel(at - half, at + half);
                 Piece(at - half, at + half, head, top, it.Wall);
                 done = at + half;
-                if (one.Is == Built.Door) Leaf(m, at, half); else Opening(it, m, at, half, foot, head, place, one, from > 0f);
+                if (one.Is == Built.Door) DoorLeaf(m, at, half); else Opening(it, m, at, half, foot, head, place, one, from > 0f);
             }
             Piece(done, end, 0f, top, it.Wall); Panel(done, 0.5f * wide);
             if (from == 0f) foreach ((float a, float b) in Between(holes.FindAll(one => one.Foot == 0f).ConvertAll(one => (one.At, one.Half)), 0.5f * wide)) m.Block(Walnut, new Vector3(0.5f * (a + b), 0f, 0.025f), new Vector3(b - a, 0.1f, 0.05f), 0.012f);
@@ -246,7 +246,7 @@ namespace Game.Runtime
             yield return (done, half);
         }
 
-        private static void Leaf(Model m, float x, float half)
+        private static void DoorLeaf(Model m, float x, float half)
         {
             Color wood = Oak.Darkened(0.1f), frame = Walnut;
             m.Block(wood.Darkened(0.2f), new Vector3(x, 0f, -0.14f), new Vector3(2f * half, 2.04f, 0.08f), 0.004f);
@@ -282,7 +282,7 @@ namespace Game.Runtime
                 m.Place = stands;
                 if (it.Of.Trade != Trade.Clocks) // curtains
                 {
-                    Color cloth = Pick(Cloths, (int)it.Of.Trade + 4).Lerp(Linen, 0.3f);
+                    Color cloth = Pick(Fabrics, (int)it.Of.Trade + 4).Lerp(Linen, 0.3f);
                     m.Tube(Brass, 0.014f, 0.014f, new Vector3(x - half - 0.26f, head + 0.13f, 0.1f), new Vector3(x + half + 0.26f, head + 0.13f, 0.1f));
                     for (int side = -1; side <= 1; side += 2)
                         for (int i = 0; i < 4; i++) m.Tube(cloth.Darkened(0.07f * (i % 2)), 0.032f, 0.05f, new Vector3(x + side * (half + 0.2f - 0.075f * i), head + 0.12f, 0.1f), new Vector3(x + side * (half + 0.17f - 0.045f * i), middle - 0.1f, 0.11f), new Vector3(x + side * (half + 0.2f - 0.06f * i), foot - 0.2f, 0.1f));
@@ -421,7 +421,7 @@ namespace Game.Runtime
         }
 
         /// <summary>The camera in a room: all of it is seen, and it goes a little with her.</summary>
-        private void Looks(Vector3 her, bool arrived)
+        private void Glances(Vector3 her, bool arrived)
         {
             Chamber room = _chamber.Of;
             float w = room.Wide / 1000f, d = room.Deep / 1000f, high = _chamber.Top;
@@ -454,7 +454,14 @@ namespace Game.Runtime
         }
 
         /// <summary>Made beside the game as soon as there is a room, so that nothing waits for them.</summary>
-        private static class Heard { internal static readonly float[] Latch = Waves.Knock(210f), Tock = Waves.Clack(), Embers = Waves.Rush(90f, 420f); }
+        /// <summary>Made when a room is there, and never among the sounds of a game without one.</summary>
+        private static class Heard
+        {
+            private static float[] _latch, _tock, _embers;
+            internal static float[] Latch { get { return _latch ??= Waves.Knock(210f); } }
+            internal static float[] Tock { get { return _tock ??= Waves.Clack(); } }
+            internal static float[] Embers { get { return _embers ??= Waves.Rush(90f, 420f); } }
+        }
         private static System.Threading.Tasks.Task _heard;
 
         // The sky of the hour behind a window, hills far away, and at night the stars

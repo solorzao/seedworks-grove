@@ -21,7 +21,7 @@ namespace Game.Runtime
     {
         private static readonly Color Oak = new Color("9a6b45"), Pine = new Color("c39a68"), Walnut = new Color("6a452f"), Brass = new Color("e0b04e"), Steel = new Color("3a3f4a"),
             Linen = new Color("f4ead6"), Brick = new Color("b56a4c"), Crust = new Color("c98542"), Clay = new Color("b9694a");
-        private static readonly Color[] Cloths = { new Color("b5483f"), new Color("3f6f86"), new Color("6f8f52"), new Color("c98a35"), new Color("7a5a86") };
+        private static readonly Color[] Fabrics = { new Color("b5483f"), new Color("3f6f86"), new Color("6f8f52"), new Color("c98a35"), new Color("7a5a86") };
         private static readonly Color[] Books = { new Color("a8433c"), new Color("3f6a82"), new Color("d3a044"), new Color("5f7f4e"), new Color("7a5577"), new Color("e0cfae") };
 
         private MeshInstance3D Furniture(Spot one, Vector3 at) { Model m = new Model(); Furnish(m, one, Trade.Tavern); return Put(m, at, one.Turn); }
@@ -44,7 +44,7 @@ namespace Game.Runtime
                 case Built.Workbench: Workbench(m, trade, n, wide, deep); break;
                 case Built.Counter: Counter(m, trade, n, wide, deep); break;
                 case Built.Chest:
-                    Color chest = n % 2 == 0 ? Pick(Cloths, n).Lerp(Walnut, 0.3f) : Oak;
+                    Color chest = n % 2 == 0 ? Pick(Fabrics, n).Lerp(Walnut, 0.3f) : Oak;
                     m.Block(chest, new Vector3(0f, 0.06f, 0f), new Vector3(wide, 0.36f, deep), 0.03f);
                     Transform3D lid = m.Place;
                     m.Place = lid * Model.Turn(new Vector3(0f, 0.42f, 0f), 90f);
@@ -71,11 +71,11 @@ namespace Game.Runtime
                     }
                     break;
                 case Built.Carpet:
-                    Color cloth = Pick(Cloths, n);
+                    Color cloth = Pick(Fabrics, n);
                     m.Block(cloth, new Vector3(0f, 0f, 0f), new Vector3(wide, 0.022f, deep), 0.008f);
                     m.Block(Linen.Darkened(0.06f), new Vector3(0f, 0.003f, 0f), new Vector3(wide - 0.18f, 0.022f, deep - 0.18f), 0.004f);
                     m.Block(cloth, new Vector3(0f, 0.006f, 0f), new Vector3(wide - 0.26f, 0.022f, deep - 0.26f), 0.004f);
-                    for (int i = 0; i < 3; i++) { m.Place = stands * Model.Turn(new Vector3((i - 1) * wide * 0.28f, 0.009f, 0f), 45f); m.Block(Pick(Cloths, n + 3).Lerp(Linen, 0.35f), Vector3.Zero, new Vector3(0.3f, 0.022f, 0.3f), 0.004f); }
+                    for (int i = 0; i < 3; i++) { m.Place = stands * Model.Turn(new Vector3((i - 1) * wide * 0.28f, 0.009f, 0f), 45f); m.Block(Pick(Fabrics, n + 3).Lerp(Linen, 0.35f), Vector3.Zero, new Vector3(0.3f, 0.022f, 0.3f), 0.004f); }
                     break;
                 case Built.Lamp: Hanging(m, 2.5f); break;
                 default: throw new ArgumentException(one.Is + " is no furniture");
@@ -100,7 +100,7 @@ namespace Game.Runtime
             for (int i = 0; i < 4; i++) m.Turned(wood.Darkened(0.1f), new Vector3((i % 2 * 2 - 1) * (0.5f * wide - 0.12f), 0f, (i / 2 * 2 - 1) * (0.5f * deep - 0.12f)), 0.02f, new Vector2(0.035f, 0f), new Vector2(0.055f, 0.4f), new Vector2(0.04f, 0.46f), new Vector2(0.06f, 0.62f));
             if (trade == Trade.Home && n % 3 != 2) // a cloth over its middle
             {
-                Color cloth = Pick(Cloths, n + 1).Lerp(Linen, 0.25f);
+                Color cloth = Pick(Fabrics, n + 1).Lerp(Linen, 0.25f);
                 m.Block(cloth, new Vector3(0f, 0.735f, 0f), new Vector3(wide * 0.42f, 0.022f, deep + 0.02f), 0.006f);
                 for (int side = -1; side <= 1; side += 2) m.Block(cloth, new Vector3(0f, 0.55f, side * (0.5f * deep + 0.005f)), new Vector3(wide * 0.42f, 0.2f, 0.016f), 0.005f);
             }
@@ -112,7 +112,7 @@ namespace Game.Runtime
 
         private static void Chair(Model m, int n)
         {
-            Color wood = n % 2 == 0 ? Oak : Pine.Darkened(0.08f), cushion = Pick(Cloths, n);
+            Color wood = n % 2 == 0 ? Oak : Pine.Darkened(0.08f), cushion = Pick(Fabrics, n);
             for (int i = 0; i < 4; i++) m.Tube(wood.Darkened(0.12f), 0.024f, 0.028f, new Vector3((i % 2 * 2 - 1) * 0.19f, 0f, (i / 2 * 2 - 1) * 0.18f), new Vector3((i % 2 * 2 - 1) * 0.17f, 0.42f, (i / 2 * 2 - 1) * 0.16f));
             m.Block(wood, new Vector3(0f, 0.39f, 0f), new Vector3(0.44f, 0.045f, 0.42f), 0.02f);
             m.Raised(cushion, new Vector3(0f, 0.43f, 0.01f), 0.045f, 0.02f, Model.Rect(0.37f, 0.35f));
@@ -123,7 +123,7 @@ namespace Game.Runtime
         private static void Bed(Model m, int n, float wide, float deep)
         {
             float back = -0.5f * deep, half = 0.5f * wide;
-            Color wood = Oak, quilt = Pick(Cloths, n), patch = Pick(Cloths, n + 2);
+            Color wood = Oak, quilt = Pick(Fabrics, n), patch = Pick(Fabrics, n + 2);
             m.Block(wood, new Vector3(0f, 0.16f, 0f), new Vector3(wide, 0.2f, deep - 0.05f), 0.03f);
             for (int i = 0; i < 2; i++)
             {
@@ -243,7 +243,7 @@ namespace Game.Runtime
             for (int i = 0; i < 7; i++)
             {
                 float x = -half + 0.2f + i * (wide - 0.4f) / 6f, hang = 0.2f + 0.14f * Model.Part(n, i);
-                m.Tube(i % 2 == 0 ? Walnut : Pick(Cloths, i), 0.018f, 0.014f, new Vector3(x, 1.38f, -0.5f * deep + 0.07f), new Vector3(x, 1.38f - 0.5f * hang, -0.5f * deep + 0.07f));
+                m.Tube(i % 2 == 0 ? Walnut : Pick(Fabrics, i), 0.018f, 0.014f, new Vector3(x, 1.38f, -0.5f * deep + 0.07f), new Vector3(x, 1.38f - 0.5f * hang, -0.5f * deep + 0.07f));
                 m.Tube(Stone.Lightened(0.2f), 0.01f, 0.006f, new Vector3(x, 1.38f - 0.5f * hang, -0.5f * deep + 0.07f), new Vector3(x, 1.38f - hang, -0.5f * deep + 0.07f));
             }
             m.Place = stands * Model.Turn(new Vector3(0f, 0.865f, -0.12f), 0f);
@@ -253,7 +253,7 @@ namespace Game.Runtime
             m.Place = stands * Model.Turn(new Vector3(half - 0.22f, 0.865f, -0.05f), 0f); // a lamp on a bent arm
             m.Turned(Steel, Vector3.Zero, 0.01f, new Vector2(0.09f, 0f), new Vector2(0.09f, 0.03f));
             m.Tube(Brass, 0.013f, 0.013f, new Vector3(0f, 0.02f, 0f), new Vector3(0.05f, 0.28f, -0.03f), new Vector3(-0.12f, 0.42f, 0.03f));
-            m.Turned(Pick(Cloths, 2), new Vector3(-0.15f, 0.32f, 0.04f), 0.02f, new Vector2(0.11f, 0f), new Vector2(0.04f, 0.12f));
+            m.Turned(Pick(Fabrics, 2), new Vector3(-0.15f, 0.32f, 0.04f), 0.02f, new Vector2(0.11f, 0f), new Vector2(0.04f, 0.12f));
             m.Glow = 1.1f; m.Pebble(new Color("f6e3b0"), new Vector3(-0.15f, 0.32f, 0.04f), Vector3.One * 0.05f, 0f, 0, 1); m.Glow = 0f;
             m.Place = stands;
         }
@@ -294,7 +294,7 @@ namespace Game.Runtime
         private static void Face(Model m, Vector3 at, float r, int n, List<Transform3D> hands, bool box)
         {
             Transform3D stands = m.Place;
-            Color wood = Pick(new[] { Walnut, Oak, Pick(Cloths, n), Brass.Darkened(0.15f) }, n);
+            Color wood = Pick(new[] { Walnut, Oak, Pick(Fabrics, n), Brass.Darkened(0.15f) }, n);
             if (box && n % 4 == 1) // a small house, and a cuckoo behind its door
             {
                 m.Cut(wood, at + new Vector3(0f, -1.3f * r, 0.02f), 0.14f, 0.01f, new Vector2(-1.15f * r, 0f), new Vector2(1.15f * r, 0f), new Vector2(1.15f * r, 2.3f * r), new Vector2(0f, 3.4f * r), new Vector2(-1.15f * r, 2.3f * r));
@@ -420,7 +420,7 @@ namespace Game.Runtime
         {
             Transform3D stands = m.Place;
             m.Place = stands * new Transform3D(Basis.Identity.Scaled(Vector3.One * size), at);
-            Color glaze = Pick(Cloths, n).Lerp(Linen, 0.25f);
+            Color glaze = Pick(Fabrics, n).Lerp(Linen, 0.25f);
             switch (kind)
             {
                 case 0: // books, and the last one leans
@@ -448,7 +448,7 @@ namespace Game.Runtime
                     for (int i = 0; i < 4; i++) m.Pebble(i % 2 == 0 ? new Color("cf4f3e") : new Color("d9a441"), new Vector3(0.045f * Mathf.Sin(i * 1.57f), 0.1f, 0.045f * Mathf.Cos(i * 1.57f)), Vector3.One * 0.042f, 0f, 0, 1);
                     break;
                 case 5:
-                    Color wood = Pick(new[] { Walnut, Oak, Pick(Cloths, n) }, n);
+                    Color wood = Pick(new[] { Walnut, Oak, Pick(Fabrics, n) }, n);
                     if (n % 2 == 0) m.Cut(wood, Vector3.Zero, 0.11f, 0.01f, new Vector2(-0.12f, 0f), new Vector2(0.12f, 0f), new Vector2(0.1f, 0.05f), new Vector2(0.1f, 0.18f), new Vector2(0.05f, 0.27f), new Vector2(-0.05f, 0.27f), new Vector2(-0.1f, 0.18f), new Vector2(-0.1f, 0.05f));
                     else { m.Block(wood, Vector3.Zero, new Vector3(0.22f, 0.025f, 0.12f), 0.008f); m.Block(wood.Lightened(0.06f), new Vector3(0f, 0.02f, 0f), new Vector3(0.17f, 0.2f, 0.1f), 0.01f); m.Block(wood, new Vector3(0f, 0.215f, 0f), new Vector3(0.22f, 0.025f, 0.13f), 0.008f); }
                     Face(m, new Vector3(0f, n % 2 == 0 ? 0.16f : 0.125f, 0.05f), 0.066f, 3, null, false);
