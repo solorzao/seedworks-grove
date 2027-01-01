@@ -46,7 +46,8 @@ class Grown(Repos):
         self.yes("create", "T-0003")
         self.sketch = self.copy_of("T-0003")
         rules = (self.sketch / grow.RULES).read_text(encoding="utf-8")
-        write(self.sketch, {grow.RULES: rules.replace("Reach = 46", "Reach = 147"), "Assets/Art/owl.svg": "<svg/>\n", "Assets/ASSUMED.txt": "It is night.\n",
+        self.assertIn('"reach", 46,', rules)
+        write(self.sketch, {grow.RULES: rules.replace('"reach", 46,', '"reach", 97,'), "Assets/Art/owl.svg": "<svg/>\n", "Assets/ASSUMED.txt": "It is night.\n",
                             "Assets/Talk.txt": TALK, "Assets/Game/SketchTable.cs": "namespace Game.Runtime { public static class SketchTable { } }\n"})
         (self.sketch / "Assets/Art/dot.svg").unlink()
         self.stage("T-0003", "building")
@@ -74,11 +75,11 @@ class LaidTests(Grown):
         said = self.yes("create", "T-0001")
         self.assertIn("The game as its sketch T-0003 was is laid into it", said)
         copy = self.copy_of("T-0001")
-        self.assertIn("Reach = 147", self.read("Assets/Sim/PongGame.cs"))
+        self.assertIn('"reach", 97,', self.read("Assets/Sim/PongGame.cs"))
         self.assertIn("class PongTable", self.read("Assets/Game/PongTable.cs"))
         self.assertIn("new PongView()", self.read("Assets/Game/Boot.cs"))
-        self.assertIn("return new PongGame();", self.read(grow.FACTORY))
-        self.assertIn("unknown value", self.read(grow.FACTORY))
+        self.assertIn("return new PongGame(tuning);", self.read(grow.FACTORY))
+        self.assertIn("return PongGame.Numbers;", self.read(grow.FACTORY))
         for name in ("Assets/Art/owl.svg", "Assets/Talk.txt", "SimTests/StandIn.cs", "SimTests/Measure.cs"):
             self.assertTrue((copy / name).is_file(), name)
         for name in ("Assets/Sim/Pong", "Assets/Art/ball.svg", "Assets/Art/dot.svg", "Assets/ASSUMED.txt", grow.RULES, grow.STAND_IN):
@@ -100,6 +101,32 @@ class LaidTests(Grown):
         self.stage("T-0001", "building")
         write(copy, {"Assets/Sim/PongGame.cs": self.read("Assets/Sim/PongGame.cs") + "// faster\n"})
         self.assertIn("1 file:", self.yes("save", "T-0001", "-m", "faster", role="builder"))
+
+    def test_it_begins_with_the_numbers_that_the_person_has_found_while_they_played_the_sketch(self):
+        def one(name, was, now):
+            return {"name": name, "was": was, "now": now, "words": "How it feels"}
+        write(self.sketch, {".studio/tried.json": json.dumps({"utc": "2027-01-01T08:00:00Z", "numbers": [one("speed", 5200, 7000), one("lives", 3, 5)]})})
+        self.yes("create", "T-0001")
+        rules = self.read("Assets/Sim/PongGame.cs")
+        self.assertIn('new Number("speed", 7000, 1500, 12000,', rules)
+        self.assertIn('"reach", 97,', rules)
+        evidence = records.section_text(self.read("tickets/T-0001.md"), "Evidence")
+        self.assertIn("found while they played the sketch: speed 7000 (it was 5200)", evidence)
+        self.assertIn("the rules do not have them yet: lives 5 (it was 3)", evidence, "a number that stands otherwise in the rules is not lost")
+
+    def test_the_sketch_of_an_older_studio_has_no_numbers_and_the_game_says_so(self):
+        factory = (self.sketch / grow.FACTORY).read_text(encoding="utf-8")
+        for new, old in (("return new Sketch(tuning);", "return new Sketch();"), ("return Sketch.Numbers;", "return new KeyValuePair<string, int>[0];")):
+            self.assertIn(new, factory)
+            factory = factory.replace(new, old)
+        self.stage("T-0003", "building")
+        write(self.sketch, {grow.FACTORY: factory, grow.RULES: "namespace Game.Sim { public sealed class Sketch { } }\n"})
+        self.yes("save", "T-0003", "-m", "as it was", role="builder")
+        self.stage("T-0003", "done")
+        self.yes("create", "T-0001")
+        self.assertIn("unknown value", self.read(grow.FACTORY))
+        self.assertIn("return new PongGame();", self.read(grow.FACTORY))
+        self.assertIn("first its numbers, a list as in", records.section_text(self.read("tickets/T-0001.md"), "Evidence"))
 
     def test_only_the_first_piece_of_a_game_that_is_still_the_templates_gets_it(self):
         self.yes("create", "T-0001")

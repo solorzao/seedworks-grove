@@ -143,6 +143,7 @@
     ],
     "allow": [
       "Bash(python tools/breaks.py *)",
+      "Bash(python tools/grow.py *)",
       "Bash(python tools/checks.py *)",
       "Bash(python tools/drafts.py *)",
       "Bash(python tools/experiment.py *)",
@@ -173,6 +174,7 @@
       "Bash(git add *)",
       "Bash(git commit *)",
       "PowerShell(python tools/breaks.py *)",
+      "PowerShell(python tools/grow.py *)",
       "PowerShell(python tools/checks.py *)",
       "PowerShell(python tools/drafts.py *)",
       "PowerShell(python tools/experiment.py *)",

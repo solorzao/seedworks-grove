@@ -1738,6 +1738,7 @@ def lay_what_all_have(place, copy):
 def lay_grown(place, sketch, copy):
     """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns the commit."""
     import grow
+    import sketch as sketch_tool
     name, its = grow.called(place.slug), copy_for(place, sketch["ticket"])
     try:
         tip, deep = commit_of(its.folder, "HEAD"), place.prefix + "Assets"
@@ -1746,11 +1747,13 @@ def lay_grown(place, sketch, copy):
             raise OSError("nobody can say what its builder has made")
         given = {in_game(place, path): (its.folder / path).read_bytes() for path in files_of(its.folder, tip, deep) if (its.folder / path).is_file()}
         changed = {in_game(place, change.path) for change in between(its.folder, begun, tip)}
-        came, own = grow.lay(copy.game, name, given, changed, lambda path: (git(its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode(
-            "utf-8", "surrogateescape"))
+        found = sketch_tool.numbers(its.game)
+        came, own, left = grow.lay(copy.game, name, given, changed, lambda path: (git(
+            its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode("utf-8", "surrogateescape"), found)
         wrong = grow.record(copy.game)
         file = copy.game / "tickets" / (copy.ticket + ".md")
-        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(name, sketch["ticket"], came, own, wrong))
+        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(
+            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in given[grow.RULES], found, left))
         records.write_atomic(file, text.encode("utf-8"))
     except OSError as e:
         raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))

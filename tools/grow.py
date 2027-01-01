@@ -10,8 +10,11 @@ with and the template has not:
   Assets/Game/SketchView.cs, and Sketch...      Assets/Game/OwlView.cs, and Owl...
   Assets/Sim/StandIn.cs                         SimTests/StandIn.cs: who plays for a person belongs to the tests
   Assets/ASSUMED.txt                            stays there: the page shows it beside the sketch
-Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. A sketch has no numbers to change and
-no counters, so GameFactory.cs names none and refuses every number: one test of every game is red until the first ticket brings counters. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
+The numbers that decide how it feels come with the rules (Assets/Sim/Numbers.cs), and where the person has found better ones while they played
+the sketch and keeps them (sketch.numbers), those stand there in their place. A sketch of an older studio has no such numbers: then
+GameFactory.cs names none, and refuses each that is set.
+Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. No sketch has counters, so one test of every
+game is red until the first ticket brings them. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
 What does not build or is red then stands in the ticket (`for_ticket`), and stops nothing. When the computer was too busy for that:
   python tools/grow.py try <the game in the copy>
 
@@ -67,11 +70,23 @@ def comes_from(game, fields):
     return there if there and (there["copy"] / RULES).is_file() and (there["copy"] / STAND_IN).is_file() else None
 
 
-def lay(game, name, given, changed, base):
+def begun_with(rules, numbers):
+    """The rules (bytes) with the numbers that the person has found in place of the first ones, and the names of those that do not stand there
+    as one number of its own, for whoever builds."""
+    left = []
+    for one in numbers:
+        rules, there = re.subn(rb'(new Number\(\s*"%s"\s*,\s*)%d\b' % (re.escape(one["name"]).encode("utf-8"), one["was"]), rb"\g<1>%d" % one["now"], rules)
+        if there != 1:
+            left.append(one["name"])
+    return rules, left
+
+
+def lay(game, name, given, changed, base, numbers=()):
     """Put into `game` what the sketch has. given: {path in the game: bytes} of its Assets/. changed: the paths that its builder has changed or
-    made. base: reads what the sketch began with at a path. Returns (the files that came, those that stand on a newer one and are not taken)."""
+    made. base: reads what the sketch began with at a path. numbers: what the person has found while they played it (sketch.numbers).
+    Returns (the files that came, those that stand on a newer one and are not taken, the names of the numbers that could not be put in)."""
     import older
-    game, came, own = Path(game), [], []
+    game, came, own, left = Path(game), [], [], []
 
     def renamed(data):
         text = data.decode("utf-8", "surrogateescape")
@@ -104,6 +119,7 @@ def lay(game, name, given, changed, base):
         where = "SimTests/StandIn.cs" if path == STAND_IN else re.sub(r"(?<=/)Sketch(?=\w*\.cs$)", name, path)
         if path == RULES:
             where = "Assets/Sim/%sGame.cs" % name
+            data, left = begun_with(data, numbers)
         put(where, renamed(data) if code else data)
         came.append(where)
     for path in sorted((fc.studio_root() / "templates" / "grown").rglob("*.cs")):
@@ -115,7 +131,7 @@ def lay(game, name, given, changed, base):
     keys = game / "Assets/Game/InputSource.cs"
     if keys.is_file():
         put("Assets/Game/InputSource.cs", MOVE.sub("", keys.read_bytes().decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape"))
-    return came, own
+    return came, own, left
 
 
 def record(game, limit=LIMIT):
@@ -147,13 +163,19 @@ def record(game, limit=LIMIT):
         return ["it could not be tried: %s" % e]
 
 
-def for_ticket(name, tid, came, own, wrong):
-    """The lines for the ticket's Evidence."""
+def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=()):
+    """The lines for the ticket's Evidence. found: the numbers that the person has found in the sketch. left: the names of those that are not in."""
+    def each(some):
+        return ", ".join("%s %s (it was %s)" % (one["name"], one["now"], one["was"]) for one in some)
+    kept, open_ = ([one for one in found if (one["name"] in left) is out] for out in (False, True))
     return ["The game grows out of the sketch %s: its rules are `Assets/Sim/%sGame.cs` now, its view `Assets/Game/%sView.cs`, and its pictures, sounds and words are there "
             "(%d files). It plays as the sketch did, and nobody writes anew what is there." % (tid, name, name, len(came)),
             "- qa: `SimTests/StandIn.cs` is the sketch's stand-in, `SimTests/Measure.cs`, `SimTests/Tests.cs` and `Assets/Tests/BootTest.cs` know this game, and the sample tape is its own.",
-            "- builder: what the spec has and the sketch has not, first its numbers: a list with a lowest and a highest value for each, and the counters, in the rules and in "
-            "`Assets/Sim/GameFactory.cs`.",
+            "- builder: what the spec has and the sketch has not, first %sthe counters, in the rules and in `Assets/Sim/GameFactory.cs`." % (
+                "" if has_numbers else "its numbers, a list as in the head of `Assets/Sim/Numbers.cs`, and "),
+            *(["- Its numbers stand in the `Numbers` of its rules%s." % (kept and ", and those among them that the person has found while they played the sketch: " + each(kept))]
+              if has_numbers else []),
+            *(["- builder: the person has found these numbers while they played the sketch, and the rules do not have them yet: %s." % each(open_)] if open_ else []),
             *("- `%s` of the sketch was not taken: it had changed the same lines as the newer one. Whoever needs its change brings it over." % path for path in own),
             *("- At the beginning %s" % line for line in wrong)]
 
