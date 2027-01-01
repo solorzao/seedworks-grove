@@ -17,7 +17,7 @@ When an agent could write no file at all, and no line with `BLOCKED` says why: t
 - `kind: playtest` is the person's own work and does not count here: offer `/playtest <game>` in the report.
 - `kind: sketch` goes the short way: "A sketch" below.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Until you have committed what that wrote, verify and land nothing else of this game.
-- Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare what they ask for. Never two that change the rules of the game. In doubt, one after the other.
+- Tickets that do not change the same files of the game are built at the same time, each in its own copy by its own agents: start them all in one message. The tech lead's answer says which these are; else compare what they ask for. Never two that change the rules of the game, except places that are files of their own. In doubt, one after the other.
 - Tickets that have to wait for each other go in a line, three at most at the same time: one is judged, one is built, one gets its tests. "In a line" below says what begins when.
 
 ## In a line

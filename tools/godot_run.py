@@ -39,6 +39,11 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  The same seed is the same round, so a moment of it can be asked for again.
                                                  When the stand-in cannot play, or nothing comes of it, it says so and shows
                                                  tests/tapes/sample.json.
+  python tools/godot_run.py picture <game_dir> [<file.png>] --along [3]
+                                                 One whole place that is wider than the window, from its left end to its right one, without
+                                                 the words: does the same house stand there seven times? 3 is the place with that number,
+                                                 in a game with several (Assets/Sim/Places.cs). .studio/along.png, or along-3.png. A long
+                                                 one goes on below, as writing does.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
                                                  how long, how loud and how high it is, and what would be heard as a fault, such
@@ -161,6 +166,8 @@ SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
+ALONG_SCRIPT = Path(__file__).resolve().parent / "godot_along.gd"
+ALONG_TICKS, ALONG_LIMIT = 90, 180  # so long a place is there before it is looked at, and seconds for all of it
 LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard shows
 LOOKS = ".studio/looks.png"  # and where several moments lie together
 FILM = ".studio/film.png"  # and the moments that the dashboard shows one after the other: it shows the same game as the look.png beside it, or is not there
@@ -2087,6 +2094,37 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     return Problem(problem, _said(ran)) if problem else None
 
 
+def along(game_dir, file=None, place=0, report=_say):
+    """One picture of a whole place that is wider than the window. place: its number in a game with several, 0: where the game begins."""
+    game, godot = _game(game_dir), _godot()
+    file = Path(file or game / (f".studio/along-{place}.png" if place else ".studio/along.png")).resolve()
+    if file.suffix != ".png":
+        raise Problem(f"{file.name} does not end in .png, and nothing else is written")
+    _its_own_copy(file.parent)
+    _with_tape(game)
+    with _Work() as work:
+        tape = work / "place.json"
+        tape.write_text(json.dumps({"seed": 1, "ticks": ALONG_TICKS, "commands": [[0, 1, "place", place]] if place else []}), encoding="utf-8")
+        values = _Recorded(tape, report)
+        _must(prepare(godot, game, work / "game", keep=True, tape=True))
+        ran = run([*_screen(), godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
+                   "--resolution", "960x540", "--fixed-fps", "60", "--script", str(ALONG_SCRIPT), "--", f"--picture={work / 'along.png'}", f"--ticks={ALONG_TICKS}"],
+                  work / "game", ALONG_LIMIT, values.listen, also=values.put_into(work / "game", work / "home"))
+        wide, rows = (int((re.findall(rf"^@ {word} (\d+)$", ran.out, re.M) or [0])[0]) for word in ("wide", "rows"))
+        ran.out = re.sub(r"^@ (?:wide|rows) .*\n", "", ran.out, flags=re.M)
+        problem = values.verdict(ran)
+        if problem:
+            raise Problem(problem, _said(ran))
+        if wide <= 960:
+            raise Problem("there is nothing to go along here: " + ("the place is as wide as the window, so one picture shows all of it" if wide else
+                          "the view of this game does not say how wide its world is, as one on Kit/Stage.cs does (Wide)")
+                          + f". To see the game:  python tools/godot_run.py picture {factory_common.typed(Path(game_dir))} --played")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(work / "along.png", file)
+    more = f", in {rows} rows: each goes on in the one below it" if rows > 1 else ""
+    report(f"Saved: {file} ({wide} units from the left end to the right one{more}). A moon goes along with whoever walks, so there can be several.")
+
+
 def sounds(game_dir, waves=None, report=_say):
     """Say of every sound of a game what it is like and what is wrong with it, and save a picture of them. With `waves` also each as a file there."""
     game, godot = _game(game_dir), _godot()
@@ -2153,6 +2191,8 @@ def main(argv=None):
                            "120,300,480, come into one picture")
             p.add_argument("--played", action="store_true", help="let the game's own stand-in play a round first, and show that")
             p.add_argument("--seed", type=int, help="with --played: another round")
+            p.add_argument("--along", type=int, nargs="?", const=0, metavar="NUMBER", help="one picture of a whole place that is wider than the window; "
+                           "in a game with several the number of the place")
             p.add_argument("--tape", help=f"a recorded game to play, such as one of tests/tapes/ (without --ticks: {MOMENTS} moments of it)")
         if name == "sounds":
             p.add_argument("--waves", help="a folder outside the game for each sound as a .wav file")
@@ -2178,6 +2218,10 @@ def main(argv=None):
             print(f"The boot test: {count} passed" + (", and the others were not played: C8 plays them all" if args.only else "") + crashed + note)
         elif args.command == "sounds":
             sounds(args.game_dir, args.waves)
+        elif args.along is not None:
+            if args.ticks or args.tape or args.played or args.seed is not None or args.variant:
+                raise Problem("--along goes alone: it shows a place as it is when one comes there")
+            along(args.game_dir, args.file, args.along)
         else:
             _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape, *([_say, args.played, args.seed] if args.played or args.seed is not None else [])))
         return 0

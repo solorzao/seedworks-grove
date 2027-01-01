@@ -39,7 +39,8 @@ update  brings the main branch into the copy. Into one that was begun with --aft
         (`told_red`). Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved. In the two lists of tests (LISTS below) whole tests that one side has added stay
-        beside what the other one has added or changed at the same place. Then there is nothing to solve there.
+        beside what the other one has added or changed at the same place, and so do whole moments in what is said in the game, and how the
+        recorded games end that each has added. Then there is nothing to solve there.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
@@ -124,7 +125,8 @@ GAME_OWN = ("tests", "SimTests", "Assets")
 DRAFTS = "docs/drafts/"  # how the game may look (tools/drafts.py): nothing waits for these pictures
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
-LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs")  # things that stand side by side: what two tickets add at one place can both stay
+HASHES, TALK = "tests/expected.json", "Assets/Talk.txt"
+LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs", HASHES, TALK)  # things that stand side by side: what two tickets add at one place can both stay
 APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json")  # what `experiment.py apply` writes of these
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
@@ -150,6 +152,7 @@ _PLACE = re.compile(r"^<{7} [^\n]*\n(.*?)^\|{7}[^\n]*\n(.*?)^={7}\r?\n(.*?)^>{7}
 _NAMES = re.compile(r"""^[ \t]*(?:T(?:est)?\([ \t]*("(?:[^"\\\n]|\\.)*")|"""
                     r"""(?:(?:public|private|protected|internal|static)[ \t]+)+[^=(;{\n]*?(\w+)[ \t]*(?:[=(;{\r\n]|$)|"""
                     r"""using[ \t]+([\w.]+)[ \t]*;)""", re.M)
+_MOMENTS = re.compile(r"^## .*$", re.M)  # and what Talk.txt calls by one: a heading, and below it what is said
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -912,7 +915,8 @@ def _by_themselves(folder, begun, ours, theirs, lists=()):
         shown = git(folder, "merge-tree", "--write-tree", "--no-messages", *ids[1:], fine=(0, 1), marks="diff3").out.split("\n")[0]
     for path in clashed:
         if set(found[path]) == {"1", "2", "3"} and len({side[path][0] for side in sides if path in side}) == 1:  # no other name, no other mode
-            both = _both_stay(*[git(folder, "cat-file", "blob", one).out for one in (shown + ":" + path, *[side[path][1] for side in sides[1:]])])
+            marked, *texts = [git(folder, "cat-file", "blob", one).out for one in (shown + ":" + path, *[side[path][1] for side in sides])]
+            both = _both_hashes(*texts) if path.endswith("/" + HASHES) or path == HASHES else _both_stay(marked, *texts[1:])
             if both is not None:
                 made = {**made, path: (made[path][0], git(folder, "hash-object", "-w", "--stdin", given=both).out.strip())}
                 del found[path]
@@ -923,6 +927,25 @@ def _lists(place):
     return tuple(place.prefix + path for path in LISTS)
 
 
+def _both_hashes(begun, ours, theirs):
+    """tests/expected.json with what both sides have added, or None when they say something else of the same recorded game: two places of a
+    game that are built at the same time each bring a recorded game of their own, and git sees two changes of the last line."""
+    try:
+        begun, ours, theirs = sides = [json.loads(one) for one in (begun, ours, theirs)]
+    except ValueError:
+        return None
+    if not all(isinstance(one, dict) for one in sides):
+        return None
+    both = {}
+    for name in sorted({*ours, *theirs}.union(begun)):
+        was, here, there = (one.get(name) for one in sides)
+        if here != there and was not in (here, there):
+            return None
+        now = there if here == was else here
+        both.update({} if now is None else {name: now})
+    return json.dumps(both, indent=2, ensure_ascii=False) + "\n"
+
+
 def _both_stay(shown, ours, theirs):
     """The text of a file with what both sides have written at the same place, the one after the other, or None when somebody has to decide:
     at one place that cannot be (_side_by_side), or both have added the same name. shown: the file with git's marks (diff3)."""
@@ -930,7 +953,7 @@ def _both_stay(shown, ours, theirs):
     if not kept or None in kept:
         return None
     text = _PLACE.sub(lambda _, left=iter(kept): next(left), shown)
-    names, *before = [collections.Counter(_NAMES.findall(one)) for one in (text, ours, theirs)]
+    names, *before = [collections.Counter(_NAMES.findall(one) + _MOMENTS.findall(one)) for one in (text, ours, theirs)]
     twice = any(count > max(one[name] for one in before) for name, count in names.items())
     return None if _MARKS.search(text) or twice else text
 
@@ -953,6 +976,8 @@ def _stands_alone(block):
     """Whether these lines are whole entries or declarations, each with a name (_NAMES). Lines inside a test do not stand side by side: of two
     that set the same thing only the second would count. And a comment at the end belongs to what comes behind it."""
     lines = [line for line in block.splitlines() if line.strip()]
+    if lines and _MOMENTS.match(lines[0]):
+        return not _MOMENTS.match(lines[-1]) and block.endswith("\n")
     code = [line for line in lines if not line.lstrip().startswith("//") and line.strip(" \t{}();,")]
     outer = min((len(line) - len(line.lstrip()) for line in code), default=0)
     return bool(code) and not lines[-1].lstrip().startswith("//") and all(_NAMES.match(line) for line in code if not line[:outer + 1].isspace())
