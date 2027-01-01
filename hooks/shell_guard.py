@@ -112,13 +112,14 @@ PERSONS = {
     "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
     "running": (("begin", "end", "pause", "go-on"), "C19",
                 "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on"),
+    "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 # What takes `--answer Q-...` in a run: the tool itself sees whether the person has said it there (factory_common.not_the_person).
 ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon")}
 # The same for what the dashboard is asked for (shell_words.API).
 CALLS = {"gate": GATE, "request": PERSONS["request"][1:], **dict.fromkeys(
-    ("answer", "wish", "experiment", "run", "play", "program"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
+    ("answer", "wish", "experiment", "run", "play", "program", "newer"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
 INSTEAD = (". This command would do it in their place. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
 ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "

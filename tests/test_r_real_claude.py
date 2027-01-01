@@ -52,7 +52,7 @@ class RealClaudeTests(unittest.TestCase):
         for name in ("CLAUDE.md", ".gitignore", ".gitattributes"):
             shutil.copy(REPO / name, self.studio)
         about = json.loads((REPO / "studio.json").read_text(encoding="utf-8"))
-        (self.studio / "studio.json").write_text(json.dumps(dict(about, projects=[])), encoding="utf-8")
+        (self.studio / "studio.json").write_text(json.dumps(dict(about, projects=[], newer=False)), encoding="utf-8")
         for what in (["init", "-q"], ["config", "user.name", "Test"], ["config", "user.email", "test@example.com"], ["add", "-A"],
                      ["commit", "-q", "-m", "A studio"]):
             subprocess.run(["git", *what], cwd=self.studio, check=True, capture_output=True, timeout=60)

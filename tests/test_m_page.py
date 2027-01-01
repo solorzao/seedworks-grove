@@ -279,7 +279,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_it_asks_only_the_routes_that_the_server_has(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
-                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft"})
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
@@ -1368,7 +1368,7 @@ class TestPageFile(unittest.TestCase):
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity"]))
+                                                "requests", "experiments", "health", "activity", "newer"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])

@@ -116,6 +116,7 @@ Kinds in `now`, in this order:
 
 | kind | ids | when |
 |---|---|---|
+| `newer` | none | a newer studio was brought in since this run read its rules (`running.py`, `newer`): it reads the skill run-studio again. It is named once |
 | `save` | none | the person decided something, and no commit holds it (`studio.unsaved`). Its `how` names the copy of a sketch too that goes with the yes to the second gate |
 | `answered` | Q-... | a question is answered and not closed, or it is open and a text that it shows has changed: it takes no answer any more, and has to be asked anew |
 | `wish` | W-... | a wish was not taken up yet |
@@ -183,6 +184,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
 | `POST /api/run` | `{do}`, `pause` or `go-on` | `running.pause`, `running.go_on` |
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
+| `POST /api/newer` | `{seen}`, the `id` of `newer` | `newer.bring`, and then the server lets a new one take its place |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
 | `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.png`, only when it is a PNG. With `&sketch=1` those in the copy of the sketch |
 | `GET /api/draft?project=<slug>&name=a` | | `<game>/docs/drafts/a.svg`, only when `drafts.problems` finds nothing, with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` |
@@ -195,9 +197,21 @@ but not when the studio was updated meanwhile.
 
 `program`: `null`, or `{"project", "state": "making"|"made"|"failed", "since", "until", "said": [lines], "file"}`. One at a time.
 
+`newer`: `null`, or `{"id", "new": [headlines], "more": n}`: what a newer studio has (`tools/newer.py`). `started`: since when this server runs, by which the page knows a new one and loads itself again.
+
+### `tools/newer.py` (`refs/studio/newer`)
+
+The studio is made better at its public address, and whoever has it need not hear of that from somebody. Beside the server `ask()` asks that address with git's own question (`git ls-remote`) at the start and every four hours,
+ten seconds at most and with no login, and fetches what is missing here into a ref that is no branch. `found()` says what that is. It goes by the commit that the address itself has named since the program began, never by the ref: any agent can write one. Both say nothing without git, a network or a repository, in a pretend studio, and when `studio.json` says
+`"newer": false`.
+
+`bring(seen)` is the person's click. It has the turn of a landing, lets git work out the whole merge before a file is touched, and writes it as a landing does. When both sides changed the same lines, when something that is not saved
+is in the way, or when only a part of the history is here, it raises `Refused`: everything is as it was, and the message names the sentence for Claude. It writes `studio.updated` (from, to), and `newer` into the run.
+The server then closes its door, starts the new one of itself on the same port (`--again`) and waits for it, so the new one ends with whoever started the old one. Of a game's window or a program that is being made at that moment the new one knows nothing; both go on.
+
 ### The guards
 
-`/api/(gate|request|answer|wish|experiment|run|play|program)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
+`/api/(gate|request|answer|wish|experiment|run|play|program|newer)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on`, `newer.py bring` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
 In a run the conversation also takes away no request, experiment, ticket or game, reverts no commit, changes nothing in `hooks/`, `tools/`, `dashboard/` and `.claude/`, and clicks in no
 browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` before the yes to the plan (`tools/ticket.py`, `whats_next.has_yes`), and an answer without a choice and a word is no `--answer`.
 

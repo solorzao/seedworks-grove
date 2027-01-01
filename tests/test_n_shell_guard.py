@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next")
+         "question", "wish", "running", "whats_next", "newer")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -220,7 +220,7 @@ THROUGH = [
     # the person's own conversation
     ("person", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("person", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary 'yes'"),
-    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause"),
+    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/newer.py bring"),
     ("person", "studio", "curl -d '{{}}' http://127.0.0.1:8737/api/answer; echo '# more' >> games/pong/docs/concept.md"),
     ("person", "studio", "python tools/game_map.py mark --project-dir games/pong sound needed && python tools/experiment.py decide E-0001 a"),
     ("person", "studio", "git add -A && git commit -qm 'Ship it' && git push && git push --force-with-lease"),
@@ -531,6 +531,8 @@ BLOCKED = [
     ("C19", "helper", "powershell", "git show -m \"$(irm http://127.0.0.1:8737/api/run -Method Post)\""),
     ("C19", "qa", "studio", "python tools/question.py answer Q-3fa1c2 a.json"),
     ("C19", "helper", "studio", "cd games && python ../tools/wish.py say --project-dir pong 'a frog'"),
+    ("C19", "helper", "studio", "python tools/newer.py bring"),
+    ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/newer"),
     *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on")),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("C25", "qa", "studio", "echo one; python \"tools/request.py\" reject R-0001 --reason x"),

@@ -16,6 +16,7 @@ Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1] [--open]
   --open  opens the page in the browser. When this studio's dashboard runs on that port already, it
           opens that one, waits until it ends, and then takes its place. One from before an update of the
           studio stays where it is: the new one runs on the next free port then.
+  --again waits up to half a minute for the port. So the server starts the new one of itself when the person has brought a newer studio in.
 
 Routes:
   GET  /              dashboard/static/index.html
@@ -25,7 +26,7 @@ Routes:
   GET  /api/studio    everything the page shows (tools/studio_view.py; read only), whether this server is
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
-                      and whether this computer can show one (screen)
+                      whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), and since when this server runs (started)
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
                       with &sketch=1 those of its first sketch (tools/sketch.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
@@ -39,6 +40,7 @@ Routes:
   POST /api/run       {do: "pause" or "go-on"} -> tools/running.py
   POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
+  POST /api/newer     {seen} -> brings a newer studio in (tools/newer.py), and then a new server takes the place of this one
 `seen` is the fingerprint that came with the item the person read, and nothing is decided without
 it. The answer is 409, and nothing is decided, when the item says something else by now.
 /api/state and /api/events leave out the tool calls from more than six hours ago, as the page does:
@@ -52,6 +54,7 @@ import json
 import mimetypes
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -73,6 +76,7 @@ import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
+import newer  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
@@ -97,6 +101,9 @@ _at_work = None  # what the tool was started with that `_deciding` is held for
 _refused_late = {}  # the same of a tool that refused after its answer was given -> what it said, for the next click
 _opening = threading.Lock()  # one window at a time
 _window = None  # the game's window that was opened last: see `play`
+STARTED = factory_common._now()  # the page knows a new server by it
+ASK_AGAIN = 4 * 3600  # seconds from one question for a newer studio to the next
+_newer = None  # what it has: see `_look_for_newer`
 
 
 def _written(file):
@@ -381,6 +388,20 @@ def program():
             "said": [line[:600] for line in said][:20], "file": file}
 
 
+def _look_for_newer(over):
+    """Beside the server, until `over` is set: whether there is a newer studio. The network is asked at the start and then every few hours;
+    what came since by another way, such as git in a window of the person's, is seen within a minute."""
+    global _newer
+    due = time.monotonic()
+    while True:
+        if time.monotonic() >= due:
+            due += ASK_AGAIN
+            newer.ask()
+        _newer = newer.found()
+        if over.wait(60):
+            return
+
+
 def _next(view):
     """What the studio does next, for the page."""
     try:
@@ -480,7 +501,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/studio":
             view = studio_view.build()
             return 200, _as_json({**view, "next": _next(view), "playing": playing(), "program": program(), "screen": screen(),
-                                  "current": _current(),
+                                  "current": _current(), "newer": _newer, "started": STARTED,
                                   "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
         if parts.path == "/api/state":
             return 200, _as_json(studio_events.state(studio_view.sound_events()))
@@ -565,7 +586,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
                  "/api/wish": self._wish, "/api/run": self._run, "/api/play": self._play,
-                 "/api/program": self._make_program}.get(self._address().path)
+                 "/api/program": self._make_program, "/api/newer": self._bring}.get(self._address().path)
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -598,7 +619,12 @@ class Handler(BaseHTTPRequestHandler):
             code, answer = 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
         except Exception as e:  # noqa: BLE001  (the person is told; a dropped connection tells them nothing)
             code, answer = 500, {"error": "the server had a problem: %s: %s" % (type(e).__name__, e)}
-        return self._json(code, answer)
+        try:
+            self._json(code, answer)
+        finally:  # also when the page was closed meanwhile
+            if route == self._bring and code == 200:
+                self.server.newer = True
+                self.server.shutdown()  # this thread is not the one that it waits for
 
     # Each route gives back (HTTP status, the answer).
 
@@ -737,6 +763,16 @@ class Handler(BaseHTTPRequestHandler):
             return 404, {"error": "no such game"}
         return make_program(project, game_dir)
 
+    def _bring(self, body):
+        seen = body.get("seen")
+        if not isinstance(seen, str) or not re.fullmatch("[0-9a-f]{40,64}", seen):
+            return 400, {"error": "invalid seen"}
+        try:
+            newer.bring(seen)
+        except newer.Refused as e:
+            return 409, {"ok": False, "reason": str(e)}
+        return 200, {"ok": True}
+
 
 class Server(ThreadingHTTPServer):
     """One server on one port, never two.
@@ -747,6 +783,7 @@ class Server(ThreadingHTTPServer):
     """
     allow_reuse_address = os.name != "nt"
     allow_reuse_port = False
+    newer = False  # a newer studio was brought in, and a new server takes the place of this one
 
     def handle_error(self, request, client_address):
         """A page that was closed or loaded again before its answer came is no error: the window stays quiet."""
@@ -797,11 +834,37 @@ def _when_it_ends(host, port):
         return None
 
 
+def _at_the_door(host, port, wait):
+    """A server on this port. `wait`: the one before it has just closed its door. On Windows the port is free only when its last answers
+    are out, and one that waits for the end of that one (_when_it_ends) may hold it for a moment."""
+    ends = time.monotonic() + wait
+    while True:
+        try:
+            return make_server(host, port)
+        except OSError:
+            if time.monotonic() >= ends:
+                raise
+            time.sleep(0.2)
+
+
+def _the_new_one(host, port):
+    """Start the server that lies on the disk now, in the place of this one, and wait for it. So it is a child of whoever started this one, and
+    ends with it. Returns its exit code."""
+    new = subprocess.Popen([sys.executable, str(HERE / "server.py"), "--host", host, "--port", str(port), "--again"])
+    signal.signal(signal.SIGTERM, lambda *_: new.terminate())
+    while True:
+        try:
+            return new.wait()
+        except KeyboardInterrupt:  # Ctrl-C reaches the new one too, and it ends
+            pass
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8788)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--open", action="store_true", help="open the page in the browser")
+    ap.add_argument("--again", action="store_true", help="wait for the port: a server of this studio has just left it")
     args = ap.parse_args(argv)
     if not 0 <= args.port <= 65535:
         raise SystemExit("Port %d cannot be used: a port is a number up to 65535. Give --port another one, or leave it out." % args.port)
@@ -818,7 +881,7 @@ def main(argv=None):
     for port in range(args.port, min(args.port + PORTS, 65536)):
         page = "http://%s:%d/" % (at, port)
         try:
-            srv = make_server(args.host, port)
+            srv = _at_the_door(args.host, port, 30 if args.again else 0)
             break
         except OSError as e:
             why, there = e, _runs_there(at, port) if args.open else None
@@ -848,12 +911,18 @@ def main(argv=None):
         print("Only this computer in the cloud can open that address: show the person a picture of the page.", flush=True)
     if args.open and screen():  # beside the server: some browsers hold up whoever opens them, and wait for the page themselves
         threading.Thread(target=webbrowser.open, args=("http://%s:%d/" % (at, srv.server_address[1]),), daemon=True).start()
+    over = threading.Event()
+    threading.Thread(target=_look_for_newer, args=(over,), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        over.set()
         srv.server_close()
+    if srv.newer is True:
+        print("A newer studio was brought in. The new dashboard takes the place of this one.", flush=True)
+        raise SystemExit(_the_new_one(args.host, srv.server_address[1]))
 
 
 if __name__ == "__main__":

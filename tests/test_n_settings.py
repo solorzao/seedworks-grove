@@ -86,7 +86,7 @@ COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)
 # These write wherever --out says, and are for somebody who looks around once.
 # The second and the third one fetch a program, or say which one is started as Godot from then on. The last one gives GitHub the work, or mixes in
 # what lies there.
-ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot", "tools/setup_computer.py --program", "tools/carry.py")
+ASKED_ABOUT = ("tools/demo_studio.py", "tools/newer.py bring", "tools/setup_computer.py --godot", "tools/setup_computer.py --program", "tools/carry.py")
 
 
 def no_double_keys(pairs):
@@ -308,7 +308,7 @@ class SlashTests(unittest.TestCase):
 class AllowListTests(unittest.TestCase):
     """What runs without a question: the studio's own tools, dotnet's builds and runs, what reads git, and a commit."""
     OTHERS = ("dotnet build", "dotnet run --project", "git ls-tree", "git add", "git commit")
-    AS_IT_STANDS = ("python -m unittest discover -s tests", "python tools/setup_computer.py")  # and nothing behind it
+    AS_IT_STANDS = ("python -m unittest discover -s tests", "python tools/newer.py", "python tools/setup_computer.py")  # and nothing behind it
 
     def programs(self):
         """The studio's programs that are started from the command line, such as tools/ticket.py. A single file of tests is none."""

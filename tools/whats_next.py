@@ -61,7 +61,7 @@ import studio_view  # noqa: E402
 import wish  # noqa: E402
 import worktree  # noqa: E402
 
-KINDS = ("save", "answered", "wish", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
+KINDS = ("newer", "save", "answered", "wish", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
          "concept", "plan", "sent-back", "parts", "start", "finished", "play", "look", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 SKETCH = "sketch"  # the kind of a ticket that is thrown away: it counts nowhere as work on the game
@@ -130,6 +130,9 @@ def items(view):
         now.append(_item("save", "", "", [], "Save what you have decided",
                          "git status --short, then commit log/events.jsonl and what the decision has changed" + "".join(_guarded(lambda: _outlived(view, dirs)))))
     if not (view.get("run") or running.status()).get("paused"):
+        if running.read().get("newer"):  # until the run has been told (_shown)
+            now.append(_item("newer", "", "", [], "Read the rules of the newer studio",
+                             "Read .claude/skills/run-studio/SKILL.md again, whole, and go by what it says now"))
         for build in (_answered, _wishes):
             now += _guarded(lambda: build(view, titles))
         asked = _guarded(lambda: _asked(view)) or view.get("questions", [])
@@ -940,7 +943,8 @@ def new_among(found, keys):
 
 def _shown(me, found):
     """Note what the conversation is about to read: only of this can it be said later that it left it lying (hooks/keep_going.py)."""
-    running.note(only=me, seen=[i["key"] for i in found["now"]])
+    told = {"newer": False} if any(i["kind"] == "newer" for i in found["now"]) else {}  # this comes once
+    running.note(only=me, seen=[i["key"] for i in found["now"]], **told)
     return found
 
 
