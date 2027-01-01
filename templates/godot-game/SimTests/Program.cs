@@ -279,6 +279,7 @@ namespace SimTests
             List<Command> batch = new List<Command>();
             List<string> ends = new List<string>();             // from which tick until which a round was over: "300-451"
             Walk.Watch watch = new Walk.Watch(world);
+            List<KeyValuePair<string, long>> counted = null;    // when the last round was over, for a new one begins with nothing
             bool over = says != null && says(world.Sim);        // a game may begin in the state in which its rounds end, and that is no end of one
             for (int since = 0; world.Tick < most; since++)
             {
@@ -286,6 +287,7 @@ namespace SimTests
                 {
                     over = !over;
                     since = 0;
+                    if (over) counted = Measure.Counters(world.Sim).ToList();
                     if (over) ends.Add(world.Tick + "-");
                     else if (ends.Count > 0) ends[ends.Count - 1] += world.Tick;
                 }
@@ -308,7 +310,7 @@ namespace SimTests
             StringBuilder line = new StringBuilder("PLAYED seed=" + seed + " ticks=" + tape.Ticks + " rounds=" + (says == null ? "-" : ends.Count.ToString()));
             if (ends.Count > 0) line.Append(" over=").Append(string.Join(",", ends));
             line.Append(" hash=").Append(hash);
-            foreach (KeyValuePair<string, long> kv in Measure.Counters(world.Sim)) line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
+            foreach (KeyValuePair<string, long> kv in counted ?? Measure.Counters(world.Sim)) line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
             Console.WriteLine(line);
             foreach (string change in watch.Changes()) Console.WriteLine(change);
             Console.WriteLine("FILM " + FilmBegins(tape.Ticks, ends, watch.News));
