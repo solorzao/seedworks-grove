@@ -9,6 +9,7 @@
 //   Dress     once, in three dimensions: the sun, the air, space.Lines(ink, 1.6f) around things (Lines.cs)
 //   Cut       a drawing of Assets/Art, before Godot draws it
 //   Shadow    what each drawing throws on what lies behind it, in two dimensions: a colour, or nothing
+//   Line      a dark line around each thing in two dimensions, one point wide (Point): a colour, or nothing
 //   Each      in every frame: numbers that the pass needs. Its is the view that it lies over, and Drift how far the world has moved there
 //   Point     pixels of the window in whose steps painted things stand and move, or 0 for none; Stepped: letters and boards have hard edges, too
 //   Deep      the pass for a view with three dimensions, where it is another one
@@ -58,6 +59,7 @@ namespace Game.Runtime
 
         internal virtual string Cut(string svg) { return svg; }
         internal virtual Color Shadow { get { return Colors.Transparent; } }
+        internal virtual Color Line { get { return Colors.Transparent; } }
 
         internal Stage Its;
         private Vector2 _turned, _was;

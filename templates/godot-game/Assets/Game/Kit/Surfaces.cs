@@ -377,7 +377,7 @@ void fragment() {
         }
 
         /// <summary>In a room no sky lights what is there: the window does, and the walls give some of it back.</summary>
-        private void Inside()
+        private void Indoor()
         {
             Air.AmbientLightSource = Godot.Environment.AmbientSource.Color; Air.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
             Air.AmbientLightEnergy = Mathf.Lerp(0.5f, 0.14f, _lit); Air.TonemapExposure = Mathf.Lerp(1f, 1.5f, _lit);
