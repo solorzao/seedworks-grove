@@ -2,6 +2,7 @@
 //   _space.Land(Isle.Island, grass, sand, rock, path);   _space.Sea(shallow, deep);
 //   _space.Strew(Isle.Wood, mesh);                       one shape many times, each turned and as large as its place says
 //   _space.Grass(grass, Colors.Gold);                    grass that moves in the wind, with flowers here and there
+// A land may be 1000 metres wide, with thousands of trees: what is far away is drawn with fewer corners by itself, and what is small is left out.
 // In Live: Vector3 her = _space.At(g.X, g.Z); stands on the ground there, and _space.Follow(her, g.Turn, tall: 0.33f, horizon: 0.4f)
 // looks at her from behind and above, as in the picture that was chosen. _space.Build(Isle.Village) puts the houses there that stop her in the rules.
 
@@ -121,7 +122,13 @@ void fragment() {
             made.SetShaderParameter(PathName, path ?? new Color("c9a878"));
             Fit(made);
             const int Piece = 24; // squares on a side: what the camera does not see is not drawn
-            for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece) Field(made, i, j, Math.Min(i + Piece, land.Cells), Math.Min(j + Piece, land.Cells));
+            for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece)
+            {
+                int right = Math.Min(i + Piece, land.Cells), bottom = Math.Min(j + Piece, land.Cells);
+                bool rough = land.Wide > 400000 && !Near(i, j, right, bottom); // a wide land is drawn with larger squares far away, but not where a dam or a cutting is
+                Field(made, i, j, right, bottom, 1, 0f, rough ? Far : 0f);
+                if (rough) Field(made, i, j, right, bottom, 4, Far, 0f);
+            }
             Fov = Lens;
             Camera.Far = Mathf.Max(Camera.Far, land.Wide / 1000f * 3f);
             Sun.DirectionalShadowMaxDistance = 130f;
@@ -138,29 +145,57 @@ void fragment() {
             Goes(made); Dress(made);
         }
 
-        private void Field(ShaderMaterial material, int left, int top, int right, int bottom)
+        private const float Far = 170f; // metres
+
+        private bool Near(int left, int top, int right, int bottom) // a railway or a road?
+        {
+            float cell = _land.Cell / 1000f, half = _land.Wide / 2000f, by = 12f;
+            foreach (Track line in _land.Tracks)
+                for (int s = 0; s <= line.Long; s += 8000)
+                {
+                    Track.Place at = line.At(s);
+                    float x = (at.X / 1000f + half) / cell, z = (at.Z / 1000f + half) / cell, off = by / cell;
+                    if (x > left - off && x < right + off && z > top - off && z < bottom + off) return true;
+                }
+            return false;
+        }
+
+        private void Field(ShaderMaterial material, int left, int top, int right, int bottom, int step, float begin, float end)
         {
             List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
             List<int> corners = new List<int>();
             Dictionary<int, int> made = new Dictionary<int, int>();
             float cell = _land.Cell / 1000f, half = _land.Wide / 2000f;
             float High(int i, int j) { return Corner(i, j); }
-            int Made(int i, int j)
+            int Made(int i, int j, float deep = 0f)
             {
-                int key = j * (_land.Cells + 1) + i;
+                int key = (j * (_land.Cells + 1) + i) * 2 + (deep > 0f ? 1 : 0);
                 if (made.TryGetValue(key, out int there)) return there;
-                points.Add(new Vector3(i * cell - half, High(i, j), j * cell - half));
+                points.Add(new Vector3(i * cell - half, High(i, j) - deep, j * cell - half));
                 normals.Add(new Vector3(High(i - 1, j) - High(i + 1, j), 2f * cell, High(i, j - 1) - High(i, j + 1)).Normalized());
                 return made[key] = points.Count - 1;
             }
-            for (int j = top; j < bottom; j++)
-                for (int i = left; i < right; i++)
+            void Skirt(int i, int j, int x, int z) // down from its edge: no gap to a neighbour with small squares
+            {
+                int a = Made(i, j), b = Made(x, z), c = Made(i, j, 4f), d = Made(x, z, 4f);
+                corners.AddRange(new[] { a, b, d, a, d, c, a, d, b, a, c, d });
+            }
+            for (int j = top; j < bottom; j += step)
+                for (int i = left; i < right; i += step)
                 {
-                    if (Mathf.Max(Mathf.Max(High(i, j), High(i + 1, j)), Mathf.Max(High(i, j + 1), High(i + 1, j + 1))) < -0.4f) continue; // nobody sees it below the sea
-                    int a = Made(i, j), b = Made(i + 1, j), c = Made(i, j + 1), d = Made(i + 1, j + 1);
+                    int x = Math.Min(i + step, right), z = Math.Min(j + step, bottom);
+                    if (Mathf.Max(Mathf.Max(High(i, j), High(x, j)), Mathf.Max(High(i, z), High(x, z))) < -0.4f) continue; // nobody sees it below the sea
+                    int a = Made(i, j), b = Made(x, j), c = Made(i, z), d = Made(x, z);
                     corners.AddRange(new[] { a, b, d, a, d, c }); // as Height in the rules goes, so that feet stand on it
+                    if (step == 1) continue;
+                    if (i == left) Skirt(i, j, i, z);
+                    if (x == right) Skirt(x, j, x, z);
+                    if (j == top) Skirt(i, j, x, j);
+                    if (z == bottom) Skirt(i, z, x, z);
                 }
-            if (corners.Count > 0) Put(Shape(points, normals, null, corners), Pierced(material, new Rect2(left * cell - half, top * cell - half, (right - left) * cell, (bottom - top) * cell)), Vector3.Zero);
+            if (corners.Count == 0) return;
+            MeshInstance3D piece = Put(Shape(points, normals, null, corners), Pierced(material, new Rect2(left * cell - half, top * cell - half, (right - left) * cell, (bottom - top) * cell)), Vector3.Zero);
+            piece.VisibilityRangeBegin = begin; piece.VisibilityRangeEnd = end;
         }
 
         private static ArrayMesh Shape(List<Vector3> points, List<Vector3> normals, List<Color> colors, List<int> corners)
@@ -225,13 +260,20 @@ void fragment() {
                 if (!pieces.TryGetValue(key, out List<Transform3D> there)) pieces[key] = there = new List<Transform3D>();
                 there.Add(new Transform3D(places.Every > 0 ? Row(place, places.Every) : new Basis(Vector3.Up, Mathf.DegToRad(place.Turn)).Scaled(Vector3.One * place.Size * 0.01f), at));
             }
+            Mesh rough = Rough(mesh, large / 12f);
             foreach (KeyValuePair<(int, int), List<Transform3D>> one in pieces)
             {
                 Vector3 middle = one.Value[0].Origin; // what is far is measured from here
-                MultiMesh many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = one.Value.Count };
-                for (int i = 0; i < one.Value.Count; i++) many.SetInstanceTransform(i, new Transform3D(one.Value[i].Basis, one.Value[i].Origin - middle));
-                AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, Position = middle, VisibilityRangeEnd = seen < 2000f ? seen : 0f,
-                    CastShadow = large < 1.2f ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On });
+                void Some(Mesh shape, float begin, float end)
+                {
+                    MultiMesh many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = shape, InstanceCount = one.Value.Count };
+                    for (int i = 0; i < one.Value.Count; i++) many.SetInstanceTransform(i, new Transform3D(one.Value[i].Basis, one.Value[i].Origin - middle));
+                    AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = material, Position = middle, VisibilityRangeBegin = begin, VisibilityRangeEnd = end,
+                        CastShadow = large < 1.2f ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On });
+                }
+                float last = seen < 2000f ? seen : 0f, close = large * 16f;
+                if (rough == null || (last > 0f && close > last)) { Some(mesh, 0f, last); continue; }
+                Some(mesh, 0f, close); Some(rough, close, last);
             }
         }
 
@@ -248,6 +290,60 @@ void fragment() {
             there = made.GetSurfaceLodCount(0) > 0 ? made.GetMesh() : mesh;
             Coarse.Add(mesh, there);
             return there;
+        }
+
+        private readonly Dictionary<Mesh, Mesh> _rough = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>The same shape with a tenth of its corners, for far away: what lies close together becomes one corner. None for a shape that is simple anyway.</summary>
+        private Mesh Rough(Mesh mesh, float cell)
+        {
+            if (_rough.TryGetValue(mesh, out Mesh there)) return there;
+            if (mesh.GetFaces().Length < 1200) return _rough[mesh] = null;
+            ArrayMesh made = new ArrayMesh();
+            for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+            {
+                using Godot.Collections.Array all = mesh.SurfaceGetArrays(surface);
+                Vector3[] at = all[(int)Mesh.ArrayType.Vertex].AsVector3Array(), up = all[(int)Mesh.ArrayType.Normal].AsVector3Array();
+                Color[] own = all[(int)Mesh.ArrayType.Color].AsColorArray();
+                Vector2[] uv = all[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+                int[] corners = all[(int)Mesh.ArrayType.Index].AsInt32Array();
+                Dictionary<Vector3I, (Vector3 sum, int many)> cells = new Dictionary<Vector3I, (Vector3, int)>();
+                Dictionary<(Vector3I, Color, int), int> points = new Dictionary<(Vector3I, Color, int), int>();
+                List<(Vector3I cell, Vector3 up, int of)> kept = new List<(Vector3I, Vector3, int)>();
+                int[] to = new int[at.Length];
+                for (int i = 0; i < at.Length; i++)
+                {
+                    Vector3I cellOf = new Vector3I(Mathf.FloorToInt(at[i].X / cell), Mathf.FloorToInt(at[i].Y / cell), Mathf.FloorToInt(at[i].Z / cell));
+                    cells.TryGetValue(cellOf, out (Vector3 sum, int many) so);
+                    cells[cellOf] = (so.sum + at[i], so.many + 1);
+                    int side = (up[i].X < 0f ? 1 : 0) + (up[i].Y < 0f ? 2 : 0) + (up[i].Z < 0f ? 4 : 0); // both sides of a cloth stay
+                    (Vector3I, Color, int) key = (cellOf, own.Length > 0 ? own[i] : Colors.White, side);
+                    if (!points.TryGetValue(key, out to[i])) { points[key] = to[i] = kept.Count; kept.Add((cellOf, Vector3.Zero, i)); }
+                    (Vector3I c, Vector3 n, int of) = kept[to[i]];
+                    kept[to[i]] = (c, n + up[i], of);
+                }
+                Vector3 On(int i) { (Vector3 sum, int many) = cells[kept[i].cell]; return sum / many; }
+                List<int> left = new List<int>();
+                int count = corners.Length > 0 ? corners.Length : at.Length;
+                for (int i = 0; i + 2 < count; i += 3)
+                {
+                    int a = to[corners.Length > 0 ? corners[i] : i], b = to[corners.Length > 0 ? corners[i + 1] : i + 1], c = to[corners.Length > 0 ? corners[i + 2] : i + 2];
+                    if (kept[a].cell == kept[b].cell || kept[b].cell == kept[c].cell || kept[a].cell == kept[c].cell) continue;
+                    if ((On(b) - On(a)).Cross(On(c) - On(a)).Dot(kept[a].up + kept[b].up + kept[c].up) > 0f) (b, c) = (c, b); // it is seen from outside
+                    left.Add(a); left.Add(b); left.Add(c);
+                }
+                if (left.Count == 0) continue;
+                using Godot.Collections.Array some = new Godot.Collections.Array();
+                some.Resize((int)Mesh.ArrayType.Max);
+                Vector3[] places = new Vector3[kept.Count], normals = new Vector3[kept.Count];
+                for (int i = 0; i < kept.Count; i++) { places[i] = On(i); normals[i] = kept[i].up.Normalized(); }
+                some[(int)Mesh.ArrayType.Vertex] = places; some[(int)Mesh.ArrayType.Normal] = normals; some[(int)Mesh.ArrayType.Index] = left.ToArray();
+                if (own.Length > 0) some[(int)Mesh.ArrayType.Color] = kept.ConvertAll(one => own[one.of]).ToArray();
+                if (uv.Length > 0) some[(int)Mesh.ArrayType.TexUV] = kept.ConvertAll(one => uv[one.of]).ToArray();
+                made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, some);
+                made.SurfaceSetMaterial(made.GetSurfaceCount() - 1, mesh.SurfaceGetMaterial(surface));
+            }
+            return _rough[mesh] = made;
         }
 
         // So many tufts lie in a square around the camera and no more. Who leaves it on one side comes in again on the other, at the height of the map there.

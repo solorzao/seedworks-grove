@@ -175,6 +175,8 @@ static class Program
         Instrument("Moment", new Melody(1));
         Bands();
         Say("loop", Waves.Rush()); Say("loop", Waves.Rush(900, 6000)); Say("loop", Waves.Rush(60, 420, 1.3f)); Say("loop", Waves.Hum()); Say("loop", Waves.Hum(113.7f, 7.3f));
+        foreach (float[] clack in new[] { Waves.Clack(), Waves.Clack(0.5f), Waves.Clack(0f, 1f) }) Say("once", clack);
+        Say("once", Waves.Whistle()); Say("once", Waves.Whistle(900f, 1.6f)); Say("loop", Waves.Squeal()); Say("loop", Waves.Rush(50f, 380f));
     }
 
     // A band: who comes in does so with a bar, who was wrong is right again, and the tune goes with what runs outside
@@ -336,7 +338,7 @@ class PlayedTests(unittest.TestCase):
 
     def test_no_sound_is_louder_than_the_others_and_none_clicks(self):
         sounds = [(line[0], *map(float, line[1:])) for line in self.said if line[0] in ("once", "loop")]
-        self.assertEqual(len(sounds), 22)
+        self.assertEqual(len(sounds), 29)
         for kind, seconds, loudest, first, end, step, seam in sounds:
             with self.subTest(kind=kind, seconds=seconds):
                 self.assertTrue(0.1 < seconds <= 7 or kind == "once" and 11 < seconds < 12)  # that one is a theme
@@ -614,6 +616,7 @@ public sealed partial class KeysTest : SceneTree
                 && walls.Size.Z > 5f && walls.Size.Z < 6.2f && walls.Size.X > home.Deep / 1000f && walls.Size.X < home.Deep / 1000f + 1.4f);
             Look("and who goes to the door stands on the step before it", Mathf.Abs(isle.At(stepX, stepZ).Y - isle.At(20000, -20000).Y - 0.25f) < 0.01f);
             isle.Free();
+            Railway();
 
             Land valley = new Land(200, 3, Land.Isle(0, 0, 500, 4), Land.Hill(0, -60, 90, 14), Land.Lake(0, -60, 26, 11), Land.River(8, 0, -60, 10, 0, 0, 120), Land.Path(3, -50, 40, 50, 40));
             Space vale = new Space(); Root.AddChild(vale);
@@ -1025,6 +1028,46 @@ public sealed partial class KeysTest : SceneTree
         }
 
         protected override void Write() { }
+    }
+
+    private void Railway()
+    {
+        Track line = new Track(4, 40, Track.Stop("here", -130, 0, 30), Track.Via(-60, 10), Track.Via(10, -5), Track.Stop("there", 130, 0, 30));
+        Land land = new Land(300, 3, Land.Isle(0, 0, 600, 5), Land.Hill(-50, 5, 60, -14), Land.Hill(40, 0, 90, 36), Land.Rail(line));
+        Space way = new Space(); Root.AddChild(way);
+        way.Land(land, Colors.Green, Colors.Wheat, Colors.Gray); way.Rails(line); way.Halt(line, "here");
+        Wagon coach = way.Coach(line, Colors.Red);
+        Figure girl = way.Figure(Build.Child, 3);
+        girl.Go(way.At(-120000, 3000)); girl.Step(0);
+        coach.Go(20000);
+        Vector3 before = girl.GlobalPosition;
+        coach.Takes(girl);
+        Look("who gets in stands where she stood", girl.GlobalPosition.DistanceTo(before) < 0.01f);
+        float off = 0f, low = 9f, wall = 0f, lies = 0f, slips = 0f; bool bridge = false, tunnel = false;
+        for (int i = 0; i < 1300; i++)
+        {
+            int at = 20000 + i * 160;
+            coach.Go(at); girl.Go(coach.In(700, 1500)); girl.Step(i);
+            Track.Place there = line.Car(at, 5600); there.Beside(700, 1500, out int x, out int z);
+            if (i > 0) { off = Mathf.Max(off, new Vector2(girl.GlobalPosition.X - x / 1000f, girl.GlobalPosition.Z - z / 1000f).Length()); slips = Mathf.Max(slips, girl.GetChild<Node3D>(3).Position.DistanceTo(before)); }
+            before = girl.GetChild<Node3D>(3).Position; // her shoe, as seen in the carriage
+            lies = Mathf.Max(lies, Mathf.Abs(coach.Position.Y - there.High / 1000f));
+            way.Along(line, at + 5300, 7f, 4f, 2.5f);
+            Vector3 eye = way.Camera.Position;
+            int near = line.Near((int)(eye.X * 1000f), (int)(eye.Z * 1000f), out int beside);
+            bridge |= line.Is(at) == Runs.Bridge; tunnel |= line.Is(at) == Runs.Tunnel;
+            bool inside = line.Is(near) == Runs.Tunnel || line.Is(near - 2000) == Runs.Tunnel || line.Is(near + 2000) == Runs.Tunnel; // in its mouth, where the hill is cut open
+            if (inside) wall = Mathf.Max(wall, Mathf.Abs(beside / 1000f)); else low = Mathf.Min(low, eye.Y - way.High(eye.X, eye.Z));
+        }
+        GD.Print("in the carriage ", off, " beside her seat at most; the camera ", low, " over the ground at least, ", wall, " beside the middle of the tunnel");
+        Look("who is in a carriage goes along with it, over a bridge and through a tunnel", bridge && tunnel && off < 0.05f && lies < 0.01f && slips < 0.03f);
+        Look("the camera beside it is never in a hill or in the wall of a tunnel", low > 0.3f && wall < 2f);
+        way.Window(coach, coach.In(-300, 0, 1.25f), coach.In(6000, 800, 1f));
+        Look("the camera looks out of its window", way.Camera.GlobalPosition.DistanceTo(coach.World(coach.In(-300, 0, 1.25f))) < 0.01f);
+        Look("the hill is open where the tunnel begins", way.GetChildren().OfType<MeshInstance3D>().Any(one => one.MaterialOverride is ShaderMaterial made && made.Shader.Code.Contains("discard")));
+        coach.Out(girl);
+        Look("and outside she goes by places of the world again", girl.GetParent() == way && girl.Ground != null);
+        way.Free();
     }
 
     private sealed partial class Moment : Stage

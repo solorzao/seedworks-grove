@@ -1,7 +1,7 @@
 // What makes one feel that it runs: the camera beside a train, the one out of its window, and its sounds. In Live, after the Go of its carriages:
 //   _space.Along(Isle.Line, g.Train.At, 7f, 4f, 2.5f);        the camera goes along, 7 to the right of the front (-7: to the left), 4 ahead of it and 2.5 above the rail. In place of Follow.
 //                                                             It sees the train lengthwise and the land behind it. In a tunnel it goes before the train by itself, and never into a hill
-//   _space.Window(_coach, _coach.In(-300, 0, 1.25f), _coach.In(6000, 800, 1f));      from a place in a carriage to another one: out of its window. From the engine: In(-500, -2000, 1.6f) to In(0, 9000)
+//   _space.Window(_coach, _coach.In(-300, 0, 1.25f), _coach.In(6000, 800, 1f));      from a place in a carriage to another one: out of its window. Beside the boiler of the engine: In(-1250, -1900, 1.5f) to In(-900, 9000, 0.6f)
 //   _rolls.Live(Sounds, g.Train, g.Pull, g.Brake);            private readonly Rolls _rolls = new Rolls();     wheels over the joints of the rails, steam and brakes, hollow on a bridge, close in a tunnel
 //   private static readonly float[] Whistle = Waves.Whistle();      Sounds.Play(Whistle);
 // Near things make it fast: posts every 25 metres 3 beside the way (Row), a fence, bushes, and nothing between them and the camera.
