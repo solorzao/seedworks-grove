@@ -333,7 +333,7 @@ def section_text(body, name):
 
 
 # The one picture that everything in a story leads to. It has a line of its own in the plan, so that no tool has to guess which sentence is meant.
-_GREAT = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**The great moment\**:\**[ \t]*(\S.*)$", re.M | re.I)
+_GREAT = re.compile(r"^[ \t]*(?:(?:[-*]|#+)[ \t]+)?\**The great moment\**:\**[ \t]*(\S.*)$", re.M | re.I)
 GREAT = "its own camera, its own light, everybody in it who belongs there, and nothing in front of them"
 
 

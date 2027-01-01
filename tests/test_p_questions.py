@@ -671,7 +671,7 @@ class AskAndAnswerTests(TalkBase):
         for label, means in (("All four, without asking in between", ""), ("All four", "They are built without your yes"),
                              ("All four, without waiting for my yes", ""), ("All four", "The studio goes on without waiting for you"), ("All four without my OK", ""),
                              ("All four", "They are built without another yes of yours"), ("Yes, and do not ask me again", ""), ("Yes, don\u2019t ask me", ""),
-                             ("All four", "No need to ask"), ("All four", "You are not asked again"), ("All four", "Nothing of it needs to wait: you will not be asked."),
+                             ("All four", "No need to ask"), ("All four", "Built without checking back with you"), ("All four, no confirmation needed", ""), ("All four", "You are not asked again"), ("All four", "Nothing of it needs to wait: you will not be asked."),
                              ("All four", "The studio will not ask about them again")):
             said = spec()
             said["fields"][0]["choices"][0].update(label=label, means=means)

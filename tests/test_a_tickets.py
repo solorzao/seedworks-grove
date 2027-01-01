@@ -293,6 +293,8 @@ class MoveTests(ToolCase):
         (self.game / "docs").mkdir(exist_ok=True)
         (self.game / "docs" / "spec.md").write_text("The great moment: the valley plays for him.\n", encoding="utf-8")
         godot_run._ask_for_the_moment(self.game, True, out.append)
+        (self.game / "docs" / "spec.md").write_text("### The great moment: the valley plays.\n", encoding="utf-8")
+        self.assertEqual(godot_run.records.great_moment(self.game), "the valley plays.", "a headline is a line too")
         self.assertRegex(out[0], "great moment: the valley plays for him. .*its own camera, its own light, everybody in it.*this picture and the film: `--ticks`.*`mark film`")
 
     def test_a_ticket_that_is_there_already_is_not_moved(self):
