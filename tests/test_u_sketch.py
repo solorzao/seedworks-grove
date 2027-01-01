@@ -591,6 +591,15 @@ class NumberTests(unittest.TestCase):
         self.assertEqual([True], ["does not do better" in one for one in said], "one point more does not make up for twenty rounds")
 
 
+class BusyTests(unittest.TestCase):
+    def test_on_a_full_computer_the_rules_get_the_time_they_need_and_the_agent_waits_for_them(self):
+        """Seven minutes were needed there. After three each try gave up, and the next one was no quicker."""
+        order = (REPO / ".claude/skills/build/sketch.md").read_text(encoding="utf-8")
+        waits = re.search(r"`python tools/sketch.py try <copy>` \(`timeout: (\d+)`\)", order)
+        self.assertLess(7 * 60, sketch.BUILD_LIMIT)
+        self.assertLessEqual(sketch.BUILD_LIMIT + sketch.PLAY_LIMIT, int(waits[1]) // 1000 if waits else 120)
+
+
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class TryTests(Base):
     def tried(self):

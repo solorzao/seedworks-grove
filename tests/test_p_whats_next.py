@@ -415,7 +415,8 @@ class DraftsTests(PagesBase):
         page.write_text(page.read_text(encoding="utf-8").replace("The picture: docs/drafts/b.svg", ""), encoding="utf-8")
         self.assertIn('docs/drafts/b.svg, and it does not stand under "Look"', self.one("drafts")["how"])
         self.draw("d", "e", "f")
-        self.say(self.show("d", "e", "f"), "", "More sea")
+        with mock.patch.object(question, "answer_problems", lambda asked, answers, new=False, was=question.answer_problems: was(asked, answers)):  # words alone counted once
+            self.say(self.show("d", "e", "f"), "", "More sea")
         self.assertIn("They have chosen none of the last three", self.one("drafts")["how"])
 
     def test_a_question_that_was_taken_back_is_asked_anew_with_the_same_pictures(self):

@@ -549,13 +549,13 @@ class AmongTheOthers(test_p_page_run.PageCase):
         sent = self.shown("""await press("style-real"); find([node], "styles/like-this").on.click({}); await wait(); return sent;""")
         self.assertEqual([[route, {k: v for k, v in body.items() if k != "text"}] for route, body in sent], [["/api/wish", {"project": "demo", "kind": "wish", "title": "", "about": wish.REAL}]])
         words, button = self.shown("""await press("style-real"); return [words(), find([node], "styles/like-this")];""", real="asked")
-        self.assertIn(self.SAME + " The studio builds one scene of your game like that and shows it to you. Nothing is decided before you see it.", words)
+        self.assertIn("You have asked for it, and see one scene of your game first. " + self.SAME, words)
         self.assertIsNone(button)
 
     def test_when_the_page_has_heard_it_they_are_still_at_the_picture_that_they_pressed(self):
         words, same = self.shown("""await press("style-real"); g.styles = { ...g.styles, real: "asked" }; const next = otherStyles(g); return [said([next]), next === node];""")
         self.assertFalse(same)
-        self.assertIn("The studio builds one scene of your game like that", words)
+        self.assertIn("You have asked for it", words)
 
     def test_a_game_that_is_built_in_three_dimensions_has_no_example_among_its_own(self):
         self.assertNotIn("As real as it gets", self.shown("return words();", real=""))
