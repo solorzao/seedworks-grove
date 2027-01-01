@@ -66,6 +66,8 @@ The record is `.studio/pulse.jsonl` in the game's folder: one line for each meas
 
 `{"at": "2027-01-01T14:02:00Z", "by": "play", "piece": "T-0012", "computer": "...", "card": "...", "real_card": true, "seconds": 361, "fps": 59.8, "low": 52, "cpu_ms": 3.1, "gpu_ms": 5.0, "rules_ms": 0.4, "cpu": 11, "gpu": 30, "memory": 340, "graphics": 130, "draws": 310, "triangles": 610000, "garbage": 4, "opened": 3.2, "disk": {"game": 14, "program": 182, "pictures": 2, "sounds": 1, "words": 9}, "worst": {"tick": 8123, "fps": 31, "where": "The harbour", "draws": 1204}}`
 
+- The studio lets the game draw as many pictures as it can (`"sync": false`), for only so one sees how much room there is. `cpu`, `gpu` and `garbage` of such a line are told for sixty
+  pictures a second, as a person would have them. `played` says who played ("the stand-in", "the walk home"), and `.studio/pulse/studio.json` is that recording.
 - `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
 - `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
 - A busy computer measures too little. With the processor full of other work (`busy` in the line) times are kept and not compared, and the page does not call the
