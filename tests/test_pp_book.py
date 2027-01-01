@@ -77,6 +77,8 @@ static class Program
         Console.WriteLine("kind " + All(kind, "Days later") + " / " + All(kind, "Only then"));
         kind.Begin("At the well"); Until(kind, () => kind.Asks > 0); kind.Step(Do("choose", 1)); kind.End();
         Console.WriteLine($"again {kind.Chose("blamed the cat")} {kind.Chose("I do not know.")} {kind.Answers}");
+        Talk.Read("## A\\nFox: So?\\n> Yes. [yes\\n> No. [no].\\nFox [no]: Oh.\\n- Hm.", out List<string> faults);
+        Console.WriteLine("slips " + string.Join("; ", faults));
         Console.WriteLine("nobody " + Said(() => kind.Chose("blamed the dog")));
 
         Journal book = new Journal(kind);
@@ -104,6 +106,12 @@ class TheTemplateTests(unittest.TestCase):
         keys = (GAME / "Assets/Game/InputSource.cs").read_text(encoding="utf-8")
         self.assertNotIn('"journal"', keys)
         self.assertNotIn('"choose"', keys)
+
+    def test_who_plays_with_the_mouse_alone_can_close_the_book(self):
+        """A click beside it closes it. One on a page is offered before that and turns nothing."""
+        book = (GAME / "Assets/Game/Kit/Book.cs").read_text(encoding="utf-8")
+        page, beside = book.find('Offer("turn", 0, new Rect2(Left'), book.find('Offer("journal", 1, new Rect2(-5000f, -5000f, 10960f, 10540f), Key.J)')
+        self.assertTrue(0 < page < beside, (page, beside))
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
@@ -143,6 +151,11 @@ class WhatOneSaysTests(unittest.TestCase):
 
     def test_the_rules_hear_of_an_answer_that_nobody_can_give(self):
         self.assertIn('no answer is called "blamed the dog". There are: blamed the cat / I do not know. / (say nothing)', self.said["nobody"])
+
+    def test_a_slip_with_the_brackets_is_named_with_its_line_and_never_shown(self):
+        for words in ("line 3: the name of this answer is not whole", "line 4: the name of this answer is not whole", "line 5: when this is said stands in front of the name",
+                      'line 6: nobody says this, or it says nothing: "- Hm.". It has to be "Name: words", or "> words" for an answer'):
+            self.assertIn(words, self.said["slips"])
 
     def test_the_journal_opens_when_nobody_talks_and_its_map_grows(self):
         self.assertEqual(self.said["talks"], "False True True Wants Knows Said")

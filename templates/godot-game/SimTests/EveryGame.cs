@@ -1042,7 +1042,8 @@ namespace SimTests
             Equal("The cat.|cat|(say nothing)", lines[0].Choices[0].Says + "|" + lines[0].Choices[0].Name + "|" + lines[0].Choices[1].Name, "the words and the name of an answer");
             Equal("cat False/cat True", string.Join("/", read[1].Lines.ConvertAll(line => line.Only + " " + line.Not)), "when a line is said");
             foreach ((int row, string wrong) in new[] { (2, "## A\n> Yes."), (2, "## A\nFox: So?\n> Yes."), (7, "## A\nFox: So?\n> 1\n> 2\n> 3\n> 4\n> 5"), (4, "## A\nFox: So?\n> Yes.\n> Yes."), (3, "## A\nFox: So?\n>\n> Yes.\n> No."),
-                (3, "## A\nFox: So?\n> Yes. []\n> Yes.\n> No."), (5, "## A\nFox: So?\n> Yes.\n> No.\n[nay] Fox: Oh."), (2, "## A\n[yes Fox: Oh."), (8, "## A\nFox: So?\n> Yes.\n> No.\nFox: And?\n> Yes.\n> Never.\n[Yes.] Fox: Good.") })
+                (3, "## A\nFox: So?\n> Yes. []\n> Yes.\n> No."), (5, "## A\nFox: So?\n> Yes.\n> No.\n[nay] Fox: Oh."), (2, "## A\n[yes Fox: Oh."), (3, "## A\nFox: So?\n> Yes. [yes\n> No."), (4, "## A\nFox: So?\n> Yes.\n> No. [no].\n"),
+                (5, "## A\nFox: So?\n> Yes.\n> No.\nFox [Yes.]: Oh."), (8, "## A\nFox: So?\n> Yes.\n> No.\nFox: And?\n> Yes.\n> Never.\n[Yes.] Fox: Good.") })
             {
                 Talk.Read(wrong, out faults);
                 Check(faults.Exists(fault => fault.StartsWith("line " + row + ": ")), "no fault in line " + row + " of " + wrong.Replace("\n", " / ") + ", but: " + string.Join("; ", faults));
