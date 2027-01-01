@@ -15,7 +15,8 @@ colour. Nothing else is ever asked for: only the two addresses of that table, on
 of the program and that of the photograph.
 
 .studio/photos/ holds them once for the whole studio, and git leaves it out:
-  <material>/colour.jpg, normal.jpg, arm.jpg, height.jpg   there is such a folder only when all four came whole: by size, by sum, and by how they begin
+  <material>/colour.jpg, normal.jpg, arm.jpg, height.jpg   there is such a folder only when all came whole: by size, by sum, and by how they begin. A few
+                photographs have no height
   photos.json   "materials": {name: its id, name, authors, metres, when it came ("at"), and the bytes of its "files"}, "missing": {name: why, in a sentence},
                 "asked" and "ended" (when it was last begun, and when that came to its end), "why" (what stopped it, in a sentence, or "")
 .studio/photos.lock is there while they are fetched or taken away, and .studio/photos.txt has what was said of that.
@@ -53,7 +54,7 @@ import running  # noqa: E402
 CATALOG = Path(__file__).resolve().parent.parent / "catalog/photos.json"
 FILE, SAID = "photos.json", "photos.txt"
 IN_A_GAME, LIST = "Assets/Photos", "PHOTOS.txt"
-FILES = ("colour.jpg", "normal.jpg", "arm.jpg", "height.jpg")
+FILES, MAY_LACK = ("colour.jpg", "normal.jpg", "arm.jpg", "height.jpg"), ("height.jpg",)  # the kit does without the last one
 AT_ONCE = 3  # requests at the same time, and no more
 # Seconds: without a sign of an answer; for one file; before it is tried the second and last time; the longest that the service may ask us to wait for that; for all
 # of them together; to wait for another fetch to let go; and in which a program begins on a busy computer
@@ -110,16 +111,16 @@ def _write(notes):
 
 
 def _whole(name, its):
-    """Do the four files of this material lie here as they came, and is it known what they are?"""
+    """Do the files of this material lie here as they came, and is it known what they are?"""
     try:
         return its["metres"] > 0 and all(isinstance(its[key], str) for key in ("id", "name")) and all(
-            its["files"][one] == (store() / name / one).stat().st_size > 0 for one in FILES)
+            its["files"][one] == (store() / name / one).stat().st_size > 0 for one in FILES if one in its["files"] or one not in MAY_LACK)
     except (OSError, KeyError, TypeError):
         return False
 
 
 def _size(its):
-    return sum(its["files"][one] for one in FILES)
+    return sum(size for one, size in its["files"].items() if one in FILES)
 
 
 def there(notes=None):
@@ -138,8 +139,8 @@ def at_work():
 
 
 def state(events=None):
-    """How it stands, for the page: on; fetches (somebody is at it); there, of; mb (what lies here), about (what all of it is); why (what stopped it, in a
-    sentence, or ""); missing (the materials that cannot be had)."""
+    """How it stands, for the page: on; fetches (somebody is at it); there, of; mb (what lies here), about (what all of it is); why (what stopped the fetch
+    before its end, in a sentence, or ""); missing (the materials that the library does not give just now)."""
     on, notes, its = running.photos(events), _notes(), table()
     have, of = there(notes), len(its["materials"])
     begun = running.age(notes["asked"]) < BEGINS and not notes["ended"]
@@ -241,16 +242,18 @@ def _asked(opener, what, name):
 
 
 def _parts(opener, name):
-    """{colour.jpg: (address, size, sum)} of a photograph. Raises Wrong when one of the four is not there, or lies anywhere else."""
+    """{colour.jpg: (address, size, sum)} of a photograph. Raises Wrong when one that the kit needs is not there, or lies anywhere else."""
     its, found, at, most = _asked(opener, "files", name), {}, table(), table()["most"]["one"]
     for file in FILES:
         one = its
         for key in (at["maps"][file[:-4]], at["size"], "jpg"):
             one = one.get(key) if isinstance(one, dict) else None
+        if one is None and file in MAY_LACK:
+            continue
         address, size, md5 = (one.get(key) for key in ("url", "size", "md5")) if isinstance(one, dict) else (None,) * 3
         base = _from()[1] + "/"
         if not isinstance(address, str) or not isinstance(md5, str) or not _MD5.fullmatch(md5) or type(size) is not int:
-            raise Wrong("one of its four pictures is not there")
+            raise Wrong("one of its pictures is not there")
         if not address.startswith(base) or not _PATH.fullmatch(address[len(base):]):
             raise Wrong("one of its pictures lies at another address")
         if not 0 < size <= most:
@@ -269,7 +272,7 @@ def _picture(opener, address, size, md5):
 # ---------------------------------------------------------------- one fetch
 
 class _Round:
-    """What is missing, three at a time. Each has its folder under another name until all four files of it are there."""
+    """What is missing, three at a time. Each has its folder under another name until all files of it are there."""
 
     def __init__(self, notes, left, say):
         self.notes, self.say, self.opener, self.gate = notes, say, _opener(), threading.Lock()
@@ -420,10 +423,8 @@ def _fetch(say):
             notes["why"] = its.over
     if its is None or running.photos():
         notes["ended"] = fc._now()
-        if notes["missing"] and not notes["why"]:
-            notes["why"] = "%d of them cannot be had just now." % len(notes["missing"])
         _write(notes)
-    return notes["why"]
+    return notes["why"] or ("%d of them cannot be had just now: %s." % (len(notes["missing"]), ", ".join(notes["missing"])) if notes["missing"] else "")
 
 
 def _tidy():
@@ -479,7 +480,10 @@ def lay(game_dir, only=None):
     for name in have if only is None else [one for one in have if one in only]:
         (to / name).mkdir(parents=True, exist_ok=True)
         for file in FILES:
-            shutil.copyfile(store() / name / file, to / name / file)
+            if file in have[name]["files"]:
+                shutil.copyfile(store() / name / file, to / name / file)
+            else:
+                (to / name / file).unlink(missing_ok=True)
         lines[name] = "%s, %s m, %s" % (have[name]["id"], _plain(have[name]["metres"]), _plain(its[name]["counts"]))
     if lines:
         (to / ".gdignore").touch()  # the program carries these files itself (Game.csproj), and Godot has nothing to import
