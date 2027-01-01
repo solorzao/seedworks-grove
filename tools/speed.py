@@ -31,7 +31,7 @@ NAME = "speed.json"
 FILE = ".studio/styles/" + NAME
 WINDOW = 1920  # points from left to right of a usual window
 LONGEST, PATIENT = 6, 20  # seconds that a look may take. Behind its pictures it takes one and a half, for the card has made ready then what it needs. And for the studio's own examples
-TIMES, BEGINS, ENDS = "@ times ", "@ begins", "@ timed "  # what godot_styles.cs says: the seconds that all of it may take, and around each second that may be the one that counts
+TIMES, BEGINS, ENDS = "@ times ", "@ begins ", "@ timed "  # what godot_styles.cs says: the seconds that all of it may take, and around each second that may be the one that counts
 SCENE, GAME = BUILT = ("scene", "now")  # a scene, and the game itself. Every other picture is a drawing
 WHOLE = "whole"  # the view that is timed
 NO_CARD = "How quickly the looks run, nobody can say here: no graphics card draws, and the processor says nothing about one."
@@ -63,22 +63,24 @@ class Ear:
     the studio's own examples are timed, for which there is more time, and it is said who worked meanwhile."""
 
     def __init__(self, into=None):
-        self.into, self.longest, self.lasts, self._began = into, LONGEST if into is None else PATIENT, 0, None  # lasts: the seconds that all of it may take, when the pictures are there
+        self.into, self.longest, self._program, self._began = into, LONGEST if into is None else PATIENT, None, None
+        self.lasts = 0  # the seconds that all of it may take, when the pictures are there
 
     def hear(self, line):
         if line.startswith(TIMES):
             self.lasts = int(line[len(TIMES):])
-        elif line == BEGINS:  # also once more, when the card was not ready yet
-            self._began = pulse._clock()
+        elif line.startswith(BEGINS):  # also once more, when the card was not ready yet
+            self._program = int(line[len(BEGINS):])
+            self._began = pulse._clock(self._program)
         elif line.startswith(ENDS):
-            ended = pulse._clock()
+            ended = pulse._clock(self._program)
             try:
                 its = json.loads(line[len(ENDS):])
-                file, own = Path(its.pop("to")), pulse._number(its.pop("cpu", None))
+                file = Path(its.pop("to"))
             except (ValueError, KeyError, TypeError):
                 return  # a line that is cut off
             early = {} if its.pop("ready", True) else {"early": True}
-            one = {**its, "real_card": True, "at": fc._now(), **early, **pulse.beside(self._began, ended, [] if own is None else [own], brief=True)}
+            one = {**its, "real_card": True, "at": fc._now(), **early, **pulse.beside(self._began, ended, brief=True)}
             if self.into is not None:
                 self.into.append((file, {**one, "busiest": pulse.busiest(self._began, ended)}))
             else:

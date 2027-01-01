@@ -1128,7 +1128,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large .easel-big figure { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; background: var(--ink); }
 #large .example { margin: 0; border-radius: 0; background: #fff; color: var(--ink); text-align: center; }
 #large .easel-big img { grid-row: 2; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; cursor: default; }
-#large .easel-big figcaption { padding: 12px 20px 8px; }
+#large .easel-big figcaption { grid-row: 3; padding: 12px 20px 8px; }
 #large .easel-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 28px; align-items: end; padding: 6px 20px 16px; }
 #large .easel-foot .thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 #large .easel-foot .thumb { flex: 0 1 104px; min-width: 84px; font-size: var(--t-xs); }
@@ -1143,6 +1143,10 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large .pics .thumb[aria-pressed="true"] { border-color: var(--yours); background: var(--yours); color: var(--ink); box-shadow: none; }
 #large .pics img, #large .two .pics { display: none; }
 #large .easel-row > b { font-size: var(--t-sm); font-weight: 700; }
+@media (min-width: 861px) {  /* two beside each other share their rows, so that both pictures are at one height, whatever stands above and below them */
+  #large .two .easel-big { grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 0; }
+  #large .two .easel-big figure { grid-row: span 3; grid-template-rows: subgrid; }
+}
 @media (max-width: 860px) {
   .gallery > header > div:last-child { display: none; }  /* there one swipes */
   #large .easel-foot { grid-template-columns: minmax(0, 1fr); padding: 4px 16px 14px; }
@@ -5612,9 +5616,10 @@ function noteBox(key, value) {
   return note;
 }
 const lacks = (id) => { const p = el("p", "lack"); p.id = id; p.setAttribute("role", "alert"); return p; }, lacking = (words) => [icon("i-warn", 18), el("span", "", words)];
-/* What a field still lacks, or "": the rules of answer_problems in tools/question.py. */
-const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words === "must" && !words.trim() ? "Write something here too." : "") : !f.must ? "" : f.words === "must" || !f.choices.length ? "Write something here."
-  : f.words === "no" ? "Choose one of these." : "Choose one of these, or say it in your own words.";
+/* What a field still lacks, or "": the rules of answer_problems in tools/question.py. Words alone do not say which picture is meant, so there "None of these" is pressed too. */
+const noneOf = (f) => f.choices.some((c) => c.picture) && f.choices.find((c) => c.id === "none");
+const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words === "must" && !words.trim() ? "Write something here too." : !choice && noneOf(f) ? "Take one of the pictures too, or “" + noneOf(f).label + "”. Your words alone do not say which one you mean." : "")
+  : !f.must ? "" : f.words === "must" || !f.choices.length ? "Write something here." : noneOf(f) ? "Take one of the pictures, or “" + noneOf(f).label + "”." : f.words === "no" ? "Choose one of these." : "Choose one of these, or say it in your own words.";
 /* Fields with choices to press and room for words, on a card that waits. All that is chosen and typed is kept under `key`, as the
    note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
 const sketches = {};  // each stays the node that it is, or it would flicker when its card is drawn anew

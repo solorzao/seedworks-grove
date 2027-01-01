@@ -177,6 +177,7 @@ FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "
 TAKE_BACK = 'python tools/question.py close %s --take-back --outcome "<why it needs no answer any more>"'
 NOT_OURS = "what was sent does not fit this question. Load the page again, then answer once more"
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
+WHICH = "take one of the pictures too, or \"%s\". Your words alone do not say which one you mean"
 MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
 # What one reads and answers in two minutes. This is a choice and no law: of 44 answers in three test games 8 of 10 had words of the person's own where at most 150
@@ -1444,8 +1445,8 @@ def _whole_answers(question, answers):
             for f in question["fields"] for one in [answers.get(f["id"])] if one is not None}
 
 
-def answer_problems(question, answers):
-    """What an answer lacks, in sentences for the person; [] when it answers the question."""
+def answer_problems(question, answers, new=False):
+    """What an answer lacks, in sentences for the person; [] when it answers the question. new: it is being sent right now, and not read out of the log."""
     if not isinstance(answers, dict):
         return [NOT_OURS]
     fields, out = {f["id"]: f for f in question["fields"]}, []
@@ -1471,6 +1472,9 @@ def answer_problems(question, answers):
             continue
         if field["choices"] and not choice and not (field["words"] != "no" and words.strip()):
             out.append("%s: %s" % (field["label"], "choose one" if field["words"] == "no" else "choose one, or write something"))
+        elif new and not choice and _has_pictures(field) and any(c["id"] == NONE for c in field["choices"]):
+            none = next(c["label"] for c in field["choices"] if c["id"] == NONE)
+            out.append("%s: %s" % (field["label"], WHICH % none))  # "I like it" under a picture: nobody would know which one, and the game would get none
         elif field["words"] == "must" and not words.strip():
             out.append("%s: write a few words" % field["label"])
     return out
@@ -1633,7 +1637,7 @@ def answer(qid, answers, seen=None):
             raise Refused("this question is %s already, %s. If there is something you still want to say, tell the studio" % (question["state"], why))
         if seen is not None and seen != question["seen"]:
             raise Refused("this question says something else by now. Read it again, then answer")
-        wrong = answer_problems(question, answers)
+        wrong = answer_problems(question, answers, True)
         if wrong:
             raise Refused("; ".join(wrong))
         answers = _whole_answers(question, answers)

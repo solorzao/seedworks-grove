@@ -30,8 +30,9 @@ of the place, <desc> two or three sentences. A question shows them in a row (`pi
 A game in three dimensions is not drawn but built: docs/drafts/scene.cs, after templates/scene/Scene.cs. There is one, and `chosen` gives it too.
 
 With the picture the person takes a style (tools/styles.py), and `chosen` dresses the sketch that is being made in both: its Assets/STYLE.txt, and the letters
-of the style, or those of the picture when the style has none. Until they have clicked that is the style which the studio suggests, and "suggested: yes" in the
-second line says so. It is never the star of the game: that is Assets/STYLE.txt of the game itself, and only their click writes it.
+of the style, or those of the picture when the style has none. Until they have clicked that is the style which the studio suggests, and until somebody has asked
+them the one that they have named with their idea, so the first sketch of somebody who wants it as real as it gets is no toy. "suggested: yes" in the second line
+says so. It is never the star of the game: that is Assets/STYLE.txt of the game itself, and only their click writes it.
 
 `problems(path)` says what is wrong with such a file, in sentences, [] when it is sound. It needs no Godot. The file is shown in the
 person's browser, so everything in it is drawn by itself: no program, nothing from elsewhere, no page inside the picture.
@@ -285,14 +286,15 @@ def answered_meanwhile(game_dir):
 
 def style_of(game_dir):
     """(the style of a game by its short name, whether the person has taken it): theirs, or else the first one of the picture that the studio suggests, and
-    "" when nobody has suggested any."""
+    the one that they have asked for themselves while nobody has suggested any, or when they want none of these. "" when there is none."""
     import question
+    import sketch
     import styles
     taken, asked = styles.chosen(game_dir), _asked(game_dir)
     if taken:
         return taken, True
     if not asked or asked[-1][0]["answered"] and not asked[-1][0]["answers"].get(asked[-1][1]["id"], {}).get("style"):
-        return "", False  # also when they want none of these
+        return sketch.liked(question.everything().values(), factory_common.game_slug(game_dir) or Path(game_dir).name), False
     q, field = asked[-1]
     clicked_on = q["answers"].get(field["id"], {}).get("style") if q["state"] == question.ANSWERED else ""
     name = clicked_on or next(iter(question._chosen(field, {"choice": field["suggest"]}, "styles") or [""]))
@@ -319,7 +321,7 @@ def dress(game_dir, copy):
         if not file.is_file() or records.read_text(file) != text:
             records.write_atomic(file, text.encode("utf-8"))
             told.append("It is drawn in this style now: %s, which %s (%s). `python tools/styles.py list` has the rules for whoever draws in it." % (
-                styles.styles()[style]["name"], "the person has taken" if theirs else "the studio suggests", styles.STYLE))
+                styles.styles()[style]["name"], "the person has taken" if theirs else "the studio suggests" if _asked(game_dir) else "the person has asked for", styles.STYLE))
     name = font_of(picture, style)
     if name and letters.lay(copy, name):
         told.append("Its letters, %s, are in the copy now (%s), and every word of the game is written with them." % (name, letters.FONT))
