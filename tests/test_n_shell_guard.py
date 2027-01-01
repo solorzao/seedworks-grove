@@ -38,7 +38,7 @@ WHO = {
 
 # Who asks, from where, and the command. {copy}: the ticket's copy as seen from the studio. {out}: a folder outside of it all.
 THROUGH = [
-    ("reviewer", "studio", "python tools/studio_events.py --as reviewer/T-0001 emit --type note --actor reviewer --project pong --ticket T-0001 --control C6 "
+    ("reviewer", "studio", "python tools/studio_events.py --as reviewer emit --type note --actor reviewer --project pong --ticket T-0001 --control C6 "
                            "--summary \"review verdict: changes requested\" --set \"findings=1. Assets/Sim/World.cs:40 (rm -rf of the old list; git push is > 3): "
                            "it writes tests/tapes/sample.json; docs/spec.md says so. 2. project.godot & game.json differ, see log/events.jsonl | SimTests/Tests.cs\""),
     # building and testing
