@@ -26,7 +26,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Air.cs", "Folk.cs", "Ground.cs", "Hour.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -74,14 +74,14 @@ class LaidTests(unittest.TestCase):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
-                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step")}:
+                    if (file.name, name) not in {("Air.cs", "Step"), ("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step")}:
                         self.assertRegex(space if file.name in DEEP else page, rf"\b{name}\(")
         self.assertLess(max(len(page.splitlines()), len(space.splitlines())), 50)
 
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Air", "Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -543,6 +543,7 @@ public sealed partial class KeysTest : SceneTree
             evening.Dark = false; await Frames(3);
             Look("and the day is as it was", evening.Material == evening.Own);
             evening.Free();
+            await InTheAir();
             Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
             Look("all of the cards were looked at", cards.Seen.Count == 9);
@@ -765,8 +766,32 @@ public sealed partial class KeysTest : SceneTree
         Look("who stands about stays where it was put, shifts its weight, and looks at whoever comes near", stands.Position.X == 60f && lives > 0.01f && lives < 0.2f && slips < 0.001f && turned > 0.9f);
     }
 
+    /// <summary>Snow, rain, mist, steam and dust in three dimensions. A shader that Godot cannot read is an error of the whole test.</summary>
+    private async Task InTheAir()
+    {
+        static T Of<T>(object it, string name) { return (T)it.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).GetValue(it); }
+        Evening windy = new Evening { Runner = _runner }; Root.AddChild(windy);
+        Space air = new Space(); windy.AddChild(air); air.Hour(22f);
+        float Much(int kind) { return Of<float>(Of<Array>(air, "_falls").GetValue(kind), "Much"); }
+        Node3D engine = air.Group(Vector3.Zero);
+        Trail steam = air.Steam(Vector3.Up, engine), dust = air.Dust(Vector3.Zero, engine);
+        air.Foam(Vector3.Zero, engine); air.Spray(Vector3.Zero); air.Sparks(Vector3.Zero); air.Flag(Vector3.Zero, Colors.Red); air.Washing(Vector3.Zero, new Vector3(4f, 0f, 1f));
+        air.Lamp(Vector3.Up, 5f, Colors.Orange); air.Roof(new Vector3(2f, 2f, 6f), Vector3.Zero, engine);
+        air.Rain(); air.Leaves(); air.Mist(4f); air.Fireflies();
+        windy.Each = () => air.Snow();
+        await Frames(160);
+        Look("steam rises from what stands still, and dust does not", Of<int>(steam, "_number") > 20 && Of<int>(dust, "_number") == 0);
+        Look("what Begin asks for is there at once, and what Live asks for comes softly and is there too", Much(0) > 0.9f && Much(1) == 1f);
+        windy.Each = () => engine.Position += new Vector3(0.1f, 0f, 0f);
+        await Frames(160);
+        Look("what Live does not ask for any more goes, and what Begin has asked for stays", Much(0) < 0.05f && Much(1) == 1f);
+        Look("it gives off dust as soon as it moves", Of<int>(dust, "_number") > 20);
+        windy.Free();
+    }
+
     private sealed partial class Evening : Stage
     {
+        public Action Each;
         public bool Dark;
         public Vector2 Near, Away, Moon, There;
         public readonly Material Own = new CanvasItemMaterial();
@@ -776,7 +801,7 @@ public sealed partial class KeysTest : SceneTree
         private static T Of<T>(object it, string name) { return (T)(it is Stage ? typeof(Stage) : it.GetType()).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(it); }
         protected override void Begin() { Material = Own; }
         public void Go(float by) { Look.X += by; }
-        protected override void Live() { }
+        protected override void Live() { Each?.Invoke(); }
         protected override void Paint()
         {
             if (Dark) { Night(Colors.DarkBlue); Art.Place(new Vector2(70f, 80f)); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange, 1.5f); Art.Bright = true; Art.Bright = false; There = Art.There.Origin; }

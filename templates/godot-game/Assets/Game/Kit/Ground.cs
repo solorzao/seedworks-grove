@@ -21,9 +21,9 @@ float bumps(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
         private static readonly Shader GroundShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 sun = vec3(0.6, 0.9, 0.4);
 uniform vec3 grass : source_color; uniform vec3 sand : source_color; uniform vec3 rock : source_color; uniform vec3 path : source_color;
-varying vec3 at; varying vec3 n;
-" + Noise + @"
-void vertex() { at = VERTEX; n = NORMAL; }
+varying vec3 at; varying vec3 n; varying vec3 shade;
+" + Noise + Breeze + Painting + @"
+void vertex() { at = VERTEX; n = NORMAL; shade = cloudy(at); }
 void fragment() {
   float wide = bumps(at.xz * 0.045), patch_ = bumps(at.xz * 0.19 + 7.0), fine = bumps(at.xz * 1.7), level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.25;
   vec3 up = normalize(n);
@@ -36,7 +36,7 @@ void fragment() {
   c = mix(c, path * (0.94 + 0.12 * patch_), smoothstep(0.35, -0.15, texture(map, at.xz * fit.x + fit.y).g + (fine - 0.5) * 0.9) * smoothstep(0.05, 0.3, at.y));
   c *= mix(0.68, 1.0, smoothstep(0.05, 0.4, at.y + (fine - 0.5) * 0.12)); // wet
   c *= 0.95 + 0.1 * fine;
-  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(up, sun)); ROUGHNESS = 1.0; }" };
+  ALBEDO = c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * dot(up, sun)) * shade; ROUGHNESS = 1.0; }" + Lamps };
 
         private static readonly Shader SeaShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, shadows_disabled;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0;
@@ -44,8 +44,8 @@ uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform v
 uniform vec3 sun = vec3(0.49, 0.74, 0.33); uniform vec3 shine : source_color = vec3(1.0, 0.95, 0.85); uniform vec3 lit = vec3(1.0);
 uniform vec3 lamp_at[12]; uniform vec3 lamp_color[12]; uniform int lamps = 0;
 varying vec3 at;
-" + Noise + @"
-float swell(vec2 p) { return bumps(p * 0.16 + vec2(now * 0.10, now * 0.07)) * 1.6 + bumps(p * 0.55 - vec2(now * 0.22, -now * 0.16)) * 0.55 + bumps(p * vec2(1.5, 1.9) + vec2(now * 0.5, now * 0.35)) * 0.16; }
+" + Noise + Breeze + @"
+float swell(vec2 p) { return bumps(p * 0.16 - blown.xz * 0.035) * 1.6 + bumps(p * 0.55 - vec2(now * 0.22, -now * 0.16)) * 0.55 + bumps(p * vec2(1.5, 1.9) - blown.xz * 0.17) * 0.16; }
 void vertex() { VERTEX.y += 0.07 * sin(now * 0.8); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
   vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5);
@@ -104,7 +104,7 @@ void fragment() {
             for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece) Field(made, i, j, Math.Min(i + Piece, land.Cells), Math.Min(j + Piece, land.Cells));
             Camera.Far = Mathf.Max(Camera.Far, land.Wide / 1000f * 3f);
             Sun.DirectionalShadowMaxDistance = 130f;
-            Air.FogDepthBegin = 60f; Air.FogDepthEnd = Camera.Far * 0.8f; Air.FogDensity = 1f; // the sea ends in the sky
+            Air.FogDepthBegin = 25f; Air.FogDepthEnd = Camera.Far * 0.8f; Air.FogDepthCurve = 0.5f; Air.FogDensity = 1f; // the sea ends in the sky
         }
 
         private void Fit(ShaderMaterial made)
@@ -198,7 +198,7 @@ void fragment() {
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 eye; uniform float square; uniform float flowers = 0.0;
 uniform vec3 color : source_color; uniform vec3 flower : source_color; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
 varying vec3 c;
-" + Noise + @"
+" + Noise + Breeze + Painting + @"
 float high(vec2 p) { return textureLod(map, p * fit.x + fit.y, 0.0).r; }
 void vertex() {
   vec2 foot = MODEL_MATRIX[3].xz; foot += square * floor((eye.xz - foot) / square + 0.5);
@@ -208,12 +208,13 @@ void vertex() {
     * smoothstep(0.1, 0.7, textureLod(map, foot * fit.x + fit.y, 0.0).g) * (0.55 + 0.9 * patch_) * (0.75 + 0.5 * any);
   size *= mix(1.0, smoothstep(0.52, 0.66, bumps(foot * 0.09 + 40.0)), flowers); // flowers stand together
   vec3 at = vec3(foot.x, h, foot.y) + mat3(MODEL_MATRIX) * VERTEX * size;
-  float by = COLOR.r * COLOR.r * 0.13 * size * (0.5 + sin(now * 1.7 + at.x * 0.3 + at.z * 0.22) * 0.7 + sin(now * 3.9 + at.x * 1.3) * 0.25);
-  VERTEX = (inverse(MODEL_MATRIX) * vec4(at + vec3(by, 0.0, by * 0.4), 1.0)).xyz;
+  float blows = gust(foot), by = COLOR.r * COLOR.r * 0.13 * size * blows * (0.7 + sin(now * 1.7 + at.x * 0.3 + at.z * 0.22) * 0.6 + sin(now * 3.9 + at.x * 1.3) * 0.25);
+  VERTEX = (inverse(MODEL_MATRIX) * vec4(at + wind * by - vec3(0.0, 0.6 * by * length(wind), 0.0), 1.0)).xyz;
   c = mix(color, color * vec3(1.28, 1.12, 0.62), smoothstep(0.45, 0.8, wide) * 0.75); // the colour of the ground there, and lighter at the tips
   c = mix(c, color * vec3(0.62, 0.82, 0.86), smoothstep(0.52, 0.78, patch_) * 0.55) * (0.84 + 0.36 * COLOR.r);
-  c = mix(c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * sun.y), flower, COLOR.g); }
-void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" };
+  c *= 1.0 + 0.3 * COLOR.r * smoothstep(0.9, 1.5, blows); // a gust that goes over the meadow is seen
+  c = mix(c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * sun.y), flower, COLOR.g) * cloudy(at); }
+void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" + Lamps };
 
         /// <summary>Grass around the camera on the land that was drawn before it, where it is neither path nor sand nor steep. With a second colour there are flowers.
         /// It costs the same on an island of any size.</summary>

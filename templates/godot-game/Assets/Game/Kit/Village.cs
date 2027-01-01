@@ -6,6 +6,7 @@
 // few colours and a little difference by Model.Part(number, what).
 
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Game.Runtime
@@ -279,6 +280,67 @@ namespace Game.Runtime
             return made;
         }
 
+        /// <summary>A flag on a pole. It looks where the wind goes, and hangs when there is none.</summary>
+        public Node3D Flag(Vector3 at, Color color, float high = 4f, Color? stripe = null, Node3D under = null)
+        {
+            Node3D made = Group(at, under);
+            Model pole = new Model();
+            pole.Turned(Wood, Vector3.Zero, 0.02f, new Vector2(0.06f, -0.3f), new Vector2(0.035f, high));
+            pole.Pebble(new Color("e9bd55"), new Vector3(0f, high + 0.05f, 0f), Vector3.One * 0.07f, 0f, 0, 1);
+            Put(pole, Vector3.Zero, 0f, made);
+            float wide = high * 0.36f, tall = high * 0.24f;
+            Model cloth = new Model();
+            for (int i = 0; i < 3; i++)
+            {
+                float top = high - 0.08f - tall * i / 3f, low = top - tall / 3f;
+                cloth.Cloth(i == 1 ? stripe ?? color : color, 0f, new Vector3(wide, top, 0f), new Vector3(wide, low, 0f), new Vector3(0f, low, 0f), new Vector3(0f, top, 0f), 0.14f);
+            }
+            Alive(new Waver(this, Put(cloth, Vector3.Zero, 0f, made)));
+            return made;
+        }
+
+        /// <summary>Washing on a line between two posts, or between what stands there already: shirts, cloths and trousers that flap in the wind.</summary>
+        public MeshInstance3D Washing(Vector3 from, Vector3 to, int number = 1, bool posts = true, float high = 2f)
+        {
+            Model m = new Model();
+            Vector3 way = to - from;
+            float far = new Vector2(way.X, way.Z).Length();
+            m.Place = new Transform3D(new Basis(Vector3.Up, -Mathf.Atan2(way.Z, way.X)), from);
+            Vector3 On(float x) { float t = x / far; return new Vector3(x, high + way.Y * t - 0.5f * t * (1f - t), 0f); }
+            if (posts) foreach (float x in new[] { 0f, far }) m.Turned(Wood, On(x) - Vector3.Up * (high + 0.2f), 0.02f, new Vector2(0.07f, 0f), new Vector2(0.05f, high + 0.3f));
+            m.Tube(new Color("d9cdb0"), 0.012f, 0.012f, On(0f), On(far * 0.25f), On(far * 0.5f), On(far * 0.75f), On(far));
+            Color[] dyes = { Cream, new Color("c9574a"), new Color("7fa7bd"), new Color("e3b45c"), Cream.Darkened(0.06f), new Color("8fae7a") };
+            int n = 0;
+            for (float x = 0.45f; x < far - 0.7f; n++)
+            {
+                float wide = 0.45f + 0.45f * Model.Part(number, n), tall = 0.5f + 0.35f * Model.Part(number, n + 40);
+                Color dye = dyes[Mathf.PosMod(number + n * 5, dyes.Length)];
+                Vector3 a = On(x), b = On(x + wide);
+                void Piece(float left, float right, float top, float foot, float flaps)
+                {
+                    Vector3 In(float u, float v) { return a.Lerp(b, u) - Vector3.Up * tall * v; }
+                    m.Cloth(dye, 0f, In(left, foot), In(right, foot), In(right, top), In(left, top), flaps);
+                }
+                int kind = (int)(3f * Model.Part(number, n + 80));
+                if (kind == 0) Piece(0f, 1f, 0f, 1f, 0.12f); // a cloth
+                else if (kind == 1) { Piece(0.2f, 0.8f, 0f, 1f, 0.12f); Piece(0f, 0.2f, 0.02f, 0.4f, 0.05f); Piece(0.8f, 1f, 0.02f, 0.4f, 0.05f); } // a shirt
+                else { Piece(0.1f, 0.9f, 0f, 0.35f, 0.04f); Piece(0.1f, 0.47f, 0f, 1.2f, 0.14f); Piece(0.53f, 0.9f, 0f, 1.2f, 0.13f); } // trousers
+                x += wide + 0.22f;
+            }
+            return Put(m, Vector3.Zero);
+        }
+
+        private sealed class Waver : ILive // a flag turns into the wind
+        {
+            private readonly Space _space; private readonly Node3D _cloth;
+            public Waver(Space space, Node3D cloth) { _space = space; _cloth = cloth; }
+            public void Step(int tick)
+            {
+                if (!IsInstanceValid(_cloth) || _space.Wind.Length() < 0.05f) return;
+                _cloth.GlobalRotation = new Vector3(0f, -Mathf.Atan2(_space.Wind.Y, _space.Wind.X) + 0.12f * Mathf.Sin(tick * 0.021f), 0f);
+            }
+        }
+
         private Mesh _smoke;
 
         /// <summary>It rises there from now on: above a chimney, a fire, a pot.</summary>
@@ -286,12 +348,18 @@ namespace Game.Runtime
         {
             if (_smoke == null)
             {
-                Model m = new Model();
-                for (int i = 0; i < 8; i++) { m.Sway = i / 8f; m.Pebble(new Color("f2efea"), Vector3.Zero, new Vector3(1f, 0.85f, 1f), 0.1f, i, 1); }
-                _smoke = m.Mesh();
+                List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
+                List<Color> own = new List<Color>();
+                List<int> corners = new List<int>();
+                for (int i = 0; i < 9; i++)
+                    foreach (int k in new[] { 0, 1, 3, 0, 3, 2 })
+                    {
+                        corners.Add(points.Count); points.Add(Vector3.Zero); normals.Add(Vector3.Up); own.Add(new Color(k % 2, k / 2, i / 9f));
+                    }
+                _smoke = Shape(points, normals, own, corners);
             }
             MeshInstance3D made = Put(_smoke, Smokes, at, under, false);
-            made.ExtraCullMargin = 4f;
+            made.ExtraCullMargin = 8f;
             return made;
         }
 
@@ -308,15 +376,19 @@ namespace Game.Runtime
 
         private static readonly Mesh Star = new QuadMesh { Size = Vector2.One };
 
-        // Eight puffs in one mesh: each rises, grows, drifts and shrinks, and its own time is in UV.y.
-        private static readonly ShaderMaterial Smokes = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled, shadows_disabled;
-uniform float now = 0.0;
+        // Nine soft puffs in one mesh: each rises, grows, goes with the wind and fades. Which corner of its card a point is, and its own time, is in its colour.
+        private static readonly ShaderMaterial Smokes = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode unshaded, shadows_disabled, depth_draw_never, cull_disabled, skip_vertex_transform;
+uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform vec3 lit = vec3(1.0);
+varying float there; varying vec2 card; varying float own;
+" + Noise + Breeze + Puffs + @"
 void vertex() {
-  vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-  float t = fract(now * 0.1 + UV.y + at.x * 0.37), size = (0.1 + 0.36 * smoothstep(0.0, 0.6, t)) * (1.0 - smoothstep(0.6, 1.0, t));
-  VERTEX = VERTEX * size + vec3(1.1 * t * t + 0.1 * sin(now + 7.0 * UV.y), 1.9 * t, 0.15 * sin(4.0 * t + at.z));
+  vec3 at = MODEL_MATRIX[3].xyz;
+  float t = fract(now * 0.1 + COLOR.b + at.x * 0.37), size = 0.16 + 0.62 * t;
+  own = COLOR.b; card = COLOR.rg * 2.0 - 1.0; there = smoothstep(0.0, 0.08, t) * smoothstep(1.0, 0.35, t) * 0.6;
+  at += wind * (2.4 * t * t) + vec3(0.1 * sin(now + 7.0 * own), 2.3 * t, 0.15 * sin(4.0 * t + at.z));
+  VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz + vec3(card * size, 0.0); NORMAL = vec3(0.0, 0.0, 1.0);
 }
-void fragment() { ALBEDO = vec3(0.86, 0.85, 0.84); ROUGHNESS = 1.0; }" } };
+void fragment() { vec4 seen = ball(card, own, sun, INV_VIEW_MATRIX); ALBEDO = vec3(0.86, 0.85, 0.84) * seen.rgb * lit; ALPHA = seen.a * there; }" } };
 
         // A star of four rays that always looks at the camera and flares now and then.
         private static readonly ShaderMaterial Glints = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;

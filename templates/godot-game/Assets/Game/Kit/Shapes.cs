@@ -139,10 +139,12 @@ namespace Game.Runtime
             for (int i = 1; i < rings; i++) Strip(first + (i - 1) * (around + 1), first + i * (around + 1), around);
         }
 
-        /// <summary>A cloth between four corners that the wind fills by so much: a sail, a flag, an awning.</summary>
-        public void Cloth(Color color, float belly, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        /// <summary>A cloth between four corners that the wind fills by so much: a sail, an awning. flaps: it hangs on the edge from d to c, and its other end flaps in the
+        /// wind by so many metres: a flag, a shirt on a line.</summary>
+        public void Cloth(Color color, float belly, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float flaps = 0f)
         {
             const int Steps = 6;
+            float sway = Sway;
             Vector3 front = (b - a).Cross(d - a).Normalized();
             Vector3 On(float u, float v) { return a.Lerp(b, u).Lerp(d.Lerp(c, u), v) + front * belly * 4f * u * (1f - u) * Mathf.Sin(Mathf.Pi * (0.15f + 0.75f * v)); }
             for (int side = -1; side <= 1; side += 2)
@@ -153,10 +155,12 @@ namespace Game.Runtime
                     {
                         float x = u / (float)Steps, y = v / (float)Steps;
                         Vector3 normal = (On(x + 0.02f, y) - On(x - 0.02f, y)).Cross(On(x, y + 0.02f) - On(x, y - 0.02f)).Normalized() * side;
+                        if (flaps > 0f) Sway = -flaps * (1f - y);
                         Point(On(x, y) + normal * 0.008f, normal, color);
                     }
                 for (int v = 0; v < Steps; v++) Strip(first + v * (Steps + 1), first + (v + 1) * (Steps + 1), Steps);
             }
+            Sway = sway;
         }
 
         /// <summary>All that was gathered, ready to be drawn, also a hundred times with a MultiMesh: its colours are in it.</summary>
@@ -310,20 +314,31 @@ namespace Game.Runtime
         // As Soft is, but with the colours of each point, so that a whole house is one object. What sways goes by the tick (now).
         private static readonly Shader PaintedShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform float night = 0.0; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
-varying vec3 n;
+varying vec3 n; varying vec3 shade;
+" + Noise + Breeze + Painting + @"
 vec3 linear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }
 void vertex() {
   n = normalize(mat3(MODEL_MATRIX) * NORMAL);
   vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-  float by = UV.y * (0.6 * sin(now * 1.3 + at.x * 0.35 + at.z * 0.2) + 0.4 * sin(now * 2.9 + at.x * 1.1 + at.y * 0.9));
-  VERTEX += (vec4(by, 0.0, 0.4 * by, 0.0) * MODEL_MATRIX).xyz / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+  shade = cloudy(at);
+  float blows = gust(at.xz), by = max(0.0, UV.y) * blows * (0.35 + 0.6 * sin(now * 1.3 + at.x * 0.35 + at.z * 0.2) + 0.4 * sin(now * 2.9 + at.x * 1.1 + at.y * 0.9));
+  vec3 go = wind * by;
+  if (UV.y < 0.0) { // a cloth flaps across itself, and both of its sides the same way
+    float side = dot(NORMAL, vec3(0.31, 0.0, 0.95)) < 0.0 ? -1.0 : 1.0;
+    vec3 across = NORMAL * side, tangent = normalize(cross(vec3(0.0, 1.0, 0.0), across));
+    float turn = now * 5.5 - dot(VERTEX, tangent) * 4.5 - VERTEX.y * 1.5, much = -UV.y * min(1.6, 0.2 + 0.8 * length(wind) * blows);
+    go = mat3(MODEL_MATRIX) * across * much * (sin(turn) + 0.35 * sin(turn * 1.7 + 1.0) + 0.5);
+    n = normalize(mat3(MODEL_MATRIX) * (NORMAL + side * tangent * 4.5 * much * cos(turn)));
+  }
+  VERTEX += (vec4(go, 0.0) * MODEL_MATRIX).xyz / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 }
 void fragment() {
   float t = 0.5 + 0.5 * dot(normalize(n), sun);
   vec3 c = COLOR.rgb, dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);
-  ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3));
-  EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.47, 0.12) * 1.15 * UV.x * night;
-  ROUGHNESS = 1.0; }" };
+  ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3)) * shade;
+  EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.47, 0.12) * 1.7 * UV.x * night;
+  EMISSION += edge(NORMAL, VIEW, n.y) * (1.0 - min(1.0, abs(UV.x)));
+  ROUGHNESS = 1.0; }" + Lamps };
         private static readonly StringName NightName = "night", NowPart = "now";
 
         /// <summary>The one material of all that a Model gathers.</summary>
@@ -353,7 +368,8 @@ void fragment() {
         private void Lives(int tick)
         {
             float seconds = tick / 60f;
-            Painted.SetShaderParameter(NowPart, seconds); Smokes.SetShaderParameter(NowPart, seconds); Glints.SetShaderParameter(NowPart, seconds);
+            Blows(tick);
+            Painted.SetShaderParameter(NowPart, seconds); Glints.SetShaderParameter(NowPart, seconds);
             for (int i = _alive.Count - 1; i >= 0; i--)
                 if (_alive[i] is GodotObject there && !IsInstanceValid(there)) _alive.RemoveAt(i);
                 else _alive[i].Step(tick);
