@@ -605,34 +605,39 @@ def _nothing_to_play(project_dir, tid):
 
 
 def _only_its_test(project_dir, slug, tid):
-    """Why a ticket that its builder has left in `blocked` cannot go to review without another one, or None."""
-    log = [(e, e["data"]) for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug and isinstance(e.get("data"), dict)]
-    its = [(e, data) for e, data in log if e.get("ticket") == tid and e.get("actor") == "builder"]
-    moved = [data.get("to") for e, data in its if e.get("type") == "ticket.moved"]
-    if moved[-1:] != ["blocked"] or fc.current_role() == "builder":
+    """Why a ticket whose builder has left it in `blocked` cannot go to review without another builder, or None."""
+    if fc.current_role() == "builder":
+        return None
+    its, saved, runs = {}, None, {}
+    for e in fc.read_log(tool_calls=False, quietly=True)[0]:
+        kind, data = e.get("type"), e.get("data")
+        if e.get("project") != slug or not isinstance(data, dict):
+            continue
+        if kind == "project.created":  # an older game of that name
+            its, saved, runs = {}, None, {}
+        elif kind in ("ticket.moved", "ticket.saved") and e.get("ticket") == tid and e.get("actor") == "builder":
+            its, saved = data, data.get("commit", saved)
+        elif kind == "check.run" and data.get("run"):
+            runs.setdefault(data["run"], []).append(e)
+    if its.get("to") != "blocked":  # it has handed the ticket over, or another one has been at work since
         return None
     import worktree  # here: it imports this file
     otherwise = "its builder has not handed it over"
     try:
         place = worktree.find_place(project_dir)
         copy = worktree.settled_copy(place, tid, otherwise)
-        saved = [str(data.get("commit")) for e, data in its if e.get("type") == "ticket.saved"]
-        if not saved or not worktree.commit_of(copy.folder, saved[-1]):
+        if not saved or not worktree.commit_of(copy.folder, str(saved)):
             return otherwise + ", and nothing that it has saved is there. A fresh builder goes on with it."
-        since = [worktree.in_game(place, change.path) for change in worktree.between(copy.folder, saved[-1], "HEAD")]
+        since = [worktree.in_game(place, change.path) for change in worktree.between(copy.folder, str(saved), "HEAD")]
     except (worktree.Stop, OSError) as e:
         return str(e)
     other = [path for path in since if not path.startswith(QAS)]
     if other:
         return "%s, and not only a test is another one since its last save, but also %s. A fresh builder goes on with it." % (otherwise, ", ".join(other[:3]))
-    runs = {}
-    for e, data in log:
-        if e.get("type") == "check.run" and data.get("run") and Path(str(data.get("game_dir"))) == copy.game.resolve():
-            runs.setdefault(data["run"], []).append(e)
-    last = next(reversed(runs.values()), [])
+    last = next((run for run in reversed(runs.values()) if Path(str(run[0]["data"].get("game_dir"))) == copy.game.resolve()), [])
     green = {e.get("control") for e in last if e.get("status") == "pass" and (e.get("control") != "C8" or " boot tests" in str(e.get("summary")))}
     again = "  python tools/checks.py %s --godot" % fc.typed(copy.game)
-    if not last or not green >= set(ITS_CHECKS) or len(green) != len(last):
+    if not green >= set(ITS_CHECKS) or len(green) != len(last):
         return "%s, and not every check has passed there since:%s" % (otherwise, again)
     newest = max((path.stat().st_mtime for top in ("Assets", *QAS[:2]) for path in (copy.game / top).rglob("*")
                   if path.is_file() and not {"bin", "obj"} & set(path.parts)), default=0)
@@ -757,7 +762,7 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
     if wrong:
         sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1
-    wrong = _only_its_test(project_dir, slug, tid) if stage == "review" and old != "review" else None
+    wrong = _only_its_test(project_dir, slug, tid) if stage == "review" and old not in ("review", "qa") and meta.get("kind") != SKETCH_KIND else None
     if wrong:
         sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1

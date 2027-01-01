@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -21,6 +22,7 @@ import grow  # noqa: E402
 import older  # noqa: E402
 import test_a_worktree as copies  # noqa: E402  (the module, so that its tests are not run here once more)
 import test_grow  # noqa: E402
+import test_older  # noqa: E402
 import ticket  # noqa: E402
 import worktree  # noqa: E402
 from studio_case import GODOT  # noqa: E402
@@ -241,6 +243,19 @@ class OnlyItsTestTests(copies.Repos):
         self.move("building")
         self.assertEqual(self.move("review")[0], 0, "a builder has handed it over, and nothing was wrong with a test")
 
+    def test_a_fresh_builder_that_has_been_at_work_since_is_as_every_other(self):
+        """It has saved, and then its steps were used up: the conversation runs the checks itself and hands over for it."""
+        self.move("building")
+        copies.write(self.copy, {"Assets/Sim/Ball.cs": "class Ball { } // blue\n"})
+        self.yes("save", "T-0001", "-m", "blue", role="builder")
+        self.assertEqual(self.move("review")[0], 0)
+
+    def test_a_sketch_has_no_tests_and_is_not_asked_for_them(self):
+        file = self.game / "tickets/T-0001.md"
+        text = file.read_text(encoding="utf-8")
+        file.write_text(re.sub(r"(?m)^kind: .*$", "kind: sketch", text) if "\nkind: " in text else text.replace("\nstage:", "\nkind: sketch\nstage:", 1), encoding="utf-8")
+        self.assertEqual(self.move("review")[0], 0)
+
     def test_the_checks_that_count_are_all_that_there_are(self):
         self.assertEqual(ticket.ITS_CHECKS, checks.DEFAULT)
 
@@ -279,6 +294,24 @@ class FirstCopyTests(test_grow.Grown):
         self.assertEqual(older._merged(b"\0a", b"", b"\0a"), (b"\0a", False))
         self.assertEqual(older._merged(b"\0a", b"", b"\0b"), (b"\0a", True))
         self.assertEqual(older._merged(b"a\n", b"a\n", b"b\n"), (b"b\n", False))
+
+
+class NoTextTests(test_older.Older):
+    """An older game gets what every new one has."""
+
+    def test_a_picture_comes_byte_for_byte_and_one_that_the_game_has_changed_stays_its_own(self):
+        new, changed = "Assets/Game/Kit/sky.png", "Assets/Game/Kit/sea.png"
+        for what, data in (("An older studio", b"\x89PNG\r\n\0a\n\n\n\nb"), ("A newer studio", b"\x89PNG\r\n\0a\n\n\n\nc")):
+            for name in (new, changed):
+                (self.root / older.TEMPLATE / name).parent.mkdir(parents=True, exist_ok=True)
+                (self.root / older.TEMPLATE / name).write_bytes(data)
+            self.keep(what)
+        its = b"\x89PNG\r\n\0a\n\n\n\nb and a ship"
+        (self.game / changed).parent.mkdir(parents=True, exist_ok=True)
+        (self.game / changed).write_bytes(its)
+        told = older.lay(self.game)
+        self.assertEqual(((self.game / new).read_bytes(), (self.game / changed).read_bytes()), (data, its))
+        self.assertIn(changed, told["own"])
 
 
 @unittest.skipUnless(GODOT and shutil.which("dotnet"), "no Godot here (GODOT_BIN), or dotnet is not installed")
