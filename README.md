@@ -136,7 +136,8 @@ waits for you, the computer may fall asleep after an hour, and goes on when you 
 **What it costs:** it uses up the allowance of your plan, for as many hours as it finds something to do. How much of a plan that is,
 nobody has measured. To give you an idea: Claude Code counts what the same work would cost without a plan, and that was about 2 dollars up to
 the three pictures, and 15 and 18 dollars for all the way through the second gate, in two trials. At the limit it waits
-until there is a new one, and goes on by itself within an hour. With usage credits switched on it does not wait, and that costs extra: at
+until there is a new one, and goes on by itself within an hour. When that takes more than six hours, as with the limit of a week, the computer
+may fall asleep, and the studio goes on when you wake it. With usage credits switched on it does not wait, and that costs extra: at
 [claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
 
 **From your phone:** type `/remote-control` into Claude Code, and you can look into the same conversation in the Claude app on

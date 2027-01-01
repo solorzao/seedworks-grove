@@ -35,6 +35,7 @@ import running  # noqa: E402
 LOOK = 30            # seconds from one look to the next
 WAITS = 3600         # seconds that it still holds when only the person can go on
 LIMIT = 6 * 3600     # seconds that it holds while every turn ends with an error: a usage limit of five hours is over by then
+WRONG = 4            # looks that go wrong one after the other, and then it lets go
 SLEPT = 300          # seconds of sleep that are worth a word
 SUPPLIES = Path("/sys/class/power_supply")
 WHY = "The studio works by itself"
@@ -197,10 +198,17 @@ class Keeper(threading.Thread):
         self.seen = slept, at, wanted
 
     def run(self):
+        wrong = 0
         try:
             while not self.over:
-                with contextlib.suppress(Exception):  # a file that is half written, or held by another program: the next look finds it whole
+                try:
                     self.look()
+                    wrong = 0
+                except Exception:  # noqa: BLE001  (a file that is half written, or held by another program: the next look finds it whole)
+                    wrong += 1
+                if wrong >= WRONG:  # nobody can tell any more whether the studio goes on, or whether they still want it
+                    self.held.let_go()
+                    self.state = ""
                 self.again.wait(LOOK)
                 self.again.clear()
         finally:

@@ -1979,8 +1979,8 @@ function awakeSwitch({ how, state }) {
   return [el("h3", "", "Keep this computer awake"),
     el("p", "", off ? "This computer may fall asleep while the studio works, and the studio stands still until you wake it."
       : state === "cannot" ? "The studio wants to keep this computer awake while it works, but cannot do it here. Look into the settings of this computer for when it goes to sleep."
-      : "While the studio works by itself, this computer does not fall asleep" + (always ? ", also on battery." : state === "battery" ? ". Now it runs on battery, so it may." : ", unless it runs on battery.")),
-    off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour.")),
+      : "While the studio works by itself, " + (state === "holds" ? "this computer does not fall asleep" : "it asks this computer not to fall asleep") + (always ? ", also on battery." : state === "battery" ? ". Now it runs on battery, so it may." : ", unless it runs on battery.")),
+    off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour, and when it waits for a limit of your plan, after six hours.")),
     el("div", "acts", letSleep.acts)];
 }
 section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, wishes, awake }) => {
