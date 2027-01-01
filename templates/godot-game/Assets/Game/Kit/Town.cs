@@ -120,7 +120,7 @@ void fragment() {
                 large.Place = small.Place = Model.Turn(at, one.Turn);
                 if (town.Fronts[i] == Streets.Front.Tower) { Tower(large, one, at); continue; }
                 bool lamp = !lit.Exists(other => other.DistanceTo(door) < 9f);
-                Vector3 smokes = TownHouse(large, small, one, town.Fronts[i] == Streets.Front.Shop, lamp);
+                Vector3 smokes = TownHouse(large, small, one, town.Fronts[i] == Streets.Front.Shop, lamp, Alone(town, i, -1), Alone(town, i, 1));
                 if (lamp) { lit.Add(door); Lights(Model.Turn(at, one.Turn) * new Vector3(one.Door / 1000f + 0.8f, 2.35f, one.Deep / 2000f + 0.5f)); }
                 if (i % 7 == 0) Smoke(smokes);
             }
@@ -139,9 +139,17 @@ void fragment() {
             }
         }
 
+        /// <summary>Is there no other house on this side of it?</summary>
+        private static bool Alone(Streets town, int which, int side)
+        {
+            Spot one = town.Houses.All[which];
+            one.Beside(side * (one.Wide / 2 + 500), 300, out int x, out int z);
+            return !Array.Exists(town.Houses.All, other => other.From(x, z) <= 0);
+        }
+
         private void Lights(Vector3 at)
         {
-            Lamplight shine = new Lamplight { Of = this, Position = at, OmniRange = 8f, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
+            Lamplight shine = new Lamplight { Of = this, Position = at, OmniRange = 10f, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
             AddChild(shine);
             _lamps.Add((shine, 1.7f));
             Alive(shine);
@@ -149,17 +157,17 @@ void fragment() {
 
         // ---- the camera between the houses ----
 
-        private float _room = -1f; // so far behind her it stands, among houses
+        private float _room = -1f, _wider = 1f; // so far behind her it stands, among houses, and so much more it sees there
         private readonly List<Spot> _around = new List<Spot>();
 
         /// <summary>For Follow: among houses the camera looks for the street that it can stand in, as near to behind her as there is room, and where there is little
-        /// of it comes nearer and looks from higher up. So it is never in a house, and it swings round a corner.</summary>
-        private bool Alley(Vector3 who, float turn, ref float far, ref float up)
+        /// of it comes nearer and sees wider, so that she stays as tall as she was. So it is never in a house, and it swings round a corner.</summary>
+        private bool Alley(Vector3 who, float turn, bool first, ref float far)
         {
             int x = Mathf.RoundToInt(who.X * 1000f), z = Mathf.RoundToInt(who.Z * 1000f), reach = (int)(far * 1000f) + 6000;
             List<Spot> near = _around; near.Clear();
             foreach (Streets town in _towns) foreach (Spot one in town.Houses.All) if (Math.Max(Math.Abs(one.X - x), Math.Abs(one.Z - z)) < reach) near.Add(one);
-            if (near.Count == 0) { _room = -1f; return false; }
+            if (near.Count == 0) { _room = -1f; _wider = Mathf.MoveToward(_wider, 1f, 0.02f); return false; }
             float most = far;
             float Room(float degrees)
             {
@@ -167,25 +175,25 @@ void fragment() {
                 for (; t < most; t += 0.35f)
                 {
                     int px = x - (int)(Mathf.Sin(a) * t * 1000f), pz = z + (int)(Mathf.Cos(a) * t * 1000f);
-                    foreach (Spot one in near) if (one.From(px, pz) < Mathf.Min(450, 250 + (int)(t * 60f))) return Mathf.Max(0.8f, t - 0.35f);
+                    foreach (Spot one in near) if (Math.Abs(one.X - px) < 5200 && Math.Abs(one.Z - pz) < 5200 && one.From(px, pz) < Mathf.Min(950, 250 + (int)(t * 130f))) return Mathf.Max(0.8f, t - 0.35f);
                 }
                 return most;
             }
             float best = _behind, value = float.MinValue;
-            for (int k = -6; k <= 6; k++)
+            for (int k = -9; k <= 9; k++)
             {
-                float there = turn + 15f * k, off = Mathf.Abs(Mathf.PosMod(there - _behind + 180f, 360f) - 180f), worth = Room(there) / most - Mathf.Abs(k) * 0.085f - off * 0.0012f;
+                float there = turn + 10f * k, off = Mathf.Abs(Mathf.PosMod(there - _behind + 180f, 360f) - 180f), worth = Room(there) / most - Mathf.Abs(k) * 0.055f - off * 0.0012f;
                 if (worth > value) { value = worth; best = there; }
             }
             float away = Mathf.PosMod(best - _behind + 180f, 360f) - 180f;
-            if (_room < 0f) { _behind = best; away = 0f; _room = Room(best); }
-            _behind += Mathf.Clamp(away * 0.06f, -2.2f, 2.2f);
+            if (first) { _behind = best; away = 0f; _room = Room(best); }
+            _behind += Mathf.Clamp(away * 0.05f, -1.5f, 1.5f);
             float room = Room(_behind);
-            for (int k = 1; k <= 3; k++) room = Mathf.Min(room, Mathf.Min(Room(_behind + 7f * k), Room(_behind - 7f * k)) + 1.1f * k); // before a corner it comes nearer already
-            _room = Mathf.Lerp(_room, room, room < _room ? 0.16f : 0.035f);
+            if (_room < 0f) _room = most; // it came from the open land
+            for (int k = 1; k <= 3 && Mathf.Abs(away) > 4f; k++) room = Mathf.Min(room, Room(_behind + 7f * k * Mathf.Sign(away)) + 1.1f * k); // where it swings past a corner it comes nearer already
+            _room = Mathf.Lerp(_room, room, room < _room ? 0.12f : 0.03f);
             far = _room;
-            float high = 0.62f * most;
-            if (far < high) up = Mathf.Max(up, 1.3f + Mathf.Sqrt(high * high - far * far));
+            _wider = Mathf.Clamp(most / far, 1f, 1.8f);
             return true;
         }
 
@@ -314,7 +322,7 @@ void fragment() {
         // ---- the houses ----
 
         /// <summary>A house between two others into m, and what is only seen from near into small. Gives back where its smoke comes out.</summary>
-        private static Vector3 TownHouse(Model m, Model small, Spot one, bool shop, bool lamp)
+        private static Vector3 TownHouse(Model m, Model small, Spot one, bool shop, bool lamp, bool left, bool other)
         {
             int number = one.Number, floors = one.Floors;
             float wide = one.Wide / 1000f - 0.02f, deep = one.Deep / 1000f, face = 0.5f * deep, middle = one.Door / 1000f;
@@ -395,6 +403,13 @@ void fragment() {
             }
             To(stands * Model.Turn(Vector3.Zero, 180f));
             for (int floor = 0; floor < floors; floor++) for (int i = 0; i < 2; i++) TownWindow(m, small, new Vector3((i - 0.5f) * wide * 0.5f, 0.85f + floor * each, face), shutter, Model.Part(number * 17 + i + floor * 3, 1) < 0.5f ? Back : Back - 1, false, 0.62f, 1f);
+            foreach (int s in new[] { -1, 1 }) // and beside it, where no other house stands
+                if (s < 0 ? left : other)
+                {
+                    To(stands * Model.Turn(Vector3.Zero, 90f * s));
+                    for (int floor = 0; floor < floors; floor++) for (int i = 0; i < 2; i++)
+                        if ((number + floor + i * s) % 4 != 0) TownWindow(m, small, new Vector3((i - 0.5f) * deep * 0.48f, (floor == 0 ? 1.05f : 0.95f) + floor * each, 0.5f * wide), shutter, number * 19 + i + floor * 5 + s, true, 0.62f, 1f);
+                }
             To(stands);
 
             if (shop) ShopFront(m, small, one, wide, face + (stepped ? 0.1f : 0f), middle);
@@ -456,8 +471,8 @@ void fragment() {
             for (int i = 0; i < stripes; i++) m.Pebble(i % 2 == 0 ? stripe : Cream, new Vector3(middle + (i + 0.5f - stripes * 0.5f) * (glass + 0.3f) / stripes, 2.17f, face + 0.97f), new Vector3(0.5f * (glass + 0.3f) / stripes, 0.13f, 0.025f), 0f, 0, 1);
 
             float x = -side * (0.5f * wide - 0.15f); // the sign hangs out into the street on the side of the door
-            m.Tube(Forged, 0.03f, 0.03f, new Vector3(x, 3.5f, face - 0.1f), new Vector3(x, 3.5f, face + 1.05f)); m.Tube(Forged, 0.022f, 0.022f, new Vector3(x, 3.95f, face), new Vector3(x, 3.5f, face + 0.7f));
-            m.Place = stands * Model.Turn(new Vector3(x, 3f, face + 0.62f), 90f);
+            m.Tube(Forged, 0.03f, 0.03f, new Vector3(x, 4.1f, face - 0.1f), new Vector3(x, 4.1f, face + 1.05f)); m.Tube(Forged, 0.022f, 0.022f, new Vector3(x, 4.55f, face), new Vector3(x, 4.1f, face + 0.7f));
+            m.Place = stands * Model.Turn(new Vector3(x, 3.6f, face + 0.62f), 90f);
             Sign(m, one.Name ?? "", number, paint);
             m.Place = stands;
         }
@@ -471,7 +486,7 @@ void fragment() {
             Vector3[] rim = new Vector3[13];
             for (int i = 0; i < 13; i++) rim[i] = new Vector3(0.4f * Mathf.Cos(Mathf.Tau * i / 12f), 0.4f * Mathf.Sin(Mathf.Tau * i / 12f), 0f);
             m.Tube(paint, 0.05f, 0.05f, rim);
-            int what = Has("bak", "bread") ? 0 : Has("clock", "watch") ? 1 : Has("fish", "harbour") ? 2 : Has("inn", "tavern", "mug", "caf", "tea") ? 3 : Has("book", "print", "letter", "post") ? 4 : Has("flower", "garden") ? 5 : Mathf.PosMod(number, 6);
+            int what = Has("bak", "bread") ? 0 : Has("clock", "watch") ? 1 : Has("fish", "harbour") ? 2 : Has("inn", "tavern", "mug", "caf", "tea") ? 3 : Has("book", "print", "letter", "post") ? 4 : Has("flower", "garden") ? 5 : (int)(Model.Part(number, 61) * 6f);
             Color ink = paint.Darkened(0.35f), crust = new Color("b9743a");
             for (int s = -1; s <= 1; s += 2) // it is read from both sides
             {
@@ -664,8 +679,8 @@ void fragment() {
             _hands.Add((a, b));
         }
 
-        public void Past(int tick) { }
-        public void Step(int tick)
+        void ILive.Past(int tick) { }
+        void ILive.Step(int tick)
         {
             float hour = Of.Now;
             foreach ((Node3D long_, Node3D short_) in _hands) { long_.Rotation = new Vector3(0f, 0f, -Mathf.Tau * (hour % 1f)); short_.Rotation = new Vector3(0f, 0f, -Mathf.Tau * hour / 12f); }

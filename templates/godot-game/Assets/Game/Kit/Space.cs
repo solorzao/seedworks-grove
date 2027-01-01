@@ -98,7 +98,7 @@ void fragment() {
         {
             Vector2 window = GetViewport().GetVisibleRect().Size;
             float higher = Mathf.Max(1f, window.Y / Stage.H * Stage.W / Mathf.Max(1f, window.X));
-            Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher));
+            Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher * _wider));
             Moves();
         }
 
