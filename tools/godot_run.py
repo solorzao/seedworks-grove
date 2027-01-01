@@ -266,8 +266,9 @@ _WARNING = re.compile(r"(?:[A-Z]+ )?WARNING: |MESA[\w-]*: (?:warning|info): ")  
 _LOOKED_FOR = re.compile(r"\s+at: .*\((?:drivers|platform[\\/]linuxbsd[\\/]x11)[\\/]")
 _ANOTHER_WAY = re.compile(r"WARNING: (.*(?:switching|falling back) to .*)")
 _TUNING = re.compile(r"(?:ERROR: )?(tuning:.*)")  # what a game says about the values it plays with (Assets/Game/TuningSource.cs)
-# macOS says these of every window that takes keys; nobody has seen them with Godot yet
-_THE_MACS = re.compile(r"\d{4}-\d\d-\d\d [\d:.]+ [^\[]+\[\w+:\w+\] (?:\+\[IMK\w+ subclass\]: chose|error messaging the mach port for) IMK\w+$")
+# macOS says the first of every window that takes keys; nobody has seen it with Godot yet. The second is Godot's own: one frame, mostly the first, took the
+# graphics processor of a Mac more than a second. Godot goes on with the next one (docs/engine-seams.md, fault 4), and how quick a game is, tools/pulse.py says
+_THE_MACS = re.compile(r"\d{4}-\d\d-\d\d [\d:.]+ [^\[]+\[\w+:\w+\] (?:\+\[IMK\w+ subclass\]: chose|error messaging the mach port for) IMK\w+$|ERROR: timeout waiting for fence$")
 _NOT_FETCHED = re.compile(r"Could not resolve SDK|\bNU1(?:101|301)\b")  # .NET could not get a package: no internet, or an agent's sandbox
 # What the shell of xvfb-run says of a crash. Its exit code alone is not enough: it is 5 when it could not tidy up after itself.
 _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re.M)
