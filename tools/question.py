@@ -147,7 +147,8 @@ LIMITS = re.compile(r"\bstudio['\u2019]s\ (?:own\ )?limits?\b | \blimits?\ of\ t
 TO_TYPE = re.compile(r"\bpython3?\ tools[\\/]\w+\.py\b", re.X)  # installing a program and making the finished game are theirs, and take a line to type
 # The limit of C14, in one sentence: so many steps, a limit, and a piece. "Each piece may take up to three steps" is a game
 STEPS = re.compile(r"\b(?:tool calls|steps of work|[1-9][0-9]{2,} (?:\w+ )?steps)\b", re.I)
-A_LIMIT, OF_WORK = re.compile(r"\b(?:limit|used up|fit within|at most|may take|raise[sd]?|up to)\b", re.I), re.compile(r"\b(?:studio|builder|piece of work|(?:each|every|later|this) piece|pieces)\b", re.I)
+A_LIMIT, OF_WORK = re.compile(r"\b(?:limit|used up|fit within|at most|may take|raise[sd]?|up to)\b", re.I), \
+    re.compile(r"\b(?:studio|builder|piece of work|(?:each|every|later|this) piece|pieces)\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -1322,8 +1323,9 @@ def ask(project, spec, game_dir=None):
         home = game_dir and _safely(_home, project) or game_dir  # the files of the game itself, also when a ticket's copy asks
         last = game_dir and _came_to_nothing(spec, project, home, known, events)
         if last:
-            raise Refused("they have answered %s about this already, nothing came of it (%s), and nothing has changed since. Change something about it first, or put it aside and write "
-                          "that down: python tools/studio_events.py fault \"<one sentence for the person>\" --why \"<what is in the way>\" --about \"%s\"" % (
+            raise Refused("they have answered %s about this already, nothing came of it (%s), and nothing has changed since. Change something about it "
+                          "first, or put it aside and write that down: python tools/studio_events.py fault \"<one sentence for the person>\" "
+                          "--why \"<what is in the way>\" --about \"%s\"" % (
                               last["id"], last["outcome"], records.one_line(spec["about"][0])))
         stood = {one: _file_of(home, one) for one in _pieces(project, spec["about"])} if game_dir else {}
         texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec) + _drawn_from(spec)}

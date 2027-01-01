@@ -141,7 +141,8 @@ def _in_hand(view):
     Once the studio need not wait for the yes to a plan, the question about one holds no ticket: may_begin says whether one may begin, and what is begun goes on."""
     free = _switch() is not None
     return {records.one_line(a) for q in view.get("questions", []) if q["state"] != question.CLOSED for a in q["about"]
-            if not (free and _of_plan(q, q["project"]) and records.is_ticket_id(records.one_line(a).split(" ")[-1]))} | {a for one in view.get("faults", []) for a in one["about"]}
+            if not (free and _of_plan(q, q["project"]) and records.is_ticket_id(records.one_line(a).split(" ")[-1]))} \
+        | {a for one in view.get("faults", []) for a in one["about"]}
 
 
 def _of_plan(q, slug):
