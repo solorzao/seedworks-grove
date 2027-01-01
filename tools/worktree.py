@@ -8,7 +8,7 @@ Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small r
   python tools/worktree.py create --project-dir <game> T-0001 [--from-main] [--after T-0002]
   python tools/worktree.py save   --project-dir <game> T-0001 -m "what changed" [--put-back]
   python tools/worktree.py update --project-dir <game> T-0001 [--put-back]
-  python tools/worktree.py verify --project-dir <game> T-0001
+  python tools/worktree.py verify --project-dir <game> T-0001 [--star close]
   python tools/worktree.py land   --project-dir <game> T-0001 [--without-godot]
   python tools/worktree.py list   --project-dir <game>
   python tools/worktree.py remove --project-dir <game> T-0001 [--force]
@@ -48,7 +48,7 @@ verify  records the yes of qa, the reviewer or the person, for what is saved at 
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
         not say yes to it, the person apart. And what qa or the person has saved for the ticket, such as a test, has to be on
-        its branch still.
+        its branch still. --star is what qa says of a game with a north star (tools/star.py): close, or what is different, in one sentence.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
         have passed on is not built, played and started in Godot a second time (`passed_before`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.

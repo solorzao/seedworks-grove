@@ -1,6 +1,7 @@
 """The north star of a game is taken by the person alone, and it holds: the half of tools/styles.py that writes, and what looks whether it still stands.
 
-Controls: C3 (nobody but the person changes what was agreed), C19 (their click or their words alone), C16 (event log: style.taken).
+Controls: C3 (nobody but the person changes what was agreed), C19 (their click or their words alone), C16 (event log: style.taken),
+C7 (`faults`: what was taken still stands there).
 Principles: P6 (the person decides), P5 (what they saw is what is kept), P3 (enforce, don't ask).
 
 `take` lays all of it in one go, or nothing: Assets/STYLE.txt, the three pictures of docs/star as the person saw them, the lines "The style:" and "The

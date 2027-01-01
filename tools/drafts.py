@@ -287,13 +287,14 @@ def style_of(game_dir):
         return "", False  # also when they want none of these
     q, field = asked[-1]
     clicked_on = q["answers"].get(field["id"], {}).get("style") if q["state"] == question.ANSWERED else ""
-    return clicked_on or next(iter(question._chosen(field, {"choice": field["suggest"]}, "styles") or [""])), bool(clicked_on)
+    name = clicked_on or next(iter(question._chosen(field, {"choice": field["suggest"]}, "styles") or [""]))
+    return (name, bool(clicked_on)) if name and name in styles.styles() else ("", False)  # asked by a studio that had others: then it is drawn in none
 
 
 def font_of(picture, style=""):
     """The font of the shelf for a game with this picture in this style, or None."""
     import styles
-    own = styles.styles().get(style, {}).get("letters", "")
+    own = styles.styles().get(style, {}).get("letters", "") if style else ""  # a game without one needs nothing of the catalog
     return own or (letters.named(sound(picture)[0]) if picture and picture.suffix == ".svg" else None)
 
 

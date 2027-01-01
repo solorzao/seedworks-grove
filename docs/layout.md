@@ -51,6 +51,7 @@ studio.json                  the versions of the studio and of Godot, the budget
 catalog/
   game-map.json              the parts a small game needs, by stage, the same for every game (C28)
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
+  styles.json                the styles that a game can be drawn in: what one sees, and the rules for whoever draws in one (tools/styles.py)
   fonts.json                 the fonts that a game can have, and the mood of each (tools/letters.py)
   fonts/                     these fonts, each as its makers gave it out, with its licence
 dashboard/
@@ -181,6 +182,7 @@ These are made while the studio runs and are not in git:
 | `.studio/program-<letters>.log` | what `tools/program.py` printed when the dashboard started it last |
 | `.studio/models-<letters>.log` | what `tools/models.py show` printed when the dashboard started it last |
 | `.studio/styles-<letters>.log` | what `tools/styles.py again` printed when the dashboard started it last |
+| `.studio/styles/` | the project with which `tools/styles.py` draws a game in the styles, built and ready: for drawings in `ready/`, for a scene in `scene/`. It is made anew when the kit has changed, and may be deleted at any time |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `verify` or `land` runs the checks on it (C12) |
@@ -278,9 +280,8 @@ A tool adds these when they are needed:
 | `<game>/.studio/models/models.json`, `<game>/.studio/models/<id>/` | `tools/models.py` (`list`, `show`) | what the game is made of, and of each its sides (`turn.webp`), its ways (`poses.webp`) or its sound (`sound.wav`), for the page. Made again only for what has changed. Not in git |
 | `<game>/.studio/pointed/<W-id>.webp` | the dashboard (`POST /api/wish`, `kind`: `picture`) | the picture of the game at which the person pointed, with their numbers on it, for the agents who take up that wish (`tools/wish.py show` names it). Also `.jpg`, where the browser writes no WebP. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
-| `<game>/.studio/styles/<picture>-<style>-<view>.webp` | `tools/styles.py` (`show`, `again`) | what the person chooses the look of their game from: a drawing of `docs/drafts`, or `scene`, in each style, as `whole`, `evening` and `near`; `now-<style>-1.webp` to `3` are moments of the game itself. Not in git |
+| `<game>/.studio/styles/<picture>-<style>-<view>.webp` | `tools/styles.py` (`show`, `again`) | what the person chooses the look of their game from: a drawing of `<game>/docs/drafts`, or `scene`, in each style, as `whole`, `evening` and `near`; `now-<style>-1.webp` to `3` are moments of the game itself. Not in git |
 | `<game>/.studio/styles.png`, `<game>/.studio/beside.png` | `tools/styles.py` (`show`; `beside`) | the last of these beside each other, for the agent who drew them; and the star above the newest pictures of the game, for whoever builds or checks a piece. Not in git |
-| `.studio/styles/` | `tools/styles.py` | in the studio itself: the project that draws them, built and ready, for drawings (`ready/`) and for a scene (`scene/`). It is made anew when the kit has changed, and may be deleted at any time |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
@@ -428,7 +429,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), whether the studio waits for the yes to a plan, and which questions about one it does not wait for (`plans`), whether this computer is kept awake, and when it slept (`awake`), since when this server runs (`started`), and how the newer one stands that is to take its place (`new_page`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
-| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` the newest picture in the copy of a piece that is being made or has stopped on the way (`seen_in` of `tools/studio_view.py`: its `look.png`, or one of `.studio/walk/` or `.studio/moments/`). With `&moment=<id>` the picture of a moment of its story. With `&style=b-pixel-whole` a picture of it in a style, and with `&star=whole` its star (`tools/styles.py`) |
+| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` the newest picture in the copy of a piece that is being made or has stopped on the way (`seen_in` of `tools/studio_view.py`: its `look.png`, or one of `.studio/walk/` or `.studio/moments/`). With `&moment=<id>` the picture of a moment of its story. With `&style=<picture>-<style>-<view>` a picture of it in a style, and with `&star=whole` its star (`tools/styles.py`) |
 | `GET /api/story` | with `?project=<slug>&draft=story-1a`: a way the story could go, in the shape of `games[].story` of `GET /api/studio`, and of each moment whether it is new, different, moved or gone |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `GET /api/models` | with `?project=<slug>`: what the game is made of, its `.studio/models/models.json` (`tools/models.py`), and with each model the `version.json` of its versions |

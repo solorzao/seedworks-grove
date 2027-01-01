@@ -94,6 +94,22 @@ class WhatTheSketchWears(test_ss_hold.Stars):
                 self.assertEqual(drafts.font_of(drawing, name), style["letters"])
                 self.assertIn(style["letters"], letters.shelf())
 
+    def test_a_style_that_this_studio_does_not_know_dresses_nothing_and_stops_nothing(self):
+        self.ask()
+        known = {name: its for name, its in styles.styles().items() if name != "water"}
+        with mock.patch.object(styles, "styles", return_value=known):
+            self.assertEqual(drafts.style_of(self.game), ("", False))
+            drafts.dress(self.game, self.copy)
+        self.assertIsNone(self.worn())
+
+    def test_a_game_without_a_style_needs_no_catalog_of_them(self):
+        """Every copy of every ticket asks for the letters. For a catalog that cannot be read none got a copy any more."""
+        drawing = self.game / "docs/drafts/a.svg"
+        drawing.write_text(drawing.read_text(encoding="utf-8").replace("<svg ", '<svg font-family="storybook" ', 1), encoding="utf-8")
+        with mock.patch.object(styles, "styles", side_effect=OSError("it is not there")):
+            self.assertEqual(styles.chosen(self.game), "")
+            self.assertEqual(drafts.font_of(drawing, styles.chosen(self.game)), "storybook")
+
     def test_a_scene_is_a_picture_that_one_can_choose(self):
         test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE, "docs/direction.md": "## Look\nThe style: Toy world\nThe picture: docs/drafts/scene.cs\n"})
         self.assertEqual(drafts.chosen(self.game), self.game / "docs/drafts/scene.cs")

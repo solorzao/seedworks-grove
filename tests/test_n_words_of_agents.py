@@ -1239,6 +1239,12 @@ class RunTests(Words):
         (self.frog / "docs" / "drafts").mkdir()
         for name in "abc":
             (self.frog / "docs" / "drafts" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")
+        import styles
+        (self.frog / styles.MADE).mkdir(parents=True)
+        for choice in self.look["fields"][0]["choices"]:  # nobody is asked about a style in which there is no picture yet
+            for style in choice.get("styles", ()):
+                for view in styles.VIEWS:
+                    (self.frog / styles.MADE / ("%s-%s-%s.webp" % ((self.frog / choice["picture"]).stem, style, view))).write_bytes(b"x")
         line = "The pond\n\n## It is gone\nThere is mud.\n\n## It rains\nThe pond is back.\n"
         for name, text in (("story.txt", line), ("drafts/story-1a.txt", line.replace("mud", "a cup")), ("drafts/story-1b.txt", line.replace("mud", "a snail"))):
             (self.frog / "docs" / name).write_text(text, encoding="utf-8")
