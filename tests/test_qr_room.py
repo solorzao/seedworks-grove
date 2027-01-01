@@ -34,13 +34,23 @@ class Case(Base):
         (self.game / "project.godot").write_text("", encoding="utf-8")
         self.folder = self.game / models.MODELS
 
-    def made(self, *there, ids=None, missing=(), draw=True):
-        """Let a pretended Godot make these, and remember which prints it was told."""
+    def made(self, *there, ids=None, missing=(), draw=True, at_once=99, ended_after=99):
+        """Let a pretended Godot make these, and remember which prints it was told. In one go it has the time for `at_once` new ones, and somebody
+        ends it after `ended_after`."""
+        self.goes = 0
+
         def run(cmd, cwd, limit, listen, also=None):
             told = {word.split("=")[0]: word.partition("=")[2] for word in cmd if word.startswith("--")}
-            self.had, self.only = json.loads(Path(told["--had"]).read_text(encoding="utf-8")), told.get("--only")
+            self.had, self.only, self.goes, new = json.loads(Path(told["--had"]).read_text(encoding="utf-8")), told.get("--only"), self.goes + 1, 0
+            self.assertLess(int(told["--seconds"]), limit)
             listen("@ list " + json.dumps([{**one, "turn": None, "sound": None, "print": ""} for one in there]))
-            for one in there if draw else ():
+            for one in there if "--list" not in cmd else ():
+                if self.only and one["id"] not in self.only.split(","):
+                    continue
+                if new == ended_after:
+                    raise KeyboardInterrupt
+                if new == at_once:
+                    break
                 if one["id"] in missing:
                     listen("@ amiss %s nothing of it can be seen" % one["id"])
                     continue
@@ -48,6 +58,7 @@ class Case(Base):
                     listen("@ model " + json.dumps({**one, "turn": None, "sound": None}))
                     continue
                 name = "turn.webp" if one["turn"] else "sound.wav"
+                new += 1
                 (Path(told["--out"]) / one["id"]).mkdir(parents=True)
                 (Path(told["--out"]) / one["id"] / name).write_text(one["print"], encoding="utf-8")
                 listen("@ model " + json.dumps(one))
@@ -55,7 +66,7 @@ class Case(Base):
         said = []
         with mock.patch.multiple(godot_run, run=run, _godot=lambda: "godot", _screen=lambda: [], prepare=lambda *a, **k: None, verdict=lambda *a: None), \
                 mock.patch.object(models, "_recording", lambda *a: None):
-            self.answer = models.make(self.game, ids, report=said.append)
+            self.answer = models.make(self.game, ids, draw=draw, report=said.append)
         return said
 
     def one(self, key):
@@ -119,10 +130,55 @@ class ModelsTests(Case):
         with records.locked(self.folder / "models.json"):
             self.assertTrue(models.being_made(self.game))
 
-    def test_a_game_of_which_nothing_is_found_is_told_so_in_words(self):
-        self.made()
-        self.assertEqual(models.read(self.game)["models"], [])
-        self.assertIn("Nothing was found", models.told(models.read(self.game))[0])
+    def test_what_a_go_had_no_time_for_follows_by_itself(self):
+        three = [{**HANNE, "id": name, "turn": TURN, "print": name} for name in ("hanne", "jory", "cat")]
+        said = self.made(*three, at_once=1)
+        self.assertEqual((self.goes, self.had), (3, {"hanne": "hanne", "jory": "jory"}))
+        self.assertTrue(said[1].startswith("1 of 3 are there, and the others follow."), said)
+        self.assertFalse([line for line in said if "did not end" in line or "PROBLEM" in line])
+        self.assertTrue(all((self.folder / one["id"] / "turn.webp").is_file() for one in three) and models.up_to_date(self.game))
+
+    def test_only_what_was_asked_for_follows_too(self):
+        three = [{**HANNE, "id": name, "turn": TURN, "print": name} for name in ("hanne", "jory", "cat")]
+        self.made(*three, ids=["jory", "cat"], at_once=1)
+        self.assertEqual((self.goes, self.only, self.one("hanne")["turn"], self.one("cat")["turn"]), (2, "cat", None, TURN))
+
+    def test_a_go_that_makes_nothing_new_is_the_last_one(self):
+        said = self.made({**HANNE, "turn": TURN, "print": "a"}, at_once=0)
+        self.assertEqual(self.goes, 1)
+        self.assertTrue([line for line in said if line.startswith("PROBLEM: 1 of 1 have no picture yet")], said)
+
+    def test_whoever_ends_it_on_its_way_loses_nothing_and_nothing_old_passes_for_new(self):
+        was = [{**HANNE, "id": name, "turn": TURN, "print": name} for name in ("hanne", "jory")]
+        self.made(*was)
+        (self.game / "Assets/Game/Boot.cs").write_text("// another game", encoding="utf-8")
+        now = [{**one, "print": one["id"] + " now"} for one in was]
+        with self.assertRaises(KeyboardInterrupt):
+            self.made(*now, ended_after=1)
+        self.assertEqual([(self.folder / one["id"] / "turn.webp").read_text(encoding="utf-8") for one in was], ["hanne now", "jory"])
+        self.assertEqual(self.one("jory")["turn"], TURN)  # it can still be looked at
+        self.assertFalse(models.up_to_date(self.game))
+        self.made(*now)
+        self.assertEqual(self.had, {"hanne": "hanne now", "jory": "jory"})
+        self.assertTrue(models.up_to_date(self.game))
+
+    def test_a_list_of_a_changed_game_does_not_make_its_old_pictures_new(self):
+        self.made({**HANNE, "turn": TURN, "print": "a"})
+        (self.game / "Assets/Game/Boot.cs").write_text("// another game", encoding="utf-8")
+        self.made({**HANNE, "turn": TURN, "print": "b"}, draw=False)
+        self.assertEqual(self.one("hanne")["turn"], TURN)
+        self.assertFalse(models.up_to_date(self.game))
+
+    def test_a_game_of_which_nothing_is_found_is_told_why_in_one_sentence(self):
+        said = self.made()
+        self.assertEqual((models.read(self.game)["models"], models.read(self.game)["why"]), ([], models.WHY[0]))
+        self.assertIn("plain shapes", models.told(models.read(self.game))[0])
+        self.assertIn(models.WHY[0], said)
+        (self.game / "Assets/Art").mkdir()
+        (self.game / "Assets/Art/owl.svg").write_text("<svg />", encoding="utf-8")
+        self.made()  # of this one it would not be true that it has no drawings
+        self.assertEqual(models.read(self.game)["why"], models.WHY[1])
+        self.assertFalse([why for why in models.WHY if why.count(".") != 1 or len(why) > 150])
 
     def test_the_list_is_read_without_godot_while_it_is_true(self):
         self.made({**HANNE, "turn": TURN, "print": "a", "count": 3, "size": "1.5 m tall"})
@@ -203,6 +259,7 @@ class GodotTests(Base):
         there = {one["id"]: one for one in said["models"]}
         self.assertEqual((there["hanne"]["name"], there["hanne"]["kind"], there["hanne"]["count"]), ("Hanne", "people", 1))
         self.assertEqual(there["hanne"]["from"], "Assets/Game/PongView.cs:14")
+        self.assertEqual(said["models"][0]["id"], "hanne")  # whoever has a name comes first
         self.assertEqual((there["tree"]["count"], there["tower"]["kind"], there["tower"]["count"]), (3, "buildings", 1))
         self.assertIn("barrel", there)  # it came only after five seconds
         self.assertEqual(there["hanne"]["poses"]["names"][:4], ["stands", "walks", "sits", "glad"])

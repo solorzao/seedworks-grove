@@ -4,7 +4,7 @@
 // It is in no game, and in no finished program. It asks nothing of the game's own files, and of an older kit only what that has: whatever it
 // uses of the kit it looks up by its name.
 //
-//   godot --path <copy> --script res://Assets/Game/StudioModels.cs -- --out=<folder> --had=<file> --kit=<print> [--only=hanne,house] [--list]
+//   godot --path <copy> --script res://Assets/Game/StudioModels.cs -- --out=<folder> --had=<file> --kit=<print> [--seconds=480] [--only=hanne,house] [--list]
 //
 // The game plays its recording (godot_tape.cs) at once, without drawing. Meanwhile each thing that comes into a Space is asked who has made it:
 // the stack names the line of the game's own file. Then each stands alone in a small room with the light of the morning, and is turned.
@@ -43,6 +43,9 @@ namespace Game.Runtime
             public string File = "", Field = "", Local = "", Call = "", Method = "", Arg = "", Name = "", Kind = "things";
             public int Line, Count = 1;
             public bool Loose, Nested, Own;
+            public int Looks; // so often it was what the camera looked at
+            public Vector3? Was;
+            public float Gone; // and so far it has been from where it was first
             public readonly List<Node3D> With = new List<Node3D>();
             public readonly Dictionary<string, int> Said = new Dictionary<string, int>();
         }
@@ -69,6 +72,7 @@ namespace Game.Runtime
         private string _out, _kit;
         private string[] _only;
         private bool _list;
+        private ulong _until = ulong.MaxValue; // then it ends by itself, and the next go makes the rest
         private Dictionary<string, string> _had = new Dictionary<string, string>();
 
         public override void _Initialize()
@@ -76,6 +80,7 @@ namespace Game.Runtime
             string Told(string name) { return OS.GetCmdlineUserArgs().Where(one => one.StartsWith(name)).Select(one => one.Substring(name.Length)).FirstOrDefault(); }
             _out = Told("--out="); _kit = Told("--kit=") ?? ""; _list = OS.GetCmdlineUserArgs().Contains("--list");
             _only = Told("--only=")?.Split(',');
+            if (ulong.TryParse(Told("--seconds="), out ulong seconds)) _until = seconds * 1000;
             string had = Told("--had=");
             if (had != null && File.Exists(had)) _had = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(had));
             NodeAdded += Came;
@@ -271,13 +276,30 @@ namespace Game.Runtime
             Node stage = space.GetParent();
             EventInfo ticked = null;
             for (Type type = stage?.GetType(); type != null && ticked == null; type = type.BaseType) ticked = type.GetEvent("Ticked", Any | BindingFlags.DeclaredOnly);
-            ticked?.GetAddMethod(true)?.Invoke(stage, new object[] { (Action<int>)(_ =>
+            ticked?.GetAddMethod(true)?.Invoke(stage, new object[] { (Action<int>)(tick =>
             {
+                if (tick % 30 == 0 && Get(space, "_look") is Vector3 look) Looks(look);
                 object sim = Get(Get(Get(stage, "Runner"), "World"), "Sim"), talk = Get(sim, "Talk");
                 if (Get(talk, "Who") is not string who || who == "") return;
                 List<Found> speak = _found.FindAll(one => GodotObject.IsInstanceValid(one.Node) && Is(one.Node, "Figure") && Get(one.Node, "Talks") is true);
                 if (speak.Count == 1) speak[0].Said[who] = speak[0].Said.GetValueOrDefault(who) + 1;
             }) });
+        }
+
+        /// <summary>What one steers is what the camera stays with, and it does not stand where it was.</summary>
+        private void Looks(Vector3 look)
+        {
+            Found near = null;
+            float far = 8f;
+            foreach (Found one in _found)
+            {
+                if (one.Nested || one.Field == "" || !GodotObject.IsInstanceValid(one.Node) || !one.Node.IsInsideTree()) continue;
+                Vector3 at = one.Node.GlobalPosition;
+                one.Was ??= at;
+                one.Gone = Mathf.Max(one.Gone, at.DistanceTo(one.Was.Value));
+                if (at.DistanceTo(look) is float its && its < far) { near = one; far = its; }
+            }
+            if (near != null) near.Looks++;
         }
 
         // ------------------------------------------------------------ what it is called
@@ -333,10 +355,14 @@ namespace Game.Runtime
                     : one.Local != "" ? alone ? Words(one.Method) : Words(one.Local)
                     : one.Call != "" ? Words(one.Call) : begins.Contains(one.Method) ? "Thing" : Words(one.Method);
                 string[] said = (one.Name + " " + one.Call + " " + Words(one.Method)).Split(' ');
-                if (one.Kind == "things" && Array.Exists(said.Take(one.Name.Split(' ').Length + 1).ToArray(), word => Array.Exists(Houses, house => house.Equals(word, StringComparison.OrdinalIgnoreCase)))) one.Kind = "buildings";
+                if (one.Kind == "things" && Array.Exists(said.Take(one.Name.Split(' ').Length + 1).ToArray(), word => Array.Exists(Houses, house => house.Equals(word, StringComparison.OrdinalIgnoreCase) || (house + "s").Equals(word, StringComparison.OrdinalIgnoreCase)))) one.Kind = "buildings";
             }
             all.RemoveAll(one => Ground.Contains(one.Name) || one.Kind != "people" && one.Kind != "animals" && Box(one.Node) is var box && (box.Size.X > 200f || box.Size.Z > 200f) && one.Node is not MultiMeshInstance3D);
-            int Rank(Found one) { return one.Kind == "people" ? 0 : one.Kind == "animals" ? 1 : one.Own && !one.Nested ? 2 : one.Kind == "buildings" ? 3 : one.Nested ? 5 : one.Arg != "" ? 6 : 4; }
+            Found steered = all.Where(one => one.Gone > 1f && one.Looks > 0).OrderByDescending(one => one.Looks).FirstOrDefault();
+            int Rank(Found one) // what matters most is made first, for somebody may be waiting for it
+            {
+                return one == steered ? 0 : one.Kind == "people" ? one.Own || Who(one) != "" ? 1 : 2 : one.Kind == "animals" ? 3 : one.Own && !one.Nested ? 4 : one.Kind == "buildings" ? 5 : one.Nested ? 7 : one.Arg != "" ? 8 : 6;
+            }
             return all.OrderBy(Rank).Take(Most).ToList();
         }
 
@@ -466,12 +492,15 @@ namespace Game.Runtime
             Heard(ids, all);
             GD.Print("@ list " + JsonSerializer.Serialize(all.Select(one => one.Shown).ToList()));
             if (_list) return;
+            bool some = false; // one at least in each go, however long the game took to begin
             foreach ((Shown shown, Func<Task> draw) in all)
             {
                 if (_only != null && !_only.Contains(shown.id)) continue;
+                if (some && Time.GetTicksMsec() > _until) return;
                 try { await draw(); }
                 catch (Exception e) { GD.Print("@ amiss " + shown.id + " " + (e.InnerException ?? e).Message.Split('\n')[0]); continue; }
                 GD.Print("@ model " + JsonSerializer.Serialize(shown));
+                some |= shown.turn != null || shown.poses != null;
             }
         }
 
@@ -491,18 +520,19 @@ namespace Game.Runtime
             try
             {
                 if (walks) Rest(node);
-                (float round, float top, float foot, Vector2 middle, string print) = Measure(walks);
+                bool person = Is(node, "Figure");
+                (float round, float top, float foot, Vector2 middle, string print) = Measure(person, walks);
                 if (round <= 0f || top - foot < 0.001f) throw new InvalidOperationException("nothing of it can be seen");
                 float high = top - foot;
                 shown.print = print;
                 shown.size = Size(round, high, walks);
                 if (_had.GetValueOrDefault(shown.id) == print && _only == null) return;
-                if (!walks) _stand.Position = new Vector3(-middle.X, -foot, -middle.Y);
+                _stand.Position = new Vector3(-middle.X, -foot, -middle.Y);
                 float wide = Mathf.Max(round * 1.12f, walks ? 0.3f * high : 0.05f);
                 _floor.Scale = new Vector3(wide, Mathf.Max(0.3f, wide), wide); _floor.Position = new Vector3(0f, -0.027f * Mathf.Max(0.3f, wide), 0f);
                 _room.Size = new Vector2I(Side, Side); _wall.Size = _room.Size;
                 Look(wide, high, walks ? 9f : 16f, _room.Size);
-                float first = Is(node, "Figure") ? 0f : walks ? 0f : 0.5f; // a house is seen from its corner, and whoever lives looks at us
+                float first = walks ? 0f : 0.5f; // a house is seen from its corner, and whoever lives looks at us
                 for (int i = 0; i < Steps; i++)
                 {
                     _pivot.Rotation = new Vector3(0f, _yaw + first - Mathf.Tau * i / Steps, 0f);
@@ -533,7 +563,7 @@ namespace Game.Runtime
         }
 
         /// <summary>How far it reaches around its middle and how high it is, by its own points, and what tells it from every other one.</summary>
-        private (float Round, float Top, float Foot, Vector2 Middle, string Print) Measure(bool walks)
+        private (float Round, float Top, float Foot, Vector2 Middle, string Print) Measure(bool person, bool walks)
         {
             using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             hash.AppendData(System.Text.Encoding.UTF8.GetBytes(_kit));
@@ -569,7 +599,7 @@ namespace Game.Runtime
             }
             string print = Convert.ToHexString(hash.GetHashAndReset()).Substring(0, 16).ToLowerInvariant();
             if (points.Count == 0) return (0f, 0f, 0f, Vector2.Zero, print);
-            Vector2 middle = walks ? Vector2.Zero : new Vector2(points.Min(one => one.X) + points.Max(one => one.X), points.Min(one => one.Z) + points.Max(one => one.Z)) * 0.5f;
+            Vector2 middle = person ? Vector2.Zero : new Vector2(points.Min(one => one.X) + points.Max(one => one.X), points.Min(one => one.Z) + points.Max(one => one.Z)) * 0.5f;
             return (points.Max(one => new Vector2(one.X - middle.X, one.Z - middle.Y).Length()), points.Max(one => one.Y), walks ? 0f : points.Min(one => one.Y), middle, print);
         }
 
