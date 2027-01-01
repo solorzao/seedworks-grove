@@ -135,8 +135,18 @@ class RealPlaces(unittest.TestCase):
         self.build()
         self.assertEqual(before, {name: self.hash(name) for name in before})
         said = self.play()
-        self.assertIn('the stand-in does not come to the end of "The hall" in ten minutes', said)
+        self.assertRegex(said, r'the stand-in does not come to the end of "The hall" in ten minutes\. It has stood still since tick \d{2,3}, at x 900, and still presses `x 1`\. '
+                               r"When a person gets on from there, the fault is in SimTests/Measure\.cs, which is QA's: hand it back\. It is left like this:")
         self.assertIn('no recorded game stays in "The hall" until it is done. One is made by: dotnet run --project SimTests -- --record-sample=tests/tapes/hall.json --place=3', said)
+
+    def test_a_stand_in_that_presses_no_key_any_more_is_named_and_not_the_game(self):
+        """Two builders moved the lights of their game to sixty other places because of one."""
+        rests = MEASURE.replace("Leave(game, 1, doing); }", "if (((Stroll)game).X < 150) Leave(game, 1, doing); }")
+        self.assertNotEqual(rests, MEASURE)
+        (self.game / "SimTests/Measure.cs").write_text(rests, encoding="utf-8")
+        self.build()
+        self.assertRegex(self.play(), r'the stand-in does not come to the end of "The cellar" in ten minutes\. It has pressed no key since tick 17, at x 151\. '
+                                      r"Then the fault is most likely in SimTests/Measure\.cs, which is QA's: hand it back\.")
 
 
 class Along(unittest.TestCase):
