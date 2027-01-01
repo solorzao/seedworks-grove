@@ -73,6 +73,8 @@ void fragment() {
   ALBEDO = c; }" };
 
         private Game.Sim.Land _land;
+        private static readonly StringName GrassName = "grass", SandName = "sand", RockName = "rock", PathName = "path", MapName = "map",
+            FitName = "fit", ShallowName = "shallow", DeepName = "deep", ColorName = "color", FlowerName = "flower";
         private ImageTexture _map;
         private ShaderMaterial _sea;
         private float _behind, _up = -1f;
@@ -92,8 +94,8 @@ void fragment() {
                 }
             using (Image image = Image.CreateFromData(side, side, false, Image.Format.Rgh, map)) _map = ImageTexture.CreateFromImage(image);
             ShaderMaterial made = new ShaderMaterial { Shader = GroundShader };
-            made.SetShaderParameter("grass", grass); made.SetShaderParameter("sand", sand); made.SetShaderParameter("rock", rock);
-            made.SetShaderParameter("path", path ?? new Color("c9a878"));
+            made.SetShaderParameter(GrassName, grass); made.SetShaderParameter(SandName, sand); made.SetShaderParameter(RockName, rock);
+            made.SetShaderParameter(PathName, path ?? new Color("c9a878"));
             Fit(made);
             const int Piece = 24; // squares on a side: what the camera does not see is not drawn
             for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece) Field(made, i, j, Math.Min(i + Piece, land.Cells), Math.Min(j + Piece, land.Cells));
@@ -105,8 +107,8 @@ void fragment() {
         private void Fit(ShaderMaterial made)
         {
             float side = _land.Cells + 1f;
-            made.SetShaderParameter("map", _map);
-            made.SetShaderParameter("fit", new Vector2(_land.Cells / side * 1000f / _land.Wide, 0.5f)); // from metres to the map
+            made.SetShaderParameter(MapName, _map);
+            made.SetShaderParameter(FitName, new Vector2(_land.Cells / side * 1000f / _land.Wide, 0.5f)); // from metres to the map
             Goes(made);
         }
 
@@ -151,8 +153,8 @@ void fragment() {
         public void Sea(Color shallow, Color deep)
         {
             _sea = new ShaderMaterial { Shader = SeaShader };
-            _sea.SetShaderParameter("shallow", shallow); _sea.SetShaderParameter("deep", deep);
-            if (_land != null) Fit(_sea); else { _sea.SetShaderParameter("fit", new Vector2(0f, 9f)); Goes(_sea); }
+            _sea.SetShaderParameter(ShallowName, shallow); _sea.SetShaderParameter(DeepName, deep);
+            if (_land != null) Fit(_sea); else { _sea.SetShaderParameter(FitName, new Vector2(0f, 9f)); Goes(_sea); }
             Camera.Far = Mathf.Max(Camera.Far, 1200f);
             float wide = Camera.Far * 1.9f;
             Put(new PlaneMesh { Size = new Vector2(wide, wide), SubdivideWidth = 15, SubdivideDepth = 15 }, _sea, Vector3.Zero, null, false);
@@ -223,7 +225,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
             }
             ArrayMesh made = Shape(points, normals, colors, corners);
             ShaderMaterial material = new ShaderMaterial { Shader = TuftShader };
-            material.SetShaderParameter("color", grass); material.SetShaderParameter("flower", flower ?? grass);
+            material.SetShaderParameter(ColorName, grass); material.SetShaderParameter(FlowerName, flower ?? grass);
             made.SurfaceSetMaterial(0, material);
             Goes(material);
             return made;
