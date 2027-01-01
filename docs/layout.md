@@ -120,6 +120,7 @@ tools/
   godot_show.cs              the sheets of docs/kit: a line for each call of the kit, and how it is looked at
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
+  palette.py                 the few colours of a game in pixel art, out of its chosen picture, for Assets/STYLE.txt
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
