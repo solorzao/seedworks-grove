@@ -33,7 +33,7 @@ T-0002 has to wait for T-0001, and T-0003 for T-0002. Start in one message what 
 | A no to T-0001 | its `builder` ("At a no"). Agents of the others that are at work go on. The `builder` of T-0002 does not begin until T-0001 is handed over again |
 
 - No `builder` begins before that `update`: it brings the code that the tests stand on, and runs those of the rules, which nobody has seen fail until then. When some pass already, or the build lacks a name that is not the ticket's to add, a `qa` agent looks at them first. What it says nobody has looked at, such as the boot tests, you tell the `qa` agent of step 5.
-- When it leaves places to solve, whoever it names solves them, and then it runs once more.
+- When it leaves places to solve, whoever it names solves them, and then it runs once more. When something is not saved because an agent was cut off, a fresh one of the same kind goes on with that and saves it first.
 - T-0001 is blocked: T-0002 and T-0003 wait with it. Given up: `update` of T-0002 says what to do, and T-0003 goes on when T-0002 has landed.
 
 ## When the person is away

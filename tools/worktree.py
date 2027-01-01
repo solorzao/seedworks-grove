@@ -2297,7 +2297,7 @@ def told_red(place, copy, tip, main):
     before, now = ["\n".join(text_in(place.top, one, place.prefix + LISTS[1]) or "" for one in commits) for commits in (others, [tip])]
     old, names = [{re.sub(r"\\(.)", r"\1", name) for name in re.findall(r"(?m)^[ \t]*" + entry, text)} for text in (before, now)]
     new = sorted(names - old)
-    odd = [one[0].strip() for one in re.finditer(r"(?m)^[ \t]*(?!%s)T(?:est)?\(.*" % entry, now) if one[0] not in before]
+    odd = [one[0].strip(" \t,") for one in re.finditer(r"(?m)^[ \t]*(?!%s)T(?:est)?\(.*" % entry, now) if one[0] not in before]
     files = {str(path) for commit in own_commits(place, tip, main) if commit.id in saved and ticket_for(commit, saved) == tid
              for path in data_of(saved[commit.id]).get("files") or ()}
     rest = [path for path in sorted(files) if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!Tests\.cs$)", path) and not path.endswith(BESIDE)]
@@ -2313,7 +2313,8 @@ def told_red(place, copy, tip, main):
     ended = {name: (word, why) for word, name, why in re.findall(r"(?m)^  (PASS|FAIL)  (.*?)[ \t\r]*$(?:\r?\n {8}(?=\S)(.*))?", said)}
     passed, red = [name for name in new if ended.get(name, ("",))[0] == "PASS"], [name for name in new if ended.get(name, ("",))[0] == "FAIL"]
     lost = [name for name in new if name not in ended]
-    others_red = [name for name, (word, _) in ended.items() if word == "FAIL" and name not in new]
+    general = text_in(place.top, tip, place.prefix + "SimTests/EveryGame.cs") or ""  # its recorded games may differ until qa has judged the one before
+    others_red = [name for name, (word, _) in ended.items() if word == "FAIL" and name not in new and '"%s"' % name not in general]
     lines = [] if new else ["No new test of the rules can be told by its name in the copy of %s." % tid]
     if red:
         lines.append("These new tests of %s fail, as they have to before its code is there. Is each for the right reason?\n%s" % (

@@ -853,13 +853,15 @@ class LineTests(Repos):
         self.code_of("T-0001", "red ball")
         self.with_tests("T-0002", "loud horn", after="T-0001")
         self.change(self.copy_of("T-0002"), "SimTests/Tests.cs", "    // two\n", '    // two\n    T(\n        "on a line of its own", X),\n    T($"with {1 + 1} horns", X),\n')
+        write(self.copy_of("T-0002"), {"SimTests/EveryGame.cs": '    T("a recorded game", X),\n'})
         self.yes("save", "T-0002", "-m", "more tests", role="qa")
         self.ran.side_effect = lambda game: (True, "".join("  FAIL  %s\n        CheckFailed: no\n" % name for name in (
-            "red ball", "loud horn", "on a line of its own", "with 2 horns")))
+            "red ball", "loud horn", "on a line of its own", "with 2 horns", "a recorded game")))
         said = self.yes("update", "T-0002")
         self.assertRegex(said, r"new tests of T-0002 fail.*\n  loud horn: CheckFailed: no\n  on a line of its own: CheckFailed: no\n"
                                r"These fail too, and their names are not new ones of T-0002.*\n  red ball: CheckFailed: no\n  with 2 horns: CheckFailed: no\n")
-        self.assertIn('Nobody has looked at this: T($"with {1 + 1} horns", X),', said)
+        self.assertNotIn("a recorded game", said, "qa judges these when it has seen what the ticket before it has changed")
+        self.assertIn('SimTests/EveryGame.cs, and T($"with {1 + 1} horns", X), and any test', said)
 
     def test_a_changed_test_is_run_too(self):
         self.with_tests("T-0001", "red ball")
