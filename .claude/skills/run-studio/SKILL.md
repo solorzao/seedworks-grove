@@ -93,7 +93,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 ## Instead of asking
 Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. Before your first question read the beginning of `tools/question.py` and the seven in `.claude/skills/run-studio/examples.md`.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say so there.
-- No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards. Look at the list again right before `ask`.
+- No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own. Say nothing of other cards. Look at the list right before `ask`.
 - It stands on its own, for they have forgotten all: which game, how far it is, what hangs on it. Plain words, no ids.
 - One form for all that belongs to one thing, also where a skill says "One question per message".
 - Choices, each with what it means for the game (`means`), a suggestion where there is one (`suggest`, and why in the text), and room for their own words (`words`: "may").
