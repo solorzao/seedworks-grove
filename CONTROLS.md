@@ -115,6 +115,10 @@ somebody who sets out to deceive.
   come in as QA's work: `save` lists such files, and QA has to look at them.
   What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
   a copy of the game that it made to try something.
+- **C11**: nothing is refused: a heavy piece lands, and the ticket that mends it comes after. How fast a game is, nobody
+  knows before it has run on a computer with a graphics card. How many draws and triangles a laptop can take is reckoned
+  and not measured: `catalog/pulse.json` says so for each number. What the recording that is measured never comes to, such
+  as a place without a walk, is not seen.
 - **C12**: a builder belongs to the first ticket whose copy it writes in or that it names to a tool, for as long as
   it lives. Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a
   ticket's file, also that you gave it up. Whoever moves a ticket on that you gave up takes that back, also an agent.
