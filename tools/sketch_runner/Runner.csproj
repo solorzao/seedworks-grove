@@ -3,11 +3,13 @@
   <!--
     The rules of a sketch and the program that plays them. tools/sketch.py builds it for each sketch in a folder of its own, and
     names the rules in the environment, as SKETCH_RULES (Escape: a path may hold a ; or a %). No packages, so it builds offline.
+    The language and the warnings are those of SimTests.csproj: the real game grows out of these very rules, and has to build there.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <WarningLevel>0</WarningLevel>
+    <LangVersion>9.0</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RunAnalyzers>false</RunAnalyzers>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <UseAppHost>false</UseAppHost>
