@@ -192,8 +192,9 @@ func _process(_delta: float) -> bool:
 		var next: int = _ticks.filter(func(tick: int) -> bool: return not _taken.has(tick)).reduce(mini, 1 << 30)
 		if _shot.size() < _film_ticks.size():
 			next = mini(next, _film_ticks[_shot.size()])
-		_far = maxi(_far, mini(next - _settles, _played + STRIDE))
-		Engine.set_meta(&"studio_far", _far)
+		if next < 1 << 30:  # else the last frame, in which all is there, would play on for nobody
+			_far = maxi(_far, mini(next - _settles, _played + STRIDE))
+			Engine.set_meta(&"studio_far", _far)
 	if Time.get_ticks_msec() >= _said + 1000:
 		_said = Time.get_ticks_msec()
 		print("@ tick ", _played)
