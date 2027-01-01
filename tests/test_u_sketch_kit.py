@@ -495,6 +495,10 @@ public sealed partial class KeysTest : SceneTree
             evening.Dark = false; await Frames(3);
             Look("and the day is as it was", evening.Material == evening.Own);
             evening.Free();
+            Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
+            foreach ((string what, bool so) in cards.Seen) Look(what, so);
+            Look("all of the cards were looked at", cards.Seen.Count == 9);
+            cards.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
             Settings.Load(OS.GetUserDataDir());
@@ -503,6 +507,60 @@ public sealed partial class KeysTest : SceneTree
             Quit(0);
         }
         catch (Exception e) { GD.PrintErr("ERROR: " + e.Message); Quit(1); }
+    }
+
+    /// <summary>The name of the game and the board of Talk, tick by tick in one drawing.</summary>
+    private sealed partial class Cards : Node2D
+    {
+        public readonly System.Collections.Generic.List<(string, bool)> Seen = new System.Collections.Generic.List<(string, bool)>();
+        private Words _words;
+        private float Of(string name) { return (float)typeof(Words).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words); }
+        private float After { get { return (float)typeof(Words).GetProperty("After", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words); } }
+
+        private void Anew() { _words = new Words(this); _words.Screen.Begin(new Vector2(Stage.W, Stage.H)); _words.Screen.Bright = true; }
+
+        /// <summary>How many ticks the name is there when somebody begins at this one, and whether a number came before it had gone.</summary>
+        private (int There, bool Early) Named(int begins, string name = "The Lantern Fox")
+        {
+            Anew();
+            int there = 0; bool early = false;
+            for (; _words.Tick < 900; _words.Tick++)
+            {
+                _words.Title(name, _words.Tick >= begins && _words.Tick < 600, "a line", 176f); // from 600 on it is a further round, and nobody has begun it
+                if (_words.Named > 0f) there = _words.Tick + 1;
+                early |= _words.Named > 0f && After > 0f;
+            }
+            return (there, early || After < 1f);
+        }
+
+        public override void _Draw()
+        {
+            if (Seen.Count > 0) return;
+            (int none, bool early) = Named(9999); (int late, bool early2) = Named(150); (int soon, bool early3) = Named(2);
+            Seen.Add(("the name of the game goes by itself", none > 200 && none < 360));
+            Seen.Add(("it goes when somebody begins", late > 150 && late < 200));
+            Seen.Add(("whoever begins at once has read it all the same", soon > 90 && soon < 150));
+            Seen.Add(("numbers and hints wait until it has gone, and then they come", !early && !early2 && !early3));
+            Named(9999, "The Extraordinarily Long Journey of the Very Small Lantern Fox Through the Winter"); Named(9999, "Donaudampfschifffahrtsgesellschaftskapitaensmuetzenabzeichen");
+
+            Anew();
+            const string One = "Oh.", Three = "The night the dark came, I saw a small light climb up to the tower, and it never came down again. It looked just like your lantern, little fox.";
+            float most = 0f, before = 0f; bool same = true;
+            void Say(string says, int ticks, float y = 24f) { for (int i = 0; i < ticks; i++, _words.Tick++) { _words.Talk("Bruno", says, i / 2, y); if (i > 0) most = Mathf.Max(most, Mathf.Abs(Of("_high") - before)); before = Of("_high"); } }
+            Say(One, 30); float one = Of("_high");
+            Say(Three, 1); same = Of("_high") == one; Say(Three, 20); float three = Of("_high");
+            Say(Three, 100); same &= Of("_high") == three;
+            Seen.Add(("the board is as high as its rows", one == 92f && three == 156f));
+            Seen.Add(("it does not change while the letters come, and softly from one line to the next", same && most > 1f && most < 12f));
+            _words.Talk("Bruno", "", 0); _words.Tick++; Say(One, 1);
+            Seen.Add(("a new talk begins with the height of its own first line", Of("_high") == 92f));
+
+            Anew(); _words.Tick = 30; _words.Title("A name", false, "", 176f); _words.Tick = 60; _words.Talk("Bruno", One, 9, 380f);
+            _words.Tick = 110; bool stays = _words.Named == 1f; _words.Talk("Bruno", One, 9); _words.Tick = 151;
+            Seen.Add(("who speaks at the top has the room of the name, and who speaks below leaves it there", stays && _words.Named == 0f));
+            _words.End("The lamp burns", "", "", "", "Space: once more", 60); _words.End("The lamp burns", null, "To be continued", "", "", 3); _words.End("Won", "3", "points", "", "Space", 60);
+            Seen.Add(("an end without a number can be drawn", true));
+        }
     }
 
     private sealed partial class Evening : Stage

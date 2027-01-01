@@ -19,15 +19,15 @@
 //   Art.Glow(at, far, color)   a soft shine in the air      Weather.Snow(1f, wind: -0.3f)  Rain(1f)  Leaves(1f)  Sparks(1f)  Fireflies(1f)  Mist(y, 1f)   after the world
 //   Art.Place(at, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 30f, color); Art.Place(Vector2.Zero);   a flat shadow: Place stretches, too
 // Words (Words.Open, Shade, Board, Ink, Gold are its colours, set in Begin: take them from the draft. The pause wears Board, Ink and Gold)
-//   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
-//   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump;
-//                                                 Words.Boards = true puts a board under each: over a bright or restless picture
-//   Every language, but no emoji: these lie over each other or are missing. Draw an SVG
+//   Words.Title(g.Phase != Phase.Waiting, "a line")   first in Write, in a story: the name of the game over its first seconds, with a line below it
+//                                                 It goes when that is true, or by itself. Number and Line wait for it; what you write with Say while Words.Named > 0
+//   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there. No emoji: draw an SVG.   Words.Clock(ticks): 1:05
+//   Words.Number("Stars", "2 / 3", 34, 44)        label and number; pop: a Spring's Value makes it jump; Words.Boards = true: on boards, over a restless picture
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
 //   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters)   somebody speaks, on a board at the top (y: 380 puts it below). All that is said stands in Assets/Talk.txt
 //                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says.
 //                                                 It lies over what stands at the top: draw numbers and hints there only while !g.Talk.On
-//   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
+//   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end. A story has no number there (""): a quiet card at the top, and the picture is seen
 // Dots (in the world; from Live, but Dot, Arrow and Under from Paint)
 //   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)
 //   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it

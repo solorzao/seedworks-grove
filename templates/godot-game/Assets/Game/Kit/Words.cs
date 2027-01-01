@@ -17,9 +17,13 @@ namespace Game.Runtime
         /// <summary>Draws on the screen, where no camera moves it: Words.Screen.Draw("heart", new Vector2(40, 90)).</summary>
         public readonly Art Screen;
         public int Tick;
-        private int _quiet;
+        private int _quiet, _told, _since; // of Talk: nobody spoke, somebody did, this line began
+        private float _high, _was;         // its board now, and with the line before
         private string _says = "";
         private List<string> _rows;
+        private static readonly string Name = ProjectSettings.GetSetting("application/config/name").AsString();
+        private const int Stays = 240, Least = 90, Goes = 40; // ticks that the name is there by itself, and at least, and until it has gone
+        private int _named = -1, _leaves;
 
         private readonly CanvasItem _on;
         private readonly StyleBoxFlat _board = new StyleBoxFlat { AntiAliasing = true, ShadowSize = 7, ShadowOffset = new Vector2(0f, 3f),
@@ -33,20 +37,54 @@ namespace Game.Runtime
             Say(Screen, words, x, y, size, color ?? Open, lies, shadow);
         }
 
+        /// <summary>The name of the game over the first seconds, while the game goes on: first in Write, in one that tells a story. It goes when somebody has
+        /// begun, and by itself. Number and Line wait for it. It comes once, and not with a further round. under: a line below it.</summary>
+        public void Title(bool begun, string under = "", float y = 176f) { Title(Name, begun, under, y); }
+
+        /// <summary>How much of the name is there, 0 to 1: what the view writes with Say can wait for it, too.</summary>
+        public float Named
+        {
+            get { return _named < 0 ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Min((Tick - _named + 1) / 24f, 1f - (Tick - _leaves) / (float)Goes)); }
+        }
+
+        private float After { get { return _named < 0 ? 1f : Mathf.Clamp((Tick - _leaves - Goes) / 20f, 0f, 1f); } }
+
+        internal void Title(string name, bool begun, string under, float y)
+        {
+            if (_named < 0) (_named, _leaves) = (Tick, Tick + Stays);
+            if (begun) _leaves = Mathf.Min(_leaves, Mathf.Max(Tick, _named + Least));
+            float show = Named, size = 68f, half = name.Length * 0.5f;
+            if (show <= 0f) return;
+            int cut = -1; // a long one has two rows, of about the same length
+            bool wide = Wide(name, size) > 800f;
+            for (int i = 0; i < name.Length; i++)
+                if (wide && name[i] == ' ' && (cut < 0 || Mathf.Abs(i - half) < Mathf.Abs(cut - half))) cut = i;
+            string first = cut < 0 ? "" : name.Substring(0, cut), last = name.Substring(cut + 1);
+            size = Mathf.Min(size, size * 800f / Mathf.Max(1f, Mathf.Max(Wide(first, size), Wide(last, size))));
+            y += 8f * (1f - Ease.Out((Tick - _named) / 60f)) + (cut < 0 ? 0f : size * 0.5f);
+            Color shade = Shade;
+            if (Shade.Luminance > 0.5f && Open.Luminance > 0.5f) Shade = Ink.Luminance < 0.5f ? Ink : new Color("0c2238"); // some have a bright one, for dark words
+            if (first != "") Say(first, 480f, y - size * 1.08f, size, new Color(Open, show), 0.5f);
+            Say(last, 480f, y, size, new Color(Open, show), 0.5f);
+            if (under != "") Say(under, 480f, y + 40f, Mathf.Min(24f, 24f * 800f / Wide(under, 24f)), new Color(Open, 0.9f * show), 0.5f);
+            Shade = shade;
+        }
+
         /// <summary>A number as pictures have it: a small label, and the number large below it. pop (0 to 1) makes it jump. Gives where it ends.</summary>
         public float Number(string label, string number, float x, float y, float lies = 0f, float pop = 0f, Color? color = null)
         {
-            Color open = Boards ? Ink : Open;
-            float wide = Mathf.Max(Wide(label, 19f), Wide(number, 42f));
-            if (Boards) Rounded(new Rect2(x - wide * lies - 16f, y - 26f, wide + 32f, 78f), 20f);
-            Say(label, x, y, 19f, new Color(open, 0.9f), lies, !Boards);
-            Say(number, x, y + 41f, 42f * (1f + 0.2f * pop), color ?? open, lies, !Boards);
+            Color open = Boards ? Ink : Open, count = color ?? open;
+            float wide = Mathf.Max(Wide(label, 19f), Wide(number, 42f)), show = After;
+            if (Boards && show > 0f) Rounded(new Rect2(x - wide * lies - 16f, y - 26f, wide + 32f, 78f), 20f, show);
+            if (show > 0f) Say(label, x, y, 19f, new Color(open, 0.9f * show), lies, !Boards);
+            if (show > 0f) Say(number, x, y + 41f, 42f * (1f + 0.2f * pop), new Color(count, count.A * show), lies, !Boards);
             return x + Wide(number, 42f) * (1f - lies);
         }
 
         /// <summary>One line on a rounded board: the keys, a hint. show (0 to 1) lets it come and go.</summary>
         public void Line(string words, float y = 492f, float show = 1f, float x = 480f, float size = 21f)
         {
+            show *= After;
             if (show <= 0.01f) return;
             size = Mathf.Min(size, size * 880f / Wide(words, size));
             float wide = Wide(words, size) + size * 2f, high = size * 1.9f;
@@ -56,19 +94,25 @@ namespace Game.Runtime
         }
 
         /// <summary>What somebody says: a board with their name, the line letter by letter, a sign when it goes on, and their picture, which Assets/Art
-        /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". y: where its top is, and the
-        /// board stays whole above the lower edge.</summary>
+        /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". The board is as high as its rows,
+        /// or as the picture. y: where its top is with three rows; in the lower half it stands on its foot, whole above the lower edge.</summary>
         public void Talk(string who, string says, int letters, float y = 24f)
         {
-            if (says == "") { _quiet = Tick; return; }
+            if (says == "") { _quiet = Tick; _high = 0f; return; }
             float show = Mathf.Min(1f, (Tick - _quiet) / 10f);
-            if (says != _says) { _says = says; _rows = Rows(says); }
-            y = Mathf.Min(y, Stage.H - 168f) - 30f * (1f - Ease.Out(show));
+            if (Tick - _told > 8) _high = 0f; // a view may call it only while somebody speaks
+            _told = Tick;
+            if (says != _says || _high == 0f) { _says = says; _rows = Rows(says); _was = _high; _since = Tick; }
             bool seen = Screen.Has(Face(who));
+            float high = seen ? 156f : 60f + 32f * _rows.Count;
+            _high = _was == 0f ? high : Mathf.Lerp(_was, high, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, (Tick - _since) / 12f)));
+            if (y < Stage.H * 0.5f) _leaves = Mathf.Min(_leaves, Tick); // the name of the game makes room
+            else y = Mathf.Min(y, Stage.H - 168f) + 156f - _high;
+            y -= 30f * (1f - Ease.Out(show));
             float x = seen ? 262f : 124f;
             Color board = Board;
             Board.A = 1f; // what lies behind would make the words hard to read
-            Rounded(new Rect2(84f, y, 792f, 156f), 26f, show);
+            Rounded(new Rect2(84f, y, 792f, _high), 26f, show);
             Board = board;
             if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
             Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
@@ -81,7 +125,7 @@ namespace Game.Runtime
                 Say(_rows[i].Substring(0, there), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);
             }
             if (letters < says.Length) return;
-            float low = y + 134f + 3f * Mathf.Sin(Tick * 0.12f);
+            float low = y + _high - 22f + 3f * Mathf.Sin(Tick * 0.12f);
             Screen.Place(Vector2.Zero);
             _on.DrawPolyline(new[] { new Vector2(832f, low - 5f), new Vector2(840f, low + 3f), new Vector2(848f, low - 5f) }, new Color(Gold, show), 4f, true);
         }
@@ -110,20 +154,25 @@ namespace Game.Runtime
         }
 
         /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up.
-        /// key: what begins the next round, "Space: once more".</summary>
-        public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float y = 262f)
+        /// key: what begins the next round, "Space: once more". Without a number, as a story ends, it is a quiet card at the top, only as high as its
+        /// words, and the picture is seen below it and through it.</summary>
+        public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float? y = null)
         {
-            float show = Mathf.Min(1f, ticks / 14f);
-            y += (1f - Ease.Back(ticks / 26f)) * 70f;
+            bool quiet = string.IsNullOrEmpty(number);
+            float show = Mathf.Min(1f, ticks / (quiet ? 40f : 14f)), mid = y ?? (quiet ? 128f : 262f);
+            mid += quiet ? 14f * (1f - Ease.Out(show)) : (1f - Ease.Back(ticks / 26f)) * 70f;
             float Fits(string words, float size) { return Mathf.Min(size, size * 800f / Mathf.Max(1f, Wide(words, size))); } // smaller, if it is very long
-            float big = Fits(title, 32f), huge = Fits(number, 80f), small = Fits(under, 20f), low = Fits(best, 19f), last = Fits(key, 24f);
-            float wide = 80f + Mathf.Max(320f, Mathf.Max(Mathf.Max(Wide(title, big), Wide(number, huge)), Mathf.Max(Wide(under, small), Mathf.Max(Wide(best, low), Wide(key, last)))));
-            Rounded(new Rect2(x - wide * 0.5f, y - 138f, wide, 276f), 28f, show);
-            Say(title, x, y - 82f, big, new Color(Ink, show), 0.5f, false);
-            Say(number, x, y + 6f, huge, new Color(Gold, show), 0.5f, false);
-            Say(under, x, y + 36f, small, new Color(Ink, show * 0.85f), 0.5f, false);
-            Say(best, x, y + 68f, low, new Color(Ink, show * 0.7f), 0.5f, false);
-            if (ticks > 40) Say(key, x, y + 112f, last * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
+            float big = Fits(title, quiet ? 44f : 32f), huge = Fits(number ?? "", 80f), small = Fits(under, 20f), low = Fits(best, 19f), last = Fits(key, 24f);
+            float wide = 80f + Mathf.Max(quiet ? 240f : 320f, Mathf.Max(Mathf.Max(Wide(title, big), Wide(number ?? "", huge)), Mathf.Max(Wide(under, small), Mathf.Max(Wide(best, low), Wide(key, last)))));
+            // Where each row stands, from the top of the board. A quiet card has no room for what is not there.
+            float second = quiet ? under == "" ? 60f : 94f : 174f, third = quiet ? second + (best == "" ? 0f : 30f) : 206f, fourth = quiet ? third + (key == "" ? 0f : 42f) : 250f;
+            float top = mid - (fourth + 26f) * 0.5f;
+            Rounded(new Rect2(x - wide * 0.5f, top, wide, fourth + 26f), 28f, quiet ? 0.8f * show : show);
+            Say(title, x, top + (quiet ? 60f : 56f), big, new Color(Ink, show), 0.5f, false);
+            if (!quiet) Say(number, x, top + 144f, huge, new Color(Gold, show), 0.5f, false);
+            Say(under, x, top + second, small, new Color(Ink, show * 0.85f), 0.5f, false);
+            Say(best, x, top + third, low, new Color(Ink, show * 0.7f), 0.5f, false);
+            if (ticks > 40) Say(key, x, top + fourth, last * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
         }
 
         /// <summary>A rounded board of its own, for what the others do not have.</summary>
