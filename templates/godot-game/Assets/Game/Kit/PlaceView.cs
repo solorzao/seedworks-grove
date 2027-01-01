@@ -28,6 +28,7 @@ namespace Game.Runtime
         internal Stage On;
         internal Place At;
 
+        protected SimRunner Runner { get { return On.Runner; } }
         protected Art Art { get { return On.Art; } }
         protected Words Words { get { return On.Words; } }
         protected Dots Dots { get { return On.Dots; } }
