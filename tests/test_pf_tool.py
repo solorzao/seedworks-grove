@@ -173,7 +173,7 @@ class TestOneAfterTheOther(Base):
 
     def ready(self, cmd, *_, **__):
         into = Path(cmd[cmd.index("--into") + 1])
-        (into / "ready.json").write_text('{"tick": 100, "ticks": 2000, "by": "the stand-in"}', encoding="utf-8")
+        (into / "ready.json").write_text('{"tick": 100, "ticks": 2000, "by": "the stand-in", "most": {"draws": 5, "triangles": 9}}', encoding="utf-8")
         (into / "tape.json").write_text("{}", encoding="utf-8")
         return godot_run.Ran(0, "Looked", "")
 

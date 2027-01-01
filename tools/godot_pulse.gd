@@ -23,6 +23,7 @@ var _last := -1
 var _waited := 0
 var _next := 1
 var _leaps := true  # does the recording go many ticks in one frame?
+var _draws := true  # as Godot begins
 var _began := 0  # when the seconds began that count, by the clock
 
 
@@ -67,7 +68,10 @@ func _process(_delta: float) -> bool:
 	_last = _drawn
 	if _every > 0:
 		Engine.set_meta(&"studio_far", mini(_next, _drawn + STRIDE))
-		RenderingServer.viewport_set_active(root.get_viewport_rid(), _leaps or _drawn + 1 >= _next)
+		var draws := _leaps or _drawn + 1 >= _next
+		if draws != _draws:
+			_draws = draws
+			RenderingServer.viewport_set_active(root.get_viewport_rid(), draws)
 		return _drawn >= _until or Time.get_ticks_msec() > 1000 * _seconds
 	if _drawn < _from and _began == 0:
 		Engine.set_meta(&"studio_far", mini(_from, _drawn + STRIDE))

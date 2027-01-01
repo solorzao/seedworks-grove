@@ -3,6 +3,7 @@
 
   python tools/pulse.py take <game> [--seconds 20] [--piece T-0012]   lets its walk or its stand-in play, and measures where it has most to do
   python tools/pulse.py show <game>                                   the newest numbers, and what has become heavier since when
+  python tools/pulse.py ready <game> --into <folder>                  the first step of `take`, which calls it. Nobody needs it by hand
 
 Controls: none of its own. Principles: P5 (everything leaves evidence). docs/plans/2027-01-01-how-a-game-runs.md holds the names.
 
@@ -55,7 +56,7 @@ TAPE, SAID = FOLDER + "/studio.json", FOLDER + "/said.txt"
 SCRIPT, OLDER = (Path(__file__).resolve().parent / name for name in ("godot_pulse.gd", "godot_pulse.cs"))
 ITS_OWN, LAID = "Assets/Game/Pulse.cs", "Assets/Game/StudioPulse.cs"
 LOOKS = 120  # moments at which one looks how much is drawn, over the whole recording
-LOOKING = 90  # seconds at most for that
+LOOKING = 600  # seconds at most for that. A graphics card needs a few, and the processor alone may need minutes
 BEFORE = 8  # seconds that go before the heaviest moment
 WAITS = 3 * 3600  # seconds at most until it is its turn, and until nobody plays any more
 KEPT = 200  # measurings
@@ -382,7 +383,8 @@ def _undisturbed(cmd, work, limit, listen, also):
 
 def ready(game, into, report=print):
     """The first step: everything that can be done before the clock counts. Lays the recording into `into`, and returns where most is drawn:
-    {"tick", "draws", "triangles", "by": who plays}."""
+    {"tick", "most": the most there is of draws and of triangles at any moment, "by": who plays, "ticks"}. Every computer finds the same most. One that is too slow
+    to come to the end of the recording knows none: what it has not seen may be more, and the game would seem to have grown the next time."""
     import godot_run
     godot = godot_run._godot()
     with godot_run._Work() as work:
@@ -421,7 +423,8 @@ def ready(game, into, report=print):
         most = [max(1, max(one[n] for one in found)) for n in (1, 2)]
         tick, draws, triangles = max(found, key=lambda one: one[1] / most[0] + one[2] / most[1])
         report("Looked through %s, %d of %d ticks, at %d moments. Most is drawn at tick %d: %d draws, %d triangles" % (by, found[-1][0], values.ticks, len(found), tick, draws, triangles))
-        return {"tick": tick, "draws": draws, "triangles": triangles, "by": by, "ticks": values.ticks}
+        most = {"draws": most[0], "triangles": most[1]} if found[-1][0] >= values.ticks else {"draws": None, "triangles": None}
+        return {"tick": tick, "most": most, "by": by, "ticks": values.ticks}
 
 
 def _timed(game, work, its, seconds, report):
@@ -449,7 +452,7 @@ def _timed(game, work, its, seconds, report):
         raise godot_run.Problem("the game wrote nothing about how it runs")
     own = [row["cpu"] for row in _lines(file) if _number(row.get("cpu")) is not None and (_number(row.get("tick")) or 0) > begins[0]]
     others = _others(*clocks[:2], statistics.fmean(own) if own else None)
-    return {**made, "played": its["by"], "others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
+    return {**made, **its["most"], "played": its["by"], "others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
 
 
 def take(game_dir, seconds=20, piece=None, report=print):

@@ -73,7 +73,7 @@ namespace Game.Runtime
             double fps = _count * 1000.0 / took, slow = Middle(Frames, _count, 1.0), cpu = Middle(Cpu, _count, 0.5), gpu = Middle(Gpu, _count, 0.5);
             double share = (_own.TotalProcessorTime - _worked).TotalMilliseconds / took / System.Environment.ProcessorCount * 100.0;
             string card = _card ? Math.Min(100.0, gpu * fps / 10.0).ToString("0.0", CultureInfo.InvariantCulture) : "null";
-            _to.WriteLine(FormattableString.Invariant($"{{\"at\": {Time.GetTicksMsec() / 1000}, \"tick\": {Engine.GetMeta(Shown, 0).AsInt32()}, \"fps\": {fps:0.0}, \"slow\": {slow:0.0}, \"cpu_ms\": {cpu:0.00}, ")
+            _to.WriteLine(FormattableString.Invariant($"{{\"at\": {Time.GetTicksMsec() / 1000}, \"tick\": {Engine.Singleton.GetMeta(Shown, 0).AsInt32()}, \"fps\": {fps:0.0}, \"slow\": {slow:0.0}, \"cpu_ms\": {cpu:0.00}, ")
                 + FormattableString.Invariant($"\"gpu_ms\": {gpu:0.00}, \"cpu\": {share:0.0}, \"gpu\": {card}, \"memory\": {_own.WorkingSet64 / 1048576}, ")
                 + FormattableString.Invariant($"\"graphics\": {(long)(Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0)}, \"draws\": {(long)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)}, ")
                 + FormattableString.Invariant($"\"triangles\": {(long)Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)}, \"nodes\": {(long)Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)}, ")
