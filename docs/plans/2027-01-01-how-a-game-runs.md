@@ -63,23 +63,28 @@ Beside `how.jsonl` lies then `how.tape.json`, the recording of the round in whic
 - `take <game> [--seconds 20]`: the studio measures: it builds the game, starts it, and its stand-in or its richest walk plays it in real time. Then it weighs
   what lies on the disk. It adds one line to the game's record. `--piece T-0012` says which piece it was for.
 - `show <game>`: the card in words, for an agent: the newest numbers, what has become heavier since when, and what is beyond what the game may take.
-- `read(file)` puts a file of section 3 together; `card(game_dir)` is what the page shows; `after(game_dir, piece)` begins a measuring behind a landing, in the background,
+- `read(file)` puts a file of section 3 together; `keep(game_dir, measured, "play")` adds it to the record, with the time, the piece that came last and the disk, and writes
+  the event; `card(game_dir)` is what the page shows (the head of the tool says what is in it); `after(game_dir, piece)` begins a measuring behind a landing, in the background,
   at low priority for everything but the game itself, never two at a time.
 
 The record is `.studio/pulse.jsonl` in the game's folder: one line for each measuring, newest last, the last 200.
 
 `{"at": "2027-01-01T14:02:00Z", "by": "play", "piece": "T-0012", "computer": "...", "card": "...", "real_card": true, "seconds": 361, "fps": 59.8, "low": 52, "cpu_ms": 3.1, "gpu_ms": 5.0, "rules_ms": 0.4, "cpu": 11, "gpu": 30, "memory": 340, "graphics": 130, "draws": 310, "triangles": 610000, "garbage": 4, "opened": 3.2, "disk": {"game": 14, "program": 182, "pictures": 2, "sounds": 1, "words": 9}, "worst": {"tick": 8123, "fps": 31, "where": "The harbour", "draws": 1204}}`
 
+- The studio lets the game draw as many pictures as it can (`"sync": false`), for only so one sees how much room there is. `cpu`, `gpu` and `garbage` of such a line are told for sixty
+  pictures a second, as a person would have them. `played` says who played ("the stand-in", "the walk home"), and `.studio/pulse/studio.json` is that recording.
 - `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
 - `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
+  `work`: what the studio has lying around for this game (kept builds, pictures, copies of pieces). `code` and `rest` are the other kinds of the game's files.
+- `others`: percent of the processor that other programs took meanwhile, `null` where nobody can say it. From 25 on the line says `"busy": true`.
 - A busy computer measures too little. With the processor full of other work (`busy` in the line) times are kept and not compared, and the page does not call the
   game slow for them. `draws`, `triangles`, `nodes`, `graphics`, `rules_ms` in relation to an empty game and `disk` are steady, and comparisons rest on them.
 
 ## 5. What a game may take
 
 `game.json` of a game has `"for": "laptop" | "computer" | "gaming"`: what it shall run well on: a small laptop, an ordinary computer, a computer for games. Without it
-it is `computer`. On the card the person can change it with one click, and nobody else does. What each means stands in `catalog/pulse.json`, with how it was
-come by: frames a second, milliseconds for processor and card, memory, draws, triangles, disk, garbage. Measured on a kit scene, not taken from the air.
+it is `computer`. On the card the person can change it with one click, or they say it in an answer, and nobody else does (C19). What each means stands in `catalog/pulse.json`, with how it was
+come by: frames a second, milliseconds for processor and card, memory, draws, triangles, disk, garbage. What could not be measured here is reckoned, and says so and from what. `tools/weight.py` reads it, and is asked by all others.
 
 After every landing the new numbers are held against these and against the last ones:
 
@@ -87,6 +92,11 @@ After every landing the new numbers are held against these and against the last 
 - **too heavy**: a number is beyond what the game may take. That becomes a mending piece by itself, as a red check does: first find out why (the place and the
   moment stand in the record), then mend it, then measure again. It costs the person no click. Is the only way to make the game poorer in something that they
   asked for, they are asked, with both pictures.
+
+Draws, triangles and disk are the same on every computer: one measuring is enough. Memory, what the graphics card holds and garbage differ between computers by what
+Godot and the driver take, so they count between two measurings of one computer, twice in a row. Times and frames count only with a real graphics card on a computer that
+did nothing else, twice in a row too. A screen with 60 pictures a second shows 59.9, so the frames count as too few only below nine tenths.
+`python tools/weight.py mend <game>` writes the ticket. The same number gets another one only when it has grown by a quarter since the last one ended.
 
 ## 6. On the page
 
@@ -96,7 +106,8 @@ After every landing the new numbers are held against these and against the last 
 - `POST /api/pulse` `{"project", "for": "laptop"}`: the person's choice of section 5.
 - `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round.
 
-`docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) and `pulse.heavier`.
+`docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) `pulse.heavier`, `pulse.mending` (the ticket that makes
+it lighter) and `pulse.for` (what the person wants it to run on).
 
 ## 7. Who builds it
 

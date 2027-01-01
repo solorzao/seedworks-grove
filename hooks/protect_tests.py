@@ -691,11 +691,23 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     return None
 
 
+def runs_on(text):
+    """What a game.json says that the game shall run on. One that cannot be read says all that looks like it."""
+    try:
+        game = json.loads(text.lstrip("\ufeff"))
+        return game.get("for") if isinstance(game, dict) else None
+    except (ValueError, RecursionError):
+        return re.findall(r'"for"\s*:\s*([^,}\n]*)', text) or None
+
+
 def by_hand(path_str, role, cwd, session, tool_input):
     """(control, reason) when an edit writes a decision of the person's into a record of a game: that a request or an experiment has its yes or
-    its no, or that a ticket is given up. For every agent, and for a studio that works by itself. The studio's tools write that."""
+    its no, that a ticket is given up, or what the game shall run on. For every agent, and for a studio that works by itself. The studio's tools
+    write that."""
     p = located(as_the_tool_reads(path_str), cwd if isinstance(cwd, str) and cwd else None)
-    if p.parent.name.lower() not in RECORD_DIRS or not (p.parent.parent / "game.json").is_file() or role == "human" and not alone(session):
+    identity = name_of(p.name) == "game.json"
+    if role == "human" and not alone(session) or not identity and (
+            p.parent.name.lower() not in RECORD_DIRS or not (p.parent.parent / "game.json").is_file()):
         return None
     try:
         there = p.read_text(encoding="utf-8", errors="replace")
@@ -704,6 +716,10 @@ def by_hand(path_str, role, cwd, session, tool_input):
     old, new = tool_input.get("old_string"), tool_input.get("new_string")
     after = tool_input.get("content") if isinstance(tool_input.get("content"), str) else (
         there.replace(old, new, -1 if tool_input.get("replace_all") is True else 1) if old and isinstance(old, str) and isinstance(new, str) else "")
+    if identity:
+        return None if runs_on(after) == runs_on(there) else (
+            "C19", "C19 human gates (P6): nobody writes into game.json by hand what kind of computer a game shall run on (\"for\"). That is the person's: their click on the "
+            "game's card, or their answer on the dashboard, with `\"decides\": [\"runs-on laptop\"]` in that choice (`python tools/question.py ask`).")
     if set(DECIDED.findall(after)) <= set(DECIDED.findall(there)):
         return None
     return ("C25", "C25 request contract (P1, P6): nobody writes into %s by hand that it was approved, turned down or given up. That is the person's: "

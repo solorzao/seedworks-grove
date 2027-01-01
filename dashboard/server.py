@@ -50,6 +50,7 @@ Routes:
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show)
+  POST /api/pulse     {project, for: "laptop", "computer" or "gaming"} -> what the game shall run well on (tools/weight.py)
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
@@ -143,6 +144,7 @@ import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
+import weight  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
 
@@ -860,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
                  "/api/wish": self._wish, "/api/story": self._change_story, "/api/run": self._run, "/api/play": self._play,
-                 "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/newer": self._bring}.get(self._address().path)
+                 "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/pulse": self._runs_on, "/api/newer": self._bring}.get(self._address().path)
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -887,7 +889,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "body must be an object"})
         try:
             code, answer = route(body)
-        except (question.Refused, story.Refused) as e:
+        except (question.Refused, story.Refused, weight.Refused) as e:
             code, answer = 409, {"ok": False, "reason": _sentence(e)}
         except records.Busy as e:
             code, answer = 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
@@ -1052,6 +1054,19 @@ class Handler(BaseHTTPRequestHandler):
         if game_dir is None:
             return 404, {"error": "no such game"}
         return make_models(project, game_dir)
+
+    def _runs_on(self, body):
+        """What the game shall run well on (C19, tools/weight.py)."""
+        project, kind = body.get("project"), body.get("for")
+        if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
+            return 400, {"error": "invalid project"}
+        if not isinstance(kind, str) or kind not in weight.KINDS:
+            return 400, {"error": "invalid for"}
+        game_dir = studio_view.game_dir(project)
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        weight.runs_on(game_dir, kind)
+        return 200, {"ok": True, "for": kind}
 
     def _change_story(self, body):
         project, sign = body.get("project"), body.get("sign")

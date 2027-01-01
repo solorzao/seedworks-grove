@@ -44,6 +44,8 @@ background that ends as soon as there is something new to do.
   nudged     how often in a row the hook has sent it back to set a bell
   said       the last words of its last turns for the person, the newest last: [{"at", "text"}]. The page shows them (hooks/keep_going.py)
   asleep     {"from", "to"}: when this computer slept last while the studio would have gone on (tools/awake.py)
+.studio/behind.lock is there while something is at work that the studio does by itself after a landing: one after the other (in_line). .studio/plays.lock
+is there while the window of a game is open that somebody plays (plays).
 .studio/paused is there while the person wants nothing new begun.
 
 Whether the studio waits for the person's yes to a plan stands in the kept log and in no file: `plans.set` with `at_once`, and the last one
@@ -54,6 +56,7 @@ Whether the computer is kept awake stands there as `awake.set` with `how`, and w
 Python stdlib only.
 """
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -428,6 +431,33 @@ def go_on():
     if refused:
         return refused
     records._past_a_meeting(lambda: (home() / "paused").unlink(missing_ok=True))  # Windows refuses it while the page reads it
+
+
+def in_line(wait=0):
+    """The turn of something that the studio does by itself behind the person's back: the pictures of a story, those of the models, a measuring. They take
+    the computer one after the other. Raises records.Busy when the turn did not come within so many seconds."""
+    home().mkdir(parents=True, exist_ok=True)
+    return records.locked(home() / "behind", wait)
+
+
+@contextlib.contextmanager
+def plays():
+    """While this lasts, somebody plays a game of the studio: nothing is measured meanwhile, and nobody takes the computer from them for it."""
+    with contextlib.ExitStack() as stack:
+        with contextlib.suppress(OSError):  # two windows at once: the first one says it for both
+            home().mkdir(parents=True, exist_ok=True)
+            stack.enter_context(records.locked(home() / "plays", 1))
+        yield
+
+
+def somebody_plays():
+    try:
+        if not (home() / "plays.lock").exists():
+            return False
+        with records.locked(home() / "plays", 0):
+            return False
+    except OSError:
+        return True
 
 
 def plans_at_once(events=None):

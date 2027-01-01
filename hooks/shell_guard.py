@@ -116,15 +116,16 @@ PERSONS = {
                 "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan or a wish, and whether it keeps the computer awake"),
     "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
+    "weight": (("runs-on",), "C19", "C19 human gates (P6): only the person says what kind of computer a game shall run on"),
     "story": (("change", "take"), "C3", "C3 spec change control (P6): only the person changes what happens in their story"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 # What takes `--answer Q-...` in a run: the tool itself sees whether the person has said it there (factory_common.not_the_person).
 ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon"),
-            ("ticket", "more-steps"), ("story", "change"), ("story", "take"), ("models", "take")}
+            ("ticket", "more-steps"), ("story", "change"), ("story", "take"), ("models", "take"), ("weight", "runs-on")}
 # The same for what the dashboard is asked for (shell_words.API).
 CALLS = {"gate": GATE, "request": PERSONS["request"][1:], "story": PERSONS["story"][1:], **dict.fromkeys(
-    ("answer", "wish", "experiment", "run", "play", "program", "newer", "models"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
+    ("answer", "wish", "experiment", "run", "play", "program", "newer", "models", "pulse"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
 INSTEAD = (". This command would do it in their place. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
 ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "
@@ -225,6 +226,10 @@ class Files:
     def a_record(self, folder, name):
         """What stops a studio that works by itself from taking away a request, an experiment or a ticket of a game: that would give it up, or
         take back the person's yes. Not in a ticket's copy, where work comes and goes."""
+        if name.lower() == "game.json" and (self.role != "human" or self.alone) and not (self.takes and self.role == "system") and os.path.isfile(folder + "/game.json") and "templates" not in \
+                folder.split("/") and not self.thrown_away(folder + "/game.json"):
+            return ("C19", "C19 human gates (P6): no command writes the game.json of a game that is there (%s). It holds what the person has said the game shall "
+                    "run on, and a command does not show what it changes. Something else in it is changed with the edit tool." % name)
         if not (self.alone and self.takes and RECORD.fullmatch(name) and folder.rpartition("/")[2] in ("requests", "experiments", "tickets")
                 and os.path.isfile(folder + "/../game.json")) or COPY.search(folder):
             return None

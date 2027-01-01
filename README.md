@@ -111,6 +111,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 - answer its questions, and say yes or no, and with a no what you want instead. Wishes that are ready together take one yes
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
+- see how each game runs, and say what it shall run on
 
 **What is yours stays yours.** What the game is, the plan, whether it goes on, what is done about a wish, which numbers feel right,
 which parts it needs, what costs money: the studio never decides that. It asks you on the page, waits with this one thing and
@@ -126,6 +127,12 @@ something in its own window, the page says so. If nobody answers there within tw
 without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
 there.
+
+**How it runs.** Each game has a card with five numbers: how many pictures a second it shows, how much of the processor and of the graphics card it
+takes, how much memory, and how much room on the disk. The studio measures with every piece that comes into the game, and the game measures itself while you
+play it. There you can watch the numbers move while you play. You say whether a game shall run on a small laptop, an ordinary
+computer or a computer for games. When it takes more than such a computer has, the studio finds out why and makes it lighter, and asks you only when the game
+would lose something that you wanted. How fast it is, only a computer with a graphics card can say: on another one the card says "not measured here".
 
 **While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning. When all that is left
 waits for you, the computer may fall asleep after an hour, and goes on when you come back.
