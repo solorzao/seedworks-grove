@@ -536,6 +536,13 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(head, "4 things wait for you")
         self.assertIn("3 requests", line)
 
+    def test_what_the_studio_offers_is_no_wish_and_stands_alone(self):
+        (one, other), words = self.look(self.wishes(3, r2={"offer": True}), """return [stops().map((x) => [x.title, x.id || ""]), said(opens("wait/request/demo/R-0002"))];""")
+        self.assertEqual(sorted([one, other]), [["Shall Demo get what every new game has?", "R-0002"], ["Shall these two wishes be built?", ""]])
+        self.assertIn("What the studio asks", words)
+        self.assertIn("Not now", words)
+        self.assertNotIn("What you said", words)
+
     def test_one_yes_goes_out_for_each_with_what_the_card_has_shown_of_it_and_in_their_order(self):
         posts, title, text, decided = self.look(self.wishes(3), """opens(KEY); reqs[1] = { ...reqs[1], seen: "changed since" }; replies = [done("R-0001", "T-0001, T-0002"), done("R-0002", "T-0003"), done("R-0003", "T-0004")];
             await yes(); return [posts, settled[0], settled[1], settled[3].all.map((w) => w.id)];""")
