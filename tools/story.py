@@ -48,7 +48,7 @@ and below it the moments of that way, with one # more than the moment at which i
   Feels: angry, 4                one of FEELS, and how strong: 1 is a breath, 5 the strongest of all
   Asks: / Answers:               a question that begins here in the one who plays, and where it is answered, in the same words. One in a line
   Talk: The last day; Hanne gets on     what is said then: headings in Assets/Talk.txt
-  Reached: stage = 3             when one is there, in names of the state, as a walk says it (SimTests/Walk.cs)
+  Reached: stage = 3             when one is there, in names of the state, as a walk says it (SimTests/Walk.cs). Once it is built
   Piece: T-0003                  the ticket that builds it
   Picture: place-2               the drawing in docs/drafts that shows it
 

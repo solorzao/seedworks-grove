@@ -112,6 +112,7 @@ tools/
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
+  reached.py                 plays a game by its own rules and looks when one comes to each moment of its story, and has Godot draw those moments. `story.py play`, and by itself after a landing
   godot_tape.cs              plays the recorded game there, in a copy of the game
   godot_marks.cs             says there what words and bars of a picture cannot be read, in a copy of the game
   godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
@@ -242,6 +243,7 @@ A tool adds these when they are needed:
 | `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
 | `<game>/.studio/round.json` | `tools/godot_run.py` (`picture --played`) | the round that the game's own stand-in has played for the last such picture. It is no tape of the game's, and no check reads it. Not in git |
 | `<game>/.studio/film.webp` | the same two | ten seconds of a recorded game, as many pictures in one, which the dashboard shows as a film: those from `mark film` on in a walk, in a round of the stand-in the last thing that happens before it is over, else the last ones. It says itself how many there are, and which game it shows: a later picture of the very same game leaves it there, one of a changed game takes it away. A `.studio/film.png` is that of an older studio, and is shown until there is a newer one. Not in git |
+| `<game>/.studio/story/` | `tools/reached.py` (`tools/story.py play`, and by itself after `tools/worktree.py land`) | what the studio saw when it played the story: `played.json` has the tick at which one first came to each moment, or null when nobody did, `<id of a moment>.webp` is its picture, 640 wide, `made.json` what each picture was made from, and `said.txt` what was printed when a landing began it. `play.lock` is there while it plays. Not in git |
 | `<game>/.studio/look.webp` | `tools/godot_run.py` (`picture`) | the picture once more, small, for the album. It counts only while it is as old as the one that it was made with. Not in git |
 | `<game>/.studio/album/` | `tools/worktree.py` (`land`, and `remove` of a sketch's copy), with `tools/album.py` | how the game has grown: of each piece its picture, `T-0002.webp`, and its film, `T-0002.film-100-10-10.webp`, which the dashboard shows. A piece without a picture is not there. Not in git |
 | `<game>/.studio/walk.png`, `.studio/walk/`, `.studio/walk.json` | `tools/godot_run.py` (`picture --walk`) | the marks of a walk in words, together and each alone, and its recording, for the agent who asked. Not in git |
@@ -390,7 +392,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), whether the studio waits for the yes to a plan, and which questions about one it does not wait for (`plans`), whether this computer is kept awake, and when it slept (`awake`), since when this server runs (`started`), and how the newer one stands that is to take its place (`new_page`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
-| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` those of a piece that is being made |
+| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` those of a piece that is being made. With `&moment=<id>` the picture of a moment of its story |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |

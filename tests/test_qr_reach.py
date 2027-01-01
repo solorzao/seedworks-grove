@@ -81,10 +81,10 @@ class WhichPicture(studio_case.Base):
     def test_the_recording_that_comes_to_most_tells_of_all_that_it_comes_to(self):
         self.assertEqual(reached._first([{0: 90}, {0: 100, 1: 900, 2: 50}, {3: 7}]), {0: (1, 100), 1: (1, 900), 2: (1, 50), 3: (2, 7)})
 
-    def test_it_is_taken_a_second_later_and_never_shows_the_next_moment_or_what_was_not_recorded(self):
+    def test_it_is_taken_two_seconds_later_and_never_shows_the_next_moment_or_what_was_not_recorded(self):
         them = [moment(name) for name in "abcd"] + [moment("e", great=True), moment("f")]
         at = reached._when({0: (0, 0), 1: (0, 100), 2: (0, 130), 3: (0, 980), 4: (1, 200), 5: (1, 200)}, them, [1000, 5000])
-        self.assertEqual(at, {(0, 0): 60, (0, 1): 129, (0, 2): 190, (0, 3): 1000, (1, 4): 350, (1, 5): 260})
+        self.assertEqual(at, {(0, 0): 99, (0, 1): 129, (0, 2): 250, (0, 3): 1000, (1, 4): 380, (1, 5): 320})
 
     def drawn(self, first, tape=b"one", fails=""):
         """The ids that were drawn anew."""
