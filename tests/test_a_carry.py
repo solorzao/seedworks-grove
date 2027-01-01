@@ -1537,11 +1537,79 @@ class SketchTests(Carrying):
         self.cloud()
         with mock.patch.object(worktree, "_make", side_effect=worktree.Stop("the disk is full")):
             self.stopped("fetch", says=("not everything has come:\n", "The sketch T-0003 of pong could not be laid out here: the disk is full"))
-        place = worktree.find_place(self.game)
-        write(self.copy_of("T-0003"), {"half.cs": "x\n"})
-        worktree.being_made(place, worktree.copy_for(place, "T-0003")).write_bytes(b"")
         self.carried("fetch")
+        place = worktree.find_place(self.game)
+        worktree.being_made(place, worktree.copy_for(place, "T-0003")).write_bytes(b"")
+        write(self.copy_of("T-0003"), {"half.cs": "x\n"})  # somebody took it for a whole one
+        said = self.carried("fetch")
         self.assertEqual(((self.copy_of("T-0003") / "half.cs").exists(), self.its_look()), (False, b"one"))
+        kept = re.search(r"What was written in it is kept for some weeks:  git -C \S+ show (\w+)", said)[1]
+        self.assertEqual(self.git("show", kept + ":games/pong/half.cs"), "x")
+
+    def test_a_session_that_has_a_folder_of_its_own_takes_it_from_nobody(self):
+        """git allows one copy of it on a computer, and such a folder goes away with its session."""
+        self.sketched()
+        self.carried("push")
+        main, other, second = self.root, self.tmp / "trial", self.tmp / "second"
+        self.git("worktree", "add", "-q", "-b", "worktree-trial", other)
+        self.at(other)
+        self.assertIn("NOTE the sketch T-0003 of pong is on this computer already, in another folder of the studio: ", self.carried("fetch"))
+        self.git("clone", "-q", self.hub.as_uri(), second)
+        self.at(second)
+        self.git("worktree", "add", "-q", "-b", "worktree-second", self.tmp / "its own")
+        self.at(self.tmp / "its own")
+        self.assertIn("NOTE the sketch T-0003 of pong can be played in the studio's own folder", self.carried("fetch"))
+        self.assertFalse(self.copy_of("T-0003").exists())
+        self.at(second)
+        self.carried("fetch")
+        self.assertIsNotNone(sketch.of(self.game))
+        self.at(main)
+        self.assertIsNotNone(sketch.of(self.game))
+
+    def test_pictures_that_cannot_be_read_hold_up_no_work(self):
+        self.sketched()
+        self.begun()
+        real = carry.git
+
+        def git(folder, *words, **more):
+            if words[0] == "hash-object":
+                raise carry.Stop("a program has it open")
+            return real(folder, *words, **more)
+        with mock.patch.object(carry, "git", git):
+            self.assertIn("NOTE the pictures of the sketch T-0003 stay on this computer: a program has it open", self.carried("push"))
+        self.assertEqual(sorted(self.there()), ["main", "ticket/pong-T-0001", "ticket/pong-T-0003"])
+        self.carried("push")
+        self.assertIn("look/pong-T-0003", self.there())
+
+    def test_a_branch_of_somebody_who_names_it_look_is_told_as_any_other(self):
+        self.cloud()
+        self.git("switch", "-q", "-c", "look/new-colours")
+        self.commit({"docs/colours.md": "blue\n"})
+        self.git("push", "-q", "origin", "look/new-colours")
+        self.home()
+        self.assertIn("origin/look/new-colours", self.carried("fetch"))
+
+    def test_while_both_differ_each_keeps_the_pictures_of_its_own(self):
+        self.sketched()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        for place, at in ((self.cloud, 1_700_000_500), (self.home, 1_700_000_400)):
+            place()
+            write(self.copy_of("T-0003"), {"Assets/Game/%s.cs" % place.__name__.title(): "x\n"})
+            self.yes("save", "T-0003", "-m", "Made at %s" % place.__name__)
+            self.looks(at, place.__name__.encode())
+            if place == self.cloud:
+                self.carried("push")
+        before = self.there()["look/pong-T-0003"]
+        self.stopped("fetch")
+        self.assertEqual(self.its_look(), b"home")
+        self.looks(1_700_000_600, b"home")
+        self.stopped("push")
+        self.assertEqual(self.there()["look/pong-T-0003"], before)
+        self.cloud()
+        self.carried("fetch")
+        self.assertEqual(self.its_look(), b"cloud")
 
     def test_both_computers_have_changed_it(self):
         """Nothing is lost, and the game itself does not come into the sketch: what the sketch took away would be in the way."""

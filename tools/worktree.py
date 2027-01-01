@@ -1629,14 +1629,7 @@ def create(place, tid, from_main=False, after=None):
             tid, stage, "A ticket gets one when it is ready" if stage != "done" else "When there is more to do for it", place.shown, tid))
     copy = copy_for(place, tid)
     with one_at_a_time(place, "studio-copies", 60, "%s got no copy: another command is making or removing one." % tid):
-        if being_made(place, copy).exists():  # that was cut off
-            if copy.folder.is_dir() and any(copy.folder.iterdir()):  # it looks like a whole one, so somebody may have worked in it
-                known_to_git(place, copy)
-                written = [path for path, state in changes(copy.folder).items() if "D" not in state] + left_out(place, copy)
-                kept = _some_aside(copy.folder, written, "%s: written in a copy that was never whole" % tid)
-                if kept:
-                    print("NOTE the making of this copy was cut off, so it is made anew. " + told_aside(place, "What was written in it", kept))
-            _drop(place, copy)
+        _never_whole(place, copy)
         if copy.folder.is_dir() and any(copy.folder.iterdir()):
             open_copy(place, tid)  # says what is wrong when it is not in order
             there, tip = "%s has its copy already: %s" % (tid, as_typed(copy.game)), commit_of(copy.folder, "HEAD")
@@ -1708,6 +1701,19 @@ def create(place, tid, from_main=False, after=None):
     return 0
 
 
+def _never_whole(place, copy):
+    """Take away a copy whose making was cut off. It looks like a whole one, so somebody may have worked in it: that is kept aside."""
+    if not being_made(place, copy).exists():
+        return
+    if copy.folder.is_dir() and any(copy.folder.iterdir()):
+        known_to_git(place, copy)
+        written = [path for path, state in changes(copy.folder).items() if "D" not in state] + left_out(place, copy)
+        kept = _some_aside(copy.folder, written, "%s: written in a copy that was never whole" % copy.ticket)
+        if kept:
+            print("NOTE the making of this copy was cut off, so it is made anew. " + told_aside(place, "What was written in it", kept))
+    _drop(place, copy)
+
+
 def _make(place, copy, head, old, go_on, a_sketch):
     """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. Returns the commit
     with what a sketch begins with, when it has made one.
@@ -1744,7 +1750,8 @@ def copy_of_sketch(place, tid):
     The log does not hear of it: nobody has gone on with the sketch, and where its copy was taken away it stays gone."""
     copy = copy_for(place, tid)
     with one_at_a_time(place, "studio-copies", 60, "%s got no copy: another command is making or removing one." % tid):
-        if copy.folder.is_dir() and any(copy.folder.iterdir()) and not being_made(place, copy).exists():
+        _never_whole(place, copy)
+        if copy.folder.is_dir() and any(copy.folder.iterdir()):
             return None
         _drop(place, copy)
         _make(place, copy, None, commit_of(place.top, "refs/heads/" + copy.branch), True, True)

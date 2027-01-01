@@ -53,6 +53,7 @@ NEWS = 40  # commits that are named
 WHERE_THINGS_STAND = "The event log, and where the tickets stand"
 LOOK = "look/"  # and the name of a ticket: the branch on GitHub with the pictures of a sketch. It holds nothing else, and nobody merges it
 PICTURES = ("look.png", "film.png", "looks.png")  # in .studio of its copy
+_LOOKS = re.compile(re.escape(LOOK) + r".+-T-[0-9]+")
 _TICKET = re.compile(r"(?:.+/)?tickets/T-[0-9]+\.md")
 _BUILT = re.compile(r"((?:.+/)?)(?:Assets|SimTests|tests)/.+")  # what the checks of a game look at
 _BESIDE = re.compile(r"aside/(.+-T-[0-9]+)-[0-9a-f]+")  # work on a ticket that could not go to its place
@@ -179,16 +180,26 @@ def pictures(place, copy):
     return there, int(made) if made.isdecimal() else 0, int(here.stat().st_mtime) if here.is_file() else 0
 
 
-def lay_out(place):
-    """Each sketch that was handed over gets its copy here, and its pictures: only there it can be looked at and played. Returns what went wrong."""
-    wrong = []
+def lay_out(place, stuck):
+    """Each sketch that was handed over gets its copy here, and its pictures: only there it can be looked at and played. Returns what went wrong.
+    git allows one copy, so the folder that a session has for itself gets none: that folder goes away, and the person plays in the studio's own."""
+    wrong, folders, main = [], copies(place), wt._same(wt.git_home(place.top), place.common)
     for own, copy in sketches(place):
         try:
             tip = commit_of(place.top, "refs/heads/" + copy.branch)
             if wt.stage_of(own, copy.ticket) in ("review", "done") and not given_up(place, copy.branch, tip):
+                lies = folders.get(copy.branch)
+                if lies and lies.is_dir() and not wt._same(lies, copy.folder):
+                    print("NOTE the sketch %s of %s is on this computer already, in another folder of the studio: %s" % (copy.ticket, own.slug, lies))
+                    continue
+                if not main and not copy.folder.is_dir():
+                    print("NOTE the sketch %s of %s can be played in the studio's own folder, and not in this one, which a session has for itself. In "
+                          "that one:  python tools/carry.py fetch" % (copy.ticket, own.slug))
+                    continue
                 if wt.copy_of_sketch(own, copy.ticket):
                     print("%s is the sketch of %s. Its copy is here now: %s" % (copy.ticket, own.slug, wt.as_typed(copy.game)))
-                bring_pictures(place, copy)
+                if copy.branch not in stuck:  # else they show what the other computer has, and not what is here
+                    bring_pictures(place, copy)
         except (Stop, OSError) as e:
             wrong.append("The sketch %s of %s could not be laid out here: %s" % (copy.ticket, own.slug, e))
     return wrong
@@ -210,18 +221,22 @@ def bring_pictures(place, copy):
             os.utime(folder / name, (made, made))
 
 
-def pictures_to_push(place):
-    """[(commit, branch there)] of the pictures of sketches that GitHub lacks."""
+def pictures_to_push(place, stuck):
+    """[(commit, branch there)] of the pictures of sketches that GitHub lacks. Those of one that is stuck wait: there they would show another.
+    One that cannot be read, for a program has it open, holds up no work."""
     found = []
     for _, copy in sketches(place):
-        there, made, here = pictures(place, copy)
-        if here > made and copy.folder.is_dir():
-            files = [copy.game / ".studio" / name for name in PICTURES if (copy.game / ".studio" / name).is_file()]
-            held = [(git(place.top, "hash-object", "-w", "--no-filters", "--", file).out.strip(), file.name) for file in files]
-            tree = git(place.top, "mktree", given="".join("100644 blob %s\t%s\n" % one for one in held)).out.strip()
-            made_now = git(place.top, "commit-tree", tree, *(("-p", there) if there else ()), "-F", "-",
-                           given="%s: how its sketch looks\n\n%d\n" % (copy.ticket, here)).out.strip()
-            found.append((made_now, LOOK + copy.branch[len("ticket/"):]))
+        try:
+            there, made, here = pictures(place, copy)
+            if here > made and copy.branch not in stuck:
+                files = [copy.game / ".studio" / name for name in PICTURES if (copy.game / ".studio" / name).is_file()]
+                held = [(git(place.top, "hash-object", "-w", "--no-filters", "--", file).out.strip(), file.name) for file in files]
+                tree = git(place.top, "mktree", given="".join("100644 blob %s\t%s\n" % one for one in held)).out.strip()
+                made_now = git(place.top, "commit-tree", tree, *(("-p", there) if there else ()), "-F", "-",
+                               given="%s: how its sketch looks\n\n%d\n" % (copy.ticket, here)).out.strip()
+                found.append((made_now, LOOK + copy.branch[len("ticket/"):]))
+        except (Stop, OSError) as e:
+            print("NOTE the pictures of the sketch %s stay on this computer: %s" % (copy.ticket, e))
     return found
 
 
@@ -431,7 +446,7 @@ def told_beside(place, stuck):
     sent its own, claude/..., and a ticket may have landed here without what was saved for it there. Returns whether there are any.
     stuck: those of which more is said."""
     beside = {name: commit for name, commit in refs(place, THERE) if name not in ("main", "HEAD", *stuck) and not everybodys(place)
-              and not name.startswith(LOOK)
+              and not _LOOKS.fullmatch(name)
               and not (name.startswith("ticket/") and given_up(place, name, commit))
               and not git(place.top, "for-each-ref", "--contains", commit, "refs/heads/").out}
     beside = [name for name, commit in beside.items() if not any(more != commit and holds(place.top, more, commit) for more in beside.values())]
@@ -455,7 +470,7 @@ def fetch(place):
     before = commit_of(place.top, "HEAD")
     stuck = bring(place)
     told_new(place, before)
-    wrong = lay_out(place)
+    wrong = lay_out(place, stuck)
     told_landed(place)
     beside = told_beside(place, stuck)
     if stuck or wrong:
@@ -503,7 +518,7 @@ def to_push(place, stuck):
         there = commit_of(place.top, THERE + "ticket/" + name)
         if not holds(place.top, head, here) and not (there and holds(place.top, there, here)):  # not landed, and not there
             found.append((here, "aside/%s-%s" % (name, here[:7]) if "ticket/" + name in stuck else "ticket/" + name))
-    found += pictures_to_push(place)
+    found += pictures_to_push(place, stuck)
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         kept = git(place.top, "log", "-g", "--format=%H", "refs/stash", "--", fine=None).out.split()
         found += [(commit, "aside/stash-" + commit[:7]) for commit in kept]
