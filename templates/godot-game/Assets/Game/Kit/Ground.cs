@@ -323,6 +323,7 @@ float clears(vec3 v, vec3 h, vec2 at) {
                 Vector3 there = head + back * far * part;
                 needs = Mathf.Max(needs, 1.3f + (Mathf.Max(0f, High(there.X, there.Z)) + 0.7f - head.Y) / part);
             }
+            if (alley) needs = Mathf.Min(needs, Lid(who + back * far) - who.Y);
             _up = Mathf.Lerp(_up, needs, needs > _up || alley ? 0.12f : 0.03f);
             float near = alley ? 1f : Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)), ahead = far * near + 3f; // under a steep wall it comes nearer, too
             float tilt = Mathf.Atan(_up / (far * near)) - below; // she stays where she stands in the picture, and the horizon when nothing is in the way
