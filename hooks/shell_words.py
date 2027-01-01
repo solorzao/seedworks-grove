@@ -1629,8 +1629,8 @@ def some_of(values, given, counted):
 
 # ---------------------------------------------------------------- programs
 
-API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models|styles)(?![\w-]|(?<=story)\?|(?<=models)\?|(?<=styles)\?)")  # the dashboard's addresses for what the person decides. With a question
-# behind them the last three are only read, and the dashboard takes no click there
+API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play|program|newer|story|models|styles|pulse)(?![\w-]|(?<=story)\?|(?<=models)\?|(?<=styles)\?|(?<=pulse)\?)")  # the dashboard's addresses for what the person decides. With a question
+# behind them the last four are only read, and the dashboard takes no click there
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 _SIGNS = r"\[(?:\^\]|\]|(?!\^\])[^\]\n])[^\]\n]*\]"  # [a-z], []a] and [^]a]: there is one way to read it, so that no text makes this take long
 SWAP = re.compile(r"\s*s([^\w\s\\])((?:" + _SIGNS + r"|\[(?!" + _SIGNS[2:] + r")|(?!\1)[^\\\n\[]|\\.)*)\1((?:(?!\1)[^\\\n]|\\.)*)\1([gI]*)[ \t]*"

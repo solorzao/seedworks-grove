@@ -58,6 +58,7 @@ void fragment() {
     if (far < one) { two = one; one = far; id = i + c; } else if (far < two) two = far; }
   float near = clamp(1.5 - length(fwidth(p)) * 1.6, 0.0, 1.0), joint = smoothstep(0.015, 0.16, two - one), any = chance(id + 3.0), wide = bumps(at.xz * 0.16), patch_ = bumps(at.xz * 0.6 + 5.0);
   vec3 c = stone * (0.9 + 0.16 * wide) * mix(vec3(1.0), vec3(0.95, 0.99, 1.06), patch_);
+  if (FOLD > 0.0) { near = 0.0; c = stone * (0.86 + 0.18 * chance(round(middle(at.xz * 0.8) * 4.0)) + 0.06 * wide); } // folded: plates, each in one colour
   c *= mix(1.0, (0.84 + 0.3 * any) * mix(0.58, 1.06, joint), near * 0.9);
   c = mix(c, vec3(0.36, 0.43, 0.24), near * (1.0 - joint) * smoothstep(0.5, 0.75, bumps(at.xz * 0.35 + 20.0)) * 0.6); // grass between them here and there
   c *= COLOR.rgb;

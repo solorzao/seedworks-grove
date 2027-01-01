@@ -48,7 +48,7 @@ ROOM = 29000
 LONG = 600  # lines: whoever needs one thing of such a file reads ten others
 TEST = re.compile(r'^[ \t]*T(?:est)?\(\s*"((?:\\.|[^"\\\n])*)"\s*,\s*(?:\w+\s*=>\s*\w+\.)?(\w+)', re.M)  # one line in a list of tests: its name, its method
 SHOW = Path(__file__).resolve().parent / "godot_show.cs"
-NAMES = r"(?m)^ +(?:public|private) (static (?:readonly (?:Color|Land|Spots|Track) |float Hill\(|Mesh |Model |List<Transform3D> way |class Isle).*)"
+NAMES = r"(?m)^ +(?:public|private) (static (?:readonly (?:Color|Land|Spots|Track|Streets|Chamber) |float Hill\(|Mesh |Model |List<Transform3D> way |class Isle).*(?:(?<=,)\n.*)*)"
 SHEETS = Path(__file__).resolve().parent.parent / "docs" / "kit"
 LONGEST = 1800  # seconds, without a graphics card and with others at work on the same computer
 BEGINS = """extends SceneTree
@@ -271,7 +271,7 @@ def alone(rel, text, wanted):
 def named():
     """What the names in the lines of the sheets stand for: colours, lands, ways and shapes of your own, as godot_show.cs has them."""
     lines = "\n".join(re.findall(NAMES, SHOW.read_text(encoding="utf-8")))
-    return "\n```csharp\n%s\n```\n" % lines.replace("static class Isle", "// in static class Isle")
+    return "\n```csharp\n%s\n```\n" % re.sub(r"\n {5,}", "\n    ", lines).replace("static class Isle", "// in static class Isle")
 
 
 def laid(out, known):

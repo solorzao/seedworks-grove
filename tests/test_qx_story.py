@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from studio_case import Base, on_the_page  # noqa: E402
 from test_p_page_run import PageCase  # noqa: E402
+from test_qr_ways import WaysBase  # noqa: E402
 import reached  # noqa: E402
 import story  # noqa: E402
 
@@ -99,12 +100,34 @@ class ThePageAnswers(PageCase):
         self.assertEqual(self.told(code, LINE.replace("> Knock", "? Knock").replace("> Go on alone\n", "")), ["one can miss this"])
 
     def test_a_way_that_is_looked_at_large_has_its_pictures(self):
-        """Seen whole it was a row of dots, and smaller than on the card."""
+        """Seen whole it was a row of dots, and smaller than on the card. Large it is laid like the story itself, and no drawing of it goes without pictures."""
         code = self.page.split("\nfunction showWay(")[1].split("\n}\n")[0]
-        self.assertLess(code.index("whole = false"), code.index("box.place()"))
+        self.assertLess(code.index("wayBox(g, story, false, tell)"), code.index("box.place()"))
+        self.assertNotIn("dots", self.page.split("\nfunction layWide(")[1].split("\n}\n")[0])
 
     def test_somebody_who_writes_while_the_story_changes_elsewhere_is_not_refused_for_ever(self):
         got = self.told("""const was = structuredClone(game()), m = momentOf(was.story, "the-storm"), now = game().story, all = [];
             now.sign = "new"; momentOf(now, "she-sets-out").text = "x"; all.push(signFor(was, m) === "new");
-            momentOf(now, "the-storm").text = "Somebody else wrote this."; all.push(signFor(was, m) === was.story.sign, signFor(was, m) === "new"); return all;""")
-        self.assertEqual(got, [True, True, True])
+            momentOf(now, "the-storm").text = "Somebody else wrote this."; now.sign = "newer";
+            const box = { replaceChildren: (...told) => all.push(said(told[0])) }; tale.moment = { querySelector: () => box };
+            intoView = () => 0; send = (route, body) => { all.push(body.sign); }; changeStory(was, m, { do: "change", text: "Mine." }); changeStory(was, m, { do: "change", text: "Mine." }); return all;""")
+        self.assertEqual((got[0], len(got), got[2]), (True, 3, "newer"))  # they see what it says now before their words take its place
+        self.assertIn("It says now: \u201cThe storm: Somebody else wrote this.\u201d. Press once more", got[1])
+
+    def test_who_has_kept_a_change_has_the_focus_beside_the_words_that_say_so(self):
+        """It went to the picture on the line, and on most screens that was out of sight by then."""
+        got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = ""; tale.said = "It stands so.";
+            const was = el; let roles = []; el = (...a) => { const n = was(...a), set = n.setAttribute; n.setAttribute = (k, v) => { if (k === "role") roles.push(v); set && set.call(n, k, v); }; return n; };
+            const acts = actsOf(g, g.story, m); return [roles, !!find([acts], "story/shut")];""")
+        self.assertEqual(got, [["status"], True])
+        self.assertIn('toStation(id); focusOn(byKey("story/change"), true);', self.page)
+
+
+class WhatCannotBeRead(WaysBase):
+    def test_the_studio_mends_a_story_that_cannot_be_read_by_itself(self):
+        """It stood on the page only, and until somebody pasted a sentence the person could change nothing in their story."""
+        self.assertIsNone(self.item("mend"))
+        self.line.write_text(self.line.read_text(encoding="utf-8") + "\n- a loose line\n", encoding="utf-8")
+        got = self.item("mend")
+        self.assertEqual("Mend what cannot be read in your story", got["text"])
+        self.assertIn("a line that begins with - has no meaning here", got["how"])

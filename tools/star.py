@@ -1,6 +1,7 @@
 """The north star of a game is taken by the person alone, and it holds: the half of tools/styles.py that writes, and what looks whether it still stands.
 
-Controls: C3 (nobody but the person changes what was agreed), C19 (their click or their words alone), C16 (event log: style.taken).
+Controls: C3 (nobody but the person changes what was agreed), C7 (the places agree, and no view goes around the style), C19 (their click or their words
+alone), C16 (event log: style.taken).
 Principles: P6 (the person decides), P5 (what they saw is what is kept), P3 (enforce, don't ask).
 
 `take` lays all of it in one go, or nothing: Assets/STYLE.txt, the three pictures of docs/star as the person saw them, the lines "The style:" and "The
@@ -49,7 +50,8 @@ def sign(text, pictures):
 def _taken(slug):
     """[the data of each time that the person has taken a style], the newest last. None when the log does not know this game."""
     events = [e for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug]
-    return [e["data"] for e in events if e.get("type") == "style.taken" and e.get("actor") == "human" and isinstance(e.get("data"), dict)] if events else None
+    return [e["data"] for e in events if e.get("type") == "style.taken" and e.get("actor") == "human" and isinstance(e.get("data"), dict)
+            and e["data"].get("sign")] if events else None  # one without a fingerprint does not say of which star it speaks
 
 
 # ---------------------------------------------------------------- taking it
@@ -76,7 +78,7 @@ def _on_page(text, name, picture, known):
     was = [line.strip() for line in stands if drafts.LINE.fullmatch(line.strip())][-1:]
     said = "\n".join(line for line in stands if line.strip() not in known and not drafts.LINE.fullmatch(line.strip())).strip()
     picture = [SHOWS + "%s/%s" % (drafts.FOLDER, "scene.cs" if picture == "scene" else picture + ".svg")] if picture else was
-    return question._put(text, LOOK[1], "\n\n".join(filter(None, (said, "\n".join([SAYS + name, *picture])))))
+    return question._put(text, LOOK[1], "\n\n".join(filter(None, (said, "\n".join([*picture, SAYS + name])))))
 
 
 def take(game_dir, style, picture=None, answer=None):
@@ -207,6 +209,7 @@ GENERAL = {"Frame.cs", "Curtain.cs", "DebugOverlay.cs", "BugReporter.cs", "Boot.
 AROUND = re.compile(r"\bStyle\s*\.\s*Wear\b")
 BEFORE = re.compile(r"(?:\bnew\s+CanvasLayer\b(?!\s*\{[^}]*\bLayer\s*=\s*-)|\bclass\s+\w+\s*:\s*(?:Godot\s*\.\s*)?CanvasLayer\b)")
 AIR = re.compile(r"\bnew\s+(?:Godot\s*\.\s*)?WorldEnvironment\b")
+BESIDE = re.compile(r"\bnew\s+(?:Godot\s*\.\s*)?(?:\w*(?:Sprite2D|Label|Rect|Particles2D|MeshInstance2D)|Line2D|Polygon2D|Control|Panel|Button)\b(?=\s*[({])")
 
 
 def around(game_dir):
@@ -223,7 +226,8 @@ def around(game_dir):
             continue
         code = checks._code(file)
         for into, what, says in ((wrong, AROUND, "puts on another style while the game runs (Style.Wear), and the whole game is drawn in the one that the person has chosen"),
-                                 (look, BEFORE, "has a CanvasLayer of its own: what it draws lies in front of the style"), (look, AIR, "has an air of its own beside that of the style")):
+                                 (look, BEFORE, "has a CanvasLayer of its own: what it draws lies in front of the style"), (look, AIR, "has an air of its own beside that of the style"),
+                                 (look, BESIDE, "shows something with a node of Godot's own and not with the stage: it may lie in front of the style")):
             into += ["%s:%d %s" % (name, code[:one.start()].count("\n") + 1, says) for one in what.finditer(code)]
     return wrong, look
 

@@ -23,6 +23,7 @@ namespace Game.Runtime
         SlowMo,
         BugReport,
         Cancel,
+        Numbers,
     }
 
     public static class InputSource
@@ -33,6 +34,7 @@ namespace Game.Runtime
         private static readonly StringName SlowMo = Action("game_slow_mo", Key.F4);
         private static readonly StringName BugReport = Action("game_bug_report", Key.F9);
         private static readonly StringName Cancel = Action("game_cancel", Key.Escape);
+        private static readonly StringName Numbers = Action("game_numbers", Key.F1);
 
         /// <summary>A button of a gamepad is as good as these keys. The left stick is the arrow keys, too.</summary>
         private static readonly Dictionary<JoyButton, Key[]> Buttons = new Dictionary<JoyButton, Key[]>
@@ -227,6 +229,7 @@ namespace Game.Runtime
                 case GameKey.SlowMo: return Input.IsActionJustPressed(SlowMo);
                 case GameKey.BugReport: return Input.IsActionJustPressed(BugReport);
                 case GameKey.Cancel: return Input.IsActionJustPressed(Cancel);
+                case GameKey.Numbers: return Input.IsActionJustPressed(Numbers);
             }
             return false;
         }

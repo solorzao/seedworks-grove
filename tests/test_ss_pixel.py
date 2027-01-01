@@ -88,6 +88,14 @@ class PaletteTests(unittest.TestCase):
         for how in range(5):
             self.assertEqual(palette.counted(png(self.folder, rows, how)), wanted, how)
 
+    def test_a_lamp_in_a_blue_evening_shines_in_steps_and_not_as_a_grey_disc(self):
+        """Half blue and half flame is grey. Every game has a lilac and a rose for it, whatever its picture shows."""
+        found = rgb(palette.palette({(138, 165, 234): 900, (255, 194, 122): 10, (34, 49, 122): 400, (108, 111, 132): 90}))
+        self.assertLessEqual(set(palette.GLOW), set(found))
+        for part in (0.25, 0.35, 0.45):
+            mixed = palette._lab(tuple(c + (f - c) * part for c, f in zip((138, 165, 234), (255, 194, 122))))
+            self.assertIn(min(found, key=lambda one: palette._far(palette._lab(one), mixed)), palette.GLOW, part)
+
     def test_the_evening_has_darker_colours_of_its_own(self):
         seen = palette.evening({(200, 180, 120): 40, (90, 150, 80): 40})
         self.assertEqual(seen[(200, 180, 120)], 40)
@@ -109,7 +117,7 @@ using Godot;
 
 namespace Game.Runtime
 {
-    /// <summary>A ball that stands, one that goes, a glow, and a large surface that goes over into another colour.</summary>
+    /// <summary>A ball that goes along with the camera, a figure and mist beside it, a glow that stands still, and a large surface that goes over into another colour.</summary>
     public sealed partial class SketchView : Stage
     {
         protected override void Live() { Look.X = W / 2f + Tick * 0.37f; }
@@ -118,6 +126,9 @@ namespace Game.Runtime
             Fill(new Color("28346e"), new Color("b05a82"));
             Art.Far(0f); Art.Glow(new Vector2(700f, 150f), 150f, new Color("ffd98a")); Art.Far(1f);
             DrawCircle(new Vector2(480f + Look.X - W / 2f, 300f), 40f, new Color("e37a32"));
+            Art.Draw("figure", new Vector2(240f + Look.X - W / 2f, 300f)); Art.Draw("mist", new Vector2(800f + Look.X - W / 2f, 300f));
+            Art.Draw("drawn", new Vector2(120f + Look.X - W / 2f, 300f));
+            for (int i = Tick / 2 % 2; i < 9; i++) Art.Draw("post", new Vector2(250f + i * 71f, 480f));
             for (int i = 0; i < 12; i++) { Art.Place(new Vector2(60f + i * 130f, 440f)); DrawRect(new Rect2(-20f, -30f, 40f, 61f), new Color("3d8b62")); }
             Art.Place(Vector2.Zero);
         }
@@ -125,12 +136,19 @@ namespace Game.Runtime
     }
 }
 """
+# One point is 4.5 units there, and both circles end at the edge of one
+FIGURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 60 60"><circle r="22.5" fill="#e37a32"/></svg>'
+DRAWN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 60 60"><circle r="20.25" fill="#3d8b62" stroke="#12101e" stroke-width="4.5"/></svg>'
+POST = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30"><rect x="-9" y="-9" width="18" height="18" fill="#ffd98a"/></svg>'
+MIST = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120"><defs><radialGradient id="m"><stop offset="0" stop-color="#ffd98a"/>'
+        '<stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs><circle r="60" fill="url(#m)"/></svg>')
+DARKEST = (18, 16, 30)
 COLOURS = "12101e 28346e 4a3f78 6a4a78 8a5280 b05a82 c87f84 e37a32 f0b070 ffd98a fffdf0 3d8b62 205040 5a6ab0 9a9fd0 d0c8e0"
 
 
 @unittest.skipUnless(GODOT and shutil.which("dotnet") and shutil.which("xvfb-run"), "there is no Godot here, or dotnet or xvfb-run is not installed")
 class InGodotTests(unittest.TestCase):
-    """One start of Godot, several moments of it, in a window of 640 x 360: a point is two pixels wide there."""
+    """One start of Godot, several moments of it, in a window of 640 x 360: a point is three pixels wide there."""
 
     @classmethod
     def setUpClass(cls):
@@ -138,6 +156,11 @@ class InGodotTests(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, folder, True)
         game = lay(folder / "game")
         (game / "Assets/Game/SketchView.cs").write_text(VIEW, encoding="utf-8")
+        (game / "Assets/Art").mkdir(exist_ok=True)
+        (game / "Assets/Art/figure.svg").write_text(FIGURE, encoding="utf-8")
+        (game / "Assets/Art/drawn.svg").write_text(DRAWN, encoding="utf-8")
+        (game / "Assets/Art/post.svg").write_text(POST, encoding="utf-8")
+        (game / "Assets/Art/mist.svg").write_text(MIST, encoding="utf-8")
         (game / "Assets/STYLE.txt").write_text("pixel\npalette: %s\npoints: 120\n" % COLOURS, encoding="utf-8")
         problem = godot_run.prepare(GODOT, game, folder / "made")
         if problem:
@@ -175,6 +198,44 @@ class InGodotTests(unittest.TestCase):
                     wide |= {run} if x > run else set()  # one that the edge of the window cuts
                     run = 0
         self.assertEqual(len(wide), 1, wide)
+
+    def test_what_stands_still_is_the_same_two_ticks_later(self):
+        for later in self.pictures[1:]:
+            self.assertEqual([row[:] for row in later[:165]], self.pictures[0][:165])  # the sky and the glow in it, above all that moves
+
+    def test_what_stands_in_the_world_goes_by_in_one_piece(self):
+        """Every other picture leaves the first post out. The others are not taken for somebody who walks, and keep their distance from each other."""
+        apart = []
+        for picture in self.pictures:
+            row = picture[320]
+            left = [x for x in range(1, 640) if row[x] == (255, 217, 138) and row[x - 1] != (255, 217, 138)]
+            apart.append([b - a for a, b in zip(left[-5:], left[-4:])])
+        self.assertEqual(len(apart[0]), 4, apart)
+        self.assertEqual(apart[1:], apart[:1] * 3)
+
+    def test_whom_the_camera_follows_does_not_tremble(self):
+        """The camera moves in whole points, and so does the one whom it follows. Both were rounded on their own, and that one jumped to and fro by a point."""
+        places = [[x for x in range(100, 220) if picture[200][x] == DARKEST] for picture in self.pictures]
+        self.assertEqual(len(places[0]), 6, places)
+        self.assertEqual(places[1:], places[:1] * 3)
+
+    def test_a_thing_has_a_dark_line_one_point_wide_and_mist_has_none(self):
+        line = self.pictures[0][200]  # through the middle of both: 240 and 800 x 300 of the picture are 160 and 533 x 200 of this window
+        dark = [x for x in range(100, 220) if line[x] == DARKEST]
+        self.assertEqual(len(dark), 6, dark)  # three pixels on each side, and the thing between them
+        self.assertEqual(set(line[dark[2] + 1:dark[3]]), {(227, 122, 50)})
+        self.assertGreater(dark[3] - dark[2], 27)
+        self.assertNotIn(DARKEST, [self.pictures[0][y][x] for y in range(160, 240) for x in range(480, 590)])
+
+    def test_an_edge_has_no_third_colour(self):
+        """Half of the line and half of the ground is neither: single points in a colour that nobody chose."""
+        picture, orange = self.pictures[0], (227, 122, 50)
+        ground = {picture[y][x] for y in range(174, 228) for x in range(250, 280)}  # beside it, and as high
+        self.assertEqual({picture[y][x] for y in range(177, 225) for x in range(132, 189)} - ground, {DARKEST, orange})
+
+    def test_who_was_drawn_with_a_line_gets_no_second_one(self):
+        line = self.pictures[0][200][:110]  # 120 x 300 of the picture is 80 x 200 of this window
+        self.assertEqual(line.count(DARKEST), 6, line)  # one point on each side, as it was drawn
 
     def test_nothing_was_wrong(self):
         self.assertNotRegex(self.said, r"SHADER ERROR|ERROR:|Unhandled")

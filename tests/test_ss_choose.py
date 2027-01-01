@@ -20,6 +20,7 @@ import drafts  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import server  # noqa: E402
+import star as its_star  # noqa: E402
 import studio_view  # noqa: E402
 import styles  # noqa: E402
 import wish  # noqa: E402
@@ -39,13 +40,25 @@ def lay(game, *names, views=styles.VIEWS):
             (game / styles.MADE / ("%s-%s.webp" % (name, view))).write_bytes(pretended(name + " " + view))
 
 
+def knows_styles(game):
+    file = game / studio_view.KNOWS_STYLES
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("// styles", encoding="utf-8")
+
+
 class Drawn:
     """A game with three drawings, two of them in two styles."""
     def draw(self):
         (self.game / drafts.FOLDER).mkdir(parents=True, exist_ok=True)
         for n, name in enumerate("abc", 1):
             (self.game / drafts.FOLDER / (name + ".svg")).write_text(SVG % n, encoding="utf-8")
+        knows_styles(self.game)
         lay(self.game, "a-water", "a-pixel", "b-water", "b-pixel")
+
+    def knows_styles(self):
+        file = self.game / studio_view.KNOWS_STYLES
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("// styles", encoding="utf-8")
 
     def look(self, **changes):
         choices = [dict({"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n}, styles=["water", "pixel"]) for n in "ab"]
@@ -57,6 +70,7 @@ class TheClick(Drawn, TalkBase):
     def setUp(self):
         super().setUp()
         self.draw()
+        self.knows_styles()
 
     def asked(self, **changes):
         return self.ask(self.look(**changes), title="How shall it look?", about=["demo look"])
@@ -74,6 +88,15 @@ class TheClick(Drawn, TalkBase):
         before = self.page()
         question.write(qid)  # once more does no harm
         self.assertEqual(self.page(), before)
+
+    def test_what_the_page_shows_of_a_choice_is_the_picture_that_they_saw_and_not_its_drawing(self):
+        drawn = studio_view._chosen(self.game)
+        (self.game / drafts.FOLDER / "scene.cs").write_text("// a scene", encoding="utf-8")
+        with mock.patch.object(drafts, "chosen", return_value=self.game / drafts.FOLDER / "scene.cs"):
+            scene = studio_view._chosen(self.game)  # nobody can look at that before it is drawn in a style
+        question.answer(self.asked(), {"look": {"choice": "b", "style": "water"}})
+        self.assertEqual((drawn, scene, studio_view._chosen(self.game)["name"]), (None, None, ""))
+        self.assertIn("docs/star/whole.webp", studio_view.seen_on(self.game, "draft", ""))
 
     def test_words_alone_take_nothing(self):
         for answer in ({"words": "Like an old map."}, {"choice": "none", "words": "Like an old map."}):
@@ -114,7 +137,6 @@ class TheClick(Drawn, TalkBase):
         self.assertEqual(styles.chosen(self.game), "")
         lay(self.game, "now-pixel", views="123")
         styles.take(self.game, "pixel")
-        question.fc.emit("style.taken", "Pixel art", project="demo", actor="human", data={"style": "pixel"})
         question.write(qid)
         question.close(qid, "It will look like that.")
         self.assertEqual(styles.chosen(self.game), "pixel")
@@ -132,11 +154,6 @@ class TheRoutes(Drawn, RouteBase):
 
     def of_game(self):
         return json.loads(self.ask("GET", "/api/studio")[2])["games"][0]
-
-    def knows_styles(self):
-        file = self.game / studio_view.KNOWS_STYLES
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("// styles", encoding="utf-8")
 
     def test_the_gallery_has_every_style_of_which_there_is_an_example(self):
         static = self.root / "static"
@@ -165,17 +182,17 @@ class TheRoutes(Drawn, RouteBase):
         begun.assert_not_called()
 
     def test_what_is_asked_for_is_drawn_once_and_not_twice_at_the_same_time(self):
-        self.knows_styles()
+        knows_styles(self.game)
         with mock.patch.object(server, "_styles", None), mock.patch.object(server, "_until_closed"), \
                 mock.patch.object(server, "_start_apart", return_value=(None, self.root / "styles-x.log")) as begun:
             self.assertEqual([self.told(do="show")[0] for _ in range(2)], [200, 409])
             self.assertTrue(self.of_game()["styles"]["making"])
         self.assertEqual([call.args[0] for call in begun.call_args_list], [["styles.py", "again", str(self.game)]])
 
-    def test_only_what_they_have_seen_whole_can_be_taken_and_then_it_is_the_star(self):
-        self.knows_styles()
+    def test_only_what_they_have_seen_can_be_taken_and_then_it_is_the_star(self):
+        knows_styles(self.game)
         lay(self.game, "now-pixel", views="123")
-        lay(self.game, "now-comic", views="12")
+        lay(self.game, "now-comic", views="23")
         self.assertEqual([one["id"] for one in self.of_game()["styles"]["shown"]], ["pixel"])
         self.assertIsNone(self.of_game()["star"])
         for style in ("comic", "water", "", None, "../x"):
@@ -186,10 +203,12 @@ class TheRoutes(Drawn, RouteBase):
         star = self.of_game()["star"]
         self.assertEqual((star["style"], star["name"], len(star["views"])), ("pixel", styles.styles()["pixel"]["name"], 3))
         self.assertEqual(self.ask("GET", star["views"][0])[2], pretended("now-pixel 1"))
-        self.assertEqual([(e["actor"], e["data"]) for e in self.log() if e["type"] == "style.taken"], [("human", {"style": "pixel"})])
+        taken = [e for e in self.log() if e["type"] == "style.taken"]
+        self.assertEqual([(e["actor"], e["data"]["style"], e["data"]["was"]) for e in taken], [("human", "pixel", "")], "one click is written down once")
+        self.assertEqual(its_star.faults(self.game), [], "C7 finds it as the person has taken it")
 
     def test_a_click_that_comes_from_no_page_takes_nothing(self):
-        self.knows_styles()
+        knows_styles(self.game)
         lay(self.game, "now-pixel", views="123")
         self.assertEqual(self.ask("POST", "/api/styles", {"project": "demo", "do": "take", "style": "pixel"}, {"Origin": None})[0], 403)
         self.assertEqual(styles.chosen(self.game), "")
@@ -211,9 +230,11 @@ class ThePage(PageCase):
                    "choices": [*choices, {"id": "none", "label": "None of them", "means": "Say what you miss", "styles": []}]}]
         return dict(views, **changes), json.dumps(fields)
 
-    def drawn(self, code):
+    def drawn(self, code, *more, **look):
         view, fields = self.card()
-        return self.ask([view], "const f = form('wait/question/demo/Q-1', %s, () => true, 'demo'), all = [f.node, f.foot(() => { sent.push(JSON.parse(JSON.stringify(f.said))); })]; %s" % (fields, code))[0]
+        fields = [dict(json.loads(fields)[0], **look), *more]
+        return self.ask([view], "const f = form('wait/question/demo/Q-1', %s, () => true, 'demo', el('p', '', 'The studio suggests the second.')), "
+                                "all = [f.node, f.foot(() => { sent.push(JSON.parse(JSON.stringify(f.said))); })], wait = () => new Promise((done) => setTimeout(done, 5)); %s" % (json.dumps(fields), code))[0]
 
     def test_the_card_begins_with_what_is_suggested_and_its_button_sends_picture_and_style_together(self):
         code = """const before = said(all); find(all, "take/look").on.click({}); await new Promise((done) => setTimeout(done, 5)); return [before, drafts["wait/question/demo/Q-1"], sent];"""
@@ -224,8 +245,36 @@ class ThePage(PageCase):
         self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "b", "style": "water"}])
 
     def test_with_another_field_the_button_keeps_both_and_sends_nothing_yet(self):
-        source = self.page.split("  const easelFor = (f, one) => {")[1].split("\n  };\n")[0]
-        self.assertIn("if (fields.length === 1) sendIt();", source)
+        more = {"id": "more", "label": "And what else?", "help": "", "must": False, "words": "may", "now": "", "suggest": "", "choices": []}
+        words, kept, sent = self.drawn("""find(all, "take/look").on.click({}); await wait(); return [said(all), drafts["wait/question/demo/Q-1"], sent];""", more)
+        self.assertEqual({k: v for k, v in json.loads(kept)["look"].items() if v}, {"choice": "b", "style": "water"})
+        self.assertEqual(sent, [])
+        self.assertIn("It will look like this", words)
+        self.assertIn("What you choose and type is kept here until you send it.", words)
+
+    def test_the_pictures_come_before_all_that_there_is_to_read(self):
+        words = self.drawn("return said(all);")
+        places = [words.index(one) for one in ("Your own idea", "Look A", "Make it look like this", "The studio suggests the second.", "None of them", "This sends what you say here.")]
+        self.assertEqual(places, sorted(places))
+
+    def test_each_picture_shows_itself_in_its_best_style_until_one_is_pressed_and_then_all_in_that_one(self):
+        two = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": of} for n, of in (("a", ["water", "pixel"]), ("b", ["pixel", "water"]))]
+        got = self.drawn("""const now = () => ["a", "b"].map((n) => /style=([a-z-]+)/.exec(find(all, "easel/look/set-" + n).img.shows)[1]), press = async (key) => { find(all, "easel/look/" + key).on.click({}); await wait(); return now(); };
+            return [now(), await press("set-a"), await press("style-pixel"), await press("set-b"), said([find(all, "take/look").up || f.node]).includes("One sees b")];""", choices=two)
+        self.assertEqual(got, [["a-water-whole", "b-pixel-whole"], ["a-water-whole", "b-pixel-whole"], ["a-pixel-whole", "b-pixel-whole"], ["a-pixel-whole", "b-pixel-whole"], True])
+
+    def test_a_picture_with_one_style_only_offers_no_others(self):
+        two = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": of} for n, of in (("a", ["water"]), ("b", ["pixel", "water"]))]
+        got = self.drawn("""const row = (n) => [n].flat(9).map((one) => one && one.kids ? /strip-of/.test(one.cls) ? one : row(one.kids) : null).flat(9).filter(Boolean);
+            const offers = () => [row(all)[0], find(all, "easel/look/two")].map((one) => !one.hidden), alone = offers();
+            find(all, "easel/look/set-b").on.click({}); await wait(); return [alone, offers()];""", choices=two, suggest="a")
+        self.assertEqual(got, [[False, False], [True, True]])
+
+    def test_what_they_chose_is_shown_in_its_style_as_soon_as_there_is_a_star(self):
+        code = """const game = { slug: "demo", title: "Demo", chosen: { name: "b", at: "1" } }; return [chosenShot(game, "x").src, chosenShot({ ...game, star: { views: ["/star"] } }, "x").src];"""
+        drawing, star = self.ask([self.card()[0]], code)[0]
+        self.assertIn("/api/draft?project=demo&name=b", drawing)
+        self.assertEqual(star, "/star")
 
     def test_the_star_is_taken_only_after_a_second_question(self):
         source = self.page.split("\nfunction otherStyles(g) {")[1].split("\n}\n")[0]

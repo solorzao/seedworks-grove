@@ -141,20 +141,22 @@ class TierTests(TempFolder):
         self.assertEqual(dll.parts[-6:], (".godot", "mono", "temp", "bin", "Debug", "Game.dll"))
         self.assertEqual(dll.parents[6].parent, self.tmp, "it looked at another game than the copy that was built")
 
-    def test_one_place_is_a_fail_and_the_game_is_not_started(self):
-        self.assertEqual(self.tier(["a.cs:1: x"]), (False, "godot: 1 place makes one of Godot's names while the game runs, which can crash it: a.cs:1: x"))
-        self.boot.assert_not_called()
+    ELSE = "; and nothing else: all of the boot test passed, 4/4"
+
+    def test_one_place_is_a_fail_and_what_else_is_amiss_is_said_with_it(self):
+        self.assertEqual(self.tier(["a.cs:1: x"]),
+                         (False, "godot: 1 place makes one of Godot's names while the game runs, which can crash it: a.cs:1: x" + self.ELSE))
+        self.boot.assert_called_once()
 
     def test_it_says_how_many_and_shows_the_first_three(self):
         ok, text = self.tier([f"a.cs:{n}: x" for n in range(1, 6)])
         self.assertFalse(ok)
         self.assertIn("5 places make one of Godot's names", text)
-        self.assertTrue(text.endswith("a.cs:1: x | a.cs:2: x | a.cs:3: x | all of them: python tools/godot_names.py <game_dir>"), text)
+        self.assertTrue(text.endswith("a.cs:1: x | a.cs:2: x | a.cs:3: x | all of them: python tools/godot_names.py <game_dir>" + self.ELSE), text)
 
     def test_what_cannot_be_known_is_a_fail(self):
         ok, text = self.tier(godot_run.Problem("dotnet not found"))
-        self.assertEqual((ok, text), (False, "godot: whether the game makes Godot's names while it runs cannot be known: dotnet not found"))
-        self.boot.assert_not_called()
+        self.assertEqual((ok, text), (False, "godot: whether the game makes Godot's names while it runs cannot be known: dotnet not found" + self.ELSE))
 
 
 class CommandTests(TempFolder):
