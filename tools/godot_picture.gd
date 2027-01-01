@@ -5,7 +5,7 @@
 # however long it takes. It says once a second how far it has come.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--each=<folder>] [--ended=<number>,<number>...]
-#         [--film=<file.webp> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>]
+#         [--film=<file.webp> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>] [--kept=<folder>] [--settles=<number>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
@@ -13,7 +13,10 @@
 # --each names a folder for every one of them alone, as large as the window, called by its tick.
 # --film names a file for many moments, so many beside each other, which the dashboard shows one after the other.
 # Beside a picture of one moment lies the same once more, small, as .webp.
-# After --seconds it saves the moments that it has, and says which are missing.
+# After --seconds it saves the moments that it has, and says which are missing. --kept names a folder where they then lie for the next go, which
+# takes only the others. From the second minute on each is laid there at once, for a very busy computer may not even come to the saving.
+# A recorded game goes to --settles ticks before each moment in a few frames. From there on each tick has its own, and what Godot itself moves comes to
+# rest in them, such as sparks: what the game moves tick by tick has missed nothing (godot_tape.cs).
 extends SceneTree
 
 const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
@@ -23,6 +26,7 @@ const FILMED := 640  # as wide or as high a moment of the film may be. A hundred
 const SMALL := 320  # and one of which only the size of its file counts
 const GOOD := 0.7  # of a WebP, 1 is the best. With less a dark wood lost its trees
 const PATIENCE := 600  # frames without a step of a recorded game
+const STRIDE := 300  # ticks at most in one frame where nobody looks. Between two such frames Godot takes away what the game has let go
 const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
 
 var _file := ""
@@ -43,9 +47,12 @@ var _said := 0
 var _all := false  # does something in the game live off being drawn? Then every frame is
 var _draws := true  # as Godot begins
 var _seconds := 0
+var _kept := ""
+var _settles := 300
 var _slow := false  # no graphics card: the processor draws
 var _grows := false  # is there a light that takes several frames until it is right?
 var _leap := 1  # so many ticks a recorded game went on in one frame, at most
+var _far := 0  # up to this tick nobody looks, so a recorded game goes there in one frame (godot_tape.cs)
 var _fine := []  # what the game has set, while its three dimensions are drawn coarser
 
 
@@ -69,9 +76,16 @@ func _initialize() -> void:
 				_film_ticks.append(tick.to_int())
 		elif word.begins_with("--seconds="):
 			_seconds = word.trim_prefix("--seconds=").to_int()
+		elif word.begins_with("--kept="):
+			_kept = word.trim_prefix("--kept=")
+		elif word.begins_with("--settles="):
+			_settles = word.trim_prefix("--settles=").to_int()
 		elif word.begins_with("--ticks="):
 			for tick in word.trim_prefix("--ticks=").split(","):
 				_ticks.append(tick.to_int())
+	for tick in _ticks:
+		if _kept != "" and FileAccess.file_exists(_its(tick)):
+			_taken[tick] = Image.load_from_file(_its(tick))
 	_slow = (RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU
 			or RenderingServer.get_video_adapter_name().contains("llvmpipe"))  # OpenGL does not say what type it is
 	var first := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
@@ -150,13 +164,13 @@ func _process(_delta: float) -> bool:
 			amiss = "the game began anew by itself after tick %d, and the recorded game goes on there" % _played
 		elif _waited > PATIENCE:
 			amiss = "the recorded game stands still after tick %d. The game waits for something that no recording holds, such as a key in a menu" % now
-		elif now > _played + DRAWN or _ticks.any(func(tick: int) -> bool: return _played < tick and (tick < now or tick == now and not _draws)):
+		elif now > maxi(_played, _far) + DRAWN or _ticks.any(func(tick: int) -> bool: return not _taken.has(tick) and _played < tick and (tick < now or tick == now and not _draws)):
 			amiss = "the game went from tick %d to tick %d in one frame, so no picture shows the ticks between them" % [_played, now]
 		if amiss:
 			printerr("ERROR: ", amiss)
 			quit(1)
 			return true
-		_leap = maxi(_leap, now - _played)
+		_leap = maxi(_leap, now - maxi(_played, _far))
 		_played = now
 	var soon := false
 	var grown := _before()
@@ -164,7 +178,9 @@ func _process(_delta: float) -> bool:
 	for tick in _ticks:
 		if tick <= _played and not _taken.has(tick):
 			_taken[tick] = root.get_texture().get_image()
-		soon = soon or tick > _played and tick - _played <= before
+			if Time.get_ticks_msec() > 60000:
+				_keep()
+		soon = soon or tick > _played and tick - _played <= before and not _taken.has(tick)
 	while _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] <= _played:
 		_shot.append(_small(root.get_texture().get_image(), FILMED))
 	# One is enough here: the film came out the same as with DRAWN of them.
@@ -172,6 +188,12 @@ func _process(_delta: float) -> bool:
 	if drawn:
 		_coarse(_slow and not soon and grown < DRAWN and root.get_camera_3d() != null)  # another size would let such a light begin anew
 	_draw(drawn)
+	if _recorded and _played > 0:  # by then the view has begun
+		var next: int = _ticks.filter(func(tick: int) -> bool: return not _taken.has(tick)).reduce(mini, 1 << 30)
+		if _shot.size() < _film_ticks.size():
+			next = mini(next, _film_ticks[_shot.size()])
+		_far = maxi(_far, mini(next - _settles, _played + STRIDE))
+		Engine.set_meta(&"studio_far", _far)
 	if Time.get_ticks_msec() >= _said + 1000:
 		_said = Time.get_ticks_msec()
 		print("@ tick ", _played)
@@ -183,6 +205,7 @@ func _process(_delta: float) -> bool:
 		var missing := _ticks.filter(func(tick: int) -> bool: return not _taken.has(tick))
 		if missing:
 			print("@ missing ", ",".join(missing.map(func(tick: int) -> String: return str(tick))))
+			_keep()
 		_ticks.assign(_ticks.filter(func(tick: int) -> bool: return _taken.has(tick)))
 		if _ticks.is_empty():
 			return true
@@ -190,6 +213,16 @@ func _process(_delta: float) -> bool:
 	if error != OK:
 		printerr("ERROR: the picture cannot be saved: ", error_string(error))
 	return true
+
+
+func _its(tick: int) -> String:
+	return _kept.path_join("%d.png" % tick)
+
+
+func _keep() -> void:
+	for tick: int in _taken:
+		if _kept != "" and not FileAccess.file_exists(_its(tick)):
+			_taken[tick].save_png(_its(tick))
 
 
 func _small(picture: Image, most: int) -> Image:

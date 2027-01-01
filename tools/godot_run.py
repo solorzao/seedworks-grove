@@ -164,6 +164,7 @@ TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same g
 PICTURE_LIMIT = 150  # seconds for a picture, which takes about 5, and one more for every
 SLOWEST = 10  # ticks: so few come in a second when each is drawn without a graphics card on a busy computer
 PICTURE_MOST = 480  # seconds: an agent's shell ends a command after 600, with the import and the build in it, and then nobody reads why
+KEPT = ".studio/moments"  # where those lie that a picture had when its time was up, for the next go: it takes only the others
 PICTURE_SAVING = 30  # the last of these seconds: nothing more is drawn, and the moments that are there are saved
 AFRESH = {"MESA_SHADER_CACHE_DISABLE": "true"}  # Mesa draws without what it kept, which may be for another processor (docs/engine-seams.md)
 SHORT = 3  # seconds: nobody has played a game whose window was open for less
@@ -211,11 +212,15 @@ NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "t
 NOT_BUILT = (".md", ".json", ".uid", ".import", ".tscn", ".tres", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".ttf", ".otf")
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
 TAPE_PLACES = {
-    "Assets/Sim/World.cs": ("public void Step(IReadOnlyList<Command> commands)", "{0} {{ StudioStep(StudioTape.Next(Tick, commands)); "
-                            "StudioTape.Done(this); }} private void StudioStep(IReadOnlyList<Command> commands)"),
+    "Assets/Sim/World.cs": ("public void Step(IReadOnlyList<Command> commands)", "{0} {{ do StudioStep(StudioTape.Next(Tick, commands)); "
+                            "while (StudioTape.Done(this)); }} private void StudioStep(IReadOnlyList<Command> commands)"),
     "Assets/Sim/GameFactory.cs": ("public static World CreateWorld(int seed, Tuning tuning)", "{0} {{ StudioTape.Begin(ref seed, ref tuning); "
                                   "return StudioWorld(seed, tuning); }} private static World StudioWorld(int seed, Tuning tuning)")}
 TAPE_LOOKS = '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'
+SETTLES, AT_REST = 300, 60  # ticks that each have a frame before a moment of a recorded game: those before them go by in a few (godot_tape.cs)
+# What goes by Godot's own clock, and not by the ticks of the rules as all of the kit does. It needs the more of them until it has come to rest
+GODOTS_CLOCK = re.compile(r"\b(?:Create(?:Tween|Timer)|Tween|Timer|ToSignal|_(?:Physics|physics_)[Pp]rocess|TIME|\w*Animat(?:ion|ed)\w*|\w*Particles\w*|SubViewport\w*"
+                          r"|(?:Rigid|Soft|Character|Vehicle)Body\w*|\w*Volumetric\w*|Sdfgi\w*|VoxelGI|ReflectionProbe|VisibleOnScreen\w*|AutoExposure\w*|(?:Use)?Taa)\b")
 MOMENTS = 9  # of a recorded game, when nobody says which
 # What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
 LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
@@ -2010,6 +2015,28 @@ def _print_of(godot, game):
     return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
 
 
+def _kept(game, of, *what):
+    """A folder for the moments of this very picture: what an earlier go had no time to finish. None when nobody knows that it is the same game."""
+    if not of:
+        return None
+    its = game / KEPT / sum_of(of, *what)[:16]
+    for old in (game / KEPT).glob("*") if (game / KEPT).is_dir() else ():
+        if old != its and time.time() - old.stat().st_mtime > 3600:  # another picture of the game may be in work
+            shutil.rmtree(old, ignore_errors=True)
+    its.mkdir(parents=True, exist_ok=True)
+    for file in its.iterdir():
+        if not whole(file):  # somebody ended Godot while it wrote
+            file.unlink()
+    return its
+
+
+def _settles(game):
+    """How many of the ticks before a moment get a frame each."""
+    drawn = (game / name for name in _names(game) if name.startswith("Assets/") and not name.startswith(("Assets/Sim/", "Assets/Tests/"))
+             and name.endswith((".cs", ".gd", ".gdshader", ".gdshaderinc", ".tscn", ".tres")))
+    return SETTLES if any(GODOTS_CLOCK.search(path.read_text(encoding="utf-8", errors="replace")) for path in drawn) else AT_REST
+
+
 def _time_for(ticks):
     """How many seconds a picture after so many ticks may take."""
     return min(PICTURE_LIMIT + ticks // SLOWEST, PICTURE_MOST)
@@ -2198,9 +2225,12 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         _must(prepare(godot, game, work / "game", keep=True, tape=True))
         with contextlib.suppress(OSError):
             of = of if _print_of(godot, game) == of else ""  # somebody has changed the game meanwhile
+        kept = _kept(game, of, Path(tape or tuning).read_bytes().hex() if tape or tuning else "", str(variant))
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                f"--seconds={limit - PICTURE_SAVING}",
+               *([f"--kept={kept}"] if kept else []),
+               *([f"--settles={_settles(game)}"] if tape else []),
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
                *([f"--each={work / 'each'}"] if marks else []),
                *([f"--ended={','.join(str(n) for n in ticks if any(n in end for end in ends))}"] if alone and ends else []),
@@ -2240,15 +2270,21 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
-    late = _too_long(ran, came) if ran.code is None or missing else None
-    if late and marks:  # fewer ticks would be another walk
+    cut = film and there and int((_FILMED.findall(ran.out) or [len(film)])[0]) < len(film)
+    late = _too_long(ran, came) if ran.code is None or missing or cut else None
+    laid = len(list(kept.iterdir())) if kept and late else 0
+    if kept and not late:
+        shutil.rmtree(kept, ignore_errors=True)
+    if laid:
+        late = late.partition(". ")[0] + f". The same command once more takes only what is missing: {laid} moment{'s are' if laid > 1 else ' is'} there"
+    elif late and marks:  # fewer ticks would be another walk
         late = f"the walk itself is there: `--tape {factory_common.typed(Path(tape))} --ticks {','.join(map(str, (missing or ticks)[:3]))}` shows a few of its moments"
     for line in (_CAME_TO, _ACROSS, _FULLEST, _MISSING, _FILMED):
         ran.out = line.sub("", ran.out)
     problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
-    if missing:
-        less = f"this took too long, and the picture of tick {' and '.join(map(str, missing))} is missing" + (
-            ", and the end of the film" if film and there else late_film) + (". What was there by then is saved" if there else "")
+    if missing or cut:
+        less = f"this took too long, and {'the picture of tick ' * bool(missing)}{' and '.join(map(str, missing)) or 'the end of the film'} is missing" + (
+            (", and the end of the film" if film and there else late_film) if missing else "") + (". What was there by then is saved" if there else "")
         problem = f"{problem}; {less}" if problem else less
     problem = f"{problem}; {late}" if late else problem
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem

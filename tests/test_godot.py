@@ -2305,6 +2305,36 @@ class PictureTests(TempFolder):
                          "So fewer ticks would not help: it hangs, or this computer is very busy")
         self.assertFalse(self.file.exists())
 
+    def test_the_next_go_takes_only_the_moments_that_are_missing(self):
+        """A busy computer came to the fourth of nine, and the next go began again with the first."""
+        whole_one, seen, real = b"\x89PNG\r\n\x1a\n...IEND\xaeB`\x82", [], self.picture
+
+        def go(out, leaves=(), **more):
+            def says():
+                folder = Path(next(word for word in self.cmd if str(word).startswith("--kept="))[7:])
+                seen.append((folder, sorted(path.name for path in folder.iterdir())))
+                for name, raw in leaves:
+                    (folder / name).write_bytes(raw)
+                yield "tape: seed 7, 200 ticks"
+            return real(says=says(), ticks=[60, 120, 200], ended=ran(out=HEADER + out, seconds=95), **more)
+        slow = "@ tick 130\n@ missing 200\n"
+        self.assertEqual(go(slow, [("60.png", whole_one), ("120.png", whole_one), ("200.png", whole_one[:9])], tape=self.tape()),
+                         "this took too long, and the picture of tick 200 is missing. What was there by then is saved; it had come to tick 130 of 200. "
+                         "The same command once more takes only what is missing: 3 moments are there")
+        go(slow, tape=self.tape(seed=7, commands=[[40, 1, "move", -1]]))
+        self.assertIsNone(go("", tape=self.tape()))
+        go("", tape=self.tape())
+        self.assertEqual([names for _, names in seen], [[], [], ["120.png", "60.png"], []], "half a picture is none, one of another game is none, and once all is well they go")
+        self.assertEqual((seen[0][0] == seen[2][0], seen[0][0] == seen[1][0]), (True, False))
+
+    def test_a_game_that_moves_something_by_godots_own_clock_gets_more_frames_before_each_moment(self):
+        self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=200)
+        self.assertIn("--settles=60", self.cmd, "all of the kit goes by the ticks of the rules")
+        view = self.game / "Assets/Game/PongView.cs"
+        view.write_text(view.read_text(encoding="utf-8") + "// CreateTween()\n", encoding="utf-8")
+        self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=200)
+        self.assertIn("--settles=300", self.cmd)
+
     def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
         """Windows takes no file away that somebody reads, and a browser shows also the half of a picture."""
         film, refused, written = self.game / godot_run.FILM, [], []
@@ -3302,6 +3332,41 @@ func _initialize() -> void:
         self.change("Assets/Game/PongView.cs", "if (_pong == null) return;\n            DrawRect(", "if (_pong == null || Runner.World.Tick >= 250) return;\n            DrawRect(")
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))
         self.assertEqual(said[-1], f"Saved: {look.resolve()} (after tick 90 alone)")
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_late_moment_is_the_same_picture_although_the_way_to_it_takes_a_few_frames(self):
+        """7685 of 10636 ticks, each in a frame of its own, were all that a busy computer came to."""
+        tape, script, made = self.tmp / "long.json", godot_run.PICTURE.read_text(encoding="utf-8"), self.tmp / "made"
+        tape.write_text(json.dumps({"seed": 3, "ticks": 2400, "commands": [[at, 1, "move", 1 if at // 50 % 2 else -1] for at in range(2300)]}), encoding="utf-8")
+        # What this view knows it has found by comparing, tick by tick: how often the ball has touched something, and the last ten places of it.
+        self.change("Assets/Game/PongView.cs", "        protected override void Write() { }", """        private readonly System.Collections.Generic.List<Vector2> _was = new System.Collections.Generic.List<Vector2>();
+        private int _turns, _last;
+        public override void _Process(double delta) { base._Process(delta); int way = Mathf.Sign(_pong.BallVx); if (way != _last) _turns++; _last = way;
+            if (Tick == 700 && System.Environment.GetEnvironmentVariable("AMISS") != null) throw new System.Exception("the lamp fell over");
+            _was.Add(new Vector2(_pong.BallX, _pong.BallY) / Unit); if (_was.Count > 10) _was.RemoveAt(0); }
+        protected override void Write() { foreach (Vector2 at in _was) DrawCircle(at, 3f, WordColor); Words.Say(_turns + " / " + Tick, 480f, 500f, 30); }""")
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, made, tape=True))
+        goes, there = [], "\t_draw(drawn)\n"
+        self.assertEqual(script.count(there), 1)
+        real = godot_run.run
+
+        def run(cmd, *more, **others):
+            ended = real(cmd, *more, **others)
+            goes.append(ended.out.count("FRAME\n"))
+            ended.out = ended.out.replace("FRAME\n", "")
+            return ended
+        pictures = []
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None), mock.patch.object(godot_run, "run", run):
+            for settles in (godot_run.AT_REST, 100000):
+                file = self.tmp / "picture.gd"
+                file.write_text(script.replace(there, there + '\tprint("FRAME")\n'), encoding="utf-8", newline="\n")
+                with mock.patch.object(godot_run, "PICTURE", file), mock.patch.object(godot_run, "AT_REST", settles):
+                    self.assertIsNone(godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=[1500, 2390], report=lambda line: None))
+                pictures.append((self.tmp / "a.png").read_bytes())
+            with mock.patch.dict(os.environ, AMISS="1"):
+                self.assertIn("the lamp fell over", str(godot_run.picture(self.game, self.tmp / "b.png", tape=tape, ticks=1500, report=lambda line: None)), "nobody looked")
+        self.assertEqual(*pictures)
+        self.assertTrue(goes[0] < 150 and goes[1] > 2390, goes)
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_recorded_game_that_stands_still_or_begins_anew_is_no_picture_of_it(self):
