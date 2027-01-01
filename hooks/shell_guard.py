@@ -129,6 +129,10 @@ INSTEAD = (". This command would do it in their place. Write down what you advis
 ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "
          "stands on no card there goes into a question: `python tools/question.py ask`. Go on with something else until they have answered. "
          "If they have just written it into this conversation, ask them to write it once more, and record it before anything else.")
+# Word for word as in protect_tests.py, which may be broken when this is needed.
+NO_YES = ("No yes on the page opens this, and the person does not see this window, so do not ask for it. Go on with what does not need it. When a piece of a "
+          "game cannot go on without it, put it aside and write the fault down: `python tools/studio_events.py fault \"<one sentence for the person: what is put "
+          "aside>\" --why \"<what went wrong, and where>\" --about \"<slug> T-0001\"`.")
 # What git does here is the work of tools/worktree.py: it commits, puts aside what is not committed, or hides that it has changed.
 GIT_BY_HAND = ("add", "stage", "commit", "stash", "reset", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "update-index")
 SAVE = "`python tools/worktree.py save --project-dir <game> %s -m \"...\"%s`"
@@ -529,13 +533,13 @@ def of_git(found, role, ticket):
         if git.sub == "revert":
             return ("C12", "C12 worktree isolation (P4, P6): %s may run `git revert`. It would take back whatever that commit brought, also "
                     "a decision of the person's. %s" % (
-                        ("while the studio works by itself, nobody", "Ask them: `python tools/question.py ask`.") if role == "human" else
+                        ("while the studio works by itself, nobody", "What is wrong in the game is mended with a ticket. " + NO_YES) if role == "human" else
                         ("no agent", "The conversation with the person does it: say in your answer which commit, and why.")), None)
         if git.sets:
             return ("C12", "C12 worktree isolation (P4, P3): %s may write a setting of git, or change one for a single command. It can send the next "
-                    "fetch or push to another place, or start a program. To read them is free: `git config --list`. If one is missing or wrong, "
-                    "%s" % (("while the studio works by itself, nobody", "ask the person: `python tools/question.py ask`.") if role == "human" else
-                            ("no agent", "say in your answer which, and why.")), None)
+                    "fetch or push to another place, or start a program. To read them is free: `git config --list`. %s" % (
+                        ("while the studio works by itself, nobody", NO_YES) if role == "human" else
+                        ("no agent", "If one is missing or wrong, say in your answer which, and why.")), None)
         if role == "builder" and forbidden(git, flags, letters, words):
             return refused(git, role, ticket)
     return None

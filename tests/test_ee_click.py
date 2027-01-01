@@ -332,9 +332,10 @@ class WhatIsNotLost(ClickBase):
         self.assertIsNone(self.part()["done"])
 
     def test_a_not_yet_in_a_later_form_counts_more_than_an_older_yes_that_could_not_be_done(self):
-        first, tid = self.ask(one()), ticket.new_ticket(self.game, "Mend it", part=PART, acceptance=["- a"], out_of_scope=["- b"])
+        first, later = self.ask(one()), self.ask(one(), title="Is it good now?")
+        tid = ticket.new_ticket(self.game, "Mend it", part=PART, acceptance=["- a"], out_of_scope=["- b"])
         self.click(first, part="yes")
-        self.click(self.ask(one(), title="Is it good now?"), part="no")
+        self.click(later, part="no")
         ticket.move_ticket(self.game, tid, "done")
         with a_run():
             question.close(first, "You were asked again.")

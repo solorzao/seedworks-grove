@@ -132,6 +132,10 @@ BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp", ".user")
 A_PROGRAM = (" To try out the game you need no program of your own: `python tools/godot_run.py picture <copy> --walk <your folder>/a.txt` plays what the lines "
              "of your file say (the head of templates/godot-game/SimTests/Walk.cs has them all) and shows the state at each `mark`, and `dotnet run "
              "--project <copy>/SimTests -- --play=<your folder>/a.json` lets the stand-in play a round and keeps it, without a picture.")
+# What a studio that works by itself reads where no click of the person's would open anything. Nine questions were asked there once, and the game stood still.
+NO_YES = ("No yes on the page opens this, and the person does not see this window, so do not ask for it. Go on with what does not need it. When a piece of a "
+          "game cannot go on without it, put it aside and write the fault down: `python tools/studio_events.py fault \"<one sentence for the person: what is put "
+          "aside>\" --why \"<what went wrong, and where>\" --about \"<slug> T-0001\"`.")
 GIT_ATTRIBUTES = ".gitattributes"  # any folder: how git brings two changes of a file together (C5)
 TUNING_FILE = "tuning.json"  # any folder: the game reads it from Assets/
 MAP_FILE = "game-map.json"  # any folder: a game's decisions about its parts. Keep in step with tools/map_schema.py MAP_FILE.
@@ -561,17 +565,16 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     if name in GIT_SETTINGS and (GIT_DIR in parts[:-1] or name == GIT_SETTINGS[2] or parts[-3:-1] == [".config", "git"]) and (
             role != "human" or alone(session)):
         return ("C12", "C12 worktree isolation (P4, P3): %s writes git's settings (%s). One line in them can send the next fetch or push to "
-                "another place, or start a program. If one is missing or wrong, %s" % (
-                    ("while the studio works by itself, nobody", p.name, "ask the person: `python tools/question.py ask`.") if role == "human" else
-                    ("no agent", p.name, "say so in your answer: the person decides.")))
+                "another place, or start a program. %s" % (
+                    ("while the studio works by itself, nobody", p.name, NO_YES) if role == "human" else
+                    ("no agent", p.name, "If one is missing or wrong, say so in your answer: the person decides.")))
 
     page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games)
     tale = name == STORY and next((Path(*p.parts[:depth + 1]) for depth in games if parts[depth:-1] == list(SPEC_DIRS)), None)
     theirs = games and (page or tale or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
     if role == "human" and guards_the_studio(parts, guarded, games, ("hooks", "tools", "dashboard")) and alone(session):
         return ("C3", "C3 spec change control (P6, P3): while the studio works by itself nobody changes its own programs, hooks or .claude "
-                "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. Go on without the change, and "
-                "ask for it: `python tools/question.py ask`." % p.name)
+                "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. %s" % (p.name, NO_YES))
     if role == "human" and not (theirs and alone(session)):
         return None
     scratch = not studios and not copies and not lost and is_scratch(p, games)
