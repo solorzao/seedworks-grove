@@ -77,7 +77,7 @@ STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "t
 A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
-EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|bug|tool|agent|check|control|budget)"
+EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|plans|bug|tool|agent|check|control|budget)"
                         r"\.(?!(?:godot|binary|md|py|json)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
@@ -613,7 +613,7 @@ class PromiseTests(studio_case.Base, Case):
         asked = [(control, tool, [verb, "--project-dir", str(self.game), which[tool], *more.get(verb, [])])
                  for tool, (verbs, control, _) in guard.PERSONS.items() if tool in which for verb in verbs]
         asked += [("C19", "question", ["answer", "Q-000000", str(self.game / "game.json")]), ("C19", "wish", ["say", " x"]),
-                  ("C19", "running", ["pause"]), ("C19", "running", ["go-on"])]
+                  ("C19", "running", ["pause"]), ("C19", "running", ["go-on"]), ("C19", "running", ["plans", "at-once"])]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
         self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])

@@ -887,7 +887,7 @@ class TestUnsaved(ViewBase):
 
     def test_a_decision_is_what_the_tools_write_down_as_one(self):
         said = "".join((REPO / name).read_text(encoding="utf-8") for name in (
-            "dashboard/server.py", "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/question.py", "tools/wish.py"))
+            "dashboard/server.py", "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/question.py", "tools/wish.py", "tools/running.py"))
         self.assertEqual([kind for kind in studio_view.DECISIONS if '"%s"' % kind not in said], [])
         with mock.patch.object(studio_view, "_committed", return_value=set()):  # and none of them is missing
             for n, kind in enumerate(("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
