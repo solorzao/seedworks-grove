@@ -437,6 +437,18 @@ void fragment() {
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
         }
 
+        /// <summary>The colour of the sky just above its edge and beside the sun, without its clouds: the same sum as in heaven().</summary>
+        private static Color Faraway(Vector3 sun)
+        {
+            float day = Mathf.SmoothStep(-0.16f, 0.12f, sun.Y), through = 1f / (Mathf.Max(0f, sun.Y) + 0.035f), long_ = 1f / (0.06f + 0.06f * Mathf.Exp(-0.54f) + 0.006f), haze = 1f - Mathf.Exp(-0.028f * long_);
+            float One(float thick, float blue, float night)
+            {
+                float light = Mathf.Exp(-(thick + 0.035f) * Mathf.Min(38f, through)) * 20f * day, lost = 1f - Mathf.Exp(-0.9f * thick * long_);
+                return lost * (light * 0.045f + blue * day) * (1f - 0.3f * haze) + light * haze * 0.031f + night * (0.55f + lost * 1.3f) * (1f - 0.5f * day);
+            }
+            return new Color(One(0.053f, 0.1f, 0.0045f), One(0.118f, 0.15f, 0.009f), One(0.27f, 0.27f, 0.022f));
+        }
+
         /// <summary>Rain makes stone dark and the street shine, sooner than it dries again.</summary>
         private void Wets()
         {

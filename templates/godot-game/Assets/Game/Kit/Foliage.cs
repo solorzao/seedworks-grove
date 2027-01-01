@@ -139,7 +139,7 @@ void vertex() {
   tint = mix(green, green * vec3(1.55, 1.22, 0.85), smoothstep(0.38, 0.78, wide * 0.6 + patch_ * 0.5)) * (0.7 + 0.7 * fract(any * 7.0 + COLOR.b)); tint = mix(tint, vec3(0.3, 0.23, 0.1), step(0.86, fract(any * 19.0 + COLOR.b)) * 0.7);
   tint = mix(tint, vec3(0.3, 0.13, 0.03), 0.5 * autumn(foot) * any); tint = mix(tint, dyed(flower), COLOR.g); NORMAL = normalize(vec3(0.0, 1.0, 0.0) + 0.45 * NORMAL);
 }
-void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = tint * mix(0.3, 1.15, high_up); BACKLIGHT = ALBEDO * vec3(0.9, 0.95, 0.4); ROUGHNESS = mix(0.6, 0.35, wet); SPECULAR = 0.3; }"; } }
+void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : -NORMAL); ALBEDO = tint * mix(0.3, 1.3, high_up); BACKLIGHT = vec3(0.45, 0.55, 0.18); ROUGHNESS = mix(0.6, 0.35, wet); SPECULAR = 0.3; }"; } }
 
         /// <summary>Blades of a meadow into these lists: thin, in three pieces, each with its own way to lean.</summary>
         private static void Blades(Action<Vector3, Vector3, float, float, float> point, int blossoms)
@@ -283,8 +283,8 @@ void fragment() { ALBEDO = tint; ROUGHNESS = mix(0.9, 0.4, wet); SPECULAR = 0.2;
         internal const string Opens = @"
 float inway(vec3 p, vec3 eye, vec3 whom, float any) { // 0: as it grew, 1: not there
   vec3 to = whom - eye, d = p - eye; float far = length(to); to /= far; float t = dot(d, to);
-  float beside = length(d - to * t) * far / max(t, 0.4) + (any - 0.5) * 1.1; // in metres where she is
-  return max((1.0 - smoothstep(1.15, 2.3, beside)) * smoothstep(far - 0.05, far - 0.7, t), 1.0 - smoothstep(1.5, 3.3, length(d) + (any - 0.5) * 0.9)); }
+  float beside = length(d - to * t) * far / max(t, 0.4) + (any - 0.5) * 0.8; // in metres where she is
+  return max((1.0 - smoothstep(0.95, 1.8, beside)) * smoothstep(far - 0.05, far - 0.7, t), 1.0 - smoothstep(1.5, 3.3, length(d) + (any - 0.5) * 0.9)); }
 float trunk_inway(vec3 foot, float high, vec3 eye, vec3 whom) { // a trunk goes as a whole, too: thinner and thinner
   vec2 to = whom.xz - eye.xz, d = foot.xz - eye.xz; float far = max(0.1, length(to)); to /= far; float t = dot(d, to), y = mix(eye.y, whom.y, t / far) - foot.y;
   float beside = abs(d.x * to.y - d.y * to.x) * far / max(t, 0.4);
@@ -300,7 +300,7 @@ void vertex() {
   float blows = gust(at.xz), by = max(0.0, UV.y) * blows * (0.35 + 0.6 * sin(now * 1.3 + at.x * 0.35 + at.z * 0.2) + 0.4 * sin(now * 2.9 + at.x * 1.1 + at.y * 0.9));
   if (distance(eye, INV_VIEW_MATRIX[3].xyz) < 0.01) { // not for the sun and the lamps: the shadow of a tree stays whole
     vec3 middle = (MODEL_MATRIX * vec4(CUSTOM1.xyz, 1.0)).xyz;
-    if (is > 14.5) at.xz = mix(at.xz, foot.xz, her.w * trunk_inway(foot, 4.5 * length(MODEL_MATRIX[1].xyz), eye, her.xyz));
+    if (is > 14.5) at.xz = mix(at.xz, foot.xz, min(1.0, 1.35 * her.w * trunk_inway(foot, 4.5 * length(MODEL_MATRIX[1].xyz), eye, her.xyz))); // no line is left of it
     else at = mix(at, CUSTOM1.w < -90.0 ? middle : (MODEL_MATRIX * vec4(0.0, CUSTOM1.w, 0.0, 1.0)).xyz, max(her.w * inway(middle, eye, her.xyz, chance(vec2(onto.z, foot.x * 3.1))), 1.0 - smoothstep(0.4, 1.2, distance(middle, eye))));
   }
   VERTEX = at + wind * by;

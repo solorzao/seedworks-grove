@@ -76,6 +76,14 @@ class ReadTests(unittest.TestCase):
         self.assertNotIn("FRAGCOORD", points)
         self.assertNotIn("her", re.findall(r"\w+", points))
 
+    def test_a_lamp_far_away_is_a_point_and_its_shine_ends_nowhere(self):
+        """A disc with a rim is what one saw: the glass itself is small, and the air around it shines as much as it is hazy."""
+        halo = text("Hour").partition("string TrueHalo")[2].partition('}";')[0]
+        glass = float(re.search(r"how = vec2\(max\(([\d.]+), ", halo)[1])
+        self.assertLess(glass, 0.3)
+        self.assertIn("how.y * air", halo)
+        self.assertIn("exp(-1.1 * h)", halo)
+
     def test_far_hills_are_wooded_and_where_one_walks_nothing_stands_in_the_way(self):
         """A wood to walk in is strewn thin. The tops that fill it from far away are not there within sixty metres, and only such a wood gets them."""
         afar = text("Foliage").partition("string TrueAfar")[2].partition('}"; } }')[0]
