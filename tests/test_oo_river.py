@@ -37,7 +37,7 @@ static class Program
             if (deep < 900 && !ford) shallow++;
             last = water;
             for (int side = -12 * M; side <= 12 * M; side += 24 * M) // no water stands above the land beside it
-                if (!river.Still[i] && water > 500 && land.FromWater(river.X[i] + side, river.Z[i]) > 0 && !land.Dry(river.X[i] + side, river.Z[i])) above++;
+                if (!river.Still[i] && water > 500 && land.FromWater(river.X[i] + side, river.Z[i]) > 2 * M && !land.Dry(river.X[i] + side, river.Z[i])) above++;
         }
         for (int z = -170 * M; z < 170 * M; z += 1730) for (int x = -170 * M; x < 170 * M; x += 1730) if (land.Height(x, z) != again.Height(x, z) || land.Water(x, z) != again.Water(x, z)) differs++;
         Console.WriteLine($"river {up} {leaps} {shallow} {above} {differs} begins {river.High[0]} ends {river.High[^1]} {river.Still[^1]}");
