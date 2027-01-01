@@ -59,6 +59,7 @@ Routes:
                       what becomes of the numbers that the person found with the sliders in the game's window
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
+  POST /api/wait      {question, look} -> a picture of an open question that is still being drawn is drawn next (tools/styles.py `sooner`). It decides nothing
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish.
                       About a picture of the game (`about`: "picture now") the same, with {at, second}: when it was made, and how far its film had come
