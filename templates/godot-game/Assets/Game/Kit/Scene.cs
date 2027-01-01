@@ -102,7 +102,7 @@ namespace Game.Runtime
         private Transform3D _own = Transform3D.Identity, _put = Transform3D.Identity; // where the view has the camera, and where it is
         private float _side, _wide;
         private int _aimed = -1;
-        private bool _two, _past; // the last tick of it was long ago
+        private bool _two;
         private readonly System.Collections.Generic.List<(Walker Who, Vector3? Eyes)> _turned = new System.Collections.Generic.List<(Walker, Vector3?)>();
 
         private Stage View { get { return GetParent() as Stage ?? throw new InvalidOperationException("a Space is a child of the Stage: AddChild(_space)"); } }
@@ -118,7 +118,7 @@ namespace Game.Runtime
             bool fresh = View.Staged.Ask();
             Vector3 way = new Vector3(b.X - a.X, 0f, b.Z - a.Z), across = new Vector3(-way.Z, 0f, way.X).Normalized(), middle = (a + b) * 0.5f;
             if (way.Length() < 0.1f) across = new Vector3(_own.Basis.Z.X, 0f, _own.Basis.Z.Z).Normalized(); // one talks alone: Between(her, her)
-            if (fresh || !_two || _past) _side = (_own.Origin - middle).Dot(across) < 0f ? -1f : 1f;
+            if (fresh || !_two) _side = (_own.Origin - middle).Dot(across) < 0f ? -1f : 1f;
             float wide = Mathf.Max(3.4f, way.Length() * 2f);
             View.Words.Above = View.Tick;
             (_two, _a, _b) = (true, a, b);
@@ -139,9 +139,6 @@ namespace Game.Runtime
 
         private void Aims(Vector3 place, float wide, Vector3 from, bool fresh)
         {
-            fresh |= _past;
-            _past = Ease.Ago;
-            if (_past) return;
             if (new Vector2(from.X, from.Z).Length() < 0.01f * from.Length()) from += _own.Basis.Z * 0.1f * from.Length(); // straight from above nothing is up in the picture
             Vector3 way = from.Normalized() * 0.5f * wide / (Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * Stage.W / Stage.H);
             float higher = 0f;
@@ -160,9 +157,12 @@ namespace Game.Runtime
         /// <summary>After Live, and before who walks there takes the tick: the camera between where the view has it and the moment, and the heads.</summary>
         private void Stages(int tick)
         {
-            if (Ease.Ago) return;
-            if (Camera.Transform != _put) _own = Camera.Transform; // the view has moved it
             float part = View.Staged.Part;
+            if (!Ease.Ago && _late) Placed();
+            if (!Ease.Ago && _unlit) Hour(_hour);
+            if (Camera.Transform != _put) (_own, _put, _late) = (Camera.Transform, Camera.Transform, false); // the view has moved it
+            if (_late) _own.Origin = _look + _from; // and here it only will
+            if (Ease.Ago) { Heads(part); return; }
             Runtime.Mark.Loud = 1f - part;
             Transform3D now = _own;
             if (part > 0f && _eye != _aim)
@@ -171,13 +171,14 @@ namespace Game.Runtime
                 now.Origin.Y = Mathf.Max(now.Origin.Y, Mathf.Max(0f, Under(now.Origin)) + 0.5f);
                 Quaternion there = new Transform3D(Basis.Identity, _eye).LookingAt(_aim, Vector3.Up).Basis.GetRotationQuaternion();
                 now.Basis = new Basis(_own.Basis.GetRotationQuaternion().Slerp(there, part));
-                if (View.Staged.Lasts) foreach (ILive one in _alive) if (one is Walker who && IsInstanceValid(who)) Turns(who);
+                Heads(part);
             }
             if (now != Camera.Transform) Camera.Transform = now;
             _put = Camera.Transform;
         }
 
         private float Under(Vector3 there) { return _chamber != null ? 0f : High(there.X, there.Z); } // in a room the floor is even
+        private void Heads(float part) { if (View.Staged.Lasts && part > 0f && _eye != _aim) foreach (ILive one in _alive) if (one is Walker who && IsInstanceValid(who)) Turns(who); }
 
         private void Turns(Walker who)
         {

@@ -62,7 +62,7 @@ void fragment() {
         private ShaderMaterial _heaven;
         private MeshInstance3D _dome;
         private float _hour = -1f; // none was told yet
-        private bool _stale;
+        private bool _stale, _unlit; // _unlit: that hour was told long ago, and nobody has seen its light yet
         private int _seen = -1;
         private static readonly StringName NowName = "now", SunName = "sun", MoonName = "moon", TopName = "top", EdgeName = "edge", ShineName = "shine", CloudName = "cloud", LitName = "lit",
             DarkPart = "dark", LampAt = "lamp_at", LampColor = "lamp_color", LampsName = "lamps";
@@ -80,8 +80,8 @@ void fragment() {
             }
             if (Mathf.Abs(hour - _hour) < 0.0005f && !_stale) return;
             Dark = hour > 12f ? Mathf.SmoothStep(18.3f, 20.4f, hour) : 1f - Mathf.SmoothStep(5f, 6.6f, hour);
-            _hour = hour; _stale = Ease.Ago;
-            if (Ease.Ago) return; // nobody sees that light
+            _hour = hour; _stale = _unlit = Ease.Ago;
+            if (_unlit) return;
             _dome.Scale = Vector3.One * Camera.Far * 0.96f;
             int n = 1;
             while (n < Day.Length - 1 && Day[n].At < hour) n++;

@@ -462,7 +462,6 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
             float below = Mathf.Atan((2f * feet - 1f) * half), down = Mathf.Atan((1f - 2f * horizon) * half);
             float up = Mathf.Max(0.8f, far * Mathf.Tan(below + down));
             if (alley && far < 4f) up = Mathf.Max(up, 1.3f + Mathf.Sqrt(16f - far * far)); // no room at all: from above
-            if (Ease.Ago) { _up = -1f; _placed = false; return; } // it begins anew when somebody looks again
             if (_up < 0f) { if (!alley) _behind = turn; _up = up; }
             float away = alley ? 0f : Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
             _behind += away * (Mathf.Abs(away) > 150f ? 0.004f : 0.03f); // who comes towards it is seen from the front for a while
@@ -478,9 +477,7 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
             float near = alley ? 1f : Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)), ahead = far * near + 3f; // under a steep wall it comes nearer, too
             float tilt = Mathf.Atan(_up / (far * near)) - below; // she stays where she stands in the picture, and the horizon when nothing is in the way
             Vector3 look = who - back * 3f + Vector3.Up * (_up - ahead * Mathf.Tan(tilt));
-            Glide(look, back * ahead + Vector3.Up * (_up + who.Y - look.Y), 0.14f);
-            float lowest = Mathf.Max(0f, High(Camera.Position.X, Camera.Position.Z)) + 0.5f;
-            if (Camera.Position.Y < lowest) Camera.LookAtFromPosition(new Vector3(Camera.Position.X, lowest, Camera.Position.Z), _look, Vector3.Up);
+            Glides(look, back * ahead + Vector3.Up * (_up + who.Y - look.Y), 0.14f, default, true);
             _her = who + Vector3.Up * 0.5f * Person; _stood = Camera.Position; _followed = (GetParent() as Stage)?.Tick ?? 0;
         }
 
