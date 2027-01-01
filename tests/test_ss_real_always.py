@@ -180,7 +180,7 @@ class DrawnInIt(test_ss_hold.Stars):
             jobs = json.loads(Path(command[-1].partition("=")[2]).read_text(encoding="utf-8"))
             for one in jobs:
                 Path(one["to"]).write_bytes(b"drawn")
-            starts.append((self.projects[-1], [Path(one["to"]).name for one in jobs]))
+            starts.append((self.projects[-1], [Path(one["to"]).name for one in jobs if not one.get("timed")]))  # no picture comes of a look that is timed
             return SimpleNamespace(code=0, out="".join("@ made %s\n" % one["to"] for one in jobs), seconds=1)
         self.projects, said = [], io.StringIO()
         with mock.patch.object(styles, "_project", project), mock.patch.object(godot_run, "run", run), mock.patch.object(godot_run, "verdict", lambda *_: None), \
