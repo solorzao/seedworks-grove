@@ -582,7 +582,7 @@ public sealed partial class KeysTest : SceneTree
             evening.Free();
             Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
-            Look("all of the cards were looked at", cards.Seen.Count == 9);
+            Look("all of the cards were looked at", cards.Seen.Count == 12);
             cards.Free();
             List<string> once = await Moments(true), twice = await Moments(false);
             Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
@@ -716,7 +716,7 @@ public sealed partial class KeysTest : SceneTree
             ends[past] = string.Join(" ", all.Select(at => $"{at.X:0.00},{at.Y:0.00},{at.Z:0.00}").Append("holds " + girl.Hand.GetChildCount()));
             space.Free();
         }
-        if (ends[0] != ends[1]) GD.Print(ends[0], "\n", ends[1]);
+        if (ends[0] != ends[1]) { GD.Print(ends[0]); GD.Print(ends[1]); }
         return ends[0] == ends[1] && ends[0].EndsWith("holds 1");
     }
 
