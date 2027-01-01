@@ -17,6 +17,7 @@ from test_a_worktree import Repos, write  # noqa: E402
 import breaks  # noqa: E402
 import godot_run  # noqa: E402
 import grow  # noqa: E402
+import older  # noqa: E402
 import records  # noqa: E402
 import whats_next  # noqa: E402
 import worktree  # noqa: E402
@@ -179,6 +180,20 @@ class LaidTests(Grown):
         self.keep()
         self.yes("create", "T-0001")
         self.assertEqual(mine.replace("SketchView", "PongView") + "// of a newer studio\n", self.read(name))
+
+    def test_a_game_with_one_older_file_of_the_kit_gets_the_newest_on_which_its_sketch_was_made(self):
+        name = "Assets/Game/Kit/Words.cs"
+        newest = (self.game / name).read_bytes()
+        old = self.git("log", "--format=%H", "-2", "--", "templates/godot-game/" + name, at=REPO).split()[1:]
+        if not old:
+            self.skipTest("this copy of the studio does not know how the file was before")
+        write(self.game, {name: self.git("show", old[0] + ":templates/godot-game/" + name, at=REPO) + "\n"})
+        self.assertNotEqual(newest, (self.game / name).read_bytes())
+        self.keep()
+        with mock.patch.object(older, "_versions", lambda root, known=older._versions(REPO): known):
+            self.yes("create", "T-0001")
+        self.assertEqual(newest.decode(), self.read(name))
+        self.assertTrue((self.copy_of("T-0001") / "Assets/Sim/PongGame.cs").is_file())
 
     def test_what_the_sketch_changed_of_the_kit_comes_and_what_is_newer_here_stays(self):
         name, other = "Assets/Game/Kit/Ease.cs", "Assets/Game/Kit/Dots.cs"
