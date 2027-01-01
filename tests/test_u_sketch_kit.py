@@ -745,7 +745,7 @@ public sealed partial class KeysTest : SceneTree
             ends[past] = string.Join(" ", all.Select(at => $"{at.X:0.00},{at.Y:0.00},{at.Z:0.00}").Append("holds " + girl.Hand.GetChildCount()));
             space.Free();
         }
-        if (ends[0] != ends[1]) GD.Print(ends[0], "\\n", ends[1]);
+        if (ends[0] != ends[1]) { GD.Print(ends[0]); GD.Print(ends[1]); }
         return ends[0] == ends[1] && ends[0].EndsWith("holds 1");
     }
 
