@@ -217,7 +217,7 @@ NO_PLACES = ("namespace Game.Sim { public interface IPlaces { StudioNoPlaces Pla
              "public abstract class StudioNoPlaces { public bool Left; public abstract bool Done(int place); } }")
 PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models")  # what lies there, each once: checks.py keeps the last two
 MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
 LAND_LIMIT = 180  # seconds, which takes about two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
@@ -853,7 +853,7 @@ def _once(shelf, slot, goes_by, to, make):
     return problem
 
 
-def prepare(godot, game, to, keep=False, tape=False, sounds=False):
+def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None):
     """Make a copy of the game in the folder `to`, imported and built, ready to start. Returns what is wrong, or None.
 
     A copy, so that nothing an earlier import or build left in the game counts, and nothing in the game is changed.
@@ -861,6 +861,7 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False):
     it goes by has changed, and the build likewise. What has changed is made from nothing: neither goes on from half of an older one
     (docs/engine-seams.md). That is for an agent at work. What lets a ticket into the game does without `keep`.
     With `tape` the copy can play a recorded game, where that is possible. With `sounds` it can list its sounds.
+    `models` lays into the copy what shows the things of a game (tools/models.py).
     """
     if not (Path(game) / PROJECT).is_file():
         return f"{PROJECT} is missing"
@@ -892,7 +893,9 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False):
                 for name in ("Tune.cs", "Waves.cs"):
                     shutil.copyfile(TEMPLATE / KIT / name, Path(to) / KIT / name)
             shutil.copyfile(SOUNDS, Path(to) / SOUNDS_SCRIPT)
-        return problem or _once(shelf, "taped" if tape else "heard" if sounds else "game", lambda: _built_from(to), to, lambda: build(to))
+        if models and not problem:
+            models(Path(to))
+        return problem or _once(shelf, "models" if models else "taped" if tape else "heard" if sounds else "game", lambda: _built_from(to), to, lambda: build(to))
     if keep:
         try:
             return go(Path(game) / SHELF)
