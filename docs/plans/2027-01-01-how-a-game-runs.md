@@ -32,7 +32,7 @@ No number is ever guessed. A computer without a graphics card cannot say how fas
 
 ## 3. The pulse
 
-`Assets/Game/Pulse.cs`, a node that Boot.cs adds to every game. It costs nothing that one could measure: it reads counters, and makes no garbage.
+`Assets/Game/Pulse.cs`, a node that Boot.cs adds to every game. It reads counters and costs about 0.04 milliseconds a frame (measured on a busy computer without a graphics card, 2300 frames) and 9 bytes of garbage.
 
 With `STUDIO_PULSE=<file>` it adds one line of JSON to that file each second, and a last one when the window closes. Without it, it writes nothing; the board
 works all the same. The first line says where it ran:
