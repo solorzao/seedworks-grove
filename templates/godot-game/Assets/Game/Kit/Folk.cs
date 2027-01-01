@@ -222,6 +222,7 @@ namespace Game.Runtime
         private Vector4 _stance;
         private Vector3 _nod;
         private int _since, _given = Hands;
+        private bool _upright; // does its hand hold level what lies in it?
         private Node3D _thing;
         private Figure _other; // with whom it is giving or taking
         private const int Hands = 76; // ticks for giving something
@@ -439,7 +440,7 @@ namespace Game.Runtime
             Vector2 looks = (Eyes ?? Near) != null ? Glance(_high - 0.4f) : new Vector2(0.9f * around * Mathf.Abs(around), 0.1f * around) * still;
             _turned = _turned.Lerp(looks, 0.1f);
             float word = Mathf.Sin(tick * 0.31f + Number) * Mathf.Sin(tick * 0.117f), free = 1f - _own;
-            _neck.Rotation = new Vector3(_turned.Y * free - _body.Rotation.X * 0.85f + down * 0.35f + 0.06f * word * _talk + _nod.X, _turned.X * free + 0.16f * step + _nod.Y, 0.05f * Mathf.Sin(tick * 0.06f) * _talk - 0.05f * rests + _nod.Z);
+            _neck.Rotation = new Vector3(_turned.Y * free - _body.Rotation.X * 0.85f + down * 0.35f + 0.06f * word * _talk + _nod.X, _turned.X * (free - 0.25f * _idle) + 0.16f * step + _nod.Y, 0.05f * Mathf.Sin(tick * 0.06f) * _talk - 0.05f * rests + _nod.Z);
             _eyes.Scale = new Vector3(1f, own % 223 < 6 || own % 611 < 5 ? 0.12f : 1f, 1f);
             _mouth.Visible = _talk > 0.3f;
             _mouth.Scale = new Vector3(1f - 0.3f * Mathf.Abs(word), 0.25f + 0.9f * Mathf.Abs(word) * _talk, 1f);
@@ -470,10 +471,13 @@ namespace Game.Runtime
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
             }
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
-            Node3D thing = _thing ?? (carries ? _carries : null);
-            if (thing == null) return;
+            bool upright = carries || _given < Hands;
+            if (_upright && !upright) Palm.Basis = Basis.Identity;
+            _upright = upright;
+            if (!upright) return;
             Palm.Basis = (_body.Basis * _arm[Empty].Basis * _elbow[Empty].Basis).Orthonormalized().Inverse(); // nothing is spilled
-            thing.Transform = thing.Transform.InterpolateWith(_lies, 0.2f);
+            Node3D thing = _thing ?? (carries ? _carries : null);
+            if (thing != null) thing.Transform = thing.Transform.InterpolateWith(_lies, 0.2f);
         }
 
         /// <summary>What the body does with what it feels: how it stands and where the head goes. The arms do the rest (Gesture).</summary>
@@ -530,7 +534,7 @@ namespace Game.Runtime
                 case "glad": return Arm(0.75f, 0.75f, 1.75f + 0.2f * Mathf.Sin(_since * 0.24f));
                 case "sad": return Arm(bent + 0.05f, 0.02f, 0.12f);
                 case "angry": return Arm(-0.35f, 0.85f, 0.25f, 1.65f); // the hands on the hips
-                case "startled": return Arm(_since < 45 ? 1.15f : 0.8f, 0.6f, 1.75f);
+                case "startled": return _since < 45 ? Arm(0.35f, 1.25f, 0.5f) : Arm(1.15f, 0f, 2.1f, 0.15f); // flung out, and then before the mouth
                 case "looks away": return mine ? Arm(1.9f, 0.45f, 2.35f) : null; // the hand at the back of the neck
                 case "whispers": return mine ? Arm(0.95f, 0.1f, 2.25f) : null; // beside the mouth
                 case "waves": return mine ? Arm(0.15f, 2.5f + 0.38f * Mathf.Sin(_since * 0.24f), 0.1f) : null;
@@ -552,7 +556,7 @@ namespace Game.Runtime
         {
             Vector3 shoulder = Vector3.Up * (Sits > 0f ? Sits + 0.1f + _torso * 0.84f : Legs + _torso * 0.84f);
             if (_shows == "gives") return Transform.AffineInverse() * ((Position + _other.Position) * 0.5f + Vector3.Up * 0.3f * (_high + _other._high)) - shoulder;
-            return PointsAt is Vector3 there ? Transform.AffineInverse() * there - shoulder : new Vector3(Empty == 0 ? 0.8f : -0.8f, 0.2f, 0.6f);
+            return PointsAt is Vector3 there ? Transform.AffineInverse() * there - shoulder : new Vector3(Empty == 0 ? 1f : -1f, 0.25f, 0.2f);
         }
     }
 
