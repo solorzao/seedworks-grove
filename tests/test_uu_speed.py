@@ -13,11 +13,14 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from studio_case import GODOT  # noqa: E402
+from test_m_dashboard import RouteBase  # noqa: E402
+from test_p_page_run import PageCase  # noqa: E402
 from test_p_questions import TalkBase  # noqa: E402
 from test_p_whats_next import PagesBase  # noqa: E402
 from test_ss_choose import knows_styles, lay  # noqa: E402
 from test_ss_show import LAMPS, SCENE, WORDS, GameCase, here  # noqa: E402
 from test_t_drafts import svg  # noqa: E402
+import test_uu_sooner  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import pulse  # noqa: E402
@@ -272,11 +275,16 @@ def a_scene(game, **fps):
         speed.keep(game / styles.MADE / ("scene-%s-whole.webp" % style), measured(many))
 
 
+def which(*names):
+    """The field that asks for the look of that scene."""
+    return {"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": "scene", "choices": [
+        {"id": "scene", "label": "The lake", "picture": styles.SCENE_FILE, "styles": list(names)}, {"id": "none", "label": "None of these"}]}
+
+
 class AskedTests(TalkBase):
     """Whoever asks how the game is to look lets one stand first that runs here."""
     def asked(self, *names):
-        return self.ask({"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": "scene", "choices": [
-            {"id": "scene", "label": "The lake", "picture": styles.SCENE_FILE, "styles": list(names)}, {"id": "none", "label": "None of these"}]}, title="How shall it look?", about=["demo look"])
+        return self.ask(which(*names), title="How shall it look?", about=["demo look"])
 
     def test_one_that_is_too_much_for_this_computer_does_not_stand_first_while_another_runs(self):
         a_scene(self.game, toy=60, wood=20, real=14.2)
@@ -312,6 +320,73 @@ class NextTests(PagesBase):
         self.assertNotIn("On this computer", self.how())
         a_scene(self.game, toy=143, wood=62, real=14.2)
         self.assertRegex(self.how(), r"On this computer (?=.*toy runs smoothly)(?=.*wood may stutter)(?=.*real is too much \(about 14 pictures a second\)).*\. One that runs smoothly comes first")
+
+
+class PageHearsTests(RouteBase):
+    """What GET /api/studio says."""
+    def page(self):
+        return json.loads(self.ask("GET", "/api/studio")[2])
+
+    def test_how_a_look_runs_stands_beside_the_questions_so_an_open_card_stays_the_one_that_it_is(self):
+        (self.game / "docs/direction.md").write_bytes((Path(__file__).resolve().parent.parent / "templates/docs/direction.md").read_bytes())
+        a_scene(self.game)
+        qid = question.ask("demo", {"title": "How shall it look?", "about": ["demo look"], "then": "write it down", "fields": [which("toy", "wood", "real")]}, self.game)
+        before = self.page()
+        a_scene(self.game, toy=143.2, real=14.2)
+        after = self.page()
+        self.assertEqual(({}, {qid: {"scene-toy": {"fps": 143.2, "tone": "good", "says": "Runs smoothly on this computer"},
+                                     "scene-real": {"fps": 14.2, "tone": "poor", "says": "Too much for this computer: about 14 pictures a second"}}}), (before["speeds"], after["speeds"]))
+        self.assertEqual((before["questions"], before["waiting"]), (after["questions"], after["waiting"]))
+        question.close(qid, "Taken back.", take_back=True)
+        self.assertEqual({}, self.page()["speeds"], "it is for the cards that are open")
+
+    def test_the_moments_of_the_game_itself_say_it_too(self):
+        knows_styles(self.game)
+        lay(self.game, "now-pixel", "now-water", views="123")
+        speed.keep(self.game / styles.MADE / "now-pixel-1.webp", measured(60))
+        its = self.page()["games"][0]["styles"]["shown"]
+        self.assertEqual({"pixel": {"fps": 60, "tone": "good", "says": "Runs smoothly on this computer"}, "water": None}, {one["id"]: one["speed"] for one in its})
+
+
+class CardTests(PageCase):
+    """The one line under the name of the look that is large."""
+    SAYS = {tone: speed.said(measured(fps)) for tone, fps in (("good", 143.2), ("fair", 62), ("poor", 14.2))}
+    SMOOTH, MAY, TOO_MUCH = ([["runs-here " + tone, its["says"]] for tone, its in SAYS.items()])
+    LINES = """const runs = (of = node) => { const seen = []; (function go(one) { if (/^runs-here/.test(one.cls || "") && !one.hidden) seen.push([one.className || one.cls, one.textContent]); [one.kids || []].flat(9).forEach(go); })(of); return seen; };
+        const knows = (now) => { studio.speeds = { "Q-1": now }; node.comes(); }; """
+
+    def studio(self):
+        return dict(super().studio(), speeds={"Q-1": self.speeds})
+
+    def card(self, code, **tones):
+        """What the code gives back. runs(): the lines that one sees, (how it is drawn, what it says); knows(): what the studio says from then on."""
+        self.speeds = {"scene-" + style: self.SAYS[tone] for style, tone in tones.items()}
+        return test_uu_sooner.TheCard.card(self, self.LINES + code, {})
+
+    def test_it_is_the_line_of_the_look_that_is_large(self):
+        seen = self.card("""const seen = [runs()]; for (const one of ["wood", "comic", "toy"]) { await press(easel("style-" + one)); seen.push(runs()); } return seen;""", toy="good", wood="fair", comic="poor")
+        self.assertEqual([[self.SMOOTH], [self.MAY], [self.TOO_MUCH], [self.SMOOTH]], seen)
+
+    def test_two_beside_each_other_have_one_each(self):
+        seen = self.card("""await press(easel("two")); return runs();""", toy="good", wood="fair", comic="poor")
+        self.assertEqual([self.SMOOTH, self.MAY], seen)
+
+    def test_nothing_stands_there_when_nothing_was_measured(self):
+        self.assertEqual([], self.card("return runs();"))
+
+    def test_one_that_was_not_measured_keeps_the_room_of_it_and_says_nothing(self):
+        self.assertEqual([["runs-here", "\u00a0"]], self.card("return runs();", wood="fair"), "else all below it would move from one look to the next")
+
+    def test_it_comes_by_itself_while_the_card_is_open(self):
+        seen = self.card("const before = runs(); knows({ 'scene-toy': %s }); return [before, runs()];" % json.dumps(self.SAYS["poor"]))
+        self.assertEqual([[], [self.TOO_MUCH]], seen)
+
+    def test_the_game_itself_in_other_styles_has_it_too(self):
+        self.speeds = {}
+        view = self.studio()
+        view["games"][0]["styles"] = {"shown": [{"id": name, "views": {"1": "x"}, "speed": its} for name, its in (("toy", self.SAYS["good"]), ("wood", None))], "flat": False}
+        code = "const node = otherStyles(studio.games[0]); " + self.LINES + "const seen = [runs()]; find([node], 'now/style-wood').on.click({}); return [...seen, runs()];"
+        self.assertEqual([[self.SMOOTH], [["runs-here", "\u00a0"]]], self.ask([view], code)[0])
 
 
 class ListTests(GameCase):

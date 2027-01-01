@@ -1005,6 +1005,10 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel-big figcaption > p { flex: 1 1 15rem; line-height: 1.4; }
 .easel-big figcaption b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.2; letter-spacing: -0.02em; }
 .easel-big figcaption .hint { font-size: var(--t-xs); vertical-align: middle; letter-spacing: 0; }
+/* How it runs on this computer: one line under the name. The words say it, and the point in front of them lets one find the better one. */
+.runs-here { display: block; margin-top: 4px; font-size: var(--t-sm); font-weight: 600; }
+.runs-here:is(.good, .fair, .poor)::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--grow); }
+.runs-here.fair::before { background: var(--yours); } .runs-here.poor::before { background: var(--stop); }
 .easel-more { display: flex; flex-wrap: wrap; gap: 8px; }
 .easel-big .here { flex: 1 1 100%; }
 .here:empty { display: none; }
@@ -5450,11 +5454,13 @@ const styled = (f) => f.choices.some((c) => (c.styles || []).length);
 const asExample = (c) => c.id === "real" && !c.picture && (styleOf(c.id).views || []).length === VIEWS.length;
 const inStyles = (slug, f, key) => f.choices.filter((c) => c.picture || asExample(c)).map((c) => asExample(c)
   ? { id: c.id, name: c.label, says: "", example: EXAMPLE, styles: [{ id: c.id, name: c.label, says: c.means.replace(/[^.!?]$/, "$&."), hint: c.id === f.suggest ? "suggested" : "", views: Object.fromEntries(VIEWS.map(([view], i) => [view, styleOf(c.id).views[i]])) }] }
-  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "", look: sketchName(c) + "-" + id, lacks: (view) => lackOf(key, sketchName(c) + "-" + id + "-" + view),
+  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "", look: sketchName(c) + "-" + id, lacks: (view) => lackOf(key, sketchName(c) + "-" + id + "-" + view), runs: () => wordsFor(wordsFor(studio.speeds || {}, questionIn(key), {}), sketchName(c) + "-" + id, null),
     views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })).filter((one) => !one.lacks("whole")) });
 /* A card is there before all its pictures are. What of one it still lacks: undefined when it is there, "" while it is being drawn, else why it does not come. */
 const questionIn = (key) => key.split("/").slice(3).join("/"), lackOf = (key, name) => wordsFor(wordsFor(studio.coming || {}, questionIn(key), {}), name, undefined);
 const lackOfOne = (one, view) => one.lacks ? one.lacks(view) : undefined;
+/* How quickly a look runs on this computer, {tone, says}, or null while nobody has measured it. */
+const speedOf = (one) => one.runs ? one.runs() : null;
 /* What stands in the place of such a picture is just as large, so nothing moves when it comes. */
 const inItsPlace = (size, ...lines) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#F3F8EE"/><g fill="#42584B" font-family="Segoe UI, system-ui, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle" font-size="' + size + '">'
   + lines.map((line, i) => '<text x="80" y="' + (45 + size * (0.35 + 1.3 * (i - (lines.length - 1) / 2))) + '">' + line + "</text>").join("") + "</g></svg>");
@@ -5736,9 +5742,9 @@ const firstOf = (set, s) => Math.max(0, set.styles.findIndex((one) => one.id ===
 function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const styles = () => sets[s.set].styles, big = el("div", "easel-big"), sides = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "pics"), about = el("p", "easel-says"), said = el("p", "sr");
   const shown = [0, 1].map((n) => {
-    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take && take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
+    const img = el("img"), b = el("b", "f"), says = el("span", "f"), runs = el("small", "runs-here"), act = take && take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says, runs), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
     if (!isLargeNow) img.addEventListener("click", () => openLarge());
-    return { node, mark, img, b, says, act };
+    return { node, mark, img, b, says, runs, act };
   });
   const openLarge = () => showEasel(key, sets, s, take, draw, views);
   const thumb = (what, label, press, also) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label.replace(/-/g, "-\u2060"), also ? el("small", "", also) : null)); img.alt = ""; b.img = img; return b; };  // no line ends within cut-outs
@@ -5762,13 +5768,16 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
       others.replaceChildren(...small);
     }
     (two ? [s.other, s.at] : [s.at]).forEach((i, n) => {
-      const one = list[i], { mark, img, b, says, act } = shown[n];
+      const one = list[i], { mark, img, b, says, runs, act } = shown[n], its = speedOf(one);
       onShow(img, sight(one, s.view, true));
       mark.textContent = set.example || "";
       mark.hidden = !set.example;
       img.alt = told(set.name, one.name, inWords(one, s.view));
       b.replaceChildren(one.name, ...(one.hint ? [" ", el("span", "hint", one.hint)] : []));
       says.textContent = one.says;
+      runs.className = "runs-here" + (its ? " " + its.tone : "");
+      runs.textContent = its ? its.says : "\u00a0";  // its room stays as soon as one of them has it, so nothing moves from one look to the next
+      runs.hidden = !list.some((other) => speedOf(other));
       if (act) act.say();
     });
     node.classList.toggle("two", two);
@@ -5784,7 +5793,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
     both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
-    said.textContent = told(pics.length ? set.name : "", list[s.at].name);
+    said.textContent = told(pics.length ? set.name : "", list[s.at].name, (speedOf(list[s.at]) || {}).says);
     if (isLargeNow) for (const b of [small[s.other], small[s.at], pics[s.set]]) if (b) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
   }
@@ -5798,7 +5807,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   node.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); turn(by); } });
   node.draw = draw;
   /* A picture that has come takes its place here, under the eyes and not under the hand: nothing but the picture changes, and the card stays the one that it is. */
-  const lacksNow = () => JSON.stringify(sets.map((set) => set.styles.map((one) => views.map(([view]) => lackOfOne(one, view) ?? 0))));
+  const lacksNow = () => JSON.stringify(sets.map((set) => set.styles.map((one) => [speedOf(one), views.map(([view]) => lackOfOne(one, view) ?? 0)])));
   let lacked = lacksNow();
   node.comes = () => { const now = lacksNow(); if (now !== lacked) { lacked = now; draw(); } };
   draw();
@@ -5891,7 +5900,7 @@ const wardrobe = {};
 function otherStyles(g) {
   const sign = JSON.stringify([g.slug, g.styles.shown, g.star && g.star.style]);
   if (wardrobe.sign === sign) return wardrobe.node;
-  const sets = [{ id: "now", name: "", styles: g.styles.shown.map((one) => ({ ...styleOf(one.id), hint: g.star && g.star.style === one.id ? "as it is now" : "", views: one.views })) }], s = { set: 0, at: 0, view: "1", other: -1 };
+  const sets = [{ id: "now", name: "", styles: g.styles.shown.map((one) => ({ ...styleOf(one.id), hint: g.star && g.star.style === one.id ? "as it is now" : "", views: one.views, runs: () => one.speed })) }], s = { set: 0, at: 0, view: "1", other: -1 };
   let many = 0;
   const node = easelOf("now", sets, s, (now) => {
     const row = el("div", "decide"), key = "styles/take" + (many ? "/" + many : ""), isNow = () => !!g.star && g.star.style === now()[0].id;
