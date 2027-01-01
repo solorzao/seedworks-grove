@@ -1,0 +1,183 @@
+"""Tests for the real game that grows out of its sketch (tools/grow.py; C12, C5), and for the switch at each place of the rules (tools/breaks.py)."""
+import json
+import re
+import shutil
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from test_a_worktree import Repos, write  # noqa: E402
+import breaks  # noqa: E402
+import godot_run  # noqa: E402
+import grow  # noqa: E402
+import records  # noqa: E402
+import whats_next  # noqa: E402
+
+TICKET = "---\nid: %s\ntitle: A hop\nstage: %s\nkind: %s\n---\n# A hop\n\n## Acceptance criteria\n- [ ] it hops (sim-test)\n\n## Out of scope\n- the rest\n\n" \
+    "## Evidence\n<!-- Filled at handoff. -->\n"
+
+TALK = "## The owl wakes\nOwl: Who is there?\n"
+
+
+class NameTests(unittest.TestCase):
+    def test_the_game_is_called_by_a_good_word_out_of_its_short_name(self):
+        for slug, name in (("owl-and-fireflies", "Owl"), ("lantern-fox", "LanternFox"), ("the-keepers-island", "KeepersIsland"), ("frog", "Frog"),
+                           ("2048", "The2048"), ("the", "The"), ("a-walk-in-the-snow", "Walk")):
+            self.assertEqual(name, grow.called(slug))
+
+
+class Grown(Repos):
+    """A studio with the real templates, the game `pong` that is still the template's own, and its sketch T-0003, which is done."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copytree(REPO / "templates", self.root / "templates", dirs_exist_ok=True, ignore=godot_run.LEFT_OUT)
+        shutil.rmtree(self.game)
+        shutil.copytree(REPO / "templates/godot-game", self.game, ignore=godot_run.LEFT_OUT)
+        write(self.game, {"game.json": json.dumps({"slug": "pong", "title": "The Owl", "engine": "godot"}), "docs/spec.md": "# The rules\n",
+                          **{"tickets/%s.md" % tid: TICKET % (tid, "ready", kind) for tid, kind in (("T-0001", "code"), ("T-0002", "code"), ("T-0003", "sketch"))}})
+        self.keep()
+        self.yes("create", "T-0003")
+        self.sketch = self.copy_of("T-0003")
+        rules = (self.sketch / grow.RULES).read_text(encoding="utf-8")
+        write(self.sketch, {grow.RULES: rules.replace("Reach = 46", "Reach = 147"), "Assets/Art/owl.svg": "<svg/>\n", "Assets/ASSUMED.txt": "It is night.\n",
+                            "Assets/Talk.txt": TALK, "Assets/Game/SketchTable.cs": "namespace Game.Runtime { public static class SketchTable { } }\n"})
+        (self.sketch / "Assets/Art/dot.svg").unlink()
+        self.stage("T-0003", "building")
+        self.yes("save", "T-0003", "-m", "a sketch to play", role="builder")
+        self.stage("T-0003", "done")
+        tried = mock.patch.object(grow, "record", return_value=[])
+        self.record = tried.start()
+        self.addCleanup(tried.stop)
+
+    def keep(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "As it is")
+
+    def stage(self, tid, to):
+        path = self.game / "tickets" / (tid + ".md")
+        write(self.game, {"tickets/%s.md" % tid: re.sub(r"(?m)^stage: .*", "stage: " + to, path.read_text(encoding="utf-8"))})
+        self.keep()
+
+    def read(self, name, tid="T-0001"):
+        return (self.copy_of(tid) / name).read_text(encoding="utf-8")
+
+
+class LaidTests(Grown):
+    def test_the_first_ticket_begins_with_the_game_as_its_sketch_was_under_its_own_names(self):
+        said = self.yes("create", "T-0001")
+        self.assertIn("The game as its sketch T-0003 was is laid into it", said)
+        copy = self.copy_of("T-0001")
+        self.assertIn("Reach = 147", self.read("Assets/Sim/PongGame.cs"))
+        self.assertIn("class PongTable", self.read("Assets/Game/PongTable.cs"))
+        self.assertIn("new PongView()", self.read("Assets/Game/Boot.cs"))
+        self.assertIn("return new PongGame();", self.read(grow.FACTORY))
+        self.assertIn("unknown value", self.read(grow.FACTORY))
+        for name in ("Assets/Art/owl.svg", "Assets/Talk.txt", "SimTests/StandIn.cs", "SimTests/Measure.cs"):
+            self.assertTrue((copy / name).is_file(), name)
+        for name in ("Assets/Sim/Pong", "Assets/Art/ball.svg", "Assets/Art/dot.svg", "Assets/ASSUMED.txt", grow.RULES, grow.STAND_IN):
+            self.assertFalse((copy / name).exists(), name)
+        code = {path.name: re.sub(r"//.*", "", path.read_text(encoding="utf-8")) for path in copy.rglob("*.cs")
+                if path.name not in ("EveryGame.cs", "Best.cs")}  # Best.cs asks whether it is in a sketch
+        self.assertEqual([], [name for name, text in code.items() if re.search(r"\bSketch\w*\b|Game\.Sim\.Pong|when Pong goes", text)])
+        self.assertNotIn('"move"', code["InputSource.cs"])
+
+    def test_it_is_saved_by_the_studio_and_the_ticket_says_what_is_there_and_what_is_not_as_it_should_be(self):
+        self.record.return_value = ["red: a round has no end"]
+        self.assertIn("what was not as it should be", self.yes("create", "T-0001"))
+        copy = self.copy_of("T-0001")
+        self.assertEqual("", self.git("status", "--porcelain", at=copy))
+        self.assertIn("The game as its sketch was\n\nStudio-Ticket: T-0001\nStudio-Role: system", self.git("log", "-1", "--format=%B", at=copy))
+        evidence = records.section_text(self.read("tickets/T-0001.md"), "Evidence")
+        for words in ("grows out of the sketch T-0003", "`Assets/Sim/PongGame.cs`", "At the beginning red: a round has no end"):
+            self.assertIn(words, evidence)
+        self.stage("T-0001", "building")
+        write(copy, {"Assets/Sim/PongGame.cs": self.read("Assets/Sim/PongGame.cs") + "// faster\n"})
+        self.assertIn("1 file:", self.yes("save", "T-0001", "-m", "faster", role="builder"))
+
+    def test_only_the_first_piece_of_a_game_that_is_still_the_templates_gets_it(self):
+        self.yes("create", "T-0001")
+        self.stage("T-0001", "building")
+        self.assertNotIn("sketch", self.yes("create", "T-0002"))
+        self.assertTrue((self.copy_of("T-0002") / "Assets/Sim/Pong/PongGame.cs").is_file())
+
+    def test_without_a_sketch_that_can_be_played_all_is_as_ever(self):
+        self.stage("T-0003", "blocked")
+        self.assertNotIn("sketch", self.yes("create", "T-0001"))
+        self.assertTrue((self.copy_of("T-0001") / "Assets/Sim/Pong/PongGame.cs").is_file())
+
+    def test_a_sketch_of_an_older_studio_begins_as_the_newest_programs_do(self):
+        """The owl's had begun before there was a pause, and the game would have opened without one."""
+        name = "Assets/Game/Boot.cs"
+        mine = (self.sketch / name).read_text(encoding="utf-8")
+        write(self.game, {name: (self.game / name).read_text(encoding="utf-8") + "// of a newer studio\n"})
+        self.keep()
+        self.yes("create", "T-0001")
+        self.assertEqual(mine.replace("SketchView", "PongView") + "// of a newer studio\n", self.read(name))
+
+    def test_what_the_sketch_changed_of_the_kit_comes_and_what_is_newer_here_stays(self):
+        name, other = "Assets/Game/Kit/Ease.cs", "Assets/Game/Kit/Dots.cs"
+        was = {one: (self.game / one).read_text(encoding="utf-8") for one in (name, other)}
+        self.stage("T-0003", "building")
+        write(self.sketch, {name: was[name] + "// of the sketch\n", other: was[other] + "// of the sketch\n"})
+        self.yes("save", "T-0003", "-m", "the kit", role="builder")
+        self.stage("T-0003", "done")
+        write(self.game, {other: was[other] + "// of a newer studio\n"})
+        self.keep()
+        self.yes("create", "T-0001")
+        self.assertTrue(self.read(name).endswith("// of the sketch\n"))
+        self.assertTrue(self.read(other).endswith("// of a newer studio\n"))
+        self.assertIn("`%s` of the sketch was not taken" % other, self.read("tickets/T-0001.md"))
+
+
+class AheadTests(Grown):
+    """While the person reads the plan, the tests of its first ticket are written already."""
+
+    def ticket(self, tid="T-0001", stage="ready", kind="code"):
+        return {"id": tid, "stage": stage, "kind": kind, "request_ref": "", "experiment_ref": ""}
+
+    def test_they_are_those_of_the_first_ticket_of_a_game_that_grows_out_of_its_sketch(self):
+        first = lambda *tickets, shown=(): (whats_next._first_of_plan(self.game, tickets, shown) or {}).get("id")  # noqa: E731
+        self.assertEqual("T-0001", first(self.ticket("T-0002"), self.ticket(), self.ticket("T-0003", "done", "sketch")))
+        self.assertEqual("T-0002", first(self.ticket("T-0002"), self.ticket(stage="backlog")), "the tech lead has said which one is ready")
+        self.assertEqual("T-0001", first(self.ticket(stage="backlog")))
+        self.assertIsNone(first(self.ticket(stage="backlog"), shown=["T-0001"]), "a text that the question shows stays as it is")
+        self.assertIsNone(first(self.ticket(kind="playtest")))
+        self.stage("T-0003", "blocked")
+        self.assertIsNone(first(self.ticket()))
+
+    def test_qa_saves_them_while_the_ticket_is_ready_and_a_plan_that_has_changed_is_seen(self):
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"SimTests/Tests.cs": self.read("SimTests/Tests.cs") + "// one more\n"})
+        self.assertIn("1 file:", self.yes("save", "T-0001", "-m", "T-0001: tests", role="qa"))
+        self.assertFalse(whats_next._other_by_now(self.game, "T-0001"), "what the studio wrote into the Evidence is no change of the plan")
+        write(self.game, {"docs/spec.md": "# The rules\nFour lives.\n"})
+        self.keep()
+        self.assertTrue(whats_next._other_by_now(self.game, "T-0001"))
+        self.yes("update", "T-0001")
+        self.assertFalse(whats_next._other_by_now(self.game, "T-0001"))
+
+
+class BreakTests(unittest.TestCase):
+    def test_each_number_and_each_if_of_the_rules_has_a_switch_and_nothing_that_cannot_be_called_there(self):
+        text, places = breaks.broken('const int U = 1000;\ncase 1:\nif (Y < 30 * U) { Y = 5; Say("7"); }\nif (Near(a, 3)) Found++; // 9\nw.Int("x", 4);\nX = 0;\n', 1)
+        self.assertEqual(["const int U = 1000;", "case 1:", 'if (Y < 30 * U) { Y = 5; Say("7"); }',
+                          "if (Break.Turn(2, Near(a, Break.Number(1, 3)))) Found++; // 9", 'w.Int("x", 4);', "X = 0;", ""], text.split("\n"))
+        self.assertEqual([(4, "3 larger"), (4, "the `if` turned round")], places)
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "needs .NET")
+class BuiltTests(Grown):
+    def test_the_small_game_of_the_template_builds_as_a_real_one_and_its_tests_are_green(self):
+        self.yes("create", "T-0001")
+        mock.patch.stopall()
+        self.assertEqual([], grow.record(self.copy_of("T-0001"), 500))
+
+
+if __name__ == "__main__":
+    unittest.main()

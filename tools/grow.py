@@ -30,6 +30,7 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 
 RULES, STAND_IN, FACTORY = "Assets/Sim/Sketch.cs", "Assets/Sim/StandIn.cs", "Assets/Sim/GameFactory.cs"
+BOOT = "Assets/Game/Boot.cs"
 SAMPLE, EXPECTED = "tests/tapes/sample.json", "tests/expected.json"
 LEFT = ("Assets/ASSUMED.txt",)
 SMALL = {"a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "with", "my", "your", "our", "his", "her"}
@@ -83,11 +84,13 @@ def lay(game, name, given, changed, base):
     for path in [*older.PONGS[:-1], *(one + ".uid" for one in older.PONGS[:2])]:
         (game / path).unlink(missing_ok=True)
     shutil.rmtree(game / "Assets/Sim/Pong", ignore_errors=True)
+    if (game / BOOT).is_file():  # the newest one: the sketch may have begun with that of an older studio
+        put(BOOT, (game / BOOT).read_bytes().replace(b"PongView", b"SketchView"))
     for path, data in sorted(given.items()):
         if path in LEFT or path.startswith("Assets/Tests/") or path.endswith((".uid", ".import", ".gdignore")):
             continue
         its, code = game / path, path.endswith(".cs")
-        if its.is_file() and path not in (FACTORY, "Assets/Game/Boot.cs"):  # a file of every game
+        if its.is_file() and path != FACTORY:  # a file of every game
             if path not in changed:
                 continue
             was = base(path)
@@ -107,6 +110,8 @@ def lay(game, name, given, changed, base):
         where = path.relative_to(fc.studio_root() / "templates" / "grown").as_posix()
         put(where, renamed(path.read_bytes()))
         came.append(where)
+    if (game / BOOT).is_file():
+        put(BOOT, renamed((game / BOOT).read_bytes()))
     keys = game / "Assets/Game/InputSource.cs"
     if keys.is_file():
         put("Assets/Game/InputSource.cs", MOVE.sub("", keys.read_bytes().decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape"))

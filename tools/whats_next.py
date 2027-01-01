@@ -28,7 +28,8 @@ pages say what the game is. What else is missing in the first stage is one small
 When nobody has answered the first form about a new game for five minutes, the pictures and the sketch are named all the same, from the idea
 alone (sketch.waits): the bell works the list out anew every minute, so it wakes the studio then.
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
-is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it.
+is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it. While they read the plan, the tests of its
+first ticket are written in its copy, when the game grows out of the sketch (tools/grow.py): the ticket stays in ready, and nothing is built.
 When everything that is planned for a stage is built, somebody looks at the game who sees it for the first time (`look`), and the person is asked
 what of it they want: once, and again when something else has come into the game. The question about "<game> suggestions" says that there was a
 look, unless it was taken back, or a note in the log when nothing was found. No gate and no question waits for it.
@@ -584,7 +585,8 @@ def _of_game(view, asked, slug, title, state, folder):
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
             add("plan", ["plan"], "Write the plan from your concept", story + (
                 "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
-                "the agent goes by them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads them once more before it hands over. "
+                "the agent goes by them, by Assets/ASSUMED.txt and by Assets/Talk.txt beside them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads "
+                "them once more before it hands over. "
                 "Commit what it has written, and ask nothing yet: this list names the plan again when the sketch can be played%(differs)s") % {
                     "place": place, "wishes": wishes, "differs": differs})
         elif free("plan") and "tech-lead" not in roles and not making:

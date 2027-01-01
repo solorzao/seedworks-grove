@@ -2114,7 +2114,7 @@ function sketchBox(g, above) {
   if (above) sketchTalk = null;  // what is written there stands in it when it comes back
   return el("div", "first", studio.screen ? play("btn go") : null,
     idea,
-    el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
+    el("p", "", "This is a quick sketch. It shows how your game plays and looks, and the real game grows out of it."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
     above ? null : [assumedIn(g), talkOf(g.slug, s.ticket)], said);  // what comes above the box would push it away from under their hands
 }

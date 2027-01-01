@@ -4,10 +4,6 @@
 // Same seed + same ticks + same tuning => same counters, every time.
 // The pictures and the film of a whole round are made of what it does, too: python tools/godot_run.py picture <game> --played
 //
-// The stand-in of the quick sketch (Assets/Sim/StandIn.cs in its copy) fits in here. Its Play becomes StandIn, with
-// `const int hand = 1;` as the first line (the fair one) and its tables beside it, its Over becomes Over, and what it
-// knows of the sketch's rules gets the names of the real ones.
-//
 // Protected by control C5: the builder role may not edit this file.
 
 using System.Collections.Generic;

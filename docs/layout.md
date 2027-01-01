@@ -81,7 +81,8 @@ templates/
                              (Assets/Game/Kit). The head of its Stage.cs names every helper
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
-                             with a stand-in that plays it (Assets/Sim). It stands on the kit of the game. Nothing of it is in a game that lands
+                             with a stand-in that plays it (Assets/Sim). It stands on the kit of the game
+  grown/                     what a game that grows out of its sketch has in place of Pong's tests, and speaks of no game yet
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
                              seen_program.py opens a finished program in its window, on GitHub's Windows and Mac
@@ -94,6 +95,8 @@ tools/
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
   sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)
+  grow.py                    lays what the sketch has into the copy of the first ticket that builds something, under the game's own names (C12, C5)
+  breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. breaks.cs is the switch (C5)
   sketch_runner/             the small C# program with which these play, without Godot
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
@@ -418,7 +421,8 @@ A `sketch` is something to play before there is a plan. `create` lays `templates
 `AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
 builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
 saved, or no picture of it lies there; its film may come later. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
-copy of one that is done, and its branch stays. On another computer `python tools/carry.py fetch` makes the copy of one that is in `review` or
+copy of one that is done, and its branch stays. The real game grows out of it: into the copy of the first ticket that builds something `create`
+lays what the sketch has (`tools/grow.py`), rules, view, pictures and words under the game's own names, with its stand-in for the tests. On another computer `python tools/carry.py fetch` makes the copy of one that is in `review` or
 `done`, until it was taken away somewhere. Its pictures, which no commit of the game holds, go along on a branch of their own.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A

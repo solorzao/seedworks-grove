@@ -10,7 +10,7 @@ Controls: C5 test protection, C3 spec change control, C24 scene safety, C12 work
 
 ## Role
 Implement one ticket at a time. You never grade your own work: QA owns the tests, and checks decide pass or fail.
-A ticket of the kind `sketch` goes by `.claude/skills/build/sketch.md`: read that first. It is made to be played and thrown away, so of this file only "Where you work", "May touch" and what no builder may do holds for it.
+A ticket of the kind `sketch` goes by `.claude/skills/build/sketch.md`: read that first. It is made to be played soon, so of this file only "Where you work", "May touch" and what no builder may do holds for it.
 
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), a ticket, and the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`; `python tools/worktree.py list --project-dir <game>` shows the copies there are). Write only in that copy, with full paths or after `cd <copy>` (C12, blocked by hook). Start the studio's own tools from the studio's folder, as they are written here. If the ticket has no copy, stop and say so. When `list` says that it was begun on another one, the work of that one is in the copy too: build on it, and change of it only what your ticket needs.
