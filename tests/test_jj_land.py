@@ -78,6 +78,38 @@ static class Program
         for (int t = 0; t < 400; t++) land.Walk(ref tx, ref tz, 0, -70, one);
         Console.WriteLine($"past {tz < 25 * M}");
 
+        // From anywhere to anywhere, round a wood, houses and posts, in real steps, by somebody who now and then errs.
+        Spots houses = new Spots(2600, new Spot(-14 * M, 32 * M), new Spot(-4 * M, 44 * M), new Spot(6 * M, 34 * M)), posts = land.Strew(9, 60, -10, 35, 50, 1, 200);
+        Spots[] all = { wood, houses, posts };
+        (int, int) Any()
+        {
+            while (true)
+            {
+                int ax = chance.NextRange(-95 * M, 95 * M), az = chance.NextRange(-95 * M, 95 * M);
+                if (land.Dry(ax, az) && land.Steep(ax, az) < 80 && Array.TrueForAll(all, one => one.Gap(ax, az) >= 0)) return (ax, az);
+            }
+        }
+        int there = 0, nowhere = 0, longest = 0; long went = 0; bool alike = true;
+        for (int n1 = 0; n1 < 60; n1++)
+        {
+            (int gx, int gz) = Any(); (int ax, int az) = Any(); int within = n1 % 3 == 0 ? 500 : 2500, step = n1 % 4 == 3 ? 130 : 75, t = 0;
+            Land cold = n1 < 3 ? Made(7) : land; // one of whom nobody has asked anything yet
+            for (; t < 9000; t++)
+            {
+                bool can = land.Way(ax, az, gx, gz, within, step, out int dx, out int dz, all);
+                if (n1 < 3) alike &= can == cold.Way(ax, az, gx, gz, within, step, out int ex, out int ez, all) && dx == ex && dz == ez;
+                if (!can) { nowhere++; break; }
+                if (dx == 0 && dz == 0) { if ((long)(gx - ax) * (gx - ax) + (long)(gz - az) * (gz - az) <= (long)within * within) there++; break; }
+                if (n1 % 5 == 0 && chance.NextInt(100) < 8) dx = -dx;
+                land.Walk(ref ax, ref az, dx, dz, all);
+                unchecked { went = went * 31 + ax * 7L + az; }
+            }
+            longest = Math.Max(longest, t);
+        }
+        Console.WriteLine($"way {there} {nowhere} {alike} {longest < 9000} {went}");
+        Spots ring = new Spots(1500, Enumerable.Range(0, 24).Select(k => new Spot(-10 * M + 6 * Land.Sin(k * 15), 40 * M + 6 * Land.Sin(k * 15 + 90))).ToArray());
+        Console.WriteLine($"shut {land.Way(20 * M, 30 * M, -10 * M, 40 * M, 1000, 75, out _, out _, ring)} {land.Way(-9 * M, 41 * M, -12 * M, 40 * M, 1000, 75, out _, out _, ring)} {land.Way(20 * M, 30 * M, -10 * M, 40 * M, 1000, 75, out _, out _)}");
+
         int sx = -10 * M, sz = 140 * M, top = -9999;
         for (int t = 0; t < 3000; t++) { land.Sail(ref sx, ref sz, t % 900 < 450 ? 40 : -40, -80); top = Math.Max(top, land.Height(sx, sz)); }
         Console.WriteLine($"sail {top <= -700} {sz < 120 * M}");
@@ -173,6 +205,12 @@ class LandTests(unittest.TestCase):
 
     def test_one_slides_past_a_tree_and_a_boat_stays_on_the_water(self):
         self.assertEqual((self.said["past"], self.said["sail"]), ("True", "True True"))
+
+    def test_one_finds_the_way_from_anywhere_to_anywhere_and_it_is_the_same_whoever_has_asked_before(self):
+        self.assertEqual(self.said["way"].rsplit(" ", 1), ["60 0 True True", "-1139690655906782890"], "arrived, no way, the same, in time, and the sum of all steps")
+
+    def test_there_is_no_way_through_a_ring_of_stones_but_within_it(self):
+        self.assertEqual(self.said["shut"], "False True True")
 
     def test_what_is_strewn_lies_right(self):
         self.assertEqual(self.said["strewn"], "True True True True True")
