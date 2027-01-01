@@ -2,6 +2,7 @@
 import json
 import re
 import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -133,6 +134,16 @@ class LaidTests(Grown):
         self.assertTrue(self.read(name).endswith("// of the sketch\n"))
         self.assertTrue(self.read(other).endswith("// of a newer studio\n"))
         self.assertIn("`%s` of the sketch was not taken" % other, self.read("tickets/T-0001.md"))
+
+
+class RecordTests(Repos):
+    def test_a_build_that_had_no_time_leaves_nothing_half_done_and_the_ticket_says_how_it_is_done_later(self):
+        write(self.game, {"SimTests/obj/half.json": ""})
+        with mock.patch.object(shutil, "which", lambda name: name), \
+                mock.patch.object(godot_run, "completed", side_effect=subprocess.TimeoutExpired("dotnet", 1)):
+            said = grow.record(self.game)
+        self.assertEqual((1, True), (len(said), "python tools/grow.py try" in said[0]))
+        self.assertFalse((self.game / "SimTests/obj").exists(), "the next build would take what is empty for whole")
 
 
 class AheadTests(Grown):

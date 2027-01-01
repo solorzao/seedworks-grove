@@ -139,6 +139,8 @@ def record(game, limit=LIMIT):
         red = ["red: " + records.one_line(name + ": " + why) for name, why in re.findall(r"(?m)^  FAIL  (.*)\n\s+(.*)$", of.simtests().stdout)]
         return red[:SHOWN] + (["and %d more are red" % (len(red) - SHOWN)] if len(red) > SHOWN else [])
     except subprocess.TimeoutExpired:
+        for half in ("bin", "obj"):  # a build that was stopped leaves files behind that are empty, and the next one takes them for whole
+            shutil.rmtree(game / "SimTests" / half, ignore_errors=True)
         return ["nobody knew whether it builds, for the computer was busy, and %s may still be that of Pong. First of all:  python tools/grow.py try %s" % (
             SAMPLE, fc.typed(game))]
     except OSError as e:

@@ -13,7 +13,7 @@ You make a small game of a person's idea, quick but whole, in the look they chos
    - The first key of the game begins the round, and there is no title page. A round takes half a minute to two.
    - What the idea names is the clock and the danger, and one sees it coming: a storm that draws nearer, no bare number.
    - A story one cannot lose has no clock and no danger: a walk with much to see, few sentences that leave one curious (`Assets/Talk.txt`, see `Assets/Sim/Talk.cs`) and one moment that one feels, with a `Melody` and `Sounds.Moment`. The good stand-in is only quicker.
-   - `Assets/ASSUMED.txt`: what you chose because nobody has said it (who, why, the end), one to five short sentences, a line each. The plan goes by it meanwhile.
+   - `<copy>/Assets/ASSUMED.txt`: what you chose because nobody has said it (who, why, the end), one to five sentences, a line each. The plan goes by it meanwhile.
    - Be generous: what looks like touching counts. In three dimensions the rules stay flat, and height is only for the eye.
 3. **Try it**: `python tools/sketch.py try <copy>`. Three stand-ins play twenty rounds each: clumsy, fair, good. The good one has to be clearly better than the clumsy one, in points or rounds won, and that one sometimes misses the goal. Three changes of numbers at most.
 4. **The picture**: only now `python tools/drafts.py chosen <game> --wait 240` (`timeout: 300000`): the pictures are drawn meanwhile. It names the one they clicked, or the one the studio suggests, and what they have said about the look, which counts more. `python tools/drafts.py show <game> a` draws one to open with Read.
