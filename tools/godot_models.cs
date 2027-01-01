@@ -378,7 +378,7 @@ namespace Game.Runtime
             Found steered = all.Where(one => one.Gone > 1f && one.Looks > 0).OrderByDescending(one => one.Looks).FirstOrDefault();
             int Rank(Found one) // what matters most is made first, for somebody may be waiting for it
             {
-                return one == steered ? 0 : one.Like != null ? 9 : one.Kind == "people" ? one.Own || Who(one) != "" ? 1 : 2 : one.Kind == "animals" ? 3 : one.Own && !one.Nested ? 4 : one.Kind == "buildings" ? 5 : one.Nested ? 7 : one.Arg != "" ? 8 : 6;
+                return one.Like != null ? 9 : one == steered ? 0 : one.Kind == "people" ? one.Own || Who(one) != "" ? 1 : 2 : one.Kind == "animals" ? 3 : one.Own && !one.Nested ? 4 : one.Kind == "buildings" ? 5 : one.Nested ? 7 : one.Arg != "" ? 8 : 6;
             }
             if (all.Count > Most) GD.Print("@ more " + (all.Count - Most));
             return all.OrderBy(Rank).Take(Most).ToList();
