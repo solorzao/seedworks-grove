@@ -233,6 +233,11 @@ class TestSomebodyComesBack(PageCase):
         self.assertRegex(first[1], r"^The studio worked for 4 hours in that time, and has waited for you since .*\d\d.*\.$")
         self.assertEqual((first[2], later, shown), ("See what is new", first, True))  # what the person sees happen is no news from their absence
 
+    def test_one_click_leads_to_the_game_that_has_grown_meanwhile(self):
+        code = """here(at(9), at(8)); const g = studio.games[0], there = () => !!find(awayWords().filter(Boolean), "sky/game"); studio.news = [done("T-0001", 7)];
+          const none = there(); g.picture = at(7); const grown = there(); studio.news = [done("T-0001", 7, "ticket.blocked")]; return [none, grown, there()];"""
+        self.assertEqual(self.back(code), [False, True, False])
+
     def test_the_list_begins_with_what_went_wrong_and_then_what_was_built(self):
         code = """here(at(9), at(8)); studio.game.demo.tickets.list = [{ id: "T-0009", kind: "playtest" }];
           studio.news = [done("Q-1", 1, "question.closed"), done("T-0009", 1.5), done("T-0001", 7), done("T-0002", 6), done("T-0003", 6.5, "ticket.blocked")];
@@ -705,6 +710,11 @@ class TestPlaying(PageCase):
         self.assertTrue(same)
         self.assertEqual(seen, ["2026-12-31T08%3A00%3A00Z"] * 2 + ["2026-12-31T09%3A00%3A00Z", 0])
         self.assertIn('for (const box of document.querySelectorAll(".look-now")) box.draw();', self.script.split("\nfunction render() {")[1].split("\n}")[0])
+
+    def test_a_sketch_that_was_made_before_their_answers_says_so(self):
+        code = self.SKETCH + """const idea = () => see().words.includes("Made from your idea alone. Your answers are not in it yet."), got = [];
+          for (const alone of [true, false]) { g.sketch = { ...there, alone }; got.push(idea()); g.picture = at; got.push(idea()); g.picture = ""; g.sketch = { ...there, state: "making", alone }; got.push(idea()); } return got;"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [True] * 3 + [False] * 3)
 
     def test_what_went_wrong_in_the_window_of_the_sketch_is_said_also_to_who_writes_beside_it(self):
         code = self.SKETCH + """g.sketch = there; const room = find(drawn("games"), "sketch/demo/words"); room.value = "A bigger"; document = { activeElement: sketchTalk.box.area };

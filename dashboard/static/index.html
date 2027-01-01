@@ -489,6 +489,7 @@ p + .made { margin-top: 18px; }
 .plot .first.calm:has(.btn) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .plot .first > div { flex: 1 1 100%; }
 .plot .first .typed { margin: 12px 0; }
+.plot .first .trouble { margin-bottom: 12px; }
 .program { margin-top: 10px; font-size: var(--t-sm); }
 .program p { margin-top: 6px; }
 .new-game { display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; background: var(--veil); border: 2px dashed var(--ink-soft); border-radius: var(--r-lg); padding: 11px 14px; font-weight: 600; font-size: var(--t-sm); }
@@ -1716,7 +1717,9 @@ function awayWords() {
   const why = later ? "" : run.paused ? "you have held the studio since " + when(run.paused) : ["none", "ended"].includes(run.state) ? "the studio has not worked by itself" + (run.state === "ended" && run.at ? " since " + when(run.at) : "")
     : ["failed", "silent"].includes(run.state) ? "the studio had stopped" : rests && waits ? "the studio has waited for you" + (still ? " since " + when(still) : "") : rests ? "the studio had nothing left to do" : "";
   const long = worked >= 6e4 ? ["The studio worked for ", spell(worked), " in that time", waited ? ", and has waited for you since " + when(still) : rested >= 6e4 ? ", and rested for " + spell(rested) : "", "."] : null;
+  const grown = !sketchWords() && studio.games.find((g) => g.picture && !g.problem && games.has(g.slug));  // the joy of it: what the game looks like now
   return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
+    grown ? el("div", "sky-do", button("btn small first", "sky/game", () => { goTo(grown.slug); const row = byKey("game/" + grown.slug); focusOn(row); row.scrollIntoView({ block: "start", behavior: smoothly() }); }, "Look at the game")) : null,
     news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => focusOn(byId("news-h"), true), "See what is new")) : null];
 }
 /* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */
@@ -1935,13 +1938,14 @@ function sketchBox(g, above) {
   const s = g.sketch, soon = goesOnNow() || underWay(g.slug);
   const kept = !above && unsentTalk(g.slug) ? talkOf(g.slug, s ? s.ticket : "") : null;
   if (!s || (g.picture && (s.state === "making" || !studio.screen))) return kept && el("div", "first", el("p", "", "The sketch cannot be played any more. You can still send what you wrote."), kept);
+  const idea = s.alone ? el("p", "", "Made from your idea alone. Your answers are not in it yet.") : null, trouble = above ? [] : sketchTrouble(g.slug), said = trouble.length ? el("div", "trouble", problemWords(trouble)) : null;
   if (s.state === "making") return el("div", "first calm", el("p", "", "A first sketch of your game is being made. ", !soon ? "It goes on when the studio is at work again." : Date.now() - Date.parse(s.since) > LONG ? "It takes longer than usual." : "You can play it in a few minutes."),
-    when(s.since) ? el("small", "soft num", "since " + when(s.since)) : null, kept);
+    idea, when(s.since) ? el("small", "soft num", "since " + when(s.since)) : null, kept);
   const play = (cls) => button(cls, "sketch/" + g.slug, (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch");  // it decides nothing
-  if (g.picture) return el("div", "first calm", el("p", "soft small", "Its first sketch is still here."), play("btn small"), problemWords(sketchTrouble(g.slug)), kept);
+  if (g.picture) return el("div", "first calm", el("p", "soft small", "Its first sketch is still here."), play("btn small"), idea, said, kept);
   if (above) sketchTalk = null;  // what is written there stands in it when it comes back
   return el("div", "first", studio.screen ? play("btn go") : null,
-    above ? null : problemWords(sketchTrouble(g.slug)),
+    said, idea,
     el("p", "", "This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards."),
     studio.screen ? null : el("p", "soft small", "There is no button to play it, because there is no screen here that its window could open on."),
     above ? null : talkOf(g.slug, s.ticket));
@@ -3244,7 +3248,7 @@ section("waiting", () => {
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  const older = items ? d.past.filter(Boolean).length - 1 : 0, last = d.past.findLastIndex(Boolean);  // what waits must be seen without scrolling, so of what was settled only the newest stands above it
+  const older = d.past.filter(Boolean).length - 1, last = d.past.findLastIndex(Boolean);  // what waits must be seen without scrolling, so of what was settled only the newest stands above it. Where nothing waits, a wall of old answers would be the first thing that they see
   put(trail, [older > 0 ? line("past", "more", String(d.told) + older, icon("i-dots", 24), button("link", "all/past", () => { d.told ? opened.delete("past") : opened.add("past"); redraw("waiting"); },
       d.told ? "Show only the last thing that you decided" : "Show " + (older > 1 ? older + " earlier decisions" : "an earlier decision"))) : null,
     ...d.past.map((p, i) => p && (older < 1 || d.told || i === last) && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),

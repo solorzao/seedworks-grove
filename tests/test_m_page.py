@@ -352,9 +352,10 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(self.page.count('classList.remove("moved")'), 1)  # a second after the hand is back, and not before
 
     def test_what_waits_is_seen_without_scrolling_past_what_was_decided(self):
-        """After four answers the page said that one thing waits, and showed nothing but the four answers in the whole window."""
+        """After four answers the page said that one thing waits, and showed nothing but the four answers in the whole window.
+        Where nothing waited they stood there still, above all that was new."""
         path = self.section("waiting")
-        self.assertIn("older = items ? d.past.filter(Boolean).length - 1 : 0", path)
+        self.assertIn("older = d.past.filter(Boolean).length - 1,", path)
         self.assertIn("p && (older < 1 || d.told || i === last) && line(", path)
         self.assertIn('told: opened.has("past")', path)  # else the button would change nothing: a section is drawn when what it shows has changed
 
