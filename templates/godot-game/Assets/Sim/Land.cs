@@ -186,7 +186,7 @@ namespace Game.Sim
 
         // ---- the way to a place ----
 
-        private const int Grain = M / 2, Beside = 70, Goals = 32, Lengths = 22; // how fine the net is, the room left beside it, what is kept, and the longest thread
+        private const int Grain = M / 2, Room = 70, Goals = 32, Lengths = 22; // how fine the net is, the room left beside it, what is kept, and the longest thread
         private static readonly int[] Right = { 1, 0, -1, 0, 1, -1, -1, 1 }, Down = { 0, 1, 0, -1, 1, 1, -1, -1 };
         private readonly List<Net> _nets = new List<Net>();
 
@@ -249,8 +249,8 @@ namespace Game.Sim
                 if (i < 0 || j < 0 || i >= Side || j >= Side) return false;
                 int n = j * Side + i, x = At(i), z = At(j);
                 if (_free[n] == 0)
-                    _free[n] = (byte)(Land.Amiss(x - Beside, z - Beside, false, Standing) == 0 && Land.Amiss(x + Beside, z + Beside, false, Standing) == 0
-                        && Land.Amiss(x + Beside, z - Beside, false, Standing) == 0 && Land.Amiss(x - Beside, z + Beside, false, Standing) == 0 ? 1 : 2);
+                    _free[n] = (byte)(Land.Amiss(x - Room, z - Room, false, Standing) == 0 && Land.Amiss(x + Room, z + Room, false, Standing) == 0
+                        && Land.Amiss(x + Room, z - Room, false, Standing) == 0 && Land.Amiss(x - Room, z + Room, false, Standing) == 0 ? 1 : 2);
                 return _free[n] == 1;
             }
 
@@ -486,15 +486,21 @@ namespace Game.Sim
                 if (then == 0 || then < now) { x += dx; z += dz; return true; }
                 if (Wall(x + dx, z + dz, standing) != null) return false; // a corner between two walls
             }
-            for (int turn = 0; turn <= 90; turn += 15)
+            for (int turn = 0; turn < 90; turn += 15)
                 for (int side = 1; side >= (turn == 0 ? 1 : -1); side -= 2)
+                    if (Turned(ref x, ref z, dx, dz, side * turn, now, sails, standing)) return true;
+            // Straight against something: along it to the side where a way on is nearer, and to neither when there is none within three metres. Else it trembles to and fro
+            long step = Math.Max(1, Root((long)dx * dx + (long)dz * dz));
+            bool[] open = { true, true };
+            for (int far = 150; far <= 3 * M; far += 150)
+                for (int side = 1; side >= -1; side -= 2)
                 {
-                    long cos = Sin(90 + turn), sin = side * Sin(turn), slow = Math.Max(M / 4, cos); // the farther it turns away the slower it goes
-                    int nx = x + (int)((dx * cos - dz * sin) / M * slow / M), nz = z + (int)((dx * sin + dz * cos) / M * slow / M);
-                    int then = Amiss(nx, nz, sails, standing);
-                    if (then > 0 && then >= now) continue; // who stands where nobody can may come out
-                    x = nx; z = nz;
-                    return true;
+                    int n = side > 0 ? 0 : 1, px = x - (int)(dz * side * far / step), pz = z + (int)(dx * side * far / step);
+                    if (!open[n]) continue;
+                    int there = Amiss(px, pz, sails, standing);
+                    open[n] = there == 0 || there < now;
+                    for (int turn = 75; open[n] && turn > 0; turn -= 30)
+                        if (Turned(ref px, ref pz, dx, dz, side * turn, there, sails, standing)) return Turned(ref x, ref z, dx, dz, side * 90, now, sails, standing);
                 }
             return false;
         }
@@ -505,6 +511,17 @@ namespace Game.Sim
             foreach (Spots all in standing)
                 if (all.Built) foreach (Spot one in all.All) if (one.Is != Game.Sim.Built.Any && one.Off(x, z, 0) < 300) return one;
             return null;
+        }
+
+        /// <summary>One step so many degrees beside where it wants to go, if one can be there.</summary>
+        private bool Turned(ref int x, ref int z, int dx, int dz, int turn, int now, bool sails, Spots[] standing)
+        {
+            long cos = Sin(90 + turn), sin = Sin(turn), slow = Math.Max(M / 4, cos); // the farther it turns away the slower it goes
+            int nx = x + (int)((dx * cos - dz * sin) / M * slow / M), nz = z + (int)((dx * sin + dz * cos) / M * slow / M);
+            int then = Amiss(nx, nz, sails, standing);
+            if (then > 0 && then >= now) return false; // who stands where nobody can may come out
+            x = nx; z = nz;
+            return true;
         }
 
         /// <summary>0 where one can be, else how far from it.</summary>

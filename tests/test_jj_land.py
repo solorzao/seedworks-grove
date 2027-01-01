@@ -89,7 +89,7 @@ static class Program
                 if (land.Dry(ax, az) && land.Steep(ax, az) < 80 && Array.TrueForAll(all, one => one.Gap(ax, az) >= 0)) return (ax, az);
             }
         }
-        int there = 0, nowhere = 0, longest = 0; long went = 0; bool alike = true;
+        int arrived = 0, nowhere = 0, longest = 0; long went = 0; bool alike = true;
         for (int n1 = 0; n1 < 60; n1++)
         {
             (int gx, int gz) = Any(); (int ax, int az) = Any(); int within = n1 % 3 == 0 ? 500 : 2500, step = n1 % 4 == 3 ? 130 : 75, t = 0;
@@ -99,16 +99,34 @@ static class Program
                 bool can = land.Way(ax, az, gx, gz, within, step, out int dx, out int dz, all);
                 if (n1 < 3) alike &= can == cold.Way(ax, az, gx, gz, within, step, out int ex, out int ez, all) && dx == ex && dz == ez;
                 if (!can) { nowhere++; break; }
-                if (dx == 0 && dz == 0) { if ((long)(gx - ax) * (gx - ax) + (long)(gz - az) * (gz - az) <= (long)within * within) there++; break; }
+                if (dx == 0 && dz == 0) { if ((long)(gx - ax) * (gx - ax) + (long)(gz - az) * (gz - az) <= (long)within * within) arrived++; break; }
                 if (n1 % 5 == 0 && chance.NextInt(100) < 8) dx = -dx;
                 land.Walk(ref ax, ref az, dx, dz, all);
                 unchecked { went = went * 31 + ax * 7L + az; }
             }
             longest = Math.Max(longest, t);
         }
-        Console.WriteLine($"way {there} {nowhere} {alike} {longest < 9000} {went}");
+        Console.WriteLine($"way {arrived} {nowhere} {alike} {longest < 9000} {went}");
         Spots ring = new Spots(1500, Enumerable.Range(0, 24).Select(k => new Spot(-10 * M + 6 * Land.Sin(k * 15), 40 * M + 6 * Land.Sin(k * 15 + 90))).ToArray());
         Console.WriteLine($"shut {land.Way(20 * M, 30 * M, -10 * M, 40 * M, 1000, 75, out _, out _, ring)} {land.Way(-9 * M, 41 * M, -12 * M, 40 * M, 1000, 75, out _, out _, ring)} {land.Way(20 * M, 30 * M, -10 * M, 40 * M, 1000, 75, out _, out _)}");
+        // Straight at a house 30 cm beside its middle, on both sides: past it, too. Into a corner between two: there one stands still and does not tremble.
+        int past = 0, back = 0, still = 0;
+        foreach (int beside in new[] { -300, 300 })
+        {
+            int hx = -10 * M + beside, hz = 40 * M;
+            for (int t = 0; t < 600; t++) land.Walk(ref hx, ref hz, 0, -70, new Spots(3600, new Spot(-10 * M, 30 * M)));
+            if (hz < 25 * M) past++;
+        }
+        Spots corner = new Spots(3600, new Spot(-14 * M, 30 * M), new Spot(-7 * M, 30 * M));
+        int cx = -10 * M, cz = 40 * M, last = 0;
+        for (int t = 0; t < 600; t++)
+        {
+            int wasx = cx;
+            if (!land.Walk(ref cx, ref cz, 0, -70, corner)) still++;
+            if (t > 300 && (cx - wasx) * last < 0) back++;
+            last = cx - wasx;
+        }
+        Console.WriteLine($"wall {past} {back} {still > 300}");
 
         int sx = -10 * M, sz = 140 * M, top = -9999;
         for (int t = 0; t < 3000; t++) { land.Sail(ref sx, ref sz, t % 900 < 450 ? 40 : -40, -80); top = Math.Max(top, land.Height(sx, sz)); }
@@ -211,6 +229,9 @@ class LandTests(unittest.TestCase):
 
     def test_there_is_no_way_through_a_ring_of_stones_but_within_it(self):
         self.assertEqual(self.said["shut"], "False True True")
+
+    def test_one_comes_past_a_house_on_both_sides_and_stands_still_in_a_corner(self):
+        self.assertEqual(self.said["wall"], "2 0 True")
 
     def test_what_is_strewn_lies_right(self):
         self.assertEqual(self.said["strewn"], "True True True True True")
