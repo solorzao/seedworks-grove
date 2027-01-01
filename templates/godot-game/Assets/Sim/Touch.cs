@@ -13,6 +13,7 @@
 //   Touch.Times grows with each press, and Touch.Last answers:   if (g.Touch.Times > _touched) switch (g.Touch.Last.Name) { case "cat": Sounds.Play(Purr); ... }
 //   Touch.Sits is what one sits on, or null: draw the figure there. It stands up with the first step, or with the key.
 //   Answers is true for a second after the press, and Since counts its ticks: for what moves while it answers. A door (Open) is Open or shut; what one took (Take) is Gone.
+// Nothing here is solid: the rules keep her out of the cat, or the view draws her beside it while she strokes it.
 // Each answers so that one sees and hears it: a sound, and something that moves for a second. In a walk (SimTests/Walk.cs):
 //   x to 300000      again      wait until touch.sits = bench      mark she sits
 

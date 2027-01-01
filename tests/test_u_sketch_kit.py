@@ -467,6 +467,15 @@ public sealed partial class KeysTest : SceneTree
             Vector2 wide = space.On(aside);
             Root.Size = new Vector2I(400, 900); await Frames(3);
             Look("a narrow window shows as much of a scene from the left to the right", wide.X < 960f && space.On(aside).DistanceTo(wide) < 1f);
+            Figure knocks = space.Figure(Build.Child, 5);
+            Vector3 down = default, held = default;
+            for (int i = 0; i < 160; i++)
+            {
+                if (i == 40) { down = knocks.Hand.GlobalPosition; knocks.Reach(); }
+                knocks.Go(Vector3.Zero, Vector3.Back * 3f); knocks.Step(i);
+                if (i == 75) held = knocks.Hand.GlobalPosition;
+            }
+            Look("who knocks holds a hand out before them and takes it back", held.Z > 0.25f && held.Y > down.Y + 0.1f && knocks.Hand.GlobalPosition.DistanceTo(down) < 0.06f);
             Figure girl = space.Figure(Build.Child, 3);
             float most = 0f, slid = 0f, sunk = 0f;
             Vector3[] were = new Vector3[2];
