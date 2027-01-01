@@ -97,3 +97,14 @@ class ThePageAnswers(PageCase):
         code = "return signsOf(game().story).map(said);"
         self.assertEqual(self.told(code), ["here one chooses"])
         self.assertEqual(self.told(code, LINE.replace("> Knock", "? Knock").replace("> Go on alone\n", "")), ["one can miss this"])
+
+    def test_a_way_that_is_looked_at_large_has_its_pictures(self):
+        """Seen whole it was a row of dots, and smaller than on the card."""
+        code = self.page.split("\nfunction showWay(")[1].split("\n}\n")[0]
+        self.assertLess(code.index("whole = false"), code.index("box.place()"))
+
+    def test_somebody_who_writes_while_the_story_changes_elsewhere_is_not_refused_for_ever(self):
+        got = self.told("""const was = structuredClone(game()), m = momentOf(was.story, "the-storm"), now = game().story, all = [];
+            now.sign = "new"; momentOf(now, "she-sets-out").text = "x"; all.push(signFor(was, m) === "new");
+            momentOf(now, "the-storm").text = "Somebody else wrote this."; all.push(signFor(was, m) === was.story.sign, signFor(was, m) === "new"); return all;""")
+        self.assertEqual(got, [True, True, True])

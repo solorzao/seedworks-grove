@@ -1140,7 +1140,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .station[aria-expanded="true"] b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .tale-map.some .station:not(.lit) { opacity: .4; }
 .station:focus-visible { outline-offset: 5px; border-radius: 12px; }
-.station .says, .line-says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.station .says, .line-says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; text-align: center; }
 .station b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .line-says { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 1px 7px; font-size: 0.75rem; font-style: italic; line-height: 1.25; background: #fff; border: 1px solid var(--edge); border-radius: 9px; }
 .felt { position: absolute; transform: translate(-50%, -100%); font-size: 0.75rem; font-weight: 600; line-height: 1; color: color-mix(in srgb, var(--tone) 52%, var(--ink)); white-space: nowrap; }
@@ -1162,7 +1162,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .tale-map.tall .station.wide .says { grid-column: 2; justify-self: start; margin: 0 0 2px; }
 .tale-map.tall .station.wide b { font-size: var(--t-base); margin-top: 4px; }
 .tale-map.tall .station.wide .more { display: -webkit-box; grid-column: 2; -webkit-line-clamp: 2; font-size: var(--t-xs); color: var(--ink-soft); margin-top: 3px; line-height: 1.35; }
-.tale-map.tall .ground b { margin-left: 124px; max-width: calc(100% - 128px); }  /* the line runs on the left */
+.tale-map.tall .ground b { margin-left: calc(var(--pic) + 12px); max-width: calc(100% - var(--pic) - 16px); }  /* the line runs on the left */
 .tale-map.tall .station:not(.wide) { padding: 7px 5px 8px; background: #fff; border: 1.5px solid var(--hair); border-radius: 14px; }
 .tale-all { display: flex; justify-content: center; padding: 4px 0 12px; background: var(--sheet); }
 /* a way the story could go: new in one colour, gone struck through */
@@ -3251,8 +3251,9 @@ function feelings(map, ink, mid, top, wide, room) {
 feelings.nr = 0;
 /* From top to bottom: a moment of the line has the whole width, and ways stand beside each other. */
 function layTall(map, W) {
-  const { story, at } = map, SIDE = 12, PIC = 112, place = Object.create(null), ink = [], starts = story.places.map((p) => p.from), edges = [];
+  const { story, at } = map, SIDE = 12, PIC = Math.min(112, W * .32), place = Object.create(null), ink = [], starts = story.places.map((p) => p.from), edges = [];
   map.classList.remove("dots");
+  map.style.setProperty("--pic", PIC + "px");
   map.style.width = W + "px";
   const columns = [...new Set(story.moments.map((m) => m.x))].sort((a, b) => a - b), inRow = (x) => story.moments.filter((m) => m.x === x).sort((a, b) => a.y - b.y), alone = (x) => inRow(x).length === 1 && inRow(x)[0].y === 0;
   let y = 8, lanes = [];
@@ -3269,11 +3270,11 @@ function layTall(map, W) {
       y += Math.max(node.offsetHeight, node.querySelector(".pic").offsetHeight);
     } else {
       if (!i || alone(columns[i - 1])) { lanes = []; for (let k = i; k < columns.length && !alone(columns[k]); k++) for (const m of inRow(columns[k])) if (!lanes.includes(m.y)) lanes.push(m.y); lanes.sort((a, b) => a - b); }
-      const most = lanes.length > 3 ? 2 : lanes.length, w = (W - 2 * SIDE - (most - 1) * 10) / most, wide = most === 1 ? Math.min(w, 190) : w;
+      const many = lanes.length > (W < 330 ? 2 : 3), most = many ? 2 : lanes.length, w = (W - 2 * SIDE - (most - 1) * 10) / most, wide = most === 1 ? Math.min(w, 190) : w;
       let low = y;
       here.forEach((m, k) => {
-        const node = at[m.id], lane = lanes.length > 3 ? k % 2 : lanes.indexOf(m.y);
-        if (lanes.length > 3 && k && !lane) y = low + 14;
+        const node = at[m.id], lane = many ? k % 2 : lanes.indexOf(m.y);
+        if (many && k && !lane) y = low + 14;
         node.classList.remove("wide");
         const left = SIDE + (most === 1 ? 40 : lane * (w + 10));
         Object.assign(node.style, { left: left + "px", width: wide + "px", top: y + "px" });
@@ -3364,8 +3365,15 @@ function doIt(what) {  // open one of the small forms below a moment, or shut it
   if (!first || !focusOn(first, true)) focusOn(byKey("story/change"), true);
   if (what) intoView(tale.moment.querySelector(".doing"));
 }
+/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere: what stands in this moment is the same, or they have been told once. */
+function signFor(g, m) {
+  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id), old = g.story.sign || "";
+  if (its && (tale.told === old || CAN_CHANGE.every((key) => its[key] === m[key]))) return now.sign || "";
+  tale.told = old;
+  return old;
+}
 function changeStory(g, m, what, then, says) {
-  return send("/api/story", { project: g.slug, sign: g.story.sign || "", moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
+  return send("/api/story", { project: g.slug, sign: signFor(g, m), moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
     for (const key of Object.keys(drafts)) if (key.startsWith("story/" + g.slug + "/" + m.id + "/") && !key.endsWith("/ask")) keepNote(key, "");
     shutMore();
     Object.assign(tale, { open: then ? m.id : "", then: then ? answer.moment || m.id : "", doing: "", said: says });  // a new one opens as soon as the line has it
@@ -3457,9 +3465,12 @@ function wayBox(g, story, small, onClick) {  // small: on the card, without how 
 const whatIsNew = (story) => el("ul", "marks", Object.entries(MARKS).map(([mark, word]) => [mark, word, story.moments.filter((m) => m.mark === mark)]).filter(([, , list]) => list.length).map(([mark, word, list]) => el("li", "f is-" + mark, el("i"), el("span", "", el("b", "", word + ": "), and(list.map((m) => own(m.name))), "."))));
 function showWay(from, g, c, story) {
   const text = el("div", "way-text"), tell = (id) => { const m = momentOf(story, id); box.firstChild.open = id; box.firstChild.show(); text.replaceChildren(el("h3", "f", m.name, m.mark ? el("small", "", " " + wordsFor(MARKS, m.mark, "").toLowerCase()) : null), el("p", "f", m.text)); }, box = wayBox(g, story, false, tell), first = ["new", "changed", "moved", "gone"].map((mark) => story.moments.find((m) => m.mark === mark)).find(Boolean) || story.moments[0];
-  openPanel(from, c.label, c.means, el("div", "way large", box), text, whatIsNew(story));
+  box.firstChild.whole = false;  // large: with its pictures, and one goes along it
+  openPanel(from, c.label, c.means, whatIsNew(story), el("div", "way large", box), text);
   tell(first.id);
   box.place();
+  const node = box.firstChild.at[first.id];
+  box.scrollLeft = node.offsetLeft + node.offsetWidth / 2 - box.clientWidth / 2;
 }
 /* A draft does not know what is built. What stays as it is in it is as far as the game is, and was drawn as if all of it were still to come. */
 function asFarAs(g, story) {
