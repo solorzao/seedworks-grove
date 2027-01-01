@@ -52,9 +52,22 @@ and below it the moments of that way, with one # more than the moment at which i
   Piece: T-0003                  the ticket that builds it
   Picture: place-2               the drawing in docs/drafts that shows it
 
+  python tools/story.py show <game> [story-1a]         the story in words, with what is worth a look in it. Of a draft also what is new, changed, moved and gone
+  python tools/story.py check <game> [story-1a]        every line that is wrong, and how it has to be (exit 1)
+  python tools/story.py add <game> "<moment>" [--piece T-0003] [--reached "stage = 3"] [--talk "<a heading>"] [--picture place-2]
+  python tools/story.py change <game> <file.json> [--answer Q-...]
+  python tools/story.py take <game> story-1a [--answer Q-...]
+  python tools/story.py play <game>                    when one comes to each moment, and its picture (tools/reached.py)
+
+What happens in the story is the person's. `change` makes one change (see changed()), and `take` lays one of the ways in docs/drafts/story-1a.txt in its place: both
+are the person's own word, from their click on the page or in the conversation, and are refused to every agent. `add` fills in what the studio knows of a moment,
+and nothing of what happens in it. By hand the file is written by the `tech-lead` alone, and only until the person has said yes to the plan or has changed
+something in it themselves (may_write; hooks/protect_tests.py holds to it).
+
 `read(text)` gives the story as plain values, laid out: `x` is the column of a moment and `y` its row, 0 for the line itself, less above it and more
 below. Python stdlib only.
 """
+import argparse
 import hashlib
 import re
 import sys
@@ -62,8 +75,9 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import drafts  # noqa: E402
+import reached  # noqa: E402
 import records  # noqa: E402
 
 FILE, TALK, DRAFTS = "docs/story.txt", "Assets/Talk.txt", "docs/drafts"
@@ -821,10 +835,298 @@ def seen(game_dir, tickets=(), draft=""):
         said = spoken(records.read_text(Path(game_dir) / TALK))
     except (OSError, ValueError):
         said = {}
+    ticks = reached.played(game_dir)
     for one in found["moments"]:
         stage = stages.get(one["piece"], "")
         one["state"] = "there" if stage == "done" else "building" if stage in ("building", "review", "qa") else "planned"
         one["said"] = [{"name": name, "lines": said.get(name, [])} for name in one["talk"]]
-        one["minute"], one["shot"] = None, ""
-    found["notices"] = notices(found)
+        one["minute"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1)  # a draft has those of the moments that it keeps
+        one["shot"] = reached.shot(game_dir, one["id"])
+    missed = None if draft else reached.notice(found["moments"], ticks)
+    found["notices"] = (([missed] if missed else []) + notices(found))[:MOST_NOTICED]
     return _marked(found, of(game_dir) or read("")) if draft else found
+
+
+# ---------------------------------------------------------------- writing
+
+CHANGED, TAKEN, DRAWN = "story.changed", "story.taken", "story.drawn"
+FILLED = ("talk", "reached", "piece", "picture")  # what the studio adds, and nobody is asked about
+WRITTEN = {"say": "%s is told in another way", "after": "a new moment after %s", "way": "a new way from %s", "out": "%s is taken out", "earlier": "%s comes earlier", "later": "%s comes later"}
+
+
+def slug_of(game_dir):
+    return fc.game_slug(game_dir) or "studio"
+
+
+def _the_persons(game_dir, what, answer, about, way=None):
+    """Raise NotThePerson when this cannot be written down as the person's own word (C3, C19)."""
+    slug = slug_of(game_dir)
+    why = fc.not_the_person(what, answer, slug, about)
+    if why is None and answer is not None and way is not None:
+        import question
+        said = question.everything()[answer]
+        if ("take-story", way) not in question._clicked(said):
+            why = "%s is for the person alone, and in %s they did not click on it" % (what, answer)
+    if why:
+        fc.emit("control.blocked", "C3 spec change control (P6): " + why, project=slug, actor=fc.current_role(), control="C3", status="blocked", data={"story": about})
+        raise NotThePerson(why)
+
+
+def _there(game_dir):
+    """The story as it stands in the game's file. Raises Refused."""
+    text = _text(Path(game_dir) / FILE)
+    if text is None:
+        raise Refused("This game has no story that can be read yet.")
+    return text
+
+
+def _lay_in(game_dir, old, new, event, summary, data, actor="human"):
+    """Write the story and its event: both, or none of them."""
+    file = Path(game_dir) / FILE
+    records.write_atomic(file, new.encode("utf-8"))
+    why = fc.not_written(fc.emit(event, summary[:300], project=slug_of(game_dir), actor=actor, control="C3", data=data))
+    if why:
+        records.write_atomic(file, old.encode("utf-8"))
+        raise Refused("Nothing was changed, because it could not be written down that it was you: %s." % why)
+
+
+def _told(one):
+    """A moment as somebody reads it in the log, None when it is not there."""
+    return None if one is None else " ".join(part for part in ("%s." % one["name"], one["text"], "(%s, %d)" % (one["feels"], one["strong"]) if one["feels"] else "") if part)
+
+
+def _place_of(line, one):
+    its, at = _siblings(line, one["id"])
+    return "after \"%s\"" % its[at - 1]["name"] if at else "the first on its way"
+
+
+def change(game_dir, what, sign=None, answer=None):
+    """One change of the person's (changed()), written down as theirs. sign: the fingerprint of the story that they saw. Raises Refused.
+    Returns the event's data, None when the story says that already."""
+    _the_persons(game_dir, "A change of the story", answer, "story")
+    what = {key: what[key] for key in ("do", "moment", "name", "text", "feels", "strong", "says", "other") if key in what}
+    with records.locked(Path(game_dir) / FILE):
+        old = _there(game_dir)
+        if sign and sign != sign_of(old):
+            raise Refused("The story has changed since you saw it. Look at it again, and then change it.")
+        new = changed(old, what)
+        if new == old:
+            return None
+        before, after = (parsed(text)[0]["line"] for text in (old, new))
+        was, now = ({one["id"]: one for one in every(line)} for line in (before, after))
+        one, do = was[what["moment"]], what["do"]
+        fresh = next((it for it in now if it not in was), one["id"])  # the new moment, or the new name of this one
+        said = (_place_of(before, one), _place_of(after, one)) if do in ("earlier", "later") else (_told(one), None) if do == "out" else (
+            _told(one) if do == "say" else None, _told(now[fresh]) if do == "say" or fresh != one["id"] else what["says"])
+        data = {"what": what, "moment": one["name"], "before": said[0] or "", "after": said[1] or ""}
+        _lay_in(game_dir, old, new, CHANGED, "In the story %s" % WRITTEN[do] % _named(one), data)
+        return data
+
+
+def take(game_dir, draft, answer=None):
+    """Lay one of the ways the story could go in its place, by the person's click. What the studio has filled in since it was drawn stays. Raises Refused.
+    Returns the event's data, None when the story goes that way already."""
+    _the_persons(game_dir, "The choice of a way for the story", answer, draft, draft)
+    file = draft_of(game_dir, draft)
+    way = _text(file) if file else None
+    if way is None or read(way)["wrong"]:
+        raise Refused("This way for the story is not there, or cannot be read. Nothing was changed.")
+    with records.locked(Path(game_dir) / FILE):
+        old = _there(game_dir)
+        marks, same = _compared(read(old), read(way))
+        was = {one["id"]: one for one in every(parsed(old)[0]["line"])}
+        for moment, it in same.items():
+            for key in FILLED:
+                one, lines = next(one for one in every(parsed(way)[0]["line"]) if one["id"] == moment), _Lines(way)
+                if was[it][key] and not one[key]:
+                    lines.say(one, key, "; ".join(was[it][key]) if key == "talk" else was[it][key])
+                    way = lines.text()
+        if way == old:
+            return None
+        data = {"draft": draft, "differs": marks}
+        _lay_in(game_dir, old, way, TAKEN, "The story goes another way. " + _in_short(marks, read(old), read(way)), data)
+        return data
+
+
+def _in_short(marks, old, new):
+    """What differs, in the names of the moments: "New: The chair. Gone: The snow"."""
+    names = dict([(one["id"], one["name"]) for one in old["moments"]], **{one["id"]: one["name"] for one in new["moments"]})
+    return ". ".join("%s: %s" % (mark.capitalize(), ", ".join(names[one] for one, its in marks.items() if its == mark)) for mark in ("new", "changed", "moved", "gone") if mark in marks.values())
+
+
+def add(game_dir, moment, **what):
+    """Fill in what the studio knows of a moment: talk (one heading more), reached, piece, picture. In a ticket's copy it goes into the game's own
+    file, where the next piece finds it. Raises Refused."""
+    home = fc.own_game(game_dir) or Path(game_dir)
+    what = {key: records.one_line(value) for key, value in what.items() if key in FILLED and value}
+    if not what:
+        raise Refused("Say what is to be filled in: --piece, --reached, --talk or --picture.")
+    if "talk" in what:
+        try:
+            headings = spoken(records.read_text(Path(game_dir) / TALK))
+        except OSError:
+            headings = {}
+        if what["talk"] not in headings:
+            raise Refused("%s has no heading \"%s\".%s" % (TALK, what["talk"], " It has: %s." % "; ".join(headings) if headings else ""))
+    if "piece" in what and not (records.is_ticket_id(what["piece"]) and (home / "tickets" / (what["piece"] + ".md")).is_file()):
+        raise Refused("There is no ticket %s in this game." % what["piece"])
+    if "picture" in what and drafts.file_of(home, what["picture"]) is None:
+        raise Refused("There is no drawing %s in %s." % (what["picture"], drafts.FOLDER))
+    with records.locked(home / FILE):
+        old = new = _there(home)
+        for key, value in what.items():
+            one = next((one for one in every(parsed(new)[0]["line"]) if id_of(moment) == one["id"]), None)
+            if one is None:
+                raise Refused("There is no moment \"%s\" in the story. It has: %s." % (moment, "; ".join(one["name"] for one in every(parsed(new)[0]["line"]))))
+            lines = _Lines(new)
+            lines.say(one, key, "; ".join(dict.fromkeys(one["talk"] + [value])) if key == "talk" else value)
+            new = lines.text()
+        if read(new)["wrong"] and not read(old)["wrong"]:
+            raise Refused("With this the story could not be read any more: %s." % read(new)["wrong"][0][1])
+        if new != old:
+            role = fc.current_role()
+            _lay_in(home, old, new, DRAWN, "The studio fills in the story: %s" % one["name"], {"moment": one["name"], "added": what}, "system" if role == "human" else role)
+
+
+def may_write(game_dir):
+    """None while the `tech-lead` may write the file by hand, else why not. It is the studio's until the person has said yes to the plan that it stands on, or has
+    changed something in it. A game that began before there was such a file gets its first one at any time, and what cannot be read is mended by hand."""
+    text = _text(Path(game_dir) / FILE)
+    if text is None or read(text)["wrong"]:
+        return None
+    import question
+    import whats_next
+    slug, events = slug_of(game_dir), fc.read_log(tool_calls=False, quietly=True)[0]
+    if any(e.get("type") in (CHANGED, TAKEN) and e.get("project") == slug and e.get("actor") == "human" for e in events):
+        return "the person has changed something in it"
+    yes = whats_next.has_yes(list(question.read(events).values()), slug, [(one.get("kind"), one["stage"]) for one in tickets_of(game_dir)])
+    return "the person has said yes to the plan that stands on it" if yes else None
+
+
+def faults(game_dir, draft=""):
+    """Every line that is wrong in a story, in sentences; [] when it is sound, and when the game has none."""
+    file = draft_of(game_dir, draft) if draft else Path(game_dir) / FILE
+    if file is None or not file.is_file():
+        return ["there is no draft %s in %s" % (draft, DRAFTS)] if draft else []
+    text = _text(file)
+    if text is None:
+        return ["it is not saved as UTF-8, or it is larger than %d KB" % (MOST_BYTES // 1024)]
+    return ["line %d: %s" % one for one in read(text)["wrong"]]
+
+
+def in_words(found):
+    """A story as the conversation and the agents read it: the line from above to below, each way further in."""
+    lines, tree = ["%s. %s" % (found["title"], found["about"])], parsed(found["text"])[0]
+    known, marks = {one["id"]: one for one in found["moments"]}, {"new": "NEW ", "changed": "CHANGED ", "moved": "MOVED "}
+
+    def tell(line, deep):
+        for one in line:
+            its = known[one["id"]]
+            if not deep and (one is line[0] or its["place"] != known[line[line.index(one) - 1]["id"]]["place"]) and found["places"]:
+                lines.extend(["", found["places"][its["place"]]["name"]])
+            more = [", ".join(one["who"]), "%s, %d" % (one["feels"], one["strong"]) if one["feels"] else "", "the great moment" if one["great"] else "", "the end" if one["end"] else "",
+                    "goes on with \"%s\"" % one["then"] if one["then"] else "", one["piece"] and "%s, %s" % (one["piece"], its["state"])]
+            lines.append("%s- %s%s (%s)" % ("    " * deep, marks.get(its.get("mark"), ""), one["name"], "; ".join(part for part in more if part)))
+            lines.extend("%s  %s" % ("    " * deep, text) for text in [one["text"], *("asks: " + asked for asked in one["asks"]), *("answers: " + told for told in one["answers"])] if text)
+            for way in one["ways"]:
+                lines.append("%s  %s %s" % ("    " * deep, {kind: sign for sign, kind in SIGNS.items()}[way["kind"]], way["says"]))
+                tell(way["line"], deep + 1)
+    tell(tree["line"], 0)
+    gone = [one["name"] for one in found["moments"] if one.get("mark") == "gone"]
+    lines += ["", "Gone: " + "; ".join(gone)] if gone else []
+    lines += ["", "Worth a look:", *("- " + one["says"] for one in found["notices"])] if found["notices"] else ["", "Nothing in it is worth a second look."]
+    return "\n".join(lines)
+
+
+def _play(game):
+    import godot_run
+    try:
+        wrong = reached.play(game)
+    except (godot_run.Problem, OSError) as e:
+        wrong = [str(e)]
+    for one in wrong:
+        print("PROBLEM: %s" % one, file=sys.stderr)
+    return 1 if wrong else 0
+
+
+def _not_its_folder(game_dir):
+    import ticket  # here, and not above: only what is changed for good asks it
+    return ticket.folder_problem(game_dir)
+
+
+def tickets_of(game_dir):
+    """The tickets of a game, as seen() wants them."""
+    import map_schema
+    return [one for one in (records.split_front_matter(text)[0] for text in map_schema.read_work(game_dir)[1].values() if not isinstance(text, OSError)) if one.get("id") and one.get("stage")]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="The story of a game as a line with branches (C3)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("show", "check"):
+        one = sub.add_parser(name)
+        one.add_argument("game")
+        one.add_argument("draft", nargs="?", default="")
+    one = sub.add_parser("add")
+    one.add_argument("game")
+    one.add_argument("moment")
+    for key in FILLED:
+        one.add_argument("--" + key, default="")
+    one = sub.add_parser("change")
+    one.add_argument("game")
+    one.add_argument("file", help="a JSON file with one change, such as {\"do\": \"say\", \"moment\": \"the-last-ride\", \"text\": \"...\"}")
+    one.add_argument("--answer")
+    one = sub.add_parser("take")
+    one.add_argument("game")
+    one.add_argument("draft")
+    one.add_argument("--answer")
+    sub.add_parser("play", help="let the studio play the game, and see when one comes to each moment and what it looks like there").add_argument("game")
+    args = ap.parse_args(argv)
+    if args.cmd == "play":
+        return _play(args.game)
+    game = Path(args.game)
+    if not (game / "game.json").is_file():
+        sys.stderr.write("STOP %s is not the folder of a game (no game.json)\n" % args.game)
+        return 1
+    try:
+        if args.cmd in ("show", "check"):
+            wrong = faults(game, args.draft)
+            file = draft_of(game, args.draft) if args.draft else game / FILE
+            text = _text(file) if file else None
+            if text is None and not wrong:
+                raise Refused("This game has no %s. The head of tools/story.py says how one is written." % FILE)
+            for one in wrong:
+                print("%s %s" % (args.draft or FILE, one))
+            if args.cmd == "show" and text is not None:
+                print(in_words(dict(seen(game, tickets_of(game), args.draft), text=text)))
+            elif not wrong:
+                found = of(game, args.draft)
+                print("It can be read: %d moments in %d places." % (len(found["moments"]), len(found["places"])))
+                print("\n".join("Worth a look: " + one["says"] for one in notices(found)))
+            return 1 if wrong else 0
+        if args.cmd == "add":
+            add(game, args.moment, **{key: getattr(args, key) for key in FILLED})
+            print("It stands in the story now.")
+            return 0
+        wrong = _not_its_folder(game)
+        if wrong:
+            raise Refused(wrong)
+        if args.cmd == "take":
+            said = take(game, args.draft, args.answer)
+        else:
+            what, _, error = records.read_json(Path(args.file))
+            if error is not None or not isinstance(what, dict):
+                raise Refused("%s holds no change that can be read." % args.file)
+            said = change(game, what, answer=args.answer)
+        print("The story stood like this already." if said is None else "The story is changed. `python tools/whats_next.py` names what follows from it.")
+        return 0
+    except NotThePerson as e:
+        sys.stderr.write("BLOCKED [C3] %s\n" % e)
+    except (Refused, records.Busy, OSError) as e:
+        sys.stderr.write("STOP %s\n" % e)
+    return 1
+
+
+if __name__ == "__main__":
+    import goes_on
+    sys.exit(goes_on.run(main, "story.py", lambda: goes_on.files(*goes_on.named(), fc.TOOLS_DIR)) if "play" in sys.argv[1:2] else main())
