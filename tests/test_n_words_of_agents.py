@@ -1344,6 +1344,11 @@ class RunTests(Words):
         self.assertIn("last the decision about the stage (`gate`)", self.item("concept"))
         self.assertIn("without `gate`", self.first["then"])
 
+    def test_what_the_checks_of_a_new_game_have_skipped_is_told_also_when_no_brief_comes(self):
+        """It stood in the brief of the first stage, and the first form has none."""
+        self.assertIn("when the first form held that decision, into the text of the question about the plan", TEXTS["/new-game"])
+        self.assertIn("the first stage is mostly decided in the first form already, and no brief comes then", TEXTS["/gate"])
+
     def test_the_idea_of_a_new_game_is_the_wish_and_no_copy_of_it(self):
         self.assertIn("a choice whose `wish` names", self.RUN.split("\n**concept**: ")[1].split("\n")[0])
         hook, = [f for f in self.first["fields"] if f.get("into") == "docs/concept.md#Hook"]
