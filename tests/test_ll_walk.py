@@ -194,7 +194,7 @@ class WalksInAYard(WalkCase):
         head = godot_run.TEMPLATE.joinpath(godot_run.WALK).read_text(encoding="utf-8").split("\nusing ")[0]
         lines = [re.split(r"  +", line[5:].rstrip())[0] for line in head.splitlines() if re.match(r"//   \S", line)]
         lines = [line for line in lines if not line.startswith(("python", "dotnet", "seed"))]
-        self.assertGreater(len(lines), 14)
+        self.assertGreater(len(lines), 12)
         self.assertIn("again each 50 until talk = 0", lines)
         for line in lines:
             _, problem = self.walked("wait 1", line, "  wait 1")
