@@ -95,7 +95,7 @@ class TestTheLine(PageCase):
             find([form], "story/keep").on.click({ detail: 0 }); const same = sent.length;
             name.value = "The great storm"; find([form], "story/keep").on.click({ detail: 0 }); return [before, same, sent];""")
         self.assertEqual(got[:2], [0, 0])
-        sign = story.sign_of(LINE)
+        sign = story.of(self.game)["sign"]  # of the file as it lies there: on Windows its lines end otherwise
         self.assertEqual(got[2], [["/api/story", {"project": "demo", "sign": sign, "moment": "the-storm", "do": "say", "name": "The great storm"}]])
 
     def test_in_another_way_what_stays_as_it_is_is_not_called_planned(self):
