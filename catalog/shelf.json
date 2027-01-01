@@ -205,6 +205,10 @@
       "more": "One does it well or badly, and never loses by it: whoever goes wrong tries again.",
       "wish": "I would like a small task in which one rings the bells in the right order.",
       "picture": "", "for": "both", "kit": ["Assets/Sim/Doings.cs"], "seen": ["new Carry", "new Hold", "new InOrder", "new Call"]},
+    {"id": "clocks", "group": "story", "name": "Clocks that one can set", "says": "They tick and strike the hour, on the wall, over a door or on the tower.",
+      "more": "You take hold of the hands and turn them until they are right. Whoever lives by a wrong clock comes too early or too late, until somebody sets it.",
+      "wish": "I would like clocks that strike the hour, and one of them is wrong until I set it right.",
+      "picture": "", "for": "deep", "kit": ["Assets/Game/Kit/Clocks.cs", "Assets/Sim/Turn.cs"], "seen": ["new Turn", ".Turns"]},
     {"id": "kept", "group": "story", "name": "It goes on where you stopped", "says": "Close the game whenever you like, and the next time you stand where you left it.",
       "more": "That is good for a long game. A short one can begin anew each time.",
       "wish": "I would like the game to go on where I stopped the last time.",
@@ -241,6 +245,7 @@
   "left_out": {
     "how the whole game looks: one chooses that on the page before anything is built": ["Assets/Game/Kit/Bodies.cs", "Assets/Game/Kit/ComicStyle.cs", "Assets/Game/Kit/FacetsStyle.cs", "Assets/Game/Kit/Foliage.cs", "Assets/Game/Kit/Lines.cs", "Assets/Game/Kit/NeonStyle.cs", "Assets/Game/Kit/PaperStyle.cs", "Assets/Game/Kit/PixelStyle.cs", "Assets/Game/Kit/RealStyle.cs", "Assets/Game/Kit/Rim.cs", "Assets/Game/Kit/Style.cs", "Assets/Game/Kit/Surfaces.cs", "Assets/Game/Kit/WaterStyle.cs", "Assets/Game/Kit/WoodStyle.cs"],
     "all the others are made of it or move by it": ["Assets/Game/Kit/Ease.cs", "Assets/Game/Kit/Front.cs", "Assets/Game/Kit/Shapes.cs", "Assets/Game/Kit/Space.cs"],
+    "people at work in their rooms: they belong to the rooms and to the day of the people, which have their place": ["Assets/Game/Kit/HouseView.cs", "Assets/Sim/House.cs", "Assets/Sim/Rooms.cs"],
     "every game has it by itself": ["Assets/Game/About.cs", "Assets/Game/Boot.cs", "Assets/Game/Curtain.cs", "Assets/Game/Frame.cs", "Assets/Game/InputSource.cs", "Assets/Game/Settings.cs", "Assets/Game/Trying.cs"],
     "nobody who plays sees it: it is for the rules, the tests and whoever builds": ["Assets/Sim/Command.cs", "Assets/Sim/ISimulation.cs", "Assets/Sim/Numbers.cs", "Assets/Sim/Rng.cs", "Assets/Sim/StateWriter.cs", "Assets/Sim/Tape.cs", "Assets/Sim/Tuning.cs", "Assets/Sim/World.cs", "Assets/Game/BugReporter.cs", "Assets/Game/DebugOverlay.cs", "Assets/Game/LogBuffer.cs", "Assets/Game/Pulse.cs", "Assets/Game/SimRunner.cs", "Assets/Game/TuningSource.cs"]
   }
