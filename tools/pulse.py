@@ -18,6 +18,7 @@ Controls: none of its own. Principles: P5 (everything leaves evidence). docs/pla
   heavier   [{"number", "was", "now", "piece", "name", "at"}]: with which piece something became much heavier, the newest first
   beyond    [{"number", "now", "may"}]: what is more than the game may take
   worst     the slowest moment of the measuring in `from`: {"tick", "fps", "where", "draws"}, or null
+  for       what the person wants it to run well on: "laptop", "computer" or "gaming" (tools/weight.py)
   disk      {"game", "pictures", "sounds", "words", "code", "rest", "work", "program"} in megabytes. computer: {"name", "card", "real_card"}
 
 `after(game_dir, piece)` begins a measuring behind a landing, and a landing neither waits for it nor fails for it. What it said lies in .studio/pulse/said.txt.
@@ -46,6 +47,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import records  # noqa: E402
+import weight  # noqa: E402
 
 RECORD = ".studio/pulse.jsonl"
 FOLDER = ".studio/pulse"
@@ -61,7 +63,7 @@ BUSY = 25  # percent of the processor that others took meanwhile. From there on 
 MIDDLE = ("cpu_ms", "gpu_ms", "rules_ms", "cpu", "gpu", "garbage")  # of these the middle second counts
 MOST = ("memory", "graphics", "draws", "triangles", "nodes")  # and of these the most there was for two seconds on end
 SCREEN = 60  # pictures a second. A measuring that does not wait for the screen draws more of them, and its share of the computer is told for so many
-STEADY = {"draws": 100, "triangles": 100_000, "graphics": 100, "disk": 20}  # the same on every computer. Grown by half, and by so much at least, is heavier
+STEADY = {name: weight.limits()["matters"][name] for name in ("draws", "triangles", "graphics", "disk")}  # the same on every computer. Grown by half, and by so much at least, is heavier
 TREND = ("fps", "cpu", "gpu", "memory", "draws", "triangles", "disk")
 MB = 1_000_000
 KINDS = {"pictures": ".png .jpg .jpeg .webp .svg .bmp .tga .exr .hdr .glb .gltf .obj .fbx .blend .gdshader .gdshaderinc".split(),
@@ -180,6 +182,8 @@ def keep(game_dir, measured, by, piece=None):
         records.write_atomic(file, "".join(json.dumps(one, ensure_ascii=False) + "\n" for one in kept).encode("utf-8"))
     fc.emit("pulse.measured", "measured how the game runs, " + ("while somebody played" if by == "play" else "by the studio"), project=fc.game_slug(game), ticket=line["piece"],
             data={name: line[name] for name in ("by", "fps", "low", "cpu", "gpu", "memory", "draws", "triangles", "real_card", "busy") if name in line} | {"disk": line["disk"]["game"]})
+    if by == "studio":
+        weight.look(game)
     return line
 
 
@@ -226,9 +230,9 @@ def grown(lines, names=None):
     return found
 
 
-def beyond(game_dir, line):
-    """What in this measuring is more than the game may take, [{"number", "now", "may"}]."""
-    return []
+def beyond(game_dir, lines):
+    """What is more than the game may take (tools/weight.py), [{"number", "now", "may"}]."""
+    return [{"number": one["what"], "now": one["now"], "may": one["may"]} for one in weight.too_heavy(lines, weight.kind_of(game_dir))]
 
 
 # number: (up to here it is good, and up to here fair), and the word for each
@@ -280,7 +284,7 @@ def card(game_dir):
     line = max(tells, key=lambda one: lines.index(one), default=None)
     if len(tells) == 2 and play.get("piece") == studio.get("piece"):  # of the same game, what somebody has felt goes before what the studio has found out
         line = play
-    too_much = beyond(game_dir, newest) if newest else []
+    too_much = beyond(game_dir, lines)
     sentence, tone = _sentence(line, newest, too_much)
     disk = newest and newest["disk"]
     memory = _number((line or newest or {}).get("memory"))
@@ -292,7 +296,7 @@ def card(game_dir):
         "piece": {"id": studio["piece"], "name": names.get(studio["piece"], "")} if studio and studio.get("piece") else None,
         "trend": {number: [{"piece": one.get("piece"), "name": names.get(one.get("piece"), ""), "at": one.get("at", ""), "value": _value(one, number)}
                            for one in its if _value(one, number) is not None] for number in TREND},
-        "heavier": grown(lines, names), "beyond": too_much, "worst": (line or {}).get("worst") or None, "disk": disk,
+        "heavier": grown(lines, names), "beyond": too_much, "for": weight.kind_of(game_dir), "worst": (line or {}).get("worst") or None, "disk": disk,
         "computer": {"name": newest.get("computer", ""), "card": newest.get("card", ""), "real_card": newest.get("real_card") is True} if newest else None}
 
 
@@ -512,10 +516,11 @@ def told(game_dir):
         disk.get("game"), ", ".join("%s %s" % (kind, disk.get(kind)) for kind in (*KINDS, "rest")), disk.get("work"), ", and the finished program has %s MB" % disk["program"] if disk.get("program") else ""))
     if line.get("others") is None and line["by"] == "studio":
         lines.append("How much of the processor others took meanwhile, nobody could say")
+    lines.append("It shall run well on %s" % weight.limits()["for"][its["for"]]["name"])
     for one in its["heavier"]:
         lines.append("Heavier since %s \"%s\": %s %s, and %s before" % (one["piece"], one["name"], many(one["now"]), SAYS[one["number"]], many(one["was"])))
     for one in its["beyond"]:
-        lines.append("More than it may take: %s %s, and %s is the most" % (many(one["now"]), SAYS.get(one["number"], one["number"]), many(one["may"])))
+        lines.append("TOO HEAVY: %s, and the limit is %s" % (weight.SAYS[one["number"]] % many(one["now"]), many(one["may"])))
     return lines
 
 

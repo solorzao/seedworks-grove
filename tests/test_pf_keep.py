@@ -181,6 +181,21 @@ class TestTheMending(NextBase):
         self.assertEqual(len(self.log()), before)
 
 
+class TestTheRecord(NextBase):
+    """tools/pulse.py keeps the record and makes the card: they say what is said here, and not something of their own."""
+    def test_what_is_kept_behind_a_landing_is_held_against_the_one_before(self):
+        import pulse
+        for n, draws in enumerate((400, 9000), 1):
+            pulse.keep(self.game, dict({k: v for k, v in LIGHT.items() if k not in ("by", "piece", "disk")}, draws=draws), "studio", "T-%04d" % n)
+        self.assertEqual([e["data"]["piece"] for e in self.log() if e["type"] == "pulse.heavier"], ["T-0002"])
+        card = pulse.card(self.game)
+        self.assertEqual(card["beyond"], [{"number": "draws", "now": 9000, "may": weight.limits()["for"]["computer"]["takes"]["draws"]}])
+        self.assertEqual((card["for"], [one["number"] for one in card["heavier"]]), ("computer", ["draws"]))
+        said = "\n".join(pulse.told(self.game))
+        self.assertIn("It shall run well on an ordinary computer", said)
+        self.assertIn("TOO HEAVY: 9,000 things drawn one by one", said)
+
+
 class TestThePersonsWord(NextBase):
     def setUp(self):
         super().setUp()
