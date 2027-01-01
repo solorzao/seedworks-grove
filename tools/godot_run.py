@@ -2247,11 +2247,11 @@ def _joined(words):
     return whole
 
 
-def as_film(raw, moments, across=FILM_ACROSS, rate=FILM_RATE, of=""):
+def as_film(raw, moments, across=FILM_ACROSS, rate=FILM_RATE, of="", begins=0):
     """A picture that also says how many moments lie in it, how many beside each other, and how many go by in a second. So this cannot be out of
-    step with the picture. `film_in` reads it. of: the game that it shows (_print_of). Into a PNG it goes as a text, and into a WebP as Godot
+    step with the picture. `film_in` reads it. of: the game that it shows (_print_of). begins: the tick of its first moment. Into a PNG it goes as a text, and into a WebP as Godot
     writes one, lossy and without glass, behind the picture, where the format has room for what others do not know."""
-    said = b"studio-film\0%d %d %d %s" % (moments, across, rate, of.encode())
+    said = b"studio-film\0%d %d %d %s" % (moments, across, rate, of.encode()) + (b" tick=%d." % begins if begins else b"")
     if raw.startswith(b"\x89PNG"):
         said = b"tEXt" + said
         return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
@@ -2280,10 +2280,19 @@ def film_in(path):
     return dict(zip(("moments", "across", "rate"), map(int, found.groups()))) if found else None
 
 
-def _played(raw):
-    """The picture of somebody who plays, with a sign that says so. `shows_play` finds it, also in another copy of the game."""
-    said = b"tEXtstudio-shows\0somebody who plays"
+def _played(raw, tick=0):
+    """The picture of somebody who plays, with a sign that says so. `shows_play` finds it, also in another copy of the game. tick: of the recording."""
+    said = b"tEXtstudio-shows\0somebody who plays" + (b", tick=%d." % tick if tick else b"")
     return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
+
+
+def tick_in(path, second=None):
+    """Which tick of its recording this picture of a game shows, or the film of one after so many seconds. None when it does not say so: those of an older studio do not."""
+    head = b""
+    with contextlib.suppress(OSError), open(path, "rb") as f:
+        head = f.read(200)
+    found = re.search(rb"tick=(\d{1,9})\.", head.partition(b"studio-shows\0")[2] if second is None else _says(path))
+    return int(found[1]) + round((second or 0) * 60) if found else None
 
 
 def shows_play(path):
@@ -2455,7 +2464,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             stays = not film and bool(of) and b" " + of.encode() in _says(film_of(game))  # a film of the very same game
             if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
                 shown = work / ("fullest.png" if alone else "picture.png")
-                shown.write_bytes(_played(shown.read_bytes()))
+                shown.write_bytes(_played(shown.read_bytes(), int(_FULLEST.findall(ran.out)[0]) if alone else max(ticks)))
             if (alone or file == game / LOOK) and not stays:
                 for old in (FILM, OLD_FILM):
                     records._past_a_meeting(lambda: (game / old).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
@@ -2469,7 +2478,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 _lay_both(work / "fullest.png", alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and whole(work / "film.webp"):  # as_film would give the half of one a right length, and nobody could tell any more
-                _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
+                _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of, begins=film[0]), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
             _ask_for_the_moment(game, bool(film), report)
     for line in unread(_AMISS.findall(ran.out), dict(marks)):

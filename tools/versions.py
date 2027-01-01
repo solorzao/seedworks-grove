@@ -142,6 +142,8 @@ def _words(slug, model, wid, qid, begins):
         return words, begins or liked, [], qid
     said = next((e for e in events if e.get("type") == "wish.made" and wt.data_of(e).get("wish") == wid and e.get("project") == slug and e.get("actor") == "human"), None)
     data = wt.data_of(said) if said else {}
+    if data.get("kind") == "picture":  # they pointed at it on a picture of the game
+        return data["text"].strip(), begins, [], wid
     about = re.fullmatch(r"model (%s)(?:/([0-9]{1,3}[a-z]))?" % MODEL.pattern, str(data.get("about", "")))
     if not about or about[1] != model:
         raise Refused("%s is no wish of this game about %s" % (wid, model))
@@ -154,8 +156,8 @@ def _told(game, model, words, pins, source, round_):
     for n, pin in enumerate(pins, 1):
         if isinstance(pin, dict) and str(pin.get("says", "")).strip():
             lines.append("  > Pin %d: %s" % (n, records.one_line(str(pin["says"]))))
-    seen = [path for path in (Path(game) / FOLDER / model / "notes").glob(source + ".*")]
-    return lines + (["  The side that they marked, with the pins: %s" % fc.typed(seen[0], fc.studio_root())] if seen else [])
+    seen = [path for path in (Path(game) / FOLDER / model / "notes").glob(source + ".*")] or [path for path in (Path(game) / ".studio" / "pointed").glob(source + ".*")]
+    return lines + (["  What they saw, with their pins on it: %s" % fc.typed(seen[0], fc.studio_root())] if seen else [])
 
 
 def _new_ticket(game, model, wanted):

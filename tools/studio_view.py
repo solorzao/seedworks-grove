@@ -58,6 +58,7 @@ import map_schema  # noqa: E402
 import models  # noqa: E402
 import older  # noqa: E402
 import question  # noqa: E402
+import reached  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
@@ -1199,6 +1200,37 @@ def _chosen(dir_):
         return {"name": file.stem, "at": _log_time(datetime.fromtimestamp(its.st_mtime, timezone.utc))}
     except (OSError, ValueError, OverflowError):
         return None
+
+
+def seen_on(dir_, which, at, second=None):
+    """What is to be seen on a picture of a game at which the person pointed, in a sentence for the agent that looks at the same moment again, or None when there is no
+    such picture. which: as `about` of their wish names it (tools/wish.py). at: when the picture was made that they saw. second: how far the film had come, if it was one."""
+    moment, held = which.partition("story/")[2], album.of(dir_)
+    if moment:
+        tick = reached.played(dir_).get(moment)
+        return "the moment %s of the story (docs/story.txt)%s" % (moment, ", a good second after tick %d, at which one comes to it" % tick if tick else "") if reached.picture_of(dir_, moment) else None
+    if which == "draft":
+        chosen = _chosen(dir_)
+        return "the picture that they chose for how the game is to look, docs/drafts/%s.svg" % chosen["name"] if chosen else None
+    there = sketch.of(dir_) if which != "now" and which not in held else None
+    if which == "now":
+        look, film = dir_ / godot_run.LOOK, godot_run.film_of(dir_)
+        last = next((tid for tid in sorted(held, reverse=True) if album.same(dir_, tid)), "")
+        says = "the game as it is now" + (", with %s in it" % last if last else "")
+    elif there and there["ticket"] == which:
+        look, film, says = there["copy"] / godot_run.LOOK, godot_run.film_of(there["copy"]), "the first sketch, %s" % which
+    elif which in held:
+        look, film, says = held[which]["file"], held[which]["film"], "the game as it was when %s had come into it" % which
+    else:
+        return None
+    try:
+        made = _log_time(datetime.fromtimestamp(look.stat().st_mtime, timezone.utc))
+    except (OSError, ValueError, OverflowError):
+        return None
+    if made != at:
+        return says + ". That picture is from %s, and there is a newer one by now" % at
+    tick = godot_run.tick_in(film, second) if second is not None and film else godot_run.tick_in(look) if second is None else None
+    return says + (", %.1f seconds into its film" % second if second is not None else "") + (", at tick %d of its recording" % tick if tick is not None else "")
 
 
 def _found(folder, asks=False):

@@ -49,7 +49,8 @@ Routes:
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`. About a model also {pins, picture}: the spots that they have pinned, whose
-                      words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish
+                      words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish.
+                      About a picture of the game (`about`: "picture now") the same, with {at, second}: when it was made, and how far its film had come
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show)
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
@@ -157,7 +158,7 @@ VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/" + experiment_schema.VAR
 PORTS = 10  # so many ports are tried when an old dashboard of this studio is in the way
 TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
 MAX_ANSWER = question.MOST_FIELDS * MAX_BODY  # the same for each field of a question
-MAX_SEEN = 400 * 1024  # bytes of the picture that comes with what they say about a model
+MAX_SEEN = 400 * 1024  # bytes of the picture that comes with what they say about a model or a picture of the game
 MAX_WISH = MAX_BODY + MAX_SEEN * 4 // 3 + 64
 MOST_PINS, MOST_PIN = 12, 200
 _deciding = threading.Lock()  # one request or experiment is decided at a time
@@ -595,13 +596,13 @@ def _pins(value):
 
 def _seen_by_them(value):
     """(the bytes, the ending) of the picture that the page has drawn, or None when it is none."""
-    found = re.fullmatch(r"data:image/(png|webp);base64,([A-Za-z0-9+/]+={0,2})", value) if isinstance(value, str) else None
+    found = re.fullmatch(r"data:image/(png|webp|jpeg);base64,([A-Za-z0-9+/]+={0,2})", value) if isinstance(value, str) else None
     try:
         raw = base64.b64decode(found[2], validate=True) if found else b""
     except (binascii.Error, ValueError):
         return None
-    sound = raw.startswith(b"\x89PNG\r\n\x1a\n") if found and found[1] == "png" else raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
-    return (raw, "." + found[1]) if sound and len(raw) <= MAX_SEEN else None
+    sound = raw.startswith({"png": b"\x89PNG\r\n\x1a\n", "jpeg": b"\xff\xd8\xff"}[found[1]]) if found and found[1] != "webp" else raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
+    return (raw, "." + found[1].replace("jpeg", "jpg")) if sound and len(raw) <= MAX_SEEN else None
 
 
 def _look_for_newer(over, srv):
@@ -1022,6 +1023,8 @@ class Handler(BaseHTTPRequestHandler):
             project = "studio"
         elif studio_view.game_dir(project) is None:
             return 404, {"error": "no such game"}
+        if kind == "picture":
+            return self._about_picture(studio_view.game_dir(project) if project != "studio" else None, project, body)
         if kind == "model":
             return self._about_model(studio_view.game_dir(project), project, body)
         return 200, {"ok": True, "wish": wish.make(project, text, kind, title, about)}
@@ -1036,16 +1039,35 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid " + ("pins" if pins is None else "picture")}
         if one is None or version and version not in [v["id"] for v in one["versions"]]:
             return 409, {"ok": False, "reason": "This is not there any more. Look at what the game is made of once more."}
+        return self._said_with(pins, picture, game_dir / ".studio" / "models" / mid / "notes", project, body)
+
+    def _said_with(self, pins, picture, folder, project, body, shows=""):
+        """Writes down what they said, and lays what they saw into the folder, with the numbers on it, under the id of the wish."""
         text = "\n".join([body["text"].strip(), *("Pin %d: %s" % (n, pin["says"]) for n, pin in enumerate(pins, 1))]).strip()
-        wid = wish.make(project, text, "model", "", body["about"])
+        wid = wish.make(project, text, body["kind"], "", body["about"], shows)
         try:
             if picture:
-                notes = game_dir / ".studio" / "models" / mid / "notes"
-                notes.mkdir(parents=True, exist_ok=True)
-                records.write_atomic(notes / (wid + picture[1]), picture[0])
+                folder.mkdir(parents=True, exist_ok=True)
+                records.write_atomic(folder / (wid + picture[1]), picture[0])
         except OSError:  # what they have said is written down all the same
             pass
         return 200, {"ok": True, "wish": wid}
+
+    def _about_picture(self, game_dir, project, body):
+        """What they have pointed at on a picture of their game. Which moment of the game it is, the studio looks up itself."""
+        about = body.get("about", "")
+        pins, seen, at, second = _pins(body.get("pins", [])), body.get("picture", ""), body.get("at", ""), body.get("second")
+        picture, which = _seen_by_them(seen) if seen else None, about.partition(" ")[2]
+        if pins is None or seen and not picture:
+            return 400, {"error": "invalid " + ("pins" if pins is None else "picture")}
+        if not _is_text(at) or not re.fullmatch(r"[0-9TZ:.+-]{0,40}", at):
+            return 400, {"error": "invalid at"}
+        if second is not None and (not isinstance(second, (int, float)) or isinstance(second, bool) or not 0 <= second < 3600):
+            return 400, {"error": "invalid second"}
+        shows = studio_view.seen_on(game_dir, which, at, second) if game_dir and about.startswith("picture ") and wish.ABOUT.fullmatch(about) else None
+        if shows is None:
+            return 409, {"ok": False, "reason": "This picture is not there any more. Point at a newer one."}
+        return self._said_with(pins, picture, game_dir / wish.POINTED, project, body, shows)
 
     def _look_at_models(self, body):
         project = body.get("project")

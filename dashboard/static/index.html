@@ -1074,6 +1074,16 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .heard .wave { max-height: 64px; }
 .talk .typed > b { font-family: var(--body); font-weight: 400; font-size: var(--t-sm); }
 .talk { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.spots .pin { touch-action: none; cursor: grab; }
+/* a picture of the game on which they point at something */
+#panel:has(.pointing) { width: min(1180px, calc(100vw - 48px)); }
+.pointing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.points { position: relative; align-self: start; }
+.on-it { cursor: crosshair; }
+.on-it canvas { display: block; width: 100%; height: auto; border: var(--line-calm); border-radius: var(--r-sm); background: var(--ink); }
+.points .spots { position: absolute; inset: 0; }
+@container (max-width: 480px) { .points { margin: -20px -28px 0; } .on-it canvas { border-width: 0 0 1.5px; border-radius: 0; } }  /* as wide as a phone lets it be */
+@container (min-width: 780px) { .pointing { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 24px; } }
 .pins { display: grid; gap: 8px; }
 .pins li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .pins .round { width: 34px; height: 34px; border-color: transparent; }
@@ -2350,7 +2360,8 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   if (g && !g.picture && g.chosen) {  // there is nothing to see of it yet but the picture that the person has chosen
     const its = place + "/" + g.slug + "/", key = its + "draft/" + g.chosen.name + g.chosen.at;
     if (!has(shots, key)) shots[key] = sketch(g.slug, g.chosen.name, "The picture that you chose for " + g.title, g.chosen.at);
-    return el("figure", "look", shots[key], el("figcaption", "", "This is how it is to look"));
+    return el("figure", "look", shots[key], el("figcaption", "", el("span", "", "This is how it is to look"),
+      place === "grove" ? pointer(g.slug, { which: "draft", at: g.chosen.at, name: "The picture that you chose", seen: seenOf(shots[key]) }) : null));
   }
   if (!g || !g.picture) return null;
   const its = place + "/" + g.slug + "/", key = its + (ofSketch ? "sketch/" : "") + g.picture + (g.film ? "/film" : "");
@@ -2365,7 +2376,8 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)), film && film.again, film && film.save));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)),
+    place === "grove" ? pointer(g.slug, { which: ofSketch ? s.ticket : "now", at: g.picture, name: ofSketch ? "The first sketch" : "The game as it is now", seen: seenOf(img, film) }) : null, film && film.again, film && film.save));
 }
 
 /* ---- the game itself, large, and how it has grown ----
@@ -2392,6 +2404,8 @@ function shotOf(g, one) {
   img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id));
   return img;
 }
+/* What one sees of a picture and its film at this moment. */
+const seenOf = (img, film) => () => film && !film.canvas.hidden && !film.canvas.classList.contains("over") && film.second !== undefined ? { node: film.canvas, second: film.second } : { node: img };
 function largeOf(g, one) {
   const key = "large/" + g.slug + "/" + one.id + one.at + (one.film ? "/film" : "");
   if (!has(shots, key)) {
@@ -2403,7 +2417,8 @@ function largeOf(g, one) {
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "This is how it looked " + atTime(one.at) + ", and " + plural(one.behind, "piece") + " went into the game after that." : when(one.ts)), film && film.again, film && film.save));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "This is how it looked " + atTime(one.at) + ", and " + plural(one.behind, "piece") + " went into the game after that." : when(one.ts)),
+    pointer(g.slug, { which: one.id, at: one.at, name: nameOfShot(one), seen: seenOf(img, film) }), film && film.again, film && film.save));
 }
 /* When a picture was made that is not old: "half an hour ago". */
 const agoOf = (ts) => { const m = (Date.now() - Date.parse(ts)) / 6e4; return !(m >= 0) ? "" : m < 2 ? "just now" : m < 720 ? about(m) + " ago" : atTime(ts); };
@@ -2561,7 +2576,7 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.addEventListener("keydown", (e) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (by || e.key === "Home") { e.preventDefault(); turn.stop(); turn.to(by ? turn.at + by * TURNS : 0); }
-    else if (e.key === "Enter" && onSpot && !e.repeat) { e.preventDefault(); turn.stop(); onSpot(.5, .5); }
+    else if (e.key === "Enter" && onSpot && !e.repeat) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
   });
   turn.seen.push(draw);
   draw();
@@ -2659,77 +2674,106 @@ function takeInHand(slug, id) {
   bench.scrollIntoView({ block: "nearest", behavior: smoothly() });
   if (bench.getBoundingClientRect().top < 0 || bench.offsetHeight > innerHeight) bench.scrollIntoView({ block: "start", behavior: smoothly() });
 }
+/* Numbered pins on what one sees, each with a line for a few words, and a box for all the rest: the same for a model in one's hand and for a picture of the game.
+   its: name (in front of the keys), key() (under which it is kept until it is sent), side() and to(side) (what one sees of it now), seen(side) (the same in words),
+   spots(pinned) (lays the pins of this side down), asks (what stands above the box while there is no pin), or (what one can do in place of writing), then() (after each change). */
 const MOST_PINS = 12, NOTHING = { words: "", pins: [] };
-function benchOf(slug, m, was) {
-  const rounds = [...new Set(m.versions.map((v) => parseInt(v.id, 10)))], newest = rounds.at(-1), steps = m.turn ? m.turn.steps : 1;
-  const node = el("li", "in-hand"), turn = turner(steps), key = (version) => "model/" + slug + "/" + m.id + "/" + version;
-  let round = newest, about = was, ones = [], now = null;
-  const read = () => { try { return { ...NOTHING, ...JSON.parse(drafts[key(about)]) }; } catch (e) { return { words: "", pins: [] }; } };
-  const keepIt = () => keepNote(key(about), now.words || now.pins.length ? JSON.stringify(now) : "");
-  const h = heading("bench", m.name, "h3"), seen = el("div", "seen-one"), row = el("div", "turning"), talk = el("div", "talk"), list = el("ol", "pins"), title = el("h4"), lack = lacks("bench-lack"), status = el("p", "small");
-  const area = el("textarea"), line = el("b"), words = el("label", "typed", line, area);  // what is typed is kept for each version, together with its pins
+function pinning(its) {
+  let now = null;
+  const read = () => { try { return { ...NOTHING, ...JSON.parse(drafts[its.key()]) }; } catch (e) { return { words: "", pins: [] }; } };
+  const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify(now) : ""); if (its.then) its.then(now); };
+  const list = el("ol", "pins"), lack = lacks(its.name + "bench-lack");
+  const area = el("textarea"), line = el("b"), words = el("label", "typed", line, area);  // what is typed is kept together with its pins
   area.maxLength = 2400;
-  area.dataset.key = "bench/words";
+  area.dataset.key = its.name + "bench/words";
   area.addEventListener("input", () => { now.words = area.value; lack.replaceChildren(); keepIt(); });
-  const showPins = () => {
-    for (const one of ones) if (one.spots) one.spots.replaceChildren(...(one.version !== about ? [] : now.pins.flatMap((pin, n) => pin.side !== turn.side() ? [] : [pinOn(pin, n)])));
-  };
+  const showPins = () => its.spots(() => now.pins.flatMap((pin, n) => pin.side !== its.side() ? [] : [pinOn(pin, n)]));
   const pinOn = (pin, n) => {
-    const b = button("pin", "pin/" + n, () => focusOn(byKey("pin-says/" + n), true), String(n + 1));
+    const b = button("pin", its.name + "pin/" + n, () => focusOn(byKey(its.name + "pin-says/" + n), true), String(n + 1));
     const place = () => { b.style.left = pin.x * 100 + "%"; b.style.top = pin.y * 100 + "%"; };
-    b.setAttribute("aria-label", "Pin " + (n + 1) + (pin.says ? ": " + pin.says : "") + ". The arrow keys move it.");
+    const moveTo = (x, y) => { pin.x = Math.min(1, Math.max(0, x)); pin.y = Math.min(1, Math.max(0, y)); place(); };
+    b.setAttribute("aria-label", "Pin " + (n + 1) + (pin.says ? ": " + pin.says : "") + ". The arrow keys move it, Delete takes it away, and Enter goes to its words.");
     b.addEventListener("keydown", (e) => {
-      const by = { ArrowRight: [.02, 0], ArrowLeft: [-.02, 0], ArrowUp: [0, -.02], ArrowDown: [0, .02] }[e.key];
-      if (e.key === "Delete") { e.preventDefault(); remove(n); }
+      const by = { ArrowRight: [.01, 0], ArrowLeft: [-.01, 0], ArrowUp: [0, -.01], ArrowDown: [0, .01] }[e.key];
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); remove(n); }
       if (!by) return;
       e.preventDefault();
-      pin.x = Math.min(1, Math.max(0, pin.x + by[0])); pin.y = Math.min(1, Math.max(0, pin.y + by[1]));
-      place(); keepIt();
+      moveTo(pin.x + by[0], pin.y + by[1]);
+      keepIt();
     });
+    let from = null;
+    b.addEventListener("pointerdown", (e) => { if (!e.button) { from = { x: e.clientX, y: e.clientY, pin: { ...pin }, moved: false }; b.setPointerCapture(e.pointerId); } });
+    b.addEventListener("pointermove", (e) => {
+      const by = from && [e.clientX - from.x, e.clientY - from.y], box = b.parentNode.getBoundingClientRect();
+      if (!from || !from.moved && Math.hypot(...by) < 5) return;
+      from.moved = true;
+      moveTo(from.pin.x + by[0] / box.width, from.pin.y + by[1] / box.height);
+    });
+    const letGo = () => { if (from && from.moved) keepIt(); from = null; };
+    b.addEventListener("pointerup", (e) => { if (from && from.moved) b.addEventListener("click", (c) => c.stopImmediatePropagation(), { capture: true, once: true }); letGo(); });  // the end of a move is no click
+    b.addEventListener("pointercancel", letGo);
     place();
     return b;
   };
-  const remove = (n) => { now.pins.splice(n, 1); keepIt(); showPins(); showList(); focusOn(byKey("pin-says/" + Math.min(n, now.pins.length - 1)) || area); };
+  const remove = (n) => { now.pins.splice(n, 1); keepIt(); showPins(); showList(); focusOn(byKey(its.name + "pin-says/" + Math.min(n, now.pins.length - 1)) || area); };
   const showList = () => {
-    line.textContent = now.pins.length ? "And all that is not about one spot" : m.turn || m.poses ? "Click the spot that bothers you, or say it in your own words" : "Say it in your own words";
+    line.textContent = now.pins.length ? "And all that is not about one spot" : its.asks;
     list.hidden = !now.pins.length;
     list.replaceChildren(...now.pins.map((pin, n) => {
-      const input = el("input"), to = () => { turn.stop(); if (turn.side() !== pin.side) turn.to(pin.side); };
-      input.value = pin.says; input.maxLength = 200; input.dataset.key = "pin-says/" + n;
+      const input = el("input"), to = () => its.to(pin.side);
+      input.value = pin.says; input.maxLength = 200; input.dataset.key = its.name + "pin-says/" + n;
       input.placeholder = "In a few words";  // the whole question is its name: here it would be cut off
-      input.setAttribute("aria-label", "What should be different at pin " + (n + 1) + ", seen " + sideName(pin.side, steps) + "?");
+      input.setAttribute("aria-label", "What should be different at pin " + (n + 1) + its.seen(pin.side) + "?");
       input.addEventListener("input", () => { pin.says = input.value; lack.replaceChildren(); keepIt(); });
       input.addEventListener("focus", to);
-      const show = button("pin", "pin-show/" + n, to, String(n + 1)), gone = button("round", "pin-gone/" + n, () => remove(n), icon("i-cross", 16));
+      const show = button("pin", its.name + "pin-show/" + n, to, String(n + 1)), gone = button("round", its.name + "pin-gone/" + n, () => remove(n), icon("i-cross", 16));
       show.setAttribute("aria-label", "Show pin " + (n + 1));
       gone.setAttribute("aria-label", "Take pin " + (n + 1) + " away");
       return el("li", "", show, input, gone);
     }));
   };
+  const open = () => { now = read(); area.value = now.words; lack.replaceChildren(); showPins(); showList(); };
+  const set = (x, y, byKeys) => {
+    if (now.pins.length >= MOST_PINS) return lack.replaceChildren(...lacking("That is enough for one round. Send these first."));
+    now.pins.push({ side: its.side(), x, y, says: "" });
+    keepIt(); showPins(); showList();
+    focusOn(byKey(its.name + (byKeys ? "pin/" : "pin-says/") + (now.pins.length - 1)), true);  // with the keys it is moved first
+  };
+  const ready = () => {  // can it be sent? If not, it says what is missing
+    const empty = now.pins.findIndex((pin) => !pin.says.trim());
+    if (empty < 0 && (now.pins.length || now.words.trim())) return true;
+    lack.replaceChildren(...lacking(empty >= 0 ? "Say a few words about pin " + (empty + 1) + ", or take it away." : its.lacks));
+    focusOn(empty >= 0 ? byKey(its.name + "pin-says/" + empty) : area, true);
+    return false;
+  };
+  return { list, words, lack, open, set, ready, show: showPins, now: () => now, sent: () => { now = { words: "", pins: [] }; keepIt(); open(); } };
+}
+function benchOf(slug, m, was) {
+  const rounds = [...new Set(m.versions.map((v) => parseInt(v.id, 10)))], newest = rounds.at(-1), steps = m.turn ? m.turn.steps : 1;
+  const node = el("li", "in-hand"), turn = turner(steps), key = (version) => "model/" + slug + "/" + m.id + "/" + version;
+  let round = newest, about = was, ones = [];
+  const h = heading("bench", m.name, "h3"), seen = el("div", "seen-one"), row = el("div", "turning"), talk = el("div", "talk"), title = el("h4"), status = el("p", "small");
+  const pins = pinning({ name: "", key: () => key(about), side: turn.side, to: (side) => { turn.stop(); if (turn.side() !== side) turn.to(side); }, seen: (side) => ", seen " + sideName(side, steps),
+    spots: (pinned) => { for (const one of ones) if (one.spots) one.spots.replaceChildren(...(one.version !== about ? [] : pinned())); },
+    asks: m.turn || m.poses ? "Click the spot that bothers you, or say it in your own words" : "Say it in your own words", lacks: "Write something first" + (m.sound ? "." : ", or click the spot that bothers you.") });
   const talkAbout = (version) => {
     node.about = about = version;
-    now = read();
-    area.value = now.words;
-    lack.replaceChildren();
     title.textContent = m.versions.length ? "What should be different about " + (version ? versionName(version).replace("T", "t") : "the one in the game") + "?" : "What should be different?";
     for (const one of ones) one.pick.setAttribute("aria-pressed", String(one.version === about));
-    showPins(); showList();
+    pins.open();
   };
-  const setPin = (version, x, y) => {
+  const setPin = (version, x, y, byKeys) => {
     if (version !== about) talkAbout(version);
-    if (now.pins.length >= MOST_PINS) return lack.replaceChildren(...lacking("That is enough for one round. Send these first."));
-    now.pins.push({ side: turn.side(), x, y, says: "" });
-    keepIt(); showPins(); showList();
-    focusOn(byKey("pin-says/" + (now.pins.length - 1)), true);
+    pins.set(x, y, byKeys);
   };
   const poses = el("div", "chips"), turnRow = el("div", "turn-row"), its = el("div", "chips");
-  turn.seen.push(() => { showPins(); for (const b of poses.children) b.setAttribute("aria-pressed", String(b.pose === turn.pose)); });
+  turn.seen.push(() => { pins.show(); for (const b of poses.children) b.setAttribute("aria-pressed", String(b.pose === turn.pose)); });
   const showRound = () => {
     turn.seen.length = 1;
     const shown = [{ id: "", says: "" }, ...m.versions.filter((v) => parseInt(v.id, 10) === round)];
     ones = shown.map((v) => {
       const label = versionName(v.id), its = v.id ? { ...m, ...v, id: m.id } : m;
-      const seen = m.sound ? heard(slug, its, v.id, m.name + ", " + label) : m.turn || m.poses ? figure(slug, its, v.id, turn, m.name + ", " + label, (x, y) => setPin(v.id, x, y)) : el("p", "soft", !v.id && beingMade(slug) ? "It is being made, and comes here by itself." : "There is no picture of it.");
+      const seen = m.sound ? heard(slug, its, v.id, m.name + ", " + label) : m.turn || m.poses ? figure(slug, its, v.id, turn, m.name + ", " + label, (...spot) => setPin(v.id, ...spot)) : el("p", "soft", !v.id && beingMade(slug) ? "It is being made, and comes here by itself." : "There is no picture of it.");
       const pick = button("of-it", "about/" + v.id, () => talkAbout(v.id), el("i", "", icon("i-check", 12)), el("span", "", el("b", "", label), v.says ? el("span", "f", v.says) : null));
       return { version: v.id, spots: seen.spots, pick, node: el("div", "one", seen, pick, afterAll(v)) };
     });
@@ -2749,18 +2793,14 @@ function benchOf(slug, m, was) {
   };
   const say = (version, body, then) => send("/api/wish", { project: slug, kind: "model", title: "", about: "model " + m.id + (version ? "/" + version : ""), ...body },
     { where: () => node, lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => {
-      if (body.pins) { now = { words: "", pins: [] }; keepIt(); talkAbout(about); }
+      if (body.pins) pins.sent();
       sayIn(() => node, " good", "It is sent. " + then);
     } });
   const sendAll = async () => {
-    const empty = now.pins.findIndex((pin) => !pin.says.trim());
-    if (empty >= 0 || !now.pins.length && !now.words.trim()) {
-      lack.replaceChildren(...lacking(empty >= 0 ? "Say a few words about pin " + (empty + 1) + ", or take it away." : "Write something first" + (m.sound ? "." : ", or click the spot that bothers you.")));
-      return focusOn(empty >= 0 ? byKey("pin-says/" + empty) : area, true);
-    }
-    const pins = now.pins.map(({ side, x, y, says }) => ({ ...(typeof side === "string" ? { pose: side } : { step: side }), x, y, says }));
+    if (!pins.ready()) return;
+    const now = pins.now(), set = now.pins.map(({ side, x, y, says }) => ({ ...(typeof side === "string" ? { pose: side } : { step: side }), x, y, says }));
     const picture = m.sound ? "" : await withPins(slug, m, about, now.pins, turn.side());
-    return say(about, { text: now.words.trim(), pins, picture }, goesOn("Claude Code takes it up the next time you write something there.") + " The new versions come to you on this page.");
+    return say(about, { text: now.words.trim(), pins: set, picture }, goesOn("Claude Code takes it up the next time you write something there.") + " The new versions come to you on this page.");
   };
   if (m.poses) poses.append(...["", ...m.poses.names].filter((name) => name || m.turn).map((name) => Object.assign(button("", "pose/" + name, () => { turn.stop(); turn.to(name || turn.at); }, name ? capital(name) : "All around"), { pose: name })));
   if (steps > 1) for (const [by, label] of [[-1, "Turn it to the left"], [1, "Turn it to the right"]]) {
@@ -2774,7 +2814,7 @@ function benchOf(slug, m, was) {
   const facts = [m.size, m.count > 1 ? "there are " + m.count + " of them in the game" : ""].filter(Boolean).join(", ");
   seen.append(row);
   if (turnRow.children.length) seen.append(turnRow);
-  talk.append(title, list, words, lack, el("div", "acts", writer("btn first", "bench/send", "Make new versions", sendAll), status), el("div", "answer"));
+  talk.append(title, pins.list, pins.words, pins.lack, el("div", "acts", writer("btn first", "bench/send", "Make new versions", sendAll), status), el("div", "answer"));
   node.append(el("header", "", h, el("small", "", facts ? capital(facts) : ""), button("btn small", "bench/close", () => { const id = m.id; takeInHand(slug, ""); focusOn(byKey("model/" + id), true); }, "Put it back")), ...(rounds.length > 1 ? [its] : []), seen, talk);
   node.classList.toggle("single", !m.versions.length);
   node.say = (one) => {
@@ -2803,15 +2843,87 @@ async function withPins(slug, m, version, pins, side) {
     on.fillText(capital(sideName(one, its.turn ? its.turn.steps : 1)), x + 10, 18);
     pins.forEach((pin, n) => {
       if (pin.side !== one) return;
-      const at = [x + pin.x * of.wide, 34 + pin.y * of.high];
-      for (const [r, fill] of [[19, "#fff"], [17, "#12291E"], [14, "#FFD23F"]]) { on.beginPath(); on.arc(...at, r, 0, 7); on.fillStyle = fill; on.fill(); }
-      on.fillStyle = "#12291E"; on.font = "800 18px sans-serif"; on.textAlign = "center";
-      on.fillText(String(n + 1), at[0], at[1] + 1);
+      pinDrawn(on, x + pin.x * of.wide, 34 + pin.y * of.high, n);
     });
     x += of.wide;
   }
-  for (let good = .9; good > .2; good -= .2) { const made = canvas.toDataURL("image/webp", good); if (made.length < 5e5) return made; }
+  return asPicture(canvas);
+}
+function pinDrawn(on, x, y, n) {  // the number stands beside the spot, on a short stem: on top of it, it would hide what they mean
+  const by = y < 90 ? 34 : -34;
+  for (const [wide, line] of [[7, "#fff"], [3, "#12291E"]]) { on.beginPath(); on.moveTo(x, y); on.lineTo(x, y + by); on.lineWidth = wide; on.strokeStyle = line; on.stroke(); }
+  for (const [r, fill] of [[6, "#fff"], [4, "#12291E"]]) { on.beginPath(); on.arc(x, y, r, 0, 7); on.fillStyle = fill; on.fill(); }
+  y += by;
+  for (const [r, fill] of [[19, "#fff"], [17, "#12291E"], [14, "#FFD23F"]]) { on.beginPath(); on.arc(x, y, r, 0, 7); on.fillStyle = fill; on.fill(); }
+  on.fillStyle = "#12291E"; on.font = "800 18px sans-serif"; on.textAlign = "center"; on.textBaseline = "middle";
+  on.fillText(String(n + 1), x, y + 1);
+}
+function asPicture(canvas) {
+  const kind = canvas.toDataURL("image/webp").startsWith("data:image/webp") ? "image/webp" : "image/jpeg";  // Safari writes no WebP
+  for (let good = .9; good > .2; good -= .2) { const made = canvas.toDataURL(kind, good); if (made.length < 5e5) return made; }
   return "";  // their words go all the same
+}
+
+/* ---- a picture of the game on which they point at something: in the panel, where it stays as it was while the page goes on behind it ----
+   what: which (as tools/wish.py names the picture), at (when it was made), name, seen() (what of it can be seen now: an image, or the film on its canvas, and then `second`). */
+const PINNED = "seedworks-grove/pointed/", pointKey = (slug, which) => "point/" + slug + "/" + which;
+const pointedWords = (key) => drafts[key] ? "Go on pointing" : "Point at something";
+function pointer(slug, what) {
+  const key = pointKey(slug, what.which), b = button("link small", key, () => pointAt(b, slug, what), pointedWords(key));
+  return b;
+}
+async function pointAt(from, slug, what) {
+  const key = pointKey(slug, what.which), canvas = el("canvas"), on = canvas.getContext("2d"), g = gameOf(slug);
+  let held = null;
+  try { held = drafts[key] ? JSON.parse(localStorage.getItem(PINNED + key)) : null; } catch (e) { /* then they see the picture of now */ }
+  const old = held && await pictureAt(held.picture);
+  if (!old) {
+    const { node, second } = what.seen();
+    if (node.decode) try { await node.decode(); } catch (e) { return; }
+    held = { at: what.at, name: what.name, second };
+    canvas.width = 1280;
+    canvas.height = Math.round(1280 * (node.naturalHeight || node.height) / (node.naturalWidth || node.width)) || 720;
+    on.imageSmoothingQuality = "high";
+    on.drawImage(node, 0, 0, canvas.width, canvas.height);
+    held.picture = asPicture(canvas);
+  } else { canvas.width = old.naturalWidth; canvas.height = old.naturalHeight; on.drawImage(old, 0, 0); }
+  const hold = el("div", "on-it", canvas), spots = el("div", "spots");
+  const away = button("link", "point/away", () => { pins.sent(); panel.close(); }, "Take it all away");  // the next time they see the picture of then
+  let kept = !!old;
+  const pins = pinning({ name: "point-", key: () => key, side: () => 0, to: () => {}, seen: () => "", spots: (pinned) => spots.replaceChildren(...pinned()),
+    asks: "Click on what you mean, or say it in your own words", lacks: "Click on what you mean first, or write something.", then: (now) => {
+      const any = !!(now.words || now.pins.length);
+      from.textContent = pointedWords(key);
+      away.hidden = !any;
+      if (any === kept) return;
+      kept = any;
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith(PINNED) && !drafts[k.slice(PINNED.length)]) localStorage.removeItem(k);
+        if (any) localStorage.setItem(PINNED + key, JSON.stringify(held));
+      } catch (e) { /* there is no room: their words are kept all the same */ }
+    } });
+  hold.tabIndex = 0;
+  hold.dataset.key = "point/picture";
+  hold.setAttribute("role", "button");
+  hold.setAttribute("aria-label", held.name + ", " + g.title + ". Enter sets a pin in the middle, and the arrow keys move it.");
+  hold.addEventListener("click", (e) => { const box = canvas.getBoundingClientRect(); pins.set((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height); });
+  hold.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); pins.set(.5, .5, true); } });
+  const tell = () => {
+    if (!pins.ready()) return;
+    const now = pins.now(), seen = el("canvas"), draw = seen.getContext("2d");
+    seen.width = canvas.width; seen.height = canvas.height;
+    draw.drawImage(canvas, 0, 0);
+    now.pins.forEach((pin, n) => pinDrawn(draw, pin.x * seen.width, pin.y * seen.height, n));
+    return send("/api/wish", { project: slug, kind: "picture", title: "", about: "picture " + what.which, text: now.words.trim(), pins: now.pins.map(({ x, y, says }) => ({ x, y, says })),
+      picture: asPicture(seen), at: held.at, ...(held.second === undefined ? {} : { second: held.second }) },
+    { where: onPanel, title: "It is sent", lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.",
+      text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => pins.sent() });
+  };
+  openPanel(from, "Point at something", held.name + (studio.games.length > 1 ? ", " + g.title : ""), el("div", "answer"),
+    el("div", "pointing undecided", el("div", "points", hold, spots), el("div", "talk", pins.list, pins.words, pins.lack)),
+    el("div", "decide", writer("btn go", "point/send", "Tell the studio", tell), away));
+  away.hidden = !drafts[key];
+  pins.open();
 }
 
 const STANDS = { choose: ["yours", "i-half", "Choose"], making: ["doing", "i-hammer", "In work"], asked: ["", "i-dots", "Asked"] };
@@ -3003,6 +3115,7 @@ function filmOf(g, img, its) {
       if (running !== mine) return;
       if (n === moments || !canvas.isConnected) { stop(); nextFilm(); return; }
       show(on, n, its);
+      film.second = n / rate;
       canvas.hidden = false;
       canvas.classList.remove("over");
       due = (n++ && now - due < 500 ? due : now) + 1000 / rate;  // after a pause it goes on where it was
@@ -3024,6 +3137,7 @@ function filmOf(g, img, its) {
     canvas.width = its.wide;
     canvas.height = its.high;
     show(canvas.getContext("2d"), moments - 1, its);
+    film.second = (moments - 1) / rate;
   });
   return film;
 }
@@ -3482,8 +3596,8 @@ function momentBox(g, story, m) {
   const to = (id) => { const other = momentOf(story, id); return button("link", "story/to/" + id, () => goMoment(id), own(other.name)); }, next = story.lines.filter((l) => l.from === m.id), said = m.said || [];
   const talk = said.flatMap((s) => s.lines), [lines, all] = upTo(6, talk, "story/said/" + m.id, "story", (l) => el("li", "f", el("b", "", own(l.who)), l.how ? el("small", "", " (", own(l.how), ")") : null, ": ", own(l.says)));
   const block = (title, list) => list.length ? el("section", "", el("h4", "", title), el("div", "leads", list)) : null;
-  const pic = pictureOf(g, m);
-  return el("div", "moment" + tone(m), el("div", "view", pic,
+  const pic = pictureOf(g, m), img = pic.querySelector("img");
+  return el("div", "moment" + tone(m), el("div", "view", pic, m.shot && img ? pointer(g.slug, { which: "story/" + m.id, at: m.shot, name: m.name, seen: () => ({ node: img }) }) : null,
       m.feels ? el("p", "how", el("i"), el("span", "", "It feels " + m.feels + ", " + wordsFor(STRENGTH, m.strong, "gently") + ".")) : null,
       el("p", "", m.state === "there" ? "It is in your game." : m.state === "building" ? "It is being built now." : "It is planned, and not in your game yet."),
       typeof m.minute === "number" ? el("p", "", m.minute < .25 ? "One comes to it right at the start." : "One comes to it after about " + plural(Math.max(1, Math.round(m.minute)), "minute") + ".") : null),

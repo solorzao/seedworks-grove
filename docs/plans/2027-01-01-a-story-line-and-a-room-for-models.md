@@ -155,7 +155,11 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 - `POST /api/wish {"project", "kind": "model", "about": "model hanne/1a" or "model hanne", "text", "pins": [{"step": 5, "x": 0.43, "y": 0.2, "says"}], "picture"}`. `x` and `y` are
   parts of the picture, and a pin on a pose has `pose`, its name, instead of `step`. What they say of each pin goes into the text of the wish, a line for each:
   "Pin 1: a smaller hat". `picture` is the side with the numbered pins on it, or each side that has one beside the other, drawn by the page, as a data URL of a
-  PNG or WebP of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp` or `.png`, so that the agent sees what they saw.
+  PNG, WebP or JPEG of at most 400 KB. The server lays it into `.studio/models/<id>/notes/<W-id>.webp`, `.png` or `.jpg`, so that the agent sees what they saw.
+- On each large picture of the game, and on a moment of the story, "Point at something" gives the same pins: `{"kind": "picture", "about": "picture now" (or "picture T-0003" of the
+  album, "picture draft", "picture story/<moment>"), "text", "pins": [{"x", "y", "says"}], "picture", "at": when it was made, "second": how far its film had come}`. The server lays the
+  picture into `.studio/pointed/<W-id>.webp` and writes into the wish which moment of the game it `shows`. It is a wish about the game, and when all of it is about the look of one
+  model, `models.py begin <game> hanne --wish W-...` takes it as well.
 - "I want this one after all", at a version that was not taken, is the same wish with these words and no pins.
 - In a question a choice may be a version: `"model": "hanne/1a"` with `"decides": ["take-model hanne/1a"]`. The page shows it turning on the card, beside the one in the game.
 
