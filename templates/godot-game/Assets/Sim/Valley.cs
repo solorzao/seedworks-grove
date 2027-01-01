@@ -198,10 +198,18 @@ namespace Game.Sim
 
         private void Shallow(Part p)
         {
-            long far = Math.Max(p.Wide / 2, Cell * 3 / 2);
+            long far = Math.Max(p.Wide / 2, Cell * 3 / 2), least = far + 15 * M;
+            int x = p.X, z = p.Z;
+            foreach (Course river in _courses) // it lies in the river that bends past there, from bank to bank
+                for (int i = 0; i < river.X.Length; i++)
+                {
+                    long dx = river.X[i] - p.X, dz = river.Z[i] - p.Z, from = Root(dx * dx + dz * dz);
+                    if (from >= least) continue;
+                    least = from; x = river.X[i]; z = river.Z[i]; far = Math.Max(p.Wide / 2, river.Wide / 2 + Cell);
+                }
             for (int n = 0; n < _high.Length; n++)
             {
-                long dx = At(n % _side) - p.X, dz = At(n / _side) - p.Z;
+                long dx = At(n % _side) - x, dz = At(n / _side) - z;
                 if (_bank[n] <= 0 && dx * dx + dz * dz <= far * far) _high[n] = Math.Max(_high[n], _water[n] - 350);
             }
         }
