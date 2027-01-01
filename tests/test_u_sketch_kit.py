@@ -1330,7 +1330,9 @@ public sealed partial class KeysTest : SceneTree
     private async Task InTheAir()
     {
         static T Of<T>(object it, string name) { return (T)it.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).GetValue(it); }
-        Evening windy = new Evening { Runner = _runner }; Root.AddChild(windy);
+        Evening windy = null;
+        async Task Lasts() { for (int ends = windy.Ticks + 160; windy.Ticks < ends;) await Frames(1); }
+        windy = new Evening { Runner = _runner }; Root.AddChild(windy);
         Space air = new Space(); windy.AddChild(air); air.Hour(22f);
         float Much(int kind) { return Of<float>(Of<Array>(air, "_falls").GetValue(kind), "Much"); }
         Node3D engine = air.Group(Vector3.Zero);
@@ -1339,11 +1341,12 @@ public sealed partial class KeysTest : SceneTree
         air.Lamp(Vector3.Up, 5f, Colors.Orange); air.Roof(new Vector3(2f, 2f, 6f), Vector3.Zero, engine);
         air.Rain(); air.Leaves(); air.Mist(4f); air.Fireflies();
         windy.Each = () => air.Snow();
-        await Frames(160);
+        Look("what Begin asks for is in the air at once", Much(1) == 1f);
+        await Lasts();
         Look("steam rises from what stands still, and dust does not", Of<int>(steam, "_number") > 20 && Of<int>(dust, "_number") == 0);
-        Look("what Begin asks for is there at once, and what Live asks for comes softly and is there too", Much(0) > 0.9f && Much(1) == 1f);
+        Look("it stays, and what Live asks for comes softly", Much(0) > 0.9f && Much(1) == 1f);
         windy.Each = () => engine.Position += new Vector3(0.1f, 0f, 0f);
-        await Frames(160);
+        await Lasts();
         Look("what Live does not ask for any more goes, and what Begin has asked for stays", Much(0) < 0.05f && Much(1) == 1f);
         Look("it gives off dust as soon as it moves", Of<int>(dust, "_number") > 20);
         windy.Free();
