@@ -170,6 +170,18 @@ class TheLargePicture(Pieces):
         with mock.patch.object(studio_view, "_built", return_value=True):
             self.assertEqual([(one["id"], one["what"], one["behind"]) for one in self.its("album")], [("now", "", 0)])
 
+    def test_a_new_one_with_nothing_to_see_on_it_does_not_hide_the_last_good_one(self):
+        """Nobody looks at the picture that is made after a landing, before it stands on the page."""
+        village, song = (self.piece(title, "done")[0] for title in ("The village", "One melody"))
+        lay(self.tmp / "made" / godot_run.LOOK, painted(), 1000)
+        lay(self.tmp / "made" / ".studio/look.webp", b"RIFF\x0a\0\0\0WEBPsmall1", 1000)
+        album.keep(self.game, village, self.tmp / "made")
+        for tid in (village, song):
+            self.emit("ticket.landed", ticket=tid)
+        lay(self.game / godot_run.LOOK, BLACK, 4102444800)
+        with mock.patch.object(studio_view, "_built", return_value=True):
+            self.assertEqual(([(one["id"], one["behind"]) for one in self.its("album")], self.its("picture")), ([(village, 1)], ""))
+
 
 class ALandingLooksAtTheGame(Repos):
     """Three of five pieces came into the fox's game without a picture of it, and nobody made one."""

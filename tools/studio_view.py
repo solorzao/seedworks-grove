@@ -1129,9 +1129,12 @@ def _news(events, states, asked, told, sketches):
 
 # --------------------------------------------------------------------------- the whole answer
 def _picture(dir_):
-    """When the last picture of the game was made (tools/godot_run.py picture), "" while there is none."""
+    """When the last picture of the game was made (tools/godot_run.py picture), "" while there is none, or one with nothing to see on it."""
+    look = dir_ / godot_run.LOOK
     try:
-        return _log_time(datetime.fromtimestamp((dir_ / ".studio" / "look.png").stat().st_mtime, timezone.utc))
+        if godot_run.whole(look) and not _shows(look):
+            return ""
+        return _log_time(datetime.fromtimestamp(look.stat().st_mtime, timezone.utc))
     except (OSError, ValueError, OverflowError):
         return ""
 
