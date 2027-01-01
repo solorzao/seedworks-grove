@@ -1006,10 +1006,11 @@ namespace SimTests
             MethodInfo leave = typeof(Measure).GetMethod("Leave");
             for (int i = 0; i < Places.All.Count; i++)
             {
-                Place place = Places.All[i], next = i + 1 < Places.All.Count ? Places.All[i + 1] : null;
+                Place place = Places.All[i], after = i + 1 < Places.All.Count ? Places.All[i + 1] : null, next = null;
+                for (int k = Places.All.Count - 1; k > i && !place.Apart; k--) if (!Places.All[k].Apart) next = Places.All[k]; // a house is no station on the way
                 Check(leave != null, "SimTests/Measure.cs has no `public static void Leave(ISimulation game, int way, List<Command> doing)`: what somebody does who only wants out of a place, way 1 to the next, -1 back");
                 Check(place.Number > 0 && place.Name != "" && place.Wide >= 960, place.GetType().Name + " needs a number from 1 on, a name, and to be as wide as the picture, 960");
-                Check(next == null || place.Number < next.Number, "two places have the number " + place.Number);
+                Check(after == null || place.Number < after.Number, "two places have the number " + place.Number);
                 for (int seed = 1; seed <= 4; seed++)
                 {
                     World world = GameFactory.CreateWorld(seed);
@@ -1018,6 +1019,7 @@ namespace SimTests
                     world.Step(new[] { new Command(1, "place", place.Number) });
                     Action<List<Command>> standIn = doing => Measure.StandIn(world.Sim, world.Tick, chance, doing);
                     Until(world, () => places.Done(place.Number), standIn, seed, "the stand-in does not come to the end of \"" + place.Name + "\"");
+                    if (place.Apart) Until(world, () => !places.Here.Apart && places.Going == 0, doing => leave.Invoke(null, new object[] { world.Sim, -1, doing }), seed, "nobody comes out of \"" + place.Name + "\" again");
                     if (next == null) continue;
                     Until(world, () => places.Here.Number == next.Number && places.Going == 0, standIn, seed, "the stand-in does not go on from \"" + place.Name + "\" to \"" + next.Name + "\"");
                     Until(world, () => places.Here.Number == place.Number && places.Going == 0, doing => leave.Invoke(null, new object[] { world.Sim, -1, doing }), seed,

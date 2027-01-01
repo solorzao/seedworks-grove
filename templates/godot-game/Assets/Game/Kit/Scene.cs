@@ -120,7 +120,7 @@ namespace Game.Runtime
             float wide = Mathf.Max(3.4f, way.Length() * 2f);
             View.Words.Above = View.Tick;
             (_two, _a, _b) = (true, a, b);
-            Aims(middle + Vector3.Up * wide / Stage.W * Stage.BelowTheBoard, wide, across * _side + Vector3.Up * 0.16f, fresh);
+            Aims(middle + Vector3.Up * wide / Stage.W * Stage.BelowTheBoard, wide, _chamber != null ? Front(across * _side, middle, wide) : across * _side + Vector3.Up * 0.16f, fresh);
         }
 
         /// <summary>In Live, in every tick: the game begins with what it is about, and goes from there to who walks. walks: somebody has walked, and that
@@ -145,7 +145,7 @@ namespace Game.Runtime
             for (int i = 2; i <= 12; i++) // no hill between the place and the one who looks
             {
                 Vector3 there = place + way * i / 12f;
-                higher = Mathf.Max(higher, (Mathf.Max(0f, High(there.X, there.Z)) + 0.5f * i / 12f - there.Y) * 12f / i);
+                higher = Mathf.Max(higher, (Mathf.Max(0f, Under(there)) + 0.5f * i / 12f - there.Y) * 12f / i);
             }
             Vector3 eye = place + way + Vector3.Up * higher;
             _eye = fresh ? eye : _eye.Lerp(eye, 0.05f);
@@ -164,7 +164,7 @@ namespace Game.Runtime
             if (part > 0f && _eye != _aim)
             {
                 now.Origin = _own.Origin.Lerp(_eye, part);
-                now.Origin.Y = Mathf.Max(now.Origin.Y, Mathf.Max(0f, High(now.Origin.X, now.Origin.Z)) + 0.5f);
+                now.Origin.Y = Mathf.Max(now.Origin.Y, Mathf.Max(0f, Under(now.Origin)) + 0.5f);
                 Quaternion there = new Transform3D(Basis.Identity, _eye).LookingAt(_aim, Vector3.Up).Basis.GetRotationQuaternion();
                 now.Basis = new Basis(_own.Basis.GetRotationQuaternion().Slerp(there, part));
                 if (View.Staged.Lasts) foreach (ILive one in _alive) if (one is Walker who && IsInstanceValid(who)) Turns(who);
@@ -172,6 +172,8 @@ namespace Game.Runtime
             if (now != Camera.Transform) Camera.Transform = now;
             _put = Camera.Transform;
         }
+
+        private float Under(Vector3 there) { return _chamber != null ? 0f : High(there.X, there.Z); } // in a room the floor is even
 
         private void Turns(Walker who)
         {

@@ -179,10 +179,12 @@ Assets/
                              reads all that is said in it from a Talk.txt beside Sim/. In a game with several places
                              each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs). Touch.cs is what answers a press
                              (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call).
+                             Chamber.cs is a room that one goes into, with its furniture and the way in and out.
                              Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
+                             Kit/Indoors.cs draws the rooms with their light, Kit/Furniture.cs what stands in them,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.

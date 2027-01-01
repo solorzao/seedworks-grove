@@ -17,6 +17,11 @@
 // Take those of the plan, so that a place that is built early leaves room for one before it.
 //
 // Whoever goes on finds a place later as it was left. Only the places where one has been are in the state: so a new one changes no recorded game.
+// A house that one goes into is a place, too, and no station on the way: public override bool Apart => true; its number is any that is free.
+//     if (again && Here is Village && at the door) Places.Into(7, X);      Places.Out();  leads back to the same door, and so does Go(-1). On the way in and out:
+//     if (Places.Arrived) X = Places.Door ?? (Places.Way > 0 ? 70 : Places.Here.Wide - 70);
+// The view draws it with one wall taken away: one picture wide, the door at its left end.
+//
 // The command "place" begins in any of them: a recorded game of the lake does, and so do the tests and `picture --along 4`. No key gives it.
 // A game with one place needs nothing of this file.
 
@@ -35,6 +40,8 @@ namespace Game.Sim
         public abstract int Number { get; }
         /// <summary>As the person reads it when one comes there: "The frozen lake".</summary>
         public abstract string Name { get; }
+        /// <summary>A room, a cellar: nobody comes there by going on, only by Into(its number, X), and Out leads back to that door.</summary>
+        public virtual bool Apart { get { return false; } }
         /// <summary>How wide it is, in units of the picture (960 x 540).</summary>
         public abstract int Wide { get; }
         /// <summary>Has one done here what there is to do? A test of every game lets the stand-in play until it is so, and go on then.</summary>
@@ -58,6 +65,7 @@ namespace Game.Sim
         public static IReadOnlyList<Place> All { get; } = Types.Select(New).ToArray();
 
         private readonly SortedDictionary<int, Place> _been = new SortedDictionary<int, Place>();
+        private int _to, _from, _door; // where the way leads when it is not the next place; from which one and where one went into a house. 0: one never did
 
         /// <summary>Where one is.</summary>
         public Place Here { get; private set; }
@@ -67,6 +75,9 @@ namespace Game.Sim
         public int Way { get; private set; }
         /// <summary>In the one tick in which the place changes.</summary>
         public bool Arrived { get; private set; }
+        /// <summary>In the tick in which one comes out of a house: where the door is at which one went in. Else null.</summary>
+        public int? Door { get { return _out && _door > int.MinValue ? _door : (int?)null; } }
+        private bool _out;
         /// <summary>Has anybody wanted to leave a place, also where no other one is yet? It is not in the state.</summary>
         public bool Left { get; private set; }
 
@@ -76,14 +87,15 @@ namespace Game.Sim
         /// <summary>The place before (-1) or behind (1) this one, or null.</summary>
         public Place Beside(int way)
         {
-            return way > 0 ? All.FirstOrDefault(one => one.Number > Here.Number) : All.LastOrDefault(one => one.Number < Here.Number);
+            if (Here.Apart) return way < 0 ? All.FirstOrDefault(one => one.Number == _from) ?? All.LastOrDefault(one => !one.Apart && one.Number < Here.Number) ?? All.First(one => !one.Apart) : null;
+            return way > 0 ? All.FirstOrDefault(one => !one.Apart && one.Number > Here.Number) : All.LastOrDefault(one => !one.Apart && one.Number < Here.Number);
         }
 
         public void Start(Rng rng)
         {
             _been.Clear();
-            (Going, Way, Left) = (0, 1, false);
-            Enter(All[0].Number, rng);
+            (Going, Way, Left, _to, _from, _door, _out) = (0, 1, false, 0, 0, int.MinValue, false);
+            Enter(All.First(one => !one.Apart).Number, rng);
         }
 
         /// <summary>One sets out. False: there is no place on that side.</summary>
@@ -95,19 +107,36 @@ namespace Game.Sim
             return true;
         }
 
+        /// <summary>Into a house, through a door at which one stands at x, or from one room into the next. False: one is on the way already.</summary>
+        public bool Into(int number, int x)
+        {
+            if (!All.Any(one => one.Number == number && one.Apart)) throw new ArgumentException("no place with the number " + number + " is Apart: one goes into a house, and to the others with Go");
+            if (Going > 0) return false;
+            Left = true;
+            if (!Here.Apart) (_from, _door) = (Here.Number, x);
+            (Way, Going, _to) = (1, Takes, number);
+            return true;
+        }
+
+        /// <summary>Out of the house, to the door at which one went in.</summary>
+        public bool Out() { return Here.Apart && Go(-1); }
+
         /// <summary>One tick. True while one is on the way, and nothing else goes on.</summary>
         public bool Step(IReadOnlyList<Command> commands, Rng rng)
         {
-            Arrived = false;
+            Arrived = _out = false;
             foreach (Command command in commands)
             {
                 if (command.Action != "place") continue;
-                (Way, Going) = (1, 0);
+                (Way, Going, _to) = (1, 0, 0);
                 Enter(command.Value, rng);
                 return true;
             }
             if (Going == 0) return false;
-            if (--Going == Takes / 2) Enter(Beside(Way).Number, rng);
+            if (--Going != Takes / 2) return true;
+            _out = Here.Apart && Way < 0;
+            Enter(_to > 0 ? _to : Beside(Way).Number, rng);
+            _to = 0;
             return true;
         }
 
@@ -131,6 +160,7 @@ namespace Game.Sim
         public void Write(StateWriter w)
         {
             w.Int("place", Here.Number); w.Int("place.going", Going); w.Int("place.way", Way);
+            if (_from > 0) { w.Int("place.from", _from); w.Int("place.door", _door); w.Int("place.to", _to); } // only once one was in a house: a game without any stays as it was recorded
             foreach (Place one in _been.Values)
             {
                 w.Int("in", one.Number);

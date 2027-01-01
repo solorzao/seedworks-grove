@@ -20,6 +20,10 @@
 //   _coach = _space.Coach(Isle.Line, red)   Engine(...)  Cart(...)  Cabin(...)  Wagon(Isle.Line, 3f, model, 0.35f) a thing of your own   in Live: _coach.Go(g.Train.At - 12000)
 //   _coach.Takes(_girl); _girl.Go(_coach.In(g.Right, g.Ahead)): she is in there and goes along   Out(_girl)   World(place): where that is outside
 //   in Live (Ride.cs): _space.Along(Isle.Line, g.Train.At, 7f, 4f, 2.5f)   the camera beside it     Window(_coach, from, to)   out of its window     _rolls.Live(Sounds, g.Train)   its sounds
+// One goes into the houses (Indoors.cs)   Assets/Sim/Chamber.cs is a room on a page: its door, windows and furniture, which stop her, and the way in and out
+//   in Live, behind Hour and Follow: _space.In(g.In, _girl)   she is in there or out again, softly: light through the windows, lamps in the evening, fire, clocks, a camera that sees it all
+//   _space.At(g.In, g.X, g.Z)   where she is, in there or on the land     In(Isle.Bakery, _baker)   he is in that room (null: outside)     Room(Isle.Bakery, wall, floor)   its colours, and what Put puts things into
+//   m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f)   small things in a row on a shelf or a stall of your own
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
 //   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Sits, Eyes, Wants, Take(), Reach()
 //   _girl.Says(g.Talk, "Girl")   in Live: she talks while it is her line, and her body shows how: "Girl (looks away): ..."   Feels = "sad", PointsAt, Gives(thing, _man)

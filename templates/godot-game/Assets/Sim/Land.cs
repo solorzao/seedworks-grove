@@ -605,8 +605,8 @@ namespace Game.Sim
         }
     }
 
-    /// <summary>What the view builds by itself: _space.Build(Isle.Village). Any is everything else.</summary>
-    public enum Built { Any, House, Post, Bench, Boat }
+    /// <summary>What the view builds by itself: _space.Build(Isle.Village). Any is everything else. From Wall on it is what a Chamber has (Chamber.cs).</summary>
+    public enum Built { Any, House, Post, Bench, Boat, Wall, Door, Window, Picture, Clock, TallClock, Stove, Shelf, Workbench, Chest, Bed, Stairs, Table, Chair, Counter, Barrel, Sacks, Plant, Carpet, Lamp, Hatch, Roof }
 
     /// <summary>One of many: where it stands in thousandths of a metre, which way it looks in degrees, how large it is in hundredths. Or one thing that is
     /// built, with a name, as wide and deep as it is, in thousandths too: then Turn 0 looks to the one who looks (south) and 90 to the right.</summary>
@@ -617,7 +617,7 @@ namespace Game.Sim
         public readonly Built Is;
         public Spot(int x, int z, int turn = 0, int size = 100) : this(Built.Any, null, x, z, turn, 0, 0, 0, 0, 0, size) { }
 
-        private Spot(Built one, string name, int x, int z, int turn, int wide, int deep, int number = 0, int floors = 0, int door = 0, int size = 100)
+        internal Spot(Built one, string name, int x, int z, int turn, int wide, int deep, int number = 0, int floors = 0, int door = 0, int size = 100)
         {
             Is = one; Name = name; X = x; Z = z; Turn = turn; Wide = wide; Deep = deep; Number = number; Floors = floors; Door = door; Size = size;
         }

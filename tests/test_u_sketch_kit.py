@@ -26,7 +26,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Folk.cs", "Furniture.cs", "Ground.cs", "Hour.cs", "Indoors.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Dots", "Ease", "Folk", "Furniture", "Ground", "Hour", "Indoors", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -414,7 +414,7 @@ public sealed partial class KeysTest : SceneTree
             Look("its sounds stand still with the game", voices.Any(voice => voice.StreamPaused));
             _runner.Paused = false; await Frames(2);
             Look("and go on with it", voices.All(voice => !voice.StreamPaused));
-            Look("many sounds at once are no louder than one", AudioServer.GetBusEffectCount(0) == 1 && AudioServer.BusCount == 3 && AudioServer.GetBusEffect(0, 0) is AudioEffectHardLimiter);
+            Look("many sounds at once are no louder than one", AudioServer.GetBusEffectCount(0) == 1 && AudioServer.BusCount == 4 && AudioServer.GetBusEffect(0, 0) is AudioEffectHardLimiter);
             Sounds sounds = new Sounds(); Root.AddChild(sounds);
             float[] hum = Waves.Hum();
             for (int i = 0; i < 60; i++) { sounds.Loop(hum, 0.5f); sounds.Step(); }
@@ -584,6 +584,15 @@ public sealed partial class KeysTest : SceneTree
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
             Look("all of the cards were looked at", cards.Seen.Count == 9);
             cards.Free();
+            Visit visit = new Visit { Runner = _runner }; Root.AddChild(visit);
+            while (visit.Ticks < 260) await Frames(1);
+            Look("nothing of a room is there before one goes in, and nothing of the land while one is inside", visit.Before && visit.Inside && visit.After);
+            Look("the whole room is in the picture, wherever she stands in it", visit.Whole);
+            Look("who talks in there is seen from the front, below the board and in the picture", visit.Faces[0].Y > 180f && visit.Faces[1].Y > 180f && visit.Faces.All(at => at.X > 60f && at.X < 900f && at.Y < 500f));
+            Look("the wind outside is muffled as long as one is in there", visit.Muffled && AudioServer.GetBusEffectCount(AudioServer.GetBusIndex("Outside")) == 1 && !AudioServer.IsBusEffectEnabled(AudioServer.GetBusIndex("Outside"), 0));
+            Look("each piece of furniture is drawn inside of its room, and no larger than it is in the rules", visit.Fits == "");
+            if (visit.Fits != "") GD.Print(visit.Fits);
+            visit.Free();
             List<string> once = await Moments(true), twice = await Moments(false);
             Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
@@ -716,7 +725,7 @@ public sealed partial class KeysTest : SceneTree
             ends[past] = string.Join(" ", all.Select(at => $"{at.X:0.00},{at.Y:0.00},{at.Z:0.00}").Append("holds " + girl.Hand.GetChildCount()));
             space.Free();
         }
-        if (ends[0] != ends[1]) GD.Print(ends[0], "\n", ends[1]);
+        if (ends[0] != ends[1]) { GD.Print(ends[0]); GD.Print(ends[1]); }
         return ends[0] == ends[1] && ends[0].EndsWith("holds 1");
     }
 
@@ -746,6 +755,64 @@ public sealed partial class KeysTest : SceneTree
         List<string> all = m.All;
         m.Free(); runner.Free();
         return all;
+    }
+
+    /// <summary>A girl goes into a house, talks with who lives there, and comes out again.</summary>
+    private sealed partial class Visit : Stage
+    {
+        private static readonly Spots Village = new Spots(0, Spot.House("Hanne", 0, 60000, 0, 3));
+        private static readonly Chamber Shop = new Chamber("Hanne", 6800, 4600, Trade.Clocks, Chamber.Door(-2500), Chamber.Window(0), Chamber.Stove(700, 270), Chamber.Table(300, 400), Chamber.Shelf(-1000, 90, 1), Chamber.Lamp(300, 400));
+        private readonly Indoors _in = new Indoors(Village, Shop);
+        private Space _space;
+        private Figure _girl, _man;
+        private int _x, _z, _turn;
+        public bool Before, Inside, After, Whole = true, Muffled;
+        public Vector2[] Faces = new Vector2[2];
+        public string Fits = "";
+        public int Ticks { get { return Tick; } }
+
+        protected override void Begin()
+        {
+            _space = new Space(); AddChild(_space);
+            _space.Land(new Land(200, 3, Land.Isle(0, 0, 150, 4)), Colors.Green, Colors.Wheat, Colors.Gray); _space.Build(Village);
+            _girl = _space.Figure(Build.Child, 3); _man = _space.Figure(Build.Grown, 4); _space.In(Shop, _man);
+            Village.Before("Hanne", out _x, out _z);
+            foreach (Spot one in Shop.All.Where(one => one.Is == Built.Stove || one.Is == Built.Table || one.Is == Built.Shelf))
+            {
+                Model made = new Model(); Space.Furnish(made, one, Shop.Trade);
+                Vector3 size = made.Mesh().GetAabb().Size;
+                if (size.X > one.Wide / 1000f + 0.3f || size.Z > one.Deep / 1000f + 0.3f || size.Y < 0.5f || size.Y > 3f) Fits += one.Is + " " + size + " ";
+            }
+        }
+
+        protected override void Live()
+        {
+            if (Tick == 20) _in.Go("Hanne");
+            if (Tick == 200) _in.Go("");
+            _in.Goes(ref _x, ref _z, ref _turn);
+            if (Tick == 60) (_x, _z) = (-1500, 1500);
+            _space.Hour(20f);
+            _space.Follow(_space.At(_in, _x, _z), _turn);
+            _space.In(_in, _girl);
+            _girl.Go(_space.At(_in, _x, _z)); _man.Go(_space.At(Shop, -200, -1000), _girl.Position);
+            if (Tick > 110 && Tick < 180) _space.Between(_girl.Head, _man.Head);
+        }
+
+        protected override void Paint()
+        {
+            bool room = _man.IsVisibleInTree();
+            if (Tick == 19) Before = _space.Visible && !room && _girl.IsVisibleInTree();
+            if (Tick == 100) Inside = !_space.Visible && room && _girl.IsVisibleInTree();
+            if (Tick == 250) After = _space.Visible && !room && _girl.IsVisibleInTree() && _girl.Position.Z > 50f;
+            if (Tick == 100) Muffled = AudioServer.IsBusEffectEnabled(AudioServer.GetBusIndex("Outside"), 0);
+            if (Tick == 58 || Tick == 109)
+                foreach (float side in new[] { -3.4f, 3.4f })
+                    foreach (Vector3 corner in new[] { new Vector3(side, 0f, 2.3f), new Vector3(side, 2.6f, 2.3f), new Vector3(side, 2.6f, -2.3f) })
+                        Whole &= new Rect2(0f, 0f, 960f, 540f).HasPoint(_space.On(corner));
+            if (Tick == 178) (Faces[0], Faces[1]) = (_space.On(_girl.Head), _space.On(_man.Head));
+        }
+
+        protected override void Write() { }
     }
 
     private sealed partial class Moment : Stage
