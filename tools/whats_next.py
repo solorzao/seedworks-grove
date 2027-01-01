@@ -43,14 +43,16 @@ What the person wishes in their own words goes into work without a second yes, o
 `request.py begin` then, and the page shows no card for it. What they said before the first builder began goes into the plan, and needs none either.
 A click on what the studio suggests is the yes to a draft (`decides`, `approve`): `request` writes it out and begins it, with that switch or without.
 A game that tells a story has it as a line of moments too, docs/story.txt (tools/story.py). One that was planned before there was such a line gets it once
-(`story`). A wish of the kind `story` becomes two or three drafts of the designer's and then a question with them as choices, the oldest wish first. What the
+(`story`), and what cannot be read in that line is mended, for until then the person can change nothing in it.
+A wish of the kind `story` becomes two or three drafts of the designer's and then a question with them as choices, the oldest wish first. What the
 person has changed or taken in the story is one item for the tech lead, however much it was, a minute after the last of it: they may be in the middle of it.
 Until a note in the log says that it was followed up (FOLLOWED), no ticket begins that builds one of these moments, and no card of a big decision is made.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
 
 The bell is a program in the background of the conversation that runs the studio (tools/running.py). It ends when that conversation
-rests and there is something to go on with, and Claude Code wakes a conversation when such a program ends. For the same
+rests and there is something to go on with, or something is worth a call to the person (tools/calls.py, once for each call), and
+Claude Code wakes a conversation when such a program ends. For the same
 things it rings later each time (LATER), and after running.MOST_RINGS times not again until they change. A conversation whose turn
 ended with an error is woken by hooks/keep_going.py. The bell ends by itself when Claude Code is gone. Where nobody sits at
 the computer, Claude Code ends a program in the background after two hours, and wakes the conversation then as well. It reads whatever
@@ -708,11 +710,7 @@ def _of_game(view, asked, slug, title, state, folder):
         seen = [q for q in asked if "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
         when = max([q["asked"] for q in seen if q["answered"] or q["state"] != question.CLOSED] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
                                              and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)], default="")
-        whole, by_place = [min(done.values())], {}
-        for t in real:
-            for n in _named_places(folder, [] if t["request_ref"] else [t]):  # what they wish there later on makes no new place of it
-                by_place.setdefault(n, []).append(t["id"])
-        whole += [max(done[i] for i in its) for its in by_place.values() if done.keys() >= set(its)]
+        whole = [min(done.values())] + [max(done[i] for i in its) for its in of_places(folder, real).values() if done.keys() >= its]
         nothing_open = at_rest and when <= fresh and not (
             any(i["kind"] not in ("drafts", "finished", "play") for i in out)
             or any(t["stage"] in BEGUN and t["kind"] != "playtest" or t["stage"] in ("backlog", "ready") and t["kind"] not in NO_WORK
@@ -977,6 +975,11 @@ def _story(view, asked, slug, place, folder, roles, tickets, news):
             "The tech-lead agent, in the background, for %s: docs/story.txt, as \"The story as a line\" in its page says, from docs/design.md, docs/spec.md and the words in "
             "Assets/Talk.txt. It changes nothing in them. Then python tools/story.py check %s, and commit it. Nothing waits for it. When nothing happens in this game that "
             "could be told: %s\"%s\"") % (place, place, tells, NO_LINE)))
+    wrong = story.faults(folder) if folder and "tech-lead" not in roles else []
+    if wrong:  # until then the person can change nothing in it
+        out.append((["mend"], "Mend what cannot be read in your story", (
+            "The tech-lead agent, in the background, for %s: docs/story.txt, and nothing of what happens in it: %s. Then python tools/story.py check %s, and commit it") % (
+                place, "; ".join(wrong[:5]), place)))
     if not found:
         return out
     last = news[-1]["ts"] if news else ""
@@ -1356,6 +1359,15 @@ def _named_places(folder, tickets):
     return {int(n) for t in tickets for n in re.findall(r"docs/drafts/place-([1-9][0-9]?)[a-z]?\.svg", text(t))}
 
 
+def of_places(folder, tickets):
+    """{the number of a place: the tickets that build it}. What they wish there later on makes no new place of it."""
+    found = {}
+    for t in tickets:
+        for n in _named_places(folder, [] if t["request_ref"] else [t]):
+            found.setdefault(n, set()).add(t["id"])
+    return found
+
+
 def _uncut(folder, tickets, old):
     """{the name of a place: its picture} of those that they have said yes to and that no ticket names yet. Those of an older story are drawn anew first."""
     names, yes = drafts.places(folder) if folder else [], drafts.placed(folder) if folder else {}
@@ -1591,7 +1603,9 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
                 marks = _marks(run)
                 if marks != before or clock() - looked >= AGAIN:
                     before, looked, found = marks, clock(), None
-                    found = items(_view())
+                    view = _view()
+                    found = items(view)
+                    why = "There is something worth a call." if _calls_them(view, found) else ""
                 if found and _rings(me, run, found):
                     why = "There is something to go on with."
             elif run.get("state") in (running.WORKING, running.ASKING) and running.age(running.heard(run)) > running.SILENT and not running.paused():
@@ -1631,8 +1645,27 @@ def main(argv=None):
     found = items(view)
     if _me() and running.mine():
         _guarded(lambda: _shown(_me(), found))
-    print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else tell(found, view))
+    print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else "\n".join(filter(None, [_call(view, found), tell(found, view)])))
     return 0
+
+
+def _calls_them(view, found):
+    """Is there something worth a call that came up, or became due, after the conversation had ended its turn?"""
+    import calls  # here, as below
+    return _guarded(lambda: calls.rings(view, found["now"]))
+
+
+def _call(view, found):
+    """What is worth a message to somebody who is not at the page, for the conversation that runs the studio, once (tools/calls.py)."""
+    if not _me() or not running.mine():
+        return ""
+    import calls  # here: it asks this file what there is to play
+
+    def words():
+        calls.look(view, found["now"], True)
+        return calls.to_send(view, found["now"])
+    said = _guarded(words)
+    return "Worth a call. First a PushNotification with these words: %s" % said if said else ""
 
 
 if __name__ == "__main__":

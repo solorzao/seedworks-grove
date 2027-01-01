@@ -1138,6 +1138,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .hold:active { cursor: grabbing; }
 .hold.still { cursor: default; }
 .hold:focus-visible { outline-offset: -4px; border-radius: var(--r-md); }
+.turns .hold > p { position: absolute; inset: auto 12px; top: 50%; translate: 0 -50%; text-align: center; font-size: var(--t-sm); }
 .turns .fits { position: relative; height: 100%; min-height: 0; }
 .turns canvas { display: block; width: 100%; height: 100%; }
 .spots { pointer-events: none; }
@@ -1999,6 +2000,7 @@ async function poll() {
     if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
     if (live) readOut();
+    if (live) callThem();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
     if (live && !trouble) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
@@ -2332,7 +2334,61 @@ function awakeSwitch({ how, state }) {
     off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour, and when it waits for a limit of your plan, after six hours.")),
     el("div", "acts", letSleep.acts)];
 }
-section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, wishes, awake }) => {
+/* And whether this browser calls the person when something can be played, or everything waits for them. What is worth a call the server says (tools/calls.py):
+   once for each thing, and at most one in an hour. A page that was just opened only notes the last one: whoever opens it sees what is there. */
+const CALLS = "seedworks-grove/calls", CALLED = "seedworks-grove/called", PHONE = "phone/away";
+/* Why none reached the phone, as Claude Code says it, and what that asks for. */
+const PHONE_NEEDS = { "Remote Control inactive": "For your phone, Remote Control has to be active in Claude Code.", "mobile push is disabled in /config": "For your phone, mobile push has to be switched on in Claude Code, under /config." };
+let wantsCalls = false, lastCall = null;
+try { wantsCalls = localStorage.getItem(CALLS) === "yes"; } catch (e) { /* it may not be kept: then it holds as long as the page */ }
+const mayCall = () => typeof Notification === "undefined" ? "never" : Notification.permission;
+function wantCalls(yes) {
+  wantsCalls = yes;
+  try { localStorage.setItem(CALLS, yes ? "yes" : "no"); } catch (e) { /* see above */ }
+  redraw("plans");
+}
+async function askForCalls() {
+  if (mayCall() === "default") await Notification.requestPermission();
+  wantCalls(mayCall() !== "default");  // closed without an answer: the button asks again
+  focusOn(byKey("calls/set"));
+}
+/* Shuts what stands over the page, and waits until it has given the focus back to where it was opened from. */
+function shut(box, how = () => box.close()) { return box.open ? new Promise((done) => { box.addEventListener("close", done, { once: true }); how(); }) : null; }
+function callThem() {
+  const { id, text, game: slug, card } = studio.call || { id: "" }, known = lastCall === null || lastCall === id;
+  lastCall = id;
+  if (known || !id || !wantsCalls || mayCall() !== "granted") return;
+  try {  // another tab of this page may have said it already
+    if (localStorage.getItem(CALLED) === id) return;
+    localStorage.setItem(CALLED, id);
+  } catch (e) { /* then the browser itself takes two with one tag for the same */ }
+  let note;
+  try { note = new Notification(studio.studio.name || "Seedworks Grove", { body: text, tag: id }); } catch (e) { return console.error(e); }  // no message is worth the page
+  note.onclick = async () => {
+    window.focus();
+    note.close();
+    if (sending) return;  // what they have just decided is on its way, and its answer stands there
+    await shut(large);
+    await shut(panel);
+    await shut(drawer, () => goTo(gameOf(slug) ? slug : selected));  // shut by itself, it would take the address back to the game of before, a moment later
+    if (!card) return gameOf(slug) && lookAt(slug);
+    if (gameOf(slug)) goTo(slug);
+    const w = studio.waiting.find((x) => keyOf(x) === "wait/" + card);
+    if (w) openCard(keyOf(w)); else toOpen("instant");
+  };
+}
+function callSwitch({ wants, may, phone }) {
+  const on = wants && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, and only while this page is open in a tab.";
+  return [el("h3", "", "Tell me when there is something to play or to answer"),
+    el("p", "", may === "never" ? "This browser cannot show messages of this page."
+      : on ? "This browser shows you a message when there is something new to play, or when everything waits for your answer. " + always
+      : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page and allow \u201cnotifications\u201d there, or look for that word in the settings of the browser. Then load the page again."
+      : "You need not look in again and again: this browser can show you a message when there is something new to play, or when everything waits for your answer. " + always + " The browser asks you first whether this page may do that."),
+    may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me")),
+    phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
+      el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null];
+}
+section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone } } : null, ({ at_once, wishes, awake, calls }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
@@ -2345,7 +2401,7 @@ section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: st
         : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
       unfolds("wishes/means", wishes ? "What is still asked first" : "What it means to build them at once", el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS)),
       el("div", "acts", letWish)],
-    awake ? awakeSwitch(awake) : null, plansSaid];
+    awake ? awakeSwitch(awake) : null, calls ? callSwitch(calls) : null, plansSaid];
 });
 
 /* What waits because something is wrong in the studio itself (tools/studio_events.py `fault`). Nobody is asked about it: the newer studio that ends it has
@@ -2821,7 +2877,7 @@ function turner(steps) {
 }
 /* One of them, to turn with the mouse, a finger or the keys. onSpot(x, y): somebody has clicked there without turning it. */
 function figure(slug, m, version, turn, label, onSpot) {
-  const canvas = el("canvas"), hold = el("div", "hold", el("div", "fits", canvas)), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
+  const canvas = el("canvas"), none = el("p", "soft", "Its picture cannot be shown."), lost = new Set(), hold = el("div", "hold", el("div", "fits", canvas), none), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
   const its = (side) => typeof side === "string" ? [m.poses, "poses", m.poses.names.indexOf(side)] : [m.turn, "turn", side];
   let drawn = "";
   const draw = async () => {
@@ -2829,8 +2885,11 @@ function figure(slug, m, version, turn, label, onSpot) {
     if (!sheet || n < 0) return;
     hold.setAttribute("aria-valuenow", typeof side === "string" ? 0 : side);
     hold.setAttribute("aria-valuetext", sideName(side, turn.steps));
-    const img = await sheetOf(filePart(slug, m.id, version, what));
-    if (side !== turn.side() || !img) return;
+    const img = lost.has(what) ? null : await sheetOf(filePart(slug, m.id, version, what));
+    if (!img) lost.add(what);  // one that is gone or broken is asked for once, and not anew for each side
+    if (side !== turn.side()) return;
+    none.hidden = !!img; canvas.hidden = !img;
+    if (!img) return;
     if (drawn !== what) {
       canvas.width = sheet.wide; canvas.height = sheet.high;
       hold.firstChild.style.aspectRatio = spots.style.aspectRatio = sheet.wide + " / " + sheet.high;
@@ -2839,9 +2898,12 @@ function figure(slug, m, version, turn, label, onSpot) {
     const on = canvas.getContext("2d");
     on.clearRect(0, 0, sheet.wide, sheet.high);
     on.drawImage(img, ...cell(sheet, n), 0, 0, sheet.wide, sheet.high);
-    node.style.backgroundColor = "rgb(" + on.getImageData(0, sheet.high >> 1, 1, 1).data.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
+    const ground = on.getImageData(0, sheet.high >> 1, 1, 1).data;
+    if (!ground[3]) { lost.add(what); return draw(); }  // half a file: a browser draws what it has of it, and the rest is empty
+    node.style.backgroundColor = "rgb(" + ground.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
   };
-  const box = m.turn || m.poses;
+  const box = m.turn || m.poses, here = (x, y) => none.hidden && x >= 0 && x <= 1 && y >= 0 && y <= 1;
+  none.hidden = true;
   node.style.aspectRatio = box.wide + " / " + box.high;
   hold.tabIndex = 0;
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
@@ -2865,13 +2927,13 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.addEventListener("pointerup", (e) => {
     const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
     from = null;
-    if (was && !was.moved && onSpot && x >= 0 && x <= 1 && y >= 0 && y <= 1) onSpot(x, y);
+    if (was && !was.moved && onSpot && here(x, y)) onSpot(x, y);
   });
   hold.addEventListener("pointercancel", () => { from = null; });
   hold.addEventListener("keydown", (e) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (by || e.key === "Home") { e.preventDefault(); turn.stop(); turn.to(by ? turn.at + by * TURNS : 0); }
-    else if (e.key === "Enter" && onSpot && !e.repeat) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
+    else if (e.key === "Enter" && onSpot && !e.repeat && here(.5, .5)) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
   });
   turn.seen.push(draw);
   draw();
@@ -2961,6 +3023,7 @@ const viewOfModel = (slug, id) => { const g = roomOf(gameOf(slug)); return g && 
 const asksAbout = (slug, id) => studio.waiting.find((w) => w.kind === "question" && w.game === slug && (questionOf(w.id) || { fields: [] }).fields.some((f) => f.choices.some((c) => c.model && c.model.split("/")[0] === id)));
 function takeInHand(slug, id) {
   hush();
+  modelsSaid.replaceChildren();
   inHand = id && { slug, id };
   if (id && (roomGame() || {}).slug !== slug) goTo(slug);
   redraw("models");
@@ -2985,7 +3048,7 @@ function pinning(its) {
   const showPins = () => its.spots(() => now.pins.flatMap((pin, n) => pin.side !== its.side() ? [] : [pinOn(pin, n)]));
   const pinOn = (pin, n) => {
     const b = button("pin", its.name + "pin/" + n, () => focusOn(byKey(its.name + "pin-says/" + n), true), String(n + 1));
-    const place = () => { b.style.left = pin.x * 100 + "%"; b.style.top = pin.y * 100 + "%"; };
+    const place = () => { for (const [way, at] of [["left", pin.x], ["top", pin.y]]) b.style[way] = "clamp(16px, " + at * 100 + "%, calc(100% - 16px))"; };
     const moveTo = (x, y) => { pin.x = Math.min(1, Math.max(0, x)); pin.y = Math.min(1, Math.max(0, y)); place(); };
     b.setAttribute("aria-label", "Pin " + (n + 1) + (pin.says ? ": " + pin.says : "") + ". The arrow keys move it, Delete takes it away, and Enter goes to its words.");
     b.addEventListener("keydown", (e) => {
@@ -3226,7 +3289,10 @@ const shelfRows = (wide) => 2 * Math.max(3, Math.floor((wide - 26) / 124));  // 
 const MOST_MODELS = 12, modelsSaid = el("div", "answer"), modelTiles = {};
 section("models", () => {
   const g = roomGame(), known = g && partsOf(g.slug);
-  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) inHand = null;
+  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) {
+    if (inHand.slug === g.slug && bench) modelsSaid.replaceChildren(el("p", "", bench.named + " is not in your game any more. All that is there now stands here."));
+    inHand = null;
+  }
   return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live, most: shelfRows(byId("models").parentElement.clientWidth) };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
@@ -3238,7 +3304,7 @@ section("models", () => {
     : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
   const open = d.inHand && known.find((m) => m.id === d.inHand.id), now = open && v.models.find((m) => m.id === open.id), sign = open && JSON.stringify([d.slug, open, now && [now.taken, now.state === "choose"], v.making && !hasFace(open)]);
   if (!open) bench = null;
-  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
+  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id, named: open.name });
   if (bench) bench.say(now || {});
   const tile = (one) => {
     const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, m && (hasFace(m) ? "there" : v.making ? "making" : "none")].join("/"), [cls, sign, word] = has(STANDS, one.state) ? STANDS[one.state] : [];
@@ -3260,7 +3326,7 @@ section("models", () => {
     redraw("models");
     if (isOpen) backInView(byKey("all/" + key)); else if (!e.detail) focusOn(byKey("model/" + many.find((m) => !first.includes(m)).id), true);
   }, isOpen ? "Show fewer" : "Show all " + many.length);
-  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here. What should look different you can tell the studio in your own words."),
+  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", (v.why || "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here.") + " What should look different you can tell the studio in your own words."),
     folds && !isOpen ? el("ul", "shelf", first.map(tile)) : shelf(),
     folds ? el("p", "shelf-more", fold(), isOpen ? null : el("span", "soft small", rest.length > 1 ? "More " + rest.slice(0, -1).join(", ") + " and " + rest.at(-1) : "More " + rest[0])) : null)];
 });
@@ -3875,7 +3941,13 @@ function askForm(g, m) {
 const SENT = "It is sent. ";  // until the page has it back among the wishes
 const asksFor = (g, id) => (studio.wishes || []).filter((w) => w.kind === "story" && w.project === g.slug && w.state === "waits" && (w.about || "").replace(/^story ?/, "") === id);
 const askedFor = (g, id) => asksFor(g, id).slice(0, 1).map((w) => el("p", "asked f", icon("i-note", 18), el("span", "", "You asked for other ways " + atTime(w.made) + ": ", own("\u201c" + cut(w.text, 160) + "\u201d"), ". " + comesToIt())));
-const saidOf = (g, id) => tale.said && !(tale.said === SENT && asksFor(g, id).length) ? el("p", "said f good", tale.said === SENT ? SENT + comesToIt() : tale.said) : null;
+function saidOf(g, id) {
+  if (!tale.said || (tale.said === SENT && asksFor(g, id).length)) return null;
+  const node = el("p", "said f good", tale.said === SENT ? SENT + comesToIt() : tale.said);
+  node.setAttribute("role", "status");
+  return node;
+}
+function shutMoment(id) { openMoment(id); focusOn(tale.map.at[id], true); }
 function actsOf(g, story, m) {
   if (tale.doing === "ask") return askForm(g, m);
   if (["after", "way"].includes(tale.doing)) return newForm(g, m, tale.doing === "way");
@@ -3884,7 +3956,7 @@ function actsOf(g, story, m) {
     writer("btn stop", "story/out-yes", "Yes, take it out", () => changeStory(g, m, { do: "out" }, false, "\u201c" + m.name + "\u201d is out of your story. " + comesToIt())), button("btn", "story/out-no", () => doIt(""), "No, go back")));
   const more = unfolds("story/more", "More", el("div", "acts", button("link", "story/after", () => doIt("after"), "A new moment after this one"), m.end ? null : button("link", "story/way", () => doIt("way"), "Another way from here"),
     small("earlier", "Earlier", () => changeStory(g, m, { do: "earlier" }, true, moved)), small("later", "Later", () => changeStory(g, m, { do: "later" }, true, moved)), out));
-  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"));
+  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"), button("link", "story/shut", () => shutMoment(m.id), "Close"));
   return el("div", "doing", saidOf(g, m.id), askedFor(g, m.id), el("div", "answer"), acts, more);
 }
 function momentBox(g, story, m) {
@@ -3987,7 +4059,7 @@ section("story", () => { const g = taleGame(); if (g && tale.then && momentOf(g.
     whole.hidden = tall || !(over || d.whole);
     box.onscroll = () => { const left = box.scrollLeft > 8, right = box.scrollLeft < map.offsetWidth - box.clientWidth - 8; goes.textContent = !over ? "" : left && right ? "It goes on to both sides" : left ? "It goes on to the left" : "It goes on to the right"; };
     box.onscroll();
-    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(map.at[id]); }); }  // when all is drawn: see render
+    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(byKey("story/change"), true); }); }  // when all is drawn: see render
   };
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", story.title === d.title ? null : own(d.title)), heading("story", story.title || d.title), story.about ? el("p", "f", story.about) : null,
     el("p", "click-it", "Click a moment to read what happens there, and to change it.")), whole),

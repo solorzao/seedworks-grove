@@ -14,6 +14,7 @@ What it leaves in .studio/story/ of the game, and not in git:
 
 Python stdlib only.
 """
+import contextlib
 import hashlib
 import json
 import re

@@ -1429,7 +1429,8 @@ def models_of(dir_):
             versions.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
         out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60), print=_text(one.get("print"), 60),
                         count=one["count"] if isinstance(one.get("count"), int) else 1, versions=versions, **{"from": _text(one.get("from"), 300)})
-    return {"made": _text(whole.get("made"), 60), "models": list(out.values())}
+    why = "" if out else _text(whole.get("why"), 300)  # in a sentence, why there is nothing to show
+    return {"made": _text(whole.get("made"), 60), **({"why": why} if why else {}), "models": list(out.values())}
 
 
 def model_file(mid, version, what):
@@ -1452,7 +1453,7 @@ def _models(dir_, slug, asked, told, events, tickets):
         out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "print": one["print"], "versions": [v["id"] for v in one["versions"]],
                     "taken": _text(its.get("taken"), 10),
                     "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
-    return {"made": whole["made"], "making": models.being_made(dir_), "models": out}
+    return {"made": whole["made"], "making": models.being_made(dir_), "models": out, **({"why": whole["why"]} if whole.get("why") else {})}
 
 
 PIECES = 5  # so many of the last ones say how long one takes

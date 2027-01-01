@@ -35,7 +35,8 @@ def chunk(kind, held):
     return struct.pack(">I", len(held)) + kind + held + struct.pack(">I", zlib.crc32(kind + held))
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\0\0\0\0")) + chunk(b"IEND", b"")
+PNG = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 40, 40, 8, 2, 0, 0, 0))  # with something to see on it: a black one is passed over
+       + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + bytes(x * y * 7 % 256 for x in range(120)) for y in range(40)))) + chunk(b"IEND", b""))
 FILM = b"RIFF\0\0\0\0WEBPVP8 " + (10).to_bytes(4, "little") + b"x" * 10
 
 
