@@ -561,7 +561,7 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
     if not ok:
         return False, "godot: " + text
     count, crashed, note = text.partition("; ")  # a pass never hides that Godot crashed once
-    quick = "; only what had changed was built, and `verify` builds all of it" if r.shelf else ""
+    quick = "; what had not changed was not built again, and `verify` builds all of it" if r.shelf else ""
     return True, f"godot {found}: {count} boot tests{without_a_window(r.game)}{crashed}{note}{quick}"
 
 
