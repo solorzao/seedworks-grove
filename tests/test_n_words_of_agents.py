@@ -844,7 +844,7 @@ class NameTests(Words):
         """In two games the first review missed what the spec said in plain words, and QA went on for six minutes after a no was sure."""
         self.assertRegex(TEXTS["reviewer"], r"the cited spec sections sentence by sentence, .*: a sentence without one is a finding")
         self.assertIn("two reviewers for the first ticket of a game", TEXTS["/build"])
-        self.assertIn("The words of a reviewer's no you send at once to the `qa` agent at work", TEXTS["/build"])
+        self.assertIn("A reviewer's no you send word for word to the `qa` agent at work too", TEXTS["/build"])
         self.assertRegex(TEXTS["qa"], r"6\. No, as soon as one is sure, .* the reviewer's words that are sent to you: no `verify`")
         self.assertIn("--set commit=<the newest commit of the ticket that you have read>", TEXTS["reviewer"])
 
