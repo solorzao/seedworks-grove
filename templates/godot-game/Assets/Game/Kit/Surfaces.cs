@@ -232,6 +232,10 @@ uniform vec3 grass : source_color; uniform vec3 sand : source_color; uniform vec
 varying vec3 at; varying vec3 n;
 " + Noise + Breeze + Painting + Looks + Stuff + @"
 void vertex() { at = VERTEX; n = NORMAL; }
+// Which way they rise there, from one point of the texture to the next: with a smaller step one sees from near that it is made of squares. xy: the lumps, zw: the hills
+vec4 tilt(vec2 p, float px) {
+  p /= 64.0; float far = max(0.0, log2(px * 8.0)); vec2 one = vec2(1.0 / 512.0, 0.0), is = textureLod(uneven, p, far).rg, a = textureLod(uneven, p + one.xy, far).rg - is, b = textureLod(uneven, p + one.yx, far).rg - is;
+  return 8.0 * vec4(a.r, b.r, a.g, b.g); }
 // What stands out of a meadow: heather, and rock in layers that lean a little, with cracks through them. Each pixel asks for itself and for the two beside it: when four of them had one
 // slope, a rock far away ended in little stairs. how: which way it faces, how level it is, how much heather, how large a pixel is. what: layers, lumps, cracks, and how much is rock
 float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
@@ -245,33 +249,35 @@ float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
   if (close > 0.0) { float rough_ = (both(q * skin, a * skin, b * skin).r - 0.5) * close; high += 0.06 * rough_; what.y += 0.5 * rough_; }
   return mix(bush, high, what.w); }
 void fragment() {
-  float wide = hills(at.xz * 0.045), patch_ = lumps(at.xz * 0.19 + 7.0), fine = lumps(at.xz * 1.7), px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), tiny = seen(0.05, px); vec2 grain = texture(uneven, eased(at.xz * 9.0)).rg; float grit = grain.r, level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.35;
+  float wide = hills(at.xz * 0.045), patch_ = lumps(at.xz * 0.19 + 7.0), fine = lumps(at.xz * 1.7), px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), tiny = seen(0.05, px), grit = lumps(at.xz * 9.0), level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.35;
   vec4 place = texture(map, at.xz * fit.x + fit.y); float over = min(at.y, (at.y - place.b) * 1.4); level = min(level, over + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.35);
   vec3 up = normalize(n), right = dFdx(at), above = dFdy(at), here = at + vec3(0.0, 0.8 * patch_, 0.0); float close = seen(0.12, px), rough = 0.95, left = 1.0; // left: how much of what stands out feet and snow have left
   vec4 how = vec4(step(abs(up.z), abs(up.x)), up.y + (patch_ - 0.5) * 0.1, lumps(at.xz * 0.052 + 50.0) + 0.24 * (patch_ - 0.5) - smoothstep(2.6, 1.4, level), max(length(right), length(above))), what, other_; float large = raised(here, right, above, how, what);
   // what grows: dry and fresh, in patches, and the earth between
-  float scrub = smoothstep(0.5, 0.6, how.z + 0.14 * (fine - 0.5)), h = grain.g * 0.04 * tiny;
+  float scrub = smoothstep(0.5, 0.6, how.z + 0.14 * (fine - 0.5)); vec4 bits = vec4(0.0, 0.05, 0.0, 0.0); // how high ripples lie, crumbs as large as a hand, clods as long as an arm, and how many stones there are
   vec3 green = sown(grass), c = mix(green, green * vec3(1.55, 1.22, 0.85), smoothstep(0.38, 0.78, wide * 0.6 + patch_ * 0.5)); c = mix(c, green * vec3(0.55, 0.68, 0.6), smoothstep(0.5, 0.75, fine) * 0.6);
   c = mix(c, green * vec3(0.5, 0.46, 0.5) * (0.45 + 1.1 * fine), scrub * 0.8); // heather and bracken
   c = mix(c, vec3(0.1, 0.07, 0.042), smoothstep(0.58, 0.72, fine * 0.6 + grit * 0.45) * 0.55 * close); c *= 0.55 + 0.9 * mix(0.5, grit, close); c = worn(c, at);
   float under = smoothstep(0.2, 0.62, -place.a + 0.34 * (fine - 0.5) + 0.3 * (patch_ - 0.5)) * (1.0 - what.w); // below spruces and larches: their brown needles in all directions, and moss
   if (under > 0.0) { float needle = max(hills(vec2(dot(at.xz, vec2(0.8, 0.6)) * 76.0, dot(at.xz, vec2(-0.6, 0.8)) * 15.0)), hills(vec2(dot(at.xz, vec2(0.28, -0.96)) * 76.0 + 5.0, dot(at.xz, vec2(0.96, 0.28)) * 15.0))), near = seen(0.03, px);
     vec3 brown = mix(vec3(0.03, 0.019, 0.012), vec3(0.15, 0.088, 0.046), mix(0.25 + 0.35 * fine, smoothstep(0.42, 0.9, needle) * (0.5 + grit), near)) * (0.65 + 0.7 * patch_); brown = mix(brown, vec3(0.045, 0.062, 0.018) * (0.5 + grit), smoothstep(0.58, 0.72, lumps(at.xz * 0.5 + 90.0)) * 0.8);
-    c = mix(c, brown, under); h = mix(h, needle * 0.004 * near, under); left *= 1.0 - under; }
+    c = mix(c, brown, under); bits = mix(bits, vec4(needle * 0.004 * near, 0.0, 0.0, 0.0), under); left *= 1.0 - under; }
   c = mix(c, c * vec3(0.3, 0.42, 0.42), 1.0 - COLOR.r);
-  if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); h = (crumb + other) * 0.03 * tiny; }
+  if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); bits.xy = vec2((crumb + other) * 0.03 * tiny, 0.0); }
   float beach = smoothstep(1.35, 0.9, level) * smoothstep(0.7, 0.92, up.y); // sand: ripples, shells and weed
-  float ripple = sin((at.x * 0.6 + at.z + 2.5 * hills(at.xz * 0.6)) * 26.0) * 0.5 + 0.5, pebble = smoothstep(0.77, 0.82, hills(at.xz * 13.0));
-  vec3 strand = dyed(sand) * 0.72 * (0.78 + 0.3 * fine + 0.12 * grit) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), pebble * close * 0.8); c = mix(c, strand, beach); h = mix(h, ripple * 0.012 * seen(0.1, px) + (grain.g * 0.01 + pebble * 0.02) * tiny, beach);
+  float ripple = sin((at.x * 0.6 + at.z + 2.5 * hills(at.xz * 0.6)) * 26.0) * 0.5 + 0.5, round_ = hills(at.xz * 13.0), pebble = smoothstep(0.77, 0.82, round_);
+  vec3 strand = dyed(sand) * 0.72 * (0.78 + 0.3 * fine + 0.12 * grit) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), pebble * close * 0.8); c = mix(c, strand, beach); bits = mix(bits, vec4(ripple * 0.012 * seen(0.1, px), 0.01, 0.0, 1.0), beach);
   // rock, and moss where it is level
   vec3 stone = dyed(rock) * (0.3 + 0.62 * what.x + 0.45 * what.y) * (1.0 - 0.6 * what.z) * mix(vec3(1.08, 0.98, 0.86), vec3(0.92, 1.0, 1.06), patch_);
   stone = mix(stone, vec3(0.07, 0.09, 0.03), smoothstep(0.55, 0.85, up.y + (fine - 0.5) * 0.6) * smoothstep(0.4, 1.6, level) * 0.7);
-  c = mix(c, stone, what.w); h *= 1.0 - what.w; rough = mix(rough, 0.82, what.w);
+  c = mix(c, stone, what.w); bits *= 1.0 - what.w; rough = mix(rough, 0.82, what.w);
   c = mix(c, vec3(0.085, 0.05, 0.03) * (0.6 + 0.8 * fine), max(place.a, 0.0) * 0.9);
-  float trod = smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 1.1) * smoothstep(0.05, 0.3, over); vec3 earth = dyed(path) * 0.5 * (0.6 + 0.5 * fine + 0.35 * grit) * (1.0 + 0.6 * pebble * close); c = mix(c, earth, trod); h = mix(h, fine * 0.05 * seen(0.25, px) + (grain.g + pebble) * 0.02 * tiny, trod); left *= 1.0 - trod;
-  float snowed = white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g)); c = mix(c, vec3(0.8, 0.84, 0.9), snowed); h = mix(h, fine * 0.06 * seen(0.25, px), snowed); left *= 1.0 - snowed;
+  float trod = smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 1.1) * smoothstep(0.05, 0.3, over); vec3 earth = dyed(path) * 0.5 * (0.6 + 0.5 * fine + 0.35 * grit) * (1.0 + 0.6 * pebble * close); c = mix(c, earth, trod); bits = mix(bits, vec4(0.0, 0.02, 0.05, 1.0), trod); left *= 1.0 - trod;
+  float snowed = white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g)); c = mix(c, vec3(0.8, 0.84, 0.9), snowed); bits = mix(bits, vec4(0.0, 0.0, 0.06, 0.0), snowed); left *= 1.0 - snowed;
   float damp = max(1.0 - smoothstep(0.05, 0.55, over + (fine - 0.5) * 0.3), wet * 0.9 * up.y); c *= 1.0 - 0.5 * damp; rough = mix(rough, 0.25, damp * 0.85);
-  vec2 rise = vec2(dFdx(h), dFdy(h)); if (scrub + what.w > 0.0) rise += (vec2(raised(here + right, right, above, how, other_), raised(here + above, right, above, how, other_)) - large) * left * seen(1.2, how.w);
+  bits.yzw *= vec3(tiny, seen(0.25, px), tiny * pebble); vec2 slope = vec2(0.0); if (bits.y > 0.0) slope += 9.0 * bits.y * tilt(at.xz * 9.0, px * 9.0).xy; if (bits.z > 0.0) slope += 1.7 * bits.z * tilt(at.xz * 1.7, px * 1.7).xy;
+  if (bits.w > 0.0) slope += 0.2 * bits.w / sqrt(max(0.01, round_ - 0.76)) * tilt(at.xz * 13.0, px * 13.0).zw; // a stone is round
+  vec2 rise = vec2(dFdx(bits.x) + dot(slope, right.xz), dFdy(bits.x) + dot(slope, above.xz)); if (scrub + what.w > 0.0) rise += (vec2(raised(here + right, right, above, how, other_), raised(here + above, right, above, how, other_)) - large) * left * seen(1.2, how.w);
   ALBEDO = c; ROUGHNESS = rough; SPECULAR = 0.35; NORMAL = leant(NORMAL, VERTEX, rise * (1.0 - 0.6 * damp)); }"; } }
 
         private static string TrueCobble { get { return @"shader_type spatial; render_mode diffuse_burley;
