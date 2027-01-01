@@ -2698,14 +2698,14 @@ class GodotRunTests(TempFolder):
 
     def test_the_sounds_of_a_game_with_an_older_kit_or_with_none(self):
         shutil.rmtree(self.game / "Assets/Tests")
-        for name in ("Frame", "Settings", "Best"):  # the pause and what it keeps came with the sounds of today
+        for name in ("Art", "Frame", "Settings", "Best", "Kept"):  # of today: they ask for the kit, or came with it
             (self.game / f"Assets/Game/{name}.cs").unlink()
-        boot = self.game / "Assets/Game/Boot.cs"
-        text = boot.read_text(encoding="utf-8")
-        for first, last in (("            Settings.Begin();", "\n"), ("            Frame frame = new Frame();", "AddChild(frame);")):
+        for name, first, last in (("Boot", "            Settings.Begin();", ""), ("Boot", "            Frame frame = new Frame();", "AddChild(frame);"),
+                                  ("SimRunner", "        /// <summary>Goes on at the end of a recording", "\n        }")):
+            file = self.game / f"Assets/Game/{name}.cs"
+            text = file.read_text(encoding="utf-8")
             begin = text.index(first)
-            text = text[:begin] + text[text.index("\n", text.index(last, begin)) + 1:]
-        boot.write_text(text, encoding="utf-8")
+            file.write_text(text[:begin] + text[text.index("\n", text.index(last, begin) + len(last)) + 1:], encoding="utf-8")
         (self.game / "Assets/Game/PongView.cs").write_text("namespace Game.Runtime { public sealed partial class PongView : Godot.Node2D { public SimRunner Runner; "
                                                            "private static readonly float[] Pick = Waves.Chime(880f); } }\n", encoding="utf-8")
         waves = (self.game / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8")
