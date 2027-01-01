@@ -703,8 +703,8 @@ public sealed partial class KeysTest : SceneTree
         Words words = new Words(_runner.GetParent().FindChildren("*", "Node2D", true, false).OfType<Node2D>().First());
         Look("a face that fits comes first, then the plain one, then none", words.Face("Owl", "looks away") == "talk-owl-looks-away" && words.Face("Owl", "sad") == "talk-owl" && words.Face("Fox", "sad") == "" && words.Face("Owl", "") == "talk-owl");
 
-        float shift = 0f, least = 9f;
-        Node3D[] Joints(Figure one) { return new[] { one.GetChild(0).GetChild<Node3D>(1), one.Hand, (Node3D)typeof(Figure).GetField("_left", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one) }; } // the head and both hands
+        float shift = 0f, least = 9f; string alike = "";
+        Node3D[] Joints(Figure one) { return one.GetChild(0).GetChildren().OfType<MeshInstance3D>().TakeLast(2).Select(arm => arm.GetChild<Node3D>(0)).Prepend(one.GetChild(0).GetChild<Node3D>(1)).ToArray(); } // the head and both forearms
         float[] Stance(string way, Build build, float sits, Holds holds = Holds.Nothing)
         {
             Figure one = space.Figure(build, 6, holds: holds);
@@ -716,14 +716,19 @@ public sealed partial class KeysTest : SceneTree
                 if (i >= 30 && sits == 0f) for (int k = 0; k < 2; k++) shift = Mathf.Max(shift, now[k].DistanceTo(shoes[k]));
                 shoes = now;
             }
-            return Joints(one).SelectMany(part => new[] { part.GlobalPosition, 0.3f * part.GlobalBasis.Z }).SelectMany(at => new[] { at.X, at.Y, at.Z }).ToArray();
+            return Joints(one).SelectMany(part => new[] { part.GlobalPosition, 0.3f * part.GlobalBasis.Y, 0.3f * part.GlobalBasis.Z }).SelectMany(at => new[] { at.X, at.Y, at.Z }).ToArray();
         }
         foreach ((Build build, float sits, Holds holds) in new[] { (Build.Child, 0f, Holds.Nothing), (Build.Stout, 0f, Holds.Lantern), (Build.Old, 0.45f, Holds.Nothing) })
         {
             float[][] all = Talk.Ways.Prepend("").Select(way => Stance(way, build, sits, holds)).ToArray();
-            for (int a = 0; a < all.Length; a++) for (int b = 0; b < a; b++) least = Mathf.Min(least, all[a].Zip(all[b], (x, y) => Mathf.Abs(x - y)).Max());
+            for (int a = 0; a < all.Length; a++)
+                for (int b = 0; b < a; b++)
+                {
+                    float far = all[a].Zip(all[b], (x, y) => Mathf.Abs(x - y)).Max();
+                    if (far < least) { least = far; alike = build + ", " + Talk.Ways.Prepend("nothing").ElementAt(a) + " and " + Talk.Ways.Prepend("nothing").ElementAt(b); }
+                }
         }
-        GD.Print("two ways differ by ", least, " at least, and the feet moved by ", shift);
+        GD.Print("two ways differ by ", least, " at least (", alike, "), and the feet moved by ", shift);
         Look("each way is seen in the body, also of who sits or holds something, and the feet stay where they are", least > 0.1f && shift < 0.001f);
         string wrong = "";
         try { space.Figure(Build.Child, 3).Feels = "cross"; } catch (ArgumentException e) { wrong = e.Message; }
