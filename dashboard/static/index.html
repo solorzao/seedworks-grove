@@ -2740,7 +2740,7 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)),
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", !ofSketch ? "As it looked " + atTime(g.picture) : s.older ? "The first sketch, as it looked " + atTime(g.picture) + ". It was changed after that." : "The first sketch"),
     pointer(g.slug, { which: ofSketch ? s.ticket : "now", at: g.picture, name: ofSketch ? "The first sketch" : "The game as it is now", seen: seenOf(img, film) }, place), film && film.again, film && film.save));
 }
 
@@ -2781,7 +2781,7 @@ function largeOf(g, one) {
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "This is how it looked " + atTime(one.at) + ", and " + plural(one.behind, "piece") + " went into the game after that." : when(one.ts)),
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", one.behind ? "This is how it looked " + atTime(one.at) + ", and " + plural(one.behind, "piece") + " went into the game after that." : one.older ? "This is how it looked " + atTime(one.at) + ", and it was changed after that." : when(one.ts)),
     pointer(g.slug, { which: one.id, at: one.at, name: nameOfShot(one), seen: seenOf(img, film) }), film && film.again, film && film.save));
 }
 /* When a picture was made that is not old: "half an hour ago". */

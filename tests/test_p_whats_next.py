@@ -714,10 +714,39 @@ class SketchTests(PagesBase):
     def test_it_is_sent_back_once_and_no_more(self):
         self.told()
         self.moved("review")
-        self.assertIn("When something is missing", self.one("sketch")["how"])
+        self.assertIn("Only when something keeps somebody from playing it to the end or from reading it: once more the builder agent", self.one("sketch")["how"])
         self.moved("building")
         self.moved("review")
-        self.assertIn("sent back once already", self.one("sketch")["how"])
+        how = self.one("sketch")["how"]
+        self.assertIn("sent back once already", how)
+        self.assertNotIn("the builder agent", how)
+
+    def test_what_one_can_play_and_read_is_theirs_at_once(self):
+        """One could be played 18 minutes after the idea, and 40 minutes later nobody had it yet: somebody wanted a picture of a late moment, and after
+        that a second builder for a market stall that hides two people."""
+        self.told()
+        self.moved("review")
+        how = self.one("sketch")["how"]
+        for piece in ("one picture that is there is enough, also from before its last change", "What one can play to the end and read is theirs at once: python tools/ticket.py move",
+                      "the builder's answer and what is not beautiful yet, for the plan is written from it"):
+            self.assertIn(piece, how)
+        self.assertNotIn("liked", how, "that is theirs to say")
+
+    def test_after_ten_minutes_it_is_handed_over_with_what_was_seen(self):
+        self.told()
+        self.sketch("review")
+        self.assertNotIn("Hand it over now", self.one("sketch")["how"], "the log does not say since when it stands there")
+        self.moved("review")
+        came, age = max(e["ts"] for e in studio_view.sound_events() if e["type"] == "ticket.moved"), running.age
+        self.assertNotIn("Hand it over now", self.one("sketch")["how"], "it has just come")
+        with mock.patch.object(running, "age", lambda ts: whats_next.LOOKED_AT + 1 if ts == came else age(ts)):
+            how = self.one("sketch")["how"]
+            self.assertTrue(how.startswith("Hand it over now, with what you have seen of it: it has stood in review for more than ten minutes"), how)
+            self.assertIn("T-0001 done", how)
+            self.moved("building")
+            self.assertNotIn("Hand it over now", self.one("sketch")["how"], "a builder has it")
+            self.moved("review")
+            self.assertNotIn("Hand it over now", self.one("sketch")["how"], "it has come anew")
 
     def test_a_blocked_one_holds_no_plan_up_and_one_that_was_given_up_is_not_made_again(self):
         self.told()
