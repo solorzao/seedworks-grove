@@ -3,10 +3,11 @@
 //   what is half clear or fades away, such as mist, a glow, or the shine of a lamp on one side of a figure
 //   what goes on beyond its own picture, such as hills, a wood or a fence, and what is wider than half the screen: a place, and no figure
 //   what is dark at its edge already, such as a mill far away, or was drawn with a line of its own
-// A figure made of several drawings (fox-tail, fox-leg, fox-body: the same first word, drawn one after the other) has one line around all of them.
+// A figure made of several drawings has one line around all of them, if their first word is the same and they follow each other: fox-tail, fox-body.
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Godot;
 
 namespace Game.Runtime
@@ -21,54 +22,65 @@ namespace Game.Runtime
             public string Name;
             public Transform2D At;
             public float Seen;
-            public Rect2 Whole; // the figure, as far as it was drawn
-            public int First; // where it began
-            public bool Place; // or one of many things, and not a part of any other
+            public Rect2 Whole; // where it lies
+            public int First; // the first drawing of its figure
+            public bool Place, Laid; // no figure, nor a part of one; and that the lines of this figure are there
         }
 
         private List<Part> _now = new List<Part>(), _before = new List<Part>();
         private readonly List<Part> _lines = new List<Part>();
-        private int _read, _laid;
+        private int _read;
 
-        /// <summary>First in each frame.</summary>
+        /// <summary>First in each frame: finds out what belonged together in the last one. The first word of both names is the same, and the place
+        /// that one of them turns around lies on the other, or is the same. Two of one name, as two legs, belong together only by a third.</summary>
         internal void Begin()
         {
             (_now, _before) = (_before, _now);
             _now.Clear();
             _read = 0;
-            _laid = -1;
+            Span<Part> all = CollectionsMarshal.AsSpan(_before);
+            for (int i = 1; i < all.Length; i++)
+                for (int k = i - 1; k >= Math.Max(0, i - Ahead) && Alike(all[k], all[i]); k--)
+                {
+                    Vector2 one = all[k].At.Origin, other = all[i].At.Origin;
+                    if (all[k].Name == all[i].Name || all[k].First == all[i].First) continue;
+                    if (!one.IsEqualApprox(other) && !all[i].Whole.HasPoint(one) && !all[k].Whole.HasPoint(other)) continue;
+                    int first = Math.Min(all[k].First, all[i].First), last = Math.Max(all[k].First, all[i].First);
+                    for (int m = first; m <= i; m++) if (all[m].First == last) all[m].First = first;
+                }
         }
 
         /// <summary>The lines that come before this drawing. The first one of a figure brings those of all the others, where they stood to it a frame
-        /// ago, or one would see where a leg is put on. place: it is no figure. alone: and it is not a part of one.</summary>
-        internal List<Part> Behind(string name, Transform2D at, Rect2 box, float seen, bool place, bool alone)
+        /// ago, or one would see where a leg is put on.</summary>
+        internal List<Part> Behind(string name, Transform2D at, Rect2 box, float seen, bool place)
         {
             _lines.Clear();
-            Part its = new Part { Name = name, At = at, Seen = seen, Whole = at * box, First = _now.Count, Place = place || alone };
-            bool on = false;
-            if (_now.Count > 0 && !its.Place && !_now[^1].Place)
-            {
-                Part last = _now[^1];
-                on = _now[last.First].Name != name && Word(last.Name).SequenceEqual(Word(name)) && last.Whole.Intersects(its.Whole);
-                if (on) (its.First, its.Whole) = (last.First, last.Whole.Merge(its.Whole));
-            }
+            Part its = new Part { Name = name, At = at, Seen = seen, Whole = at * box, First = _now.Count, Place = place };
             _now.Add(its);
-
-            int was = _read, end = Math.Min(_before.Count, _read + Ahead);
-            while (was < end && _before[was].Name != name) was++;
-            bool known = was < end;
-            if (known) _read = was + 1;
-            if (!on || !known || was > _laid) _lines.Add(its);
-            if (on || !known) return _lines;
-            Vector2 moved = at.Origin - _before[was].At.Origin;
-            for (_laid = was; _laid + 1 < _before.Count && _before[_laid + 1].First == _before[was].First;)
+            Span<Part> all = CollectionsMarshal.AsSpan(_before);
+            int was = _read, end = Math.Min(all.Length, _read + Ahead);
+            while (was < end && all[was].Name != name) was++;
+            if (was == end) // it is new
             {
-                Part next = _before[++_laid];
-                next.At.Origin += moved;
-                _lines.Add(next);
+                _lines.Add(its);
+                return _lines;
+            }
+            _read = was + 1;
+            int first = all[was].First;
+            if (all[first].Laid) return _lines;
+            all[first].Laid = true;
+            Vector2 moved = at.Origin - all[was].At.Origin;
+            for (int i = first; i < all.Length; i++)
+            {
+                if (all[i].First != first) continue;
+                Part one = i == was ? its : all[i];
+                if (i != was) one.At.Origin += moved;
+                _lines.Add(one);
             }
             return _lines;
         }
+
+        private static bool Alike(in Part one, in Part other) { return !one.Place && !other.Place && Word(one.Name).SequenceEqual(Word(other.Name)); }
 
         private static ReadOnlySpan<char> Word(string name)
         {
@@ -76,7 +88,7 @@ namespace Game.Runtime
             return end < 0 ? name : name.AsSpan(0, end);
         }
 
-        /// <summary>The line of one drawing, white, to be drawn in the colour of the ink, or null. size: how large it is. around: where it reaches.</summary>
+        /// <summary>The line of one drawing, to be drawn in the colour of the ink, or null. size: how large. around: where it reaches.</summary>
         internal static Image Of(Image image, Rect2 box, float size, float most, out Rect2 around, out bool place)
         {
             around = box;
