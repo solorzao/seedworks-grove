@@ -113,7 +113,7 @@ MESSAGES = {
     '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}': ("tools/godot_run.py", '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'),
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
-    "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
+    "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Numbers.cs", "tuning: unknown value '"),
     "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
     "Made by": (LAYER, "Made by"),
     "No round was played": ("tools/godot_run.py", "No round was played"),
