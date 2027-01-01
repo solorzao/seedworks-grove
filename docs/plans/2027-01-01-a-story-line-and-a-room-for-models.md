@@ -80,7 +80,7 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
      "sign":    a fingerprint of the file, "wrong": [[line, sentence]]}
 
 `GET /api/story?project=<slug>&draft=story-1a` gives a draft in the same shape, and each of its moments has `mark`: "", "new", "changed" or "moved". What is gone
-stands there too, with `mark` "gone", in the column where it was and on a row that is free. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
+stands there too, with `mark` "gone", in the column where it was and on a row that is free. A moment without a `Piece:` is "there" when the studio has come to it while it played. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
 
 ### 1.5 What a click does
 

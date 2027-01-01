@@ -43,7 +43,7 @@ What the person wishes in their own words goes into work without a second yes, o
 `request.py begin` then, and the page shows no card for it. What they said before the first builder began goes into the plan, and needs none either.
 A click on what the studio suggests is the yes to a draft (`decides`, `approve`): `request` writes it out and begins it, with that switch or without.
 A game that tells a story has it as a line of moments too, docs/story.txt (tools/story.py). One that was planned before there was such a line gets it once
-(`story`). A wish of the kind `story` becomes two or three drafts of the designer's and then a question with them as choices, the oldest wish first. What the
+(`story`), and what cannot be read in that line is mended, for until then the person can change nothing in it. A wish of the kind `story` becomes two or three drafts of the designer's and then a question with them as choices, the oldest wish first. What the
 person has changed or taken in the story is one item for the tech lead, however much it was, a minute after the last of it: they may be in the middle of it.
 Until a note in the log says that it was followed up (FOLLOWED), no ticket begins that builds one of these moments, and no card of a big decision is made.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
@@ -971,6 +971,11 @@ def _story(view, asked, slug, place, folder, roles, tickets, news):
             "The tech-lead agent, in the background, for %s: docs/story.txt, as \"The story as a line\" in its page says, from docs/design.md, docs/spec.md and the words in "
             "Assets/Talk.txt. It changes nothing in them. Then python tools/story.py check %s, and commit it. Nothing waits for it. When nothing happens in this game that "
             "could be told: %s\"%s\"") % (place, place, tells, NO_LINE)))
+    wrong = story.faults(folder) if folder and "tech-lead" not in roles else []
+    if wrong:  # until then the person can change nothing in it
+        out.append((["mend"], "Mend what cannot be read in your story", (
+            "The tech-lead agent, in the background, for %s: docs/story.txt, and nothing of what happens in it: %s. Then python tools/story.py check %s, and commit it") % (
+                place, "; ".join(wrong[:5]), place)))
     if not found:
         return out
     last = news[-1]["ts"] if news else ""

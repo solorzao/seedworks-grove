@@ -3580,7 +3580,13 @@ function askForm(g, m) {
 const SENT = "It is sent. ";  // until the page has it back among the wishes
 const asksFor = (g, id) => (studio.wishes || []).filter((w) => w.kind === "story" && w.project === g.slug && w.state === "waits" && (w.about || "").replace(/^story ?/, "") === id);
 const askedFor = (g, id) => asksFor(g, id).slice(0, 1).map((w) => el("p", "asked f", icon("i-note", 18), el("span", "", "You asked for other ways " + atTime(w.made) + ": ", own("\u201c" + cut(w.text, 160) + "\u201d"), ". " + comesToIt())));
-const saidOf = (g, id) => tale.said && !(tale.said === SENT && asksFor(g, id).length) ? el("p", "said f good", tale.said === SENT ? SENT + comesToIt() : tale.said) : null;
+function saidOf(g, id) {
+  if (!tale.said || (tale.said === SENT && asksFor(g, id).length)) return null;
+  const node = el("p", "said f good", tale.said === SENT ? SENT + comesToIt() : tale.said);
+  node.setAttribute("role", "status");
+  return node;
+}
+function shutMoment(id) { openMoment(id); focusOn(tale.map.at[id], true); }
 function actsOf(g, story, m) {
   if (tale.doing === "ask") return askForm(g, m);
   if (["after", "way"].includes(tale.doing)) return newForm(g, m, tale.doing === "way");
@@ -3589,7 +3595,7 @@ function actsOf(g, story, m) {
     writer("btn stop", "story/out-yes", "Yes, take it out", () => changeStory(g, m, { do: "out" }, false, "\u201c" + m.name + "\u201d is out of your story. " + comesToIt())), button("btn", "story/out-no", () => doIt(""), "No, go back")));
   const more = unfolds("story/more", "More", el("div", "acts", button("link", "story/after", () => doIt("after"), "A new moment after this one"), m.end ? null : button("link", "story/way", () => doIt("way"), "Another way from here"),
     small("earlier", "Earlier", () => changeStory(g, m, { do: "earlier" }, true, moved)), small("later", "Later", () => changeStory(g, m, { do: "later" }, true, moved)), out));
-  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"));
+  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"), button("link", "story/shut", () => shutMoment(m.id), "Close"));
   return el("div", "doing", saidOf(g, m.id), askedFor(g, m.id), el("div", "answer"), acts, more);
 }
 function momentBox(g, story, m) {
@@ -3692,7 +3698,7 @@ section("story", () => { const g = taleGame(); if (g && tale.then && momentOf(g.
     whole.hidden = tall || !(over || d.whole);
     box.onscroll = () => { const left = box.scrollLeft > 8, right = box.scrollLeft < map.offsetWidth - box.clientWidth - 8; goes.textContent = !over ? "" : left && right ? "It goes on to both sides" : left ? "It goes on to the left" : "It goes on to the right"; };
     box.onscroll();
-    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(map.at[id]); }); }  // when all is drawn: see render
+    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(byKey("story/change"), true); }); }  // when all is drawn: see render
   };
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", story.title === d.title ? null : own(d.title)), heading("story", story.title || d.title), story.about ? el("p", "f", story.about) : null,
     el("p", "click-it", "Click a moment to read what happens there, and to change it.")), whole),
