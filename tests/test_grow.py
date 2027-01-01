@@ -230,7 +230,7 @@ LAND = """namespace Game.Sim
 
 class TwinTests(Grown):
     """Between the sketch and the first ticket the studio was brought up to date: it has a Land, a Carry and a Number for every game now, and so has the sketch."""
-    BROUGHT = ("Land", "Doings", "Numbers", "Places", "Touch")
+    BROUGHT = ("Land", "Valley", "Track", "Doings", "Numbers", "Places", "Touch")
 
     def setUp(self):
         with mock.patch.object(godot_run, "LEFT_OUT", shutil.ignore_patterns(*(name + ".cs*" for name in self.BROUGHT))):

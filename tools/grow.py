@@ -284,7 +284,7 @@ def record(game, limit=LIMIT):
         return ["dotnet was not found, so nobody knows whether it builds, and %s is still that of Pong" % SAMPLE]
     try:
         of = checks.Runner(game)
-        of.run = lambda cmd, _=0: godot_run.completed(cmd, game, max(1, late - time.monotonic()))
+        of.run = lambda cmd, _=0, **how: godot_run.completed(cmd, game, max(1, late - time.monotonic()), **how)
         built, wrong = of.build()
         if not built:
             return ["it does not build: %s" % records.one_line(wrong)]
