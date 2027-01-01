@@ -1,17 +1,19 @@
 """The story of a game on its page: the line with its branches, the moment that is opened, and what a click there does (C3, C19).
 The page's own script runs in node with a stand-in for the browser, and the clicks go to the real server.
 """
-import json
+import re
 import sys
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
-sys.path.insert(0, str(REPO / "tests"))
+for folder in ("hooks", "tools", "tests"):
+    sys.path.insert(0, str(REPO / folder))
 
 from test_b_server import TellBase  # noqa: E402
 from test_p_page_run import PageCase  # noqa: E402
+import shell_guard  # noqa: E402
+import shell_words  # noqa: E402
 import story  # noqa: E402
 
 LINE = """The Lamp
@@ -150,6 +152,14 @@ class TestTheClick(TellBase):
         code, said = self.click(do="say", name="She sets out")
         self.assertEqual(code, 409)
         self.assertIn("There is already a moment called", said["reason"])
+
+
+class TestWhoMayClick(unittest.TestCase):
+    def test_each_address_that_the_guard_knows_has_its_no(self):
+        """The address of the story stood in one list and not in the other, and an agent's command to it went through."""
+        known = re.search(r"/api/\(([a-z|]+)\)", shell_words.API.pattern).group(1).split("|")
+        self.assertIn("story", known)
+        self.assertEqual(sorted(known), sorted(shell_guard.CALLS))
 
 
 if __name__ == "__main__":
