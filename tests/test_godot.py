@@ -3030,7 +3030,7 @@ func _initialize() -> void:
         self.caught("godot: Assets/Game/View.cs.uid, Assets/model.glb.import are missing and Assets/dot.svg.import is not what Godot makes of the file beside it now "
                     f"and {', '.join(gone)} are left over from a file that is gone, or not made by Godot: run `python tools/godot_run.py sync ")
         self.assertEqual(godot_run.sync(self.game), (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], gone))
-        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["ORIGINS.txt", "dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
+        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["ABOUT.txt", "ORIGINS.txt", "dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
         self.assertEqual(godot_run.sync(self.game), ([], []))
 
     @staticmethod
