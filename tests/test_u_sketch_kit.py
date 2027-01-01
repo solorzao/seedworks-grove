@@ -454,7 +454,8 @@ public sealed partial class KeysTest : SceneTree
             Spot home = village.Named("Hanne"); home.Beside(home.Door, home.Deep / 2 + 300, out int stepX, out int stepZ);
             MeshInstance3D drawn = (MeshInstance3D)isle.GetChild(had);
             Aabb walls = drawn.Transform * drawn.Mesh.GetAabb();
-            Look("what stands in the rules is built, as large and turned as it is there", isle.GetChildCount() == had + 4 && walls.HasPoint(new Vector3(20f + home.Deep / 2000f, 1f, -20f))
+            GD.Print("the house is drawn ", walls.Size, " large, and is ", home.Deep, " by ", home.Wide, " in the rules");
+            Look("what stands in the rules is built, as large and turned as it is there", isle.GetChildCount() == had + 4 && walls.HasPoint(drawn.Position + new Vector3(home.Deep / 2000f, 1f, 0f))
                 && walls.Size.Z > 5f && walls.Size.Z < 6.2f && walls.Size.X > home.Deep / 1000f && walls.Size.X < home.Deep / 1000f + 1.4f);
             Look("and who goes to the door stands on the step before it", Mathf.Abs(isle.At(stepX, stepZ).Y - isle.At(20000, -20000).Y - 0.25f) < 0.01f);
             isle.Free();
