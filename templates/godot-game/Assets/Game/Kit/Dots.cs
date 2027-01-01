@@ -84,6 +84,7 @@ namespace Game.Runtime
             _on.DrawColoredPolygon(shape[..7], color ?? Colors.White);
             _on.DrawPolyline(shape, color ?? Colors.White, 2f, true); // smooth edges
             _art.Bright = was;
+            _art.Place(Vector2.Zero);
         }
 
         public void Clear() { _all.Clear(); }

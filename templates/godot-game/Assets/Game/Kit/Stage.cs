@@ -72,7 +72,8 @@ namespace Game.Runtime
         private int _seen;
         private float _shake;
         private Light _light;
-        private bool _dark;
+        private bool _dark, _lit;
+        private Material _day; // what the view may have set for itself
         private Color _night;
         private int _lamps;
 
@@ -115,6 +116,7 @@ namespace Game.Runtime
         protected void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f)
         {
             float i = ++_lamps * 2.4f;
+            strong = Mathf.Min(1f, strong); // more than all of the dark cannot be taken away
             strong *= 1f - flicker * (1f + Mathf.Sin(Tick * 0.13f + i) * Mathf.Sin(Tick * 0.31f + i * 2f));
             if (strong <= 0f) return;
             Transform2D stage = Art.Stage;
@@ -207,9 +209,11 @@ namespace Game.Runtime
             Dots.Draw(Words);
             Write();
             if (_dark) _light.Reckon(_night, window);
-            Material = _dark ? _light.Material : null;
+            if (_dark && !_lit) _day = Material;
+            if (_dark != _lit) Material = _dark ? _light.Material : _day;
             // What is marked lies far outside for Godot, until the shader has moved it back: so it is always drawn
-            RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), _dark, new Rect2(Vector2.Zero, window));
+            if (_dark || _lit) RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), _dark, new Rect2(Vector2.Zero, window));
+            _lit = _dark;
         }
     }
 }

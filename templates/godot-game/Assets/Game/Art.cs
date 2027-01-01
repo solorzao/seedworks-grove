@@ -46,8 +46,8 @@ namespace Game.Runtime
         /// <summary>The whole window in units of the draft: larger than the draft when it has another shape.</summary>
         public Rect2 Window { get { return Stage.AffineInverse() * _on.GetViewportRect(); } }
 
-        /// <summary>True for what shines by itself: Night leaves it as it is, until this is false again. A window, a flame, the lantern.</summary>
-        public bool Bright { get { return _bright; } set { _bright = value; Place(Vector2.Zero); } }
+        /// <summary>True for what shines by itself: Night leaves it as it is, until this is false again. A window, a flame, the lantern. The place stays.</summary>
+        public bool Bright { get { return _bright; } set { _bright = value; Go(); } }
 
         /// <summary>A round spot, white in its middle, that ends softly at its edge.</summary>
         public ImageTexture Round { get { return _round ??= Spot(); } }
@@ -59,6 +59,7 @@ namespace Game.Runtime
         private float _share; // 0 is lit as the world is, 1 to 3 lies further and further from the lamps
         private ImageTexture _round;
         private Transform2D _near = Transform2D.Identity; // the world itself
+        internal Transform2D There = Transform2D.Identity; // what is drawn now is around this place
 
         /// <summary>Draws on this node, in its _Draw. One for each node, made in its _Ready.</summary>
         public Art(CanvasItem on)
@@ -91,7 +92,8 @@ namespace Game.Runtime
             _pixels = pixels;
             Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
             _share = 0f;
-            Bright = false;
+            _bright = false;
+            Place(Vector2.Zero);
         }
 
         /// <summary>From here on all that is drawn goes along with the camera by only this part: 0 stands still like the moon, 0.3 are hills far away, 1 is the
@@ -107,7 +109,13 @@ namespace Game.Runtime
         /// <summary>From here on the node's own DrawCircle, DrawPolyline and so on are around this place, turned (radians) and stretched.</summary>
         public void Place(Vector2 at, float turn = 0f, Vector2? stretch = null)
         {
-            Transform2D there = Stage * new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+            There = new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+            Go();
+        }
+
+        private void Go()
+        {
+            Transform2D there = Stage * There;
             if (Marked) there.Origin.Y += Mark * (_bright ? -1f : Floats ? 4f : _share);
             _on.DrawSetTransformMatrix(there);
         }
@@ -177,12 +185,16 @@ namespace Game.Runtime
             }
         }
 
-        /// <summary>Light in the air: a soft round shine of this colour, that ends so far from its middle. The night leaves it bright.</summary>
+        /// <summary>Light in the air: a soft round shine of this colour, that ends so far from its middle. The night leaves it bright. at is a place of the
+        /// world, whatever Place has said, and that goes on after it.</summary>
         public void Glow(Vector2 at, float far, Color color)
         {
             bool was = _bright;
+            Transform2D there = There;
+            There = Transform2D.Identity;
             Bright = true;
             _on.DrawTextureRect(Round, new Rect2(at.X - far, at.Y - far, far * 2f, far * 2f), false, color);
+            There = there;
             Bright = was;
         }
 
