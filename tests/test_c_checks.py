@@ -921,7 +921,7 @@ class CheckRunTests(unittest.TestCase):
     def test_empty_simtests_list_does_not_pass(self):
         tests_cs = self.game / "SimTests" / "Tests.cs"
         src = tests_cs.read_text(encoding="utf-8")
-        start = src.index("public static readonly KeyValuePair<string, Action>[] All =")
+        start = src.rindex("public static readonly KeyValuePair<string, Action>[] All =")  # the head of the file shows one, too
         end = src.index("};", start) + 2
         tests_cs.write_text(src[:start] + "public static readonly KeyValuePair<string, Action>[] All = { };" + src[end:],
                             encoding="utf-8")

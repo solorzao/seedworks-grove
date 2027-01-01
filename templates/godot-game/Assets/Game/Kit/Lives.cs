@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using Game.Sim;
 using Godot;
-using Looks = Game.Runtime.Build;
+using Kind = Game.Runtime.Build;
 
 namespace Game.Runtime
 {
@@ -32,13 +32,13 @@ namespace Game.Runtime
         {
             float Any(int what) { return Model.Part(number, 70 + what); }
             Color Of(int what, params string[] all) { return new Color(all[(int)(Any(what) * all.Length)]); }
-            Looks build = number % 7 == 3 ? Looks.Child : number % 7 == 5 ? Looks.Old : number % 5 == 2 ? Looks.Stout : Looks.Grown;
-            bool skirt = number % 2 == 0, old = build == Looks.Old;
+            Kind build = number % 7 == 3 ? Kind.Child : number % 7 == 5 ? Kind.Old : number % 5 == 2 ? Kind.Stout : Kind.Grown;
+            bool skirt = number % 2 == 0, old = build == Kind.Old;
             Hat hat = Any(1) < 0.45f ? Hat.None : Any(1) < 0.62f ? Hat.Cap : Any(1) < 0.84f ? Hat.Straw : Hat.Wool;
             return Figure(build, number, coat: Of(2, "8a4f4a", "4d6a86", "6d7f54", "b98a4a", "6f5a78", "4f7d7a", "a5706c", "d8c7a4", "55606e"),
-                hair: skirt ? (Hair?)null : Any(3) < 0.15f && build != Looks.Child ? Hair.Bald : Hair.Short, hat: skirt && hat == Hat.Cap ? Hat.Straw : hat,
-                hats: Of(4, "d9b872", "7a5a43", "4b5a66", "9c5148"), scarf: Any(5) < 0.25f ? Of(6, "c8553d", "d9a441", "e6ddc8") : (Color?)null, beard: !skirt && build != Looks.Child && Any(7) < (old ? 0.7f : 0.3f),
-                skirt: skirt ? Of(8, "4d5a72", "7c4a4a", "5e6b4a", "8a7358", "39565c") : (Color?)null, holds: old && Any(9) < 0.5f ? Holds.Stick : build != Looks.Child && Any(9) > 0.86f ? Holds.Basket : Holds.Nothing);
+                hair: skirt ? (Hair?)null : Any(3) < 0.15f && build != Kind.Child ? Hair.Bald : Hair.Short, hat: skirt && hat == Hat.Cap ? Hat.Straw : hat,
+                hats: Of(4, "d9b872", "7a5a43", "4b5a66", "9c5148"), scarf: Any(5) < 0.25f ? Of(6, "c8553d", "d9a441", "e6ddc8") : (Color?)null, beard: !skirt && build != Kind.Child && Any(7) < (old ? 0.7f : 0.3f),
+                skirt: skirt ? Of(8, "4d5a72", "7c4a4a", "5e6b4a", "8a7358", "39565c") : (Color?)null, holds: old && Any(9) < 0.5f ? Holds.Stick : build != Kind.Child && Any(9) > 0.86f ? Holds.Basket : Holds.Nothing);
         }
     }
 

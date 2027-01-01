@@ -199,10 +199,8 @@ def twins(game, name, given, began):
     for path in (Path(game) / "Assets").rglob("*.cs"):
         theirs |= types(path.read_text(encoding="utf-8", errors="replace"))
     for path, data in given.items():
-        if path.endswith(".cs") and not path.startswith("Assets/Tests/"):
-            mine |= types(data.decode("utf-8", "replace"))
-    for text in began.values():
-        mine -= types(text)
+        if path.endswith(".cs") and not path.startswith("Assets/Tests/"):  # file by file: the studio's own `Land` stands in several, each with a part of it
+            mine |= types(data.decode("utf-8", "replace")) - types(began.get(path, ""))
     aims = {name + "Game", *(name + one[6:] for one in mine | {"SketchView"} if re.match("Sketch[A-Z]", one))}
     return {one: name + one if name + one not in mine | theirs | aims else name + "Own" + one for one in sorted(mine & (theirs | aims))}, theirs
 

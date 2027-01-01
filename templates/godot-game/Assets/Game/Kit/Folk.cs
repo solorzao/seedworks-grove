@@ -44,7 +44,7 @@ namespace Game.Runtime
         private Mark _mark;
         private Vector3 _to, _way = Vector3.Back;
         private Vector3? _face;
-        private bool _there;
+        private bool _there, _away;
         private Vector3 _last;
         private int _side;
         private float _rest = 1f;
@@ -76,8 +76,9 @@ namespace Game.Runtime
 
         public void Step(int tick)
         {
-            if (!Visible) { _past = true; return; }
+            if (!Visible) { _away = true; return; } // whoever is not seen costs nothing
             if (!_there) { _to = Position; Yaw = Rotation.Y; Settle(); _there = false; } // nobody gives it a Go: it stands where it was put
+            if (_away) { _away = false; Settle(); }
             if (Others != null && (tick + Number * 7) % 15 == 0) LookUp();
             Vector3 moved = new Vector3(_to.X - Position.X, 0f, _to.Z - Position.Z);
             float far = moved.Length();
