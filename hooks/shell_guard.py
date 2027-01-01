@@ -126,6 +126,8 @@ PERSONS = {
     "running": (("begin", "end", "pause", "go-on", "plans", "wishes", "awake", "numbers"), "C19",
                 "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits "
                 "for their yes to a plan or a wish, whether it keeps the computer awake, and whether a game shows its numbers"),
+    "photos": (("fetch", "drop"), "C19", "C19 human gates (P6): only the person lets the studio fetch photographs from the Internet, or delete "
+               "them again, with a click on the page. What is there shows `python tools/photos.py show`"),
     "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
     "styles": (("take",), "C19", "C19 human gates (P6): only the person chooses how their game looks, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
@@ -492,6 +494,8 @@ def works_alone(session):
 
 
 OTHER_LOG = re.compile(r"STUDIO_(?:EVENTS|TRACE|ROOT)\b")
+ANOTHER_PLACE = re.compile(r"(?i)STUDIO_PHOTOS_FROM[\"'\])}]*\s*(?:[=:,]|http)")  # where the tests let tools/photos.py fetch from: set for the dashboard, it would say what
+# the person gets
 
 
 def for_the_person(found, alone, command=""):
@@ -501,6 +505,8 @@ def for_the_person(found, alone, command=""):
     if alone and not control and OTHER_LOG.search(command) and any(
             (s.tool, a) in ANSWERED or (s.tool, a) == ("request", "begin") for s in found.starts for a in s.args):
         control, says = "C19", "C19 human gates (P6): what the person has said stands in this studio's own log, and this command names another one"
+    if not control and ANOTHER_PLACE.search(command):
+        control, says = "C19", "C19 human gates (P6): where photographs are fetched from stands in catalog/photos.json, and only a test names another place"
     return (control, says + (ALONE if alone else INSTEAD), None) if control else None
 
 
@@ -742,9 +748,9 @@ def main():
     except BaseException:  # the mark could not be left: `worktree.py create` will say so, and the command is judged all the same
         pass
     found = reading(payload)
-    if found is None or not (found.writes or found.starts or found.gits or found.calls or found.trouble):
+    command = payload["tool_input"]["command"] if found else ""
+    if found is None or not (found.writes or found.starts or found.gits or found.calls or found.trouble or ANOTHER_PLACE.search(command)):
         return 0
-    command = payload["tool_input"]["command"]
     role, ticket, of_a_ticket, agent = who(with_files(payload, found))
     session = payload.get("session_id")
     alone = not agent and bool(found.starts or found.calls or found.gits) and works_alone(session)

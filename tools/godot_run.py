@@ -517,6 +517,27 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None, stop=None):
     return Ran(code, said[0], said[1], time.monotonic() - started)
 
 
+@contextlib.contextmanager
+def ended_when(gone, each=3):
+    """The `stop` of `run` for a program that is ended as soon as nobody waits for it any more: gone() says so, and is asked again every few seconds.
+    None when there is nothing to ask. What cannot be read at a moment ends nothing."""
+    if gone is None:
+        yield None
+        return
+    stop, over = threading.Event(), threading.Event()
+
+    def look():
+        while not over.wait(each):
+            with contextlib.suppress(Exception):
+                if gone():
+                    return stop.set()
+    threading.Thread(target=look, daemon=True).start()
+    try:
+        yield stop
+    finally:
+        over.set()
+
+
 def completed(cmd, cwd, timeout, **how):
     """`run` with the answers of subprocess.run: a CompletedProcess, or TimeoutExpired. `dotnet run` starts the game's rules as
     a program of their own, and rules that never end went on using a processor after the one that was started had been ended."""

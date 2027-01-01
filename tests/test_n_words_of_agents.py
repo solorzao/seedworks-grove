@@ -127,6 +127,7 @@ MESSAGES = {
     "No round was played": ("tools/godot_run.py", "No round was played"),
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "the rules are green": ("tools/worktree.py", "the rules are green"),
+    "a test is wrong": ("tools/worktree.py", "a test is wrong"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
     "RESULT: STILL RUNNING": ("tools/goes_on.py", "RESULT: STILL RUNNING"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
@@ -196,6 +197,8 @@ SECTIONS = {
     "Where you work": ".claude/agents/builder.md",
     "May touch": ".claude/agents/builder.md",
     "At a no": ".claude/skills/build/SKILL.md",
+    "After a no": ".claude/agents/builder.md",
+    "When a builder says that a test is wrong": ".claude/agents/qa.md",
     "In the cloud": ".claude/skills/playtest/SKILL.md",
     "When the person is away": ".claude/skills/build/SKILL.md",
     "What you commit": ".claude/skills/build/SKILL.md",
@@ -841,7 +844,7 @@ class NameTests(Words):
         """In two games the first review missed what the spec said in plain words, and QA went on for six minutes after a no was sure."""
         self.assertRegex(TEXTS["reviewer"], r"the cited spec sections sentence by sentence, .*: a sentence without one is a finding")
         self.assertIn("two reviewers for the first ticket of a game", TEXTS["/build"])
-        self.assertIn("The words of a reviewer's no you send at once to the `qa` agent at work", TEXTS["/build"])
+        self.assertIn("A reviewer's no you send word for word to the `qa` agent at work too", TEXTS["/build"])
         self.assertRegex(TEXTS["qa"], r"6\. No, as soon as one is sure, .* the reviewer's words that are sent to you: no `verify`")
         self.assertIn("--set commit=<the newest commit of the ticket that you have read>", TEXTS["reviewer"])
 
@@ -926,6 +929,8 @@ class TruthTests(Words):
             return "ours"  # how a command of this studio is called, and the names that the texts give to folders
         if re.fullmatch(r'(\[")?(done|needed|not-needed|later|reopen|give-up) ([TRE]-\d{4}|<part>|[a-z-]+)("\])?', span):
             return "ours"  # what a choice of a question decides: tests/test_ee_click.py
+        if span in ("## Files", "## Notes"):
+            return "ours"  # headings of a ticket under which nothing is promised: tests/test_vv_first.py
         if " " in span:
             return "words" if re.fullmatch(r"kind: \w+", span) else None
         return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|user|props|targets|rsp|tscn|scn|tres|res|lmbake|import|uid)$", span) \
@@ -1448,7 +1453,7 @@ class RunTests(Words):
     def test_the_plan_is_written_from_the_sketch_and_the_words_about_it(self):
         lead = TEXTS["tech-lead"]
         for piece in ("Their pages and their words go before what the sketch does, and so does the picture that they have chosen", "What it has only because it was quick, you leave out",
-                      "The first ticket is the whole loop", "what is different from the sketch (T-0001, by its number) and not the whole game again", "as few as without a sketch, or fewer"):
+                      "**The first piece is the sketch made firm.**", "it names the sketch (T-0001) and does not tell the game again", "What is different from the sketch, four at most"):
             self.assertIn(piece, lead)
         self.assertIn("Go on from it and write nothing anew that is there", TEXTS["builder"])
         self.assertIn("when the person has chosen another one than the sketch was made from, the game looks like theirs", TEXTS["builder"])
@@ -1464,7 +1469,7 @@ class RunTests(Words):
         self.assertIn('under "Feel notes" in docs/design.md', read("catalog/game-map.json").replace('\\"', '"'))
         self.assertNotIn("docs/kill-criteria.md#Time and effort", into, "the same as the size: both people gave the same answer twice")
         self.assertIn("when do you stop", into["docs/concept.md#Scope"]["label"])
-        for text, pieces in (("tech-lead", ("stands under Feel notes in `docs/design.md`", "the first ticket a criterion", "what was fetched is seen going into its place", "A table with a row for each half minute",
+        for text, pieces in (("tech-lead", ("stands under Feel notes in `docs/design.md`", "the ticket that brings it, mostly a piece of its own soon after the first one, has a criterion", "what was fetched is seen going into its place", "A table with a row for each half minute",
                                             "One law of its world", "the hands can do", "the card at the end comes only when one leaves", "where the horizon lies")),
                              ("a sketch", ("the one moment they should remember", "the end comes when one leaves")),
                              ("designer", ("in three kinds", "what did my hands do", "Which half minute would I skip?")),

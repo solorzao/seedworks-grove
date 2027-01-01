@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+"""Photographs of real rock, bark, planks, roofs and ground for the looks that go as far as they can: fetched once, and only when the person wants it.
+
+Controls: C19 (human gates: only the person's click lets the studio fetch anything), C7 (what came is looked at before it counts).
+Principles: P6 (the person decides), P3 (enforce, don't ask).
+
+  python tools/photos.py show                     whether they are switched on, and what lies here. All that an agent needs
+  python tools/photos.py lay <game> [rock bark]   puts them into a game, or a copy of one. From what lies here, and never from the Internet
+  python tools/photos.py fetch                    fetches what is missing. The switch on the page starts it, and it does nothing while that is off
+  python tools/photos.py drop                     takes away what was fetched, once the switch is off. Games keep what they have
+
+They come from the free library Poly Haven, whose pictures belong to everybody (CC0). catalog/photos.json says which: for each material of the
+kit one photograph, and others that stand in for it when it is gone, each with the metres that it shows, and how strongly it counts against the game's own
+colour. Nothing else is ever asked for: only the two addresses of that table, only https, and no redirect is followed. What is sent is the name
+of the program and that of the photograph.
+
+.studio/photos/ holds them once for the whole studio, and git leaves it out:
+  <material>/colour.jpg, normal.jpg, arm.jpg, height.jpg   there is such a folder only when all came whole: by size, by sum, and by how they begin. A few
+                photographs have no height
+  photos.json   "materials": {name: its id, name, authors, metres, when it came ("at"), and the bytes of its "files"}, "missing": {name: why, in a sentence},
+                "asked" and "ended" (when it was last begun, and when that came to its end), "why" (what stopped it, in a sentence, or "")
+.studio/photos.lock is there while they are fetched or taken away, and .studio/photos.txt has what was said of that.
+In a game they lie in Assets/Photos/, with PHOTOS.txt: a line for each material, `rock: rock_face_03, 2.7 m, 0.5`, its id, its metres, and how much its light
+and dark and its colour count. They belong to the game and are kept with it, so a finished program has them, and nothing breaks when the library is gone one day.
+
+Whether the person wants them stands in the kept log as `photos.set` with `on` (tools/running.py). The tests give another address, and only this computer can
+be one: STUDIO_PHOTOS_FROM=http://127.0.0.1:<port>.
+
+Python stdlib only.
+"""
+import argparse
+import datetime
+import errno
+import hashlib
+import http.client
+import json
+import os
+import queue
+import re
+import shutil
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
+import records  # noqa: E402
+import running  # noqa: E402
+
+CATALOG = Path(__file__).resolve().parent.parent / "catalog/photos.json"
+FILE, SAID = "photos.json", "photos.txt"
+IN_A_GAME, LIST = "Assets/Photos", "PHOTOS.txt"
+FILES, MAY_LACK = ("colour.jpg", "normal.jpg", "arm.jpg", "height.jpg"), ("height.jpg",)  # the kit does without the last one
+AT_ONCE = 3  # requests at the same time, and no more
+# Seconds: without a sign of an answer; for one file; before it is tried the second and last time; the longest that the service may ask us to wait for that; for all
+# of them together; to wait for another fetch to let go; and in which a program begins on a busy computer
+WAITS, ONE, PAUSE, LONGEST_PAUSE, ALL, TURN, BEGINS = 30, 300, 3, 60, 3600, 30, 60
+GIVES_UP = 3  # photographs in a row without an answer: then nobody is there, and nobody is asked any more
+AN_ANSWER = 1 << 20  # bytes of what the service says about a photograph: about 30,000
+_ID, _MD5, _PATH = re.compile(r"[A-Za-z0-9_-]{1,80}"), re.compile(r"[0-9a-f]{32}"), re.compile(r"[A-Za-z0-9._/-]{1,300}")
+_TEST = re.compile(r"http://127\.0\.0\.1:[0-9]{1,5}")
+OFF = "the photographs are switched off. The person switches them on, on the studio's page under \"How the studio works with you\""
+
+
+class Refused(Exception):
+    """It is not done, and why: a sentence."""
+
+
+class Silent(Exception):
+    """No answer, or one that broke off. Another photograph would not come either. after: the seconds that the service asks for."""
+    after = None
+
+
+class Wrong(Exception):
+    """What was said or sent is not what was asked for: another photograph takes its place."""
+
+
+class Stopped(Exception):
+    """Nothing more can come: no room, or the person has switched it off. Its words say why, and are empty when they know."""
+
+
+# ---------------------------------------------------------------- what there is
+
+def table():
+    """What catalog/photos.json says."""
+    return json.loads(CATALOG.read_text(encoding="utf-8"))
+
+
+def store():
+    return running.home() / "photos"
+
+
+def _notes():
+    """What photos.json in the store says, in its own shape whatever stands there."""
+    its = records.read_json(store() / FILE)[0]
+    its = its if isinstance(its, dict) else {}
+    def words(key):
+        return its[key] if isinstance(its.get(key), str) else ""
+    def each(key, kind):
+        return {name: one for name, one in its[key].items() if isinstance(one, kind)} if isinstance(its.get(key), dict) else {}
+    return {"asked": words("asked"), "ended": words("ended"), "why": words("why"), "materials": each("materials", dict), "missing": each("missing", str)}
+
+
+def _write(notes):
+    store().mkdir(parents=True, exist_ok=True)
+    records.write_atomic(store() / FILE, (json.dumps(notes, indent=1, ensure_ascii=False) + "\n").encode("utf-8"), own_temp=True)
+
+
+def _whole(name, its):
+    """Do the files of this material lie here as they came, and is it known what they are?"""
+    try:
+        return its["metres"] > 0 and all(isinstance(its[key], str) for key in ("id", "name")) and all(
+            its["files"][one] == (store() / name / one).stat().st_size > 0 for one in FILES if one in its["files"] or one not in MAY_LACK)
+    except (OSError, KeyError, TypeError):
+        return False
+
+
+def _size(its):
+    return sum(size for one, size in its["files"].items() if one in FILES)
+
+
+def there(notes=None):
+    """{material: what photos.json says of it} of those that lie here whole, in the order of the table."""
+    its = (notes or _notes())["materials"]
+    return {name: its[name] for name in table()["materials"] if name in its and _whole(name, its[name])}
+
+
+def at_work():
+    """Does a program fetch them just now? The system frees what it holds when it ends, however it ends."""
+    try:
+        with records.locked(store(), 0.05):
+            return False
+    except records.Busy:
+        return store().parent.is_dir()
+
+
+def state(events=None):
+    """How it stands, for the page: on; fetches (somebody is at it); there, of; mb (what lies here), about (what all of it is); why (what stopped the fetch
+    before its end, in a sentence, or ""); missing (the materials that the library does not give just now)."""
+    on, notes, its = running.photos(events), _notes(), table()
+    have, of = there(notes), len(its["materials"])
+    begun = running.age(notes["asked"]) < BEGINS and not notes["ended"]
+    fetches = on and len(have) < of and (begun or at_work())
+    return {"on": on, "fetches": fetches, "there": len(have), "of": of, "mb": round(sum(map(_size, have.values())) / 1e6), "about": its["mb"],
+            "why": "" if fetches or not on or len(have) == of else notes["why"] if notes["ended"] else CUT if notes["asked"] else "",
+            "missing": [name for name in notes["missing"] if name not in have]}
+
+
+CUT = "It was cut off."
+
+
+# ---------------------------------------------------------------- the library, and nobody else
+
+def _from():
+    """(where it is asked, where its files lie): the two addresses of the table, or this computer itself in a test."""
+    test, its = os.environ.get("STUDIO_PHOTOS_FROM") or "", table()["from"]
+    if test and not _TEST.fullmatch(test):
+        raise Refused("STUDIO_PHOTOS_FROM is for the studio's own tests, and can only be http://127.0.0.1:<port>")
+    return (test, test) if test else (its["asks"], its["files"])
+
+
+class _Stays(urllib.request.HTTPRedirectHandler):
+    """No redirect is followed: the service itself names the address of each file, and it has to be one of the two."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
+        raise Wrong("it sends to another address")
+
+
+def _trusts():
+    """Whom this computer trusts. The Python from python.org knows no certificates on a Mac until a script beside it was run, but the system has its own."""
+    context, its = ssl.create_default_context(), "/etc/ssl/cert.pem"
+    if not context.cert_store_stats()["x509_ca"] and os.path.isfile(its):
+        context.load_verify_locations(its)
+    return context
+
+
+def _opener():
+    """Goes through the proxy that this computer names, as a browser does. For a test there is none."""
+    test = _from()[0].startswith("http:")
+    return urllib.request.build_opener(_Stays, urllib.request.ProxyHandler({} if test else None), urllib.request.HTTPSHandler(context=_trusts()))
+
+
+def _bytes_of(opener, address, most):
+    """What lies at an address of the library, at most so many bytes. Raises Silent or Wrong."""
+    until, got = time.monotonic() + ONE, bytearray()
+    try:
+        with opener.open(urllib.request.Request(address, headers={"User-Agent": table()["program"]}), timeout=WAITS) as answer:
+            told = answer.headers.get("Content-Length") or ""
+            if told.isdigit() and int(told) > most:
+                raise Wrong("it is far larger than it may be")
+            while True:
+                piece = answer.read1(1 << 16)  # what is there by now: `read` would wait for all of it, however slowly it comes
+                if not piece:
+                    break
+                got += piece
+                if len(got) > most:
+                    raise Wrong("it is larger than it may be")
+                if time.monotonic() > until:
+                    raise Silent("it took too long")
+            if answer.length:
+                raise Silent("it broke off half way")
+    except urllib.error.HTTPError as e:
+        with e:
+            if e.code == 429 or e.code >= 500:
+                silent = Silent("it answers with an error (%d)" % e.code)
+                after = (e.headers.get("Retry-After") or "").strip()
+                silent.after = min(int(after), LONGEST_PAUSE) if after.isdigit() else None
+                raise silent from None
+            raise Wrong("it is not there any more (%d)" % e.code) from None
+    except (OSError, http.client.HTTPException) as e:  # URLError and a time that is over are an OSError
+        raise Silent("it does not answer (%s)" % (getattr(e, "reason", None) or e or type(e).__name__)) from None
+    return bytes(got)
+
+
+def _twice(what):
+    """Do it, and once more after a pause when it came to nothing. A second no is believed."""
+    try:
+        return what()
+    except (Silent, Damaged) as e:
+        time.sleep(PAUSE if getattr(e, "after", None) is None else e.after)
+        return what()
+
+
+class Damaged(Wrong):
+    """It came, and is not what the service itself says that it is."""
+
+
+def _asked(opener, what, name):
+    """What the service says of a photograph: `files` or `info`."""
+    data = _twice(lambda: _bytes_of(opener, "%s/%s/%s" % (_from()[0], what, name), AN_ANSWER))
+    try:
+        its = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        its = None
+    if not isinstance(its, dict):
+        raise Wrong("what is said of it cannot be read")
+    return its
+
+
+def _parts(opener, name):
+    """{colour.jpg: (address, size, sum)} of a photograph. Raises Wrong when one that the kit needs is not there, or lies anywhere else."""
+    its, found, at, most = _asked(opener, "files", name), {}, table(), table()["most"]["one"]
+    for file in FILES:
+        one = its
+        for key in (at["maps"][file[:-4]], at["size"], "jpg"):
+            one = one.get(key) if isinstance(one, dict) else None
+        if one is None and file in MAY_LACK:
+            continue
+        address, size, md5 = (one.get(key) for key in ("url", "size", "md5")) if isinstance(one, dict) else (None,) * 3
+        base = _from()[1] + "/"
+        if not isinstance(address, str) or not isinstance(md5, str) or not _MD5.fullmatch(md5) or type(size) is not int:
+            raise Wrong("one of its pictures is not there")
+        if not address.startswith(base) or not _PATH.fullmatch(address[len(base):]):
+            raise Wrong("one of its pictures lies at another address")
+        if not 0 < size <= most:
+            raise Wrong("one of its pictures is larger than it may be")
+        found[file] = address, size, md5
+    return found
+
+
+def _picture(opener, address, size, md5):
+    data = _bytes_of(opener, address, size)
+    if len(data) != size or hashlib.md5(data, usedforsecurity=False).hexdigest() != md5 or data[:3] != b"\xff\xd8\xff":
+        raise Damaged("one of its pictures came damaged")
+    return data
+
+
+# ---------------------------------------------------------------- one fetch
+
+class _Round:
+    """What is missing, three at a time. Each has its folder under another name until all files of it are there."""
+
+    def __init__(self, notes, left, say):
+        self.notes, self.say, self.opener, self.gate = notes, say, _opener(), threading.Lock()
+        self.left, self.over, self.silent, self.switch = queue.SimpleQueue(), None, 0, [None, True]
+        self.bytes = sum(map(_size, there(notes).values()))
+        for name in left:
+            self.left.put(name)
+
+    def goes_on(self):
+        """Raises Stopped when nothing more is wanted. The log is read again only when something was written into it."""
+        if self.over is None:
+            with self.gate:
+                try:
+                    its = fc.events_path().stat()
+                    mark = its.st_mtime_ns, its.st_size
+                except OSError:
+                    mark = None
+                if mark != self.switch[0]:
+                    self.switch = [mark, running.photos()]
+                if not self.switch[1]:
+                    self.over = ""
+        if self.over is not None:
+            raise Stopped(self.over)
+
+    def stop(self, why):
+        with self.gate:
+            self.over = why if self.over is None else self.over
+
+    def work(self):
+        """One of the three. It ends when nothing is left, or nothing more can come."""
+        try:
+            while True:
+                self.goes_on()
+                name = self.left.get_nowait()
+                try:
+                    self.one(name)
+                    self.silent = 0
+                except Silent as e:
+                    self.lost(name, str(e))
+                    self.silent += 1
+                    if self.silent >= GIVES_UP:
+                        self.stop("%s does not answer." % table()["from"]["site"])
+                except Wrong as e:
+                    self.lost(name, str(e))
+        except (queue.Empty, Stopped):
+            return
+        except OSError as e:  # of this computer: what the library does is never one here
+            self.stop("There is no room left on this computer." if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None))
+                      else "They cannot be written on this computer: %s" % (e.strerror or e))
+
+    def one(self, name):
+        """The first photograph of this material that comes whole."""
+        last = Wrong("there is none for it")
+        for its, metres in table()["materials"][name]["ids"].items():
+            try:
+                return self.bring(name, its, metres)
+            except Wrong as e:
+                last = e
+        raise last
+
+    def bring(self, name, its, metres):
+        parts = _parts(self.opener, its)
+        size = sum(one[1] for one in parts.values())
+        with self.gate:
+            if self.bytes + size > table()["most"]["all"]:
+                raise Wrong("it would be more than the studio fetches")
+            self.bytes += size
+        new = store() / (".new-" + name)
+        try:
+            shutil.rmtree(new, ignore_errors=True)
+            new.mkdir()
+            for file, part in parts.items():
+                self.goes_on()
+                (new / file).write_bytes(_twice(lambda part=part: _picture(self.opener, *part)))
+            try:
+                about = _asked(self.opener, "info", its)
+            except (Silent, Wrong):  # its name and who has made it. The photograph is as good without
+                about = {}
+            made = about.get("authors")
+            self.goes_on()
+            with self.gate:
+                if self.over is not None:
+                    raise Stopped(self.over)
+                shutil.rmtree(store() / name, ignore_errors=True)
+                records._past_a_meeting(lambda: os.replace(new, store() / name))
+                self.notes["materials"][name] = {
+                    "id": its, "name": records.one_line(about.get("name") or its)[:80], "authors": [records.one_line(one)[:80] for one in made][:20] if isinstance(made, dict) else [],
+                    "metres": metres, "at": fc._now(), "files": {file: part[1] for file, part in parts.items()}}
+                self.notes["missing"].pop(name, None)
+                _write(self.notes)
+            self.say("%s: %s, %.1f MB" % (name, its, size / 1e6))
+        except BaseException:
+            shutil.rmtree(new, ignore_errors=True)
+            with self.gate:
+                self.bytes -= size
+            raise
+
+    def lost(self, name, why):
+        with self.gate:
+            if self.over is None:
+                self.notes["missing"][name] = why
+                _write(self.notes)
+                self.say("PROBLEM: %s: %s" % (name, why))
+
+
+def fetch(say=lambda line: print(line, flush=True)):
+    """Fetch what the table names and does not lie here yet. Returns "" when all of it is there, else what is wrong, in a sentence. Raises Refused."""
+    refused = fc.not_the_person("Fetching photographs from the Internet")
+    if refused or not running.photos():
+        raise Refused(refused or OFF)
+    _from()
+    store().mkdir(parents=True, exist_ok=True)
+    try:
+        with records.locked(store(), TURN):
+            return _fetch(say) if running.photos() else ""
+    except records.Busy as e:
+        return "They are being fetched already." if at_work() else str(e)
+
+
+def _fetch(say):
+    notes = _notes()
+    notes["materials"], notes["missing"] = there(notes), {}
+    notes.update(asked=fc._now(), ended="", why="")
+    _tidy()  # somebody has pulled the plug
+    left, its = [name for name in table()["materials"] if name not in notes["materials"]], None
+    _write(notes)
+    if left and shutil.disk_usage(store()).free < 2 * table()["most"]["all"]:
+        notes["why"] = "There is not enough room left on this computer."
+    elif left:
+        its = _Round(notes, left, say)
+        three = [threading.Thread(target=its.work, daemon=True) for _ in range(min(AT_ONCE, len(left)))]  # daemon: none of them keeps this program alive
+        for one in three:
+            one.start()
+        until = time.monotonic() + ALL
+        while any(one.is_alive() for one in three):
+            try:
+                its.goes_on()
+            except Stopped:
+                break
+            if time.monotonic() > until:
+                its.stop("It took too long.")
+            time.sleep(0.1)
+        its.stop("")
+        for one in three:
+            one.join(1)  # one that still waits for an answer then is left alone, and writes nothing any more
+        _tidy()
+        with its.gate:
+            notes["why"] = its.over
+    if its is None or running.photos():
+        notes["ended"] = fc._now()
+        _write(notes)
+    return notes["why"] or ("%d of them cannot be had just now: %s." % (len(notes["missing"]), ", ".join(notes["missing"])) if notes["missing"] else "")
+
+
+def _tidy():
+    for half in store().glob(".new-*"):
+        shutil.rmtree(half, ignore_errors=True)
+
+
+def begin():
+    """The person has switched them on, or asks once more: a program of its own fetches them, and the page looks how far it is. Returns why not, or None.
+    One that is at it still, for they have switched off and on again in a moment, is waited for."""
+    try:
+        store().mkdir(parents=True, exist_ok=True)
+        if not at_work():
+            notes = _notes()
+            notes.update(asked=fc._now(), ended="", why="")
+            _write(notes)
+        fc.on_its_own([Path(__file__).resolve(), "fetch"], store().parent / SAID)
+    except OSError as e:
+        return "they cannot be written on this computer: %s" % (e.strerror or e)
+
+
+def end():
+    """They have switched them off: what was fetched goes, as soon as nobody is at it any more. Returns why not, or None."""
+    try:
+        fc.on_its_own([Path(__file__).resolve(), "drop"], store().parent / SAID)
+    except OSError as e:
+        return "what was fetched is still there: %s" % (e.strerror or e)
+
+
+def drop():
+    """Take away what was fetched. Raises Refused."""
+    refused = fc.not_the_person("Deleting the photographs that the studio has fetched")
+    if refused:
+        raise Refused(refused)
+    if not store().is_dir():
+        return
+    try:
+        with records.locked(store(), 2 * WAITS):
+            if running.photos():
+                raise Refused("they are switched on. The person switches them off on the studio's page, and then they go")
+            shutil.rmtree(store())
+    except records.Busy:
+        raise Refused("they are being fetched just now")
+
+
+# ---------------------------------------------------------------- in a game
+
+def lay(game_dir, only=None):
+    """Put them into a game, or a copy of one: all that lie here, or of these names those that do. What the game has already stays. Returns the names of what
+    it has then."""
+    have, to, its = there(), Path(game_dir) / IN_A_GAME, table()["materials"]
+    lines = _lines(to)
+    for name in have if only is None else [one for one in have if one in only]:
+        (to / name).mkdir(parents=True, exist_ok=True)
+        for file in FILES:
+            if file in have[name]["files"]:
+                shutil.copyfile(store() / name / file, to / name / file)
+            else:
+                (to / name / file).unlink(missing_ok=True)
+        lines[name] = "%s, %s m, %s" % (have[name]["id"], _plain(have[name]["metres"]), _plain(its[name]["counts"]))
+    if lines:
+        (to / ".gdignore").touch()  # the program carries these files itself (Game.csproj), and Godot has nothing to import
+        records.write_atomic(to / LIST, "".join("%s: %s\n" % one for one in lines.items()).encode("utf-8"))
+    return list(lines)
+
+
+def _lines(folder):
+    """{material: the rest of its line} in the PHOTOS.txt of a game."""
+    try:
+        said = records.read_text(folder / LIST)
+    except OSError:
+        return {}
+    return {name.strip(): rest.strip() for name, sign, rest in (line.partition(":") for line in said.splitlines()) if sign and (folder / name.strip()).is_dir()}
+
+
+def _plain(number):
+    return "%g" % number if number % 1 else "%.1f" % number
+
+
+# ---------------------------------------------------------------- the command
+
+def shown():
+    """What lies here, in lines for an agent."""
+    its, now, notes = table(), state(), _notes()
+    if not now["on"]:
+        return ["No photographs: %s. No agent fetches any, and every look is right without them." % OFF]
+    have = there(notes)
+    lines = ["Photographs for the looks \"real\" and \"model\": %d of %d, %d MB%s" % (
+        now["there"], now["of"], now["mb"], ", and the rest is being fetched." if now["fetches"] else ". " + now["why"] if now["why"] else ".")]
+    lines += ["  %-8s %s (%s), %s m wide" % (name, one["name"], one["id"], _plain(one["metres"])) for name, one in have.items()]
+    return lines + ["They come from %s, %s, and belong to everybody (CC0). No agent fetches any: what is not here is left out." % (its["from"]["name"], its["from"]["site"])]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Photographs for the looks that are as real as it gets")
+    sub = ap.add_subparsers(dest="command", required=True)
+    sub.add_parser("show", help="whether they are switched on, and what lies here")
+    p = sub.add_parser("lay", help="put them into a game, or a copy of one")
+    p.add_argument("game_dir")
+    p.add_argument("names", nargs="*", help="such as rock bark (without: all that lie here)")
+    sub.add_parser("fetch", help="the person's: fetch what is missing")
+    sub.add_parser("drop", help="the person's: take away what was fetched")
+    args = ap.parse_args(argv)
+    try:
+        if args.command == "show":
+            print("\n".join(shown()))
+        elif args.command == "lay":
+            if not (Path(args.game_dir) / "Assets").is_dir():
+                raise Refused("%s is not a game" % args.game_dir)
+            unknown = [name for name in args.names if name not in table()["materials"]]
+            if unknown:
+                raise Refused("there is no material %s. These are: %s" % (", ".join(unknown), ", ".join(table()["materials"])))
+            if not running.photos():
+                raise Refused(OFF)
+            has = lay(args.game_dir, args.names or None)
+            print("In the game: %s" % ", ".join(has) if has else "Nothing lies here yet")
+        elif args.command == "fetch":
+            why = fetch()
+            if why:
+                print("PROBLEM: %s" % why, file=sys.stderr)
+                return 1
+            print("All of them are there.")
+        else:
+            drop()
+            print("They are gone. Games keep what they have.")
+    except (Refused, OSError) as e:
+        print("%s %s" % ("BLOCKED [C19]" if isinstance(e, Refused) and args.command in ("fetch", "drop") else "STOP", e), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
