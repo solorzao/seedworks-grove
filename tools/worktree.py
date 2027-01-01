@@ -3350,17 +3350,18 @@ def main(argv=None):
 
 
 def _newest_saved():
-    """For goes_on: what a `verify` goes by. A landing brings the main branch into the ticket's itself, so nothing may stop it for that."""
-    words = sys.argv[2:]
-    if sys.argv[1] == "verify" and "--project-dir" in words[:-1]:
+    """For goes_on: what a `verify` goes by, and what a `land` has left."""
+    for place in goes_on.named():
         with contextlib.suppress(Stop, OSError):
-            said = git(words[words.index("--project-dir") + 1], "for-each-ref", "refs/heads/ticket/", fine=None).out
-            return "\n".join(line for line in said.splitlines() if line.endswith(tuple("-" + word for word in words if records.is_ticket_id(word))))
+            said = git(place, "for-each-ref", "refs/heads/ticket/", fine=None).out
+            return "\n".join(line for line in said.splitlines() if line.endswith(tuple("-" + word for word in sys.argv[2:] if records.is_ticket_id(word))))
     return ""
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(goes_on.run(main, "worktree.py", _newest_saved) if sys.argv[1:2] in (["verify"], ["land"]) else main())
+        # A landing brings the main branch into the ticket's itself, so nothing may stop it for that
+        its = {"verify": {"of": _newest_saved}, "land": {"ends": _newest_saved}}.get("".join(sys.argv[1:2]))
+        sys.exit(goes_on.run(main, "worktree.py", **its) if its else main())
     except KeyboardInterrupt:
         sys.exit("STOP it was ended with Ctrl+C. The same command goes on where this one was.")

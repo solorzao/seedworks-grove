@@ -2441,4 +2441,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(goes_on.run(main, "godot_run.py", lambda: goes_on.files(*sys.argv[2:3], factory_common.TOOLS_DIR)) if sys.argv[1:2] == ["boot"] else main())
+    sys.exit(goes_on.run(main, "godot_run.py", lambda: goes_on.files(*goes_on.named(), factory_common.TOOLS_DIR)) if sys.argv[1:2] == ["boot"] else main())

@@ -21,8 +21,9 @@ What lies in .studio/goes-on/<the line>/<a run>/, and not in git:
   at         how far it is, in words (`at`)
   lives      its time is that of a few seconds ago as long as it runs
   code       how it ended
+  ends       what it went by, as it was then
   left       the command that began it has gone, and it goes on
-  stop       it is to end
+  stop       it is to end, or was ended from outside: what it says counts for nothing
   told       somebody has read its end
 
 Python stdlib only.
@@ -58,8 +59,13 @@ def at(text):
             Path(os.environ["STUDIO_GOES_ON"], "at").write_text(text + "\n", encoding="utf-8")
 
 
+def named():
+    """The folders that the line names, wherever they stand in it: `game`, `--project-dir game` and `--project-dir=game`."""
+    return [one for one in (word.split("=", 1)[-1] for word in sys.argv[1:]) if os.path.isdir(one)]
+
+
 def files(*folders, out=(".git", ".godot", ".studio", ".worktrees", "bin", "obj", "__pycache__")):
-    """A fingerprint of these folders, quick: the name, the size and the time of each file."""
+    """A fingerprint of these folders, quick: the name, the size and the time of each file, and when the system saw it change, which nobody can set."""
     found = hashlib.sha256()
     for top in folders:
         for folder, inner, names in os.walk(top):
@@ -67,14 +73,15 @@ def files(*folders, out=(".git", ".godot", ".studio", ".worktrees", "bin", "obj"
             for name in sorted(names):
                 with contextlib.suppress(OSError):
                     its = os.stat(os.path.join(folder, name))
-                    found.update(("%s %d %d\n" % (os.path.join(folder, name), its.st_size, its.st_mtime_ns)).encode("utf-8", "surrogateescape"))
+                    found.update(("%s %d %d %d\n" % (os.path.join(folder, name), its.st_size, its.st_mtime_ns, its.st_ctime_ns)).encode("utf-8", "surrogateescape"))
     return found.hexdigest()
 
 
-def run(main, name, of=None):
-    """The exit code of `main`, done here, or in a program of its own when an agent asks. of: gives what the work goes by, as text."""
+def run(main, name, of=None, ends=None):
+    """The exit code of `main`, done here, or in a program of its own when an agent asks. of: gives what the work goes by, as text.
+    ends: the same for work that changes this itself. Nothing stops that one, but an end that nobody has read counts only as long as it is as it left it."""
     if os.environ.get("STUDIO_GOES_ON") and Path(os.environ["STUDIO_GOES_ON"], "begins").is_file():
-        return _the_run(main, Path(os.environ["STUDIO_GOES_ON"]))
+        return _the_run(main, Path(os.environ["STUDIO_GOES_ON"]), ends)
     if os.environ.get("STUDIO_GOES_ON") or not (os.environ.get("CLAUDECODE") or any(os.environ.get(one) for one in fc.OTHER_AGENTS)):
         return main()
     line = [name, *sys.argv[1:]]
@@ -82,7 +89,7 @@ def run(main, name, of=None):
     home = fc.trace_path().parent / "goes-on" / its_name
     now = _short(of() if of else "")
     try:
-        its, waits = _begun_before(home, now)
+        its, waits = _begun_before(home, now, ends)
         its = its or _begin(home, now)
     except OSError:  # it cannot be kept, so it is done here, as it was ever
         os.environ["STUDIO_GOES_ON"] = str(home)
@@ -94,12 +101,13 @@ def _short(text):
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:16]
 
 
-def _begun_before(home, now):
+def _begun_before(home, now, ends):
     """(the run of this very line that is going on or has an end that nobody has read, whether the command may leave it again)."""
     found, leaves = None, True
     for its in sorted(home.glob("*")) if home.is_dir() else ():
         ended, left, lives = (its / "code").is_file(), (its / "left").is_file(), _lives(its)
-        if its.name.startswith(now) and not (its / "told").is_file() and (ended or lives):
+        stale = ended and ends and _text(its / "ends") != _short(ends())
+        if its.name.startswith(now) and not any((its / one).is_file() for one in ("told", "stop")) and (ended or lives) and not stale:
             found = its
         elif lives and not ended:
             if left:  # nobody waits for it, and it looks at files that are others by now
@@ -121,7 +129,7 @@ def _mark(its, name):
 
 def _lives(its):
     try:
-        return time.time() - (its / "lives").stat().st_mtime < DEAD
+        return abs(time.time() - (its / "lives").stat().st_mtime) < DEAD  # also when the clock was put back
     except OSError:
         return False
 
@@ -146,11 +154,15 @@ def _begin(home, now):
 _begun = {}
 
 
-def _the_run(main, its):
+def _the_run(main, its, ends):
     """What the program of its own does: the work, with a sign of life beside it."""
     with contextlib.suppress(OSError):
         (its / "begins").unlink()  # the programs that the work starts are no such run
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+
+    def cut_off(*_):
+        _mark(its, "stop")
+        sys.exit(1)
+    signal.signal(signal.SIGTERM, cut_off)
     with open(os.devnull, "rb") as nothing:
         leash = os.dup(0)
         os.dup2(nothing.fileno(), 0)  # what the work starts has nothing to read there
@@ -166,6 +178,9 @@ def _the_run(main, its):
     finally:
         sys.stdout.flush()
         sys.stderr.flush()
+        if ends:
+            with contextlib.suppress(Exception):
+                (its / "ends").write_text(_short(ends()), encoding="utf-8")
         records.write_atomic(its / "code", b"%d" % code)
     return code
 
@@ -213,10 +228,11 @@ def _show(its, line, leaves):
                 seen[name] += len(new)
                 stream.write(new.decode("utf-8", "replace").replace("\r\n", "\n"))
                 stream.flush()
-        if code:
+        cut = (its / "stop").is_file()
+        if code and not cut:
             _mark(its, "told")
             return int(code)
-        if gone:
+        if code or gone:
             _mark(its, "told")
             print("PROBLEM: it was ended from outside before it was done. Nothing is proven. Give the same line once more.", file=sys.stderr)
             return 1
@@ -225,9 +241,14 @@ def _show(its, line, leaves):
             stands = _text(its / "at")
             print("Not done yet%s. It goes on in the background, for a command of yours would be ended after ten minutes. "
                   "Nothing hangs: what stands still is stopped and named. The same line, with the same files, says again where it stands, and waits for the end:  python tools/%s\n%s" % (
-                      ": " + stands if stands else "", " ".join(word if word.startswith("--") else fc._quoted(word) for word in line), LAST_LINE), flush=True)
+                      ": " + stands if stands else "", " ".join(_typed(word) for word in line), LAST_LINE), flush=True)
             return GOES_ON
         time.sleep(0.1)
+
+
+def _typed(word):
+    name, is_, value = word.partition("=") if word.startswith("--") else ("", "", word)
+    return name + is_ + (fc._quoted(value) if value else "")
 
 
 def _text(path):

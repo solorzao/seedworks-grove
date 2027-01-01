@@ -759,9 +759,9 @@ def _of_game(view, asked, slug, title, state, folder):
 
 def _cut(slug, since):
     """Is the plan newer than `since`, when the rules of the sketch changed last or the person said what is to be different: a ticket of it was made or
-    moved after that, or a tech lead has ended its work?"""
+    moved after that, or a tech lead has ended its work on it? Of one that has named no game the log says "studio"."""
     return any((e.get("ts") or "") > since and (e.get("project") == slug and e.get("type") in ("ticket.created", "ticket.moved") and e.get("actor") == "tech-lead"
-                                                or (e.get("type"), e.get("actor")) == ("agent.stopped", "tech-lead")) for e in studio_view.sound_events())
+                                                or (e.get("type"), e.get("actor")) == ("agent.stopped", "tech-lead") and e.get("project") in (slug, "studio", "", None)) for e in studio_view.sound_events())
 
 
 def _first_of_plan(folder, tickets, shown):
