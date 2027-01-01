@@ -94,7 +94,7 @@ class WhatAClickDoes(ClickBase):
         self.click(qid, "But the music is too loud.", part="yes")
         self.assertTrue(self.part()["done"])
         self.assertEqual(self.state(qid), "answered")
-        self.assertIn("Their click has done this already, so nobody writes it down again: done " + PART, question.tell(question.everything()[qid]))
+        self.assertIn("so nobody writes it down again: done " + PART, question.tell(question.everything()[qid]))
 
     def test_each_mark_of_the_map_as_the_button_does_it(self):
         fields = [one({"id": "a", "label": "Needed", "decides": ["needed levels"]}, NOT_YET, fid="levels"),
@@ -189,6 +189,32 @@ class WhatNobodyElseCanDo(ClickBase):
         self.assertIsNone(self.part()["done"])
 
 
+    def test_after_a_not_yet_no_answer_makes_it_done(self):
+        """The run has the number of the question, and the person has clicked something else in it."""
+        tid = self.to_play()
+        qid = self.ask(one(), one({"id": "yes", "label": "Yes", "decides": ["done " + tid]}, NOT_YET, fid="clear"))
+        with a_run():
+            self.click(qid, part="no", clear="no")
+            self.assertEqual([game_map.done(self.game, PART, answer=qid), ticket.move_ticket(self.game, tid, "done", answer=qid)], [1, 1])
+        self.assertEqual((self.part()["done"], self.meta(tid)[0]["stage"]), (None, "backlog"))
+
+    def test_their_words_beside_another_choice_can_still_be_a_decision(self):
+        qid = self.ask(one())
+        with a_run():
+            self.click(qid, "Not perfect, but call it done.", part="no")
+            self.assertEqual(game_map.done(self.game, PART, answer=qid), 0)
+
+    def test_no_choice_says_done_of_what_the_game_does_not_need(self):
+        """Such a click could do nothing, and nobody would have told them."""
+        both = dict(GOOD, decides=["needed " + PART, "done " + PART])
+        self.ask(one(both, NOT_YET), title="a")
+        for decides in (["not-needed " + PART, "done " + PART], ["later " + PART, "done " + PART]):
+            self.assertIn("only what the game needs", self.refused(self.ask, one(dict(GOOD, decides=decides), NOT_YET), title="b"))
+        game_map.mark(self.game, PART, "later")
+        self.assertIn("only what the game needs", self.refused(self.ask, one(), title="c"))
+        self.ask(one(both, NOT_YET), title="d")
+
+
 class WhatIsNotLost(ClickBase):
     def test_what_cannot_be_done_leaves_the_answer_and_close_does_it_once_it_can(self):
         with a_run():
@@ -238,6 +264,23 @@ class WhatIsNotLost(ClickBase):
         game_map.reopen(self.game, PART)
         question.close(qid, "It is louder now.")
         self.assertIsNone(self.part()["done"])
+
+    def test_a_not_yet_in_a_later_form_counts_more_than_an_older_yes_that_could_not_be_done(self):
+        first, tid = self.ask(one()), ticket.new_ticket(self.game, "Mend it", part=PART, acceptance=["- a"], out_of_scope=["- b"])
+        self.click(first, part="yes")
+        self.click(self.ask(one(), title="Is it good now?"), part="no")
+        ticket.move_ticket(self.game, tid, "done")
+        with a_run():
+            question.close(first, "You were asked again.")
+        self.assertIsNone(self.part()["done"])
+
+    def test_the_person_waits_once_for_a_file_that_another_program_holds(self):
+        parts, tried = [p["id"] for p in map_schema.load_map()["parts"]][:5], []
+        qid = self.ask(one({"id": "a", "label": "Yes", "decides": ["needed " + p for p in parts if p != PART]}, NOT_YET))
+        clock = mock.Mock(wraps=question.time, monotonic=lambda: len(tried) * records.LOCK_WAIT)  # each try waits as long as it may
+        with mock.patch.object(game_map, "mark", side_effect=lambda *a: tried.append(a) or 1), mock.patch.object(question, "time", clock):
+            self.click(qid, part="a")
+        self.assertEqual((len(tried), self.state(qid)), (1, "answered"))
 
     def test_of_two_clicks_one_counts(self):
         qid, said = self.ask(one()), []
