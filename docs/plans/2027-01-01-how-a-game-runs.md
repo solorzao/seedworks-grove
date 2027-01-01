@@ -82,8 +82,8 @@ The record is `.studio/pulse.jsonl` in the game's folder: one line for each meas
 ## 5. What a game may take
 
 `game.json` of a game has `"for": "laptop" | "computer" | "gaming"`: what it shall run well on: a small laptop, an ordinary computer, a computer for games. Without it
-it is `computer`. On the card the person can change it with one click, and nobody else does. What each means stands in `catalog/pulse.json`, with how it was
-come by: frames a second, milliseconds for processor and card, memory, draws, triangles, disk, garbage. Measured on a kit scene, not taken from the air.
+it is `computer`. On the card the person can change it with one click, or they say it in an answer, and nobody else does (C19). What each means stands in `catalog/pulse.json`, with how it was
+come by: frames a second, milliseconds for processor and card, memory, draws, triangles, disk, garbage. What could not be measured here is reckoned, and says so and from what. `tools/weight.py` reads it, and is asked by all others.
 
 After every landing the new numbers are held against these and against the last ones:
 
@@ -91,6 +91,11 @@ After every landing the new numbers are held against these and against the last 
 - **too heavy**: a number is beyond what the game may take. That becomes a mending piece by itself, as a red check does: first find out why (the place and the
   moment stand in the record), then mend it, then measure again. It costs the person no click. Is the only way to make the game poorer in something that they
   asked for, they are asked, with both pictures.
+
+Draws, triangles and disk are the same on every computer: one measuring is enough. Memory, what the graphics card holds and garbage differ between computers by what
+Godot and the driver take, so they count between two measurings of one computer, twice in a row. Times and frames count only with a real graphics card on a computer that
+did nothing else, twice in a row too. A screen with 60 pictures a second shows 59.9, so the frames count as too few only below nine tenths.
+`python tools/weight.py mend <game>` writes the ticket. The same number gets another one only when it has grown by a quarter since the last one ended.
 
 ## 6. On the page
 
@@ -104,7 +109,8 @@ After every landing the new numbers are held against these and against the last 
 - `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round, or 202 while that goes on.
   The recordings are `studio.json` and `play.json` in `.studio/pulse/`. A game that was ended from outside leaves none, and its slow moment is named by its place alone.
 
-`docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) and `pulse.heavier`.
+`docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) `pulse.heavier`, `pulse.mending` (the ticket that makes
+it lighter) and `pulse.for` (what the person wants it to run on).
 
 ## 7. Who builds it
 

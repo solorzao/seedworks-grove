@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -181,6 +182,19 @@ class TestTheMending(NextBase):
         self.assertEqual(len(self.log()), before)
 
 
+class TestNoise(unittest.TestCase):
+    def test_numbers_that_sway_a_little_call_nobody(self):
+        """Two hundred games with twenty pieces each, of which none makes the game heavier. The same recording sways by a few of a hundred (catalog/pulse.json)."""
+        sway, called = random.Random(7), 0
+        usual = {"draws": 1600, "triangles": 1_500_000, "memory": 900, "graphics": 700, "garbage": 300, "cpu_ms": 5, "gpu_ms": 7, "rules_ms": 0.5, "fps": 60}
+        for _ in range(200):
+            lines = []
+            for _ in range(20):
+                lines += rows(dict({what: value * sway.gauss(1, 0.04 if what == "fps" else 0.06) for what, value in usual.items()}, real_card=True, busy=False))
+                called += bool(weight.heavier(lines[-3:]) or weight.too_heavy(lines[-3:], "computer"))
+        self.assertLessEqual(called, 4, "of 4000 landings")
+
+
 class TestTheRecord(NextBase):
     """tools/pulse.py keeps the record and makes the card: they say what is said here, and not something of their own."""
     def test_what_is_kept_behind_a_landing_is_held_against_the_one_before(self):
@@ -249,7 +263,7 @@ class TestThePersonsWord(NextBase):
         self.assertIsNone(protect_tests.by_hand(str(self.file), "human", None, None, {"content": '{"for": "gaming"}'}))
 
     def test_no_command_does_either(self):
-        for who in ("tech-lead", "qa", "builder"):
+        for who in ("tech-lead", "qa", "builder", "general-purpose"):
             for command in ("python tools/weight.py runs-on %s gaming" % self.game, "sed -i s/demo/x/ %s" % self.file,
                             "curl -s -X POST http://127.0.0.1:8765/api/pulse -d '{}'"):
                 got = self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO), "agent_id": "a1", "agent_type": who})

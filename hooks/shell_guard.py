@@ -226,7 +226,7 @@ class Files:
     def a_record(self, folder, name):
         """What stops a studio that works by itself from taking away a request, an experiment or a ticket of a game: that would give it up, or
         take back the person's yes. Not in a ticket's copy, where work comes and goes."""
-        if name.lower() == "game.json" and (self.role != "human" or self.alone) and os.path.isfile(folder + "/game.json") and "templates" not in \
+        if name.lower() == "game.json" and (self.role != "human" or self.alone) and not (self.takes and self.role == "system") and os.path.isfile(folder + "/game.json") and "templates" not in \
                 folder.split("/") and not self.thrown_away(folder + "/game.json"):
             return ("C19", "C19 human gates (P6): no command writes the game.json of a game that is there (%s). It holds what the person has said the game shall "
                     "run on, and a command does not show what it changes. Something else in it is changed with the edit tool." % name)
