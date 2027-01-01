@@ -915,6 +915,7 @@ dd { overflow-wrap: anywhere; }
 .desk textarea { min-height: 64px; font-size: var(--t-sm); }
 .desk .switch { flex-wrap: wrap; gap: 6px; }
 .desk .switch button { border: 1.5px solid var(--ink); border-radius: 999px; max-width: 12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#newer ul { font-size: var(--t-sm); }
 .desk ul li { padding: 8px 0; border-top: 1.5px solid var(--hair); }
 .desk ul li:first-child { border-top: 0; padding-top: 2px; }
 .desk ul li:last-child { padding-bottom: 0; }
@@ -1603,10 +1604,10 @@ async function poll() {
     for (let i = 0; i < 20 && document.querySelector("button:active, summary:active"); i++) await new Promise((r) => setTimeout(r, 50));
     studio = body; live = true;
   } catch (e) { live = false; }
-  if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
   try {
     if (studio) { choose(); render(); }  // without an answer too: what was "today" may be yesterday by now
     if (live) asOf = new Date();
+    if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
     if (live) readOut();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown

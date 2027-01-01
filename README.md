@@ -222,8 +222,8 @@ python tools/checks.py games/my-game --godot                        # is the gam
 python dashboard/server.py                                          # the page: prints its address and runs until you press Ctrl and C
 ```
 
-When git has fetched a newer studio, the page says that it is the old one: close it, and open the new one with
-`python dashboard/server.py --open`. One that Claude has started ends with
+When there is a newer studio, the page says so, with a button that brings it in ("A place of your own"). When it came in another way, the page
+says that it is the old one: close it, and open the new one with `python dashboard/server.py --open`. One that Claude has started ends with
 Claude's session.
 
 ## Line by line
@@ -323,7 +323,13 @@ last line of this part.
 
 On another computer you then get the studio running as at the top of this page, but with the address of your own repository.
 
-What is new in the studio itself you get with this line. Then do step 3 of "Line by line" once more, and begin a new conversation with
+**What is new in the studio itself** the page tells you, a few hours after it is there at the latest. The button "Bring it in" does
+the rest: your games, your words and your own changes stay, and the page comes back as the new one. When something is in the way,
+nothing is changed, and the page says what to say to Claude. To know of it, the studio asks GitHub every few hours whether there is
+something new: that is git's own question, and nothing about you or your games goes along. To switch that off, write `"newer": false`
+and a comma into the file `studio.json`, below its first line.
+
+Without the page you get it with this line. Then do step 3 of "Line by line" once more, and begin a new conversation with
 Claude: one that is open may go on with the old rules, and does not know a new command. In the cloud `git fetch --unshallow` comes
 before the line, for git has only the newest part of the history there. When it answers that this does not make sense, all of it is there already.
 

@@ -22,16 +22,18 @@ An item is over when its work is committed, agents are at work on it, or an open
 **Several at once.** Start agents in the background and take the next item meanwhile. Tickets are built side by side as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before anything new.
 
 ## The items
-**save**: `git status --short` shows what their click has changed: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
+**newer**: the studio is a newer one: read this file again.
 
-**answered**: `python tools/question.py show <Q-id>` gives the answer and what to do with it. In this order:
-1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand. Words that answer nothing, such as "I don't know", stay off: `--leave-out <field>` behind it, and ask anew.
+**save**: `git add log/events.jsonl <the files it is about>` (`git status --short` shows them), then `git commit -m "What the person decided on the dashboard"`.
+
+**answered**: `python tools/question.py show <Q-id>` gives the answer and what to do, in this order:
+1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand. Words that answer nothing ("I don't know") stay off: `--leave-out <field>` behind it, and ask anew.
 2. Marks on the map and what is given up, only what the answer names: `python tools/game_map.py mark --project-dir <game> <part> needed --answer <Q-id>`, and so with `not-needed` and its `--reason`, `later`, `done` and `reopen`; `python tools/request.py reject --project-dir <game> R-0001 --answer <Q-id>`; `python tools/experiment.py abandon --project-dir <game> E-0001 --reason ' <their words>' --answer <Q-id>`; a ticket as `blocked` says.
-3. The rest of it that writes the answer down. The work that follows is an item of its own.
+3. The rest that writes the answer down. The work that follows is its own item.
 4. What is unclear or missing: a new question with only that. What they say beyond the question is lost unless you put it somewhere now: how something shall look, sound or play into the request of that part, or onto their page by a question with `into`; the rest as `wish` says.
-5. Last `python tools/question.py close <Q-id> --outcome "<what became of it>"`: a closed answer opens nothing any more.
+5. Last `python tools/question.py close <Q-id> --outcome "<what became of it>"`: a closed answer opens nothing.
 
-"Ask you again": a text that it shows has changed, so no answer counts. Take it back ("Out of date" below) and ask anew at once, with what they had sent (`show` has it).
+"Ask you again": a text that it shows has changed: no answer counts. Take it back ("Out of date" below) and ask anew at once, with what they had sent (`show`).
 
 **wish**: `python tools/wish.py show <W-id>`. One wish can be several things.
 - A new game: steps 1 to 4 of `/new-game`, with their title or a short one out of their words. Then `concept`.

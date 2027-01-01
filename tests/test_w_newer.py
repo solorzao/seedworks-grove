@@ -18,8 +18,9 @@ from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
-for folder in ("tools", "dashboard"):
+for folder in ("tools", "dashboard", "tests"):
     sys.path.insert(0, str(REPO / folder))
+from test_p_page_run import PageCase  # noqa: E402
 import factory_common as fc  # noqa: E402
 import newer  # noqa: E402
 import running  # noqa: E402
@@ -100,11 +101,13 @@ class NewerCase(unittest.TestCase):
 class LookTests(NewerCase):
     def test_what_is_new_is_told_the_newest_first_and_no_branch_of_the_persons_changes(self):
         self.assertIsNone(self.found(), "nothing is new")
-        for n in range(14):
+        self.assertEqual(newer.MOST, 12)
+        for n in range(5):
             put(self.public, {"tools/b.py": "%d\n" % n}, "Change %d" % n)
         last = put(self.public, {"tools/b.py": "x\n"}, "Join: two parts")
         branches = git(self.studio, "for-each-ref", "refs/heads", "refs/remotes", "refs/tags")
-        self.assertEqual(self.found(), {"id": last, "new": ["Change %d" % n for n in range(13, 1, -1)], "more": 2})
+        with mock.patch.object(newer, "MOST", 3):
+            self.assertEqual(self.found(), {"id": last, "new": ["Change 4", "Change 3", "Change 2"], "more": 2})
         self.assertEqual(git(self.studio, "for-each-ref", "refs/heads", "refs/remotes", "refs/tags"), branches)
         self.assertFalse((self.studio / "tools" / "b.py").exists())
         git(self.studio, "merge", "-q", newer.REF)  # brought in by hand
@@ -337,6 +340,26 @@ class ServerTests(NewerCase):
                 self.ask("GET", "/api/studio")
         else:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(old.pid)], capture_output=True)
+
+
+class PageTests(PageCase):
+    NEW = {"id": "a" * 40, "new": ["Better <b>frogs</b>", "Faster"], "more": 3}
+
+    def test_it_is_said_beside_the_box_for_the_studio_and_one_click_sends_what_was_read(self):
+        code = """const all = drawn("newer"); if (!all) return null; const words = said(all); find(all, "newer/bring").on.click({ detail: 0 }); return [words, sent.pop(), said(drawn("newer"))];"""
+        none, (words, click, after) = self.ask([self.studio(None, newer=None), self.studio(None, newer=self.NEW, started="x")], code)
+        self.assertIsNone(none)
+        self.assertRegex(words, "^There is a newer studio.*Better <b>frogs</b>.*Faster.*And 3 more.*Bring it in$")
+        self.assertEqual(click, ["/api/newer", {"seen": "a" * 40}])
+        self.assertIn("This page comes back by itself", after)
+        self.assertNotIn("Bring it in", after, "once is enough")
+        grove = self.page.split('<div class="grove">')[1].split("</div>")[0]
+        self.assertLess(grove.index('id="tell"'), grove.index('id="newer"'))  # not on the path, where the things stand that need the person
+
+    def test_the_page_loads_itself_again_only_when_the_new_server_answers(self):
+        poll = self.page.split("\nasync function poll(")[1].split("\n}\n")[0]
+        self.assertIn("if (coming && body.started !== coming.started) return location.reload();", poll)
+        self.assertIn("if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES", poll)
 
 
 class DoorTests(unittest.TestCase):
