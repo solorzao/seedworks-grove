@@ -237,6 +237,11 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
   environment, first without a window, then in one, where it drew the frog game. Without a window all three have run: since 2026-12-31
   GitHub's machines make one of the template after each change, for Windows, for a Mac and for Linux, and start it (6, 11 and 5 seconds
   long, without an error). At the first go all three failed, over two faults of the studio's own.
+- **The one for Windows runs under Wine 10.0**, seen on 2027-01-01 with the frog game on Linux: a window, the keys, a round to its end, and a
+  clean end when the window was closed. No sound there, and that is no proof for a real Windows. Under Wine 9.0 it crashes at once
+  ("page fault on read access to 0000000000000000"), for its `VirtualProtect` wants a place for the old protection, and Godot gives none. And
+  `WINEDLLOVERRIDES` with `mscoree` in it, which keeps Wine from asking about Mono, keeps .NET out too: "Failed to get GodotPlugins
+  initialization function pointer".
 - Godot 4.8.0 exports no C# game for the web. C# on phones and tablets it calls experimental.
 - Each kind of computer needs its own export template from Godot. Its makers publish all of them in one archive of 1185 MB. GitHub gives
   out a piece of a file, so `tools/setup_computer.py --program` fetches the 30 to 119 MB of the one that is needed. A preset

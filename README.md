@@ -40,11 +40,13 @@ You need not sit there for it. Whoever types a sentence and goes away finds thre
 the first questions after five minutes, the studio makes them from the sentence alone.
 
 You play it, say what should be different, and say yes to the plan that comes with it. Then the real game is built, piece by piece, with tests
-and a review of each, and it is to look and feel like the sketch. That takes longer: in the trials before there were sketches, a first round was built
-for good between an hour and a quarter and an hour and three quarters after the sentence.
+and a review of each, and it is to look and feel like the sketch. That takes longer: the first whole round of the owl game was built for good 49 minutes
+after the sentence. In the trials before there were sketches it took between an hour and a quarter and an hour and three quarters.
 
-**The furthest that a game has come so far** is a frog that gets across a river: three of its four stages are done, with 25 pieces of work. It is
-older than the three pictures and the sketch, and began as a green square on brown bars.
+**The first finished game** is a frog that gets across a river. It went through all four of your decisions, with 26 pieces of work, up to a program
+for Windows that somebody can be given. The last decision was sent back twice, until the studio had made that program, opened it and played a round in
+it. That was under Wine, which stands in for Windows on Linux: nobody has started it on a real Windows yet. The game is older than the three pictures
+and the sketch, and began as a green square on brown bars.
 
 ![A green frog with big eyes sits on one of the brown logs that drift by in seven rows on a blue river. At the bottom: Crossings 4, Lives 3](docs/pictures/frog-crossing.png)
 
@@ -131,7 +133,7 @@ In the cloud there is no page: see "In the cloud".
 
 ## Where it stands
 
-Everything that was planned is built. The first person has begun a game with it on Windows. Nobody has finished one yet.
+Everything that was planned is built. The first person has begun a game with it on Windows. One game is finished, in a trial. No person has played it yet.
 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
@@ -141,9 +143,10 @@ a game; and `/run-studio`, which goes through all of that by itself. The last tw
 **Tried**, with nothing but `/run-studio` and the page. Claude took the person's place in all that, so nobody knows yet whether the games
 are any fun:
 
-- A frog that crosses a river came from one sentence through the second gate in an hour and three quarters. After the studio had been
-  made faster, another one took an hour and twenty minutes, and a quite different game, a puzzle with pipes for the mouse, an hour and
-  a quarter. The person was asked eight or nine times, the two gates among them, and nearly all of that time an agent was at work.
+- A frog that crosses a river came from one sentence through the second gate in an hour and three quarters, and later through the other
+  two. After the studio had been made faster, another one took an hour and twenty minutes to the second gate, a quite different game, a
+  puzzle with pipes for the mouse, an hour and a quarter, and the owl above 57 minutes, with two wishes in it that came after the sketch.
+  The person was asked eight or nine times, the two gates among them, and nearly all of that time an agent was at work.
 - A person who sent things back, changed the plan, wrote wishes in between and said no. Nothing was decided in their place.
 - After the second gate, six wishes that got their yes at the same moment, and three pieces of work that were built side by side.
 - The three pictures and the sketch, which are the newest part: three times from the sentence to the yes to the plan, with the owl and the toy car above among them. Two
