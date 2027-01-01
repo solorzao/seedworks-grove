@@ -29,7 +29,8 @@ Routes:
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
                       (plans), whether this computer is kept awake (awake, tools/awake.py),
-                      the last call to somebody who is not at the page (call, tools/calls.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
+                      the last call to somebody who is not at the page (call, tools/calls.py), the games for which nothing is left to do (idle, the same),
+                      since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
@@ -62,7 +63,8 @@ Routes:
                       words go into the text, and what they saw with the numbers on it, which is laid beside the model under the id of the wish.
                       About a picture of the game (`about`: "picture now") the same, with {at, second}: when it was made, and how far its film had come
   POST /api/models    {project} -> makes the pictures of what the game is made of (tools/models.py show). With {id, name} the person calls one of them so
-  POST /api/styles    {project, do: "show"} -> draws the moments of the game itself in other styles (tools/styles.py again);
+  POST /api/styles    {project, do: "ask"} -> asks whether a game that began before there were styles shall get them (tools/older.py ask);
+                      {project, do: "show"} -> draws the moments of the game itself in other styles (tools/styles.py again);
                       {project, do: "take", style} -> the person takes one of those that they have seen
   POST /api/pulse     {project, for: "laptop", "computer" or "gaming"} -> what the game shall run well on (tools/weight.py)
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
@@ -153,6 +155,7 @@ import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import letters  # noqa: E402
 import newer  # noqa: E402
+import older  # noqa: E402
 import pulse  # noqa: E402
 import question  # noqa: E402
 import reached  # noqa: E402
@@ -784,13 +787,21 @@ def _call(view, found):
     return calls.last()
 
 
+def _idle(view, found):
+    """The games for which the studio has nothing left to do, so that it is the person's turn (tools/calls.py)."""
+    try:
+        return [] if found is None else calls.idle(view, found, view["run"]["state"] == running.RESTING)
+    except Exception:  # noqa: BLE001  (as above)
+        return []
+
+
 def _studio():
     """Everything the page shows, as JSON."""
     view = studio_view.build()
     _with_looks(view["games"])
     _with_pulse(view["games"])
     found = _next(view)
-    return _as_json({**view, "next": found or [], "call": _call(view, found), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
+    return _as_json({**view, "next": found or [], "call": _call(view, found), "idle": _idle(view, found), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
 
@@ -1257,16 +1268,23 @@ class Handler(BaseHTTPRequestHandler):
         return make_models(project, game_dir)
 
     def _other_styles(self, body):
-        """The game in other styles, and the one of them that the person takes."""
+        """The game in other styles, and the one of them that the person takes. An older game has to get them first."""
         project, style, do = body.get("project"), body.get("style", ""), body.get("do")
         if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
             return 400, {"error": "invalid project"}
-        if do not in ("show", "take"):
+        if do not in ("ask", "show", "take"):
             return 400, {"error": "invalid do"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
         its = studio_view.in_styles(game_dir, project)
+        if do == "ask":
+            if its is not None:
+                return 409, {"ok": False, "reason": "Your game can be drawn in other styles already."}
+            code, answer = _decide("older.py", "ask", "--project-dir", str(game_dir), "--again")  # also when they have said no to it once
+            if code == 200 and not older.how_far(game_dir)[0]:
+                return 409, {"ok": False, "reason": "The studio has nothing to ask here. Say in your own words under \u201cTell the studio\u201d how your game shall look."}
+            return code, answer
         if its is None:
             return 409, {"ok": False, "reason": "This game was begun before there were styles, and cannot be drawn in another one yet."}
         if do == "show":

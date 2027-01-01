@@ -140,9 +140,9 @@ def _letters(game):
     import letters
     import styles
     with contextlib.suppress(OSError):
-        name = drafts.font_of(drafts.chosen(game), styles.chosen(game))
+        name, was = drafts.font_of(drafts.chosen(game), styles.chosen(game)), letters.there(game)
         if name and letters.lay(game, name):
-            return [game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")]
+            return [*(game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")), *letters.in_tests(game, was, name)]
     return []
 
 
