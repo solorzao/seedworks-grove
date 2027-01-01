@@ -100,6 +100,10 @@ class TestANewPerson(PageCase):
             one["game"] = {}
         code = "const s = studio; selected = null; return ['ahead', 'plans'].map((id) => !!drawn(id));"
         self.assertEqual(self.ask([empty, sent, held], code), [[False, False], [True, True], [True, False]], "whoever holds it can let it go on")
+        for one in (sent, held):
+            one["awake"] = {"how": "on", "state": "holds"}
+        code = "const s = studio; selected = null; return !!find(drawn('ahead'), 'ahead/awake');"
+        self.assertEqual(self.ask([sent, held], code), [True, False], "the button leads to a switch that is not there")
 
     def test_what_a_switch_means_unfolds_beside_it_and_stays_open(self):
         code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const all = drawn('plans'), folds = all.filter((n) => n.tag === 'details');
@@ -116,7 +120,10 @@ class TestANewPerson(PageCase):
             view["games"][0]["title"] = "Demo"
         views.append(json.loads(json.dumps(views[1])))
         views[2]["wishes"][0]["title"] = "Another"
-        self.assertEqual(self.ask(views, "return sections.find((s) => s.id === 'tell').pick().wishes.length;"), [1, 0, 1])
+        views += [json.loads(json.dumps(views[1])) for _ in range(2)]  # the game is there, and its first questions are not asked yet; and they are answered long ago
+        for view, stage in zip(views[3:], ("concept", "slice")):
+            view["questions"], view["games"][0]["stage_now"] = [], stage
+        self.assertEqual(self.ask(views, "return sections.find((s) => s.id === 'tell').pick().wishes.length;"), [1, 0, 1, 1, 0])
 
 
 class TestTheLists(PageCase):
