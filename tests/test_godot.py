@@ -2011,6 +2011,19 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture())
         self.assertEqual((its.read_bytes(), self.said), (b"picture at 60", [f"Saved: {its.resolve()}"]))
 
+    def test_a_small_copy_for_the_album_lies_beside_the_picture_and_the_film_of_the_dashboard(self):
+        """It counts while it is as old as the one beside it (tools/album.py)."""
+        made, its = self.tmp / "fullest.png", self.game / ".studio"
+        its.mkdir(exist_ok=True)
+        made.write_bytes(b"large")
+        godot_run._lay_both(made, its / "look.png", 1000)
+        self.assertEqual([file.name for file in its.glob("look*")], ["look.png"])  # Godot could make none
+        made.with_suffix(".webp").write_bytes(b"small")
+        godot_run._lay_both(made, its / "other.png", 1000, small=False)  # somebody asked for a file of their own
+        self.assertEqual([file.name for file in its.glob("other*")], ["other.png"])
+        godot_run._lay_both(made, its / "look.png", 2000)
+        self.assertEqual([(file.name, file.read_bytes(), file.stat().st_mtime) for file in sorted(its.glob("look*"))], [("look.png", b"large", 2000), ("look.webp", b"small", 2000)])
+
     def test_the_one_before_stays_whole_when_something_stops_it_while_it_is_written(self):
         its = self.game / ".studio" / "look.png"
         its.parent.mkdir(exist_ok=True)
@@ -3173,6 +3186,10 @@ func _initialize() -> void:
         film = self.game / godot_run.FILM
         self.assertEqual(godot_run.film_in(film), {"moments": 100, "across": 10, "rate": 10})
         self.assertEqual(struct.unpack(">2I", film.read_bytes()[16:24]), (3200, 1800), "ten rows of ten, each 320 wide")
+        for big in (look, film):  # the same once more, small, for the album of the game
+            small = big.with_suffix(".webp")
+            self.assertEqual((small.read_bytes()[8:12], small.stat().st_mtime_ns), (b"WEBP", big.stat().st_mtime_ns))
+            self.assertLess(small.stat().st_size, 800_000)
         # When nothing but a page is there at the end, the page of the dashboard shows the game all the same.
         self.change("Assets/Game/PongView.cs", "if (_pong == null) return;\n            DrawRect(", "if (_pong == null || Runner.World.Tick >= 250) return;\n            DrawRect(")
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))

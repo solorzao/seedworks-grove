@@ -922,7 +922,20 @@ class TestWhatThePageGets(TellBase):
             (copy / ".studio" / (name + ".png")).write_bytes(b"\x89PNG\r\n\x1a\nsketch " + name.encode())
         with mock.patch.object(server.sketch, "of", return_value={"ticket": "T-0001", "copy": copy, "done": ""}):
             self.assertEqual([self.ask("GET", "/api/picture?project=demo&sketch=1" + more)[2][8:] for more in ("", "&film=1")], [b"sketch look", b"sketch film"])
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0001&film=1")[2][8:], b"sketch film")  # it is in the album, and still lies in its copy
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0002")[0], 404)
             self.assertEqual(self.ask("GET", "/api/picture?project=other&sketch=1")[0], 404)
+        pages = self.game / ".studio" / "album"
+        pages.mkdir()
+        (pages / "T-0002.webp").write_bytes(b"RIFF\0\0\0\0WEBPone")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0002&film=1")[0], 404)
+        (pages / "T-0002.film-34-10-10.webp").write_bytes(b"RIFF\0\0\0\0WEBPreel")
+        for more, held in (("", b"one"), ("&film=1", b"reel")):  # a piece of its album
+            status, headers, raw = self.ask("GET", "/api/picture?project=demo&piece=T-0002" + more)
+            self.assertEqual((status, headers["Content-Type"], raw[12:]), (200, "image/webp", held))
+        for piece in ("T-0003", "../look", "T-0002.webp", "%2e%2e/look.png", "before"):
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=%s" % piece)[0], 404, piece)
+        self.assertEqual(self.ask("GET", "/api/picture?project=other&piece=T-0002")[0], 404)
         look.write_bytes(b"<svg>no picture of ours</svg>")
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.unlink()

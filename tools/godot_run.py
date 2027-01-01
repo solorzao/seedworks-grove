@@ -1976,6 +1976,13 @@ def _lay(raw, file, began):
     records._past_a_meeting(lambda: new.replace(file))
 
 
+def _lay_both(made, file, began, small=True):
+    """A picture or a film that the dashboard shows, and before it its small copy for the album, which counts while it is as old (tools/album.py)."""
+    if small and made.with_suffix(".webp").is_file():
+        _lay(made.with_suffix(".webp").read_bytes(), file.with_suffix(".webp"), began)
+    _lay(made.read_bytes(), file, began)
+
+
 def _is_film_of(path, of):
     with contextlib.suppress(OSError), open(path, "rb") as f:
         return bool(of) and b" " + of.encode() in f.read(100)
@@ -2055,15 +2062,16 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             file.parent.mkdir(parents=True, exist_ok=True)
             if (alone or file == game / LOOK) and (film or not _is_film_of(game / FILM, of)):  # one of the very same game stays
                 records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
-            _lay((work / "picture.png").read_bytes(), file, began)
+            _lay_both(work / "picture.png", file, began, small=file == game / LOOK)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
             report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
             if alone:
-                _lay((work / "fullest.png").read_bytes(), alone, began)
+                _lay_both(work / "fullest.png", alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
-                _lay(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
+                (work / "film.png").write_bytes(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of))
+                _lay_both(work / "film.png", game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, came) if ran.code is None or missing else None

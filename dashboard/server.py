@@ -30,7 +30,7 @@ Routes:
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
                       (plans), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
-                      with &sketch=1 those of its first sketch (tools/sketch.py)
+                      with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided; before a yes `tools/game_map.py done` with the
                       parts that the card names (`parts` of what waits)
@@ -111,6 +111,7 @@ STATIC = HERE / "static"
 DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
+import album  # noqa: E402
 import drafts  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
@@ -650,9 +651,14 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
-            if game_dir and asked.get("sketch") == ["1"]:
+            piece = asked.get("piece", [""])[0]
+            one = album.of(game_dir).get(piece) if game_dir and piece else None  # the album says which files it has: nothing from outside leads to one
+            if one:
+                file = one["film" if asked.get("film") == ["1"] else "file"]
+                return self._picture(game_dir if file else None, file)
+            if game_dir and (piece or asked.get("sketch") == ["1"]):
                 there = sketch.of(game_dir)
-                game_dir = there and there["copy"]
+                game_dir = there and piece in ("", there["ticket"]) and there["copy"]  # whose picture comes into the album only when its copy goes
             return self._picture(game_dir, godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
         if parts.path == "/api/draft":
             asked = parse_qs(parts.query)
@@ -668,13 +674,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _picture(self, game_dir, name):
         """The one picture of a listed game, or of its sketch, or its film, and no other file: a link that lies in its place is not followed, and what
-        is no PNG stays here."""
+        is no picture stays here."""
         try:
             file = (game_dir / name).resolve() if game_dir else None
             if file and file == game_dir.resolve() / name:
                 raw = file.read_bytes()
                 if raw.startswith(b"\x89PNG\r\n\x1a\n"):
                     return 200, raw, "image/png"
+                if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+                    return 200, raw, "image/webp"
         except (OSError, RuntimeError):  # RuntimeError: links in a circle, in an older Python
             pass
         return 404, _as_json({"error": "no picture"})

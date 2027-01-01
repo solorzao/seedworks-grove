@@ -11,6 +11,7 @@
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
 # --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
+# Beside each of them but several moments in one lies the same once more, small, as .webp.
 # After --seconds it saves the moments that it has, and says which are missing.
 extends SceneTree
 
@@ -206,7 +207,7 @@ func _save_fullest() -> Error:
 			most = size
 			found = tick
 	print("@ fullest ", found)
-	return _taken[found].save_png(_fullest)
+	return _save_both(_taken[found], _fullest)
 
 
 func _save_film() -> Error:
@@ -214,7 +215,13 @@ func _save_film() -> Error:
 	var sheet := Image.create_empty(_film_across * cell.x, ceili(float(_shot.size()) / _film_across) * cell.y, false, Image.FORMAT_RGB8)
 	for n in _shot.size():
 		sheet.blit_rect(_shot[n], Rect2i(Vector2i.ZERO, cell), Vector2i(n % _film_across, n / _film_across) * cell)
-	return sheet.save_png(_film)
+	return _save_both(sheet, _film, 0.45)  # a hundred pictures: with 0.8 those of a game with much snow came to 885 KB
+
+
+# Beside it lies a small copy for the album of the game (tools/album.py). When that cannot be made, there is none.
+func _save_both(picture: Image, file: String, quality := 0.8) -> Error:
+	picture.save_webp(file.get_basename() + ".webp", true, quality)
+	return picture.save_png(file)
 
 
 func _save() -> Error:
@@ -228,7 +235,7 @@ func _save() -> Error:
 		if error != OK:
 			return error
 	if _ticks.size() == 1:
-		return _taken[_ticks[0]].save_png(_file)
+		return _save_both(_taken[_ticks[0]], _file)
 	var size: Vector2i = _taken[_ticks[0]].get_size()
 	var across := 1
 	var scale := 0.0

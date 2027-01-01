@@ -50,11 +50,33 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
-        # The pictures of a game, from this server: how it looks, its film, and how it may look. What the server says stands in the address only as a value
-        self.assertEqual(self.page.count('el("img")'), 3)
+        # The pictures of a game, from this server: how it looks, those of its album, its film, and how it may look. What the server says stands in the address only as a value
+        self.assertEqual(self.page.count('el("img")'), 4)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
+                                                                   '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : "&piece=" + encodeURIComponent(one.id))',
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"', 'byKey(keyFor("answer")).querySelector("img").src'])
+
+    def test_the_game_stands_large_before_all_that_was_settled(self):
+        """Nothing waited, and the wide side of the page was empty but for a bench, while the picture of the game stood far down, as wide as a hand."""
+        show = self.page.split('\nsection("show", ')[1].split("\n});\n")[0]
+        self.assertIn("first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(),", show)  # what waits for the person comes before it
+        self.assertIn("path.insertBefore(box, d.first ? path.firstElementChild : null);", show)
+        self.assertIn("d.album.filter((one) => one !== big)", show)  # and no picture is there twice: not among the small ones, and not in the grove
+        self.assertIn("large: isLarge(selected),", self.page)
+        self.assertIn("at ? [d.large ? null : lookOf(g), sketchBox(g, d.above),", self.page)
+        self.assertIn('img.addEventListener("error", () => { tiles[key].hidden = true; });', self.page)  # nor a broken one
+
+    def test_how_long_a_piece_takes_is_what_was_measured_here(self):
+        """The page said 10 to 30 minutes, whatever this computer had taken for the last five of them."""
+        self.assertIn("const TOLD = 3;\n", self.page)
+        if shutil.which("node"):
+            script = self.page.split("\nconst TOLD")[1].split("\nsection(")[0]
+            said = subprocess.run(["node", "-e", 'const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");\nconst TOLD' + script
+                                   + "\nfor (const took of [[], [5, 9], [14, 36, 15], [7, 7, 7]]) console.log(howLong(took));"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+            usual = "A piece of a game usually takes 10 to 30 minutes."
+            self.assertEqual((said.stdout.splitlines(), said.stderr), ([usual, usual, "On this computer the last 3 pieces took 14 to 36 minutes each.",
+                                                                        "On this computer the last 3 pieces took 7 minutes each."], ""))
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
@@ -1373,7 +1395,7 @@ class TestPageFile(unittest.TestCase):
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "plans", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity", "newer"]))
+                                                "requests", "experiments", "health", "activity", "newer", "show"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])

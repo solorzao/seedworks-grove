@@ -2872,6 +2872,7 @@ class WhoseWorkTests(Repos):
         os.utime(look, (1000, 1000))
         self.yes("land", "T-0001")
         self.assertEqual((its.read_bytes(), its.stat().st_mtime), (b"one", 1000), "it says when it was made")
+        self.assertEqual([p.name for p in (its.parent / "album").iterdir()], ["T-0001.png"])  # and it stays there when the next one comes (tools/album.py)
         place = [SimpleNamespace(game=folder) for folder in (self.game, self.tmp / "copy")]
         for picture, at, there in ((None, 0, b"one"), (b"old", 500, b"one"), (b"new", 2000, b"new")):
             look = place[1].game / ".studio" / "look.png"
