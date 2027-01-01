@@ -50,7 +50,7 @@ namespace Game.Sim
         public static Part Lake(int x, int z, int wide, int high) { return Made("lake", x, z, wide, high); }
         public static Part Ford(int x, int z, int wide = 6) { return Made("ford", x, z, wide, 0); }
 
-        private static int Turn(Part part) { return part.Kind == "lake" ? 1 : part.Kind == "river" ? 2 : part.Kind == "ford" ? 3 : part.Kind == "path" ? 4 : 0; }
+        private static int Turn(Part part) { return part.Kind == "lake" ? 1 : part.Kind == "river" ? 2 : part.Kind == "ford" || part.Digs != null ? 3 : part.Kind == "path" ? 4 : 0; }
 
         /// <summary>How high the water stands there: a river, a lake, and 0 everywhere else, as the sea.</summary>
         public int Water(int x, int z) { return _water == null ? 0 : Math.Max(0, On(_water, x, z)); }

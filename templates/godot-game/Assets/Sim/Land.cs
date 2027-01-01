@@ -32,6 +32,7 @@ namespace Game.Sim
         public sealed class Part
         {
             internal string Kind; internal int X, Z, Wide, High; internal int[] Along;
+            internal Action<Land> Digs; // a part of another file, such as Land.Rail
         }
 
         public static Part Isle(int x, int z, int wide, int high = 4) { return Made("isle", x, z, wide, high); } // in metres, from shore to shore
@@ -52,7 +53,8 @@ namespace Game.Sim
 
         public Land(int wide, int number, params Part[] parts)
         {
-            Cell = Math.Max(2, (wide + 255) / 256) * M;
+            int fine = Array.Exists(parts, part => part.Digs != null) ? 512 : 256; // what runs on a dam needs a land with more corners
+            Cell = Math.Max(2, (wide + fine - 1) / fine) * M;
             Cells = wide * M / Cell; Wide = Cells * Cell; _side = Cells + 1; _number = number;
             _high = new int[_side * _side]; _calm = new int[_high.Length]; _path = new int[_high.Length];
             Array.Fill(_high, Deepest); Array.Fill(_path, 99 * M);
@@ -70,7 +72,7 @@ namespace Game.Sim
 
         private void Make(Part part)
         {
-            if (part.Kind == "path") Pave(part); else if (part.Kind == "lake") Fill(part); else if (part.Kind == "river") Dig(part); else if (part.Kind == "ford") Shallow(part); else Lay(part);
+            if (part.Digs != null) part.Digs(this); else if (part.Kind == "path") Pave(part); else if (part.Kind == "lake") Fill(part); else if (part.Kind == "river") Dig(part); else if (part.Kind == "ford") Shallow(part); else Lay(part);
         }
 
         /// <summary>How high one stands there, in thousandths of a metre: on the ground or on a bridge. Below 0 is the sea; over a river ask Dry or Water, too.</summary>
