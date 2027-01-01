@@ -1234,7 +1234,7 @@ class RunTests(Words):
         the first test of the game was begun thirteen minutes late."""
         self.assertIn("After the yes the building does not wait for it: each point is a draft", self.item("wish"))
         self.assertIn("Meanwhile `build` names the tests of its first ticket. After a yes without new words `build` that", self.item("plan"))
-        self.assertIn("On plan=yes without words: `python tools/ticket.py move --project-dir games/frog T-0002 ready`", self.plan["then"])
+        self.assertIn("On plan=yes without words: T-0002 is in ready already", self.plan["then"])
 
     def item(self, kind):
         return self.RUN.split("\n**%s**: " % kind)[1].split("\n**")[0].split("\n## ")[0]

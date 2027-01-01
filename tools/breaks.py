@@ -55,11 +55,12 @@ def broken(text, first):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("game_dir", help="the game in the ticket's copy")
-    game = Path(parser.parse_args(argv).game_dir).resolve()
+    ap = argparse.ArgumentParser(description="Which wrong game would the tests of a game still let pass?")
+    ap.add_argument("game_dir", metavar="copy", help="the game in the ticket's copy")
+    game = Path(ap.parse_args(argv).game_dir).resolve()
     if not (game / "SimTests" / "Tests.cs").is_file():
-        parser.error("%s is no game with tests of its own rules" % game)
+        sys.stderr.write("STOP %s has no SimTests/Tests.cs\n" % game)
+        return 1
     its = [path for path in sorted((game / "Assets/Sim").rglob("*.cs")) if not (fc.studio_root() / "templates/godot-game" / path.relative_to(game)).exists()
            and path.name != "StandIn.cs"]
     dotnet = shutil.which("dotnet")
