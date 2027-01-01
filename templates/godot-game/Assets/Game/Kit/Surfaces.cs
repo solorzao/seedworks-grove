@@ -412,16 +412,25 @@ void fragment() {
 
         private CameraAttributesPractical _lens;
 
-        /// <summary>In each frame of the small world: sharp is what the middle of the picture shows, and what is nearer or farther away gets soft.</summary>
+        /// <summary>In each frame of the small world: sharp is whoever is seen largest near the middle, and with nobody there what the middle shows. What is nearer or farther away gets soft.</summary>
         private void Focus()
         {
             _lens ??= new CameraAttributesPractical { DofBlurFarEnabled = true, DofBlurNearEnabled = true, DofBlurAmount = 0.13f };
             Camera.Attributes = _lens;
-            Vector3 eye = Camera.Position, way = Camera.ProjectRayNormal(GetViewport().GetVisibleRect().Size * new Vector2(0.5f, 0.6f));
-            float far = 3f;
+            Vector2 window = GetViewport().GetVisibleRect().Size, middle = window * new Vector2(0.5f, 0.6f);
+            Vector3 eye = Camera.GlobalPosition, way = Camera.ProjectRayNormal(middle);
+            float far = 3f, best = 60f;
             while (far < 160f && (eye + way * far).Y > Mathf.Max(0f, High(eye.X + way.X * far, eye.Z + way.Z * far)) + 0.6f) far *= 1.06f;
-            _lens.DofBlurFarDistance = far * 1.25f; _lens.DofBlurFarTransition = far * 1.3f; _lens.DofBlurNearDistance = far * 0.72f; _lens.DofBlurNearTransition = far * 0.55f;
+            foreach (Walker one in _folk)
+            {
+                if (!IsInstanceValid(one) || !one.IsVisibleInTree() || !Camera.IsPositionInFrustum(one.Crown)) continue;
+                float away = eye.DistanceTo(one.Crown), much = away * (1f + 2f * Camera.UnprojectPosition(one.Crown).DistanceTo(middle) / window.Y) * (one is Figure ? 1f : 1.3f);
+                if (much < best) (best, far) = (much, away);
+            }
+            _sharp = Ease.To(_sharp > 0f ? _sharp : far, far, 0.06f);
+            _lens.DofBlurFarDistance = _sharp * 1.25f; _lens.DofBlurFarTransition = _sharp * 1.3f; _lens.DofBlurNearDistance = _sharp * 0.72f; _lens.DofBlurNearTransition = _sharp * 0.55f;
         }
+        private float _sharp;
 
         /// <summary>The sky that lights is reckoned anew only when the sun has gone on by half a degree: that is dear, and an hour that goes by changes it in every tick.</summary>
         private void Above(Vector3 sun, Vector3 moon)
