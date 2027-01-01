@@ -2795,7 +2795,7 @@ function requestStop(w) {
 function requestBody(slug, r, ...first) {
   const p = requestParts(slug, r), compared = r.topic !== "uncatalogued";  // only a choice out of the catalog is held to the game's facts (tools/request_schema.py)
   return el("div", "now-body",
-    el("div", "col", first, r.offer ? part("What the studio asks", longText("p", "", r.ask, "ask/now/" + r.id)) : part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, p.answers),
+    el("div", "col", first, r.offer ? part("What the studio asks", longText("p", "", r.ask, "ask/now/" + r.id)) : part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, r.offer ? null : p.answers),
     el("div", "col",
       seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
         [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
