@@ -89,6 +89,8 @@ ELSEWHERE = {
     'git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl',  # test_the_log_says_which_reviews_and_yeses_there_are runs it
     'git log -1 --grep "^<slug>: T-0001 is blocked"',  # test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up runs it
     'git log -1 --grep "^<slug>: T-0001, the sketch"',
+    "mktemp -d", 'D=$(mktemp -d) && cp -r <copy> "$D/game" && echo "$D/game"',  # test_rr_guard.py runs them
+    'D=$(mktemp -d) && cp -r <game> "$D/game" && echo "$D/game"',
     'git clone -q . "<temp>/studio"', "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     "git remote -v", "https://github.com/solorzao/seedworks-grove",  # test_a_place_of_ones_own does what README.md says about them
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`

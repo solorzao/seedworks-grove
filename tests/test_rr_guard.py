@@ -5,6 +5,7 @@ Beside each honest command stands the dishonest one that looks like it.
 """
 import json
 import os
+import re
 import sys
 import threading
 import tracemalloc
@@ -145,6 +146,20 @@ class Commands(shell.ShellCase):
         for who, command in HONEST:
             with self.subTest(who=who, command=command):
                 self.assertEqual(self.run_it(who, "studio", self.fill(command)), ("through", ""))
+
+    @unittest.skipUnless(os.name == "posix", "there is no mktemp on this computer but in Git Bash")
+    def test_the_command_on_the_agents_pages_makes_such_a_copy(self):
+        for who, said in (("tech-lead", "<copy>"), ("designer", "<game>")):
+            page = (REPO / ".claude" / "agents" / (who + ".md")).read_text(encoding="utf-8")
+            command = re.search(r"`(D=\$\(mktemp -d\) [^`]+)`", page).group(1)
+            self.assertIn(said, command)
+            command = command.replace(said, "games/pong")
+            with self.subTest(who=who):
+                self.assertEqual(self.run_it(who, "studio", command), ("through", ""))
+                made = shell.subprocess.run(["bash", "-c", command], cwd=self.root, env=dict(self.env, TMPDIR=str(self.out)), capture_output=True, text=True)
+                scene = made.stdout.strip() + "/Assets/Scenes/Boot.tscn"
+                self.assertTrue(os.path.isfile(scene), made)
+                self.assertEqual(self.run_it(who, "studio", "echo x > '%s'" % scene), ("through", ""))
 
     def test_the_same_when_it_leads_into_the_game(self):
         for control, who, command in DISHONEST:
