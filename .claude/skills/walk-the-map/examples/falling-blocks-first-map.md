@@ -55,7 +55,7 @@ In the game already, as in every new one. Nobody is asked for it, and no ticket 
 - first-minute: Whoever presses Escape can read there what each key does.
 - menus: Escape pauses: go on, begin again, how loud the sounds and the music are, the whole screen, close the game. M turns the sound off and on, F11 is the whole screen. The game also pauses by itself when its window is left. Nothing has to be built, unless you want more.
 - music-and-sound: The studio makes the sounds and a tune for your game itself. The sounds and the music each have their own loudness in the pause.
-- saved-progress: What was set in the pause is there again the next time, and so is the best score when the game counts one. Nothing has to be built, unless you want more.
+- saved-progress: What was set in the pause is there again the next time, and so is the best score when the game counts one. A game that takes longer than a few minutes can also go on exactly where it was closed: the studio switches that on with one line. Nothing has to be built, unless you want more.
 - accessibility-basics: The sounds and the music each have their own loudness in the pause, and a gamepad works as well as the keys.
 - installable-build: Each finished program gets its version, an icon and a page to read by itself: how to start it, its keys, and how to remove it. The pause shows the version, and who made the game once you have given a name.
 - known-problems: The list goes along with each finished program by itself, in the page to read.

@@ -260,6 +260,7 @@ namespace Game.Runtime
             Frame.SetBorderWidthAll(2);
             Frame.SetContentMarginAll(12);
             _box = new PanelContainer();
+            TextSize.DefaultFont = Art.Plain;
             _box.Theme = TextSize;
             _box.AddThemeStyleboxOverride(PanelStyle, Frame);
             _box.AddChild(rows);

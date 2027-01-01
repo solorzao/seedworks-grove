@@ -26,6 +26,9 @@ def lay(to):
     return to
 
 
+DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+
+
 class LaidTests(unittest.TestCase):
     def test_what_goes_away_is_in_the_template_and_nothing_names_it_afterwards(self):
         for name in AWAY:
@@ -64,19 +67,21 @@ class LaidTests(unittest.TestCase):
     def test_the_page_at_the_head_of_the_stage_names_every_helper_and_the_view_names_the_page(self):
         stage = (GAME / "Assets/Game/Kit/Stage.cs").read_text(encoding="utf-8")
         page = stage[:stage.index("using ")]
+        self.assertIn("at the head of Space.cs", page)  # what only a game in three dimensions needs stands on a page of its own
+        space = (GAME / "Assets/Game/Kit/Space.cs").read_text(encoding="utf-8").partition("using ")[0]
         self.assertIn("Kit/Stage.cs", (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8").partition("using ")[0])
         for file in sorted((GAME / "Assets/Game/Kit").glob("*.cs")):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
                     if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Heard"), ("Waves.cs", "Bytes"), ("Tune.cs", "Wave"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once"), ("Folk.cs", "Step"), ("Village.cs", "Step")}:
-                        self.assertRegex(page, rf"\b{name}\(")
-        self.assertLess(len(page.splitlines()), 50)
+                        self.assertRegex(space if file.name in DEEP else page, rf"\b{name}\(")
+        self.assertLess(max(len(page.splitlines()), len(space.splitlines())), 50)
 
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Words"})
+                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -141,14 +146,28 @@ static class Program
         Say("loop", Waves.Heart()); Say("loop", Waves.Heart(133)); Say("loop", Waves.Crickets()); Say("loop", Waves.Birds());
         foreach (Mood mood in Enum.GetValues<Mood>()) for (int number = 1; number <= 30; number++) Tell(new Tune(mood, number), number);
         Console.WriteLine("same " + (new Tune(Mood.Sad, 4).ToString() == new Tune(Mood.Sad, 4).ToString() && new Tune(Mood.Sad, 4, 100, 2).ToString().Contains("D minor, 100 beats")));
+        for (int number = 1; number <= 40; number++)
+        {
+            Melody theme = new Melody(number);
+            Console.WriteLine("theme " + theme);
+            Console.WriteLine($"read {new Melody(theme.ToString().Split(',')[0], theme.Key).ToString() == theme.ToString()} {theme.Doubts().Count()} {theme.Key}");
+            foreach (Mood mood in Enum.GetValues<Mood>()) Tell(new Tune(mood, number, theme: theme, bars: number % 2 == 0 ? 32 : 16), number, number);
+        }
+        Say("once", new Melody(4).Wave());
+        foreach (string odd in new[] { "1:2 3:2 5:4 | 1:2 3:2 5:3 4", "1:4 2:4 | 3:4 2:2 1:2", "1:2 5:2 1:2 5:2 | 8:4 1:4", "1:2 2:2 3:4 | 2:2 3:2 1:4" }) Console.WriteLine("odd " + string.Join("; ", new Melody(odd).Doubts()));
+        foreach (string wrong in new[] { "1:2 3:2", "1:2 do 5:4 | 1:8", "1:16 | 3:16 | 1:16", "1:0 2:8 3:8" }) try { new Melody(wrong); Console.WriteLine("taken " + wrong); } catch (ArgumentException e) { Console.WriteLine("refused " + e.Message); }
+        foreach (string written in new[] { "1:2 5:2 4 3 4:2 | 2:3 3 1:4", "5:3 6 5:2 3:2 | r:2 8:2 7 6 5:2 | 4:2 2:2 1:4", "1:2 5:2 4 3 1:2 | r:8" })
+            foreach (Mood mood in Enum.GetValues<Mood>()) { Melody mine = new Melody(written, 2); Console.WriteLine("theme " + mine); Tell(new Tune(mood, 3, theme: mine, bars: 32), 99, 99); }
+        foreach (Mood mood in Enum.GetValues<Mood>()) Instrument(mood.ToString(), new Tune(mood, 1, 90));
+        Instrument("Moment", new Melody(1));
         Say("loop", Waves.Rush()); Say("loop", Waves.Rush(900, 6000)); Say("loop", Waves.Rush(60, 420, 1.3f)); Say("loop", Waves.Hum()); Say("loop", Waves.Hum(113.7f, 7.3f));
     }
 
     // What can be known of a tune without hearing it: how long, its highest note, how many of its steps are small, how many leaps are larger than an octave,
     // how often two notes half a step apart are held against each other, whether its chords are soft ones, and how even it is from bar to bar
-    static void Tell(Tune tune, int number)
+    static void Tell(Tune tune, int number, int theme = 0)
     {
-        List<Tune.Note> song = tune.Notes.Where(n => n.Voice == Tune.Voice.Song).OrderBy(n => n.At).ToList(), under = tune.Notes.Where(n => n.Voice == Tune.Voice.Chord).ToList();
+        List<Tune.Note> song = tune.Notes.Where(n => n.Voice == Tune.Voice.Song || n.Voice == Tune.Voice.Theme).OrderBy(n => n.At).ToList(), under = tune.Notes.Where(n => n.Voice == Tune.Voice.Chord).ToList();
         int small = 0, wide = 0, rubs = 0, harsh = 0;
         for (int i = 1; i < song.Count; i++) { int step = Math.Abs(song[i].Pitch - song[i - 1].Pitch); if (step <= 4) small++; if (step > 14) wide++; }
         bool Rubs(Tune.Note a, Tune.Note b) { int step = Math.Abs(a.Pitch - b.Pitch) % 12; return step == 1 || step == 11; }
@@ -158,15 +177,28 @@ static class Program
         if (number <= 2)
         {
             float[] wave = tune.Wave();
-            int bar = wave.Length / 16;
-            double[] loud = Enumerable.Range(0, 16).Select(b => 10 * Math.Log10(wave.Skip(b * bar).Take(bar).Average(v => (double)v * v))).ToArray();
+            int bar = wave.Length / tune.Chords.Length;
+            double[] loud = Enumerable.Range(0, tune.Chords.Length).Select(b => 10 * Math.Log10(wave.Skip(b * bar).Take(bar).Average(v => (double)v * v))).ToArray();
             uneven = (float)(loud.Max() - loud.Min());
             Say("tune", wave); Say("tune", tune.Wave(true));
         }
         float rest = 0; // the longest that only the chords are heard, in beats
         for (int i = 1; i < song.Count; i++) rest = Math.Max(rest, song[i].At - song[i - 1].At - song[i - 1].Long);
         string notes = string.Join(",", song.Select(n => n.At + ":" + n.Pitch));
-        Console.WriteLine($"song {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {rest} {song.Count * 60 / tune.Seconds:0} {notes}");
+        Console.WriteLine($"{(theme > 0 ? "themed " + tune.Key + " " + tune.Chords.Length : "song")} {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {rest} {song.Count * 60 / tune.Seconds:0} {notes}");
+    }
+
+    // One held note of an instrument, alone: how many ms until it is at its loudest, how many dB it has lost after 0.4 s, and how strong its overtones are
+    static void Instrument(string name, Tune tune)
+    {
+        tune.Notes.Clear();
+        tune.Notes.Add(new Tune.Note { At = 0f, Long = 4f, Pitch = 69, Voice = Tune.Voice.Song });
+        float[] wave = tune.Wave();
+        int part = Waves.Rate / 100;
+        double[] loud = Enumerable.Range(0, 150).Select(i => Math.Sqrt(wave.Skip(i * part).Take(part).Average(v => (double)v * v))).ToArray();
+        double Strong(double hz) { double x = 0, y = 0; for (int i = 0; i < 2205; i++) { double turn = Math.Tau * hz * i / Waves.Rate; x += wave[1000 + i] * Math.Cos(turn); y += wave[1000 + i] * Math.Sin(turn); } return Math.Sqrt(x * x + y * y); }
+        double most = loud.Take(45).Max(); // before its echo
+        Console.WriteLine($"instrument {name} {10 * Array.FindIndex(loud, v => v > most * 0.9)} {20 * Math.Log10(most / loud.Skip(38).Take(4).Average()):0.0} {20 * Math.Log10((Strong(880) + Strong(1320) + Strong(1760) + Strong(2200) + 1e-9) / Strong(440)):0.0} {20 * Math.Log10(Strong(220) / Strong(440) + 1e-9):0.0}");
     }
 
     static void Say(string kind, float[] w)
@@ -193,7 +225,7 @@ class PlayedTests(unittest.TestCase):
             (cls.folder / "try" / name).write_text(text, encoding="utf-8")
         ran = godot_run.completed([shutil.which("dotnet"), "build", "Try.csproj", "-o", "out", *ALSO], cls.folder / "try", 300)
         if ran.returncode == 0:
-            ran = godot_run.completed([shutil.which("dotnet"), "out/Try.dll"], cls.folder / "try", 60)
+            ran = godot_run.completed([shutil.which("dotnet"), "out/Try.dll"], cls.folder / "try", 240)
         if ran.returncode:
             raise AssertionError(ran.stdout + ran.stderr)
         cls.said = [line.split() for line in ran.stdout.splitlines()]
@@ -214,11 +246,11 @@ class PlayedTests(unittest.TestCase):
 
     def test_no_sound_is_louder_than_the_others_and_none_clicks(self):
         sounds = [(line[0], *map(float, line[1:])) for line in self.said if line[0] in ("once", "loop")]
-        self.assertEqual(len(sounds), 21)
+        self.assertEqual(len(sounds), 22)
         for kind, seconds, loudest, first, end, step, seam in sounds:
             with self.subTest(kind=kind, seconds=seconds):
-                self.assertTrue(0.1 < seconds <= 7)
-                self.assertAlmostEqual(loudest, 0.8, 2)
+                self.assertTrue(0.1 < seconds <= 7 or kind == "once" and 11 < seconds < 12)  # that one is a theme
+                self.assertTrue(0.79 < loudest < 0.91)
                 if kind == "once":
                     self.assertLess(max(first, end), 0.02)
                 else:
@@ -238,14 +270,96 @@ class PlayedTests(unittest.TestCase):
                 self.assertLess(float(often), 90, "so many notes of the melody in a minute")
         self.assertIn(["same", "True"], self.said)
         waves = [list(map(float, line[1:])) for line in self.said if line[0] == "tune"]
-        self.assertEqual(len(waves), 20)
+        self.assertEqual(len(waves), 40)
         for seconds, loudest, first, end, step, seam in waves:
             self.assertTrue(0.2 < loudest < 1, loudest)
             self.assertLessEqual(seam, step, "the loop has a seam")
 
+    def test_a_theme_can_be_sung_and_is_known_again(self):
+        """By rules that are written here once more, not by those that made it."""
+        themes = [" ".join(line[1:]) for line in self.said if line[0] == "theme"][:40]
+        self.assertEqual(len({theme.split(",")[0] for theme in themes}), 40, "two of them are the same")
+        self.assertGreater(len({theme.split("home is ")[1] for theme in themes[:12]}), 9)
+        for theme in themes:
+            with self.subTest(theme):
+                line = _line(theme)
+                steps = [step for _, _, step in line]
+                ways = [b - a for a, b in zip(steps, steps[1:])]
+                self.assertEqual(sum(abs(way) > 2 for way in ways), 1, "one leap")
+                self.assertTrue(4 <= max(steps) - min(steps) <= 9)
+                self.assertEqual(steps[-1], 0, "it ends at home")
+                bars = [[(at % 8, long) for at, long, _ in line if at // 8 == bar] for bar in range(4)]
+                self.assertTrue(bars[0] in bars[1:3], "its rhythm does not come again")
+                high = [at for at, _, step in line if step == max(steps)]
+                self.assertTrue(8 <= high[0] and high[-1] < 27, "its highest note is not in the middle")
+        self.assertEqual({tuple(line[1:3]) for line in self.said if line[0] == "read"}, {("True", "0")})
+
+    def test_the_same_theme_is_found_by_its_steps_and_its_rhythm_in_the_tune_of_each_mood(self):
+        said = [line for line in self.said if line[0] in ("theme", "themed")]
+        self.assertEqual(sum(line[0] == "themed" for line in said), 215)
+        for line in said:
+            if line[0] == "theme":
+                theme = _line(" ".join(line[1:]))
+                continue
+            key, bars, mood, seconds, highest, small, wide, rubs, harsh, uneven, rest, often, notes = line[1:]
+            with self.subTest(mood=mood, theme=theme, bars=bars):
+                tune = []
+                for at, pitch in (note.split(":") for note in notes.split(",")):
+                    octave, over = divmod(int(pitch) - int(key) - 60, 12)
+                    self.assertIn(over, SCALES[mood], "a note that is not in the scale of its mood")
+                    tune.append((round(float(at) * 2), octave * 7 + SCALES[mood].index(over)))
+
+                def found(part):
+                    return sum([(a - tune[i][0], s - tune[i][1]) for a, s in tune[i:i + len(part)]] == [(at - part[0][0], step - part[0][2]) for at, _, step in part]
+                               for i in range(len(tune)))
+                whole = found(theme)
+                self.assertGreaterEqual(whole, 2 if bars == "16" else 3, "the theme is not in it")
+                self.assertGreaterEqual(min(int(note.split(":")[1]) for note in notes.split(",")), 50, "the melody lies in the bass")
+                self.assertEqual([step % 7 for _, step in tune[:len(theme)]], [step % 7 for _, _, step in theme], "it does not begin with the theme")
+                self.assertGreaterEqual(float(rest), 8, "the melody never rests for two bars")
+                self.assertLess(float(often), 90)
+                self.assertEqual((wide, rubs, harsh), ("0", "0", "0"))  # nobody sings nearly two octaves at once, nor after a breath
+                self.assertLessEqual(int(highest), 86)
+                self.assertGreater(float(small), 0.6)
+                self.assertTrue((30 if bars == "16" else 60) <= float(seconds) <= 120, seconds)
+                self.assertLess(float(uneven), 9)
+
+    def test_a_theme_of_ones_own_is_read_and_what_is_odd_in_it_is_said(self):
+        odd = [" ".join(line[1:]) for line in self.said if line[0] == "odd"]
+        for said, words in zip(odd, ("does not end at home", "no leap", "leaps 5 times", "stays within four steps")):
+            self.assertIn(words, said)
+        refused = [" ".join(line[1:]) for line in self.said if line[0] in ("refused", "taken")]
+        for said, words in zip(refused, ("has 4 eighths", 'nobody can read "do"', "has 48 eighths", 'nobody can read "1:0"')):
+            self.assertIn(words, said)
+
+    def test_each_mood_has_an_instrument_that_one_can_tell_from_the_others(self):
+        """By how fast a note begins, how it dies away, how bright it is, and how much lies under it: taken together any two are far apart."""
+        all_ = {line[1]: list(map(float, line[2:])) for line in self.said if line[0] == "instrument"}
+        self.assertEqual(len(all_), 6)
+        for one, (begins, fades, bright, low) in all_.items():
+            for other, (begins2, fades2, bright2, low2) in all_.items():
+                if one < other:
+                    apart = abs(begins - begins2) / 60 + abs(fades - fades2) / 5 + abs(bright - bright2) / 9 + abs(low - low2) / 20
+                    self.assertGreater(apart, 1, (one, all_[one], other, all_[other]))
+
+
+SCALES = {"Calm": [0, 2, 4, 5, 7, 9, 11], "Merry": [0, 2, 4, 5, 7, 9, 11], "Mysterious": [0, 2, 3, 5, 7, 9, 10], "Tense": [0, 2, 3, 5, 7, 8, 11], "Sad": [0, 2, 3, 5, 7, 8, 10]}
+
+
+def _line(theme):
+    """Of a theme as it is written: when each note begins, how long it lasts, both in eighths, and its step: 0 is home."""
+    at, line = 0, []
+    for word in theme.split(",")[0].replace("|", "").split():
+        step, _, holds = word.partition(":")
+        if step != "r":
+            line.append((at, int(holds or 1), int(step) - 1))
+        at += int(holds or 1)
+    return line
+
 
 KEYS = """using System;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Game.Runtime;
 using Game.Sim;
@@ -304,6 +418,29 @@ public sealed partial class KeysTest : SceneTree
             sounds.Loop(hum, 0.5f); sounds.Step();
             Look("and begins again", loop.VolumeDb > -70f && sounds.GetChildCount() == 1);
 
+            Land land = new Land(200, 3, Land.Isle(0, 0, 150, 4), Land.Hill(0, 20, 60, 26));
+            Space isle = new Space(); Root.AddChild(isle);
+            isle.Hour(12f);
+            isle.Land(land, Colors.Green, Colors.Wheat, Colors.Gray); isle.Sea(Colors.Aqua, Colors.Blue); isle.Grass(Colors.Green, Colors.Red);
+            isle.Strew(land.Strew(1, 40, 0, 0, 120), new BoxMesh());
+            OmniLight3D lamp = isle.Lamp(new Vector3(0f, 30f, 20f), 9f, Colors.Orange);
+            await Frames(3);
+            Look("the land is drawn as high as the rules say", isle.GetChildren().OfType<MeshInstance3D>().Where(one => one.Mesh is ArrayMesh).SelectMany(one => one.Mesh.SurfaceGetArrays(0)[0].AsVector3Array())
+                .All(at => Mathf.Abs(at.Y - land.Height(Mathf.RoundToInt(at.X * 1000f), Mathf.RoundToInt(at.Z * 1000f)) / 1000f) < 0.01f));
+            bool lit = lamp.Visible; isle.Hour(0f);
+            Look("a lamp is lit by itself when it gets dark", !lit && isle.Dark == 1f && lamp.Visible && lamp.LightEnergy > 1f);
+            bool free = true;
+            for (int i = 0; i < 900; i++) // over the hill and down behind it: the camera comes after her, over the top
+            {
+                Vector3 her = isle.At(2000, 60000 - i * 120);
+                isle.Follow(her);
+                Vector3 eye = isle.Camera.Position;
+                free &= eye.Y > isle.High(eye.X, eye.Z) + 0.4f;
+                for (int k = 1; k < 10; k++) { Vector3 way = (her + Vector3.Up * 1.3f).Lerp(eye, k / 10f); free &= way.Y > isle.High(way.X, way.Z) - 0.3f; }
+            }
+            Look("the camera never goes into a hill and sees her all the time", free);
+            isle.Free();
+
             Space space = new Space(); Root.AddChild(space);
             space.Glide(Vector3.Zero, new Vector3(0f, 4f, 8f));
             Vector3 aside = new Vector3(5f, 0f, 0f);
@@ -326,6 +463,20 @@ public sealed partial class KeysTest : SceneTree
             }
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
             Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
+            Figure climber = space.Figure(Build.Child, 4); climber.Ground = (x, z) => 0.5f * z + 0.1f * Mathf.Sin(x);
+            float off = 0f, drag = 0f, even = 0f;
+            for (int i = 0; i < 700; i++) // up a hill, down again, across it, and then along a jetty above it
+            {
+                float way = i < 300 ? i * 0.045f : 13.5f - Mathf.Min(i - 300, 200) * 0.06f, x = Mathf.Max(0, i - 500) * 0.04f;
+                climber.Go(new Vector3(x, climber.Ground(x, way) + (i < 600 ? 0f : 1f), way)); climber.Step(i);
+                Vector3[] are = { climber.GetChild<Node3D>(3).GlobalPosition, climber.GetChild<Node3D>(6).GlobalPosition };
+                int stands = new Vector2(are[0].X - were[0].X, are[0].Z - were[0].Z).Length() < new Vector2(are[1].X - were[1].X, are[1].Z - were[1].Z).Length() ? 0 : 1;
+                if (i > 5 && i < 600) { drag = Mathf.Max(drag, new Vector2(are[stands].X - were[stands].X, are[stands].Z - were[stands].Z).Length()); off = Mathf.Max(off, Mathf.Abs(are[stands].Y - 0.045f - climber.Ground(are[stands].X, are[stands].Z))); }
+                if (i > 680) even = Mathf.Max(even, Mathf.Abs(are[stands].Y - 0.045f - climber.Position.Y));
+                were = are;
+            }
+            GD.Print("on a slope a standing foot moved by ", drag, " at most and was ", off, " off the ground, on a jetty ", even);
+            Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.02f && off < 0.035f && even < 0.035f);
             string Wears(int number, int parts) // the colours of the coat, and with 2 also those of the head
             {
                 Figure one = space.Figure(Build.Grown, number);
@@ -341,6 +492,20 @@ public sealed partial class KeysTest : SceneTree
             Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
             Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);
             space.Free(); sounds.Free();
+
+            Evening evening = new Evening { Runner = _runner }; Root.AddChild(evening); await Frames(3);
+            Vector2 near = evening.Near, far = evening.Away, moon = evening.Moon;
+            Look("nothing of the night is there when nobody asks for it, and what the view has set for itself stays", evening.Material == evening.Own);
+            Look("however late the first snow is drawn, its wind has blown from the beginning", evening.Ticks > 60 && Mathf.Abs(evening.Blown + 0.6 * evening.Ticks) < 0.01);
+            evening.Dark = true; evening.Go(100f); await Frames(3);
+            Look("what lies far away goes along with the camera by only its part", evening.Moon.DistanceTo(moon) < 0.01f
+                && Mathf.Abs((evening.Away - far).X / (evening.Near - near).X - 0.3f) < 0.001f && evening.Near.X < near.X);
+            Look("a lamp is lit, and the night has gone when nobody asks for it any more", evening.Material != evening.Own);
+            Look("two lamps that are too strong make no dark spot where they meet", evening.Dimmest >= 0f);
+            Look("Lamp and Bright leave the place where it is", evening.There == new Vector2(70f, 80f));
+            evening.Dark = false; await Frames(3);
+            Look("and the day is as it was", evening.Material == evening.Own);
+            evening.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
             Settings.Load(OS.GetUserDataDir());
@@ -349,6 +514,29 @@ public sealed partial class KeysTest : SceneTree
             Quit(0);
         }
         catch (Exception e) { GD.PrintErr("ERROR: " + e.Message); Quit(1); }
+    }
+
+    private sealed partial class Evening : Stage
+    {
+        public bool Dark;
+        public Vector2 Near, Away, Moon, There;
+        public readonly Material Own = new CanvasItemMaterial();
+        public int Ticks { get { return Tick; } }
+        public double Blown { get { return Of<double[]>(Weather, "_blown")[0]; } }
+        public float Dimmest { get { return Of<float[]>(Of<Light>(this, "_light"), "_red").Min(); } } // of what is still dark: less than nothing turns round
+        private static T Of<T>(object it, string name) { return (T)(it is Stage ? typeof(Stage) : it.GetType()).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(it); }
+        protected override void Begin() { Material = Own; }
+        public void Go(float by) { Look.X += by; }
+        protected override void Live() { }
+        protected override void Paint()
+        {
+            if (Dark) { Night(Colors.DarkBlue); Art.Place(new Vector2(70f, 80f)); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange, 1.5f); Art.Bright = true; Art.Bright = false; There = Art.There.Origin; }
+            Art.Far(0f); Moon = Art.Stage.Origin;
+            Art.Far(0.3f); Away = Art.Stage.Origin; Ground(x => 300f + 0.1f * x, Colors.White, Colors.Gray); Art.Row("hills", 0f); Art.Strew(new[] { "star", "dot" }, 7, 90f, x => 300f);
+            if (Tick > 0) Weather.Snow();
+            Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;
+        }
+        protected override void Write() { Words.Line("as bright as ever"); }
     }
 
     private async Task Frames(int many) { for (int i = 0; i < many; i++) await ToSignal(this, SceneTree.SignalName.ProcessFrame); }

@@ -614,6 +614,40 @@ class PartsTests(TempFolder):
         self.assertEqual(text.count("crashed twice"), 1)
         self.assertRegex(text, r"5 more of the 6 Godots did the same$")
 
+    def test_two_godots_that_crash_in_one_boot_test_are_no_pass_unless_both_were_seen_to_the_end_the_second_time(self):
+        once, twice = dict(code=-11, err=TRACE, first=True), dict(code=-11, err=TRACE)
+        ok, text = self.boot(a=once, b=once)
+        self.assertTrue(ok, text)
+        self.assertEqual((text[:4], text.count("crashed once")), ("7/7;", 2))
+        for dies, said in ((dict(a=twice, b=once), ["crashed twice", "crashed once"]), (dict(a=twice, b=twice), ["crashed twice", "1 more of the 6 Godots"]),
+                           (dict(a=once, b=dict(code=-9)), ["crashed once", "it stood at: b"]),
+                           (dict(a=once, b=dict(code=-11, err="ERROR: x\n" + TRACE)), ["crashed once", "ERROR: x"]),
+                           (dict(a=dict(code=-11, err="ERROR: x\n"), b=dict(code=-11, err="ERROR: x\n")), ["it stood at: a", "it stood at: b"]),
+                           (dict(a=dict(at_the_end=-11), b=dict(at_the_end=-11)), ["crashed twice", "1 more of the 6 Godots"])):
+            with self.subTest(said):
+                ok, text = self.boot(**dies)
+                self.assertFalse(ok, text)
+                for words in said:
+                    self.assertIn(words, text)
+
+    def test_windows_says_a_crash_with_an_exit_code_of_its_own(self):
+        """Once Godot's crash handler has spoken there, the program ends with 1, or with 3 as abort() does, and not with a number from 0xC0000000."""
+        handler = TRACE.replace("handle_crash", "CrashHandlerException")
+        for code in (1, 3):
+            for err in (handler, handler.replace(" with signal 11", "")):
+                with self.subTest(code=code, err=err[:200]):
+                    ok, text = self.boot(c=dict(code=code, err=err, first=True))
+                    self.assertTrue(ok, text)
+                    self.assertRegex(text, r'^7/7; Godot itself crashed once, while it played "c" \(.+, exit code %d\), and was started again' % code)
+                    ok, text = self.boot(c=dict(code=code, err=err))
+                    self.assertFalse(ok)
+                    self.assertIn("Godot itself crashed twice", text)
+                    ok, text = self.boot(a=dict(why="no"), g=dict(code=code, err=err))
+                    self.assertNotIn("Godot itself", text, "a red test before it")
+            self.assertEqual(godot_run.verdict(ran(code, err=handler), "the import"), "the import crashed (exit code %d)" % code)
+            self.assertEqual(godot_run.verdict(ran(code), "the import"), "the import exited %d" % code)
+            self.assertNotIn("Godot itself", self.boot(c=dict(code=code))[1])
+
     def test_nothing_else_is_tried_twice(self):
         for why, dies in {"a red test": dict(c=dict(why="no")), "a red test before the crash": dict(a=dict(why="no"), g=dict(code=-11, err=TRACE)),
                           "an error": dict(c=dict(err="ERROR: x\n")), "an error before the crash": dict(c=dict(code=-11, err="ERROR: x\n" + TRACE)),
@@ -1977,6 +2011,19 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture())
         self.assertEqual((its.read_bytes(), self.said), (b"picture at 60", [f"Saved: {its.resolve()}"]))
 
+    def test_a_small_copy_for_the_album_lies_beside_the_picture_and_the_film_of_the_dashboard(self):
+        """It counts while it is as old as the one beside it (tools/album.py)."""
+        made, its = self.tmp / "fullest.png", self.game / ".studio"
+        its.mkdir(exist_ok=True)
+        made.write_bytes(b"large")
+        godot_run._lay_both(made, its / "look.png", 1000)
+        self.assertEqual([file.name for file in its.glob("look*")], ["look.png"])  # Godot could make none
+        made.with_suffix(".webp").write_bytes(b"small")
+        godot_run._lay_both(made, its / "other.png", 1000, small=False)  # somebody asked for a file of their own
+        self.assertEqual([file.name for file in its.glob("other*")], ["other.png"])
+        godot_run._lay_both(made, its / "look.png", 2000)
+        self.assertEqual([(file.name, file.read_bytes(), file.stat().st_mtime) for file in sorted(its.glob("look*"))], [("look.png", b"large", 2000), ("look.webp", b"small", 2000)])
+
     def test_the_one_before_stays_whole_when_something_stops_it_while_it_is_written(self):
         its = self.game / ".studio" / "look.png"
         its.parent.mkdir(exist_ok=True)
@@ -2441,8 +2488,10 @@ class TemplateTests(unittest.TestCase):
         numbers = re.findall(r'\("(\w+)", \d+\)', self.read("Assets/Sim/Pong/PongGame.cs"))
         self.assertIn("paddle_speed", numbers)
         for name in ("Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs", "SimTests/Program.cs"):
+            # One test asks whether the page for whoever plays (ABOUT.txt) still tells of this one
+            text = "\n".join(line for line in self.read(name).lower().splitlines() if "about" not in line)
             for word in ["pong", "paddle", '"move"', *numbers]:
-                self.assertNotIn(word, self.read(name).lower(), name)
+                self.assertNotIn(word, text, name)
 
     def test_every_script_has_the_uid_that_godot_gave_it(self):
         scripts = {p.relative_to(TEMPLATE).as_posix() for p in (TEMPLATE / "Assets").rglob("*.cs")}
@@ -2526,17 +2575,16 @@ class GodotRunTests(TempFolder):
             self.assertIn("forbidden in the game More.cs:1: the boot test, which only Assets/Tests may name", detail)
 
     def test_another_ball_speed(self):
-        self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000)', '"ball_start_speed", 1001)')
+        self.change("Assets/Sim/Pong/PongGame.cs", '"ball_start_speed", 1000,', '"ball_start_speed", 1001,')
         status, detail = checks.check_c9(checks.Runner(self.game))
         self.assertEqual(status, "fail")
         self.assertRegex(detail, r"sample\.json: hash [0-9a-f]{12} != expected 68d570a0a000")
 
     def test_rules_that_ignore_one_of_their_numbers(self):
         rules = (self.game / "Assets/Sim/Pong/PongGame.cs").read_text(encoding="utf-8")
-        last = '"tuning: ai_dead_zone must be from 0 to " + FieldH);'
-        for field, said in (("_ballStartSpeed = 1000;", "ball_start_speed"), ("_ballMaxSpeed = 2200;", "ball_max_speed")):
+        for said, value in (("ball_start_speed", 1000), ("ball_max_speed", 2200)):
             with self.subTest(said):
-                self.change("Assets/Sim/Pong/PongGame.cs", last, last + " " + field)
+                self.change("Assets/Sim/Pong/PongGame.cs", "N = Numbers.With(tuning);", 'N = new Dictionary<string, int>(Numbers.With(tuning)) { ["%s"] = %d };' % (said, value))
                 status, detail = checks.check_c8(checks.Runner(self.game), False)
                 self.assertEqual(status, "fail")
                 self.assertIn(said + " matters to nothing", detail)
@@ -2545,7 +2593,7 @@ class GodotRunTests(TempFolder):
     def test_numbers_of_which_half_is_no_use_matter_all_the_same(self):
         """Half of the highest speed is less than the first speed here, and half of 0 is 0."""
         for name, was, now in (("ball_start_speed", 1000, 1200), ("ai_dead_zone", 1500, 0)):
-            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d)' % (name, was), '"%s", %d)' % (name, now))
+            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d,' % (name, was), '"%s", %d,' % (name, now))
         detail = checks.check_c8(checks.Runner(self.game), False)[1]
         self.assertIn("values the rules cannot run with", detail)  # which names the numbers of the template
         self.assertNotIn("every number changes the game", detail)
@@ -2636,26 +2684,27 @@ class GodotRunTests(TempFolder):
         """The command says it, and so does the game's own test. What is listed is what the code makes, under the names that it has there."""
         self.change("Assets/Game/PongView.cs", "Waves.Knock(210f, 0.12f)", "Waves.Hum(300f)[30..9000]")
         self.change("Assets/Game/PongView.cs", "Waves.Chime(659f)", "Waves.Once(0.5f, t => Mathf.Sin(t * 2000f) * (t > 0.2f && t < 0.3f ? 0f : 1f))")
+        self.change("Assets/Game/PongView.cs", "new Tune(Mood.Calm, 1);", "new Tune(Mood.Calm, 1, theme: Fox); private static readonly Melody Fox = new Melody(4);")  # C# makes the tune first
         said = []
         godot_run.sounds(self.game, self.tmp / "waves", report=said.append)
         whole = "\n".join(said)
-        for words in ("Paddle: 0.16 s, ", ", at 330 Hz\n", "  WRONG Wall: it begins with a click", "  WRONG Wall: it ends with a click", "  WRONG Point: it clicks 0.2", "a loop, a tune: Calm, "):
+        for words in ("Paddle: 0.16 s, ", ", at 330 Hz\n", "  WRONG Wall: it begins with a click", "  WRONG Wall: it ends with a click", "  WRONG Point: it clicks 0.2", "  WRONG Song: the game has a melody of its own, and this tune has nothing of it", "a loop, a tune: Calm, "):
             self.assertIn(words, whole)
-        self.assertEqual(whole.count("WRONG"), 3, whole)
+        self.assertEqual(whole.count("WRONG"), 4, whole)
         self.assertEqual((self.game / godot_run.HEARD).read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(sorted(path.name for path in (self.tmp / "waves").iterdir()), ["Paddle.wav", "Point.wav", "Song.wav", "Wall.wav"])
+        self.assertEqual(sorted(path.name for path in (self.tmp / "waves").iterdir()), ["Fox.wav", "Paddle.wav", "Point.wav", "Song.wav", "Wall.wav"])
         self.caught("no sound has a fault that somebody would hear (Wall: it begins with a click")
 
     def test_the_sounds_of_a_game_with_an_older_kit_or_with_none(self):
         shutil.rmtree(self.game / "Assets/Tests")
-        for name in ("Frame", "Settings", "Best"):  # the pause and what it keeps came with the sounds of today
+        for name in ("Art", "Frame", "Settings", "Best", "Kept"):  # of today: they ask for the kit, or came with it
             (self.game / f"Assets/Game/{name}.cs").unlink()
-        boot = self.game / "Assets/Game/Boot.cs"
-        text = boot.read_text(encoding="utf-8")
-        for first, last in (("            Settings.Begin();", "\n"), ("            Frame frame = new Frame();", "AddChild(frame);")):
+        for name, first, last in (("Boot", "            Settings.Begin();", ""), ("Boot", "            Frame frame = new Frame();", "AddChild(frame);"),
+                                  ("SimRunner", "        /// <summary>Goes on at the end of a recording", "\n        }")):
+            file = self.game / f"Assets/Game/{name}.cs"
+            text = file.read_text(encoding="utf-8")
             begin = text.index(first)
-            text = text[:begin] + text[text.index("\n", text.index(last, begin)) + 1:]
-        boot.write_text(text, encoding="utf-8")
+            file.write_text(text[:begin] + text[text.index("\n", text.index(last, begin) + len(last)) + 1:], encoding="utf-8")
         (self.game / "Assets/Game/PongView.cs").write_text("namespace Game.Runtime { public sealed partial class PongView : Godot.Node2D { public SimRunner Runner; "
                                                            "private static readonly float[] Pick = Waves.Chime(880f); } }\n", encoding="utf-8")
         waves = (self.game / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8")
@@ -2688,7 +2737,7 @@ class GodotRunTests(TempFolder):
         ok, detail = self.tier()
         self.assertTrue(ok, detail)
         self.change("Assets/Game/Kit/Stage.cs", "            AddChild(new Node());\n", "")
-        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); };", "")
+        self.change("Assets/Game/Art.cs", "on.TreeExiting += () => { Forget(); Free(); ", "on.TreeExiting += () => { ")
         self.caught("every picture in Assets/Art can be drawn (pictures that are not drawn any more leave objects of Godot's behind)")
 
     def test_a_picture_is_made_anew_seldom_and_never_huge(self):
@@ -3030,7 +3079,7 @@ func _initialize() -> void:
         self.caught("godot: Assets/Game/View.cs.uid, Assets/model.glb.import are missing and Assets/dot.svg.import is not what Godot makes of the file beside it now "
                     f"and {', '.join(gone)} are left over from a file that is gone, or not made by Godot: run `python tools/godot_run.py sync ")
         self.assertEqual(godot_run.sync(self.game), (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], gone))
-        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["ORIGINS.txt", "dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
+        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["ABOUT.txt", "ORIGINS.txt", "dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
         self.assertEqual(godot_run.sync(self.game), ([], []))
 
     @staticmethod
@@ -3136,6 +3185,10 @@ func _initialize() -> void:
         film = self.game / godot_run.FILM
         self.assertEqual(godot_run.film_in(film), {"moments": 100, "across": 10, "rate": 10})
         self.assertEqual(struct.unpack(">2I", film.read_bytes()[16:24]), (3200, 1800), "ten rows of ten, each 320 wide")
+        for big in (look, film):  # the same once more, small, for the album of the game
+            small = big.with_suffix(".webp")
+            self.assertEqual((small.read_bytes()[8:12], small.stat().st_mtime_ns), (b"WEBP", big.stat().st_mtime_ns))
+            self.assertLess(small.stat().st_size, 800_000)
         # When nothing but a page is there at the end, the page of the dashboard shows the game all the same.
         self.change("Assets/Game/PongView.cs", "if (_pong == null) return;\n            DrawRect(", "if (_pong == null || Runner.World.Tick >= 250) return;\n            DrawRect(")
         self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))
@@ -3158,7 +3211,8 @@ func _initialize() -> void:
     def test_a_moment_that_the_window_never_showed_is_no_picture_of_it(self):
         runner, tape = "Assets/Game/SimRunner.cs", self.game / "tests/tapes/sample.json"
         amiss = '(System.Environment.GetEnvironmentVariable("AMISS") == "%s"'
-        self.change(runner, "World.Step(_commands);", "World.Step(_commands); if " + amiss % "anew" + " && World.Tick == 50) { Restart(1); break; }")
+        self.change(runner, "_failed = false;\n                _accumulator -= StepSeconds;", "_failed = false; if " + amiss % "anew"
+                    + " && World.Tick == 50) { Restart(1); break; }\n                _accumulator -= StepSeconds;")
         self.change(runner, "_accumulator += delta * TimeScale;", "_accumulator += delta * " + amiss % "fast" + " ? 3 : 1);")
         self.change(runner, "        public override void _Process(double delta)\n        {\n", "        public override void _PhysicsProcess(double delta) { if "
                     + amiss % "physics" + ") _Process(delta); }\n        public override void _Process(double delta)\n        {\n            if "

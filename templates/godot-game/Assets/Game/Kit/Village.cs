@@ -274,6 +274,7 @@ namespace Game.Runtime
             Node3D made = Put(m, at, turn);
             Lamplight shine = new Lamplight { Of = this, Position = new Vector3(0f, 2.5f, 0f), OmniRange = 7f, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
             made.AddChild(shine);
+            _lamps.Add((shine, 1.7f)); // so it lies on the water, too
             Alive(shine);
             return made;
         }

@@ -6,7 +6,8 @@
 // - So the viewBox reaches to both sides of it, as in viewBox="-20 -20 40 40", with a little room around it.
 //   No width and no height beside it. One unit is one of the draft, so what is cut out of the draft keeps its numbers.
 // - The gradients and clips that a thing uses come along into its file, under <defs>.
-// - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words. A shadow that was a feDropShadow is a shape of
+// - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words, in the letters of words.ttf when that lies here:
+//   the studio brings it with the chosen picture. A shadow that was a feDropShadow is a shape of
 //   its own, dark, half seen and a little lower, and a glow a radialGradient that ends in stop-opacity="0".
 // - What moves by itself is a file of its own: the wing beside the bee, the light beside the lamp.
 // - icon.svg is for the window, the taskbar and the file of the finished program: square, the whole icon with its ground, and so plain that it
@@ -24,8 +25,13 @@ namespace Game.Runtime
 {
     public sealed class Art
     {
-        /// <summary>Godot's own font as heavy as words mostly are in a draft: for Write.</summary>
-        public static readonly Font Heavy = new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f };
+        private static readonly Font Own = Letters(); // null in a game without any
+
+        /// <summary>The letters of this game, Assets/Art/words.ttf, or Godot's own, these as heavy as words mostly are in a draft.</summary>
+        public static readonly Font Heavy = Own ?? new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f };
+
+        /// <summary>The same for what is small and quiet. A font of the game's own has one weight, so there both are alike.</summary>
+        public static readonly Font Plain = Own ?? ThemeDB.FallbackFont;
 
         private const float Spare = 1.25f; // what grows is made anew this much larger than it is now, so not in every frame
         private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
@@ -46,12 +52,27 @@ namespace Game.Runtime
         /// <summary>The whole window in units of the draft: larger than the draft when it has another shape.</summary>
         public Rect2 Window { get { return Stage.AffineInverse() * _on.GetViewportRect(); } }
 
+        /// <summary>True for what shines by itself: Night leaves it as it is, until this is false again. A window, a flame, the lantern. The place stays.</summary>
+        public bool Bright { get { return _bright; } set { _bright = value; Go(); } }
+
+        /// <summary>A round spot, white in its middle, that ends softly at its edge.</summary>
+        public ImageTexture Round { get { return _round ??= Spot(); } }
+
+        internal const float Mark = 131072f; // pixels: see Kit/Light.cs
+        internal bool Marked; // while it is night
+        internal bool Floats; // as snow does
+        private bool _bright;
+        private float _share; // 0 is lit as the world is, 1 to 3 lies further and further from the lamps
+        private ImageTexture _round;
+        private Transform2D _near = Transform2D.Identity; // the world itself
+        internal Transform2D There = Transform2D.Identity; // what is drawn now is around this place
+
         /// <summary>Draws on this node, in its _Draw. One for each node, made in its _Ready.</summary>
         public Art(CanvasItem on)
         {
             _on = on;
             on.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps; // else what is shown much smaller than it was made flickers
-            on.TreeExiting += () => { Forget(); Free(); };
+            on.TreeExiting += () => { Forget(); Free(); _round?.Dispose(); _round = null; };
         }
 
         /// <summary>First in every _Draw: a draft of this size stands in the middle of the window, as large as it fits.</summary>
@@ -75,14 +96,34 @@ namespace Game.Runtime
                 _settled = pixels;
             }
             _pixels = pixels;
-            Stage = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
+            Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
+            _share = 0f;
+            _bright = false;
+            Place(Vector2.Zero);
+        }
+
+        /// <summary>From here on all that is drawn goes along with the camera by only this part: 0 stands still like the moon, 0.3 are hills far away, 1 is the
+        /// world again, 1.3 are leaves in front. Its places are those of the world while the camera looks at the middle of the first picture.</summary>
+        public void Far(float part)
+        {
+            Vector2 still = _on.GetViewportRect().Size * 0.5f - new Vector2(Runtime.Stage.W, Runtime.Stage.H) * 0.5f * _near.Scale;
+            Stage = new Transform2D(0f, _near.Scale, 0f, still.Lerp(_near.Origin, part));
+            _share = Mathf.Round(3f * Mathf.Clamp(1f - part, 0f, 1f));
             Place(Vector2.Zero);
         }
 
         /// <summary>From here on the node's own DrawCircle, DrawPolyline and so on are around this place, turned (radians) and stretched.</summary>
         public void Place(Vector2 at, float turn = 0f, Vector2? stretch = null)
         {
-            _on.DrawSetTransformMatrix(Stage * new Transform2D(turn, stretch ?? Vector2.One, 0f, at));
+            There = new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
+            Go();
+        }
+
+        private void Go()
+        {
+            Transform2D there = Stage * There;
+            if (Marked) there.Origin.Y += Mark * (_bright ? -1f : Floats ? 4f : _share);
+            _on.DrawSetTransformMatrix(there);
         }
 
         /// <summary>A picture at this place: turned, stretched (-1 mirrors) and tinted (white with less alpha fades it).</summary>
@@ -94,6 +135,17 @@ namespace Game.Runtime
             Place(at, turn, stretch);
             _on.DrawTextureRect(picture.Texture, picture.Box, false, tint);
             Place(Vector2.Zero);
+        }
+
+        /// <summary>Is there an Assets/Art/name.svg?</summary>
+        public bool Has(string name) { return _pictures.ContainsKey(name) || typeof(Art).Assembly.GetManifestResourceInfo("Art/" + name) != null; }
+
+        /// <summary>A picture as large as it fits into this box, whatever its own 0,0 is, and standing on its lower edge.</summary>
+        public void DrawInto(string name, Rect2 box, Color? tint = null)
+        {
+            Rect2 its = Find(name).Box;
+            float by = Mathf.Min(box.Size.X / its.Size.X, box.Size.Y / its.Size.Y);
+            Draw(name, new Vector2(box.GetCenter().X, box.End.Y) - new Vector2(its.GetCenter().X, its.End.Y) * by, 0f, new Vector2(by, by), tint);
         }
 
         /// <summary>One of any length, such as a log: only what lies between x = left and x = right of the SVG gets longer, by so many units.</summary>
@@ -120,16 +172,94 @@ namespace Game.Runtime
             Draw(name, window.GetCenter() - box.GetCenter() * by, 0f, new Vector2(by, by), tint);
         }
 
+        /// <summary>A picture again and again beside itself, over the whole window: hills, a wood, a fence. Every other one is turned round, so that
+        /// they always fit together; mirror: false leaves that out. The one in the middle lies where Draw(name, (x, y)) would put it.</summary>
+        public void Row(string name, float y, float x = 0f, float size = 1f, bool mirror = true, Color? tint = null)
+        {
+            Rect2 window = Window, box = Find(name).Box;
+            float step = box.Size.X * size - 1f / _pixels, first = x + box.Position.X * size; // a pixel over each other, else a thin line shows between them
+            for (int i = Mathf.FloorToInt((window.Position.X - first) / step); first + i * step < window.End.X; i++)
+            {
+                bool round = mirror && (i & 1) != 0;
+                Draw(name, new Vector2(first + i * step + (round ? box.End.X : -box.Position.X) * size, y), 0f, new Vector2(round ? -size : size, size), tint);
+            }
+        }
+
+        /// <summary>Strews these pictures over the whole width, or between from and to, about so far apart: never at equal distances, some smaller, some
+        /// turned round. The same number gives the same places each time. path: how high each place lies, such as that of Ground.
+        /// The windows of a house as a picture of their own, with the same number and Bright, lie exactly in the houses.</summary>
+        public void Strew(string[] names, int number, float apart, Func<float, float> path, float from = -1e6f, float to = 1e6f, float size = 1f, float smaller = 0.35f, Color? tint = null)
+        {
+            Rect2 window = Window;
+            float room = 0f;
+            foreach (string name in names) room = Mathf.Max(room, size * Mathf.Max(-Find(name).Box.Position.X, Find(name).Box.End.X));
+            float left = Mathf.Max(from, window.Position.X - room), right = Mathf.Min(to, window.End.X + room);
+            for (int i = Mathf.FloorToInt(left / apart) - 1; i * apart < right; i++)
+            {
+                float x = (i + 0.14f + 0.72f * Any(number, i, 1)) * apart, its = size * (1f - smaller * Any(number, i, 2));
+                if (x < left || x > right) continue;
+                Draw(names[(int)(Any(number, i, 3) * names.Length)], new Vector2(x, path(x)), 0f, new Vector2(Any(number, i, 4) < 0.5f ? -its : its, its), tint);
+            }
+        }
+
+        /// <summary>Light in the air: a soft round shine of this colour, that ends so far from its middle. The night leaves it bright. at is a place of the
+        /// world, whatever Place has said, and that goes on after it.</summary>
+        public void Glow(Vector2 at, float far, Color color)
+        {
+            bool was = _bright;
+            Transform2D there = There;
+            There = Transform2D.Identity;
+            Bright = true;
+            _on.DrawTextureRect(Round, new Rect2(at.X - far, at.Y - far, far * 2f, far * 2f), false, color);
+            There = there;
+            Bright = was;
+        }
+
+        /// <summary>Anything from 0 to 1, and always the same for the same numbers.</summary>
+        public static float Any(int number, int i, int of)
+        {
+            uint n = unchecked((uint)number * 374761393u + (uint)i * 668265263u + (uint)of * 2246822519u);
+            n = unchecked((n ^ n >> 13) * 1274126177u);
+            n = unchecked((n ^ n >> 16) * 2654435761u);
+            return (n >> 8) / 16777216f;
+        }
+
+        private static ImageTexture Spot()
+        {
+            const int Size = 64;
+            byte[] bytes = new byte[Size * Size * 4];
+            for (int i = 0; i < Size * Size; i++)
+            {
+                Vector2 at = new Vector2(i % Size + 0.5f, i / Size + 0.5f) / (Size * 0.5f) - Vector2.One;
+                float near = Mathf.Max(0f, 1f - at.LengthSquared());
+                bytes[4 * i] = bytes[4 * i + 1] = bytes[4 * i + 2] = 255;
+                bytes[4 * i + 3] = (byte)Mathf.RoundToInt(255f * near * near);
+            }
+            using Image image = Image.CreateFromData(Size, Size, false, Image.Format.Rgba8, bytes);
+            image.GenerateMipmaps();
+            return ImageTexture.CreateFromImage(image);
+        }
+
         /// <summary>Words as sharp as the pictures. Their line begins, has its middle or ends at this place. Returns where they are in the draft.</summary>
         public Rect2 Write(string words, Vector2 at, int size, Color color, HorizontalAlignment lies = HorizontalAlignment.Left, Font font = null)
         {
-            font ??= ThemeDB.FallbackFont;
+            font ??= Plain;
             Vector2 room = font.GetStringSize(words, HorizontalAlignment.Left, -1f, size);
             if (lies != HorizontalAlignment.Left) at.X -= lies == HorizontalAlignment.Center ? room.X * 0.5f : room.X;
             // Godot keeps every letter in every sharpness that it was asked for, so while a camera comes nearer it is asked for few
             float sharp = Mathf.IsEqualApprox(_pixels, _settled) ? _settled : Mathf.Ceil(_pixels * 4f) / 4f;
             _on.DrawString(font, at, words, HorizontalAlignment.Left, -1f, size, color, oversampling: sharp);
             return new Rect2(at.X, at.Y - font.GetAscent(size), room);
+        }
+
+        /// <summary>The font of the game. A letter that it lacks is one of Godot's own. tnum: numbers of the same width, where it has them.</summary>
+        private static Font Letters()
+        {
+            using Stream file = typeof(Art).Assembly.GetManifestResourceStream("Art/words.ttf");
+            if (file == null) return null;
+            using BinaryReader reader = new BinaryReader(file);
+            FontFile font = new FontFile { Data = reader.ReadBytes((int)file.Length), Fallbacks = new Godot.Collections.Array<Font> { ThemeDB.FallbackFont } };
+            return new FontVariation { BaseFont = font, OpentypeFeatures = new Godot.Collections.Dictionary { ["tnum"] = 1 } };
         }
 
         private Picture Sharp(string name, float size)

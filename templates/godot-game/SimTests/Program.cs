@@ -5,8 +5,13 @@
 //   dotnet run --project SimTests                          run all unit tests (exit 1 on failure)
 //   dotnet run --project SimTests -- --smoke --ticks=600   boot + invariants + self-replay
 //   dotnet run --project SimTests -- --replay=tape.json [--expect-hash=H]
-//                                                          prints STATE_HASH=<h> and TICKS=<n>
+//                                                          prints STATE_HASH=<h> and TICKS=<n>, and with --changes when
+//                                                          each thing in the state became another that seldom does
 //   dotnet run --project SimTests -- --record-sample=out.json   write the scripted sample tape
+//   dotnet run --project SimTests -- --record-sample=tests/tapes/forest.json --place=2
+//                                                          the stand-in plays the place with that number (Assets/Sim/Places.cs) from its
+//                                                          beginning to its end and never leaves it: so the tape holds the rules of
+//                                                          that place, and no place beside it ever changes it
 //   dotnet run --project SimTests -- --tuning-defaults     one line of JSON: the game's tunable names with
 //                                                          their defaults, and its counter names
 //   dotnet run --project SimTests -- --measure --seeds=1,2,3 --ticks=3600
@@ -15,13 +20,16 @@
 //                                                          next, and that is written down as a tape, outside of the game or in
 //                                                          its .studio, where no agent writes by hand. One line says how it went.
 //                                                          To see it: python tools/godot_run.py picture <game> --played
+//   dotnet run --project SimTests -- --play=<file.json> --walk=<file.txt>
+//                                                          the same of somebody who does what stands in that file (Walk.cs says
+//                                                          how it is written), with the tick of each of its marks
 //
 //   --tuning=<file> gives --smoke, --record-sample, --measure and --play a set of tuning values
 //   ({"<name>": 900}); absent means the game's defaults. A replayed tape carries its own.
 //
 // At most one mode per run: --replay, --record-sample, --smoke, --measure, --play or
 // --tuning-defaults; none runs the unit tests. Options: --ticks=N, --seed=N (--smoke, --play),
-// --seeds=A,B,C (--measure), --expect-hash=H (--replay), --tuning=<file>.
+// --seeds=A,B,C (--measure), --expect-hash=H and --changes (--replay), --walk=<file> (--play), --place=N (--record-sample), --tuning=<file>.
 // Anything else (a misspelt or repeated argument, two modes, --tuning with a
 // mode that takes none, a seed listed twice) prints "ERROR: ..." on stderr and
 // exits 1 before anything runs, so a typo can never quietly run something else.
@@ -66,12 +74,14 @@ namespace SimTests
             {
                 string replay = Arg(args, "--replay");
                 string record = Arg(args, "--record-sample");
-                if (replay != null) return Replay(replay, Arg(args, "--expect-hash"));
+                if (replay != null) return Replay(replay, Arg(args, "--expect-hash"), Array.IndexOf(args, "--changes") >= 0);
                 if (Array.IndexOf(args, "--tuning-defaults") >= 0) return TuningDefaults();
                 string tuningPath = Arg(args, "--tuning");
                 Tuning tuning = tuningPath != null ? Tuning.Load(tuningPath) : Tuning.Default;
-                if (record != null) return RecordSample(record, tuning);
+                if (record != null) return RecordSample(record, tuning, IntArg(args, "--place", 0));
                 string play = Arg(args, "--play");
+                string walk = Arg(args, "--walk");
+                if (play != null && walk != null) return Walked(walk, play, IntArg(args, "--seed", 1), tuning);
                 if (play != null) return Play(play, IntArg(args, "--seed", 1), Arg(args, "--ticks"), tuning);
                 if (Array.IndexOf(args, "--measure") >= 0)
                 {
@@ -91,13 +101,14 @@ namespace SimTests
         }
 
         // ------------------------------------------------------------ replay (C9, C21)
-        private static int Replay(string path, string expectHash)
+        private static int Replay(string path, string expectHash, bool changes)
         {
             Tape tape = Tape.Load(path);
             World world = tape.Replay();
             string hash = world.StateHash();
             Console.WriteLine("STATE_HASH=" + hash);
             Console.WriteLine("TICKS=" + world.Tick.ToString(CultureInfo.InvariantCulture));
+            if (changes) foreach (string line in Walk.Changes(tape)) Console.WriteLine(line);
             if (expectHash != null && !string.Equals(expectHash, hash, StringComparison.OrdinalIgnoreCase))
             {
                 Console.Error.WriteLine("MISMATCH expected=" + expectHash + " actual=" + hash);
@@ -142,10 +153,11 @@ namespace SimTests
         }
 
         // ------------------------------------------------------------ sample tape
-        private static int RecordSample(string outPath, Tuning tuning)
+        private static int RecordSample(string outPath, Tuning tuning, int place)
         {
-            Tape tape = ScriptedTape(12345, 600);
+            Tape tape = ScriptedTape(12345, place > 0 ? 0 : 600);
             tape.Tuning = tuning;
+            if (place > 0) tape = InPlace(place, tape, true);
             GameFactory.CreateWorld(tape.Seed, tuning); // refuse values the game cannot run with before writing anything
             string dir = Path.GetDirectoryName(Path.GetFullPath(outPath));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -161,6 +173,26 @@ namespace SimTests
             tape.Seed = seed;
             tape.Ticks = ticks;
             Measure.Script(tape, new Rng(seed ^ 0x5EED));
+            return tape;
+        }
+
+        /// <summary>The same tape in the place with this number, until somebody wants to leave that. played: by the stand-in, until the place is done.</summary>
+        public static Tape InPlace(int place, Tape of, bool played = false)
+        {
+            Tape tape = new Tape { Seed = of.Seed, Tuning = of.Tuning };
+            World world = GameFactory.CreateWorld(of.Seed, of.Tuning);
+            if (!(world.Sim is IPlaces game)) throw new ArgumentException("this game has no places (Assets/Sim/Places.cs)");
+            List<Command> batch = new List<Command> { new Command(1, "place", place) };
+            Rng chance = new Rng(of.Seed ^ 0x57A4D);
+            for (int next = 0; played ? !game.Places.Done(place) && world.Tick < 36000 : world.Tick < of.Ticks; batch.Clear())
+            {
+                if (played && world.Tick > 0) Measure.StandIn(world.Sim, world.Tick, chance, batch);
+                while (next < of.Entries.Count && of.Entries[next].Tick <= world.Tick) batch.Add(of.Entries[next++].Command);
+                world.Step(batch);
+                if (game.Places.Left) break; // without this tick
+                foreach (Command command in batch) tape.Add(world.Tick - 1, command);
+                tape.Ticks = world.Tick;
+            }
             return tape;
         }
 
@@ -272,7 +304,15 @@ namespace SimTests
             line.Append(" hash=").Append(hash);
             foreach (KeyValuePair<string, long> kv in Measure.Counters(world.Sim)) line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
             Console.WriteLine(line);
+            foreach (string change in Walk.Changes(tape)) Console.WriteLine(change);
             return 0;
+        }
+
+        private static int Walked(string walk, string path, int seed, Tuning tuning)
+        {
+            string refused = NoPlaceForARound(path);
+            if (refused != null) throw new ArgumentException(refused);
+            return Walk.Play(walk, path, seed, tuning);
         }
 
         /// <summary>Over in Measure.cs, or null in a game that has none: it is not asked for by its name, for older games are played with this file too.</summary>
@@ -299,7 +339,7 @@ namespace SimTests
         // ------------------------------------------------------------ arg helpers
         private static readonly string[] ModeFlags = { "--smoke", "--measure", "--tuning-defaults" };   // written bare
         private static readonly string[] ModeOptions = { "--replay", "--record-sample", "--play" };     // written --name=value
-        private static readonly string[] Options = { "--ticks", "--seed", "--seeds", "--expect-hash", "--tuning" };
+        private static readonly string[] Options = { "--ticks", "--seed", "--seeds", "--expect-hash", "--place", "--tuning", "--walk" };
         private static readonly string[] TuningModes = { "--smoke", "--record-sample", "--measure", "--play" };
         private const string ModeList = "--replay, --record-sample, --smoke, --measure, --play, --tuning-defaults";
 
@@ -318,18 +358,20 @@ namespace SimTests
             {
                 int eq = arg.IndexOf('=');
                 string name = eq < 0 ? arg : arg.Substring(0, eq);
-                bool isModeFlag = Array.IndexOf(ModeFlags, name) >= 0;
+                bool isModeFlag = Array.IndexOf(ModeFlags, name) >= 0, isBare = isModeFlag || name == "--changes";
                 bool isModeOption = Array.IndexOf(ModeOptions, name) >= 0;
                 bool isOption = Array.IndexOf(Options, name) >= 0;
-                if (!isModeFlag && !isModeOption && !isOption) return "unknown argument '" + arg + "'";
-                if (isModeFlag && eq >= 0) return name + " takes no value, got '" + arg + "'";
-                if (!isModeFlag && eq < 0) return name + " needs a value: " + name + "=<value>";
+                if (!isBare && !isModeOption && !isOption) return "unknown argument '" + arg + "'";
+                if (isBare && eq >= 0) return name + " takes no value, got '" + arg + "'";
+                if (!isBare && eq < 0) return name + " needs a value: " + name + "=<value>";
                 if (seen.Contains(name)) return name + " was given more than once";
                 seen.Add(name);
                 if (isModeFlag || isModeOption) modes.Add(name);
                 if (name == "--tuning") tuning = true;
             }
             if (modes.Count > 1) return "only one of " + ModeList + " can be given, got " + string.Join(" and ", modes);
+            if (seen.Contains("--changes") && !modes.Contains("--replay")) return "--changes is only used by --replay";
+            if (seen.Contains("--walk") && !modes.Contains("--play")) return "--walk is only used by --play=<file.json>, where its recording goes";
             if (tuning && (modes.Count == 0 || Array.IndexOf(TuningModes, modes[0]) < 0))
             {
                 return "--tuning is only used by --smoke, --record-sample, --measure and --play"

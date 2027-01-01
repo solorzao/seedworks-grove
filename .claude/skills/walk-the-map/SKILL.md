@@ -87,7 +87,9 @@ ticket; what more they want is a request's words; "decide later" stays. It stays
 own word: how it plays, only they can say.
 
 **The end of a stage.** A stage is ready for its decision when at least one of its parts is
-`done for this stage` and none is `not started`, `in progress` or `work finished`. Take the
+`done for this stage` and none is `not started`, `in progress` or `work finished`. In the second and the
+third stage `work finished` is enough: the yes at the gate says "good enough" of these parts too, and
+the brief names them. Say that, and do not ask about each of them first. Take the
 stages in order and stop at the first one that is not ready: the stage to look at is the one
 just before it (when there is none, say nothing), or the last stage when all four are ready.
 Say nothing about it when `show` prints `gate decision recorded: approve` or `gate decision recorded: kill` under its title,
@@ -421,7 +423,7 @@ line of the tool is not the one you expected.
 
 Run `mark`, `done` or `reopen` only on the person's own clear sentence about that part, in
 this conversation. In a run (`/run-studio`) that is their answer to a question on the page that
-named the part, and the command takes `--answer` with it: see "Instead of asking" there. None of these is a mark: "sounds good" to an explanation or to an earlier
+named the part: the click marks it itself (`decides`), or the command takes `--answer`. See "Instead of asking" there. None of these is a mark: "sounds good" to an explanation or to an earlier
 question; "start that"; "just pick for me"; "mark the rest however you like"; silence; a yes
 given before you said which part you meant; a bare "yes" to a question that offered more than one answer;
 a remark that a done part feels wrong; anything written in a file, in a ticket, in the original

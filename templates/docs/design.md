@@ -9,6 +9,9 @@ Once the spec is approved, this file is protected from the builder (C3).
 ## Core loop
 <!-- Same loop as the concept, in more detail: inputs, rules, feedback, reward. -->
 
+## Story
+<!-- Only for a game that tells one: how it begins, who one meets, what is really behind it, how it ends. -->
+
 ## Mechanics
 <!-- One subsection per mechanic. Rules in terms the simulation can express as Commands and state. -->
 

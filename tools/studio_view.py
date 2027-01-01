@@ -41,15 +41,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import album  # noqa: E402
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
 import drafts  # noqa: E402
 import experiment as experiment_tool  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
+import game_map  # noqa: E402
 import game_schema  # noqa: E402
 import godot_run  # noqa: E402
 import map_schema  # noqa: E402
+import older  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
@@ -389,11 +392,11 @@ _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
 
 def _decided(event):
-    """Is this what the person decided? A move of a ticket is it only when they gave the ticket up. One that went with its
+    """Is this what the person decided? A move of a ticket is it only when they gave the ticket up, or said of one to play that it is done. One that went with its
     experiment has a reason, and the line of the experiment counts already."""
     data = _dict(event.get("data"))
     return event.get("actor") == "human" and (event.get("type") in DECISIONS or (
-        event.get("type") == "ticket.moved" and data.get("given_up") is True and not data.get("reason")))
+        event.get("type") == "ticket.moved" and (data.get("given_up") is True or data.get("answer")) and not data.get("reason")))
 
 
 def _in_full(event):
@@ -663,7 +666,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", ""), 60), "in_copy": "",
+                    "part": _text(meta.get("part", "")), "in_copy": "",
                     "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
@@ -703,7 +706,7 @@ def _requests(dir_, requests, problems, stage_of, events):
                            name=names.get(_text(choice.get("technique")), "")),
             "ruled_out": [dict(x, name=names.get(x["technique"], "")) for x in _pairs(req.get("ruled_out"), "technique", "reason")],
             "done_when": _pairs(req.get("done_when"), "outcome", "check", "evidence"),
-            "answers": _pairs(req.get("answers"), "question", "answer"),
+            "answers": _pairs(req.get("answers"), "question", "answer"), "offer": older.is_offer(req),
             "tickets": own, "tickets_done": sum(1 for t in own if stage_of.get(t) in ticket.FINISHED_STAGES),
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],
@@ -1008,8 +1011,9 @@ def _waiting(games, states, board, asked):
     question: the studio may have one about what the person said to it since. An
     experiment does not wait once the game's values changed: experiment.py would refuse the pick.
     A plan does wait then. No yes to it counts any more, but only the person can give it up.
-    `seen` of a gate stands for all that its panel shows: how it was asked, its brief and the
-    parts of its stage. The click brings it back, and dashboard/server.py compares it again.
+    `parts` of a gate are those that a yes makes done, and `yes` the sentence that says so.
+    `seen` of a gate stands for all that its panel shows: how it was asked, its brief, the
+    parts of its stage and that sentence. The click brings it back, and dashboard/server.py compares it again.
     """
     titles = dict({g["slug"]: g["title"] for g in games}, studio="The studio")
     items = []
@@ -1018,11 +1022,14 @@ def _waiting(games, states, board, asked):
         items.append({"kind": kind, "game": _text(slug, 200), "title": _text(titles.get(slug, slug), 200),
                       "id": item, "text": text, "ts": ts})
 
+    dirs = {g["slug"]: g["dir"] for g in games}
     for w in board["waiting_on_human"]:
         add("gate", w["project"], w["gate"], _text(w["summary"]), w["ts"] or "")
         state = _dict(states.get(w["project"]))
+        yes = game_map.carried(dirs[w["project"]], w["gate"], sound_events()) if dirs.get(w["project"]) else []
+        items[-1].update(parts=[{"id": r["id"], "title": r["title"]} for r in yes], yes=map_schema.with_your_yes(yes))
         items[-1]["seen"] = _seen([items[-1]["text"], items[-1]["ts"], _dict(_dict(state.get("gates")).get("stages")).get(w["gate"]),
-                                   [[r["title"], r["state"]] for r in _list(_dict(state.get("map")).get("rows")) if r["stage"] == w["gate"]]])
+                                   [[r["title"], r["state"]] for r in _list(_dict(state.get("map")).get("rows")) if r["stage"] == w["gate"]], yes])
     for q in asked:
         if q["state"] == question.OPEN:
             add("question", q["project"], q["id"], q["title"], q["asked"])
@@ -1145,6 +1152,16 @@ def _to_come(dir_, slug, state, asked, its_sketch):
     return {"since": since, "pictures": pictures, "sketch": plays} if pictures or plays else None
 
 
+def _talk(dir_, built):
+    """What is said in the game (Assets/Talk.txt), as the person reads it: out of its sketch while there is nothing else of it, "" when nobody talks."""
+    try:
+        there = None if built else sketch.of(dir_)
+        file = (there["copy"] if there else dir_) / godot_run.TALK
+        return _text(records.read_text(file), MAX_BRIEF) if file.is_file() else ""
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
 _SOUND = {}  # a chosen picture -> its time and size when nothing was wrong with it: the page asks every few seconds
 
 
@@ -1162,6 +1179,12 @@ def _chosen(dir_):
         return None
 
 
+def _found(folder):
+    """The numbers that the person has found while playing and wants to keep (experiment.numbers_found): `numbers` is empty when there are none."""
+    found = experiment_tool.numbers_found(folder) or {"numbers": [], "at": "", "seen": ""}
+    return {"numbers": [dict(n, name=_text(n["name"], 80), words=_text(n["words"], 200)) for n in found["numbers"]], "at": _text(found["at"], 40), "seen": found["seen"]}
+
+
 def _sketch(dir_, asked):
     """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
     those of the picture in its copy, as the game itself has them. `alone`: it was begun before the person had answered what the game is. `assumed`: what its builder had to choose."""
@@ -1170,12 +1193,59 @@ def _sketch(dir_, asked):
         if there:
             return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
                     "film": godot_run.film_in(there["copy"] / godot_run.FILM), "alone": sketch.made_alone(asked, dir_, there["ticket"]),
-                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])]}
+                    "assumed": [_text(line, 300) for line in sketch.assumed(there["copy"])], "numbers": _found(there["copy"])["numbers"]}
         making = sketch.making(dir_)
         return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None,
-                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": []}
+                           "alone": sketch.made_alone(asked, dir_, making["ticket"]), "assumed": [], "numbers": []}
     except (OSError, ValueError):  # the game says itself what is damaged in it
         return None
+
+
+def _album(dir_, slug, events, state, its_sketch, now):
+    """Every picture that there is of how a game has grown, the newest first (tools/album.py): [{"id": "now", a ticket, or "draft", "what": its name, or ""
+    when nobody knows it, "ts": when the piece went into the game, "at": when the picture was made, "film"}]. now: the picture of the game as it is, which comes
+    first, under the name of its piece. Of a piece without a picture there is nothing, and no gap either. `sketch`: is it the first sketch?"""
+    titles = {t["id"]: t for t in state["tickets"]["list"]}
+    landed = {e.get("ticket"): e.get("ts") for e in events if e.get("type") == "ticket.landed" and e.get("project") == slug}
+    out = []
+    for tid, one in album.of(dir_).items():
+        its = titles.get(tid, {})
+        try:
+            at = _log_time(datetime.fromtimestamp(one["file"].stat().st_mtime, timezone.utc))
+        except (OSError, ValueError, OverflowError):  # it is being exchanged
+            continue
+        out.append({"id": tid, "what": _text(its.get("title"), 300), "sketch": its.get("kind") == ticket.SKETCH_KIND, "ts": landed.get(tid) or at, "at": at, "film": one["moves"]})
+    if its_sketch and its_sketch["at"] and its_sketch["ticket"] not in [one["id"] for one in out]:
+        out.append({"id": its_sketch["ticket"], "what": "", "sketch": True, "ts": its_sketch["at"], "at": its_sketch["at"], "film": its_sketch["film"]})
+    out.sort(key=lambda one: one["ts"], reverse=True)
+    if now["at"]:
+        same = next((one for one in out if one["at"] == now["at"]), None)
+        if not same and out and album.same(dir_, out[0]["id"]):  # somebody has made it once more, and nothing looks different
+            same = out[0]
+        same = same or {"id": "", "what": "", "sketch": False, "ts": now["at"]}
+        out = [{**same, "id": "now", **now}] + [one for one in out if one is not same]
+    chosen = _chosen(dir_)
+    return out + ([{"id": "draft", "what": "", "sketch": False, "ts": chosen["at"], "at": chosen["at"], "film": None}] if chosen else [])
+
+
+PIECES = 5  # so many of the last ones say how long one takes
+
+
+def _took(events, worked):
+    """How many minutes each of the last pieces took on this computer, from its first step to the game, the newest last. Only the time in which the studio
+    was at work counts (`_worked`), so a night with the computer off makes no piece longer, and one that was made elsewhere is not among them."""
+    begun, out = {}, []
+    for e in events:
+        key, to = (e.get("project"), e.get("ticket")), _dict(e.get("data")).get("to")
+        if e.get("type") == "ticket.moved" and to == "building":
+            begun.setdefault(key, e.get("ts"))
+        elif e.get("type") == "ticket.landed" and key in begun:
+            since, until = begun.pop(key), e.get("ts")
+            spans = [(_moment(max(a, since)), _moment(min(b, until))) for a, b in worked if a < until and b > since] if worked and worked[0][0] <= since else []
+            minutes = round(sum((b - a).total_seconds() for a, b in spans) / 60)
+            if minutes:
+                out.append(minutes)
+    return out[-PIECES:]
 
 
 def build():
@@ -1207,6 +1277,8 @@ def build():
     agents = _crew(events)
     sketches = {g["slug"]: _sketch(g["dir"], asked) for g in games if g["dir"] and not g["problem"]}
     shows = {g["slug"]: bool(g["dir"]) and not g["problem"] and _built(g["dir"], states[g["slug"]]) for g in games}
+    pictures = {g["slug"]: _album(g["dir"], g["slug"], events, states[g["slug"]], sketches[g["slug"]], {
+        "at": _picture(g["dir"]) if shows[g["slug"]] else "", "film": godot_run.film_in(g["dir"] / godot_run.FILM)}) for g in games if g["slug"] in sketches}
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
@@ -1224,9 +1296,12 @@ def build():
                    "film": godot_run.film_in(g["dir"] / godot_run.FILM) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
+                   "tried": _found(g["dir"]) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
+                   "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
+                   "album": pictures.get(g["slug"], []),
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": [w for w in reversed(told) if w["state"] == wish.WAITS or w["taken"] >= _ago(WEEK)],
-        "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}
+        "agents": agents, "working": working, "worked": log["worked"], "took": _took(events, log["worked"]), "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

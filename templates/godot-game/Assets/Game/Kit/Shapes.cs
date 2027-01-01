@@ -335,7 +335,7 @@ void fragment() {
             set { if (_night != value) { _night = value; Painted.SetShaderParameter(NightName, value); } }
         }
         private float _night;
-        private int _lived;
+        partial void Dusk(float dark) { Night = dark; } // with an Hour it comes by itself
         private readonly List<ILive> _alive = new List<ILive>();
 
         /// <summary>Puts a Model there, turned by so many degrees.</summary>

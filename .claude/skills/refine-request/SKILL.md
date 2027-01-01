@@ -45,6 +45,9 @@ Run every command from the studio root (the folder that holds `tools/`).
 4. **Find the topic.** `python tools/request.py topics --project-dir <game>` and pick
    the topic whose everyday words match what they said (one line per topic: `lighting:
    lighting, light, too dark, ...`). Read that catalog file in full.
+   - Something that every new game has, such as a pause or a gamepad, and `python tools/older.py
+     lacks --project-dir <game>` names it: `python tools/older.py ask --project-dir <game> --again`
+     writes the whole request. Say that the page asks them, and you are done.
    - Several topics ("make the game look and feel better"): before running `new`, list the
      separate requests in plain words and ask which to start with. Carry on with that one:
      `--ask` still holds their whole original sentence, `goal` narrows it, and

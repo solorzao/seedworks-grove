@@ -36,6 +36,13 @@ sugar cubes before the time runs out." Twenty-five minutes later this was its sk
 
 ![A short film: a yellow toy car drives over a green checked tablecloth, around a bowl of cereal rings and boxes with smiling faces, slides through the curves and collects white sugar cubes. Above stand the number of cubes and the time that is left](docs/pictures/breakfast-racer.webp)
 
+**And it can have a place to explore, people and a story.** "An adventure in three dimensions: a girl comes to the small island where her grandfather
+keeps the lighthouse, and he is gone and the light is out. She walks over the hills and beaches and through the harbour village, talks to the people"
+and so on. Four minutes later the page showed three ways in which its story could go, without giving the secret away to whoever does not want to know it.
+Fifteen minutes after the sentence one could walk about in this sketch, with the story and the picture that had been chosen:
+
+![A short film: a girl in a red coat walks from a jetty through a harbour village at dusk, talks to a woman and to a man who mends nets, and climbs a wooded hill to a lighthouse above the sea, while it becomes night and the windows shine](docs/pictures/island-sketch.webp)
+
 You need not sit there for it. Whoever types a sentence and goes away finds three pictures and a sketch of it later: when nobody has answered
 the first questions after five minutes, the studio makes them from the sentence alone.
 
@@ -47,7 +54,8 @@ after the sentence. In the trials before there were sketches it took between an 
 for Windows that somebody can be given. The last decision was sent back twice, until the studio had made that program, opened it and played a round in
 it. That was under Wine, which stands in for Windows on Linux. On a real Windows nobody has started the frog yet, only a sample game that is made into a
 program in the same way: GitHub's machines open it after each change, press a key in it and close it. The frog is older than the three pictures and the
-sketch, and began as a green square on brown bars.
+sketch, and began as a green square on brown bars. What new games begin with by now, such as a pause with settings or a gamepad, the page offers to an
+older game once, and the studio builds it in after your yes.
 
 ![A green frog with big eyes sits on one of the brown logs that drift by in seven rows on a blue river. At the bottom: Crossings 4, Lives 3](docs/pictures/frog-crossing.png)
 
@@ -95,7 +103,8 @@ quarter of an hour a first sketch that you can play. Everything else comes on th
 You type `/run-studio` into Claude Code once, in the mode "Auto". On the page that opens, the dashboard, you
 
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
-- see what it is doing, what it does next and how your games stand
+- see your game itself, large, as it looks now, and how it has grown since its first picture
+- see what the studio is doing, what it does next and how your games stand
 - choose how your game is to look, from three pictures
 - play a quick sketch of it before anything is planned, and say what should be different
 - say what you want of the few things that it suggests itself when it has looked at your game
@@ -176,13 +185,14 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | `/new-game Frog Hop` | makes a folder in `games/` with a playable Pong in it, and a map of what a small game needs. Say behind the name what your game is, and Claude writes that down too |
 | Your idea | you say it in your own words. Claude suggests which parts of the map your game needs, for your yes, asks you a few questions, all in one message if you like, and puts in what you said, word for word. It lies in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. The designer asks questions and writes none of it for you |
 | The look | a few minutes later the designer has drawn three pictures of how your game may look. **You click one**, or you say what is missing and get three others. The game is built to look like it from its first piece on |
-| The sketch | at the same time a builder makes something to play: one round of your game, quickly and without tests, in the picture that you chose. **You play it and say what should be different.** It is thrown away later, and the real game is built to feel like it |
+| The sketch | at the same time a builder makes something to play: one round of your game, quickly and without tests, in the picture that you chose. **You play it and say what should be different.** The real game grows out of it |
 | `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)**. After `/run-studio` it is the last question of the first form instead: shall the studio begin with this game |
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change while QA looks again and runs every check, and only when both say yes the game changes. You are not asked in between |
 | `/playtest games/<name>` | opens the game. **You play** and say what felt good, bad or confusing |
 | A fresh look | when all that was planned so far is built, the designer looks at a whole round of your game as somebody who sees it for the first time, and suggests at most three things that would do it the most good, each with what one sees now. **You say yes to each or leave it.** What you leave does not come again. After `/run-studio` only |
 | `/gate slice` | the first piece that can be played from start to end. **You decide** as before |
+| Your whole game | only when it has several places: while the first one is being built, the designer draws all the others, each with two or three sentences. **One click says yes to all of them, or you write below one what should be different there.** Each is built like its picture once the first piece has your yes. After `/run-studio` only |
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
 | `/experiment rallies end too fast` | suggests a few sets of numbers to try. **You say yes to that.** A program plays the game with each of them, and you play the few that are left. **You pick one, or none** |
 | `/map` | shows what is there, what is missing and one good next step. **You say what is done** |
@@ -191,8 +201,11 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 
 **Every new game has some things from its first minute**, so you need not ask for them: small sounds and a quiet tune, a pause with the key Escape,
 where one sets how loud both are and lets the game fill the whole screen, and a gamepad that works like the keys. As soon as your game counts points,
-it can keep the best score for the next day, too. The agents give all that the colours and the mood of your game. Nobody has listened to the sounds
-yet: programs have only measured them.
+it can keep the best score for the next day, too, and one that takes longer than a few minutes goes on where you closed it. The agents give all that
+the colours and the mood of your game. Nobody has listened to the sounds yet: programs have only measured them.
+
+**When your idea holds a secret**, such as "a fox finds out why it got dark", nobody in the studio decides what it is. The page tells you two or
+three short stories, and you click one, mix them or write your own. What the figures say in the game stands on the page too, and you can change any line.
 
 ## Play
 
@@ -205,7 +218,9 @@ python tools/godot_run.py play games/my-game
 It builds the newest state and opens the window. In the small Pong
 W and S or the arrow keys move the left paddle. F3 shows and hides the small line at the top left, which is for us.
 Escape pauses, M turns the sound off and on. F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
-again. On a Mac, and on some other laptops, hold the key fn with them. When you close the game, the line `New bug report:`
+again. On a Mac, and on some other laptops, hold the key fn with them. F2, or "Try other numbers" in the pause, shows a slider for each number that
+decides how your game feels: move one, and play on with it at once. What feels right you can keep, and the page asks whether your game shall
+have it. When you close the game, the line `New bug report:`
 names the folder.
 
 **To give your game to a friend**, make a program out of it. It needs neither Godot nor .NET nor this studio:

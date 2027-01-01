@@ -9,16 +9,20 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 
 - `PRINCIPLES.md`
 - `tools/records.py`
-- `templates/docs/`: the blank documents of a new game, of a ticket and of a gate brief
-- `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result
-  `tests/expected.json`, and the rules in `Assets/Sim/`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that
-  named Unity. The same final state is the proof that the rules did not change.
+- `templates/docs/`, the blank documents of a new game, of a ticket and of a gate brief: `concept.md`, `direction.md`, `gate-brief.md`, `kill-criteria.md`, `spec.md`, `ticket.md`
+- `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result `tests/expected.json`, and the
+  rules `Assets/Sim/Command.cs`, `Assets/Sim/GameFactory.cs`, `Assets/Sim/ISimulation.cs`,
+  `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tape.cs`, `Assets/Sim/Tuning.cs`,
+  `Assets/Sim/World.cs`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that named
+  Unity. The same final state is the proof that the rules did not change.
 - `tests/`: `test_d_fallback_append.py`, `test_m_ready_and_runs.py`
 
 ## Copied and changed
 
 | File | What differs |
 |------|--------------|
+| `templates/docs/design.md` | It has a heading for the story of a game that tells one. |
+| `templates/godot-game/Assets/Sim/Pong/PongGame.cs` | Its numbers stand in one list, each with its limits and with what it does in words for the person, who moves them while they play (`Assets/Sim/Numbers.cs`). The rules are the same: so is the final state. |
 | `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. What holds for every game lies in `EveryGame.cs`, apart from the game's own tests. |
 | `templates/godot-game/README.md`, `.gitignore` | Commands, folders and rules are Godot's. What F9 saves stays out of git: no ticket gets a copy while something in the game is not committed, and the log in it can name folders of the person's computer. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |
@@ -119,6 +123,8 @@ was written and tested for C# 9.
   Two for each processor, and at most 8: on 2026-12-31 the 52 tests of a frog game took 97 seconds in one go and 18 with 8 Godots on
   four processors, and all of them passed each time, also while other programs kept these processors more than busy.
 - The first frame can be long: up to 8 steps of the simulation run in it.
+- A program that is told to end (SIGTERM, as a Linux computer sends it when it is shut down) says nothing to the game: no close request, no
+  `_ExitTree`. So `Kept.cs` also writes every half a minute, and at most that much is lost. The cross of the window and `Quit` do reach the game.
 - Without a graphics card nearly all the time of a picture went into frames that nobody sees. `render_loop_enabled` does
   not keep Godot from drawing them when a game makes a polygon in each frame, and it stops the clock of the shaders. So
   `picture` puts only the window's viewport to sleep, until the last 5 frames: 2400 ticks of such a game took 6 seconds and

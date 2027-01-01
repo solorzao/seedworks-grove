@@ -24,8 +24,9 @@ Assets/Scenes/   the boot scene: one node with Boot.cs on it, which builds every
 Assets/Editor/   scripts that let Godot change its own files (see "Written by Godot").
 Assets/Tests/    the boot test, run only in the Godot tier of the checks: BootTest.cs is this game's own, EveryGame.cs holds for every game.
 SimTests/        dotnet console project that compiles Assets/Sim directly and tests it. This game's own are Tests.cs and Measure.cs
-                 (who plays when nobody is at the keys); EveryGame.cs and Program.cs hold for every game and never need a change.
-tests/           tapes/*.json (recorded command tapes) and expected.json (their state hashes).
+                 (who plays when nobody is at the keys); EveryGame.cs, Program.cs and Walk.cs hold for every game and never need a change.
+tests/           tapes/*.json (recorded command tapes) and expected.json (their state hashes). walks/*.txt, when there are any: ways
+                 through the game in words, and every run of the tests walks them.
 experiments/     one record per experiment on the game's numbers (see "Finding the right numbers").
 bugs/            bug reports from F9 (see "Replaying a bug bundle").
 ```
@@ -83,15 +84,23 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 ## The kit: words, dots, sounds and a tune
 
 A view stands on `Assets/Game/Kit/Stage.cs`. The head of that file is one page that names every helper: words and numbers, dots that fly,
-springs, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
+springs, night and lamps, hills that lie far away, snow and rain, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
 game as it is, under a name of its own in `Boot.cs`, with its pictures and its `Assets/ABOUT.txt`. Sounds and music are made of a formula, without a file:
 
 ```csharp
 private static readonly float[] Pick = Waves.Chime(880f);
-private static readonly Tune Night = new Tune(Mood.Calm, 7);   // in Begin: Sounds.Sing(Night);
+private static readonly Tune Song = new Tune(Mood.Calm, 7);    // in Begin: Sounds.Sing(Song);
 ```
 
-Nobody who builds here can hear, so this lists every sound, draws it, and says what somebody would hear as a fault, such as a click:
+A game with a story has a melody of its own, which comes back in each place in another mood, with another instrument:
+
+```csharp
+private static readonly Melody Fox = new Melody(4);             // or written out: new Melody("1:2 5:2 4 3 4:2 | ...")
+private static readonly Tune Lake = new Tune(Mood.Sad, 2, theme: Fox);
+Sounds.Moment(Fox);                                            // once, whole and bright: a lamp burns again, the end
+```
+
+Nobody who builds here can hear, so this lists every sound, draws it (in a tune the theme is gold), and says what somebody would hear as a fault, such as a click:
 
 ```powershell
 python tools/godot_run.py sounds <this game dir>
@@ -99,6 +108,9 @@ python tools/godot_run.py sounds <this game dir>
 
 The boot test fails at a fault that is certain. A game's own test asks in one line whether something was heard: `Played("Pick")`.
 How a tune feels, only a person can say: no one has listened to them yet.
+
+In a game that tells a story all that is said stands in `Assets/Talk.txt`, and no line of it in the code: the head of `Assets/Sim/Talk.cs` shows how
+that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Without that file there is nothing of it.
 
 ## Running the checks
 
@@ -147,6 +159,10 @@ Nothing of this needs a ticket. `Assets/Game/Frame.cs` says at its head what a g
 * **M** turns the sound off and on, **F11** is the whole screen and back.
 * What was set is there the next time (`Settings.cs`), and so is the best score: `Best.Take(points)` at the end of a round (`Best.cs`). No test,
   picture, recorded game or variant reads or writes either.
+* A game that takes longer than a few minutes goes on where somebody has closed it: `Kept.On();` in the `Begin` of its view (`Kept.cs`), and
+  nothing in its rules. It is written at the pause, when the game is closed and every half a minute, and the next time the game stands there
+  in the pause. Until a new game is two minutes old, "Begin again" reads "Back to where you were". When the rules or the numbers have
+  changed since, it begins anew and says so.
 * A gamepad is as good as the arrow keys, Space and Enter. `InputSource.cs` tells the rules of it as of keys, so it is on the tape.
 * `Assets/ABOUT.txt` tells somebody who plays what the game is, its keys and who made it. The pause reads it (`About.cs`).
 
@@ -314,6 +330,13 @@ PROBLEM E-0003: variant b: tuning: paddle_speed must be from 1 to 90000
 
 ```powershell
 python tools/godot_run.py picture <game> --played
+```
+
+**A walk in words.** What somebody does, in a few lines such as `x to 560000`, `again each 50 until talk = 0` and `mark the lamp
+burns`. The rules walk it, so it holds when a speed changes. `SimTests/Walk.cs` begins with all such lines:
+
+```powershell
+python tools/godot_run.py picture <game> --walk <file.txt>
 ```
 
 **The runner.** From this folder:

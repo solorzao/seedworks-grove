@@ -1,0 +1,197 @@
+"""The real game grows out of its sketch: what the sketch has is laid into the copy of the first ticket that builds something.
+
+Controls: C12 (it comes into a ticket's copy and lands like all work), C5 (what the stand-in and the tests need, the studio lays there and no builder).
+Principles: P4 (small steps), P6 (the person has played it, and what they liked stays).
+
+tools/worktree.py create does it, when `comes_from` names a sketch: the game is still the template's own, nothing of it was built, and the
+newest sketch can be played. Of Assets/ in the sketch's copy everything comes that its builder has made or changed, and what the sketch began
+with and the template has not:
+  Assets/Sim/Sketch.cs, class Sketch            Assets/Sim/OwlGame.cs, class OwlGame      `called` makes the word out of the short name
+  Assets/Game/SketchView.cs, and Sketch...      Assets/Game/OwlView.cs, and Owl...
+  Assets/Sim/StandIn.cs                         SimTests/StandIn.cs: who plays for a person belongs to the tests
+  Assets/ASSUMED.txt                            stays there: the page shows it beside the sketch
+The numbers that decide how it feels come with the rules (Assets/Sim/Numbers.cs), and where the person has found better ones while they played
+the sketch and keeps them (sketch.numbers), those stand there in their place. A sketch of an older studio has no such numbers: then
+GameFactory.cs names none, and refuses each that is set.
+Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. No sketch has counters, so one test of every
+game is red until the first ticket brings them. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
+What does not build or is red then stands in the ticket (`for_ticket`), and stops nothing. When the computer was too busy for that:
+  python tools/grow.py try <the game in the copy>
+
+Python stdlib only.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common as fc  # noqa: E402
+import records  # noqa: E402
+
+RULES, STAND_IN, FACTORY = "Assets/Sim/Sketch.cs", "Assets/Sim/StandIn.cs", "Assets/Sim/GameFactory.cs"
+BOOT = "Assets/Game/Boot.cs"
+SAMPLE, EXPECTED = "tests/tapes/sample.json", "tests/expected.json"
+LEFT = ("Assets/ASSUMED.txt",)
+SMALL = {"a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "with", "my", "your", "our", "his", "her"}
+MOVE = re.compile(r'[^\n]*new Command\(1, "move", y\)\);[^\n]*when Pong goes[^\n]*\n')  # the word that Pong has for "y", in InputSource.cs
+PLAYS = "return new Sketch();"
+REFUSES = """if (tuning != null)
+                foreach (KeyValuePair<string, int> one in tuning.Values) throw new System.ArgumentException("tuning: unknown value '" + one.Key + "'");
+            return new Sketch();"""
+SHOWN = 8
+LIMIT = 60  # seconds for .NET, which needs about ten: whoever makes the copy has a command that ends after 120
+
+
+def called(slug):
+    """The word by which the game's own classes are called: at most two words of its short name, up to the first small one behind them."""
+    words = [word for word in re.split(r"[^a-z0-9]+", slug.lower()) if word]
+    while len(words) > 1 and words[0] in SMALL:
+        words.pop(0)
+    some = []
+    for word in words[:2]:
+        if word in SMALL and some:
+            break
+        some.append(word.capitalize())
+    name = "".join(some) or "My"
+    return name if name[0].isalpha() else "The" + name
+
+
+def comes_from(game, fields):
+    """The sketch (sketch.of) out of which the ticket with these fields is to grow, or None."""
+    import older
+    import sketch
+    if not older.is_pong(game) or not older.is_first(game, fields):
+        return None
+    there = sketch.of(game)
+    return there if there and (there["copy"] / RULES).is_file() and (there["copy"] / STAND_IN).is_file() else None
+
+
+def begun_with(rules, numbers):
+    """The rules (bytes) with the numbers that the person has found in place of the first ones, and the names of those that do not stand there
+    as one number of its own, for whoever builds."""
+    left = []
+    for one in numbers:
+        rules, there = re.subn(rb'(new Number\(\s*"%s"\s*,\s*)%d\b' % (re.escape(one["name"]).encode("utf-8"), one["was"]), rb"\g<1>%d" % one["now"], rules)
+        if there != 1:
+            left.append(one["name"])
+    return rules, left
+
+
+def lay(game, name, given, changed, base, numbers=()):
+    """Put into `game` what the sketch has. given: {path in the game: bytes} of its Assets/. changed: the paths that its builder has changed or
+    made. base: reads what the sketch began with at a path. numbers: what the person has found while they played it (sketch.numbers).
+    Returns (the files that came, those that stand on a newer one and are not taken, the names of the numbers that could not be put in)."""
+    import older
+    game, came, own, left = Path(game), [], [], []
+
+    def renamed(data):
+        text = data.decode("utf-8", "surrogateescape")
+        text = re.sub(r"\bSketch(?=[A-Z]\w*\b)", name, re.sub(r"\bSketch\b", name + "Game", text))
+        return text.encode("utf-8", "surrogateescape")
+
+    def put(path, data):
+        (game / path).parent.mkdir(parents=True, exist_ok=True)
+        records.write_atomic(game / path, data)
+    for path in [*older.PONGS[:-1], *(one + ".uid" for one in older.PONGS[:2])]:
+        (game / path).unlink(missing_ok=True)
+    shutil.rmtree(game / "Assets/Sim/Pong", ignore_errors=True)
+    if (game / BOOT).is_file():  # the newest one: the sketch may have begun with that of an older studio
+        put(BOOT, (game / BOOT).read_bytes().replace(b"PongView", b"SketchView"))
+    for path, data in sorted(given.items()):
+        if path in LEFT or path.startswith("Assets/Tests/") or path.endswith((".uid", ".import", ".gdignore")):
+            continue
+        its, code = game / path, path.endswith(".cs")
+        if its.is_file() and path != FACTORY:  # a file of every game
+            if path not in changed:
+                continue
+            was = base(path)
+            if its.read_bytes() != was:
+                data, twice = older._merged(its.read_bytes(), was or b"", data, False)
+                if twice:
+                    own.append(path)
+                    continue
+        if path == FACTORY:
+            data = data.replace(PLAYS.encode(), REFUSES.encode())
+        where = "SimTests/StandIn.cs" if path == STAND_IN else re.sub(r"(?<=/)Sketch(?=\w*\.cs$)", name, path)
+        if path == RULES:
+            where = "Assets/Sim/%sGame.cs" % name
+            data, left = begun_with(data, numbers)
+        put(where, renamed(data) if code else data)
+        came.append(where)
+    for path in sorted((fc.studio_root() / "templates" / "grown").rglob("*.cs")):
+        where = path.relative_to(fc.studio_root() / "templates" / "grown").as_posix()
+        put(where, renamed(path.read_bytes()))
+        came.append(where)
+    if (game / BOOT).is_file():
+        put(BOOT, renamed((game / BOOT).read_bytes()))
+    keys = game / "Assets/Game/InputSource.cs"
+    if keys.is_file():
+        put("Assets/Game/InputSource.cs", MOVE.sub("", keys.read_bytes().decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape"))
+    return came, own, left
+
+
+def record(game, limit=LIMIT):
+    """Record the sample tape of the game and its hash, and play its tests. Returns what is not as it should be, as lines."""
+    import checks
+    import godot_run
+    game, late = Path(game), time.monotonic() + limit
+    if shutil.which("dotnet") is None:
+        return ["dotnet was not found, so nobody knows whether it builds, and %s is still that of Pong" % SAMPLE]
+    try:
+        of = checks.Runner(game)
+        of.run = lambda cmd, _=0: godot_run.completed(cmd, game, max(1, late - time.monotonic()))
+        built, wrong = of.build()
+        if not built:
+            return ["it does not build: %s" % records.one_line(wrong)]
+        of.simtests("--record-sample=%s" % (game / SAMPLE))
+        tape = re.search(r"(?m)^STATE_HASH=([0-9a-f]+)\s*$", of.simtests("--replay=%s" % (game / SAMPLE)).stdout)
+        if not tape:
+            return ["the sample tape could not be recorded"]
+        records.write_atomic(game / EXPECTED, ('{\n  "sample.json": "%s"\n}\n' % tape[1]).encode("ascii"))
+        red = ["red: " + records.one_line(name + ": " + why) for name, why in re.findall(r"(?m)^  FAIL  (.*)\n\s+(.*)$", of.simtests().stdout)]
+        return red[:SHOWN] + (["and %d more are red" % (len(red) - SHOWN)] if len(red) > SHOWN else [])
+    except subprocess.TimeoutExpired:
+        for half in ("bin", "obj"):  # a build that was stopped leaves files behind that are empty, and the next one takes them for whole
+            shutil.rmtree(game / "SimTests" / half, ignore_errors=True)
+        return ["nobody knew whether it builds, for the computer was busy, and %s may still be that of Pong. First of all:  python tools/grow.py try %s" % (
+            SAMPLE, fc.typed(game))]
+    except OSError as e:
+        return ["it could not be tried: %s" % e]
+
+
+def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=()):
+    """The lines for the ticket's Evidence. found: the numbers that the person has found in the sketch. left: the names of those that are not in."""
+    def each(some):
+        return ", ".join("%s %s (it was %s)" % (one["name"], one["now"], one["was"]) for one in some)
+    kept, open_ = ([one for one in found if (one["name"] in left) is out] for out in (False, True))
+    return ["The game grows out of the sketch %s: its rules are `Assets/Sim/%sGame.cs` now, its view `Assets/Game/%sView.cs`, and its pictures, sounds and words are there "
+            "(%d files). It plays as the sketch did, and nobody writes anew what is there." % (tid, name, name, len(came)),
+            "- qa: `SimTests/StandIn.cs` is the sketch's stand-in, `SimTests/Measure.cs`, `SimTests/Tests.cs` and `Assets/Tests/BootTest.cs` know this game, and the sample tape is its own.",
+            "- builder: what the spec has and the sketch has not, first %sthe counters, in the rules and in `Assets/Sim/GameFactory.cs`." % (
+                "" if has_numbers else "its numbers, a list as in the head of `Assets/Sim/Numbers.cs`, and "),
+            *(["- Its numbers stand in the `Numbers` of its rules%s." % (kept and ", and those among them that the person has found while they played the sketch: " + each(kept))]
+              if has_numbers else []),
+            *(["- builder: the person has found these numbers while they played the sketch, and the rules do not have them yet: %s." % each(open_)] if open_ else []),
+            *("- `%s` of the sketch was not taken: it had changed the same lines as the newer one. Whoever needs its change brings it over." % path for path in own),
+            *("- At the beginning %s" % line for line in wrong)]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="The real game grows out of its sketch.")
+    ap.add_argument("command", choices=("try",))
+    ap.add_argument("game_dir", metavar="copy", help="the game in the ticket's copy")
+    game = Path(ap.parse_args(argv).game_dir).resolve()
+    if not (game / "SimTests/StandIn.cs").is_file():
+        sys.stderr.write("STOP nothing was laid in here from a sketch: %s\n" % game)
+        return 1
+    wrong = record(game, 500)
+    print("\n".join(wrong) or "It builds, its sample tape is recorded, and its tests are green.")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

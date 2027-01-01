@@ -542,6 +542,15 @@ class FoldersThatMatterTests(InProcess):
 
 
 class WhatElseTheBuilderLeavesAloneTests(InProcess):
+    def test_gits_settings_are_written_by_no_agent(self):
+        """One line there sends the question for a newer studio to another place."""
+        for role in ("tech-lead", "qa", "system", "builder"):
+            for rel in (".git/config", ".git/config.worktree", "games/pong/.git/config", "../.gitconfig", "../.config/git/config"):
+                with self.subTest(role=role, rel=rel):
+                    self.assertEqual(self.control(self.root / rel, role), "C12")
+            self.assertIsNone(self.control(self.tmp / "app" / "config", role))
+        self.assertIsNone(self.control(self.root / ".git/config", "human"))
+
     def test_gits_own_files(self):
         """C12: a hook or a setting in .git runs for whoever uses git next."""
         self.make_game(self.root / "games" / "pong")
@@ -549,7 +558,7 @@ class WhatElseTheBuilderLeavesAloneTests(InProcess):
                     "games/pong/.git"):
             with self.subTest(rel=rel):
                 self.assertEqual(self.control(rel), "C12")
-                self.assertIsNone(self.control(rel, "qa"))
+                self.assertEqual(self.control(rel, "qa"), "C12" if rel.endswith("config") else None)
         for rel in (".gitignore", "games/pong/.gitignore", ".github/x.yml", "games/pong/Assets/git/a.cs"):
             with self.subTest(rel=rel):
                 self.assertIsNone(self.control(rel))

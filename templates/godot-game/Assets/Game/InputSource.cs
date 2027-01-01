@@ -151,10 +151,23 @@ namespace Game.Runtime
             return pad == _pad;
         }
 
-        /// <summary>A game that begins anew has not been told where the mouse is.</summary>
-        public static void Forget()
+        /// <summary>A game that begins anew, or goes on from a recording, has not been told where the mouse is. down: the last that it has heard of
+        /// its button is that it went down.</summary>
+        public static void Forget(bool down = false)
         {
             _point = Nowhere;
+            _down |= down;
+        }
+
+        /// <summary>As at the start of the program: nothing has been pressed, and the mouse has not moved. For the tests, which play many games in one.</summary>
+        public static void Anew()
+        {
+            Ignored.Clear();
+            Came.Clear();
+            Pads.Clear();
+            _clicked = _down = _mouse = false;
+            _point = Nowhere;
+            _pad = -1;
         }
 
         /// <summary>
