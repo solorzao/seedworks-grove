@@ -321,12 +321,12 @@ class CopyTests(Repos):
         for gone in ("Assets/Game/View.cs", "Assets/Tests"):
             self.assertFalse((self.copy_of("T-0003") / gone).exists(), gone)
 
-    def test_it_is_done_when_all_is_saved_and_a_picture_and_a_film_of_it_are_there(self):
+    def test_it_is_done_when_all_is_saved_and_a_picture_of_it_is_there_and_nobody_waits_for_its_film(self):
+        """A film takes longer than the whole sketch where no graphics card draws it, and nobody needs it to play."""
         copy = self.made()
-        for there, missing in (((), "no picture and no film of it"), (("look.png",), "no film of it"), (("look.png", "film.png"), None)):
-            write(copy / ".studio", dict.fromkeys(there, "x"))
-            if missing:
-                self.assertEqual((1, True), (self.done()[0], missing in self.done()[1]), self.done()[1])
+        code, said = self.done()
+        self.assertEqual((1, True), (code, "no picture of it is there" in said), said)
+        write(copy / ".studio", {"look.png": "x"})
         write(copy, {"Assets/Game/New.cs": "x\n"})
         code, said = self.done()
         self.assertEqual((1, True), (code, "is saved" in said), said)
@@ -336,8 +336,6 @@ class CopyTests(Repos):
         code, said = self.done()
         self.assertEqual((1, True, True), (code, "Assets/Game/New.cs was changed after its picture" in said, "sketch.py try" in said), said)
         os.utime(copy / ".studio/look.png", (later, later))
-        self.assertEqual(1, self.done()[0], "the film is still the old one")
-        os.utime(copy / ".studio/film.png", (later, later))
         with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
             self.assertIn("BLOCKED [C12]", self.done()[1])
         self.assertIsNone(sketch.of(self.game))

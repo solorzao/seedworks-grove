@@ -393,7 +393,7 @@ the next tests are written meanwhile. T-0002 gets no yes and does not land befor
 A `sketch` is something to play before there is a plan. `create` lays `templates/sketch/` over the game in its copy, and takes out what
 `AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
 builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
-saved, or no picture and film of it lie there. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
+saved, or no picture of it lies there; its film may come later. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
 copy of one that is done, and its branch stays. On another computer `python tools/carry.py fetch` makes the copy of one that is in `review` or
 `done`, until it was taken away somewhere. Its pictures, which no commit of the game holds, go along on a branch of their own.
 

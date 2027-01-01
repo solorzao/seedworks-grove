@@ -82,8 +82,8 @@ experiment_ref="E-0001")`): the command line offers neither the kind nor the ref
 out when there is no experiment.
 
 A sixth kind, `sketch`, is the first sketch of a game: something to play before there is a plan. Only tools/sketch.py makes it. Its
-`done` means that it is there to be played, and is refused while something in its copy is not saved, or no picture and film of it lie
-there, or something in it was changed after them.
+`done` means that it is there to be played, and is refused while something in its copy is not saved, or no picture of it lies there,
+or something in it was changed after that. Its film may come later, or not at all: drawing one without a graphics card takes minutes.
 
 C28: `--part` labels the ticket with one part of the game map (catalog/game-map.json), written
 as a last front-matter line, `part: core-loop`. A ticket with no part has no such line. A
@@ -561,16 +561,15 @@ def _nothing_to_play(project_dir, tid):
         copy = worktree.settled_copy(worktree.find_place(project_dir), tid, "nobody can play it as it is")
     except (worktree.Stop, OSError) as e:
         return str(e)
-    seen = [copy.game / file for file in (godot_run.LOOK, godot_run.FILM)]
-    missing = [what for what, file in zip(("picture", "film"), seen) if not file.is_file()]
-    if missing:
-        wrong = "no %s of it is there, so nobody has seen it yet" % " and no ".join(missing)
+    seen = copy.game / godot_run.LOOK  # and not the film: without a graphics card it can take longer than all the rest, and nobody needs it to play
+    if not seen.is_file():
+        wrong = "no picture of it is there, so nobody has seen it yet"
     else:
-        since = min(file.stat().st_mtime for file in seen)
+        since = seen.stat().st_mtime
         changed = [path for path in (copy.game / "Assets").rglob("*") if path.suffix in DRAWN and path.stat().st_mtime > since]
         if not changed:
             return None
-        wrong = "%s was changed after its picture and its film were made, so they show an older one" % changed[0].relative_to(copy.game).as_posix()
+        wrong = "%s was changed after its picture was made, so it shows an older one" % changed[0].relative_to(copy.game).as_posix()
     return "%s:  python tools/sketch.py try %s\nand then the line that this gives." % (wrong, fc.typed(copy.game))
 
 
