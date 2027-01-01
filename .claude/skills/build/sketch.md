@@ -8,7 +8,7 @@ A person who has never made a game has an idea. You make a small game of it, qui
 
 ## The order of the work
 1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>` (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` the head of `Assets/Game/Kit/Stage.cs`, which names every helper, `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, and no more. The copy is a small game: a dot collects three things. Pause, settings and gamepad are there, rules and drawing are yours. The person's words count most, above all what they have said about an earlier sketch.
-2. **Rules and stand-in, both at one go**: `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`. Only what makes it a game: a beginning, an end, a new round.
+2. **Rules and stand-in, both at one go**: `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`. Only the rules it needs: a beginning, an end, a new round.
    - `click` is 1, and 0 when the button of the mouse is let go. `point_x` and `point_y` go below 0 and beyond 960 and 540 in a window of another shape. They are places in the picture: when a camera moves, the rules keep its place and add it.
    - The first key of the game begins the round, and there is no title page. A round takes half a minute to two.
    - What the idea names is the clock and the danger, and one sees it coming: a storm that draws nearer, and not a bare number.

@@ -158,13 +158,13 @@ project.godot                Godot's settings. Only Godot writes it (C24)
 README.md                    how the game is built up, for whoever works on it
 .gitignore
 Assets/
-  Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9)
+  Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9). In a game that tells a story, Talk.cs
+                             reads all that is said in it from a Talk.txt beside Sim/
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
   ORIGINS.txt                where each picture, sound and font comes from
   ABOUT.txt                  what the game is, its keys and who made it, for whoever plays: the pause shows it
-  Talk.txt                   in a game that tells a story: all that is said in it. Sim/Talk.cs reads it, and the page shows it
   Scenes/                    Boot.tscn, the only scene. Only Godot writes it (C24)
   Editor/                    scripts that let Godot change its own files (godot_run.py edit)
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs
@@ -186,7 +186,7 @@ A tool adds these when they are needed:
 | `<game>/game-map.json` | `tools/new_game.py`, `tools/game_map.py` | which parts of `catalog/game-map.json` this game needs, why not, and what is done |
 | `<game>/Assets/tuning.json` | `tools/experiment.py` (`apply`) | the numbers the game plays with. Without it: the defaults in the rules |
 | `<game>/Assets/ABOUT.txt` | the template, the agent `builder` | what somebody who plays reads: what the game is, its keys, who made it, known problems. `tools/program.py` makes `READ ME.txt` of it |
-| `<game>/Assets/Talk.txt` | the agent `builder`, after the person's `Story` in `docs/design.md` and their wishes | what the figures say: a heading for each moment, and below it "Name: words". The rules read it (`Assets/Sim/Talk.cs`), and the page shows it. Most games have none |
+| `<game>/Assets/Talk.txt` | the agent `builder`, after the story on the person's own page and their wishes | what the figures say: a heading for each moment, and below it "Name: words". The rules read it (`Assets/Sim/Talk.cs`), and the page shows it. Most games have none |
 | `<game>/Assets/Art/icon.svg` | the agent `builder` | the game's icon, when somebody has drawn one. Without it `tools/program.py` makes one from the game's pictures |
 | `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
