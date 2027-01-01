@@ -298,7 +298,7 @@ T-0001: backlog -> building
 E-0001: applied a (T-0001)
 ID   CHECK               STATUS   DETAIL
 C7   static gate         PASS     build clean; lint clean (9 Sim files); game.json valid
-C8   boot smoke          PASS     all 34 tests passed; smoke 600 ticks ok (game tuning); not started in Godot
+C8   boot smoke          PASS     all 39 tests passed; smoke 600 ticks ok (game tuning); not started in Godot
 C9   determinism         PASS     1 tape(s) x2 processes identical and match expected.json
 C25  request contract    PASS     3 catalog topics valid; no requests; 1 ticket checked
 C27  experiment contract PASS     1 experiment valid (1 decided); tuning matches E-0001
