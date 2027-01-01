@@ -2340,6 +2340,12 @@ class PictureTests(TempFolder):
         self.assertEqual(played.call_args.args[2:4], (3, 1))
         self.assertIn("--ended=44,66,155,177,200", self.cmd)
         self.assertEqual(godot_run.film_in(self.game / godot_run.FILM)["moments"], 34)
+        played.return_value = (self.tape(ticks=4000), [range(2000, 2150)], 1400)
+        with mock.patch.object(self, "file", None), mock.patch.object(godot_run, "_round", played):
+            self.assertIsNone(self.picture(says=["tape: seed 7, 4000 ticks"], played=True))
+            self.assertIn("--film-ticks=" + ",".join(map(str, range(1400, 2000, 6))), self.cmd, "ten seconds from where the round says")
+            self.assertIsNone(self.picture(says=["tape: seed 7, 4000 ticks"], played=True, ticks=[300]))
+        self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")], "one moment of it is no film")
 
     def test_the_round_and_the_picture_together_end_before_the_shell_of_the_agent_does(self):
         clock, tape = [1000.0], self.tape(ticks=7200)
