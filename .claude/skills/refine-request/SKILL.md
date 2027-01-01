@@ -61,9 +61,11 @@ Run every command from the studio root (the folder that holds `tools/`).
 
 ## The interview
 
-In a run (`/run-studio`) all that is open goes into one question on the page: see "Instead of
-asking" there. Its item `request` ends where the draft is ready, for the page shows the
-recommendation out of the record and takes the yes.
+In a run (`/run-studio`) what is open goes onto one card on the page, the three questions that
+change the most: see "Instead of asking" there. For the others take what you would suggest, and
+say so in the recommendation. A yes that they have clicked already (`decides`) is not asked for
+again: only what its card did not say goes into `needs_yes`. The item `request` ends where the
+draft is ready, for the page shows the recommendation out of the record and takes the yes.
 
 One question per message, then wait. Never send two questions, and never send an interview
 question together with the recommendation.

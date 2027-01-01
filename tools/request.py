@@ -515,8 +515,8 @@ def begun_by(rid, events):
 
 
 def begin(project_dir, rid):
-    """approve() for what the person has asked for in their own words, when they have decided that the studio need not ask them again.
-    Returns 0, or 1 when refused: then it waits for their click as every other."""
+    """approve() for what the person has asked for in their own words, when they have decided that the studio need not ask them again, and for
+    what they have said yes to in an answer, by a click on its very sentence. Returns 0, or 1 when refused: then it waits for their click as every other."""
     if _builder(project_dir, "begin %s" % (rid,)):
         return 1
     role = fc.current_role()
