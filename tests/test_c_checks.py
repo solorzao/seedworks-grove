@@ -939,7 +939,10 @@ class CheckRunTests(unittest.TestCase):
 
     def test_a_test_of_the_rules_that_stands_still_is_named_and_the_others_may_take_as_long_as_they_need(self):
         says = "import sys, time\nfor n in range(5):\n    time.sleep(%s)\n    print('  PASS  test %%d' %% n, flush=True)\nprint('ALL 5 TESTS PASSED')\n"
-        for each, limit, stood in (("0.9", 4, None), ("20 if n == 2 else 0", 4, 'the test after "test 1"'), ("20", 1, "the first test")):
+        talks = "0)\n    while n == 1 and time.sleep(0.1) is None and time.monotonic() < ends:\n        print(time.monotonic(), flush=True"  # in a loop, and ever another line
+        says = says.replace("for n", "ends = time.monotonic() + 15\nfor n", 1)
+        for each, limit, stood in (("0.9", 4, None), ("20 if n == 2 else 0", 4, 'the test after "test 1"'), ("20", 1, "the first test"),
+                                   (talks, 3, 'the test after "test 0"')):
             runner = checks.Runner(self.game)
             runner._built, runner.dotnet = (True, ""), sys.executable
             program = Path(runner._folder or self.tmp, "bin", "SimTests", "debug", "SimTests.dll")
