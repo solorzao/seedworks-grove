@@ -104,6 +104,30 @@ class WhatIsShown(WalkCase):
         self.assertEqual(names, [str(folder / "01-at-bruno.png"), "02-mark.png", "03-the-lamp-90.png"])
         self.assertEqual(sorted(path.name for path in folder.iterdir()), ["01-at-bruno.png", "02-mark.png", "03-the-lamp-90.png", "mine.png"])
 
+    def test_the_marks_are_the_moments_and_what_stopped_the_walk_comes_last_with_its_picture(self):
+        engine, file = self.tmp / "godot", self.tmp / "pictures/a.png"
+        engine.write_text("", encoding="utf-8")
+
+        def walked(game, work, walk, to, report):
+            to.parent.mkdir(exist_ok=True)
+            to.write_text('{"seed": 1, "ticks": 90, "commands": [[40, 1, "move", 1]]}', encoding="utf-8")
+            return [(20, "begun"), (20, "the same"), (90, "it stopped here")], "the walk stopped in line 3"
+
+        def godot(cmd, cwd, timeout, watch, also=None):
+            self.given = dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
+            watch("tape: seed 1, 90 ticks")
+            for path in (self.given["picture"], *(Path(self.given["each"]) / f"{tick}.png" for tick in self.given["ticks"].split(","))):
+                Path(path).write_bytes(b"picture")
+            return godot_run.Ran(0, "Godot Engine v4.8.stable.mono.official.ab\n", "", 1)
+        with mock.patch.object(godot_run, "binary", return_value=engine), mock.patch.object(godot_run, "_walked", walked), \
+                mock.patch.object(godot_run, "prepare", lambda godot, game, to, keep, tape: (to / "Assets").mkdir(parents=True)), \
+                mock.patch.object(godot_run, "_screen", return_value=[]), mock.patch.object(godot_run, "run", godot):
+            problem = godot_run.picture(self.game, file, walk="a.txt", report=self.said.append)
+        self.assertEqual((self.given["ticks"], "film" in self.given, "fullest" in self.given), ("20,90", False, False), "the person's page keeps its pictures")
+        self.assertEqual(sorted(path.name for path in file.with_suffix("").iterdir()), ["01-begun.png", "02-the-same.png", "03-it-stopped-here.png"])
+        self.assertIn("after tick 20, 90", self.said[0])
+        self.assertTrue(str(problem).startswith("the walk stopped in line 3"), problem)
+
     def test_it_goes_without_what_makes_another_recording(self):
         with mock.patch.object(godot_run, "binary", return_value=self.tmp):
             for more in ({"tape": "a.json"}, {"played": True}, {"ticks": [5]}, {"tuning": "a.json", "variant": "E-0001/a"}):

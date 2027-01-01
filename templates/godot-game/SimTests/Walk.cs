@@ -42,7 +42,8 @@ namespace SimTests
 
         private readonly World _world;
         private readonly Watch _watch;
-        private List<KeyValuePair<string, string>> _before; // the state at the mark before
+        private Dictionary<string, string> _before;          // the state at the mark before
+        private int _marked;                                 // and its tick
 
         private sealed class Stopped : Exception { public Stopped(string why) : base(why) { } }
 
@@ -61,7 +62,7 @@ namespace SimTests
             Tape.Tuning = tuning;
             _world = GameFactory.CreateWorld(seed, tuning);
             _watch = new Watch(_world);
-            _before = _watch.State;
+            _before = _watch.Kept();
             int at = 0;
             try
             {
@@ -210,11 +211,17 @@ namespace SimTests
             string called = name;
             while (Marks.Any(mark => mark.Value == called)) called = name + " " + ++twin;
             Marks.Add(new KeyValuePair<int, string>(_world.Tick, called));
-            List<KeyValuePair<string, string>> now = _watch.State;
-            HashSet<KeyValuePair<string, string>> then = new HashSet<KeyValuePair<string, string>>(_before);
-            List<KeyValuePair<string, string>> other = now.Where(one => !then.Contains(one)).OrderBy(one => _watch.Count(one.Key)).ToList(); // what changes seldom says most
-            Said.Add("MARK " + _world.Tick + " " + called + " | " + string.Join(" ", other.Take(Few).Select(Shown)));
-            _before = now;
+            // What changes seldom says most
+            Said.Add("MARK " + _world.Tick + " " + called + " | " + string.Join(" ", _watch.State.Where(IsNews).OrderBy(one => _watch.Count(one.Key)).Take(Few).Select(Shown)));
+            _before = _watch.Kept();
+            _marked = _world.Tick;
+        }
+
+        /// <summary>Is it something else than at the mark before, and no clock that only went on?</summary>
+        private bool IsNews(KeyValuePair<string, string> one)
+        {
+            if (!_before.TryGetValue(one.Key, out string was)) return true;
+            return was != one.Value && !(long.TryParse(was, out long then) && long.TryParse(one.Value, out long now) && now - then == _world.Tick - _marked);
         }
 
         private static string Shown(KeyValuePair<string, string> one) { return one.Key + "=" + one.Value; }
@@ -433,6 +440,7 @@ namespace SimTests
                 }
             }
 
+            public Dictionary<string, string> Kept() { return new Dictionary<string, string>(_last); }
             public int Count(string name) { return _count[name]; }
             public int Since(string name) { return _since[name]; }
 
