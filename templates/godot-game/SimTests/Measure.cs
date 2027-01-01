@@ -8,6 +8,12 @@
 // `const int hand = 1;` as the first line (the fair one) and its tables beside it, its Over becomes Over, and what it
 // knows of the sketch's rules gets the names of the real ones.
 //
+// Where somebody walks on a Land (Assets/Sim/Land.cs) it only says where it wants to go, round houses and trees and not up a cliff:
+//     bool can = Isle.Ground.Way(g.X, g.Z, toX, toZ, 2500, IslandGame.Step, out int dx, out int dz, Isle.Wood, Isle.Houses);
+//     if (dx != 0) doing.Add(new Command(1, "x", Math.Sign(dx)));
+//     if (dz != 0) doing.Add(new Command(1, "y", Math.Sign(dz)));
+// 2500 is a little less than the 3 metres from which one can talk there. Both are 0 when it is there, and can is false when nobody gets there.
+//
 // Protected by control C5: the builder role may not edit this file.
 
 using System.Collections.Generic;

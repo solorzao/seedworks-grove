@@ -111,6 +111,7 @@ tools/
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
   godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
+  godot_land.cs              draws a land of a game from above, and says how one gets to a place in it, for an agent. Without Godot
   godot_sounds.cs            lists the sounds of a game there and draws them, for an agent, who cannot hear
   godot_play.cs              lets the stand-in of an older game play a round for it; the others do it themselves (SimTests/Program.cs)
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
