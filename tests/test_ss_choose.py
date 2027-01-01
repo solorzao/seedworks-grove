@@ -20,6 +20,7 @@ import drafts  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import server  # noqa: E402
+import star as its_star  # noqa: E402
 import studio_view  # noqa: E402
 import styles  # noqa: E402
 import wish  # noqa: E402
@@ -39,13 +40,25 @@ def lay(game, *names, views=styles.VIEWS):
             (game / styles.MADE / ("%s-%s.webp" % (name, view))).write_bytes(pretended(name + " " + view))
 
 
+def knows_styles(game):
+    file = game / studio_view.KNOWS_STYLES
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("// styles", encoding="utf-8")
+
+
 class Drawn:
     """A game with three drawings, two of them in two styles."""
     def draw(self):
         (self.game / drafts.FOLDER).mkdir(parents=True, exist_ok=True)
         for n, name in enumerate("abc", 1):
             (self.game / drafts.FOLDER / (name + ".svg")).write_text(SVG % n, encoding="utf-8")
+        knows_styles(self.game)
         lay(self.game, "a-water", "a-pixel", "b-water", "b-pixel")
+
+    def knows_styles(self):
+        file = self.game / studio_view.KNOWS_STYLES
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("// styles", encoding="utf-8")
 
     def look(self, **changes):
         choices = [dict({"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n}, styles=["water", "pixel"]) for n in "ab"]
@@ -57,6 +70,7 @@ class TheClick(Drawn, TalkBase):
     def setUp(self):
         super().setUp()
         self.draw()
+        self.knows_styles()
 
     def asked(self, **changes):
         return self.ask(self.look(**changes), title="How shall it look?", about=["demo look"])
@@ -114,7 +128,6 @@ class TheClick(Drawn, TalkBase):
         self.assertEqual(styles.chosen(self.game), "")
         lay(self.game, "now-pixel", views="123")
         styles.take(self.game, "pixel")
-        question.fc.emit("style.taken", "Pixel art", project="demo", actor="human", data={"style": "pixel"})
         question.write(qid)
         question.close(qid, "It will look like that.")
         self.assertEqual(styles.chosen(self.game), "pixel")
@@ -132,11 +145,6 @@ class TheRoutes(Drawn, RouteBase):
 
     def of_game(self):
         return json.loads(self.ask("GET", "/api/studio")[2])["games"][0]
-
-    def knows_styles(self):
-        file = self.game / studio_view.KNOWS_STYLES
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("// styles", encoding="utf-8")
 
     def test_the_gallery_has_every_style_of_which_there_is_an_example(self):
         static = self.root / "static"
@@ -165,17 +173,17 @@ class TheRoutes(Drawn, RouteBase):
         begun.assert_not_called()
 
     def test_what_is_asked_for_is_drawn_once_and_not_twice_at_the_same_time(self):
-        self.knows_styles()
+        knows_styles(self.game)
         with mock.patch.object(server, "_styles", None), mock.patch.object(server, "_until_closed"), \
                 mock.patch.object(server, "_start_apart", return_value=(None, self.root / "styles-x.log")) as begun:
             self.assertEqual([self.told(do="show")[0] for _ in range(2)], [200, 409])
             self.assertTrue(self.of_game()["styles"]["making"])
         self.assertEqual([call.args[0] for call in begun.call_args_list], [["styles.py", "again", str(self.game)]])
 
-    def test_only_what_they_have_seen_whole_can_be_taken_and_then_it_is_the_star(self):
-        self.knows_styles()
+    def test_only_what_they_have_seen_can_be_taken_and_then_it_is_the_star(self):
+        knows_styles(self.game)
         lay(self.game, "now-pixel", views="123")
-        lay(self.game, "now-comic", views="12")
+        lay(self.game, "now-comic", views="23")
         self.assertEqual([one["id"] for one in self.of_game()["styles"]["shown"]], ["pixel"])
         self.assertIsNone(self.of_game()["star"])
         for style in ("comic", "water", "", None, "../x"):
@@ -186,10 +194,12 @@ class TheRoutes(Drawn, RouteBase):
         star = self.of_game()["star"]
         self.assertEqual((star["style"], star["name"], len(star["views"])), ("pixel", styles.styles()["pixel"]["name"], 3))
         self.assertEqual(self.ask("GET", star["views"][0])[2], pretended("now-pixel 1"))
-        self.assertEqual([(e["actor"], e["data"]) for e in self.log() if e["type"] == "style.taken"], [("human", {"style": "pixel"})])
+        taken = [e for e in self.log() if e["type"] == "style.taken"]
+        self.assertEqual([(e["actor"], e["data"]["style"], e["data"]["was"]) for e in taken], [("human", "pixel", "")], "one click is written down once")
+        self.assertEqual(its_star.faults(self.game), [], "C7 finds it as the person has taken it")
 
     def test_a_click_that_comes_from_no_page_takes_nothing(self):
-        self.knows_styles()
+        knows_styles(self.game)
         lay(self.game, "now-pixel", views="123")
         self.assertEqual(self.ask("POST", "/api/styles", {"project": "demo", "do": "take", "style": "pixel"}, {"Origin": None})[0], 403)
         self.assertEqual(styles.chosen(self.game), "")

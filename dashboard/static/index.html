@@ -1089,6 +1089,95 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look canvas.over { opacity: 0; transition: opacity .6s; pointer-events: none; }  /* the film goes over into the picture, which is of another moment */
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
 .look canvas[hidden], .look:has(> img[hidden]):not(:has(> canvas)), .look:has(> img[hidden]):not(:has(.link:not([hidden]))) { display: none; }  /* neither a picture nor a film */
+/* ==== how the game runs: what it comes to, five numbers, and while somebody plays how they move ==== */
+#pulse { margin-top: 34px; container-type: inline-size; }
+.runs-room { --tone: var(--edge); --pale: var(--quiet); }
+.runs-room .good { --tone: var(--grow); --pale: var(--grow-pale); } .runs-room .fair { --tone: var(--yours); --pale: var(--yours-pale); } .runs-room .poor { --tone: var(--stop); --pale: var(--stop-pale); }
+.runs-room > header p { font-size: var(--t-sm); color: var(--ink-soft); }
+.comes-to { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: var(--r-md); background: var(--pale); }
+.comes-to > i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--ink); border-radius: 50%; background: var(--tone); }
+.comes-to b { display: block; font-family: var(--display); font-weight: 700; font-size: var(--t-md); line-height: 1.25; letter-spacing: -0.01em; }
+.comes-to small { display: block; margin-top: 3px; font-size: var(--t-sm); color: var(--ink-soft); }
+.gauges { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 10px; }
+.gauges > li { display: grid; min-width: 0; }
+.gauges > .more:nth-child(n) { grid-column: 1 / -1; }
+.gauge { position: relative; display: grid; grid-template-rows: 2.5em auto auto 7px 30px; gap: 6px; align-content: start; width: 100%; padding: 11px 12px 10px; border: 1.5px solid var(--hair); border-radius: var(--r-md); background: var(--card); text-align: left; }
+button.gauge:hover { border-color: var(--ink); }
+button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yours); }
+.gauge .what { font-size: var(--t-sm); font-weight: 600; line-height: 1.2; }
+.gauge .what small { font-weight: 400; font-size: var(--t-xs); color: var(--ink-soft); white-space: nowrap; }
+.gauge .big { font-family: var(--display); font-weight: 800; font-size: 2rem; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
+.gauge .big small { font-family: var(--body); font-weight: 600; font-size: var(--t-sm); letter-spacing: 0; margin-left: 3px; }
+.gauge .big.none { font-size: var(--t-lg); color: var(--edge); line-height: 2rem; }
+.gauge .word { display: flex; gap: 6px; align-items: baseline; font-size: var(--t-sm); line-height: 1.25; }
+.gauge .word i { flex: none; width: 10px; height: 10px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--tone); }
+.bar-of { height: 7px; border-radius: 4px; background: var(--hair); overflow: hidden; }
+.bar-of i { display: block; height: 100%; border-radius: 4px; background: var(--tone); }
+.line-of { width: 100%; height: 30px; overflow: visible; }
+.line-of path { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.line-of .end { stroke: var(--ink); stroke-width: 6; }
+.runs-room .more { padding: 14px 16px 16px; border-radius: var(--r-md); background: var(--quiet); display: grid; gap: 12px; }
+.runs-room .more h3, .slowest h3, .shall h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
+.runs-room .more p { max-width: 42em; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: var(--t-sm); }
+.facts div { display: flex; gap: 7px; align-items: baseline; }
+.facts dt { color: var(--ink-soft); } .facts dd { font-weight: 700; }
+.pieces { display: grid; grid-template-columns: minmax(0, 15em) minmax(40px, 1fr) auto; gap: 7px 12px; align-items: center; font-size: var(--t-sm); line-height: 1.3; }
+.pieces li { display: contents; }
+.pieces .how-much { height: 12px; }
+.pieces .how-much i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--edge); }
+.pieces li:first-child .how-much i { background: var(--tone); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pieces li:first-child :is(.f, .num) { font-weight: 700; }
+.pieces .num { text-align: right; } .pieces .clamp { -webkit-line-clamp: 2; }
+.slowest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 16px; border: 1.5px solid var(--hair); border-radius: var(--r-md); }
+.slowest.seen { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; align-items: center; }
+.slowest img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: var(--line-calm); border-radius: var(--r-sm); background: var(--ink); }
+.shall { display: grid; gap: 8px; margin-top: 4px; }
+.runs-on { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1.5px solid var(--ink); border-radius: 18px; overflow: clip; }
+.runs-on button { flex: 1 1 auto; padding: 6px 15px; border: 0; background: none; font-size: var(--t-sm); font-weight: 600; }
+.runs-on button + button { border-left: 1.5px solid var(--ink); }
+.runs-on button:hover { background: var(--quiet); } .runs-on button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.runs-on :focus-visible { outline-offset: -4px; }
+/* while somebody plays */
+.runs-room .on-air { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--ink); }
+.on-air i { width: 11px; height: 11px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--stop); animation: on-air 2s ease-in-out infinite; }
+.on-air.still i { background: var(--card); animation: none; }
+@keyframes on-air { 50% { opacity: .35; } }
+.gauge .where { font-size: var(--t-sm); color: var(--ink-soft); line-height: 1.3; }
+.now-runs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.now-runs .gauge { grid-template-rows: auto auto auto auto; gap: 7px; }
+.now-runs .gauge:first-child { grid-column: 1 / -1; grid-template-columns: 11.5em minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 5px 18px; padding: 14px 16px; }
+.now-runs .gauge:first-child .big { font-size: 3.6rem; }
+.now-runs .gauge:first-child .curve { grid-area: 1 / 2 / 5 / 3; height: 132px; margin-bottom: 20px; }
+.curve { position: relative; height: 52px; border-bottom: 1.5px solid var(--edge); }
+.curve svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.curve path { fill: none; stroke: var(--pine); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.curve .under { stroke: none; fill: var(--grow-pale); }
+.curve .aim { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 5; }
+.curve span { position: absolute; font-size: var(--t-xs); line-height: 1; color: var(--ink-soft); background: var(--card); padding: 1px 3px; border-radius: 3px; }
+.gauge:not(:first-child) .curve > span { right: 0; top: -24px; padding: 0; }
+.curve .at { bottom: -19px; background: none; }
+@container (max-width: 700px) {
+  .gauges { grid-template-columns: repeat(6, minmax(0, 1fr)); } .gauges > li { grid-column: span 2; } .gauges > .half { grid-column: span 3; }
+  .gauge { grid-template-rows: auto auto auto 7px 30px; }
+}
+@container (max-width: 560px) {
+  .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gauges > :is(li, .half) { grid-column: auto; } .gauges > .first { grid-column: 1 / -1; }
+  .runs-on { flex-direction: column; width: 100%; border-radius: var(--r-md); } .runs-on button { text-align: left; min-height: 40px; } .runs-on button + button { border-left: 0; border-top: 1.5px solid var(--ink); }
+  .gauge:has(.none) { grid-template-rows: auto auto auto; }
+  .now-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .now-runs .gauge:first-child { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .now-runs .gauge:first-child .curve { grid-area: auto; height: 104px; margin-top: 6px; }
+  .pieces { grid-template-columns: minmax(0, 1fr) auto; } .pieces .f { grid-column: 1 / -1; margin-bottom: -5px; } .slowest.seen { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) { .bar-of, .bar-of i, .gauge .word i, .comes-to > i, .on-air i, .pieces .how-much i { forced-color-adjust: none; } .gauge, .slowest { border-color: CanvasText; } .runs-on button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+/* the switch beside "Play the game" */
+.to-play { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.on-off { display: inline-flex; align-items: center; gap: 9px; padding: 6px 2px; border: 0; background: none; font-size: var(--t-sm); font-weight: 600; text-align: left; }
+.on-off i { flex: none; position: relative; width: 38px; height: 22px; border: 2px solid var(--ink); border-radius: 11px; background: var(--card); transition: background .15s; }
+.on-off i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transition: transform .15s; }
+.on-off[aria-checked="true"] i { background: var(--grow); } .on-off[aria-checked="true"] i::after { transform: translateX(16px); }
+.on-off:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (forced-colors: active) { .on-off i { forced-color-adjust: none; } }
 /* ==== what the game is made of: a shelf, and each model turning in one's hand ==== */
 #models { margin-top: 40px; container-type: inline-size; }
 .room { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); padding: 14px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -1128,6 +1217,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .hold:active { cursor: grabbing; }
 .hold.still { cursor: default; }
 .hold:focus-visible { outline-offset: -4px; border-radius: var(--r-md); }
+.turns .hold > p { position: absolute; inset: auto 12px; top: 50%; translate: 0 -50%; text-align: center; font-size: var(--t-sm); }
 .turns .fits { position: relative; height: 100%; min-height: 0; }
 .turns canvas { display: block; width: 100%; height: 100%; }
 .spots { pointer-events: none; }
@@ -1396,6 +1486,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
     <section id="waiting" aria-labelledby="hello-h" hidden></section>
     <section id="next" aria-labelledby="next-h" hidden></section>
     <section id="show" aria-labelledby="show-h" hidden></section>
+    <section id="pulse" aria-labelledby="pulse-h" hidden></section>
     <section id="story" aria-labelledby="story-h" hidden></section>
     <section id="models" aria-labelledby="models-h" hidden></section>
   </div>
@@ -1845,7 +1936,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#show, #story, #models, #waiting, #next, #playing, #ahead, #tell, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#show, #pulse, #story, #models, #waiting, #next, #playing, #ahead, #tell, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -1988,6 +2079,7 @@ async function poll() {
     if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
     if (live) readOut();
+    if (live) callThem();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
     if (live && !trouble) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
@@ -2321,7 +2413,61 @@ function awakeSwitch({ how, state }) {
     off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour, and when it waits for a limit of your plan, after six hours.")),
     el("div", "acts", letSleep.acts)];
 }
-section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, wishes, awake }) => {
+/* And whether this browser calls the person when something can be played, or everything waits for them. What is worth a call the server says (tools/calls.py):
+   once for each thing, and at most one in an hour. A page that was just opened only notes the last one: whoever opens it sees what is there. */
+const CALLS = "seedworks-grove/calls", CALLED = "seedworks-grove/called", PHONE = "phone/away";
+/* Why none reached the phone, as Claude Code says it, and what that asks for. */
+const PHONE_NEEDS = { "Remote Control inactive": "For your phone, Remote Control has to be active in Claude Code.", "mobile push is disabled in /config": "For your phone, mobile push has to be switched on in Claude Code, under /config." };
+let wantsCalls = false, lastCall = null;
+try { wantsCalls = localStorage.getItem(CALLS) === "yes"; } catch (e) { /* it may not be kept: then it holds as long as the page */ }
+const mayCall = () => typeof Notification === "undefined" ? "never" : Notification.permission;
+function wantCalls(yes) {
+  wantsCalls = yes;
+  try { localStorage.setItem(CALLS, yes ? "yes" : "no"); } catch (e) { /* see above */ }
+  redraw("plans");
+}
+async function askForCalls() {
+  if (mayCall() === "default") await Notification.requestPermission();
+  wantCalls(mayCall() !== "default");  // closed without an answer: the button asks again
+  focusOn(byKey("calls/set"));
+}
+/* Shuts what stands over the page, and waits until it has given the focus back to where it was opened from. */
+function shut(box, how = () => box.close()) { return box.open ? new Promise((done) => { box.addEventListener("close", done, { once: true }); how(); }) : null; }
+function callThem() {
+  const { id, text, game: slug, card } = studio.call || { id: "" }, known = lastCall === null || lastCall === id;
+  lastCall = id;
+  if (known || !id || !wantsCalls || mayCall() !== "granted") return;
+  try {  // another tab of this page may have said it already
+    if (localStorage.getItem(CALLED) === id) return;
+    localStorage.setItem(CALLED, id);
+  } catch (e) { /* then the browser itself takes two with one tag for the same */ }
+  let note;
+  try { note = new Notification(studio.studio.name || "Seedworks Grove", { body: text, tag: id }); } catch (e) { return console.error(e); }  // no message is worth the page
+  note.onclick = async () => {
+    window.focus();
+    note.close();
+    if (sending) return;  // what they have just decided is on its way, and its answer stands there
+    await shut(large);
+    await shut(panel);
+    await shut(drawer, () => goTo(gameOf(slug) ? slug : selected));  // shut by itself, it would take the address back to the game of before, a moment later
+    if (!card) return gameOf(slug) && lookAt(slug);
+    if (gameOf(slug)) goTo(slug);
+    const w = studio.waiting.find((x) => keyOf(x) === "wait/" + card);
+    if (w) openCard(keyOf(w)); else toOpen("instant");
+  };
+}
+function callSwitch({ wants, may, phone }) {
+  const on = wants && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, and only while this page is open in a tab.";
+  return [el("h3", "", "Tell me when there is something to play or to answer"),
+    el("p", "", may === "never" ? "This browser cannot show messages of this page."
+      : on ? "This browser shows you a message when there is something new to play, or when everything waits for your answer. " + always
+      : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page and allow \u201cnotifications\u201d there, or look for that word in the settings of the browser. Then load the page again."
+      : "You need not look in again and again: this browser can show you a message when there is something new to play, or when everything waits for your answer. " + always + " The browser asks you first whether this page may do that."),
+    may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me")),
+    phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
+      el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null];
+}
+section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone } } : null, ({ at_once, wishes, awake, calls }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
@@ -2334,7 +2480,7 @@ section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: st
         : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
       unfolds("wishes/means", wishes ? "What is still asked first" : "What it means to build them at once", el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS)),
       el("div", "acts", letWish)],
-    awake ? awakeSwitch(awake) : null, plansSaid];
+    awake ? awakeSwitch(awake) : null, calls ? callSwitch(calls) : null, plansSaid];
 });
 
 /* What waits because something is wrong in the studio itself (tools/studio_events.py `fault`). Nobody is asked about it: the newer studio that ends it has
@@ -2371,14 +2517,14 @@ section("newer", () => studio.newer || isNew || studio.new_page === "fails" ? { 
 let asked = null, howBox = null;  // asked: the game whose window was asked for, and the window there was before, until the server tells of a new one
 const PLAYED = "played/away", foundHere = (slug) => (playable(gameOf(slug)) || {}).numbers || [];  // it may come a moment after the window was closed
 const problemWords = (said, failed) => said.length ? [el("p", "", failed ? "What went wrong:" : said.length === 1 ? "The game reported a problem:" : "The game reported problems:"), el("ul", "", said.slice(0, 5).map((line) => el("li", "f", line.replace(/^PROBLEM:?\s*/, ""))))] : null;
-const playedAs = (p) => p.sketch ? "sketch" : p.variant || "", toPlayIt = (slug, variant) => variant === "sketch" ? { project: slug, sketch: true } : { project: slug, variant };  // the sketch goes by its own name in the place of a version
+const playedAs = (p) => p.sketch ? "sketch" : p.variant || "", toPlayIt = (slug, variant) => variant === "sketch" ? { project: slug, sketch: true } : { project: slug, variant, ...(studio.numbers ? { numbers: true } : {}) };  // the sketch goes by its own name in the place of a version
 function playGame(from, slug, variant = "") {
   if (!studio.screen) return openPanel(from, "Play the game", null, el("p", "", "The studio works on a computer without a screen, so no window can open there. Play it on your own computer."));
   if (drawer.open) goTo(slug);  // what becomes of it stands beside the path
   asked = { slug, sketch: variant === "sketch", before: (studio.playing || {}).since };
   playSaid.replaceChildren();
   render();
-  focusOn(byId("playing-h"), true);
+  focusOn(byId(studio.numbers && !variant && (gameOf(slug) || {}).pulse ? "pulse-h" : "playing-h"), true);
   return send("/api/play", toPlayIt(slug, variant), { where: () => byId("playing"), lost: "Look whether the window opens.", done: () => {} });
 }
 section("playing", () => {
@@ -2534,14 +2680,221 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);
   const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
   return [d.made.length ? el("div", "being", el("h3", "f", d.title, d.made.every((one) => one.stopped) ? ": not in your game yet" : d.atIt ? ": being made now, not checked yet" : ": begun, and not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
-      !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? commandButton("btn small first", "show/play", "Play the game", "play", g.slug) : null),
+      !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? el("div", "to-play", studio.screen && g.pulse ? [numbersSwitch("show"), numbersSaid] : null, commandButton("btn small first", "show/play", "Play the game", "play", g.slug)) : null),
     largeOf(g, big), starBox(g)), small.length ? [el("h3", "", "How it has grown"), el("ul", "album", small), more] : null];
+});
+
+// ==== how the game runs: what was measured of it, and while somebody plays how it moves ====
+/* tools/pulse.py measures and says what a number comes to (`card`), and this page only shows it. What nobody has measured stays empty and says why. */
+const FIVE = {
+  fps: ["Pictures a second", "fps", 60, "With sixty pictures a second everything moves smoothly. Below thirty one sees it stutter."],
+  cpu: ["Processor", "CPU", 100, "So much of this computer\u2019s processor the game takes for itself. It works out there what happens, and gets each picture ready."],
+  gpu: ["Graphics card", "GPU", 100, "So much of its time the graphics card paints for this game. At 100 it cannot paint any faster, and the game gets slower with all that is added."],
+  memory: ["Memory", "RAM", 4000, "So much the game keeps at hand while it runs. Most computers have 8 to 16 GB for everything that is open."],
+  disk: ["On the disk", "storage", 4000, ""],
+};
+const inRoom = (mb) => mb >= 1000 ? [number(mb / 1000, 1), "GB"] : [number(Math.round(mb)), "MB"];
+const amountOf = (id, n) => id === "fps" ? [number(Math.round(n)), ""] : id === "cpu" || id === "gpu" ? [number(Math.round(n)), "%"] : inRoom(n);
+const withUnit = (id, n) => amountOf(id, n).filter(Boolean).join("\u00a0");
+const ownCard = (c) => !!c.computer && c.computer.real_card;
+const whyNone = (c) => !c.computer ? "Not measured yet." : ownCard(c) ? "This computer was busy when it was measured." : "This computer has no graphics card.";
+const runsOf = {};  // for each game what GET /api/pulse says of it, and for which measuring
+let runsOpen = { slug: "", id: "" };
+function pulseGame() { // the one that somebody plays goes before the one that the page is open at, until they have said how it was
+  const p = studio.playing, played = p && !p.sketch && drafts[PLAYED] !== p.since ? gameOf(p.project) : null;
+  return [played && p.state !== "closed" && p.state !== "failed" ? played : null, studio.games.find((g) => g.pulse && g.pulse.live), played, game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
+}
+function cardOfRuns(g) {
+  const had = runsOf[g.slug] = runsOf[g.slug] || { sign: "", card: null };
+  if (g.pulse.sign !== had.sign && !had.asking) {
+    const sign = g.pulse.sign;
+    had.asking = true;
+    readOnly("/api/pulse?project=" + encodeURIComponent(g.slug)).then((r) => r.json()).then((got) => { if (got.card) Object.assign(had, { sign, card: { ...got.card, slow: got.slow, may: got.may, kinds: got.kinds } }); })
+      .catch(() => {}).finally(() => { had.asking = false; render(); });
+  }
+  return had.card;
+}
+/* x goes from 0 to 120, y from 0 (the top) to 100. A hole in the numbers is a hole in the line. */
+const pathOf = (points) => points.reduce((d, p, i) => p ? d + (points[i - 1] ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1) : d, "");
+function smallLine(points) {
+  if (points.length < 2) return el("span", "");
+  const top = Math.max(...points, 1e-9), at = points.map((v, i) => [i / (points.length - 1) * 120, 92 - v / top * 84]), end = at.at(-1);
+  return shape("svg", { class: "line-of", viewBox: "0 0 120 100", preserveAspectRatio: "none", "aria-hidden": "true" }, shape("path", { d: pathOf(at) }), shape("path", { class: "end", d: "M" + end + "h0" }));
+}
+function barOf(id, n, may) {
+  const fill = el("i", "");
+  fill.style.width = Math.max(2, Math.min(100, n.value / (may[id] || FIVE[id][2]) * 100)) + "%";
+  return el("span", "bar-of", fill);
+}
+function oneOfFive(slug, c, id) {
+  const n = c.numbers[id], [label, other] = FIVE[id], known = n.value !== null, [much, unit] = known ? amountOf(id, n.value) : ["\u2013", ""], isOpen = runsOpen.slug === slug && runsOpen.id === id;
+  const b = button("gauge " + n.tone, "pulse/" + id, () => { runsOpen = isOpen ? { slug: "", id: "" } : { slug, id }; redraw("pulse"); },
+    el("span", "what", label + " ", el("small", "", other)), el("span", "big num" + (known ? "" : " none"), much, unit ? el("small", "", unit) : null),
+    el("span", "word", known ? el("i", "") : null, n.word), known ? barOf(id, n, { memory: c.may.memory, disk: c.may.disk }) : el("span", ""), smallLine((c.trend[id] || []).map((p) => p.value)));
+  b.setAttribute("aria-expanded", String(isOpen));
+  return b;
+}
+const MOST_PIECES = 8, HOW_IT_WENT = { fps: "How fast it could go, with each piece that came in", disk: "How much room the game\u2019s own files took, with each piece that came in" };
+function moreOf(c, id) {
+  const line = c[c.from] || c.studio || c.play || {}, points = (c.trend[id] || []).slice(-MOST_PIECES).reverse(), top = Math.max(...points.map((p) => p.value), 1e-9), known = c.numbers[id].value !== null, disk = c.disk || {};
+  const ms = (n) => typeof n === "number" ? number(n, 1) + " ms" : null, mb = (n) => typeof n === "number" ? withUnit("disk", n) : null;
+  const facts = !known ? [] : { fps: [["On average", withUnit("fps", line.fps)], ["The slowest hundredth", typeof line.low === "number" ? withUnit("fps", line.low) : null], ["Until one can play", typeof line.opened === "number" ? number(line.opened, 1) + " seconds" : null]],
+    cpu: [["For one picture", ms(line.cpu_ms)], ["Of that for the rules", ms(line.rules_ms)]], gpu: [["For one picture", ms(line.gpu_ms)], ["Its own memory", mb(line.graphics)]], memory: [],
+    disk: [["To give away", mb(disk.program)], ["The game\u2019s own files", mb(disk.game)], ["Pictures", mb(disk.pictures)], ["Sounds", mb(disk.sounds)]] }[id].filter(([, much]) => much);
+  const means = id === "disk" ? (disk.program ? "So much room the finished game takes for whoever you give it to." : "So much room the game\u2019s own files take. How much the finished game takes is known once you have made a program to give away.")
+    + (disk.work >= 1 ? " Beside it the studio keeps " + mb(disk.work) + " to work with, which nobody gets." : "") : FIVE[id][3];
+  return el("li", "more " + c.numbers[id].tone, el("h3", "", FIVE[id][0]), known ? null : el("p", "", whyNone(c) + (c.computer && !ownCard(c) ? " So nobody can say here what this comes to on a computer that has one. Play it there, and the number comes by itself." : "")), el("p", "", means),
+    facts.length ? el("dl", "facts", facts.map(([what, much]) => el("div", "", el("dt", "", what), el("dd", "num", much)))) : null,
+    points.length > 1 ? [el("p", "soft small", HOW_IT_WENT[id] || "How much it took with each piece that came in", ". The newest stands first."), el("ul", "pieces", points.map((p) => {
+      const row = el("i", "");
+      row.style.width = Math.max(1, p.value / top * 100) + "%";
+      return el("li", "", el("span", "f clamp", p.name || "Before its first piece"), el("span", "how-much", row), el("span", "num", withUnit(id, p.value)));
+    }))] : null);
+}
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const playedFor = (s) => s < 90 ? "for a minute" : "for " + (s < 750 ? NUMBERS[Math.round(s / 60)] + " minutes" : spell(s * 1000));
+const inPlace = (where) => ", " + (/^(the|a|an) /i.test(where) ? "at " + where.charAt(0).toLowerCase() + where.slice(1) : "here: " + where);
+function whoMeasured(c) {
+  const p = c.play, newest = [c.play, c.studio].filter(Boolean).sort((a, b) => a.at < b.at ? 1 : -1)[0];
+  if (!newest) return null;
+  if (newest !== p) return ["The studio measured it " + atTime(newest.at) + ".", c.from === "play" ? " How fast it is, you have felt yourself: you played it " + atTime(p.at) + "." : ""];
+  const told = p.real_card && !p.busy && isNumber(p.fps), worst = p.worst || {}, much = told && worst.where && worst.fps < p.fps * .8;
+  return ["You played " + playedFor(p.seconds) + ", until " + when(p.at) + (told ? ": " + withUnit("fps", p.fps) + " pictures a second" : ""), much ? own(inPlace(worst.where) + " " + withUnit("fps", worst.fps)) : "", "."];
+}
+/* What it draws is the same on every computer, so it says something also where nobody knows how fast the game is. */
+function drawsLine(c) {
+  const line = c.studio || c.play, share = line && Math.max(line.draws / c.may.draws, line.triangles / c.may.triangles);
+  return c.from || !isNumber(share) ? null : el("p", "", "What it draws is " + (share <= .5 ? "little" : share <= 1 ? "well within what it may be" : "more than it should be") + ": " + number(line.draws) + " things in one picture. " + capital((c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name) + " may be given " + number(c.may.draws) + ".");
+}
+/* What has become much heavier with the newest piece. */
+const HEAVIER = { draws: ["it draws", "times as many things as before"], triangles: ["it draws", "times as much detail as before"], graphics: ["it needs", "times the room on the graphics card"], disk: ["it needs", "times the room on the disk"] };
+function heavierLine(c) {
+  const its = c.piece ? c.heavier.filter((h) => h.piece === c.piece.id && has(HEAVIER, h.number)).sort((a, b) => b.now / b.was - a.now / a.was)[0] : null;
+  if (!its) return null;
+  const [it, much] = wordsFor(HEAVIER, its.number, ["", ""]), times = its.now / its.was;
+  return el("p", "", "It became much heavier with ", own("\u201c" + (its.name || "the newest piece") + "\u201d"), ": " + it + " " + (times < 3 ? number(times, 1) : inWord(Math.round(times))) + " " + much + ".");
+}
+let slowShot = { of: "", state: "" };  // the picture of the slowest moment: "", "asked" while it is drawn, "there", "none"
+function askSlow(slug, of, tries = 0) {
+  const its = slowShot, address = "/api/picture?project=" + encodeURIComponent(slug) + "&slow=1&at=" + encodeURIComponent(of);
+  readOnly(address).then((r) => {
+    if (slowShot !== its) return;
+    if (r.status === 202 && tries < 60) return void setTimeout(() => askSlow(slug, of, tries + 1), 3000);
+    return (r.status === 200 ? pictureAt(address) : Promise.resolve(null)).then((img) => { Object.assign(its, { state: img ? "there" : "none", img }); render(); });
+  }).catch(() => { its.state = "none"; render(); });
+}
+function slowestBox(slug, c) {
+  const w = c.worst, of = slug + "/" + w.tick + "/" + (c[c.from] || {}).at;
+  if (slowShot.of !== of) slowShot = { of, state: "" };
+  if (slowShot.img) slowShot.img.alt = "The game at its slowest moment";
+  const box = el("div", "slowest" + (slowShot.state === "there" ? " seen" : ""), slowShot.state === "there" ? slowShot.img : null, el("div", "", el("h3", "", "The slowest moment"),
+    el("p", "", w.where ? [own(w.where), ": "] : "", withUnit("fps", w.fps) + " pictures a second."),
+    slowShot.state === "none" ? el("p", "soft small", "No picture of it could be made.") : slowShot.state === "asked" ? el("p", "soft small", "Its picture is being made. That takes a minute.")
+      : c.slow && slowShot.state === "" ? button("link small", "pulse/slow", () => { slowShot.state = "asked"; askSlow(slug, of); redraw("pulse"); }, "Show me this moment") : null));
+  return box;
+}
+
+/* What it shall run well on: the person says it, and what is too much is held against that (tools/weight.py). */
+const runsSaid = el("div", "answer");
+function runsOnBox(slug, c) {
+  const now = c.kinds.find((k) => k.id === c.for) || c.kinds[0];
+  const row = el("div", "runs-on", c.kinds.map((k) => {
+    const b = writer("", "pulse/for/" + k.id, capital(k.name.replace(/^an? /, "")), () => k === now ? null : send("/api/pulse", { project: slug, for: k.id }, { where: () => byId("pulse"), lost: "Look here again when the page is connected.", done: () => {} }));
+    b.setAttribute("aria-pressed", String(k === now));
+    return b;
+  }));
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "What it shall run well on");
+  return el("div", "shall", el("h3", "", "It shall run well on"), row, el("p", "soft small", now.means), runsSaid);
+}
+
+/* The switch beside "Play the game", for every game of the studio. */
+const numbersSaid = el("div", "answer");
+function numbersSwitch(at) {
+  const on = !!studio.numbers, b = writer("on-off", "numbers/" + at, "", () => send("/api/run", { do: "numbers-" + (on ? "off" : "on") }, { where: () => numbersSaid.parentNode || byId("pulse"), lost: "Look here again when the page is connected.", done: () => {} }));
+  b.append(el("i", ""), "Show the numbers while I play");
+  b.setAttribute("role", "switch");
+  b.setAttribute("aria-checked", String(on));
+  return b;
+}
+
+/* While somebody plays. This box stays the node it is, and its numbers and curves are written anew once a second: not through render(). */
+const LIVE_TOPS = { fps: [66, 130, 260], cpu: [25, 50, 100], gpu: [25, 50, 100], memory: [500, 1000, 2000, 4000, 8000] }, onAir = { slug: "", seconds: [], ran: {}, now: {}, box: null, timer: null, n: 0 };
+function liveTile(id) {
+  const [label, other] = FIVE[id], big = el("span", "big num"), word = el("span", "word"), svg = shape("svg", { viewBox: "0 0 120 100", preserveAspectRatio: "none" }), top = el("span", "num"), where = id === "fps" ? el("span", "where f") : null, curve = el("div", "curve", svg, top);
+  const paths = ["under", "aim", "line"].map((cls) => shape("path", { class: cls }));
+  svg.append(...paths);
+  curve.setAttribute("role", "img");
+  if (id === "fps") curve.append(Object.assign(el("span", "at", "two minutes ago"), { style: "left: 0" }), Object.assign(el("span", "at", "now"), { style: "right: 0" }));
+  return Object.assign(el("li", "gauge", el("span", "what", label + " ", el("small", "", other)), big, word, where, id === "disk" ? null : curve), { big, word, where, curve, paths, top });
+}
+function liveBox() {
+  const tiles = Object.fromEntries(Object.keys(FIVE).map((id) => [id, liveTile(id)])), air = el("p", "on-air"), says = el("p", "soft small");
+  return Object.assign(el("div", "live-box"), { tiles, air, says, list: el("ul", "now-runs", Object.values(tiles)) });
+}
+const isNumber = (v) => typeof v === "number" && isFinite(v);
+function showLive() {
+  const { box, seconds, ran, now } = onAir, last = seconds.at(-1) || {}, card = (runsOf[onAir.slug] || {}).card, still = matchMedia("(prefers-reduced-motion: reduce)").matches && seconds.length && onAir.n++ % 10;
+  box.air.classList.toggle("still", !!last.idle);
+  box.air.replaceChildren(el("i", ""), last.idle ? "It rests: paused, or its window is covered" : isNumber(last.at) ? "You play, " + Math.floor(last.at / 60) + ":" + String(Math.floor(last.at % 60)).padStart(2, "0") : "You play");
+  for (const [id, tile] of Object.entries(box.tiles)) {
+    const disk = card && card.numbers.disk, unknown = id !== "memory" && id !== "disk" && ran.real_card === false;
+    const v = id === "disk" ? disk && disk.value : unknown || last.idle ? null : last[id], [much, unit] = isNumber(v) ? amountOf(id, v) : ["\u2013", ""];
+    const { word, tone } = (id === "disk" ? disk : unknown || isNumber(v) ? now[id] : null) || { word: "", tone: "" };
+    tile.className = "gauge " + tone;
+    tile.big.replaceChildren(much, unit ? el("small", "", unit) : "");
+    tile.word.replaceChildren(...(tone ? [el("i", "")] : []), word || "\u00a0");
+    if (id === "disk" || still) continue;
+    const from = 120 - seconds.length, all = seconds.map((s, i) => !unknown && !s.idle && isNumber(s[id]) && !(i && s.at - seconds[i - 1].at > 5) ? s[id] : null), known = all.filter(isNumber);
+    const most = Math.max(0, ...known), top = LIVE_TOPS[id].find((n) => n >= most) || most, y = (n) => 100 - Math.min(1, n / top) * 100, points = all.map((n, i) => n === null ? null : [from + i, y(n)]);
+    const low = id === "fps" ? seconds.map((s, i) => points[i] && [from + i, y(s.slow > 0 ? Math.min(s.fps, 1000 / s.slow) : s.fps)]) : points.map((p) => p && [p[0], 100]);
+    const pieces = points.reduce((list, p, i) => { if (p) { if (!points[i - 1]) list.push([]); list.at(-1).push(i); } return list; }, []);
+    tile.paths[0].setAttribute("d", pieces.map((its) => pathOf([...its.map((i) => points[i]), ...its.map((i) => low[i]).reverse()]) + "Z").join(""));
+    tile.paths[1].setAttribute("d", id === "fps" && !unknown ? "M0 " + y(60) + "H120" : "");
+    tile.paths[2].setAttribute("d", pathOf(points));
+    tile.top.textContent = unknown ? "" : id === "fps" ? "60" : withUnit(id, top);
+    if (id === "fps") tile.top.style.top = "calc(" + y(60) + "% - 7px)";
+    tile.curve.setAttribute("aria-label", unknown ? "Not measured here: this computer has no graphics card." : known.length ? "The last two minutes: between " + withUnit(id, Math.min(...known)) + " and " + withUnit(id, Math.max(...known)) + (id === "fps" ? " pictures a second" : "") + ", now " + (isNumber(v) ? withUnit(id, v) : "resting") + "." : "Nothing measured yet.");
+  }
+  box.tiles.fps.where.textContent = last.where || "";
+  box.says.textContent = (ran.real_card === false ? "This computer has no graphics card, so how fast the game is cannot be said here." : "The pale band reaches down to the slowest picture of each second.") + " F1 shows and hides the numbers in the game.";
+}
+const inSight = (box) => { const r = box.getBoundingClientRect(); return document.visibilityState === "visible" && !drawer.open && r.bottom > 0 && r.top < innerHeight && r.height > 0; };
+async function watchLive() {
+  const g = pulseGame(), began = performance.now();
+  if (!g || !g.pulse.live || !live) { onAir.timer = null; return; }
+  if (onAir.slug !== g.slug) Object.assign(onAir, { slug: g.slug, seconds: [], ran: {}, now: {}, n: 0 });
+  if (inSight(byId("pulse"))) try {
+    const got = await (await readOnly("/api/pulse?project=" + encodeURIComponent(g.slug) + "&live=1")).json();
+    if (got.live) { Object.assign(onAir, got.live); if (onAir.box) showLive(); }
+    else { g.pulse.live = false; onAir.timer = null; poll(); return; }
+  } catch (e) { /* the page says itself when the server is gone */ }
+  onAir.timer = setTimeout(watchLive, Math.max(200, 1000 - (performance.now() - began)));
+}
+section("pulse", () => {
+  const g = pulseGame(), p = studio.playing, its = g && p && p.project === g.slug && !p.sketch && drafts[PLAYED] !== p.since ? p.state : "";
+  if (g && g.pulse.live && !onAir.timer) onAir.timer = setTimeout(watchLive, 0);
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, its, numbers: !!studio.numbers, card: cardOfRuns(g), shot: slowShot.state, apart: !isLarge(g.slug) && studio.screen };
+}, (d) => {
+  const c = d.card, title = d.many ? "How " + d.title + " runs" : "How it runs", foot = d.apart ? el("div", "to-play", commandButton("btn small", "pulse/play", "Play the game", "play", d.slug), numbersSwitch("pulse"), numbersSaid) : null;
+  if (d.live) {
+    const box = onAir.box = onAir.box || liveBox();
+    if (onAir.slug === d.slug) showLive();
+    return [el("div", "room runs-room", el("header", "", heading("pulse", title), box.air), box.list, box.says)];
+  }
+  if (!c) return [el("div", "room runs-room", heading("pulse", title), el("p", "soft", "Looking up what was measured."))];
+  const open = runsOpen.slug === d.slug ? runsOpen.id : "", sign = { good: "i-check", fair: "i-dots", poor: "i-warn" }[c.tone], machine = c.computer && [c.computer.name, ownCard(c) ? c.computer.card : ""].filter(Boolean).join(", ");
+  return [el("div", "room runs-room", el("header", "", heading("pulse", title), ["starting", "open"].includes(d.its) ? el("p", "", "The game opens. Its numbers come here as soon as you can play.")
+    : d.its ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
+    el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
+    c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
+    drawsLine(c), heavierLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
 });
 
 // ==== what the game is made of: a shelf, and each model turning in one's hand ====
@@ -2603,7 +2956,7 @@ function turner(steps) {
 }
 /* One of them, to turn with the mouse, a finger or the keys. onSpot(x, y): somebody has clicked there without turning it. */
 function figure(slug, m, version, turn, label, onSpot) {
-  const canvas = el("canvas"), hold = el("div", "hold", el("div", "fits", canvas)), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
+  const canvas = el("canvas"), none = el("p", "soft", "Its picture cannot be shown."), lost = new Set(), hold = el("div", "hold", el("div", "fits", canvas), none), spots = el("div", "fits"), node = el("div", "turns", hold, el("div", "spots", spots));
   const its = (side) => typeof side === "string" ? [m.poses, "poses", m.poses.names.indexOf(side)] : [m.turn, "turn", side];
   let drawn = "";
   const draw = async () => {
@@ -2611,8 +2964,11 @@ function figure(slug, m, version, turn, label, onSpot) {
     if (!sheet || n < 0) return;
     hold.setAttribute("aria-valuenow", typeof side === "string" ? 0 : side);
     hold.setAttribute("aria-valuetext", sideName(side, turn.steps));
-    const img = await sheetOf(filePart(slug, m.id, version, what));
-    if (side !== turn.side() || !img) return;
+    const img = lost.has(what) ? null : await sheetOf(filePart(slug, m.id, version, what));
+    if (!img) lost.add(what);  // one that is gone or broken is asked for once, and not anew for each side
+    if (side !== turn.side()) return;
+    none.hidden = !!img; canvas.hidden = !img;
+    if (!img) return;
     if (drawn !== what) {
       canvas.width = sheet.wide; canvas.height = sheet.high;
       hold.firstChild.style.aspectRatio = spots.style.aspectRatio = sheet.wide + " / " + sheet.high;
@@ -2621,9 +2977,12 @@ function figure(slug, m, version, turn, label, onSpot) {
     const on = canvas.getContext("2d");
     on.clearRect(0, 0, sheet.wide, sheet.high);
     on.drawImage(img, ...cell(sheet, n), 0, 0, sheet.wide, sheet.high);
-    node.style.backgroundColor = "rgb(" + on.getImageData(0, sheet.high >> 1, 1, 1).data.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
+    const ground = on.getImageData(0, sheet.high >> 1, 1, 1).data;
+    if (!ground[3]) { lost.add(what); return draw(); }  // half a file: a browser draws what it has of it, and the rest is empty
+    node.style.backgroundColor = "rgb(" + ground.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
   };
-  const box = m.turn || m.poses;
+  const box = m.turn || m.poses, here = (x, y) => none.hidden && x >= 0 && x <= 1 && y >= 0 && y <= 1;
+  none.hidden = true;
   node.style.aspectRatio = box.wide + " / " + box.high;
   hold.tabIndex = 0;
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
@@ -2647,13 +3006,13 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.addEventListener("pointerup", (e) => {
     const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
     from = null;
-    if (was && !was.moved && onSpot && x >= 0 && x <= 1 && y >= 0 && y <= 1) onSpot(x, y);
+    if (was && !was.moved && onSpot && here(x, y)) onSpot(x, y);
   });
   hold.addEventListener("pointercancel", () => { from = null; });
   hold.addEventListener("keydown", (e) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (by || e.key === "Home") { e.preventDefault(); turn.stop(); turn.to(by ? turn.at + by * TURNS : 0); }
-    else if (e.key === "Enter" && onSpot && !e.repeat) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
+    else if (e.key === "Enter" && onSpot && !e.repeat && here(.5, .5)) { e.preventDefault(); turn.stop(); onSpot(.5, .5, true); }
   });
   turn.seen.push(draw);
   draw();
@@ -2743,6 +3102,7 @@ const viewOfModel = (slug, id) => { const g = roomOf(gameOf(slug)); return g && 
 const asksAbout = (slug, id) => studio.waiting.find((w) => w.kind === "question" && w.game === slug && (questionOf(w.id) || { fields: [] }).fields.some((f) => f.choices.some((c) => c.model && c.model.split("/")[0] === id)));
 function takeInHand(slug, id) {
   hush();
+  modelsSaid.replaceChildren();
   inHand = id && { slug, id };
   if (id && (roomGame() || {}).slug !== slug) goTo(slug);
   redraw("models");
@@ -2767,7 +3127,7 @@ function pinning(its) {
   const showPins = () => its.spots(() => now.pins.flatMap((pin, n) => pin.side !== its.side() ? [] : [pinOn(pin, n)]));
   const pinOn = (pin, n) => {
     const b = button("pin", its.name + "pin/" + n, () => focusOn(byKey(its.name + "pin-says/" + n), true), String(n + 1));
-    const place = () => { b.style.left = pin.x * 100 + "%"; b.style.top = pin.y * 100 + "%"; };
+    const place = () => { for (const [way, at] of [["left", pin.x], ["top", pin.y]]) b.style[way] = "clamp(16px, " + at * 100 + "%, calc(100% - 16px))"; };
     const moveTo = (x, y) => { pin.x = Math.min(1, Math.max(0, x)); pin.y = Math.min(1, Math.max(0, y)); place(); };
     b.setAttribute("aria-label", "Pin " + (n + 1) + (pin.says ? ": " + pin.says : "") + ". The arrow keys move it, Delete takes it away, and Enter goes to its words.");
     b.addEventListener("keydown", (e) => {
@@ -3008,7 +3368,10 @@ const shelfRows = (wide) => 2 * Math.max(3, Math.floor((wide - 26) / 124));  // 
 const MOST_MODELS = 12, modelsSaid = el("div", "answer"), modelTiles = {};
 section("models", () => {
   const g = roomGame(), known = g && partsOf(g.slug);
-  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) inHand = null;
+  if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) {
+    if (inHand.slug === g.slug && bench) modelsSaid.replaceChildren(el("p", "", bench.named + " is not in your game any more. All that is there now stands here."));
+    inHand = null;
+  }
   return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, view: g.models, known: known.sign, inHand, live, most: shelfRows(byId("models").parentElement.clientWidth) };
 }, (d) => {
   const known = partsOf(d.slug).models, v = d.view, look = (label, cls) => writer(cls, "models/look", label, () => send("/api/models", { project: d.slug }, { where: () => byId("models"), lost: "Look here again when the page is connected.", done: () => {} }));
@@ -3020,7 +3383,7 @@ section("models", () => {
     : [el("p", "", "See every person, animal, building and thing in your game from all sides, hear its sounds, and say what should be different."), el("div", "acts", look("Look at what it is made of", "btn first"))])];
   const open = d.inHand && known.find((m) => m.id === d.inHand.id), now = open && v.models.find((m) => m.id === open.id), sign = open && JSON.stringify([d.slug, open, now && [now.taken, now.state === "choose"], v.making && !hasFace(open)]);
   if (!open) bench = null;
-  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
+  else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id, named: open.name });
   if (bench) bench.say(now || {});
   const tile = (one) => {
     const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, m && (hasFace(m) ? "there" : v.making ? "making" : "none")].join("/"), [cls, sign, word] = has(STANDS, one.state) ? STANDS[one.state] : [];
@@ -3042,7 +3405,7 @@ section("models", () => {
     redraw("models");
     if (isOpen) backInView(byKey("all/" + key)); else if (!e.detail) focusOn(byKey("model/" + many.find((m) => !first.includes(m)).id), true);
   }, isOpen ? "Show fewer" : "Show all " + many.length);
-  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here. What should look different you can tell the studio in your own words."),
+  return [el("div", "room", top, trouble, modelsSaid, many.length ? null : el("p", "", (v.why || "This game draws its whole picture at once, so there is no single person, thing or sound in it to show here.") + " What should look different you can tell the studio in your own words."),
     folds && !isOpen ? el("ul", "shelf", first.map(tile)) : shelf(),
     folds ? el("p", "shelf-more", fold(), isOpen ? null : el("span", "soft small", rest.length > 1 ? "More " + rest.slice(0, -1).join(", ") + " and " + rest.at(-1) : "More " + rest[0])) : null)];
 });
@@ -3602,15 +3965,27 @@ function doIt(what) {  // open one of the small forms below a moment, or shut it
   if (!first || !focusOn(first, true)) focusOn(byKey("story/change"), true);
   if (what) intoView(tale.moment.querySelector(".doing"));
 }
-/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere: what stands in this moment is the same, or they have been told once. */
+/* The story that they have seen. While somebody writes the form stays, and the story may go on elsewhere. That is no matter as long as this moment is the same.
+   null: it was changed, and they have not been told yet what it says now. */
 function signFor(g, m) {
-  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id), old = g.story.sign || "";
-  if (its && (tale.told === old || CAN_CHANGE.every((key) => its[key] === m[key]))) return now.sign || "";
-  tale.told = old;
-  return old;
+  const now = (gameOf(g.slug) || g).story || g.story, its = now && momentOf(now, m.id);
+  if (!its) return g.story.sign || "";
+  const says = JSON.stringify([m.id, ...CAN_CHANGE.map((key) => its[key])]);
+  if (tale.told === says || CAN_CHANGE.every((key) => its[key] === m[key])) return now.sign || "";
+  tale.told = says;
+  return null;
 }
 function changeStory(g, m, what, then, says) {
-  return send("/api/story", { project: g.slug, sign: signFor(g, m), moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
+  const sign = signFor(g, m);
+  if (sign === null) {
+    const its = momentOf(gameOf(g.slug).story, m.id);
+    const note = el("p", "said f bad", "This moment was changed elsewhere while you had it open. It says now: \u201c" + [its.name, its.text].filter(Boolean).join(": ") + "\u201d. Press once more to go on all the same.");
+    note.setAttribute("role", "alert");
+    inMoment().querySelector(".answer").replaceChildren(note);
+    intoView(note);
+    return;
+  }
+  return send("/api/story", { project: g.slug, sign, moment: m.id, ...what }, { where: inMoment, lost: "When the page is connected again, look at the line: it shows whether your change is there.", done: (answer) => {
     for (const key of Object.keys(drafts)) if (key.startsWith("story/" + g.slug + "/" + m.id + "/") && !key.endsWith("/ask")) keepNote(key, "");
     shutMore();
     Object.assign(tale, { open: then ? m.id : "", then: then ? answer.moment || m.id : "", doing: "", said: says });  // a new one opens as soon as the line has it
@@ -3657,7 +4032,13 @@ function askForm(g, m) {
 const SENT = "It is sent. ";  // until the page has it back among the wishes
 const asksFor = (g, id) => (studio.wishes || []).filter((w) => w.kind === "story" && w.project === g.slug && w.state === "waits" && (w.about || "").replace(/^story ?/, "") === id);
 const askedFor = (g, id) => asksFor(g, id).slice(0, 1).map((w) => el("p", "asked f", icon("i-note", 18), el("span", "", "You asked for other ways " + atTime(w.made) + ": ", own("\u201c" + cut(w.text, 160) + "\u201d"), ". " + comesToIt())));
-const saidOf = (g, id) => tale.said && !(tale.said === SENT && asksFor(g, id).length) ? el("p", "said f good", tale.said === SENT ? SENT + comesToIt() : tale.said) : null;
+function saidOf(g, id) {
+  if (!tale.said || (tale.said === SENT && asksFor(g, id).length)) return null;
+  const node = el("p", "said f good", tale.said === SENT ? SENT + comesToIt() : tale.said);
+  node.setAttribute("role", "status");
+  return node;
+}
+function shutMoment(id) { openMoment(id); focusOn(tale.map.at[id], true); }
 function actsOf(g, story, m) {
   if (tale.doing === "ask") return askForm(g, m);
   if (["after", "way"].includes(tale.doing)) return newForm(g, m, tale.doing === "way");
@@ -3666,7 +4047,7 @@ function actsOf(g, story, m) {
     writer("btn stop", "story/out-yes", "Yes, take it out", () => changeStory(g, m, { do: "out" }, false, "\u201c" + m.name + "\u201d is out of your story. " + comesToIt())), button("btn", "story/out-no", () => doIt(""), "No, go back")));
   const more = unfolds("story/more", "More", el("div", "acts", button("link", "story/after", () => doIt("after"), "A new moment after this one"), m.end ? null : button("link", "story/way", () => doIt("way"), "Another way from here"),
     small("earlier", "Earlier", () => changeStory(g, m, { do: "earlier" }, true, moved)), small("later", "Later", () => changeStory(g, m, { do: "later" }, true, moved)), out));
-  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"));
+  acts.append(button("btn", "story/change", () => doIt("change"), "Change it"), button("btn first", "story/other", () => doIt("ask"), "Show me other ways"), button("link", "story/shut", () => shutMoment(m.id), "Close"));
   return el("div", "doing", saidOf(g, m.id), askedFor(g, m.id), el("div", "answer"), acts, more);
 }
 function momentBox(g, story, m) {
@@ -3769,7 +4150,7 @@ section("story", () => { const g = taleGame(); if (g && tale.then && momentOf(g.
     whole.hidden = tall || !(over || d.whole);
     box.onscroll = () => { const left = box.scrollLeft > 8, right = box.scrollLeft < map.offsetWidth - box.clientWidth - 8; goes.textContent = !over ? "" : left && right ? "It goes on to both sides" : left ? "It goes on to the left" : "It goes on to the right"; };
     box.onscroll();
-    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(map.at[id]); }); }  // when all is drawn: see render
+    if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(byKey("story/change"), true); }); }  // when all is drawn: see render
   };
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", story.title === d.title ? null : own(d.title)), heading("story", story.title || d.title), story.about ? el("p", "f", story.about) : null,
     el("p", "click-it", "Click a moment to read what happens there, and to change it.")), whole),

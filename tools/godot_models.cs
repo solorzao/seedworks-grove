@@ -211,7 +211,7 @@ namespace Game.Runtime
             if (text.Contains("Tuft(")) one.Arg = "Tuft";
         }
 
-        private static readonly string[] Template = { "About", "Art", "Best", "Boot", "BugReporter", "Curtain", "DebugOverlay", "Frame", "InputSource", "Kept", "LogBuffer", "Settings", "SimRunner", "Trying", "TuningSource", "StudioModels" };
+        private static readonly string[] Template = { "About", "Art", "Best", "Boot", "BugReporter", "Curtain", "DebugOverlay", "Frame", "InputSource", "Kept", "LogBuffer", "Pulse", "Settings", "SimRunner", "Trying", "TuningSource", "StudioModels" };
         private static bool IsTheStudios(string file) { return Template.Contains(Path.GetFileNameWithoutExtension(file)); }
 
         /// <summary>The whole statement that begins on this line.</summary>
@@ -256,6 +256,7 @@ namespace Game.Runtime
 
         private static object Call(object of, string name, params object[] with)
         {
+            if (of == null) return null;
             for (Type type = of.GetType(); type != null; type = type.BaseType)
                 foreach (MethodInfo method in type.GetMethods(Any | BindingFlags.DeclaredOnly))
                     if (method.Name == name && method.GetParameters() is var its && its.Length >= with.Length && its.Skip(with.Length).All(one => one.IsOptional)
@@ -423,7 +424,7 @@ namespace Game.Runtime
             behind.AddChild(_wall = new TextureRect { Texture = new GradientTexture2D { Gradient = soft, Width = 256, Height = 256, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.42f), FillTo = new Vector2(0.5f, 1.15f) },
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Size = new Vector2(Side, Side) });
             _room.AddChild(behind);
-            if (Worn() is { } style) _room.AddChild(style);
+            Wear(space);
             _room.AddChild(_eye = new Camera3D { Fov = 22f, Current = true });
             _room.AddChild(_pivot = new Node3D());
             _pivot.AddChild(_stand = new Node3D());
@@ -434,11 +435,24 @@ namespace Game.Runtime
         }
         private TextureRect _wall;
 
-        /// <summary>The style of the game lies over these pictures, too (Kit/Style.cs): what it lays over the finished picture, and nothing for a style that only takes the light.</summary>
-        private static CanvasLayer Worn()
+        private static object Style => Type.GetType("Game.Runtime.Style")?.GetProperty("Now", Any)?.GetValue(null);
+
+        /// <summary>The room wears the style of the game as its world does (Kit/Style.cs): the lines that it has laid into the Space, the size of its points, and its pass.
+        /// How painted things take the light they have in themselves.</summary>
+        private void Wear(Node space)
         {
-            object now = Type.GetType("Game.Runtime.Style")?.GetProperty("Now", Any)?.GetValue(null);
-            if (Get(now, "Pass") is not string { Length: > 0 } pass) return null;
+            foreach (MeshInstance3D one in space.GetChildren().OfType<MeshInstance3D>())
+                if (one.Mesh is QuadMesh && one.MaterialOverride is ShaderMaterial { RenderPriority: (int)Material.RenderPriorityMin } over)
+                    _room.AddChild(new MeshInstance3D { Mesh = one.Mesh, MaterialOverride = over, CustomAabb = one.CustomAabb, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            if (Call(Style, "Point", new Vector2(Side * 16f / 9f, Side)) is float point && point > 1f) { _room.Msaa3D = Viewport.Msaa.Disabled; _room.Scaling3DScale = 1f / point; }
+            if (Worn(true) is { } front) _room.AddChild(front);
+        }
+
+        /// <summary>What the style of the game lays over the finished picture, in front of all that is in it. Null for one that lays nothing there.</summary>
+        private static CanvasLayer Worn(bool deep)
+        {
+            object now = Style;
+            if ((deep && Get(now, "Deep") is string other ? other : Get(now, "Pass")) is not string { Length: > 0 } pass) return null;
             ShaderMaterial over = new ShaderMaterial { Shader = new Shader { Code = pass } };
             over.SetShaderParameter("unit", Side / 540f);
             over.SetShaderParameter("now", 0f);
@@ -839,7 +853,7 @@ namespace Game.Runtime
                     Rect2 its = BoxOf(one.Name);
                     float sharp = Mathf.Min(Mathf.Max(one.At.X.Length(), one.At.Y.Length()) * scale * 1.2f, 2000f / Mathf.Max(its.Size.X, its.Size.Y));
                     using Image image = new Image();
-                    if (image.LoadSvgFromString(File.ReadAllText(FileOf(one.Name)), Mathf.Max(sharp, 1.01f / Mathf.Min(its.Size.X, its.Size.Y))) != Error.Ok) continue;
+                    if (image.LoadSvgFromString(Cut(FileOf(one.Name)), Mathf.Max(sharp, 1.01f / Mathf.Min(its.Size.X, its.Size.Y))) != Error.Ok) continue;
                     image.FixAlphaEdges();
                     light = Math.Max(light, Bright(image) * one.Tint.A);
                     image.GenerateMipmaps();
@@ -849,7 +863,7 @@ namespace Game.Runtime
                 }
                 paper.AddChild(new ColorRect { Color = light > 0.72f ? new Color("7f93ac") : new Color("efe6d4"), Size = new Vector2(Side, Side) });
                 paper.AddChild(all);
-                if (Worn() is { } style) paper.AddChild(style);
+                if (Worn(false) is { } front) paper.AddChild(front);
                 paper.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 Image shot = paper.GetTexture().GetImage();
@@ -862,6 +876,9 @@ namespace Game.Runtime
             Lay(shots, across, Path.Combine(_out, shown.id, "poses.webp"));
             shown.poses = new Dictionary<string, object> { ["names"] = names, ["across"] = across, ["wide"] = Side, ["high"] = Side };
         }
+
+        /// <summary>A drawing as the style of the game has it cut before Godot draws it.</summary>
+        private static string Cut(string file) { string svg = File.ReadAllText(file); return Call(Style, "Cut", svg) as string ?? svg; }
 
         /// <summary>How light a drawing is where there is something of it: what is white needs a darker ground.</summary>
         private static float Bright(Image image)

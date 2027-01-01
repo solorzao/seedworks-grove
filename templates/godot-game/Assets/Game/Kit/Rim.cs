@@ -2,6 +2,7 @@
 // and lies behind it. What is stout gets a thick one and what is thin a thin one, so a flake of snow has none. Without a line stay, too:
 //   what is half clear or fades away, such as mist, a glow, or the shine of a lamp on one side of a figure
 //   what goes on beyond its own picture, such as hills, a wood or a fence, and what is wider than half the screen: a place, and no figure
+//   what is dark at its edge already, such as a mill far away, or was drawn with a line of its own
 // A figure made of several drawings (fox-tail, fox-leg, fox-body: the same first word, drawn one after the other) has one line around all of them.
 
 using System;
@@ -22,7 +23,7 @@ namespace Game.Runtime
             public float Seen;
             public Rect2 Whole; // the figure, as far as it was drawn
             public int First; // where it began
-            public bool Place;
+            public bool Place; // or one of many things, and not a part of any other
         }
 
         private List<Part> _now = new List<Part>(), _before = new List<Part>();
@@ -39,16 +40,16 @@ namespace Game.Runtime
         }
 
         /// <summary>The lines that come before this drawing. The first one of a figure brings those of all the others, where they stood to it a frame
-        /// ago, for a line between a body and its own leg would show where the leg is put on. place: it is no figure. alone: nor a part of one.</summary>
+        /// ago, or one would see where a leg is put on. place: it is no figure. alone: and it is not a part of one.</summary>
         internal List<Part> Behind(string name, Transform2D at, Rect2 box, float seen, bool place, bool alone)
         {
             _lines.Clear();
-            Part its = new Part { Name = name, At = at, Seen = seen, Whole = at * box, First = _now.Count, Place = place };
+            Part its = new Part { Name = name, At = at, Seen = seen, Whole = at * box, First = _now.Count, Place = place || alone };
             bool on = false;
-            if (_now.Count > 0 && !alone && !place)
+            if (_now.Count > 0 && !its.Place && !_now[^1].Place)
             {
                 Part last = _now[^1];
-                on = !last.Place && _now[last.First].Name != name && Word(last.Name).SequenceEqual(Word(name)) && last.Whole.Intersects(its.Whole);
+                on = _now[last.First].Name != name && Word(last.Name).SequenceEqual(Word(name)) && last.Whole.Intersects(its.Whole);
                 if (on) (its.First, its.Whole) = (last.First, last.Whole.Merge(its.Whole));
             }
             _now.Add(its);
@@ -75,7 +76,7 @@ namespace Game.Runtime
             return end < 0 ? name : name.AsSpan(0, end);
         }
 
-        /// <summary>The line of one drawing, white, to be drawn in the colour of the ink, or null. size: how large it is shown. around: where it reaches.</summary>
+        /// <summary>The line of one drawing, white, to be drawn in the colour of the ink, or null. size: how large it is. around: where it reaches.</summary>
         internal static Image Of(Image image, Rect2 box, float size, float most, out Rect2 around, out bool place)
         {
             around = box;
@@ -104,8 +105,8 @@ namespace Game.Runtime
                 foreach ((int by, byte much) in dot) if (to[at + by] < much) to[at + by] = much;
             }
             for (int i = 0; i < w * h; i++) to[2 * i] = 255;
-            for (int i = 0; i < wide * high; i++) // under the drawing itself it would show when that fades away
-                if (from[4 * i + 3] >= Solid) to[2 * ((i / wide + room) * w + i % wide + room) + 1] = 0;
+            for (int i = 0; i < wide * high; i++)
+                if (from[4 * i + 3] >= Solid) to[2 * ((i / wide + room) * w + i % wide + room) + 1] = 0; // else it shows when the drawing fades away
             Vector2 one = box.Size / new Vector2(wide, high);
             around = new Rect2(box.Position - one * room, one * new Vector2(w, h));
             return Image.CreateFromData(w, h, false, Image.Format.La8, to);
@@ -113,11 +114,11 @@ namespace Game.Runtime
 
         private const int Solid = 230, Half = 128; // of 255
 
-        /// <summary>The solid points with nothing beside them, and how stout it all is, in pixels: not at all, if it goes on beyond its picture.</summary>
+        /// <summary>The solid points with nothing beside them, and how stout it all is, in pixels: not at all, if it wants no line.</summary>
         private static List<int> Edge(byte[] from, int wide, int high, out float stout, out bool on)
         {
             List<int> edge = new List<int>();
-            int area = 0, turns = 0, left = 0, right = 0, top = 0, low = 0;
+            int area = 0, turns = 0, left = 0, right = 0, top = 0, low = 0, dark = 0;
             bool Clear(int x, int y) { return x < 0 || y < 0 || x >= wide || y >= high || from[4 * (y * wide + x) + 3] < Half; }
             for (int i = 0; i < wide * high; i++)
             {
@@ -133,10 +134,12 @@ namespace Game.Runtime
                 if (y == 0) top++;
                 if (x == wide - 1) right++;
                 if (y == high - 1) low++;
-                if (Clear(x - 2, y) || Clear(x + 2, y) || Clear(x, y - 2) || Clear(x, y + 2)) edge.Add(i);
+                if (!Clear(x - 2, y) && !Clear(x + 2, y) && !Clear(x, y - 2) && !Clear(x, y + 2)) continue;
+                edge.Add(i);
+                if (0.3f * from[4 * i] + 0.59f * from[4 * i + 1] + 0.11f * from[4 * i + 2] < 70f) dark++;
             }
             on = Mathf.Min(left, right) > 0.06f * high || Mathf.Min(top, low) > 0.06f * wide;
-            stout = on || turns == 0 ? 0f : 2f * area / (0.785f * turns); // of a line that is how thick it is, and of a ball its radius
+            stout = on || turns == 0 || dark > 0.7f * edge.Count ? 0f : 2f * area / (0.785f * turns); // how thick a line is, and of a ball the radius
             return edge;
         }
     }

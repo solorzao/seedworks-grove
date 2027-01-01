@@ -8,8 +8,9 @@
 //   Falls     the same for each point of the window, for who draws light with dots or strokes
 //   Dress     once, in three dimensions: the sun, the air, space.Lines(ink, 1.6f) around things (Lines.cs)
 //   Cut       a drawing of Assets/Art, before Godot draws it
-//   Outline   a line around each whole drawing of Assets/Art, so many units wide at most and of this Ink (Rim.cs)
 //   Shadow    what each drawing throws on what lies behind it, in two dimensions: a colour, or nothing
+//   Line      a dark line around each thing in two dimensions, one point wide (Point): a colour, or nothing
+//   Outline   the same for ink: so many units wide at most, of this Ink, made once and one for all parts of a figure (Rim.cs)
 //   Each      in every frame: numbers that the pass needs. Its is the view that it lies over, and Drift how far the world has moved there
 //   Point     pixels of the window in whose steps painted things stand and move, or 0 for none; Stepped: letters and boards have hard edges, too
 //   Deep      the pass for a view with three dimensions, where it is another one
@@ -59,6 +60,7 @@ namespace Game.Runtime
 
         internal virtual string Cut(string svg) { return svg; }
         internal virtual Color Shadow { get { return Colors.Transparent; } }
+        internal virtual Color Line { get { return Colors.Transparent; } }
         internal virtual float Outline { get { return 0f; } }
         internal virtual Color Ink { get { return Colors.Black; } }
 

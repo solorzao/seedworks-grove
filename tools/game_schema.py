@@ -17,6 +17,7 @@ from pathlib import Path
 
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 ENGINES = ("godot",)
+COMPUTERS = ("laptop", "computer", "gaming")  # each has its numbers in catalog/pulse.json
 RENDERERS = ("forward_plus", "mobile", "gl_compatibility")
 VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 # Godot names the folder of a player's data after the title. A folder with a longer name cannot be made, and on Windows
@@ -36,6 +37,7 @@ REQUIRED = {
 # Checked only when present.
 OPTIONAL = {
     "renderer": "one of: " + ", ".join(RENDERERS) + "; must match the Godot project",
+    "for": "what the game shall run well on, as the person has said it (tools/weight.py), one of: " + ", ".join(COMPUTERS),
 }
 
 
@@ -66,6 +68,8 @@ def validate(game):
         problems.append("game.json: 'godot_version' must be three numbers with dots, e.g. 4.8.0")
     if isinstance(game.get("renderer"), str) and game["renderer"].strip() and game["renderer"] not in RENDERERS:
         problems.append("game.json: 'renderer' must be one of: " + ", ".join(RENDERERS))
+    if isinstance(game.get("for"), str) and game["for"].strip() and game["for"] not in COMPUTERS:
+        problems.append("game.json: 'for' must be one of: " + ", ".join(COMPUTERS))
     return problems
 
 

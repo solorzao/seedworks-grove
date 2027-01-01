@@ -31,6 +31,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "hooks")]
 import checks  # noqa: E402
 import godot_run  # noqa: E402
 import protect_tests  # noqa: E402  (not a test: the hook that keeps everybody but Godot away from its files)
+import running  # noqa: E402
 from studio_case import GODOT  # noqa: E402
 
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
@@ -1948,10 +1949,13 @@ class PlayTests(TempFolder):
         (self.game / "bugs" / "20261225T101500Z").mkdir(parents=True)
         self.values = self.tmp / "E-0001-a.json"
         self.values.write_text("{}", encoding="utf-8")
+        apart = mock.patch.dict(os.environ, STUDIO_TRACE=str(self.tmp / "trace.jsonl"))  # beside it lies the lock that says that somebody plays
+        apart.start()
+        self.addCleanup(apart.stop)
 
     def play(self, window=lambda say: None, ended=ran(seconds=65.4), **more):
         """`window` gets the function to which each line goes that the game prints. Returns what was wrong, as text."""
-        def run(cmd, cwd, timeout, watch):
+        def run(cmd, cwd, timeout, watch, also):
             self.assertIsNone(timeout)
             cut = cmd.index("--")
             self.assertNotIn("--headless", cmd)
@@ -1995,10 +1999,19 @@ class PlayTests(TempFolder):
     def test_a_window_that_closed_at_once_was_not_played(self):
         # Such as a game that ends itself in its first second: it exits 0 and prints no error.
         self.assertEqual(self.play(ended=ran(seconds=0.93)), "the window closed after 0.9 seconds, so nobody can have played it. Does the game end by itself?")
+        now = [100.0]
+
+        @contextlib.contextmanager
+        def plays():  # somebody has another window open, and its lock is waited for
+            now[0] += 1
+            yield
+
+        def shows(say):  # Godot has started, and 7.5 seconds later the game shows something: only then somebody can play
+            now[0] += 7.5
+            say("tuning: E-0001/a {}")
         for seconds, said in ((10, "the window closed after 2.5 seconds, so nobody can have played it. Does the game end by itself?"), (11, None)):
-            clock = iter((100, 107.5))  # Godot starts, and 7.5 seconds later the game shows something: only then somebody can play
-            with mock.patch.object(godot_run.time, "monotonic", lambda: next(clock)), mock.patch.object(godot_run, "_hold"):  # a lock asks for the time too
-                self.assertEqual(self.play(lambda say: say("tuning: E-0001/a {}"), ran(seconds=seconds), tuning=self.values, variant="E-0001/a"), said)
+            with mock.patch.object(godot_run.time, "monotonic", lambda: now[0]), mock.patch.object(running, "plays", plays):
+                self.assertEqual(self.play(shows, ran(seconds=seconds), tuning=self.values, variant="E-0001/a"), said)
         self.assertEqual(self.play(ended=ran(3, seconds=0.2)), "the game exited 3")
 
     def test_what_the_game_printed_comes_with_the_problem(self):
@@ -2606,8 +2619,8 @@ class GodotTierTests(TempFolder):
     def test_what_went_wrong_is_passed_on(self):
         self.assertEqual(self.tier(prepared="the import crashed (exit code 139)"), (False, "godot: the import crashed (exit code 139)"))
         self.boot.assert_not_called()
-        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"), (False, "godot: a.cs.uid is missing: run it"))
-        self.boot.assert_not_called()
+        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"),
+                         (False, "godot: a.cs.uid is missing: run it; and nothing else: all of the boot test passed, 4/4"))
         self.assertEqual(self.tier(boot=(False, "the boot test: 0 tests ran")), (False, "godot: the boot test: 0 tests ran"))
 
     def c8(self, godot_bin, tier=(True, "godot 4.8.0: 4/4 boot tests")):
@@ -2691,7 +2704,7 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("play", "g", play=lambda *args: None), (0, "", ""))
         self.assertEqual(self.main("play", "g", play=lambda *args: godot_run.Problem("the game exited 1", "ERROR: x\n   at: y")), (1, "", "ERROR: x\n   at: y\nPROBLEM: the game exited 1\n"))
         self.assertEqual(self.main("boot", "g", boot=lambda game, only: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
-        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only]),
+        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only[0]]),
                          (0, "The boot test: 2/2 passed, and the others were not played: C8 plays them all\n", ""))
         self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', None, None, None, None)\n"))
         self.assertEqual(self.main("picture", "g", "--ticks", "9,5", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
@@ -3396,9 +3409,10 @@ func _initialize() -> void:
         values.write_text("{}", encoding="utf-8")
         run, said = godot_run.run, []
 
-        def without_a_window(cmd, *more):
-            return run([cmd[0], "--headless", "--quit-after", "30", *cmd[1:]] if "--" in cmd else cmd, *more)
-        with mock.patch.object(godot_run, "run", without_a_window), mock.patch.object(godot_run, "SHORT", 0):
+        def without_a_window(cmd, *more, **how):
+            return run([cmd[0], "--headless", "--quit-after", "30", *cmd[1:]] if "--" in cmd else cmd, *more, **how)
+        apart = mock.patch.dict(os.environ, STUDIO_TRACE=str(self.tmp / "trace.jsonl"))  # as in PlayTests
+        with apart, mock.patch.object(godot_run, "run", without_a_window), mock.patch.object(godot_run, "SHORT", 0):
             self.assertIsNone(godot_run.play(self.game, values, "E-0001/a", said.append))
         self.assertIn("tuning: E-0001/a of the test", said)
         bugs = self.game.resolve() / "bugs"
