@@ -8,10 +8,10 @@
 //       Streets.Street(4, -8, 62, -12, 40, -6, 12),                            // 4 wide, from place to place, houses on both sides. Where it is steep it has steps
 //       Streets.Terrace(4, 0, -28, 42, -26),                                   // houses only above it, and a low wall to look over on the side where the land falls
 //       Streets.Shop("the bakery", -13, 12), Streets.Home("Hanne", -12, 44), Streets.Tower("the clock tower", 13, 0)); // the house that stands nearest to there
-//   Each house comes from where it stands: one more name changes the front of that one house, and one more street only what is beside it.
 //   public static readonly Land Island = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
 //
 // Streets that begin, end or cross on one another or on a square belong together; where one ends outside one walks on over the land, and a Path may go on.
+// Each house comes from where it stands: one more name changes the front of that one house, and one more street only what is beside it.
 // Walk and Way know the town by themselves, steps and walls too: nothing has to be handed to them. Height is the step that one stands on.
 // Harbour.Houses.Before("the bakery", out x, out z) is in front of its door, Harbour.Houses.By(X, Z) says at whose door somebody stands. _space.Town(Isle.Harbour) draws it.
 

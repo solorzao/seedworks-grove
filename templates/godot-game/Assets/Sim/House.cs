@@ -23,6 +23,7 @@
 //         public override bool Holds { get { return Clock.Held; } }
 //         public override void Write(StateWriter w) { Clock.Write(w, "greta.clock"); }
 //     }
+// A small town, whole:  python tools/kit.py example
 // What is said there stands in Assets/Talk.txt, under "## Greta, in the bakery". "home" is this house for its people, when none on the land has their name.
 //
 // In the state are only the houses in which one has been, and of their people only those to whom one has come near: so a new house changes no recorded game that does not lead there.

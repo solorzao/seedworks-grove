@@ -10,6 +10,7 @@ Principles: P5 (evidence: it reads the files of the game itself, so what it says
   python tools/kit.py <game_dir> boottest owlview   of a file of the game's own: every method, field and test in it, with its lines
   python tools/kit.py <game_dir> boottest.KeysMove "boottest.keys move the owl" stage.Night
                                                     one of these alone, whole, by its name or by words out of the name of the test
+  python tools/kit.py example                       a whole small town to copy from: its rules, one house as a file of its own, its view, what is said there
   python tools/kit.py show                          makes the pictures of docs/kit anew: every call that is seen, once, with its line below. In some minutes
   python tools/kit.py show houses people            these sheets alone. What is on them stands in tools/godot_show.cs
 
@@ -48,6 +49,7 @@ ROOM = 29000
 LONG = 600  # lines: whoever needs one thing of such a file reads ten others
 TEST = re.compile(r'^[ \t]*T(?:est)?\(\s*"((?:\\.|[^"\\\n])*)"\s*,\s*(?:\w+\s*=>\s*\w+\.)?(\w+)', re.M)  # one line in a list of tests: its name, its method
 SHOW = Path(__file__).resolve().parent / "godot_show.cs"
+EXAMPLE = TEMPLATE.parent / "town"  # a game in a few pages, and `sketch.py town` lays it over a sketch
 NAMES = r"(?m)^ +(?:public|private) (static (?:readonly (?:Color|Land|Spots|Track|Streets|Chamber) |float Hill\(|Mesh |Model |List<Transform3D> way |class Isle).*(?:(?<=,)\n.*)*)"
 SHEETS = Path(__file__).resolve().parent.parent / "docs" / "kit"
 LONGEST = 1800  # seconds, without a graphics card and with others at work on the same computer
@@ -338,6 +340,11 @@ def main(argv=None):
         except godot_run.Problem as e:  # no Godot here, or a line in godot_show.cs that does not build
             print(e, file=sys.stderr)
             return 1
+    if args[-1:] == ["example"]:
+        order = ("Sim/Sketch.cs", "Sim/Bakery.cs", "Game/SketchView.cs", "Game/BakeryView.cs", "Talk.txt", "ABOUT.txt", "Sim/StandIn.cs")
+        print("A small town, whole. A sketch begins as this one with `python tools/sketch.py town <copy>`; elsewhere take from it what you need.\n")
+        print("\n\n".join("== Assets/%s\n%s" % (name, (EXAMPLE / "Assets" / name).read_text(encoding="utf-8").rstrip()) for name in order))
+        return 0
     if args and (Path(args[0]) / "Assets").is_dir():
         game, args = Path(args[0]), args[1:]
     elif args and args[0].lower().removesuffix(".cs") not in {path.stem.lower() for _, path in files(TEMPLATE)}:
