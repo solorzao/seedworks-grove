@@ -104,12 +104,15 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 ## 7. The way of a new game
 
 1. The idea is written. The page shows the gallery. A click on a style there is a wish and no decision: it is kept with the idea, as `about: "style water"` of the wish.
+   Words count as much: who writes "as real as it gets" or "a pixel art game" has named a style too (`styles.named`). What they do not want, and what is about
+   something else than the look ("realistic weather"), names none.
 2. The `designer` draws the three pictures as it does now, each for the style in which it is strongest, or all three for the one that the person has named. In three
    dimensions it builds the one scene, which is then in place of all three.
 3. `tools/styles.py show` draws them in four to six styles that fit. The suggested style comes first. The designer does it itself, as its last look, so that the
    question can be asked at once.
 4. The question. Meanwhile the sketch goes by the suggested picture and the suggested style: its copy gets a STYLE.txt of its own, which says "suggested". A scene
-   is the same in every style, so the sketch takes it as soon as it is drawn, and waits for no click.
+   is the same in every style, so the sketch takes it as soon as it is drawn, and waits for no click. Before there is any picture it wears the style that the person
+   has named with their idea, from the moment its copy is made, and its ticket says which.
 5. The click takes both. When it is another than the suggested one, the sketch changes its dress at once: a style is a file, and no work. What was only suggested
    never comes into the game: without a click it is drawn as the kit does it by itself.
 
