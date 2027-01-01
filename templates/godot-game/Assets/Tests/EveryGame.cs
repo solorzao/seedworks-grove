@@ -1277,6 +1277,10 @@ namespace Game.Tests
             Check(!File.Exists(file), "a window in which nobody has played since writes over that of another one");
             Frame.Now.GoOn();
             await Ticks(5, "the game does not go on");
+            _runner.Tape.Ticks++; // as when a step has failed: played again it would fail again
+            Kept.Keep(_runner, wait: true);
+            Check(!File.Exists(file), "a game that has come to a fault is kept with the fault");
+            _runner.Tape.Ticks--;
             (hash, tick, told) = (_runner.World.StateHash(), _runner.World.Tick, _runner.Tape.Entries.Count);
             CurrentScene.Free(); // without a word, as when the program is ended
             Check(File.Exists(file), "nothing lies there when the game has ended");
@@ -1355,7 +1359,7 @@ namespace Game.Tests
                 Keeps(folder);
                 Frame.Now.Return();
                 await Frames(2);
-                Check(_runner.World.Tick < 60 && Frame.Now.Open == says && Kept.Says(0) == (says ? "The game has changed since you last played, so it begins anew" : ""), "the pause is open: " + Frame.Now.Open + ", and it says: " + Kept.Says(0));
+                Check((says ? _runner.World.Tick == 1 : _runner.World.Tick < 60) && Frame.Now.Open == says && Kept.Says(0) == (says ? "The game has changed since you last played, so it begins anew" : ""), "the pause is open: " + Frame.Now.Open + ", and it says: " + Kept.Says(0));
                 if (!says) continue;
                 Check(!Kept.Return(_runner) && Kept.Says(0) == "", "it says that again and again");
                 Frame.Now.GoOn();

@@ -83,6 +83,7 @@ namespace Game.Runtime
                 }
                 _news = "The game has changed since you last played, so it begins anew";
                 File.Delete(path); // it is said once
+                runner.Take(new Tape { Seed = runner.Seed, Tuning = runner.Tape.Tuning, Ticks = 1 }); // a view draws nothing before the first tick
             }
             catch (Exception) { /* a file that nobody can read: the game begins anew */ }
             return false;
