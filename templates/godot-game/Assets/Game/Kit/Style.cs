@@ -7,6 +7,7 @@
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Dress     once, in three dimensions: the sun, the air, outlines
 //   Each      in every frame: numbers that the pass needs
+//   Point     pixels of the window in whose steps painted things stand and move, or 0 for none; Stepped: letters and boards have hard edges, too
 
 using System;
 using System.Collections.Generic;
@@ -25,7 +26,7 @@ namespace Game.Runtime
         /// <summary>What Assets/STYLE.txt says: in its first line which style, and below it "name: value".</summary>
         private static readonly Dictionary<string, string> Said = new Dictionary<string, string>();
 
-        /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures.</summary>
+        /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures: what the file says, with ; for a new line.</summary>
         public static readonly Style Now = Chosen();
 
         /// <summary>The code of a canvas_item shader that is laid over the finished picture, or "".</summary>
@@ -36,6 +37,8 @@ namespace Game.Runtime
 
         internal virtual void Dress(Space space) { }
         internal virtual void Each(ShaderMaterial pass, int tick) { }
+        internal virtual float Point(Vector2 window) { return 0f; }
+        internal virtual bool Stepped { get { return false; } }
 
         /// <summary>tone: how light becomes dark, from 0 to 1. facing: which way a surface looks, in the world. reach: how much of a lamp or of the sun is there.</summary>
         protected const string Plain = @"
@@ -60,16 +63,12 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
         private static Style Chosen()
         {
             using Stream file = typeof(Style).Assembly.GetManifestResourceStream("Text/STYLE");
-            string name = "";
-            if (file != null)
-            {
-                using StreamReader reader = new StreamReader(file);
-                name = (reader.ReadLine() ?? "").Trim();
-                for (string line = reader.ReadLine(); line != null; line = reader.ReadLine())
-                    if (line.IndexOf(':') > 0) Said[line.Substring(0, line.IndexOf(':')).Trim()] = line.Substring(line.IndexOf(':') + 1).Trim();
-            }
-            string shown = OS.GetEnvironment("STUDIO_STYLE");
-            return All.TryGetValue(shown != "" ? shown : name, out Func<Style> made) ? made() : new Style();
+            using StreamReader reader = file == null ? null : new StreamReader(file);
+            string shown = OS.GetEnvironment("STUDIO_STYLE").Replace(';', '\n');
+            string[] lines = (shown != "" ? shown : reader?.ReadToEnd() ?? "").Split('\n');
+            foreach (string line in lines)
+                if (line.IndexOf(':') > 0) Said[line.Substring(0, line.IndexOf(':')).Trim()] = line.Substring(line.IndexOf(':') + 1).Trim();
+            return All.TryGetValue(lines[0].Trim(), out Func<Style> made) ? made() : new Style();
         }
     }
 
