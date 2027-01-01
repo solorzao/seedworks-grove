@@ -85,7 +85,6 @@ jobs:
           python tools/program.py make templates/godot-game
       - name: The same program opened in its window, as whoever gets it does
         if: ${{ !cancelled() && startsWith(matrix.part, '1/') && runner.os != 'Linux' }}
-        continue-on-error: ${{ runner.os == 'macOS' }}  # on Windows it was seen; how a Mac tells its windows is new
         timeout-minutes: 4
         run: python tests/seen_program.py seen
       - name: The pictures as text  # a session in the cloud can read this log, but may not fetch the files from GitHub's store

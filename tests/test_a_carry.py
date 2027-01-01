@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import shutil
+import socketserver
 import subprocess
 import sys
 import threading
@@ -1397,7 +1398,9 @@ class RefusedTests(Carrying):
 
             def log_message(self, *words):
                 pass
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Asks)
+        # the library's own way asks the network for this computer's name, and a Mac waits half a minute for it
+        with mock.patch.object(http.server.HTTPServer, "server_bind", socketserver.TCPServer.server_bind):
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Asks)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()

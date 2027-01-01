@@ -240,8 +240,9 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - **On a real Windows** (GitHub's Windows Server 2025, 2027-01-01) the program of the template had its window after 0.8 seconds, W moved the
   paddle, and a click on the cross ended it with 0. `tests/seen_program.py` does it after each change and takes pictures. That machine has
   neither a graphics card nor sound: Godot found no Vulkan, took Direct3D 12 and Microsoft's Basic Render Driver, and went on without sound.
-- **On a Mac its window has not been seen.** The program ran there and its icon stood in the Dock, but a Mac leaves the windows of others out of
-  a picture of the screen unless somebody has allowed it.
+- **On a real Mac** (GitHub's, macOS 26, 2027-01-01) it had its window after 45 seconds, for a Mac looks through a new program before it opens it
+  the first time. Two pictures half a second apart show the ball at two places. Nobody has pressed a key there, and it came from no download:
+  what a Mac says about a program from the internet has not been seen.
 - **The one for Windows runs under Wine 10.0**, seen on 2027-01-01 with the frog game on Linux: a window, the keys, a round to its end, and a
   clean end when the window was closed. No sound there, and that is no proof for a real Windows. Under Wine 9.0 it crashes at once
   ("page fault on read access to 0000000000000000"), for its `VirtualProtect` wants a place for the old protection, and Godot gives none. And
@@ -311,5 +312,5 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
   passes every check on Windows and on a Mac too, and a picture of its window looks there as it does on Linux; on
   Windows Godot drew it with Direct3D 12. Where nothing else is said, everything above was seen on Linux.
-- A finished program with sound on Windows, and one in its window on a Mac (see above).
+- A finished program with sound on Windows, and one on a Mac with somebody at the keys (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.
