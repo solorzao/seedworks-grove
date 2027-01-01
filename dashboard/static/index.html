@@ -2210,9 +2210,11 @@ function readNotes() {
 readNotes();
 function keepNote(key, text) {
   readNotes();  // a second window of this page may have kept one since
+  if (typeof text === "function") text = text(drafts[key] || "");
   delete drafts[key];
   if (text) drafts[key] = text;  // the newest stands last
-  drafts = Object.fromEntries(Object.entries(drafts).slice(-20));
+  const all = Object.entries(drafts), out = all.filter(([k]) => k.startsWith("out/"));  // what was taken out always stays: it would come back unseen. See requestsCard
+  drafts = Object.fromEntries([...out, ...all.slice(-20)]);
   try { localStorage.setItem(NOTES, JSON.stringify(drafts)); } catch (e) { /* see above */ }
 }
 /* A decision is made on the open card of the path, or in the panel. Each holds .decide, .answer and what goes once it is decided. */
@@ -2600,10 +2602,11 @@ function wishWords(slug, r) {
    tool refuses one that says something else by now. */
 function requestsCard({ w, all }) {
   const slug = w.game, kept = "out/" + slug, out = new Set((drafts[kept] || "").split(" "));
+  const keepOut = (id) => keepNote(kept, (now) => [...now.split(" ").filter((x) => x !== id), out.has(id) ? id : ""].filter((x) => waits("request", slug, x)).join(" "));  // only this one: a second window of this page may have taken out others
   const label = el("span", "w"), small = el("small"), nothing = el("p", "small none", "You have taken all of them out. They stay open, and nothing is built.");
   const rows = all.map((x) => {
     const r = requestOf(slug, x.id), name = ": " + r.ask.slice(0, 40), about = partOfMap(slug, r), key = "wish/" + slug + "/" + r.id, word = el("span", "w");
-    const take = button("btn small", key + "/out", () => { if (!out.delete(r.id)) out.add(r.id); keepNote(kept, [...out].filter((id) => waits("request", slug, id)).join(" ")); tell(); }, word);
+    const take = button("btn small", key + "/out", () => { if (!out.delete(r.id)) out.add(r.id); keepOut(r.id); tell(); }, word);
     const no = button("link small", key + "/no", (e) => requestPanel(e.currentTarget, slug, r.id), "Say no to it"), left = el("p", "small soft", "It stays open."), over = el("p", "small f");
     no.setAttribute("aria-label", "Say no to it" + name);
     over.setAttribute("role", "status");
@@ -2612,7 +2615,7 @@ function requestsCard({ w, all }) {
     summary.setAttribute("aria-label", "Read it all" + name);
     fold.open = opened.has(key);
     fold.addEventListener("toggle", () => { fold.open ? opened.add(key) : opened.delete(key); });
-    const acts = el("div", "wish-do", take, no, left), node = el("li", "", el("p", "small soft", idBox(r.id), about ? ". " + about : ""), wishWords(slug, r), acts, over, fold);
+    const acts = el("div", "wish-do", take, no, left), node = el("li", "", el("p", "small soft", idBox(r.id), x.ts ? [", ", timed("num", () => "written " + atTime(x.ts))] : null, about ? ". " + about : ""), wishWords(slug, r), acts, over, fold);
     const row = { x, r, node, as: JSON.stringify(requestStop(x).shows), gone: false };
     row.tell = () => {
       const isOut = out.has(r.id);
@@ -2680,7 +2683,7 @@ async function yesToAll(slug, rows, left) {
   const tickets = made.flatMap((m) => [...m.build, ...m.play]), yours = made.flatMap((m) => m.play);
   const text = ["It is written down." + (tickets.length ? " " + (went.length === 1 ? "It" : "They") + " became these tickets: " + names(tickets) + ". Nothing in the game changes until they are built." : ""),
     yours.length ? names(yours) + (yours.length === 1 ? " is yours: you play it" : " are yours: you play them") + " once the rest is built." : "",
-    ...went.flatMap(({ answer }) => (answer.lines || []).filter((l) => !/^R-\d+: (approved$|created )/.test(l)).map(plainly)), goesOn(), ...failed, left ? "What you took out stays open, and waits for you." : ""].filter(Boolean).join("\n");
+    ...went.flatMap(({ r, answer }) => (answer.lines || []).filter((l) => !/^R-\d+: (approved$|created )/.test(l)).map((l) => plainly(l).replace(/^It (?=replaces )/, went.length > 1 ? r.id + " " : "It "))), goesOn(), ...failed, left ? "What you took out stays open, and waits for you." : ""].filter(Boolean).join("\n");
   settle("You said yes to " + wishes(went.length), text, () => (stateOf(slug) || {}).stopped ? null : goOn(slug, made.flatMap((m) => toBegin(slug, m.id, m.build))), requestsStop(rows.filter((row) => went.some((g) => g.r === row.r)).map((row) => row.x)));
   poll();
 }

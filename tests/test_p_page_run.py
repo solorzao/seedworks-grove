@@ -544,6 +544,12 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(text, "It is written down. They became these tickets: T-0001, T-0002, T-0003 and T-0004. Nothing in the game changes until they are built.\n"
                                "T-0002 is yours: you play it once the rest is built.\nThe studio goes on with it by itself.")
 
+    def test_among_several_it_is_said_which_one_replaces_an_older_one(self):
+        text, alone = self.look(self.wishes(2), """const old = () => { const all = done("R-0002", "T-0002"); all[1].lines.push("R-0009: superseded by R-0002"); return all; };
+            opens(KEY); replies = [done("R-0001", "T-0001"), old()]; await yes(); const text = settled[1]; press(card, "wish/demo/R-0001/out"); replies = [old()]; await yes(); return [text, settled[1]];""")
+        self.assertIn("\nR-0002 replaces R-0009.\n", text)
+        self.assertIn("\nIt replaces R-0009.\n", alone)
+
     def test_what_is_taken_out_gets_no_yes_stays_open_and_is_still_out_when_the_card_is_drawn_anew(self):
         names, ids, text, no, none = self.look(self.wishes(3), """const names = []; opens(KEY); names.push(words("requests/approve")); press(card, "wish/demo/R-0002/out"); names.push(words("requests/approve"));
             opens(KEY); names.push(words("requests/approve"), words("wish/demo/R-0002/out")); const no = find([card], "wish/demo/R-0002/no").hidden;
@@ -554,6 +560,23 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(ids, ["R-0001", "R-0003"])
         self.assertIn("What you took out stays open, and waits for you.", text)
         self.assertEqual((no, none), ([False, False], True))
+
+    def test_what_was_taken_out_is_not_forgotten_for_a_second_window_or_for_many_notes(self):
+        """Else it would stand among the others again when the page is loaded anew, and the next yes would take it along."""
+        both, back, many = self.look(self.wishes(3), """const kept = {}; globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, text) => { kept[k] = text; } };
+            opens(KEY); const one = card; opens(KEY); press(one, "wish/demo/R-0001/out"); press(card, "wish/demo/R-0002/out"); opens(KEY); const both = words("requests/approve");
+            press(one, "wish/demo/R-0001/out"); opens(KEY); const back = words("wish/demo/R-0001/out") + ", " + words("wish/demo/R-0002/out");
+            for (let i = 0; i < 30; i++) keepNote("wait/gate/demo/" + i, "a note"); opens(KEY); return [both, back, [words("wish/demo/R-0002/out"), Object.keys(drafts).length]];""")
+        self.assertEqual(both, "Yes, build this oneIt becomes tickets")
+        self.assertEqual(back, "Take it out, Put it back")
+        self.assertEqual(many, ["Put it back", 21])
+
+    def test_each_says_when_it_was_written_as_the_card_of_one_does(self):
+        view = self.wishes(2)
+        view["waiting"][0]["ts"] = "2026-12-12T12:00:00.000Z"
+        one, two = self.look(view, """opens(KEY); return list().kids.map((li) => li.kids[0].textContent);""")
+        self.assertRegex(one, "^R-0001, written on .*2026")
+        self.assertEqual(two, "R-0002")
 
     def test_the_no_to_one_that_was_taken_out_is_the_one_with_words_as_everywhere(self):
         self.assertEqual(self.look(self.wishes(2), """let asked = null; requestPanel = (from, ...what) => { asked = what; }; opens(KEY); press(card, "wish/demo/R-0002/out"); press(card, "wish/demo/R-0002/no"); return [asked, posts];"""), [["demo", "R-0002"], []])
