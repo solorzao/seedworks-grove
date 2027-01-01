@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -332,6 +333,13 @@ class CopyTests(Repos):
         write(copy, {"Assets/Game/SketchView.cs": "class SketchView { }\n"})
         self.assertIn("1 file:", self.yes("save", "T-0003", "-m", "The view", role="builder"))
 
+    def test_the_small_game_shows_what_its_page_asks_for(self):
+        """Its builder reads this view and nothing else, and writes as it is written there."""
+        view, rules = ((REPO / "templates/sketch/Assets" / name).read_text(encoding="utf-8") for name in ("Game/SketchView.cs", "Sim/Sketch.cs"))
+        for shown in ("Frame.Wear(new Color(", "Sounds.Sing(", "_best = Best.Take(g.Points)", '"Best " + Best.Score'):
+            self.assertIn(shown, view)
+        self.assertNotRegex(rules, r'"best"|\bBest\s*[,;=]', "one best score, kept in one place")
+
     def test_a_game_that_began_before_there_were_pictures_can_draw_them_in_its_sketch(self):
         project = "<Project Sdk=\"Godot.NET.Sdk/4.8.0\">\n</Project>\n"
         write(self.root / "templates" / "godot-game", {name: (REPO / "templates/godot-game" / name).read_text(encoding="utf-8") for name in (
@@ -523,6 +531,21 @@ class TryTests(Base):
                 code, said = said_by(sketch.main, "try", game)
             self.assertEqual((1, True, False), (code, words in said, (game / ".studio" / "round.json").exists()), said)
         self.assertEqual(2, len(self.tried()), "rules that stop with an error do not stand")
+
+    def test_the_best_score_of_a_sketch_is_not_that_of_the_real_game(self):
+        """Both have one title, and so one folder of the person's. The sketch counts in another way, and nobody could ever beat its 900 points."""
+        project = (REPO / "templates/godot-game/SimTests/SimTests.csproj").read_text(encoding="utf-8")
+        frame = re.search(r"<TargetFramework>.*?</TargetFramework>", project)[0]
+        write(self.tmp / "best", {
+            "Best.cs": (REPO / "templates/godot-game/Assets/Game/Best.cs").read_text(encoding="utf-8"),
+            "Best.csproj": '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>%s</PropertyGroup></Project>' % frame,
+            "Main.cs": """namespace Game.Runtime { class SketchView { } static class Settings { public static string Folder = "the person's";
+    public static string Read(string name) { return ""; }
+    public static void Write(string name, string text) { System.Console.Write(name + " " + text.Trim()); } }
+    static class Program { static void Main() { Best.Take(900); } } }"""})
+        ran = subprocess.run(["dotnet", "run", "--project", str(self.tmp / "best")], capture_output=True, text=True, encoding="utf-8", timeout=300)
+        self.assertEqual(("best-of-the-sketch.txt 900", 0), (ran.stdout, ran.returncode), ran.stderr)
+        # the boot test of every game (KeepsTheBest) holds that the real one is in best.txt
 
     def test_the_compilers_words_are_short(self):
         rules = (self.game / "Assets" / "Sim").resolve()

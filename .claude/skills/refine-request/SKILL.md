@@ -269,8 +269,9 @@ needed reads as in progress while that work is open.
 - **Started from `/map`.** The `walk-the-map` skill hands you the person's answer to its
   opening question and a part id. Open the draft with
   `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part id>`.
-  Then ask the part's `starter_questions` first, in the map's wording, one per message,
-  skipping any that their words already answer; record each one asked in `answers`. After
+  Then ask the starter questions first that `python tools/game_map.py show --project-dir
+  <game> <part id>` prints, in the map's wording, one per message, skipping any that their
+  words already answer; record each one asked in `answers`. After
   them carry on as usual. The part's `guides` are the catalog topics that go with it: start
   step 4 from those.
 - **Not started from `/map`.** If the studio has `catalog/game-map.json` and the game has a

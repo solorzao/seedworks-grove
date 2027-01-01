@@ -20,11 +20,12 @@ namespace Game.Runtime
         private Spring _squash, _pop;
         private int _found;
         private Phase _phase;
-        private bool _best;
+        private bool _best; // the round that is over was the best so far
 
         protected override void Begin()
         {
             Words.Shade = new Color("2a2150"); Words.Board = new Color(0.17f, 0.15f, 0.36f, 0.88f);
+            Frame.Wear(new Color("2a2150"), new Color("f4ead6"), Gold); // the pause: its board, its words, what shines
             Sounds.Sing(Night);
         }
 

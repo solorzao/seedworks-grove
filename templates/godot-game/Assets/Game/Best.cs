@@ -3,7 +3,8 @@
 //   bool best = Best.Take(ticks, less: true); for a game in which less is better, such as a time
 // Once for each round: the second time it is no new best any more. At any time:
 //   Best.Score                                the number, or 0: there is none yet
-// The rules know nothing of it, so a recorded game is the same whoever plays it.
+// The rules know nothing of it, so a recorded game is the same whoever plays it. The quick sketch keeps its own: it has the title of the real
+// game and so its folder, and it counts in another way.
 
 namespace Game.Runtime
 {
