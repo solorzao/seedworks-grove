@@ -84,7 +84,7 @@ class TestDemoStudio(unittest.TestCase):
         self.assertTrue(asked[0]["outcome"])
         self.assertEqual(question.pictures(asked[4]), ["docs/drafts/a.svg", "docs/drafts/b.svg", "docs/drafts/c.svg"])
         for q in asked[2:4]:
-            self.assertGreater(len(q["fields"]), 3)
+            self.assertEqual(len(q["fields"]), question.MOST_QUESTIONS, "as full as a card can be, for that is how it is looked at")
         game = self.tmp / "demo" / "games" / "block-drop"
         self.assertEqual(asked[2]["show"], ["docs/concept.md", "tickets/T-0011.md"])
         self.assertTrue(all(question.shown_file(game, name) for name in asked[2]["show"]))
