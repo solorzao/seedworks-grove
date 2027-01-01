@@ -25,6 +25,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  What the game looks like after so many ticks, 60 to a second, with
                                                  nobody at the keys. The next one of an unchanged game takes seconds.
                                                  Without a file it is .studio/look.png in the game.
+                                                 `Look at this:` names what cannot be read on a picture, here and in all of the next four, measured on
+                                                 it: words and bars with too little contrast, too small, cut off, or behind one another.
   python tools/godot_run.py picture <game_dir> [<file.png>] --tape <tape.json> [--ticks 120,300,480]
                                                  The same while the game plays a recorded game, such as one of tests/tapes/
                                                  or the tape.json of a bug report. Without --ticks: nine moments, from
@@ -229,6 +231,17 @@ TAPE_PLACES = {
                             "while (StudioTape.Done(this)); }} private void StudioStep(IReadOnlyList<Command> commands)"),
     "Assets/Sim/GameFactory.cs": ("public static World CreateWorld(int seed, Tuning tuning)", "{0} {{ StudioTape.Begin(ref seed, ref tuning); "
                                   "return StudioWorld(seed, tuning); }} private static World StudioWorld(int seed, Tuning tuning)")}
+# Where godot_marks.cs learns what words, boards and bars are drawn, in such a copy: the lines of Kit/Words.cs and Kit/Marks.cs that draw them. A game with an
+# older kit has some of them, and one without it none: then nobody says what cannot be read
+MARKS, MARKS_SCRIPT = Path(__file__).resolve().parent / "godot_marks.cs", "Assets/Game/StudioMarks.cs"
+MARK_PLACES = {
+    "Assets/Game/Kit/Words.cs": {
+        "_on.DrawString(Art.Heavy, at, words, HorizontalAlignment.Left, -1f, made, color, oversampling: sharp);": "StudioMarks.Word(art.Stage, words, x, y, size, color, lies, art == Screen); ",
+        "_on.DrawStyleBox(_board, box);": "StudioMarks.Board(Screen.Stage, box, _board.BgColor); ",
+        "if (!_clear.Contains(box)) _clear.Add(box);": "StudioMarks.Free(Screen.Stage, box, false); "},
+    "Assets/Game/Kit/Marks.cs": {
+        "_on.DrawStyleBox(_plain, box);": "StudioMarks.Board(Screen.Stage, box, color); ",
+        "_faces.Add(box);": "StudioMarks.Free(Screen.Stage, box, true); "}}
 TAPE_LOOKS = '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'
 SETTLES, AT_REST = 300, 60  # ticks that each have a frame before a moment of a recorded game: those before them go by in a few (godot_tape.cs)
 # What goes by Godot's own clock, and not by the ticks of the rules as all of the kit does. It needs the more of them until it has come to rest
@@ -265,6 +278,7 @@ _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
+_AMISS = re.compile(r"^@ amiss (\d+) (.*)\n", re.M)  # and what cannot be read on one, as godot_marks.cs says it
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
 _PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
 _WHEN = re.compile(r"^WHEN (.*)$", re.M)  # and then when something changed in the state
@@ -864,6 +878,11 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False):
                 for file, text in _with_tape(to).items():
                     (Path(to) / file).write_bytes(text.encode("utf-8", "surrogateescape"))
                 shutil.copyfile(TAPE, Path(to) / "Assets/Sim/StudioTape.cs")
+            marked = _with_marks(to)
+            for file, text in marked.items():
+                (Path(to) / file).write_bytes(text.encode("utf-8", "surrogateescape"))
+            if marked:
+                shutil.copyfile(MARKS, Path(to) / MARKS_SCRIPT)
         if sounds and not problem:
             (Path(to) / EAR).parent.mkdir(exist_ok=True)
             if not (Path(to) / EAR).exists():  # a sketch has no tests, and neither has a game that began before there was this one
@@ -1960,6 +1979,47 @@ def _with_tape(game):
     return found
 
 
+def _with_marks(game):
+    """The files of the kit as they are to be in a copy that says what it draws: {name: text}. Empty in a game without the kit."""
+    found = {}
+    for name, places in MARK_PLACES.items():
+        path = Path(game) / name
+        text = path.read_bytes().decode("utf-8", "surrogateescape") if path.is_file() else ""
+        for line, before in places.items():
+            text = text.replace(line, before + line)
+        if "StudioMarks." in text:
+            found[name] = text
+    return found
+
+
+def unread(said, names=None):
+    """What godot_marks.cs has said of each picture, in words that say what to do: a line for each fault. said: [(tick, "kind|what|number|where")].
+    names: what a tick is called, for a walk."""
+    found = {}
+    for tick, line in said:
+        kind, what, number, where = line.split("|")
+        one, _, other = what.partition("\x01")
+        key = kind, re.sub(r"\d+", "0", what), where  # a number that counts is the same one each time
+        found.setdefault(key, (one, other, []))[2].append((float(number), tick))
+    lines = []
+    for (kind, _, where), (one, other, times) in found.items():
+        number = min(times)[0] if kind != "edge" else max(times)[0]
+        one, other = (f'"{words if len(words) <= 40 else words[:37] + "..."}"' if words else "" for words in (one, other))
+        ticks = sorted({int(tick) for _, tick in times})
+        when = ", ".join(f"{names[tick]} ({tick})" if names and tick in names else str(tick) for tick in ticks[:4]) + (f" and {len(ticks) - 4} more" if len(ticks) > 4 else "")
+        lines.append({
+            "dim": f"{one} ({where}) is hard to read: {number} to 1 against what lies behind it, and words need 4.5. Put it on a board (Words.Line, Words.Name, Words.Boards = true), or make it lighter or darker",
+            "dim large": f"{one} ({where}) is hard to read: {number} to 1 against what lies behind it, and large words need 3. Put it on a board (Words.Boards = true), or make it lighter or darker",
+            "small": f"{one} ({where}) is {number} high, too small in a window of 960 x 540: make it 15 or more",
+            "edge": f"{one} ({where}) is cut off at the edge of the window, by {number}: move it in",
+            "under": f"{one} ({where}) lies behind {'the board of ' + other if other else 'a board'}: move one of them, or leave it out while the other is there",
+            "over": f"{one} and {other} ({where}) lie on top of each other: move one of them. Words.Name and Words.Line make room by themselves",
+            "bar": f"the bar {'beside ' + one + ' ' if one else ''}({where}) does not show how full it is: {number} to 1 against its trough, and it needs 3. Words.Bar stands out by itself",
+            "face": f"{one or 'a board'} lies over a face ({where}): move it, or let Words.Name, Words.Line or Dots.Key find the place",
+            "free": f"{one or 'a board'} lies over what Words.Clear keeps free ({where}): move it"}[kind] + f" (after tick {when})")
+    return lines
+
+
 def _another_way(ran, report):
     """Say what Godot did without on this computer: with another way to draw a game may look a little different."""
     for line in _ANOTHER_WAY.findall(ran.out + "\n" + ran.err):
@@ -2072,7 +2132,7 @@ def _screen():
 def _print_of(godot, game):
     """What tells this game from every other one that a picture could be made of, and from itself after a change."""
     names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
-    of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES]
+    of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES, MARKS.read_text(encoding="utf-8"), MARK_PLACES]
     return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
 
 
@@ -2333,6 +2393,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
             _ask_for_the_moment(game, bool(film), report)
+    for line in unread(_AMISS.findall(ran.out), dict(marks)):
+        report("Look at this: " + line)
     _another_way(ran, report)
     cut = film and there and int((_FILMED.findall(ran.out) or [len(film)])[0]) < len(film)
     late = _too_long(ran, came) if ran.code is None or missing or cut else None
@@ -2343,7 +2405,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         late = late.partition(". ")[0] + f". The same command once more takes only what is missing: {laid} moment{'s are' if laid > 1 else ' is'} there"
     elif late and marks:  # fewer ticks would be another walk
         late = f"the walk itself is there: `--tape {factory_common.typed(Path(tape))} --ticks {','.join(map(str, (missing or ticks)[:3]))}` shows a few of its moments"
-    for line in (_CAME_TO, _ACROSS, _FULLEST, _MISSING, _FILMED):
+    for line in (_CAME_TO, _ACROSS, _FULLEST, _MISSING, _FILMED, _AMISS):
         ran.out = line.sub("", ran.out)
     problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
     if missing or cut:

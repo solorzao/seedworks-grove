@@ -178,6 +178,7 @@ func _process(_delta: float) -> bool:
 	for tick in _ticks:
 		if tick <= _played and not _taken.has(tick):
 			_taken[tick] = root.get_texture().get_image()
+			_read(tick)
 			if Time.get_ticks_msec() > 60000:
 				_keep()
 		soon = soon or tick > _played and tick - _played <= before and not _taken.has(tick)
@@ -214,6 +215,13 @@ func _process(_delta: float) -> bool:
 	if error != OK:
 		printerr("ERROR: the picture cannot be saved: ", error_string(error))
 	return true
+
+
+# What of the words and bars on it cannot be read (godot_marks.cs, in a game with the kit).
+func _read(tick: int) -> void:
+	if Engine.has_meta(&"studio_marks"):
+		for line: String in (Engine.get_meta(&"studio_marks") as Callable).call(_taken[tick]).split("\n", false):
+			print("@ amiss ", tick, " ", line)
 
 
 func _its(tick: int) -> String:

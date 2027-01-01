@@ -2511,14 +2511,36 @@ class PictureTests(TempFolder):
                 self.assertIsNone(godot_run.prepare(self.engine, self.game, self.tmp / to, **more))
             return godot_run._prints(self.tmp / to, godot_run._names(self.tmp / to))
         self.assertEqual({name for name, there in prepare("to", tape=True).items() if there != before.get(name)},
-                         {*godot_run.TAPE_PLACES, "Assets/Sim/StudioTape.cs", godot_run.EVERY_GAME})
-        for name in godot_run.TAPE_PLACES:
+                         {*godot_run.TAPE_PLACES, "Assets/Sim/StudioTape.cs", *godot_run.MARK_PLACES, godot_run.MARKS_SCRIPT, godot_run.EVERY_GAME})
+        for name in (*godot_run.TAPE_PLACES, *godot_run.MARK_PLACES):
             was, now = ((folder / name).read_text(encoding="utf-8").count("\n") for folder in (self.game, self.tmp / "to"))
             self.assertEqual(was, now, "an error of the build names the line of the file that the builder has")
         self.assertEqual(godot_run._prints(self.game, godot_run._names(self.game)), before)
         self.assertNotIn("Assets/Sim/StudioTape.cs", prepare("checked"), "a check, a game to play and a finished program are made of this")
         (self.game / "Assets/Sim/World.cs").write_text("other", encoding="utf-8")
         self.assertNotIn("Assets/Sim/StudioTape.cs", prepare("other", tape=True))
+
+    def test_whatever_the_kit_writes_and_every_board_and_bar_of_it_is_known(self):
+        for name, places in godot_run.MARK_PLACES.items():
+            text = (self.game / name).read_text(encoding="utf-8")
+            for line in places:
+                self.assertEqual(text.count(line), 1, f"{line} in {name}")
+            self.assertEqual(text.count("DrawStyleBox("), sum("DrawStyleBox(" in line for line in places), name)
+        shutil.rmtree(self.game / "Assets/Game/Kit")
+        self.assertEqual(godot_run._with_marks(self.game), {}, "a game without the kit gets its picture all the same")
+
+    def test_what_cannot_be_read_is_said_once_with_every_moment_and_what_to_do(self):
+        said = godot_run.unread([("120", "dim|fire|1.6|right above"), ("300", "dim|fire|1.4|right above"), ("300", "bar|fire|1.1|right above"), ("120", "small|24 m|9.0|left"), ("300", "small|7 m|9.0|left"), ("300", "over|Lise\x01beside Lise|0.0|middle above")],
+                                {120: "the station", 300: "film"})
+        self.assertEqual(len(said), 4)
+        self.assertRegex(said[0], r'^"fire" \(right above\) is hard to read: 1.4 to 1 .* need 4.5\. Put it on a board .*\(after tick the station \(120\), film \(300\)\)$')
+        self.assertRegex(said[1], r'^the bar beside "fire" .* 1.1 to 1 against its trough, and it needs 3\. Words.Bar')
+        self.assertRegex(said[2], r'^"24 m" \(left\) is 9.0 high, too small .*\(after tick the station \(120\), film \(300\)\)$')
+        self.assertRegex(said[3], r'^"Lise" and "beside Lise" .* lie on top of each other')
+        self.assertEqual(godot_run.unread([]), [])
+        every = godot_run.MARKS.read_text(encoding="utf-8")
+        for kind in re.findall(r'Say\((?:needs == Plain \? )?"([\w ]+)"', every) + ["dim large", "face", "free"]:
+            self.assertEqual(len(godot_run.unread([("1", kind + "|a\x01b|1.0|left")])), 1, kind)
 
     def test_the_screen(self):
         def screen(platform, *programs, **env):
