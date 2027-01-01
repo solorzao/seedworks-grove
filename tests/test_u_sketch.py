@@ -1,11 +1,13 @@
 """Tests for the first sketch of a game: its ticket, its copy, the stand-ins that try it (tools/sketch.py; C1, C12)."""
 import contextlib
+import functools
 import io
 import json
 import os
 import re
 import shutil
 import sys
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -110,6 +112,24 @@ class WhichTests(Sketches):
         with mock.patch.object(Path, "unlink", once), mock.patch.object(sketch, "_built", side_effect=sketch.Wrong("not today")):
             self.assertEqual((1, "PROBLEM: not today\n"), said_by(sketch.main, "try", self.game))
         self.assertFalse((self.game / sketch.ROUND).exists())
+
+    def test_a_recording_that_goes_another_way_goes_also_when_a_program_looks_at_it(self):
+        write(self.game, {"Assets/Sim/World.cs": ""})
+        unlink, refused = Path.unlink, [PermissionError(13, "in use")]
+        said = "".join("round %d 60 %d 1\n" % (hand, hand > 0) for hand in (0, 1, 2)) + "replay no\n"
+
+        def played(*_, **__):
+            write(self.game, {sketch.ROUND: "{}"})
+            return mock.Mock(out=said, err="", code=0)
+
+        def once(path, *words, **more):
+            if path.name == "round.json" and path.exists() and refused:
+                raise refused.pop()
+            return unlink(path, *words, **more)
+        with mock.patch.object(Path, "unlink", once), mock.patch.object(sketch, "_built"), mock.patch.object(sketch.godot_run, "run", played):
+            code, words = said_by(sketch.main, "try", self.game)
+        self.assertEqual((1, [], False), (code, refused, (self.game / sketch.ROUND).exists()))
+        self.assertIn("goes another way", words)
 
     def test_the_command_line_makes_no_ticket_of_this_kind(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -303,23 +323,25 @@ class CopyTests(Repos):
         write(away.parent, KIT)
         self.yes("create", "T-0003")
 
-    def test_a_program_that_has_a_file_open_for_a_moment_does_not_stop_it(self):
-        """On Windows, such as one that looks for viruses in what git has just written."""
-        rmtree, unlink, met = shutil.rmtree, Path.unlink, set()
+    def test_a_program_that_has_a_file_open_for_half_a_second_does_not_stop_it(self):
+        """On Windows, such as one that looks for viruses in what git has just written. World.cs is written over and not taken away."""
+        rmtree, unlink, copy2, met = shutil.rmtree, Path.unlink, shutil.copy2, {}
 
-        def first(path, real, *words, **more):
-            if Path(path).name not in met and ".worktrees" in str(path) and Path(path).name in ("Tests", "View.cs"):
-                met.add(Path(path).name)
+        def held(real, at, *words, **more):
+            path = Path(words[at])
+            if ".worktrees" in str(path) and path.name in ("Tests", "View.cs", "World.cs") and time.monotonic() < met.setdefault(path.name, time.monotonic() + 0.5):
                 if not more.get("ignore_errors"):
                     raise PermissionError(13, "in use")
                 return None
-            return real(path, *words, **more)
-        with mock.patch.object(shutil, "rmtree", lambda path, *a, **b: first(path, rmtree, *a, **b)), \
-                mock.patch.object(Path, "unlink", lambda path, *a, **b: first(path, unlink, *a, **b)):
+            return real(*words, **more)
+        with mock.patch.object(shutil, "rmtree", functools.partial(held, rmtree, 0)), \
+                mock.patch.object(shutil, "copy2", functools.partial(held, copy2, 1)), \
+                mock.patch.object(Path, "unlink", lambda path, *a, **b: held(unlink, 0, path, *a, **b)):
             self.yes("create", "T-0003")
-        self.assertEqual({"Tests", "View.cs"}, met)
+        self.assertEqual({"Tests", "View.cs", "World.cs"}, set(met))
         for gone in ("Assets/Game/View.cs", "Assets/Tests"):
             self.assertFalse((self.copy_of("T-0003") / gone).exists(), gone)
+        self.assertIn("of the sketch", (self.copy_of("T-0003") / "Assets/Sim/World.cs").read_text(encoding="utf-8"))
 
     def test_it_is_done_when_all_is_saved_and_a_picture_of_it_is_there_and_nobody_waits_for_its_film(self):
         """A film takes longer than the whole sketch where no graphics card draws it, and nobody needs it to play."""

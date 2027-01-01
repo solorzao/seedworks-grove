@@ -302,7 +302,7 @@ def try_out(game_dir):
         sys.stderr.write("PROBLEM: no round of the fair stand-in came to its end, so there is no recording\n")
         return 1
     if "replay no" in ran.out.splitlines():
-        tape.unlink()
+        records._past_a_meeting(tape.unlink)  # a program may be looking for viruses in it
         sys.stderr.write("PROBLEM: the round of the fair one, played again from its recording, goes another way, so there is no recording. Something "
                          "changes the game besides the commands: StandIn may only read it, and the rules keep nothing in `static` and know no clock and no Random.\n")
         return 1

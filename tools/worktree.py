@@ -443,6 +443,16 @@ def _deleted(folder):
     return False
 
 
+def _patiently(action):
+    """Run action(); while Windows refuses it, again after as long as `_deleted` waits: a program may look for viruses in what git has just written."""
+    for pause in (0.2, 0.8):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(pause)
+    return action()
+
+
 # --------------------------------------------------------------------------- the game and its copies
 def repository(folder):
     """(top, common, prefix, branch) of the repository that a folder lies in, as in `find_place`. Raises Stop when nothing can be brought
@@ -1590,11 +1600,11 @@ def lay_sketch(copy):
             away += [path, *(path.with_name(path.name + more) for more in BESIDE)]
         for path in away:
             if path.is_dir() and not path.is_symlink():
-                if not _deleted(path):  # it has patience with a program that looks for viruses in what git has just written
+                if not _deleted(path):
                     raise OSError("%s could not be taken away" % path)
             else:
-                records._past_a_meeting(lambda: path.unlink(missing_ok=True))
-        shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True)
+                _patiently(lambda: path.unlink(missing_ok=True))
+        shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True, copy_function=lambda a, b: _patiently(lambda: shutil.copy2(a, b)))
         if (copy.game / new_game.godot_run.PROJECT).is_file():
             new_game.give_art(copy.game, kit.parent / "godot-game")
     except (OSError, shutil.Error, SystemExit) as e:
