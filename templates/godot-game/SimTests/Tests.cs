@@ -1,6 +1,7 @@
 // Controls: C8 (boot smoke), C21 (bug-to-regression).
 // This game's own tests. What holds for every game is tested in EveryGame.cs, with the helpers that the tests here use:
-// no ticket has to touch or read it. A new game writes this file and Measure.cs anew. Add a test = one line in All, and one method.
+// no ticket has to touch or read it. A new game writes this file and Measure.cs anew, and keeps EveryNumberChangesTheGame.
+// Add a test = one line in All, and one method.
 //
 // Protected by control C5: the builder role may not edit this file.
 
@@ -140,15 +141,13 @@ namespace SimTests
 
         private static void EveryNumberChangesTheGame()
         {
-            Tape tape = Scripted(1, 3600);
-            World own = GameFactory.CreateWorld(1);
-            StepThrough(own, tape);
+            string own = GameOnlyHashAfter(Tuning.Default, 3600);
             foreach (KeyValuePair<string, int> number in GameFactory.TuningDefaults())
             {
-                World half = GameFactory.CreateWorld(1, Tuning.Of(number.Key, number.Value / 2));
-                StepThrough(half, tape);
-                Check(GameOnlyHash(half) != GameOnlyHash(own),
-                    number.Key + " " + number.Value + " and " + number.Value / 2 + " played the same game");
+                // Its smallest and its largest usable value: half of it may be refused, or be the same.
+                Check(new[] { int.MinValue, int.MaxValue }.Any(beyond =>
+                        GameOnlyHashAfter(Tuning.Of(number.Key, Edge(number.Key, number.Value, beyond)), 3600) != own),
+                    number.Key + " matters to nothing: whatever value it has, the same game is played");
             }
         }
 

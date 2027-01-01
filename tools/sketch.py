@@ -357,7 +357,7 @@ def odd(rounds):
                    "Nobody ever wins, not even the good one.")
     clumsy, good = ((sum(one[1] for one in played), _spread([one[2] for one in played])[1])
                     for played in ([one if one[0] is not None else (None, False, one[2]) for one in rounds[hand]] for hand in (0, 2)))
-    if good[0] <= clumsy[0] and good[1] <= clumsy[1]:  # where one plays for points, who is good may take more risks
+    if good <= clumsy and (good[1] <= clumsy[1] or good[0] < clumsy[0] - 3):  # who plays for points may lose a round or three more
         out.append("The good one does not do better than the clumsy one (won %d and %d, points %d and %d), so skill does not count." % (
             good[0], clumsy[0], good[1], clumsy[1]))
     return out

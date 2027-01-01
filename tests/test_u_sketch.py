@@ -393,6 +393,8 @@ class NumberTests(unittest.TestCase):
         for clumsy, good in (([(9, True, 13)] * 17 + [(9, False, 6)] * 3, [(9, True, 55)] * 16 + [(9, False, 4)] * 4),
                              ([(9, True, 5), (9, False, 5)], [(9, True, 5)] * 2)):
             self.assertEqual([], sketch.odd({0: clumsy, 1: [(9, True, 30)], 2: good}))
+        said = sketch.odd({0: [(9, True, 13)] * 20, 1: [(9, True, 30)], 2: [(9, False, 14)] * 20})
+        self.assertEqual([True], ["does not do better" in one for one in said], "one point more does not make up for twenty rounds")
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")

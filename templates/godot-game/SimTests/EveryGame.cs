@@ -174,7 +174,7 @@ namespace SimTests
         }
 
         /// <summary>The last usable value of a number on the way from its default to one that is refused.</summary>
-        private static int Edge(string name, int usable, int refused)
+        public static int Edge(string name, int usable, int refused)
         {
             while (Math.Abs((long)refused - usable) > 1)
             {
@@ -533,7 +533,7 @@ namespace SimTests
             Equal(names, string.Join(",", GameFactory.CounterNames()), "counter names after writing into a copy");
         }
 
-        private static string GameOnlyHashAfter(Tuning tuning, int ticks)
+        public static string GameOnlyHashAfter(Tuning tuning, int ticks)
         {
             Tape tape = Scripted(12345, ticks);
             World w = GameFactory.CreateWorld(12345, tuning);

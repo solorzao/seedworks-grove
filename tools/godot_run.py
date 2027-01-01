@@ -1600,6 +1600,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     if tape and max(ticks) > values.ticks:
         raise Problem(f"the recorded game ends with tick {values.ticks}, and --ticks asks for {max(ticks)}")
     screen, limit = _screen(), _time_for(max(ticks))
+    began = time.time()
     with _Work() as work:
         of = ""
         with contextlib.suppress(OSError):
@@ -1624,15 +1625,18 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             if (alone or file == game / LOOK) and (film or not _is_film_of(game / FILM, of)):  # one of the very same game stays
                 records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
             shutil.copyfile(work / "picture.png", file)
+            os.utime(file, (began, began))  # as old as the game that it shows: that may have been changed since (tools/ticket.py)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
             report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
             if alone:
                 shutil.copyfile(work / "fullest.png", alone)
+                os.utime(alone, (began, began))
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
                 new = (game / FILM).with_suffix(".new")  # the page would show also the half of it, and never ask again
                 new.write_bytes(as_film((work / "film.png").read_bytes(), len(film), of=of))
+                os.utime(new, (began, began))
                 records._past_a_meeting(lambda: new.replace(game / FILM))
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)

@@ -1800,6 +1800,21 @@ class PictureTests(TempFolder):
             self.assertIsNone(self.picture(ticks=60))
         self.assertFalse(film.exists(), "nobody knows which game this one shows")
 
+    def test_a_picture_is_older_than_what_was_changed_while_it_was_taken(self):
+        """With a film it may take eight minutes. Rules that were changed meanwhile are not in it, and a sketch would be done with it."""
+        before, meanwhile = self.game / "Assets/Sim/Before.cs", self.game / "Assets/Sim/Meanwhile.cs"
+        before.write_text("//", encoding="utf-8")
+
+        def says():
+            yield "tape: seed 7, 200 ticks"
+            meanwhile.write_text("//", encoding="utf-8")
+        with mock.patch.object(self, "file", None):
+            self.assertIsNone(self.picture(says=says(), tape=self.tape()))
+        for seen in (self.game / file for file in (godot_run.LOOK, godot_run.LOOKS, godot_run.FILM)):
+            with self.subTest(seen.name):
+                self.assertLessEqual(before.stat().st_mtime, seen.stat().st_mtime)
+                self.assertLess(seen.stat().st_mtime, meanwhile.stat().st_mtime)
+
     def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
         """Windows takes no file away that somebody reads, and a browser shows also the half of a PNG."""
         film, refused, written = self.game / godot_run.FILM, [], []
@@ -2149,13 +2164,21 @@ class GodotRunTests(TempFolder):
     def test_rules_that_ignore_one_of_their_numbers(self):
         rules = (self.game / "Assets/Sim/Pong/PongGame.cs").read_text(encoding="utf-8")
         last = '"tuning: ai_dead_zone must be from 0 to " + FieldH);'
-        for field, said in (("_ballStartSpeed = 1000;", "ball_start_speed 1000 and 500"), ("_ballMaxSpeed = 2200;", "ball_max_speed 2200 and 1100")):
+        for field, said in (("_ballStartSpeed = 1000;", "ball_start_speed"), ("_ballMaxSpeed = 2200;", "ball_max_speed")):
             with self.subTest(said):
                 self.change("Assets/Sim/Pong/PongGame.cs", last, last + " " + field)
                 status, detail = checks.check_c8(checks.Runner(self.game), False)
                 self.assertEqual(status, "fail")
-                self.assertIn(said + " played the same game", detail)
+                self.assertIn(said + " matters to nothing", detail)
                 (self.game / "Assets/Sim/Pong/PongGame.cs").write_text(rules, encoding="utf-8")
+
+    def test_numbers_of_which_half_is_no_use_matter_all_the_same(self):
+        """Half of the highest speed is less than the first speed here, and half of 0 is 0."""
+        for name, was, now in (("ball_start_speed", 1000, 1200), ("ai_dead_zone", 1500, 0)):
+            self.change("Assets/Sim/Pong/PongGame.cs", '"%s", %d)' % (name, was), '"%s", %d)' % (name, now))
+        detail = checks.check_c8(checks.Runner(self.game), False)[1]
+        self.assertIn("values the rules cannot run with", detail)  # which names the numbers of the template
+        self.assertNotIn("every number changes the game", detail)
 
     # ---- with Godot
     def test_a_compile_error_in_the_game_layer(self):
