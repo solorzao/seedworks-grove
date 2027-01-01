@@ -221,7 +221,7 @@ python tools/godot_run.py play games/my-game
 
 It builds the newest state and opens the window. In the small Pong
 W and S or the arrow keys move the left paddle. F3 shows and hides the small line at the top left, which is for us.
-Escape pauses, M turns the sound off and on. F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
+Escape pauses, M turns the sound off and on. F4 is slow motion. F1 shows at the lower left how the game runs. F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
 again. On a Mac, and on some other laptops, hold the key fn with them. F2, or "Try other numbers" in the pause, shows a slider for each number that
 decides how your game feels: move one, and play on with it at once. What feels right you can keep, and the page asks whether your game shall
 have it. When you close the game, the line `New bug report:`

@@ -87,7 +87,8 @@ KEPT = {  # where games keep what they keep, and how somebody gets there
     "mac": ("~/Library/Application Support/", "In the Finder press Shift, Command and G, type this and press Enter:"),
     "linux": ("~/.local/share/", "Open your files, press Ctrl and L, type this and press Enter:"),
 }
-FRAMES_KEYS = ("Escape: pause and settings", "M: sound off and on", "F11: the whole screen", "F9: report a problem")  # Assets/Game/Frame.cs
+FRAMES_KEYS = ("Escape: pause and settings", "M: sound off and on", "F11: the whole screen", "F9: report a problem",
+               "F1: how the game runs")  # Assets/Game/Frame.cs
 ICO = (16, 32, 48, 64, 128, 256)  # the sizes that Godot takes for Windows, and what a Mac calls those that it wants
 ICNS = {"ic11": 32, "ic12": 64, "ic07": 128, "ic13": 256, "ic08": 256, "ic14": 512, "ic09": 512, "ic10": 1024}
 EXPORT_LIMIT = 1800  # seconds: .NET may have to fetch its parts first. Without that it takes half a minute, for a Mac longer
@@ -160,8 +161,8 @@ def _wrapped(line):
 def readme(made, name, kind, version, home):
     """The words of READ ME.txt. `home` is where the game keeps what it keeps, as Godot says it: "godot/app_userdata/My Game"."""
     its = about(made / ABOUT)
-    framed = (made / "Assets/Game/Frame.cs").is_file()  # a game that was made earlier has keys of its own
-    keys = FRAMES_KEYS if framed else FRAMES_KEYS[-1:] if (made / "Assets/Game/BugReporter.cs").is_file() else ()
+    hears = {"F9": ("Frame.cs", "BugReporter.cs"), "F1": ("Pulse.cs",)}  # a game that was made earlier has keys of its own
+    keys = [key for key in FRAMES_KEYS if any((made / "Assets/Game" / name).is_file() for name in hears.get(key.partition(":")[0], ("Frame.cs",)))]
     # A game may take Escape or M for itself, with `Frame.M = false;`. Then its own words say what that key does
     code = "\n".join(path.read_text(encoding="utf-8-sig", errors="replace") for path in made.glob("Assets/Game/**/*.cs"))
     keys = [key for key in keys if not re.search(rf"^\s*Frame\.{key.partition(':')[0]}\s*=\s*false\s*;", code, re.M)]
