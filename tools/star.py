@@ -240,9 +240,10 @@ def held(copy_game, said, since):
     game = Path(copy_game)
     if not styles.star(game):
         return None, ""
-    how = "`python tools/styles.py beside %s` shows both in one picture" % fc.typed(game)
-    try:
-        seen = (game / styles.BESIDE).stat().st_mtime >= since
+    how = "`python tools/styles.py beside %s` lays the newest pictures of the game (`python tools/godot_run.py picture`) under it" % fc.typed(game)
+    try:  # both: laid beside it now, the pictures of an older save would show what is not there any more
+        taken = [path.stat().st_mtime for path in (game / ".studio/look.png", *(game / ".studio/walk").glob("*.png")) if path.is_file()]
+        seen = bool(taken) and min(max(taken), (game / styles.BESIDE).stat().st_mtime) >= since
     except OSError:
         seen = False
     if not seen:
