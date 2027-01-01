@@ -258,6 +258,9 @@ public sealed partial class KeysTest : SceneTree
             space.Free(); sounds.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
+            Settings.Load(OS.GetUserDataDir());
+            Best.Take(7);
+            Look("its best score is not that of the real game, which has the same folder", Best.Score == 7 && !System.IO.File.Exists(OS.GetUserDataDir() + "/best.txt"));
             Quit(0);
         }
         catch (Exception e) { GD.PrintErr("ERROR: " + e.Message); Quit(1); }
