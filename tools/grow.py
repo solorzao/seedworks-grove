@@ -10,6 +10,7 @@ with and the template has not:
   Assets/Game/SketchView.cs, and Sketch...      Assets/Game/OwlView.cs, and Owl...
   Assets/Sim/StandIn.cs                         SimTests/StandIn.cs: who plays for a person belongs to the tests
   Assets/ASSUMED.txt                            stays there: the page shows it beside the sketch
+  Assets/STYLE.txt                              stays there: the game has its own from the person's click, and a style that was only suggested is none
 The numbers that decide how it feels come with the rules (Assets/Sim/Numbers.cs), and where the person has found better ones while they played
 the sketch and keeps them (sketch.numbers), those stand there in their place. A sketch of an older studio has no such numbers: then
 GameFactory.cs names none, and refuses each that is set.
@@ -40,7 +41,7 @@ import records  # noqa: E402
 RULES, STAND_IN, FACTORY = "Assets/Sim/Sketch.cs", "Assets/Sim/StandIn.cs", "Assets/Sim/GameFactory.cs"
 BOOT = "Assets/Game/Boot.cs"
 SAMPLE, EXPECTED = "tests/tapes/sample.json", "tests/expected.json"
-LEFT = ("Assets/ASSUMED.txt",)
+LEFT = ("Assets/ASSUMED.txt", "Assets/STYLE.txt")
 SMALL = {"a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "with", "my", "your", "our", "his", "her"}
 MOVE = re.compile(r'[^\n]*new Command\(1, "move", y\)\);[^\n]*when Pong goes[^\n]*\n')  # the word that Pong has for "y", in InputSource.cs
 PLAYS = "return new Sketch();"

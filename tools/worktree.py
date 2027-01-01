@@ -146,6 +146,7 @@ GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
 LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
+DRESS = "The style of the game, and its letters"  # tools/drafts.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -1699,16 +1700,17 @@ def no_sketch(place, *tids):
 
 
 def _give_talk(game, given):
-    """What a game that began before there was talk lacks for it: the reader of Assets/Talk.txt, and the line that puts that into the program."""
+    """What a game that began before there was talk, or before there were styles, lacks for them: the reader of Assets/Talk.txt, and the lines that put that
+    and Assets/STYLE.txt into the program."""
     reader, project = "Assets/Sim/Talk.cs", game / "Game.csproj"
     if not (game / reader).exists():
         for name in (reader, reader + ".uid"):
             shutil.copy2(given / name, game / name)
-    text = project.read_bytes().decode("utf-8", "surrogateescape")
-    if "Text/Talk" not in text:
-        line = re.search(r"[^\n]*Text/Talk[^\n]*\n", (given / "Game.csproj").read_text(encoding="utf-8"))[0]
+    text, its = project.read_bytes().decode("utf-8", "surrogateescape"), (given / "Game.csproj").read_text(encoding="utf-8")
+    lines = [re.search(r"[^\n]*%s[^\n]*\n" % name, its)[0] for name in ("Text/Talk", "Text/STYLE") if name not in text]
+    if lines:
         before, last, behind = text.rpartition("</Project>")
-        new = ("  <ItemGroup>\n%s  </ItemGroup>\n\n" % line).replace("\n", "\r\n" if "\r\n" in text else "\n")
+        new = ("  <ItemGroup>\n%s  </ItemGroup>\n\n" % "".join(lines)).replace("\n", "\r\n" if "\r\n" in text else "\n")
         project.write_bytes((before + new + last + behind).encode("utf-8", "surrogateescape"))
 
 
@@ -1815,11 +1817,46 @@ def lay_later(place, copy):
     return said
 
 
-def letters_of(place, copy):
-    """Put the letters of the picture that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+def lay_style(place, copy):
+    """Dress the copy of a sketch in the style that the person has taken, or else in the one that the studio suggests (drafts.dress), and save these files
+    alone, for its builder may be at work on all others. Returns the commit, when there is one."""
     import drafts
     import letters
-    name = drafts.font_of(drafts.chosen(place.game))
+    import styles
+    try:
+        drafts.dress(place.game, copy.game)
+    except OSError as e:
+        raise Stop("%s could not be drawn in the style of the game: %s" % (copy.ticket, e))
+    paths = [place.prefix + path for path in (styles.STYLE, letters.FONT, letters.LICENCE, letters.ORIGINS) if (copy.game / path).is_file()]
+    if not paths or not git(copy.folder, "status", "--porcelain", "--", *paths).out.strip():
+        return None
+    git(copy.folder, "add", "--sparse", "--", *paths)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths, given=commit_text([DRESS], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
+def dress(game_dir):
+    """Dress every sketch of a game that is there or is being made as `lay_style` does: at the person's click, and when the builder asks for the picture.
+    Returns what is new, as sentences. Where git is in the way the sketch is dressed all the same, and its builder saves it with the rest."""
+    import drafts
+    import sketch
+    told = []
+    for its in (sketch.making(game_dir), sketch.of(game_dir)):
+        copy = its and sketch.copy_of(game_dir, its["ticket"])
+        if copy:
+            told += drafts.dress(game_dir, copy)
+            with contextlib.suppress(Stop):
+                place = find_place(game_dir)
+                lay_style(place, copy_for(place, its["ticket"]))
+    return told
+
+
+def letters_of(place, copy):
+    """Put the letters of the picture and the style that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+    import drafts
+    import letters
+    import styles
+    name = drafts.font_of(drafts.chosen(place.game), styles.chosen(place.game))
     return bool(name) and letters.lay(copy.game, name)
 
 
@@ -1921,7 +1958,7 @@ def create(place, tid, from_main=False, after=None):
                 tid, after, after, command(place, "create", tid)))
         start = _handed_over(place, tid, after, head) if after and not own else head
         on = {"after": after} if after and not own else {}
-        lay = [(lay_sketch, LAID)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
+        lay = [(lay_sketch, LAID), (functools.partial(lay_style, place), DRESS)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
             (functools.partial(lay_grown, place, grown), GROWN)] * bool(grown) + [
             (functools.partial(lay_letters, place), LETTERS)] * (fields.get("kind") not in older.NO_PIECE)
         laid = _make(place, copy, start, old, bool(own), lay)
