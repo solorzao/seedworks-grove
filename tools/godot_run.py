@@ -210,6 +210,8 @@ SOUNDS_SCRIPT, EAR, KIT = "Assets/Tests/StudioSounds.cs", "Assets/Tests/Ear.cs",
 HEARD = ".studio/sounds.png"  # where the picture of a game's sounds lies
 SOUNDS_LIMIT = 120  # seconds, which takes about 3
 PLAY = Path(__file__).resolve().parent / "godot_play.cs"  # lets the stand-in of an older game play
+PULSE = ".studio/pulse"  # in the game: what it measures of itself while a person plays, until that is in its record (tools/pulse.py)
+PLAYED = PULSE + "/play.json"  # the recording of the round in which the last play was slowest: the picture of that moment is drawn from it
 ROUND = ".studio/round.json"  # what the stand-in did, of --played. It is no tape of the game's: nobody has recorded it
 WALK, WALKED = "SimTests/Walk.cs", ".studio/walk.png"  # what plays a walk, of the template, and where its pictures lie
 SAMPLE = "tests/tapes/sample.json"
@@ -2126,6 +2128,33 @@ def _in_front():
         over.set()
 
 
+@contextlib.contextmanager
+def _measured(game, counts):
+    """What a window needs to know so that the game measures itself. Once the window is gone, this puts the measuring into the record: also when
+    the page was closed before it, and when the game was ended from outside. counts: False for other numbers than the game's own."""
+    import pulse
+    folder = game / PULSE
+    file = folder / time.strftime("play-%Y%m%dT%H%M%SZ.jsonl", time.gmtime())
+    with contextlib.suppress(OSError):
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob("play-*"):  # the computer went off meanwhile. When that was nobody knows, so it is not put into the record
+            if time.time() - old.stat().st_mtime > 60:
+                old.unlink()
+    yield {"STUDIO_PULSE": str(file)}
+    tape = file.with_suffix(".tape.json")  # the game lays it there when its window is closed, and one that was ended from outside does not
+    try:
+        its = pulse.read(file) if counts else None
+        if its and its["seconds"] >= 5:
+            (game / PLAYED).unlink(missing_ok=True)  # it is of the play before
+            if tape.is_file():
+                os.replace(tape, game / PLAYED)
+            pulse.keep(game, its, "play")
+        for done in (file, tape):
+            done.unlink(missing_ok=True)
+    except (OSError, records.Busy):  # nobody loses more by it than these numbers
+        pass
+
+
 def play(game_dir, tuning=None, variant=None, report=_say):
     """Open a copy of the game in a window, with the values of a variant when `tuning` names the file that holds them.
     Returns a Problem when something was wrong meanwhile, or None."""
@@ -2144,8 +2173,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
                "words about it.")
         import running
         before, opened = bundles(), time.monotonic()
-        with running.plays(), _in_front():
-            ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
+        with running.plays(), _measured(game, not variant) as also, _in_front():
+            ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen, also=also)
     seconds = ran.seconds - ((values.since or opened) - opened)
     report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")
     for name in sorted(bundles() - before):

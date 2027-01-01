@@ -45,9 +45,9 @@ An item is over when its work is committed, agents are at work on it, or an open
 
 Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`.
 
-What has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`. The answer says why it waits and until when.
+What has to wait for something to be built is taken up at once too: a draft with `--waits-for T-0004`. The answer says why and until when.
 
-**story**: as its line says: the ways for it, as in their example, with the designer's words as they are; or the `tech-lead` agent, and its note once you have committed.
+**story**: as its line says: the ways for it, as in their example, with the designer's words; or the `tech-lead` agent, and its note once you have committed.
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, then step 2.
 
@@ -65,7 +65,7 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **build**: `/build <game> T-0001 ...`, with "When the person is away". One that ends in `blocked` gets its question at once.
 
-**heavy**: its command writes a ticket like any other. When that is `blocked`, for only a poorer game is lighter: ask with both pictures.
+**heavy**: its command writes a ticket like any other. When it is `blocked`, for only a poorer game is lighter: ask with both pictures.
 
 **sort**: the `tech-lead` agent moves them to `ready`, and you commit ("What you commit"). When its line says one alone, commit and `build` that one, and only when its copy is made another agent goes through the rest: `create` refuses while changes are not committed. What a request with their yes says goes into the spec at once. Any other change of it: first a question, with the old and the new sentence, about that ticket.
 

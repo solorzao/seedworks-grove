@@ -33,7 +33,11 @@ Routes:
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
                       there is of it,
-                      with &moment=<id> that of a moment of its story (tools/reached.py)
+                      with &moment=<id> that of a moment of its story (tools/reached.py),
+                      with &slow=1 that of the slowest moment when it was measured last. It is drawn when somebody asks for it first, and until then the answer is 202
+  GET  /api/pulse?project=<slug>   how a game runs: {card: what tools/pulse.py says of it, kinds and may: what it shall run on and what that
+                      allows (tools/weight.py), slow: whether its slowest moment can be drawn, live: while a person plays it {ran, seconds: the last two minutes, now}, else null}.
+                      With &live=1 that alone: the page asks for it once a second
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   GET  /api/models?project=<slug>   what a game is made of (tools/models.py), with what is said of each version
@@ -56,8 +60,9 @@ Routes:
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
-                      "awake-on", "awake-off" or "awake-on-battery"} -> tools/running.py
-  POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
+                      "awake-on", "awake-off", "awake-on-battery", "numbers-on" or "numbers-off"} -> tools/running.py
+  POST /api/play      {project, variant, numbers} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first
+                      sketch, and with numbers: true it shows what it measures of itself from the beginning
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
   POST /api/newer     {seen} -> brings a newer studio in (tools/newer.py), and then a new server takes the place of this one
 `seen` is the fingerprint that came with the item the person read, and nothing is decided without
@@ -137,6 +142,7 @@ import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import letters  # noqa: E402
 import newer  # noqa: E402
+import pulse  # noqa: E402
 import question  # noqa: E402
 import reached  # noqa: E402
 import records  # noqa: E402
@@ -257,7 +263,7 @@ APART = ("import os, subprocess, sys; subprocess.Popen(sys.argv[1:], stdin=1, st
          "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), start_new_session=os.name != 'nt')")
 
 
-def _start_apart(args, name):
+def _start_apart(args, name, also=None):
     """Start a tool that goes on when this server ends, or is ended with everything that it started. Returns it, and the file that
     holds what it says: a new one each time, for a tool that an earlier server has started may still write into its own.
     `_until_closed` knows when it is over."""
@@ -269,7 +275,7 @@ def _start_apart(args, name):
     with open(out, "wb"):
         if fcntl:
             fcntl.flock(out, fcntl.LOCK_EX)  # the tool gets it with the file, and holds it to its end: see `_at_work_on`
-        how = {"before": ["-I", "-c", APART, sys.executable], "stdout": subprocess.PIPE, "stderr": out}
+        how = {"before": ["-I", "-c", APART, sys.executable], "stdout": subprocess.PIPE, "stderr": out, "also": also}
         try:  # out of the job as well, which on Windows can end all that is in it
             return _start(args, flags=getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how), Path(said)
         except PermissionError:  # this job lets nobody out
@@ -333,7 +339,7 @@ def _take_up():
     _window, _program, _models = _taken_up("play.json"), _taken_up("program.json"), _taken_up("models.json")
 
 
-def _start(args, before=(), flags=0, **how):
+def _start(args, before=(), flags=0, also=None, **how):
     """Start a tool of the studio as the person: its name, then what it is given.
 
     It gets this server's studio, and its log files when they were named to this server too, so both write to the same
@@ -341,7 +347,7 @@ def _start(args, before=(), flags=0, **how):
     """
     env = dict(os.environ)
     env.update({k: str(Path(env[k]).resolve()) for k in ("STUDIO_EVENTS", "STUDIO_TRACE") if env.get(k)},
-               STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8")
+               STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8", **(also or {}))
     return subprocess.Popen([sys.executable, *before, str(TOOLS / args[0]), *args[1:]], env=env, stdin=subprocess.DEVNULL,
                             creationflags=flags | getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt", **how)
 
@@ -454,9 +460,9 @@ def _until_closed(proc, window):
     window["until"] = factory_common._now()
 
 
-def play(project, game_dir, variant, is_sketch=False):
+def play(project, game_dir, variant, is_sketch=False, numbers=False):
     """Open the game's window, with the values of a version of an experiment when `variant` names one. `is_sketch`: `game_dir` is that of
-    the first sketch, and the page says so. The answer comes at once;
+    the first sketch, and the page says so. `numbers`: the board with what the game measures of itself is open from the beginning. The answer comes at once;
     `playing` says how it goes on. The window stays open when the server ends, and the tool clears its copy of the game away."""
     global _window
     if not screen():
@@ -474,7 +480,7 @@ def play(project, game_dir, variant, is_sketch=False):
                 return code, answer
             given = ["--tuning", answer["lines"][0], "--variant", variant]
         since, before = factory_common._now(), _bundles(game_dir)
-        proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play-")
+        proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play-", {"STUDIO_BOARD": "1"} if numbers else None)
         _window = window = {"project": project, "variant": variant, "sketch": is_sketch, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
         _write_down("play.json", window)
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
@@ -543,6 +549,83 @@ def program():
         said = [line for line in beside.read_text(encoding="utf-8").splitlines() if not line.startswith("Made from")]
     return {"project": now["project"], "state": "making" if not until else "made" if file else "failed", "since": now["since"], "until": until,
             "said": [line[:600] for line in said][:20], "file": file}
+
+
+LIVE = 120  # seconds of a game that is being played, for the page
+STILL = 15  # seconds without a word after which nobody plays it any more, or it hangs
+
+
+def live(game_dir):
+    """What a game that a person plays just now has measured of itself: {"ran": where it runs, "seconds": the last two minutes,
+    "now": the words for the last of them}, or None. Several games can
+    run at once, and each has a file of its own (tools/godot_run.py play). A line that is half written is not yet one."""
+    files = sorted((game_dir / godot_run.PULSE).glob("play-*.jsonl"))
+    try:
+        with open(files[-1], "rb") as file:
+            if not -STILL < time.time() - os.fstat(file.fileno()).st_mtime < STILL:
+                return None
+            first = file.readline(4096)
+            ends = os.fstat(file.fileno()).st_size
+            file.seek(max(len(first), ends - LIVE * 1024))
+            last = file.read().splitlines()
+    except (IndexError, OSError):
+        return None
+    lines = []
+    for line in [first, *last]:
+        with contextlib.suppress(ValueError):
+            lines.append(json.loads(line, parse_constant=lambda _: None))
+    lines = [line for line in lines if isinstance(line, dict)]
+    if not lines or "pulse" not in lines[0]:
+        return None
+    ran, seconds = lines[0], [line for line in lines if isinstance(line.get("at"), (int, float)) and "pulse" not in line][-LIVE:]
+    last = seconds[-1] if seconds and ran.get("real_card") is True else {}
+    return {"ran": ran, "seconds": seconds, "now": {**{name: pulse._said(name, last.get(name)) for name in ("fps", "cpu", "gpu")},
+                                                    "memory": pulse._said("memory", (seconds or [{}])[-1].get("memory"))}}
+
+
+def _with_pulse(games):
+    """For each game that was built whether somebody plays it now, and by what the page knows that there is a new measuring."""
+    for game in games:
+        game_dir = studio_view.game_dir(game["slug"]) if game.get("built") else None
+        if game_dir:
+            game["pulse"] = {"sign": "%s %s" % (_written(game_dir / pulse.RECORD), _written(game_dir / "game.json")), "live": live(game_dir) is not None}
+
+
+_slow = None  # the picture of a slowest moment that was asked for last: see `slowest`
+
+
+def _slow_file(game_dir, its):
+    """(where the picture of the slowest moment lies once it is drawn, its tick, the recording), or None when there is no recording of that round: a game
+    that was ended from outside leaves none."""
+    tick, tape = (its["worst"] or {}).get("tick"), game_dir / {"studio": pulse.TAPE, "play": godot_run.PLAYED}.get(its["from"], "none")
+    if type(tick) is not int or tick < 1 or not tape.is_file():
+        return None
+    return game_dir / pulse.FOLDER / ("slow-%s-%d-%d.png" % (its["from"], tick, tape.stat().st_mtime)), tick, tape
+
+
+def slowest(game_dir):
+    """The slowest moment of the last measuring as a picture: the first who asks has it drawn, and it is kept until there is another. While that goes on the
+    answer is 202."""
+    global _slow
+    of = _slow_file(game_dir, pulse.card(game_dir))
+    none = 404, _as_json({"error": "no picture"})
+    if not of:
+        return none
+    file, tick, tape = of
+    with _opening:
+        drawn = _slow and _slow["file"] == file
+        if not file.is_file():
+            if drawn and _slow["until"]:
+                return none
+            if not _slow or _slow["until"]:
+                for old in file.parent.glob("slow-*.png"):
+                    with contextlib.suppress(OSError):
+                        old.unlink()
+                proc, said = _start_apart(["godot_run.py", "picture", str(game_dir), str(file), "--tape", str(tape), "--ticks", str(tick)], "slow-")
+                _slow = {"file": file, "said": said, "until": ""}
+                threading.Thread(target=_until_closed, args=(proc, _slow), daemon=True).start()
+            return 202, _as_json({"drawing": True})
+    return 200, file.read_bytes(), "image/png"
 
 
 ONE_LOOK = "The studio is looking at a game already. Wait until that is done."
@@ -652,7 +735,8 @@ def _studio():
     """Everything the page shows, as JSON."""
     view = studio_view.build()
     _with_models(view["games"])
-    return _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "awake": _awake(), "playing": playing(), "program": program(), "screen": screen(),
+    _with_pulse(view["games"])
+    return _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
 
@@ -762,6 +846,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            if game_dir and asked.get("slow") == ["1"]:
+                return slowest(game_dir)
             if game_dir and "moment" in asked:
                 name = reached.picture_of(game_dir, asked["moment"][0])
                 return self._picture(game_dir if name else None, name)
@@ -779,6 +865,17 @@ class Handler(BaseHTTPRequestHandler):
                 there = sketch.of(game_dir)
                 game_dir = there and piece in ("", there["ticket"]) and there["copy"]  # whose picture comes into the album only when its copy goes
             return self._picture(game_dir, godot_run.film_of(game_dir).relative_to(game_dir) if game_dir and asked.get("film") == ["1"] else godot_run.LOOK)
+        if parts.path == "/api/pulse":
+            asked = parse_qs(parts.query)
+            game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            if not game_dir:
+                return 404, _as_json({"error": "no such game"})
+            its = {"live": live(game_dir)}
+            if asked.get("live") != ["1"]:
+                card, kinds = pulse.card(game_dir), weight.limits()["for"]
+                its.update(card=card, slow=bool(_slow_file(game_dir, card)), may=kinds[card["for"]]["takes"],
+                           kinds=[{"id": kind, "name": one["name"], "means": one["means"]} for kind, one in kinds.items()])
+            return 200, _as_json(its, allow_nan=False)
         if parts.path in ("/api/models", "/api/model"):
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
@@ -1118,6 +1215,9 @@ class Handler(BaseHTTPRequestHandler):
             if _keeper:
                 _keeper.again.set()
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
+        if do in ("numbers-on", "numbers-off"):
+            refused = running.set_numbers(do == "numbers-on")
+            return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
         refused = running.pause() if do == "pause" else running.go_on()
@@ -1132,6 +1232,9 @@ class Handler(BaseHTTPRequestHandler):
         is_sketch = body.get("sketch", False)
         if not isinstance(is_sketch, bool) or is_sketch and variant:
             return 400, {"error": "invalid sketch"}
+        numbers = body.get("numbers", False)
+        if not isinstance(numbers, bool):
+            return 400, {"error": "invalid numbers"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
@@ -1140,8 +1243,7 @@ class Handler(BaseHTTPRequestHandler):
             if not there:
                 return 409, {"ok": False, "reason": NO_SKETCH}
             game_dir = there["copy"]
-        return play(project, game_dir, variant, is_sketch)
-
+        return play(project, game_dir, variant, is_sketch, numbers)
 
     def _make_program(self, body):
         project = body.get("project")
