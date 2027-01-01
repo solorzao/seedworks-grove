@@ -179,6 +179,10 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each request gets `waits_for`: the ids of what its draft still waits for. A draft gets `waited_for` too: those tickets of it that were given up or replaced.
 - Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `refused` (`{why, ts}` while the draft is the one that the game refused at the person's yes, else null; it is not ready then), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
 - `worked`: `[[from, until], ...]`, when somebody was at work in the studio in the last 36 hours, the oldest first.
+- `took`: how many minutes each of the last five pieces took on this computer, the newest last. Only the time in which the studio was at work counts.
+- Each entry of `games` gets `album`: `[{"id", "what", "sketch", "ts", "at", "film"}]`, a picture of each step that the game has made, the newest first
+  (`tools/album.py`, `<game>/.studio/album/`). `id`: `now`, a ticket, `before` (the look that an older game had when its album began) or `draft`, the
+  picture that the person has chosen. A piece whose picture is missing is not in it.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
   (`tools/godot_run.py film_in`), or null. The picture is the recording's fullest moment, and after the film the page shows it again. A later picture of the very same game leaves it there, one of a changed game takes it away. "Save the film" makes a file of it in the browser (mp4, else webm), twice through, where the browser can.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
@@ -200,7 +204,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
 | `POST /api/newer` | `{seen}`, the `id` of `newer` | `newer.bring`, and then the server lets a new one take its place |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
-| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.png`, only when it is a PNG. With `&sketch=1` those in the copy of the sketch |
+| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.png`, only when it is a PNG. With `&sketch=1` those in the copy of the sketch. With `&piece=T-0001` the ones of that piece in the album, a WebP or a PNG |
 | `GET /api/draft?project=<slug>&name=a` | | `<game>/docs/drafts/a.svg`, only when `drafts.problems` finds nothing, with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` |
 
 `playing`: `null`, or `{"project", "variant", "sketch": true or false, "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
@@ -241,7 +245,8 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - Who comes back after half an hour or more reads in the sky what was done since they last looked, or why nothing was, and how long the studio worked in that time. The list of it, "While you were away", stands
   before "What the studio does next" until they put it away or have been away again: then it begins where they left. The browser keeps when a hand was on the page last.
   Where a piece went into a game that has a picture, a button leads to it, "Look at the game". Of what was decided only the newest stands on the path, the rest behind a button.
-- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes.
+- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes,
+  and after three pieces what the last ones took on this computer.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - "Your yes to a plan": whether the studio waits for it, what the other way means, and the button for it. In the card of a plan a tick says the same together with the yes.
 - A new game: its name and what it is, in their own words.
@@ -254,6 +259,9 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
   One that is being read alone when others come stays alone until nobody has been at the page for five minutes, or it is put away.
 - Choices with pictures are large, and a click on the picture chooses it. "Larger" shows one as large as the window; from there one goes on to the next and back, and chooses.
 - An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
+- The game that changed last stands large on the wide side, with its film and the button that opens it: first when nothing waits for the person, else
+  below what waits. "How it has grown" shows the other pictures of its album, small and with their names, and a click makes one large. While it stands
+  there its card in the grove shows no picture.
 - The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
   that landed (`tools/worktree.py land` keeps it), of a round that the stand-in played, with its time. Without one the picture that they have chosen stands there, "This is how it is to look", and without that nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.

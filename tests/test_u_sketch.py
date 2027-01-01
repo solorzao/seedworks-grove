@@ -461,6 +461,7 @@ class CopyTests(Repos):
         self.assertFalse(copy.exists())
         self.assertIn("ticket/pong-T-0003", self.git("branch", "--list", "ticket/*"))
         self.assertIsNone(sketch.of(self.game))
+        self.assertTrue((self.game / ".studio/album/T-0003.png").is_file(), "its picture stays, the first one of the game")
 
     def test_a_copy_that_is_made_again_goes_on_from_its_branch_and_nothing_is_laid_over_it(self):
         copy = self.made()
