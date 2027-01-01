@@ -57,18 +57,20 @@ namespace Game.Runtime
             : this(mood, new Random(number * 31 + (int)mood), tempo, key < 0 && theme != null ? theme.Key : key)
         {
             Theme = theme;
-            // Four bars each. T: the theme. t: its beginning, and an answer. L: the theme an octave lower. r: two bars of rest, then a few notes that lead on.
+            // Four bars each. T: the theme. t: its beginning, and an answer. L: the theme an octave lower, or higher where the bass is in the way.
+            // r: two bars of rest, then a few notes that lead on.
             // -: no song at all. The others are songs of this tune alone; a is the second half of A, and comes home, and an A that comes again is its first half.
             // So in each round two bars and more belong to the chords alone: a melody that never rests gets on one's nerves.
             string form = theme == null ? "AaBA" : Any(new[] { "TtTr", "TrTt", "TtLr" });
             if (bars > 16) form += theme == null ? "-CAa" : form[2] == 'L' ? "-BTr" : "-BLr";
             Dictionary<char, (string Chords, List<Note> Song)> own = new Dictionary<char, (string, List<Note>)>();
-            foreach (char part in form)
+            for (int i = 0; i < form.Length; i++)
             {
-                int bar = Chords.Length;
-                if (part == '-') { Chords += Any(First[(int)mood]); for (int i = 0; i < 4; i++) Under(bar + i, true); continue; }
-                if (part == 'T' || part == 't' || part == 'L') Themed(part);
-                else if (part == 'r') { Chords += Any(Then[(int)mood]); Notes.AddRange(Phrase(bar, 3, 2)); }
+                char part = form[i];
+                int bar = Chords.Length, next = theme == null ? 0 : Begins(form[(i + 1) % form.Length]);
+                if (part == '-') { Chords += Any(First[(int)mood]); for (int k = 0; k < 4; k++) Under(bar + k, true); continue; }
+                if (part == 'T' || part == 't' || part == 'L') Themed(part, next);
+                else if (part == 'r') { Chords += Any(Then[(int)mood]); Notes.AddRange(Leading(bar, 3, 2, null, next)); }
                 else if (own.TryGetValue(char.ToUpperInvariant(part), out (string Chords, List<Note> Song) known))
                 {
                     Chords += part == 'a' ? known.Chords.Substring(0, 3) + "1" : known.Chords; // open it leads on, and with a 1 it is at home
@@ -79,12 +81,12 @@ namespace Game.Runtime
                 else
                 {
                     Chords += Any((part == 'A' ? First : Then)[(int)mood]);
-                    List<Note> song = Phrase(bar, part == 'A' ? Chance.Next(2) * 2 + 2 : 3);
+                    List<Note> song = theme != null ? Leading(bar, 3, 0, null, next) : Phrase(bar, part == 'A' ? Chance.Next(2) * 2 + 2 : 3);
                     Notes.AddRange(song);
-                    for (int i = 0; i < song.Count; i++) { Note one = song[i]; one.At -= bar * 4f; song[i] = one; }
+                    for (int k = 0; k < song.Count; k++) { Note one = song[k]; one.At -= bar * 4f; song[k] = one; }
                     own[part] = (Chords.Substring(bar), song);
                 }
-                for (int i = 0; i < 4; i++) Under(bar + i);
+                for (int k = 0; k < 4; k++) Under(bar + k);
             }
         }
 
@@ -135,7 +137,7 @@ namespace Game.Runtime
         private readonly List<int> _themed = new List<int>(); // the bars in which the theme begins, and is whole
 
         /// <summary>Four bars with the theme, in the steps of this mood and with chords that fit it here.</summary>
-        private void Themed(char part)
+        private void Themed(char part, int next)
         {
             int bar = Chords.Length, whole = Theme.Bars, bars = part == 't' ? whole / 2 : whole;
             string answer = Any(Then[(int)Mood]);
@@ -144,7 +146,7 @@ namespace Game.Runtime
             {
                 if (part == 't' && from > 0) break;
                 if (part != 't') _themed.Add(bar + from + 1);
-                Sing(Theme, bar + from, bars, part == 'L' ? -12 : 0);
+                Sing(Theme, bar + from, bars, Home(part == 'L'));
                 Chords += chords;
             }
             int left = 4 - (Chords.Length - bar);
@@ -153,14 +155,45 @@ namespace Game.Runtime
             Chords += answer.Substring(4 - left);
             int at = 0;
             foreach ((float At, float Long, int Step) one in Theme.Line) if (one.At < bars * 4f) at = one.Step;
-            Notes.AddRange(Phrase(bar, Math.Clamp(at, 0, 8), 4 - left, Theme.Rhythm(0)));
+            Notes.AddRange(Leading(bar, Math.Clamp(at, 0, 8), 4 - left, Theme.Rhythm(0), next));
+        }
+
+        /// <summary>Where home is for the theme, as high as one can sing it. The other octave is the lower one, if the bass leaves room there.</summary>
+        private int Home(bool other)
+        {
+            int home = Place(Key, 60), low = 0;
+            if (home + Step(Theme.Highest) > 86) home -= 12;
+            foreach ((float At, float Long, int Step) one in Theme.Line) low = Math.Min(low, one.Step);
+            return !other ? home : home - 12 + Step(low) >= 50 ? home - 12 : home + 12 + Step(Theme.Highest) <= 86 ? home + 12 : home;
+        }
+
+        /// <summary>The first note of a part that begins with the theme. 0: another part, which begins where it likes.</summary>
+        private int Begins(char part) { return part == 'T' || part == 't' || part == 'L' ? Home(part == 'L') + Step(Theme.Line[0].Step) : 0; }
+
+        /// <summary>A phrase between two others: nobody sings much more than an octave at once, so it begins near the last note, and ends near the next one.</summary>
+        private List<Note> Leading(int bar, int at, int from, string rhythm, int next)
+        {
+            List<Note> best = null;
+            int last = 0, least = int.MaxValue;
+            foreach (Note one in Notes) if (one.Voice == Voice.Song || one.Voice == Voice.Theme) last = one.Pitch; // they come one after the other
+            for (int i = 0; i < 300 && least > 12; i++)
+            {
+                List<Note> song = Phrase(bar, Math.Max(0, at - i / 2 % 5), from, rhythm);
+                int lower = i % 2 == 1 && song.TrueForAll(one => one.Pitch >= 64) ? -12 : 0, widest = 0, before = last;
+                for (int k = 0; k < song.Count; k++)
+                {
+                    Note one = song[k]; one.Pitch += lower; song[k] = one;
+                    widest = Math.Max(widest, Math.Abs(one.Pitch - before)); before = one.Pitch;
+                }
+                if (next > 0) widest = Math.Max(widest, Math.Abs(next - before));
+                if (widest < least) { least = widest; best = song; }
+            }
+            return best;
         }
 
         /// <summary>So many bars of the theme, from this bar on.</summary>
-        private protected void Sing(Melody theme, int bar, int bars, int higher)
+        private protected void Sing(Melody theme, int bar, int bars, int home)
         {
-            int home = Place(Key, 60) + higher;
-            if (home - higher + Step(theme.Highest) > 86) home -= 12;
             foreach ((float At, float Long, int Step) one in theme.Line)
                 if (one.At < bars * 4f) Put(bar * 4f + one.At, MathF.Min(one.Long, bars * 4f - one.At), home + Step(one.Step), Voice.Theme);
         }
@@ -264,7 +297,7 @@ namespace Game.Runtime
         /// <summary>A step of the scale in keys of the piano.</summary>
         private protected int Step(int step) { int octave = (int)MathF.Floor(step / 7f); return octave * 12 + _scale[step - octave * 7]; }
         /// <summary>The same note within the twelve keys that begin here.</summary>
-        private static int Place(int pitch, int from) { return from + ((pitch - from) % 12 + 12) % 12; }
+        private protected static int Place(int pitch, int from) { return from + ((pitch - from) % 12 + 12) % 12; }
         private protected void Put(float at, float beats, int pitch, Voice voice) { Notes.Add(new Note { At = at, Long = beats, Pitch = pitch, Voice = voice }); }
         private protected string Any(string[] of) { return of[Chance.Next(of.Length)]; }
 
@@ -347,8 +380,8 @@ namespace Game.Runtime
         private Melody(List<(float, float, int)> line, Random chance, int key) : base(Mood.Merry, chance, 104, key)
         {
             Line = line ?? Sung(chance);
-            Bars = (int)MathF.Ceiling(Long(Line) / 4f);
-            Sing(this, 0, Bars, 0);
+            Bars = Math.Max(2, (int)MathF.Ceiling(Long(Line) / 4f)); // its second one may be a rest
+            Sing(this, 0, Bars, Place(Key, 60) + (Place(Key, 60) + Step(Highest) > 86 ? -12 : 0));
             Chords = Fitting(this, Bars);
             for (int bar = 0; bar < Bars; bar++) Under(bar, true);
         }
