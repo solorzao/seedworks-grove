@@ -179,6 +179,15 @@ static class Program
         Say("once", Waves.Whistle()); Say("once", Waves.Whistle(900f, 1.6f)); Say("loop", Waves.Squeal()); Say("loop", Waves.Rush(50f, 380f));
     }
 
+    // How far from how it was made a note is played
+    sealed class Far : Band.IHeard
+    {
+        public double Most;
+        public long Play(int sample, float later, float pitch, float loud) { Most = Math.Max(Most, Math.Abs(Math.Log2(pitch))); return 1; }
+        public void Loud(long voice, float loud) { }
+        public void Stop(long voice) { }
+    }
+
     // A band: who comes in does so with a bar, who was wrong is right again, and the tune goes with what runs outside
     static void Bands()
     {
@@ -203,8 +212,24 @@ static class Program
         int differs = Enumerable.Range(0, two.Length).First(i => Math.Abs(two[i] - three[i]) > 0.001f);
         double Apart(float[] a, float[] b, int last) { double sum = 0; int many = Waves.Rate * 4 * 60 / song.Tempo * last; for (int i = a.Length - many; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]); return sum / many; }
         Console.WriteLine($"comes {differs / (double)Waves.Rate * song.Tempo / 60 / 4:0.000} {Apart(two, leaves, 2):0.00000} {Apart(two, three, 2):0.00000}");
+        float[] ends = new Band(Mood.Merry, 7, new Melody(4), Plays.Fiddle).Record(bar * 9, (b, t) => b.Now(Plays.Fiddle, t < bar * 3)); // alone, and then nobody
+        double Loud(double from, double to) { return Math.Sqrt(ends.Skip((int)(from * bar * Waves.Rate / 60)).Take((int)((to - from) * bar * Waves.Rate / 60)).Average(v => (double)v * v)); }
+        Console.WriteLine($"goes {Loud(2, 3):0.00000} {Loud(3.25, 3.5):0.00000} {Loud(3.9, 9):0.00000}");
         float[] right = song.Record(bar * 12), wrong = song.Record(bar * 12, (b, t) => b.Wrong(Plays.Tuba, t < bar * 5 ? 1f : 0f)), always = song.Record(bar * 12, (b, t) => b.Wrong(Plays.Tuba, 1f));
         Console.WriteLine($"wrong {Apart(right, wrong, 2):0.00000} {Apart(right, always, 2):0.00000} {Math.Max(wrong.Max(), -wrong.Min()):0.00}");
+        foreach (Plays who in Enum.GetValues<Plays>())
+        {
+            if (who == Plays.Drum) continue;
+            Band one = new Band(Mood.Merry, 7, new Melody(4), who);
+            List<int> run = new List<int>();
+            one.Record(bar * 7, (b, t) => { b.Wrong(who, t < bar * 5 ? 1f : 0f); if (b.Hear(who).Begins && b.Beat > 22.9f && b.Beat < 23.9f) run.Add(b.Hear(who).Pitch); });
+            Far far = new Far();
+            one.Begins();
+            for (int t = 0; t < bar * 7; t++) { one.Wrong(who, t / bar % 2); one.Step(far); }
+            Console.WriteLine($"runs {who} {far.Most * 12:0.0} " + string.Join(" ", run));
+        }
+        float[] wavers = song.Record(1200, (b, t) => b.Wrong(Plays.Fiddle, t / 7 % 2));
+        Console.WriteLine($"wavers {Math.Max(wavers.Max(), -wavers.Min()):0.00}");
         foreach (double fast in new[] { 1.3, 0.9, 2.5, 0.3 }) // times its own pace
         {
             double apart = 0; float pace = 0; int begins = 0;
@@ -453,11 +478,25 @@ class PlayedTests(unittest.TestCase):
         self.assertGreater(there, 0.01)
         self.assertIn("name it where the band is made", next(" ".join(line) for line in self.said if line[0] == "nobody"))
 
+    def test_who_leaves_a_band_gets_softer_until_nothing_is_heard(self):
+        plays, goes, gone = next(list(map(float, line[1:])) for line in self.said if line[0] == "goes")
+        self.assertGreater(goes, plays / 10)
+        self.assertLess(gone, plays / 30, "the last note is as loud as before once its player has gone")
+
     def test_who_plays_wrong_is_heard_and_is_right_again(self):
         right, wrong, most = next(list(map(float, line[1:])) for line in self.said if line[0] == "wrong")
         self.assertEqual(right, 0)
         self.assertGreater(wrong, 0.01)
         self.assertLess(most, 1)
+
+    def test_who_becomes_right_runs_up_the_chord_and_does_so_once(self):
+        runs = {line[1]: (float(line[2]), list(map(int, line[3:]))) for line in self.said if line[0] == "runs"}
+        self.assertEqual(len(runs), 9)
+        for who, (far, run) in runs.items():
+            with self.subTest(who):
+                self.assertLess(far, 1.7, "a note was played so many keys from the one that was made, and sounds like another instrument")
+                self.assertEqual((len(run), run), (4, sorted(set(run))))
+        self.assertLess(float(next(line[1] for line in self.said if line[0] == "wavers")), 1, "who is wrong and right in turn runs up many times at once")
 
     def test_a_band_goes_at_the_pace_of_what_runs_outside_and_its_beats_fall_together(self):
         for fast, pace, apart, begins in [list(map(float, line[1:])) for line in self.said if line[0] == "follows"]:

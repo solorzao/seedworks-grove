@@ -133,9 +133,8 @@ namespace Game.Runtime
             while (reach >= _bar * 4) Bar(_bar++);
             foreach (Player one in _players)
             {
-                float here = Math.Clamp(one.Here + (one.Wanted ? 0.1f : -_pace / 4f), 0f, 1f);
-                if (one.On && here == 0f) { one.On = false; one.Part = default; one.Next.Clear(); }
-                one.Here = one.On ? here : 1f;
+                if (one.On) one.Here = Math.Clamp(one.Here + (one.Wanted ? 0.1f : -_pace / 4f), 0f, 1f); // who has gone stays at 0, with the last note too
+                if (one.On && one.Here == 0f) { one.On = false; one.Part = default; one.Next.Clear(); }
                 Rights(one, reach);
             }
             int due = 0;
@@ -195,22 +194,37 @@ namespace Game.Runtime
         /// <summary>One who was wrong becomes right: a breath of one beat, in which it runs up the chord, and then the bar with everybody.</summary>
         private void Rights(Player one, double reach)
         {
-            if (one.Wrong >= 0.05f) { one.Sour = one.Wrong; one.Right = double.MaxValue; return; }
+            int who = Array.IndexOf(_players, one);
+            if (one.Wrong >= 0.05f)
+            {
+                if (one.Right < double.MaxValue) _coming.RemoveAll(note => note.Run && note.Who == who); // wrong again before it was right
+                one.Sour = one.Wrong; one.Right = double.MaxValue;
+                return;
+            }
             if (one.Sour == 0f) return;
             if (!one.On) { one.Sour = 0f; one.Right = double.MaxValue; return; }
             if (one.Right == double.MaxValue)
             {
                 double next = Math.Ceiling((reach + 1.05) / 4.0) * 4.0;
                 one.Right = next;
-                int who = Array.IndexOf(_players, one), bar = (int)Math.Round(next / 4.0) % Chords.Length, top = Near(one, _chords[bar][0], _song[bar].Count > 0 ? _song[bar][0].Pitch + one.Moves : Ranges[(int)one.Plays].Sings);
-                int[] run = new int[5];
-                run[4] = top;
-                for (int i = 3; i >= 0; i--) { int p = run[i + 1] - 1; while (!In(_chords[bar], p)) p--; run[i] = p; }
+                int[] run = RunsUp(one, (int)Math.Round(next / 4.0) % Chords.Length);
                 for (int i = 0; i < 5; i++)
-                    Comes(new Event { At = next - 1.0 + 0.25 * i, Long = i < 4 ? 0.24f : 1.6f, Who = who, Pitch = one.Plays == Plays.Drum ? i < 4 ? 39 : 36 : Within(one, run[i]), Loud = 0.65f + 0.1f * i, Run = true });
+                    Comes(new Event { At = next - 1.0 + 0.25 * i, Long = i < 4 ? 0.24f : 1.6f, Who = who, Pitch = one.Plays == Plays.Drum ? i < 4 ? 39 : 36 : run[i], Loud = 0.65f + 0.1f * i, Run = true });
             }
             if (reach < one.Right) return;
             one.Sour = 0f; one.Right = double.MaxValue; _lift = 1f;
+        }
+
+        /// <summary>Five notes of the chord, each higher than the one before, to the first one of this bar.</summary>
+        private int[] RunsUp(Player one, int bar)
+        {
+            int[] run = new int[5];
+            run[4] = Near(one, _chords[bar][0], _song[bar].Count > 0 ? _song[bar][0].Pitch + one.Moves : Ranges[(int)one.Plays].Sings);
+            for (int i = 3; i >= 0; i--) { int p = run[i + 1] - 1; while (!In(_chords[bar], p)) p--; run[i] = p; }
+            int up = 0;
+            while (run[0] + up < Ranges[(int)one.Plays].Low) up += 12; // all of it, or it would fall in the middle
+            for (int i = 0; i < 5; i++) run[i] = Within(one, run[i] + up);
+            return run;
         }
 
         /// <summary>A note is given to whoever makes it heard, as it should be or wrong.</summary>
