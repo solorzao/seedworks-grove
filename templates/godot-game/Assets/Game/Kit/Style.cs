@@ -163,7 +163,7 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
             int tick = (GetParent() as Stage)?.Tick ?? 0;
             _pass.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)) * GetViewportTransform().Scale.X);
             _pass.SetShaderParameter(NowName, tick / 60f);
-            _pass.SetShaderParameter(LookName, (GetParent() as Stage)?.Moved ?? Vector2.Zero);
+            _pass.SetShaderParameter(LookName, (GetParent() as Stage)?.CameraWent ?? Vector2.Zero);
             Style.Now.Its = GetParent() as Stage;
             Style.Now.Each(_pass, tick);
             DrawRect(new Rect2(Vector2.Zero, window), Colors.White);

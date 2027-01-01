@@ -39,7 +39,7 @@ class ReadTests(unittest.TestCase):
 
     def test_the_cuts_of_a_flat_world_go_along_with_its_camera(self):
         self.assertIn("vec2 w = u + look;", text("WoodStyle"))
-        self.assertIn("_pass.SetShaderParameter(LookName, (GetParent() as Stage)?.Moved", text("Style"))
+        self.assertIn("_pass.SetShaderParameter(LookName, (GetParent() as Stage)?.CameraWent", text("Style"))
 
     def test_how_soft_a_copy_of_the_picture_is_says_one_place_for_both_renderers(self):
         """Forward+ blurs the smaller copies of the picture much further than the older renderer. Whoever counts them by hand loses the lines in one of the two."""
