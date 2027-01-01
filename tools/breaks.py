@@ -12,7 +12,7 @@ A test of something that the game does already passes at once, and nobody has se
   4. each other number in them, but 0, a quarter larger
 A place that is broken and that no test of the game's own sees (SimTests/Tests.cs, SimTests/ForestTests.cs) is named with its line. The tests of every game (EveryGame.cs) are left out: they
 see that something has changed, and not that it is wrong. What only the picture shows, a number for the eye or a guard against what never
-happens, needs no test. `const` and `static` lines, `=>` and `case` are not broken, for no switch can stand there.
+happens, needs no test. `const` and `static` (all that is filled there), `=>` and `case` are not broken, for no switch can stand there.
 
 Of the rules only the game's own files count, those in Assets/Sim that the template has not. Nothing in the game is changed: all of it happens in a
 folder of its own, in one build, for each place has a switch (tools/breaks.cs). It ends by itself after LIMIT seconds, before the command of an
@@ -40,6 +40,7 @@ FEEL = re.compile(r'\b(?:new Number|new KeyValuePair<string, int>|tuning\.Get)\(
 IF, BOOL = re.compile(r"\bif \("), re.compile(r"\bbool \w+ = ([^;{}]+);")
 MINE = r"(?:\w+\.)*[A-Z_]\w*(?:\[[^\];]*\])*"  # a field, and no local name: one that got no value does not build
 STEP = re.compile(r"(?:(?<=[;{})])|(?<=\belse)|^)\s*((?:%s\s*(?:[-+*/%%|&^]|<<|>>)?=(?![=>])[^;{}]*|%s(?:\+\+|--)|(?:\+\+|--)%s);)" % (MINE, MINE, MINE))
+ONCE = re.compile(r"\b(?:static|const)\b[^;{}]*?(?<![=!<>])=(?![=>])")  # it is filled when the program begins, so a switch in its later lines turns nothing
 READS = "_values.TryGetValue(name, out v) ? v : fallback"  # in Tuning.cs: each number of the rules comes through here
 ERROR = re.compile(r"(\w+\.cs)\((\d+),\d+\): error ")
 
@@ -54,19 +55,32 @@ def _end(code, start):
     return -1
 
 
+def _once(code):
+    """The lines of what is filled once, such as `static readonly Land Isle = new Land(...` down to its `;`."""
+    lines = set()
+    for one in ONCE.finditer(code):
+        deep, at = 0, one.end()
+        while at < len(code) and deep >= 0 and (deep or code[at] != ";"):
+            deep += 1 if code[at] in "([{" else -1 if code[at] in ")]}" else 0
+            at += 1
+        lines |= set(range(code.count("\n", 0, one.start()) + 1, code.count("\n", 0, at) + 2))
+    return lines
+
+
 def broken(texts, leave=()):
     """({name: its text with a switch at each place}, [(name, line, what is done there, the number of the feel or None)], what matters most first).
     leave: {(name, line)} where a switch does not build. Place 1 is the first of the list."""
     found, lines, feel = [], {}, set()  # found: (how much it matters, name, line, what, number, [(where in the line, what comes in there)])
     for name, text in texts.items():
         lines[name] = text.split("\n")
+        once = _once(grow.bare(text))
         for number, (line, code) in enumerate(zip(lines[name], grow.bare(text).split("\n")), 1):
             its = [m for m in FEEL.finditer(line) if code[m.start():m.start() + 3].strip()]
             for m in its:
                 if m[1] not in feel:
                     feel.add(m[1])
                     found.append((0, name, number, "%s larger" % m[1], m[1], []))
-            if its or not code.strip() or LEFT_OUT.search(code) or (name, number) in leave:
+            if its or not code.strip() or LEFT_OUT.search(code) or number in once or (name, number) in leave:
                 continue
             for m in IF.finditer(code):
                 end = _end(code, m.end() - 1)
@@ -136,7 +150,8 @@ def main(argv=None):
         while True:
             places = _lay(work, its, leave)
             ran = godot_run.run([dotnet, "build", work / "SimTests/SimTests.csproj", "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false",
-                                 "-p:StartupObject=Break", "-p:TreatWarningsAsErrors=false", "--artifacts-path", Path(folder) / "out", *fc.DOTNET_BUILD_ALONE], work, left())
+                                 "-p:StartupObject=Break", "-p:TreatWarningsAsErrors=false", "-p:LangVersion=11.0",  # an older one wants each field of a struct filled
+                                 "--artifacts-path", Path(folder) / "out", *fc.DOTNET_BUILD_ALONE], work, left())
             named = {path.name: path.as_posix() for path in its}
             not_there = {(named[name], int(line)) for name, line in ERROR.findall(ran.out + ran.err) if name in named} - leave
             if not ran.code or not not_there:
