@@ -333,7 +333,7 @@ def read(text):
         one["place"] = full.index(one["place"]) if full else 0
     places = [{"name": place["name"], "from": min((one["x"] for one in all_ if one["place"] == at), default=0),
                "to": max((one["x"] for one in all_ if one["place"] == at), default=0)} for at, place in enumerate(story["places"])]
-    moments = [{key: value for key, value in one.items() if key not in ("ways", "level", "row")} for one in all_]
+    moments = [dict({key: value for key, value in one.items() if key not in ("ways", "level", "row")}, deep=one["level"] - 2) for one in all_]
     return {"title": story["title"], "about": story["about"], "places": places, "moments": moments, "lines": lines, "threads": threads,
             "size": {"across": wide and max(one["x"] for one in all_) + 1, "up": -top, "down": foot}, "wrong": sorted(wrong)}
 

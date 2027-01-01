@@ -100,9 +100,10 @@ class ThePageAnswers(PageCase):
         self.assertEqual(self.told(code, LINE.replace("> Knock", "? Knock").replace("> Go on alone\n", "")), ["one can miss this"])
 
     def test_a_way_that_is_looked_at_large_has_its_pictures(self):
-        """Seen whole it was a row of dots, and smaller than on the card."""
+        """Seen whole it was a row of dots, and smaller than on the card. Large it is laid like the story itself, and no drawing of it goes without pictures."""
         code = self.page.split("\nfunction showWay(")[1].split("\n}\n")[0]
-        self.assertLess(code.index("whole = false"), code.index("box.place()"))
+        self.assertLess(code.index("wayBox(g, story, false, tell)"), code.index("box.place()"))
+        self.assertNotIn("dots", self.page.split("\nfunction layWide(")[1].split("\n}\n")[0])
 
     def test_somebody_who_writes_while_the_story_changes_elsewhere_is_not_refused_for_ever(self):
         got = self.told("""const was = structuredClone(game()), m = momentOf(was.story, "the-storm"), now = game().story, all = [];
