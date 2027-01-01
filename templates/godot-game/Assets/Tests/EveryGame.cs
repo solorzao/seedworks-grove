@@ -701,6 +701,9 @@ namespace Game.Tests
             for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Step(); await Seconds(0.01); }
             Check(sounds.GetChildCount() == 1 && ((AudioStreamPlayer)sounds.GetChild(0)).Playing && Sounds.Heard(tune) == 1, "the tune does not begin");
             AudioStreamPlayer first = (AudioStreamPlayer)sounds.GetChild(0);
+            AudioStreamWav loop = (AudioStreamWav)((AudioStreamSynchronized)first.Stream).GetSyncStream(0);
+            byte[] data = loop.Data;
+            Check(data.Length / 2 == loop.LoopEnd + 1 && data[^2] == data[0] && data[^1] == data[1], "after the end of a loop its beginning has to follow once more, for Godot looks ahead: else it cracks there");
             for (int i = 0; i < 80; i++) { if (i >= 60) sounds.Sing(other); sounds.Step(); }
             for (int i = 0; i < 200; i++) { sounds.Sing(tune, 0.5f, 1f); sounds.Step(); }
             Check(sounds.GetChild(0) == first && first.VolumeDb > -15f, "who turns round at once does not hear the first tune go on");
@@ -730,10 +733,10 @@ namespace Game.Tests
             for (int i = 0; i < 60; i++) sounds.Step();
             AudioStreamPlayer moment = (AudioStreamPlayer)sounds.GetChild(1);
             Check(moment.VolumeDb > -12f && under.VolumeDb < -70f, "the theme is at " + moment.VolumeDb + " dB, and the tune under it at " + under.VolumeDb);
-            sounds.Moment(theme);
-            for (int i = 0; i < (int)(theme.Seconds * 60f) + 60; i++) sounds.Step();
+            for (int i = 0; i < (int)(theme.Seconds * 60f) + 60; i++) { sounds.Moment(theme); sounds.Step(); } // somebody asks in every tick
             await Frames(2);
-            Check(Sounds.Heard(theme) == 1 && sounds.GetChildCount() == 1 && under.VolumeDb > -15f, "after the moment the tune is not back");
+            Check(Sounds.Heard(theme) == 1 && sounds.GetChildCount() == 1 && under.VolumeDb > -15f, "after the moment the tune is not back, or the moment came twice");
+            sounds.Step(); sounds.Step();
             sounds.Moment(theme);
             for (int i = 0; i < 400; i++) { sounds.Sing(next); sounds.Step(); await Seconds(0.001); }
             Check(sounds.GetChildCount() == 1 && !IsInstanceValid(under), "a new tune does not wait until the moment is over");
