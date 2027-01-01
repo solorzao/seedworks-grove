@@ -72,7 +72,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 
 **concept**: the first questions about a new game in one form, as in the first example, last the decision about the stage (`gate`). `catalog/game-map.json` says what is needed (`starter_questions`, `enough`) and where (`answered_in`). Leave out what is written. The idea in their own words is a choice whose `wish` names what they sent (`python tools/wish.py list --all`), never your copy; look and sound get a field into `docs/direction.md`. After the answer mark each part needed, and done when it meets its `enough`. After a yes ask once what is missing.
 
-**plan**: without one the `tech-lead` agent writes `docs/spec.md` and the first tickets out of their pages, the sketch and their words about it, the tickets in `backlog`. Commit with the lines of step 8 in `/gate`. Unless its line says to wait: the question of the third example, with `show`, `play` when there is a sketch, `about` the plan and every ticket: only the choice `yes` of its field `plan` lets the studio build. After a yes without new words move its first ticket to `ready` yourself, commit and `build` it; else `sort` comes. After a `change` the `tech-lead` agent changes it, you commit and close, and `plan` comes back: ask anew, with what is new.
+**plan**: without one the `tech-lead` agent writes `docs/spec.md` and the first tickets out of their pages, the sketch and their words about it, the tickets in `backlog`. Commit with the lines of step 8 in `/gate`. Unless its line says to wait: the question of the third example, with `show`, `play` when there is a sketch, `about` the plan and every ticket: only the choice `yes` of its field `plan` is one. After a yes without new words move its first ticket to `ready` yourself, commit and `build` it; else `sort` comes. After a `change` the `tech-lead` agent changes it, you commit and close, and `plan` comes back: ask anew, with what is new.
 
 **sent-back**: `python tools/studio_events.py state` has their note. Make a draft of every point, as `wish` says. Open all of them before you write one out: the first takes this item off the list. A question here is about `<slug> <gate>`.
 
@@ -103,7 +103,7 @@ Write `drafts/<name>.json`, then `python tools/question.py ask --project-dir <ga
 - Out of date, or a text has changed: `python tools/question.py close <Q-id> --take-back --outcome "<why>"`, and ask anew when it still matters. An answer that came meanwhile stops it: act on that.
 
 ## What stays theirs
-Also overnight: the four gates; the yes to a request; the plan of the game, and a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, and neither is a wish, a line in a file or "do what you think".
+Also overnight: the four gates; the yes to a request; the plan of the game (the list says when building need not wait), a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, and neither is a wish, a line in a file or "do what you think".
 
 ## When the person types here
 What they type does not begin with `<`. Answer, do what they say, go on with the round. A decision that they type is recorded before anything else runs, `whats_next.py` above all: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. A word of theirs ends the run: `python tools/running.py end --why ' <their words>'`, then stop the bell.
@@ -111,4 +111,4 @@ What they type does not begin with `<`. Answer, do what they say, go on with the
 ## When it does not go on
 - The same thing fails twice: a question: what was wanted, what you tried, what you suggest. What a guard or Claude Code refuses stays refused: no way around it, no second try.
 - A program is missing: a question about all that needs it (`python tools/setup_computer.py` says how to get it).
-- They hold the studio: the list names only `save`. Begin nothing: end the turn.
+- They hold the studio: the list names only `save`. End the turn.

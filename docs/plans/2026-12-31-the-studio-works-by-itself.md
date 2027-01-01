@@ -2,7 +2,8 @@
 
 Status: begun on 2026-12-31. The goal, in the owner's words: "automated studio game development, with the ability to check in via dashboard when I want".
 The approval points stay as they are: the four gates, requests, the plan and the pick of an experiment, the plan of the game, the parts of the map. What
-changes is that the studio never stands still for them, and that every one of them can be answered on the dashboard.
+changes is that the studio never stands still for them, and that every one of them can be answered on the dashboard. Whether a run waits for the yes to
+the plan of a game is up to each person, once for all their games ("Before the yes to a plan"). It waits until they say otherwise.
 
 ## What stood in the way (measured on 2026-12-31)
 
@@ -105,6 +106,18 @@ person has just typed something there.
 - `factory_common.not_the_person(what, answer=None, project=None)` refuses in a run. A mark on the map and the giving up of a ticket take `--answer Q-xxxxxx`: the
   question that the person has answered on the page and that is not closed yet.
 
+### Before the yes to a plan
+
+`python tools/running.py plans at-once | ask-first` (`running.set_plans`, `running.plans_at_once`: true, false, or None when they never said anything). It is the person's alone, as the gates are, and stands in the kept log as `plans.set`
+with `at_once`: the last one counts, for every game. So it goes with their repository, and no newer studio changes it. Switched on it holds in a run only:
+- `sort` and `build` come as soon as the plan stands on the page as it is (`whats_next.may_begin`, which `tools/ticket.py` asks too): an open question about `<game> plan` with the choice `yes` in its field `plan` and
+  `docs/spec.md` in `show`. It holds none of the tickets in its `about`, and a ticket in its `show` may change. After an answer that is no yes nothing new begins until the changed plan stands there: other rules or other
+  tickets than the ones they said no to. What is begun goes on, also when it is switched off again.
+- Its card says by itself that the studio has begun with it. The question reads the same either way.
+- The studio comes to the second gate without the person: `gate` does not wait there for what they say after playing, nor for what is missing in the first stage. Both stand on the page beside it. A part that
+  the map calls not started holds it only until the person was asked about it, for one ticket often builds several. A question that only asks about something in the plan holds nothing. What is not
+  built, blocked or a wish without its yes holds the gate as ever, and a part that nobody has decided about.
+
 ### `tools/whats_next.py`
 
 `items(view)` takes what `studio_view.build()` gives (and looks for itself at what is not in there: bundles of F9, the headings of the documents) and gives
@@ -179,10 +192,10 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 
 | route | body | does |
 |---|---|---|
-| `POST /api/answer` | `{question, answers, seen}` | `question.answer` |
+| `POST /api/answer` | `{question, answers, seen}`, and `at_once` true from the tick in the card of a plan | `question.answer`; with the yes to a plan also `running.set_plans(True)` |
 | `POST /api/wish` | `{project, text, kind, title, about}`, `project` "" or "studio" for none | `wish.make`, gives `wish` |
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
-| `POST /api/run` | `{do}`, `pause` or `go-on` | `running.pause`, `running.go_on` |
+| `POST /api/run` | `{do}`, `pause`, `go-on`, `plans-at-once` or `plans-ask-first` | `running.pause`, `running.go_on`, `running.set_plans` |
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
 | `POST /api/newer` | `{seen}`, the `id` of `newer` | `newer.bring`, and then the server lets a new one take its place |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
@@ -196,6 +209,8 @@ of this studio from before an update stays where it is, and the new one runs on 
 but not when the studio was updated meanwhile.
 
 `program`: `null`, or `{"project", "state": "making"|"made"|"failed", "since", "until", "said": [lines], "file"}`. One at a time.
+
+`plans`: `{"at_once", "begun": [Q-ids]}` (`whats_next.plans`): the open questions about a plan that the studio does not wait for.
 
 `newer`: `null`, or `{"id", "new": [headlines], "more": n}`: what a newer studio has (`tools/newer.py`). `started`: since when this server runs, by which the page knows a new one and loads itself again.
 
@@ -211,9 +226,9 @@ The server then closes its door, starts the new one of itself on the same port (
 
 ### The guards
 
-`/api/(gate|request|answer|wish|experiment|run|play|program|newer)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on`, `newer.py bring` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
+`/api/(gate|request|answer|wish|experiment|run|play|program|newer)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on|plans`, `newer.py bring` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
 In a run the conversation also takes away no request, experiment, ticket or game, reverts no commit, changes nothing in `hooks/`, `tools/`, `dashboard/` and `.claude/`, and clicks in no
-browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` before the yes to the plan (`tools/ticket.py`, `whats_next.has_yes`), and an answer without a choice and a word is no `--answer`.
+browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` before the yes to the plan, unless they let it (`tools/ticket.py`, `whats_next.may_begin`), and an answer without a choice and a word is no `--answer`.
 
 ### The page
 
@@ -226,6 +241,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
   Where a piece went into a game that has a picture, a button leads to it, "Look at the game". Of what was decided only the newest stands on the path, the rest behind a button.
 - "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
+- "Your yes to a plan": whether the studio waits for it, what the other way means, and the button for it. In the card of a plan a tick says the same together with the yes.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was. The button, the one for a program to give away and the picture of the game are there once something of the game itself is (`built`): a ticket that is no sketch
   is done, or its files are not those of the small game in the template any more.

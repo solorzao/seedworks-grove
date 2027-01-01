@@ -18,6 +18,9 @@ work is finished, a ticket to be played and a blocked one are not named again af
 game (a blocked one also when it is blocked anew), and the parts that nobody has decided about only once in a stage: else the same
 question would come back the moment it is answered. So it is with a draft of a request or an experiment, when the choice "later" was taken.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
+When the person has decided that the studio does not wait for it (running.py, `plans`), a run begins as soon as the plan stands on the page
+(may_begin), and begins nothing new after an answer that is no yes, until the changed plan stands there. Then the gate of the second stage
+does not wait for what they say after playing either, nor for what is missing in the first: both stand on the page beside it.
 The first form carries the decision about the first stage itself (tools/question.py, `gate`). After that yes `plan` comes as soon as the person's
 pages say what the game is. What else is missing in the first stage is one small question, `concept`, asked once, and the plan does not wait for it.
 When nobody has answered the first form about a new game for five minutes, the pictures and the sketch are named all the same, from the idea
@@ -94,8 +97,24 @@ def _short(text, most=80):
 
 
 def _in_hand(view):
-    """What a question is about, as "<game> <id>", as long as the person has the question, or the studio their answer (`answered` names it)."""
-    return {records.one_line(a) for q in view.get("questions", []) if q["state"] != question.CLOSED for a in q["about"]}
+    """What a question is about, as "<game> <id>", as long as the person has the question, or the studio their answer (`answered` names it).
+    Once the studio need not wait for the yes to a plan, the question about one holds no ticket: may_begin says whether one may begin, and what is begun goes on."""
+    free = _switch() is not None
+    return {records.one_line(a) for q in view.get("questions", []) if q["state"] != question.CLOSED for a in q["about"]
+            if not (free and _of_plan(q, q["project"]) and records.is_ticket_id(records.one_line(a).split(" ")[-1]))}
+
+
+def _of_plan(q, slug):
+    return "%s plan" % slug in map(records.one_line, q["about"])
+
+
+def _switch():
+    return running.plans_at_once(studio_view.sound_events())
+
+
+def _at_once(view):
+    """Is a run on that does not wait for the yes to a plan?"""
+    return (view.get("run") or running.status())["state"] in (running.WORKING, running.RESTING, running.ASKING, running.FAILED, "silent") and bool(_switch())
 
 
 def _asked(view):
@@ -103,7 +122,7 @@ def _asked(view):
     events = studio_view.sound_events()
     made = {e.get("project"): e.get("ts") or "" for e in events if e.get("type") == "project.created"}  # an older game can have had this name
     old = {i: q for i, q in question.read(events).items() if q["asked"] >= made.get(q["project"], "")}
-    return list({**old, **{q["id"]: q for q in view.get("questions", [])}}.values())
+    return list({**old, **{q["id"]: dict(old.get(q["id"], {}), **q) for q in view.get("questions", [])}}.values())
 
 
 def _listed(names):
@@ -171,10 +190,12 @@ def _guarded(build):
 
 def _answered(view, titles):
     """The questions that the person has answered, and the open ones that take no answer any more, for a text that they show has changed."""
-    whole = question.read(studio_view.sound_events())
+    whole, begun = question.read(studio_view.sound_events()), \
+        ". It was begun without their yes, so leave out what `then` says about `ready` and beginning: this list names what is next. After a change begin nothing of it " \
+        "until the changed plan is asked about. The tech-lead agent changes the spec and the tickets that are not begun, and makes new ones for what is built and has to change"
     return [_item("answered", q["project"], titles.get(q["project"], ""), [q["id"]],
                   ('Go on with your answer to "%s"' if q["state"] == question.ANSWERED else 'Ask you again: "%s"') % _short(q["title"]),
-                  "python tools/question.py show %s" % q["id"])
+                  "python tools/question.py show %s" % q["id"] + (begun if q["state"] == question.ANSWERED and _of_plan(q, q["project"]) and _at_once(view) else ""))
             for q in view.get("questions", []) if q["state"] == question.ANSWERED
             or q["state"] == question.OPEN and q["id"] in whole and question.changed(whole[q["id"]])]
 
@@ -190,13 +211,47 @@ def _wishes(view, titles):
 
 
 def has_yes(asked, slug, tickets):
-    """Has the person said yes to the plan of a game? asked: the questions, tickets: (kind, stage) of each. tools/ticket.py asks too, before
-    the first one is begun. A game that is older than these questions has its yes when work was begun. A pick that was put into the
+    """Has the person said yes to the plan of a game? asked: the questions, tickets: (kind, stage) of each. A game that is older than these questions has its yes when work was begun. A pick that was put into the
     game, a round that was played or a sketch is no such work: all of them can be done before there is a plan."""
-    told = [q for q in asked if q["answered"] and "%s plan" % slug in map(records.one_line, q["about"])]
-    if not told:
-        return any(stage in (*BEGUN, "done") for kind, stage in tickets if kind not in NO_WORK)
-    return max(told, key=lambda q: q["answered"])["answers"].get("plan", {}).get("choice") == "yes"
+    plans = [q for q in asked if _of_plan(q, slug)]
+    told = [q for q in plans if q["answered"]]
+    if not told:  # what was begun while they had the question is no yes to it
+        return not (plans and _switch() is not None) and any(stage in (*BEGUN, "done") for kind, stage in tickets if kind not in NO_WORK)
+    return is_yes(max(told, key=lambda q: q["answered"]), slug)
+
+
+def is_yes(q, slug):
+    """Is this answered question the yes to the plan of the game?"""
+    return _of_plan(q, slug) and q["answers"].get("plan", {}).get("choice") == "yes"
+
+
+def may_begin(asked, slug, tickets):
+    """May a studio that works by itself begin a ticket of this game? tools/ticket.py asks too. When the person has decided that it need not wait
+    for their yes, it is enough that they can read the plan on the page and say there what they want to be different. Not while it is another
+    one by now, and not the very plan that they said no to."""
+    last = max((q for q in asked if _shows_plan(q, slug) and (q["answered"] or q["state"] == question.OPEN)), key=lambda q: q["answered"] or q["asked"], default=None)
+    if not last or last["answered"] or not _switch():
+        return has_yes(asked, slug, tickets)
+    told = max((q for q in asked if _shows_plan(q, slug) and q["answered"]), key=lambda q: q["answered"], default=None)
+    if told and not is_yes(told, slug) and _plan_in(told) == _plan_in(last):
+        return False
+    return "docs/spec.md" in last["show"] and not question.changed(last)
+
+
+def _shows_plan(q, slug):
+    """Can the person say yes to the plan in it? One that only asks about something in the plan holds nothing."""
+    return _of_plan(q, slug) and any(f["id"] == "plan" and "yes" in [c["id"] for c in f["choices"]] for f in q["fields"])
+
+
+def _plan_in(q):
+    """What tells one plan from another in the questions about them: the rules, and which tickets there are."""
+    return q["texts"].get("docs/spec.md"), set(map(records.one_line, q["about"]))
+
+
+def plans(view):
+    """For the page: whether the person lets the studio begin with a plan before their yes, and the open questions about one that it does not wait for."""
+    return {"at_once": bool(_switch()), "begun": _guarded(lambda: [q["id"] for q in _asked(view) if q["state"] == question.OPEN and _shows_plan(q, q["project"])
+                                                                   and may_begin(_asked(view), q["project"], [])] if _at_once(view) else [])}
 
 
 def _of_game(view, asked, slug, title, state, folder):
@@ -207,6 +262,7 @@ def _of_game(view, asked, slug, title, state, folder):
     roles, held = {a["role"] for a in here}, {a["ticket"] for a in here}
     tickets, requests, experiments = state["tickets"], state["requests"], state["experiments"]
     sketches, tickets = _apart(tickets["list"], tickets)
+    at_once, switched = _at_once(view), _switch() is not None  # then an answer to the plan can come after its tickets were begun, and says nothing about one
 
     def add(kind, ids, text, how):
         out.append(_item(kind, slug, title, ids, text, how))
@@ -216,7 +272,8 @@ def _of_game(view, asked, slug, title, state, folder):
 
     def answers_about(i):
         about = "%s %s" % (slug, i)
-        return sorted((q for q in asked if q["answered"] and about in map(records.one_line, q["about"])), key=lambda q: q["answered"])
+        return sorted((q for q in asked if q["answered"] and about in map(records.one_line, q["about"])
+                       and not (switched and records.is_ticket_id(i) and _of_plan(q, slug))), key=lambda q: q["answered"])
 
     def last(i):
         """The question about this that the person answered last, {} when they never did."""
@@ -268,7 +325,8 @@ def _of_game(view, asked, slug, title, state, folder):
                 if sketch.alone(asked, slug, _drawn(folder)) else ""))
 
     # ---- the sketch, and whether the plan has its yes
-    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
+    told, stages = last("plan"), [(t["kind"], t["stage"]) for t in tickets["list"]]
+    planned = told.get("state") != question.ANSWERED and may_begin(asked, slug, stages) if at_once else bool(free("plan")) and has_yes(asked, slug, stages)
     written = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"]) and _spec_begun(folder)  # what came of a wish or an experiment is no plan
     begun = any(t["stage"] in (*BEGUN, "done") for t in tickets["list"])
     drawn = max(sketches, key=lambda t: t["id"], default=None)
@@ -521,8 +579,10 @@ def _of_game(view, asked, slug, title, state, folder):
                     fc.typed(shown["copy"], fc.TOOLS_DIR.parent).replace("%", "%%")) + (differs[1:] + "." if differs else "")
                 if written and (tried or shown["done"]) > max((asked_at.get(t["id"], "") for t in tickets["list"]), default=""):
                     how += " This sketch is newer than the plan: unless that was done since, the plan is changed by it first."
-            add("plan", ["plan"], text, "%s Nothing is built before the yes: %s. The text says which numbers in it they will feel, such as a speed, a gap or "
-                "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
+            add("plan", ["plan"], text, "%s %s: %s. The text says which numbers in it they will feel, such as a speed, a gap or "
+                "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, (
+                    "They have decided that the studio does not wait for their yes: building begins once the question is there, with docs/spec.md in `show`, and the page says so"
+                    if at_once else "Nothing is built before the yes"), _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
         return out
 
     def parts(*states):
@@ -548,8 +608,13 @@ def _of_game(view, asked, slug, title, state, folder):
         look()
     # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
     loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
-    if free(stage) and "producer" not in roles and not undecided and not parts(*UNSETTLED) and len(parts(map_schema.DECIDE_LATER)) < len(mine) \
-            and not any(r["open"] for r in mine) and not loose:
+    settled = not parts(*UNSETTLED) and not any(r["open"] for r in mine)
+    if at_once and stage == map_schema.STAGES[1]:  # only what they say after playing is missing, or what the first stage lacks: the gate stands beside it
+        played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN)
+                  and _built(t, tickets["list"], requests["list"], torn, aside)}
+        built = all(t["stage"] == "done" or t["id"] in played or aside(t) for t in tickets["list"])  # one ticket often builds several parts, and names one of them
+        settled = built and all(not free(r["id"]) if r["state"] == map_schema.NOT_STARTED else played.issuperset(r["open"]) for r in mine if r["stage"] == stage)
+    if free(stage) and "producer" not in roles and not undecided and settled and len(parts(map_schema.DECIDE_LATER)) < len(mine) and not loose:
         add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out

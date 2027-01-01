@@ -25,7 +25,8 @@ one is closed. So an answer that comes at the last moment is read before anythin
 
 The conversation that acts on an answer may know nothing of the one that asked. So a question says in `then` what has to be done
 with the answer, and in `about` what waits for it: the game and an id of tools/whats_next.py, such as "frog plan" or "frog T-0004".
-What a question is about does not count as something that the studio could go on with, as long as the question is open.
+What a question is about does not count as something that the studio could go on with, as long as the question is open. Only with the
+plan of a game it begins meanwhile, when the person has decided that (tools/running.py, `plans`).
 
 The file for `ask` (it is taken away once the question is asked; drafts/ in the studio's folder is the place for it):
   {"title": "Shall it be built like this?",
@@ -302,7 +303,10 @@ def _print_of(game_dir, name):
 
 def changed(question):
     """The names of the texts and pictures of a question that are not what they were when it was asked."""
+    import running  # here: a program that only asks needs none of it
     shown = question["show"] + pictures(question)
+    if "%s plan" % question["project"] in map(records.one_line, question["about"]) and running.plans_at_once() is not None:
+        shown = [name for name in shown if not records.is_ticket_id(Path(name).stem)]  # a ticket changes while it is built, before their yes
     try:
         home = _home(question["project"]) if shown else None
         return [name for name in shown if question["texts"].get(name) != _print_of(home, name)]

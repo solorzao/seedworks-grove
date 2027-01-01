@@ -49,7 +49,8 @@ When STUDIO_ROLE says who is asking, or the `--as` that a hook puts into an agen
 that is the actor, whatever --actor says: an agent cannot write in another's name. And only the
 person decides at a gate (C19): `emit --type gate.decided` is refused when an agent asks, and
 where nobody can tell an agent from the person. A question to the person, their answer and their
-wishes stand nowhere but in this log, so only tools/question.py and tools/wish.py write them.
+wishes stand nowhere but in this log, so only tools/question.py and tools/wish.py write them, and tools/running.py whether
+the studio waits for their yes to a plan.
 """
 import argparse
 import json
@@ -290,8 +291,9 @@ def _cli(argv=None):
                   "put in by hand, with a time (ts) before that of the game's other lines, in %s"
                   % (args.project, log_path()), file=sys.stderr)
             return 2
-        if args.type.startswith(("question.", "wish.")):  # they are records here, and no notes: one that was made up would count
-            print("Only tools/%s.py writes %s, and `emit` never does" % (args.type.partition(".")[0], args.type), file=sys.stderr)
+        writes = {"question": "question", "wish": "wish", "plans": "running"}.get(args.type.partition(".")[0])
+        if writes and "." in args.type:  # they are records here, and no notes: one that was made up would count
+            print("Only tools/%s.py writes %s, and `emit` never does" % (writes, args.type), file=sys.stderr)
             return 2
         if args.type == "ticket.verified":  # a landing goes by it, and leaves out the checks that it names
             print("Only `python tools/worktree.py verify` writes it, when the checks have passed", file=sys.stderr)

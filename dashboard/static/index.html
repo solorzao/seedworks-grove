@@ -1036,6 +1036,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
   <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
   <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
+  <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
   <section id="newer" class="desk" aria-labelledby="newer-h" hidden></section>
   <nav id="games" aria-labelledby="games-h" hidden></nav>
   <section id="news" class="news" aria-labelledby="news-h" hidden></section>
@@ -1848,6 +1849,20 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
   return [heading("tell", "Tell the studio"), whom, tellBox,
     el("div", "acts", tellSend),
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
+});
+
+/* Whether the studio waits for the person's yes to the plan of a game: for every game, and theirs alone to say (tools/running.py, `plans`). */
+const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions, new wishes and experiments still wait for your yes.";
+const plansSaid = el("div", "answer");
+let letBegin = null;
+section("plans", () => studio.plans || null, ({ at_once }) => {
+  onPlanCard();
+  if (!letBegin || letBegin.at_once !== at_once) letBegin = Object.assign(writer("btn small", "plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", () => send("/api/run", { do: at_once ? "plans-ask-first" : "plans-at-once" },
+    { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} })), { at_once });
+  return [heading("plans", "Your yes to a plan"),
+    el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "Before the studio builds a game it shows you its plan: how the game works, and what is built first. It builds nothing of it before your yes."),
+    el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time."),
+    el("div", "acts", letBegin), plansSaid];
 });
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
@@ -3024,6 +3039,24 @@ function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
   return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: titleOf(q), text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
 }
+let onPlanCard = () => {};  // when the switch changes, the open card of a plan says so: a card is not drawn anew under the hand
+const asksPlan = (q) => (q.about || []).includes(q.project + " plan") && q.fields.some((f) => f.id === "plan" && f.choices.some((c) => c.id === "yes"));
+/* The studio does not wait for the yes to this plan. The question reads the same either way, so the page says it. */
+function begunWith(q) {
+  if (!studio.plans || !studio.plans.begun.includes(q.id)) return null;
+  const s = stateOf(q.project), built = s && s.tickets.list.some((t) => !["sketch", "playtest", "tuning"].includes(t.kind) && [...BEGUN, "done"].includes(t.stage));
+  return el("div", "prose", el("p", "", el("b", "", built ? "The studio has begun with this plan already." : "The studio begins with this plan now."), " You have decided that it does not wait for your yes. You can still change the plan: choose that below, and say what. Then nothing new of it begins until you see the changed plan here. What is begun goes on."));
+}
+/* A tick beside the yes: it is sent with it, and says nothing without it. It is kept only while the page is open. */
+let ticked = "";
+function fromNowOn(q, said) {
+  const b = button("choice", "answer/at-once", () => { ticked = ticked === q.id ? "" : q.id; b.setAttribute("aria-pressed", String(ticked === q.id)); }, el("i", "", icon("i-check", 12)),
+    el("span", "f", el("b", "", "From now on, begin with a plan at once, without waiting for my yes"), el("small", "", "It counts only together with your yes, and for every game, whenever the studio works by itself. " + STILL_ASKED + " You can take this back on this page, under \u201cYour yes to a plan\u201d.")));
+  b.setAttribute("aria-pressed", String(ticked === q.id));
+  const node = el("div", "wide", b);
+  node.sent = () => !node.hidden && ticked === q.id && said.plan.choice === "yes";
+  return node;
+}
 /* Words that were typed for a question which had to be asked anew stand in the new one. A choice does not: it was made after other texts. */
 function carryOver(q, key) {
   const old = (studio.questions || []).filter((p) => p.state === "closed" && !p.answered && p.project === q.project && p.about.some((a) => q.about.includes(a)));
@@ -3043,18 +3076,21 @@ function questionCard({ w, shows }) {
     foot(el("div", "decide"), null, " still")];
   carryOver(q, keyOf(w));
   const find = () => { const now = waits("question", w.game, w.id); return now && questionStop(now).shows; }, shown = JSON.stringify(shows);
-  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game);
+  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
+  onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
+  onPlanCard();
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
     el("div", "now-body",
+      tick && begun,
       asked.taking,  // above all that there is to read: the foot would hide it when the card opens
       q.text.trim() ? el("div", "wide prose", prose(q.text)) : null,
       q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null,
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
-      el("div", "wide", asked.node)),
-    asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen },
-      { title: "You answered", text: () => "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
+      el("div", "wide", asked.node), tick),
+    asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
+      { title: "You answered", text: (a) => (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
 }
 /* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
