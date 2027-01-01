@@ -119,7 +119,7 @@ class RealRounds(RoundCase):
 
     def test_a_story_of_four_minutes_is_played_to_its_end_also_in_a_game_without_places(self):
         """A round of the Lantern Fox took 3:09, and three minutes were the most: its film ended before the lamp burned."""
-        for place in ("Places.cs", "Places.cs.uid"):
+        for place in ("Places.cs", "Places.cs.uid", "Journal.cs", "Journal.cs.uid"):  # no game has the second without the first
             (self.game / "Assets/Sim" / place).unlink()
         rules = next(path for path in (self.game / "Assets/Sim").rglob("*.cs") if 'w.Int("pong.p1y"' in path.read_text(encoding="utf-8"))
         text = rules.read_text(encoding="utf-8")
