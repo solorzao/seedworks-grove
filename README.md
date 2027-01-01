@@ -47,7 +47,8 @@ after the sentence. In the trials before there were sketches it took between an 
 for Windows that somebody can be given. The last decision was sent back twice, until the studio had made that program, opened it and played a round in
 it. That was under Wine, which stands in for Windows on Linux. On a real Windows nobody has started the frog yet, only a sample game that is made into a
 program in the same way: GitHub's machines open it after each change, press a key in it and close it. The frog is older than the three pictures and the
-sketch, and began as a green square on brown bars.
+sketch, and began as a green square on brown bars. What new games begin with by now, such as a pause with settings or a gamepad, the page offers to an
+older game once, and the studio builds it in after your yes.
 
 ![A green frog with big eyes sits on one of the brown logs that drift by in seven rows on a blue river. At the bottom: Crossings 4, Lives 3](docs/pictures/frog-crossing.png)
 

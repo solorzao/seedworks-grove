@@ -90,6 +90,7 @@ tools/
   studio_events.py           the event log: write, read, work out the state (C16)
   records.py                 reading and writing tickets and records safely
   new_game.py                makes a game from the template; `art` lets one that began before draw pictures
+  older.py                   what every new game has, for a game that began earlier: asks the person once, and lays it into the copy of its ticket (C25, C12)
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
   sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)

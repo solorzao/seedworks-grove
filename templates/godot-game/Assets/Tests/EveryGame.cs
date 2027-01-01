@@ -80,11 +80,11 @@ namespace Game.Tests
         private static readonly StringName NoSuchSetting = "no/such/setting";
 
         private readonly HashSet<Key> _down = new HashSet<Key>();
-        private string _dir;
+        protected string _dir; // for what a test writes
         protected SimRunner _runner;
         private Tape _recorded; // what Step plays, or null
-        private DebugOverlay _overlay;
-        private BugReporter _reporter;
+        protected DebugOverlay _overlay;
+        protected BugReporter _reporter;
 
         public override void _Initialize()
         {
@@ -1202,10 +1202,13 @@ namespace Game.Tests
                 await AsGoodAs(key, axis + " " + far, down => Stick(0, axis, down ? far : 0.1f));
             await AsGoodAs(Key.Space, "the lower button", down => Button(JoyButton.A, down));
             foreach (float far in new[] { 1f, -1f }) Stick(0, JoyAxis.LeftX, far); // all the way over, with nothing in between
-            await Frames(2);
-            Told();
-            Check(Told().Any(command => command.Action == "x" && command.Value == -1), "a stick thrown from the right to the left does not steer to the left");
+            string thrown = await StillTold();
             Stick(0, JoyAxis.LeftX, 0f);
+            await StillTold();
+            Press(Key.Left, true);
+            Check(thrown == await StillTold(), "a stick thrown from the right to the left does not steer to the left: " + thrown);
+            Press(Key.Left, false);
+            await StillTold();
             if (!Frame.Escape) return;
             Button(JoyButton.Start, true);
             Button(JoyButton.Start, false);
@@ -1215,6 +1218,14 @@ namespace Game.Tests
             await Frames(2);
             Check(!Frame.Now.Open && Told().Length == 0, "the lower button does not go on, or the rules hear of it");
             Button(JoyButton.A, false);
+        }
+
+        /// <summary>What the rules are told in every tick by what is held, when all that came once has been told.</summary>
+        private async Task<string> StillTold()
+        {
+            await Frames(2);
+            for (int tick = 0; tick < 5; tick++) Told();
+            return string.Join(", ", Told());
         }
 
         /// <summary>The rules are told the same when this is held and when the key is.</summary>

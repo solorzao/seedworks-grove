@@ -1020,6 +1020,17 @@ class TicketTests(NextBase):
         self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part=later)
         self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
 
+    def test_a_game_with_a_real_piece_is_offered_what_every_new_game_has(self):
+        key = "request demo what-new-games-have"
+        with mock.patch.object(whats_next.older, "to_offer", return_value=[whats_next.older.OFFERS[0]]):
+            self.ticket("T-0001", "done", kind="sketch")
+            self.ticket("T-0002", "building")
+            self.assertNotIn(key, self.now(), "it gets this with its first piece")
+            self.ticket("T-0002", "done")
+            self.assertIn(key, self.now())
+            self.assertIn("a pause with settings", self.one("request")["text"])
+        self.assertNotIn(key, self.now(), "it has all, or they were asked")
+
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):
         rid = self.new()
         self.assertIn("request demo " + rid, self.now())

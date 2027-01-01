@@ -77,6 +77,18 @@ The first sketch of a game: small, whole from its beginning to its end, made bef
   Where the answers say something else later, the plan goes by the answers, and no second sketch is made by itself.
 - `of(game_dir)`: `{"ticket", "copy", "done"}` of the newest that is done and whose copy is there, or None. `making(game_dir)`: `{"ticket", "stage", "since"}` of the one that is being made, or None. `show` says both in words.
 
+### `tools/older.py` (a request with `gives`)
+
+What every new game begins with, a game that began earlier gets after one yes. Its rules and its look stay as they are.
+
+- `lacks(game_dir)` are the lines of `OFFERS` that a game has not: a file of `templates/godot-game`, and the words in which the person reads what it is. Whoever gives all new games one thing more adds a line there. `to_offer(game_dir)` leaves out what the person was asked about
+  before, whatever they said, and what the game had and has thrown away, and is empty while such a request is open or its ticket is not done.
+- `ask --project-dir <game>` writes the request. Every word of it stands in the tool, so no agent writes one. It is ready at once, and a yes makes one ticket of it. `whats_next.py` names the line (`request`, `what-new-games-have`) when a game that goes on has a real piece. The page says "Shall ... get what every new game has?", with "Not now" in place of "Reject" (`offer` in the list of requests).
+- `worktree.py create` lays it into the copy of that ticket (`lay`) and saves it with the role `system`. So it does without a question for the first real piece of a game that is still the template. Such a ticket begins from the whole game: `--after` is refused.
+- `lay` goes file by file through what the template has for every game. Missing: it comes in. As some older studio had it: the newest takes its place. Changed: `git merge-file` from the older version that fits best, and what both have changed stands there twice, a whole method each, with git's marks. Nothing older that is like it, as in a studio
+  without its history: the game's own stays and is named. Thrown away: it stays away. The general tests, which once stood among the game's own, go to `EveryGame.cs`. `tests/`, `Assets/Sim`, `README.md` and what only Godot writes are never touched.
+- The ticket says in its `Evidence` in the copy what came, and what is left for the builder (the marks, the pause in the game's colours, its sounds, one best score, `Assets/ABOUT.txt`) and for QA (the player and the tape of this game in `SimTests/Measure.cs`). The proof that the rules are the same are the recorded games: the same hashes.
+
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
 
 Its docstring says what is in the file. `status()` is what the page shows, `alone()` is true in the conversation of the run (and for its agents) unless the

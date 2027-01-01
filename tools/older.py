@@ -237,7 +237,10 @@ def _only_its_own(mine, base, new, every):
         gone = {name for name in gone if not (re.search(r"(?m)^        private (?!protected)", "\n".join(every[name])) and re.search(r"\b%s\b" % re.escape(name), rest))}
     then = {name: lines for name, lines in _members(base) if name}
     changed = sorted({name for name, lines in _members(mine) if name in gone and [x for x in lines if x] != [x for x in then[name] if x]})
+    found = dict(re.findall(r"(?m)^ {12}(\w+) = (Only<\w+>\(\w+\));", "\n".join(line for name, lines in _members(mine) if name in gone for line in lines)))
     mine = _without(mine, gone).replace(b"Measure.Run(", b"Program.Measured(")  # where it stands now
+    for name, where in found.items():  # the start of the game is a general thing now and knows no view of this one: the test looks for it itself
+        mine = re.sub(rb"(?m)^(        private \w+ %s);" % name.encode(), rb"\1 => " + where.replace("(game)", "(CurrentScene)").encode() + b";", mine)
     for words in re.findall(rb"(?m)^        .* All =$", new):
         mine = re.sub(rb"(?m)^        .* All =$", lambda _: words, mine)
     return mine, _without(base, gone | (was - here)), _without(new, there - here - set(KEPT)), changed
@@ -439,7 +442,7 @@ def for_ticket(told, asked, whose, before):
     return lines + [
         "- qa, first, and it cannot build before the builder has solved the marks: in `%s` the methods `Counters`, `StandIn`, `Script` and `Over`, and `Play` in "
         "`Assets/Tests/BootTest.cs`, speak of this game now. Its old player and its old tape stood in `SimTests/Measure.cs` and `%s`. What holds for every game is "
-        "tested in the two `EveryGame.cs`, so no second test of it is written. `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
+        "tested in the two `EveryGame.cs`, so no second test of it is written. `Script` has to give what `tests/tapes/sample.json` holds (seed 12345, 600 ticks). `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
         "- builder: the marks; the pause in the colours of the game (`Frame.Wear`); the sounds and the tune of the game through `Kit/Sounds.cs`, so that the volumes "
         "of the pause hold for them, and no second player of sounds; one best score, `Best`, and when the game kept one in a file of its own, the value reached goes "
         "over once; a pause or a key for the sound that the game had is taken out, for `Frame.cs` has both; the game's keys go through `InputSource` with a gamepad beside them; `Assets/ABOUT.txt` from the person's page, with the keys of this game. "

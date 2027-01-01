@@ -1763,13 +1763,13 @@ def create(place, tid, from_main=False, after=None):
                        "the person can say that this work is gone, or not wanted any more. Then:  %s" % (
                            tid, "" if here else " on another computer", str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"),
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
-        start = _handed_over(place, tid, after, head) if after and not own else head
-        on = {"after": after} if after and not own else {}
         import older  # here, for it needs the requests, and those need this module
         given = older.comes_with(place.game, read_ticket(place, tid)[0])
         if given and after:
             raise Stop("%s gets no copy from %s: what every new game has is laid into the whole game. Wait until %s has landed, and then:  %s" % (
                 tid, after, after, command(place, "create", tid)))
+        start = _handed_over(place, tid, after, head) if after and not own else head
+        on = {"after": after} if after and not own else {}
         lay, what = (functools.partial(lay_what_all_have, place), GIVEN) if given else (lay_sketch if is_sketch(place, tid) else None, LAID)
         laid = _make(place, copy, start, old, bool(own), lay)
     if saved:
