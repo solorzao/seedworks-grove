@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -179,6 +180,19 @@ class TestTheMending(NextBase):
         self.measured({"draws": 900})
         weight.look(self.game)
         self.assertEqual(len(self.log()), before)
+
+
+class TestNoise(unittest.TestCase):
+    def test_numbers_that_sway_a_little_call_nobody(self):
+        """Two hundred games with twenty pieces each, of which none makes the game heavier. The same recording sways by a few of a hundred (catalog/pulse.json)."""
+        sway, called = random.Random(7), 0
+        usual = {"draws": 1600, "triangles": 1_500_000, "memory": 900, "graphics": 700, "garbage": 300, "cpu_ms": 5, "gpu_ms": 7, "rules_ms": 0.5, "fps": 60}
+        for _ in range(200):
+            lines = []
+            for _ in range(20):
+                lines += rows(dict({what: value * sway.gauss(1, 0.04 if what == "fps" else 0.06) for what, value in usual.items()}, real_card=True, busy=False))
+                called += bool(weight.heavier(lines[-3:]) or weight.too_heavy(lines[-3:], "computer"))
+        self.assertLessEqual(called, 4, "of 4000 landings")
 
 
 class TestTheRecord(NextBase):

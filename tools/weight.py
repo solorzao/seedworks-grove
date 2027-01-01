@@ -37,6 +37,7 @@ STEADY, ITS_OWN, TIMES = ("draws", "triangles", "disk"), ("memory", "graphics", 
 HEAVIER = 1.5  # by half, and by as much as "matters" in catalog/pulse.json says
 AGAIN = 1.25  # so much more than after the last mending, before the same number becomes a ticket once more
 TWICE = 2
+ENOUGH = 0.9  # a screen with 60 pictures a second shows 59.9, and a game that goes along with it is not too slow
 SAYS = {"draws": "%s things drawn one by one in a picture", "triangles": "%s triangles in a picture", "disk": "%s MB on the disk", "memory": "%s MB of memory",
         "graphics": "%s MB of the graphics card's memory", "garbage": "%s KB thrown away each second", "cpu_ms": "%s ms of the processor for a picture",
         "gpu_ms": "%s ms of the graphics card for a picture", "rules_ms": "%s ms for the rules", "fps": "%s pictures a second"}
@@ -125,7 +126,7 @@ def too_heavy(lines, kind=USUAL):
     may, out = limits()["for"][kind]["takes"], []
     for what in (*STEADY, *ITS_OWN, *TIMES):
         row = _in_a_row(lines, what)
-        beyond = [line for line in row if (_value(line, what) < may[what] if what == "fps" else _value(line, what) > may[what])]
+        beyond = [line for line in row if (_value(line, what) < ENOUGH * may[what] if what == "fps" else _value(line, what) > may[what])]
         if what in STEADY:
             last = max((n for n, line in enumerate(row) if line.get("by") == "studio"), default=max(len(row) - 1, 0))
             most = max((line for line in row[last:] if line in beyond), key=lambda line: _value(line, what), default=None)

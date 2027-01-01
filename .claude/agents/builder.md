@@ -72,6 +72,18 @@ When the Evidence of your ticket in the copy says that the game grows out of its
 - `Validate`, which says what can never be, and every field of the rules in `Write`.
 - the picture: when the person has chosen another one than the sketch was made from, the game looks like theirs.
 
+## The game stays light
+The person has said what kind of computer the game shall run on, and `python tools/pulse.py show <game>` names it, with what the game takes now and what it may take. What costs most in our kit, and what to do instead:
+- Many things that are alike: one shape that is drawn often (`Strew` in `Assets/Game/Kit/Ground.cs`, or a `MultiMesh`), and never a node for each. @CROWD@
+- Things that always stand together, such as the boards of a fence or a house with its roof and door: gather them in one `Model` and call its `Mesh` once. What has to move by itself stays apart.
+- A material of its own for each thing: `Soft` gives the same one again for the same colour. Never `Duplicate` one in a loop, and never make one in `_Process`. @MATERIAL@
+- Lights with shadows: all that lies in their reach is drawn once more for each. One, the sun or the moon. Small things that stand often throw none (`shadow: false` in `Put`). @SHADOW@
+- See-through things over each other, such as mist, smoke, glass and large soft glows: every point under them is painted once for each layer. Few and small, and none as large as the window over another one.
+- What is made new in every frame: a mesh, a picture, a list, a `Dictionary`, a sentence put together, a search through nodes (`GetNode`, `FindChildren`), the name of a parameter as text. Make it once, keep it in a field, and change it only when what it shows has changed. An empty game throws away about 10 KB a second.
+- Pictures larger than one sees them: `Space.Picture(name, wide)` takes as many points as the thing is wide on the screen, and not more. Twice as wide takes four times the memory: 2048 points each way are 22 MB.
+Did your ticket bring many things, lights or a place: `python tools/pulse.py take <copy> --seconds 5` (`timeout: 600000`) says what the copy takes, and where it takes most. Where it says TOO HEAVY, mend that before you hand over. Times count only with a real graphics card, and it says so when there is none.
+A ticket "Make the game lighter" changes no rule and nothing that one sees. Measure first, change one thing, measure again, and write both numbers into the Evidence with two pictures of the same moment (`--tape` and `--ticks`). Where only a poorer game would be lighter, change nothing: escalate, and say what the person would lose and how much it would bring.
+
 ## New versions of a model
 A ticket of the kind `look` has no tests and changes no rule: only what one model looks or sounds like, in `Assets/Game` and `Assets/Art`. A save with more is refused. The ticket holds the person's words, newest round first, and where the code of the model stands. You have minutes and not hours, so read only what you need.
 1. See what they saw: the picture with their pins, when the ticket names one, and `.studio/models/<id>/turn.webp` and `poses.webp` of `<game>`, or of the version that they went on from, `.studio/models/<id>/1b/`. Open them with Read. In a later round the copy holds that version already.
