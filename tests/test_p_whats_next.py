@@ -1857,8 +1857,8 @@ class LookTests(NextBase):
         self.assertIn('"about": ["demo suggestions"]', self.one("look")["how"])
         qid = self.suggest()
         self.assertEqual(self.now(), ["gate demo slice"])
-        self.landed("T-0001")
-        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.another()
+        self.assertEqual(self.now(), [self.LOOK])
         self.assertIn("what they have said to earlier points: python tools/question.py show %s." % qid, self.one("look")["how"])
 
     def test_a_look_that_found_nothing_is_a_look_too(self):
@@ -1874,7 +1874,7 @@ class LookTests(NextBase):
     def test_a_question_that_was_taken_back_has_told_the_person_nothing(self):
         self.built()
         question.close(self.ask("demo suggestions"), "one point is out of date", take_back=True)
-        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.assertEqual(self.now(), [self.LOOK])
         self.suggest()
         self.assertEqual(self.now(), ["gate demo slice"])
 
@@ -1883,17 +1883,18 @@ class LookTests(NextBase):
         self.built()
         self.assertIn("When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note", self.one("look")["how"])
 
-    def test_the_card_of_the_gate_comes_at_the_same_time_and_the_look_goes_on_beside_it(self):
+    def test_a_card_that_waits_already_keeps_waiting_and_the_look_goes_on_beside_it(self):
         self.built()
+        self.settle("demo milestone")  # the parts of the next stage
         self.gate("slice")
         self.assertEqual(self.now(), [self.LOOK])
         self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})
         self.assertEqual(self.now(), [], "the designer is at work on it")
 
-    def test_it_holds_up_neither_the_gate_nor_what_the_person_is_to_play(self):
+    def test_the_gate_waits_until_it_is_over_and_what_the_person_is_to_play_does_not(self):
         self.built()
         self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})
-        self.assertEqual(self.now(), ["gate demo slice"])
+        self.assertEqual(self.now(), [], "its points are to stand on the card")
         self.ticket("T-0002", "ready", title="Playtest", kind="playtest")
         self.emit("agent.stopped", actor="designer", data={"agent_id": "a1", "session_id": "s"})
         self.assertEqual(self.now()[:2], ["play demo T-0002", self.LOOK], "what is to be played is built")
@@ -1907,8 +1908,15 @@ class LookTests(NextBase):
         self.suggest()
         self.assertEqual(self.now(), ["next demo next"])
 
-    def test_there_is_none_while_anything_is_under_way_or_waits_to_be_taken_up(self):
+    def another(self):
+        """One more piece that is no place, after the first look."""
+        self.ticket("T-0009", "done", title="Splash")
+        self.landed("T-0009")
+
+    def test_at_rest_there_is_none_while_anything_is_under_way_or_waits_to_be_taken_up(self):
         self.built()
+        self.suggest()
+        self.another()
         for stage in ("backlog", "ready", "building", "review", "qa", "blocked"):
             self.ticket("T-0002", stage)
             self.assertNotIn(self.LOOK, self.now(), stage)
@@ -1928,8 +1936,10 @@ class LookTests(NextBase):
         self.fill(rid)
         self.assertNotIn(self.LOOK, self.now(), "its card waits for their yes")
 
-    def test_there_is_none_while_the_stage_has_parts_that_nobody_has_begun_or_decided_about(self):
+    def test_at_rest_there_is_none_while_the_stage_has_parts_that_nobody_has_begun_or_decided_about(self):
         self.built()
+        self.suggest()
+        self.another()
         self.mark("slice", done=False, only=["controls"])
         self.assertIn("start demo controls", self.now())
         self.assertNotIn(self.LOOK, self.now())
