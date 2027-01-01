@@ -2681,7 +2681,7 @@ function moreOf(c, id) {
     }))] : null);
 }
 const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
-const playedFor = (s) => s < 90 ? "for a minute" : "for " + (s < 750 ? NUMBERS[Math.round(s / 60)] + " minutes" : spell(s * 1000));
+const playedFor = (s) => s < 45 ? "for a moment" : s < 90 ? "for a minute" : "for " + (s < 750 ? NUMBERS[Math.round(s / 60)] + " minutes" : spell(s * 1000));
 const inPlace = (where) => ", " + (/^(the|a|an) /i.test(where) ? "at " + where.charAt(0).toLowerCase() + where.slice(1) : "here: " + where);
 function whoMeasured(c) {
   const p = c.play, newest = [c.play, c.studio].filter(Boolean).sort((a, b) => a.at < b.at ? 1 : -1)[0];
@@ -2692,9 +2692,22 @@ function whoMeasured(c) {
 }
 /* What it draws is the same on every computer, so it says something also where nobody knows how fast the game is. */
 function drawsLine(c) {
-  const line = c.studio || c.play, share = line && Math.max(line.draws / c.may.draws, line.triangles / c.may.triangles);
-  return c.from || !isNumber(share) ? null : el("p", "", "What it draws is " + (share <= .5 ? "little" : share <= 1 ? "well within what it may be" : "more than it should be") + ": " + number(line.draws) + " things in one picture. " + capital((c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name) + " may be given " + number(c.may.draws) + ".");
+  const line = c.studio || c.play, share = line && isNumber(line.draws) && isNumber(line.triangles) ? Math.max(line.draws / c.may.draws, line.triangles / c.may.triangles) : 2;
+  return c.from || share > 1 ? null : el("p", "", "What it draws is " + (share <= .5 ? "little" : "well within what it may be") + ": " + number(line.draws) + " things in one picture. " + capital((c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name) + " may be given " + number(c.may.draws) + ".");
 }
+/* 2,500 and 5.2 million: nobody counts the noughts. */
+const many = (n) => n >= 1e6 ? number(n / 1e6, 1) + " million" : n.toLocaleString(HERE);
+/* What is more than it may take (tools/weight.py), and who does something about it. */
+const TOO_MUCH = { draws: (n) => many(n) + " things in one picture", triangles: (n) => many(n) + " small faces in one picture", disk: (n) => withUnit("disk", n) + " on the disk", memory: (n) => withUnit("memory", n) + " of memory",
+  graphics: (n) => withUnit("memory", n) + " on the graphics card", garbage: (n) => withUnit("memory", n / 1000) + " of memory used up each second", cpu_ms: (n) => number(n, 1) + " ms of the processor for one picture",
+  gpu_ms: (n) => number(n, 1) + " ms of the graphics card for one picture", rules_ms: (n) => number(n, 1) + " ms for the rules of the game", fps: (n) => number(Math.round(n)) + " pictures a second" };
+function beyondLine(c) {
+  const slow = c.beyond.some((b) => b.number === "fps"), its = c.beyond.filter((b) => b.number !== "fps" && has(TOO_MUCH, b.number)), line = c[c.from] || {}, kind = (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name;
+  if (slow || its.length) return el("p", "", its.length ? "It takes more than is good for " + kind + ": " + its.slice(0, 2).map((b) => TOO_MUCH[b.number](b.now) + ", where " + amountFor(b) + (b.may === 1 ? " is" : " are") + " the most").join("; ") + ". " : "",
+    "The studio finds out why and makes it lighter by itself, unless you have said that it may stay so.");
+  return line.fps < .9 * c.may.fps ? el("p", "", "Play it once more. If it is slow again, the studio finds out why and makes it faster by itself.") : null;
+}
+const amountFor = (b) => ["disk", "memory", "graphics"].includes(b.number) ? withUnit("memory", b.may) : b.number === "garbage" ? withUnit("memory", b.may / 1000) : many(b.may);
 /* What has become much heavier with the newest piece. */
 const HEAVIER = { draws: ["it draws", "times as many things as before"], triangles: ["it draws", "times as much detail as before"], graphics: ["it needs", "times the room on the graphics card"], disk: ["it needs", "times the room on the disk"] };
 function heavierLine(c) {
@@ -2817,7 +2830,7 @@ section("pulse", () => {
     : d.its ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
     el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
-    drawsLine(c), heavierLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
+    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
 });
 
 // ==== what the game is made of: a shelf, and each model turning in one's hand ====

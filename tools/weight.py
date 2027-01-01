@@ -90,6 +90,11 @@ def _value(line, what):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def matter(what, line):
+    """How much more of it has to be there before that matters. Programs for two systems differ by more than a game's own files ever should."""
+    return limits()["matters"]["files" if what == "disk" and "program" not in (line.get("disk") or {}) else what]
+
+
 def _same_disk(one, other):
     """A finished program is never held against a folder."""
     return ("program" in (one.get("disk") or {})) == ("program" in (other.get("disk") or {}))
@@ -109,13 +114,13 @@ def _found(what, line, before, now):
 
 def heavier(lines):
     """What has grown by half or more, and by enough to matter, since the measuring before."""
-    matters, out, mine = limits()["matters"], [], [line for line in lines if line.get("by") == "studio"]
+    known, out, mine = limits()["matters"], [], [line for line in lines if line.get("by") == "studio"]
     for what in (*STEADY, *ITS_OWN, *TIMES):
         row, need = _in_a_row(mine, what), 1 if what in STEADY else TWICE
-        if what not in matters or len(row) <= need or row[-1] is not mine[-1] or what == "disk" and not _same_disk(row[-2], row[-1]):
+        if what not in known or len(row) <= need or row[-1] is not mine[-1] or what == "disk" and not _same_disk(row[-2], row[-1]):
             continue
         before, since = _value(row[-need - 1], what), [_value(line, what) for line in row[-need:]]
-        if all(now >= HEAVIER * before and now - before >= matters[what] for now in since):
+        if all(now >= HEAVIER * before and now - before >= matter(what, row[-1]) for now in since):
             out.append(_found(what, row[-need], before, since[-1]))
     return out
 
