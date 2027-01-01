@@ -49,18 +49,19 @@ namespace Game.Runtime
                 if (Array.IndexOf(Front, who) >= 0) does.AddRange(new[] { Does.Second, Does.Answers, Does.Holds }.Take(front - 1));
                 else if (Array.IndexOf(Chordal, who) >= 0) does.AddRange(new[] { Does.Chords, Does.Weaves, Does.Holds }.Take(chordal));
                 else does.Add(who == Plays.Tuba ? Does.Bass : who == Plays.Drum ? Does.Keeps : Does.Glints);
+                void Needs(int pitch, float beats)
+                {
+                    (Plays, int) key = (who, (int)Math.Round(pitch / 3.0) * 3);
+                    all[key] = Math.Min(Longest[(int)who], Math.Max(beats * 60f / Tempo / Slowest + 0.3f, all.GetValueOrDefault(key)));
+                }
                 for (int way = 0; way < 2; way++)
                 {
                     _bare = way == 0; _ground = way == 1;
                     foreach (Does one in does)
                         for (int bar = 0; bar < Chords.Length; bar++)
-                            foreach (Event note in Written(i, one, bar))
-                            {
-                                (Plays, int) key = (who, (int)Math.Round(note.Pitch / 3.0) * 3);
-                                float holds = note.Long * 60f / Tempo / Slowest + 0.3f;
-                                all[key] = Math.Min(Longest[(int)who], Math.Max(holds, all.GetValueOrDefault(key)));
-                            }
+                            foreach (Event note in Written(i, one, bar)) Needs(note.Pitch, note.Long);
                 }
+                for (int bar = 0; bar < Chords.Length && who != Plays.Drum; bar++) { int[] run = RunsUp(_players[i], bar); for (int k = 0; k < 5; k++) Needs(run[k], k < 4 ? 0.24f : 1.6f); }
             }
             (_bare, _ground) = (bare, ground);
             foreach (((Plays who, int pitch), float holds) in all) _cuts.Add((who, pitch, holds));
