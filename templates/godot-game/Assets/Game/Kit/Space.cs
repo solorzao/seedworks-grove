@@ -57,11 +57,12 @@ namespace Game.Runtime
         /// <summary>Light from the sun's side and shade on the other, whatever the lamp does: that is what makes a scene look painted.</summary>
         private static readonly Shader SoftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 bright : source_color; uniform float glow = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);" + Clears + @"
-varying vec3 n; varying vec3 shade;
+varying vec3 n; varying " + Whole + @"vec3 shade;
 " + Noise + Breeze + Painting + @"
 void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); shade = cloudy((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz); }
 void fragment() {
   " + Clear + @"
+  NORMAL = lies(NORMAL, VERTEX);
   float t = tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun));
   ALBEDO = (t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, bright, (t - 0.7) / 0.3)) * shade;
   EMISSION = ALBEDO * glow + edge(NORMAL, VIEW, n.y); " + Marked + " }" + Lamps };
@@ -201,7 +202,7 @@ void fragment() {
         /// <summary>A ball: its middle is at this place.</summary>
         public MeshInstance3D Ball(float radius, Color color, Vector3 at, Node3D under = null)
         {
-            return Put(new SphereMesh { Radius = radius, Height = 2f * radius, RadialSegments = 40, Rings = 20 }, Soft(color), at, under);
+            return Put(new SphereMesh { Radius = radius, Height = 2f * radius, RadialSegments = Style.Now.Folded ? 9 : 40, Rings = Style.Now.Folded ? 5 : 20 }, Soft(color), at, under);
         }
 
         /// <summary>A block, so wide, high and deep: its middle is at this place.</summary>
@@ -213,7 +214,7 @@ void fragment() {
         /// <summary>A post, a disc, a cone: its middle is at this place.</summary>
         public MeshInstance3D Drum(float top, float bottom, float high, Color color, Vector3 at, Node3D under = null)
         {
-            CylinderMesh drum = new CylinderMesh { TopRadius = top, BottomRadius = bottom, Height = high, RadialSegments = 48, Rings = 1 };
+            CylinderMesh drum = new CylinderMesh { TopRadius = top, BottomRadius = bottom, Height = high, RadialSegments = Style.Now.Folded ? 9 : 48, Rings = 1 };
             return Put(drum, Soft(color), at, under);
         }
 
