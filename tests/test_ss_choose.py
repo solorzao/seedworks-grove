@@ -20,6 +20,7 @@ import drafts  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import server  # noqa: E402
+import star as its_star  # noqa: E402
 import studio_view  # noqa: E402
 import styles  # noqa: E402
 import wish  # noqa: E402
@@ -54,6 +55,11 @@ class Drawn:
         knows_styles(self.game)
         lay(self.game, "a-water", "a-pixel", "b-water", "b-pixel")
 
+    def knows_styles(self):
+        file = self.game / studio_view.KNOWS_STYLES
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("// styles", encoding="utf-8")
+
     def look(self, **changes):
         choices = [dict({"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n}, styles=["water", "pixel"]) for n in "ab"]
         return dict({"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": "a",
@@ -64,6 +70,7 @@ class TheClick(Drawn, TalkBase):
     def setUp(self):
         super().setUp()
         self.draw()
+        self.knows_styles()
 
     def asked(self, **changes):
         return self.ask(self.look(**changes), title="How shall it look?", about=["demo look"])
@@ -187,7 +194,9 @@ class TheRoutes(Drawn, RouteBase):
         star = self.of_game()["star"]
         self.assertEqual((star["style"], star["name"], len(star["views"])), ("pixel", styles.styles()["pixel"]["name"], 3))
         self.assertEqual(self.ask("GET", star["views"][0])[2], pretended("now-pixel 1"))
-        self.assertEqual([(e["actor"], e["data"]["style"]) for e in self.log() if e["type"] == "style.taken"], [("human", "pixel")])
+        taken = [e for e in self.log() if e["type"] == "style.taken"]
+        self.assertEqual([(e["actor"], e["data"]["style"], e["data"]["was"]) for e in taken], [("human", "pixel", "")], "one click is written down once")
+        self.assertEqual(its_star.faults(self.game), [], "C7 finds it as the person has taken it")
 
     def test_a_click_that_comes_from_no_page_takes_nothing(self):
         knows_styles(self.game)

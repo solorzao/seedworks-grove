@@ -1136,7 +1136,7 @@ class Handler(BaseHTTPRequestHandler):
         if style not in [one["id"] for one in its["shown"]]:
             return 409, {"ok": False, "reason": "You have not seen your game in this style yet. Look at it first."}
         try:
-            styles.take(game_dir, style)
+            styles.take(game_dir, style)  # it writes that down itself (style.taken), with the fingerprint that C7 holds the star against
         except ValueError as e:
             return 409, {"ok": False, "reason": _sentence(e)}
         return 200, {"ok": True}

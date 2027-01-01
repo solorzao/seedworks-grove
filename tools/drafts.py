@@ -293,7 +293,7 @@ def style_of(game_dir):
 def font_of(picture, style=""):
     """The font of the shelf for a game with this picture in this style, or None."""
     import styles
-    own = styles.styles().get(style, {}).get("letters", "")
+    own = styles.styles().get(style, {}).get("letters", "") if style else ""
     return own or (letters.named(sound(picture)[0]) if picture and picture.suffix == ".svg" else None)
 
 
