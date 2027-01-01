@@ -362,6 +362,11 @@ def _request_part(request_ref, req, part):
     return theirs
 
 
+def parts_in(label):
+    """The parts of the game map that a ticket's `part` line names, [] without one: "controls, one-round" names two (C28)."""
+    return list(dict.fromkeys(p.strip() for p in (label if isinstance(label, str) else "").split(",") if p.strip()))
+
+
 def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acceptance=None,
                out_of_scope=None, experiment_ref="", part=""):
     """Write a new backlog ticket and return its id.
@@ -390,12 +395,12 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
     if kind == EXPERIMENT_KIND and not experiment_ref:
         raise SystemExit("A tuning ticket applies the winner of an experiment, so it needs an experiment_ref; "
                          "`experiment.py decide` creates it.")
-    for one in (records.parts_in(part) or [part]) if part != "" else ():
+    for one in (parts_in(part) or [part]) if part != "" else ():
         if not catalog_schema._slug(one):
             # The wording of map_schema._NOT_AN_ID; that module imports this one, so it is written out.
             raise SystemExit("The ticket was not created: %r is not a part id; a part id looks like core-loop."
                              % (one,))
-    part = ", ".join(records.parts_in(part))
+    part = ", ".join(parts_in(part))
     linked = _approved_request(project_dir, request_ref) if request_ref else None
     if linked:
         part = _request_part(request_ref, linked[1], part)
@@ -777,14 +782,14 @@ def main(argv=None):
     if a.cmd == "new":
         if a.part:
             import map_schema  # here, not at the top: map_schema imports this module
-            for part in records.parts_in(a.part) or [a.part]:
+            for part in parts_in(a.part) or [a.part]:
                 problem = map_schema.label_problem(part)
                 if problem:
                     raise SystemExit("The ticket was not created: %s." % problem)
         try:
             with request_held(a.project_dir, a.request_ref):
                 print(new_ticket(a.project_dir, a.title, a.spec_ref, a.request_ref, kind=a.kind, part=a.part))
-                for part in [map_schema.part_by_id(map_schema.load_map(), one) for one in records.parts_in(a.part)]:
+                for part in [map_schema.part_by_id(map_schema.load_map(), one) for one in parts_in(a.part)]:
                     if (map_schema.brought(part, a.project_dir) or {}).get("whole"):
                         sys.stderr.write("NOTE %s. In the game already: %s A ticket is only for what goes beyond that.\n" % (
                             part["id"], map_schema.has_already(part, a.project_dir)))

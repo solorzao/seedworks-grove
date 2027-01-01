@@ -8,6 +8,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 ## Copied without a change
 
 - `PRINCIPLES.md`
+- `tools/records.py`
 - `templates/docs/`, the blank documents of a new game, of a ticket and of a gate brief: `concept.md`, `direction.md`, `gate-brief.md`, `kill-criteria.md`, `spec.md`, `ticket.md`
 - `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result `tests/expected.json`, and the
   rules `Assets/Sim/Command.cs`, `Assets/Sim/GameFactory.cs`, `Assets/Sim/ISimulation.cs`,
@@ -22,7 +23,6 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 |------|--------------|
 | `templates/docs/design.md` | It has a heading for the story of a game that tells one. |
 | `templates/godot-game/Assets/Sim/Tape.cs` | A replay can show somebody the world after each tick: so a game that goes on where it was closed tells what was already seen and heard. |
-| `tools/records.py` | One line more: a ticket may name several parts of the map. |
 | `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. What holds for every game lies in `EveryGame.cs`, apart from the game's own tests. |
 | `templates/godot-game/README.md`, `.gitignore` | Commands, folders and rules are Godot's. What F9 saves stays out of git: no ticket gets a copy while something in the game is not committed, and the log in it can name folders of the person's computer. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |
