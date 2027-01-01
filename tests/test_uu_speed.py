@@ -297,7 +297,7 @@ class AskedTests(TalkBase):
         a_scene(self.game, toy=143, wood=143, real=14.2)
         self.assertIn("too much for this computer", self.refused(self.asked, "real", "toy", "wood"))
         for what in (mock.patch.object(sketch, "liked", return_value="real"), mock.patch.object(question, "wants_real", return_value=True),
-                     mock.patch.object(wish, "for_real", return_value={"id": "W-1"}), mock.patch.object(weight, "kind_of", return_value="gaming")):
+                     mock.patch.object(wish, "for_real", autospec=True, return_value={"id": "W-1"}), mock.patch.object(weight, "kind_of", return_value="gaming")):
             with what:
                 question.close(self.asked("real", "toy", "wood"), "Asked once more.", take_back=True)
 
