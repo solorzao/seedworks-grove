@@ -1586,14 +1586,14 @@ def look_taken(events, slug):
     return found[-1] if found else ("", "")
 
 
-def _with_real(its, dir_, slug, asked, events):
+def _with_real(its, dir_, slug, told, asked, events):
     """`in_styles` with "real": can they wish to see a game that is drawn flat as real as it gets? One scene of it has to be built for that. "ask": they can. "asked": they
     have, and it is not there yet. "": the game is in three dimensions or has that look, or the scene waits for their word."""
     if its is None:
         return None
     no = styles.is_deep(dir_) or styles.chosen(dir_) == question.REAL or any(
         q["project"] == slug and q["state"] == question.OPEN and question.SCENE in q["texts"] for q in asked)
-    return dict(its, real="" if no else "asked" if wish.still_for_real(slug, events, asked, look_taken(events, slug)[0]) else "ask")
+    return dict(its, real="" if no else "asked" if wish.for_real(slug, told, asked, look_taken(events, slug)[0]) else "ask")
 
 
 def styles_to_come(dir_, state):
@@ -1688,7 +1688,7 @@ def build():
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"], events=events)) if g["slug"] in sketches else None,
                    "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
-                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], asked, events)) if shows[g["slug"]] else None,
+                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], told, asked, events)) if shows[g["slug"]] else None,
                    "to_styles": _piece(None, lambda g=g: styles_to_come(g["dir"], states[g["slug"]])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],
