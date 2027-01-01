@@ -74,6 +74,8 @@ The record is `.studio/pulse.jsonl` in the game's folder: one line for each meas
 - The studio lets the game draw as many pictures as it can (`"sync": false`), for only so one sees how much room there is. `cpu`, `gpu` and `garbage` of such a line are told for sixty
   pictures a second, as a person would have them. `played` says who played ("the stand-in", "the walk home"), and `.studio/pulse/studio.json` is that recording.
 - `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
+  Of the studio's own line `draws` and `triangles` are the most at any of 120 moments over the whole recording, for so the same game gives the same numbers on every
+  computer. They are `null` when the computer was too slow to look through all of it.
 - `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
   `work`: what the studio has lying around for this game (kept builds, pictures, copies of pieces). `code` and `rest` are the other kinds of the game's files.
 - `others`: percent of the processor that other programs took meanwhile, `null` where nobody can say it. From 25 on the line says `"busy": true`.
@@ -100,11 +102,15 @@ did nothing else, twice in a row too. A screen with 60 pictures a second shows 5
 
 ## 6. On the page
 
-- `GET /api/pulse?project=<slug>`: `{"card": ..., "live": [the last 120 seconds] or null}`. While somebody plays, the page asks once a second.
-- `POST /api/play` may have `"numbers": true`: the board in the corner is open from the beginning (`STUDIO_BOARD=1`). Whether it is or not, the game is given `STUDIO_PULSE`, and
-  the measuring is kept when it ends. The switch is remembered for the whole studio.
+- `GET /api/pulse?project=<slug>`: `{"card", "may", "kinds", "slow", "live"}`. `live` is null, or while a person plays `{"ran": the first line of section 3, "seconds": [the last 120
+  lines], "now": {"fps": {"value", "word", "tone"}, "cpu", "gpu", "memory"}}`. With `&live=1` the answer has only that, and the page asks so once a second while the card can be seen.
+- What a person plays measures itself into `.studio/pulse/play-<time>.jsonl` of the game. `tools/godot_run.py play` names the file and, when the window is gone, puts it into the
+  record: it goes on when the page or its server is closed. A file with another name is nobody who plays.
+- `POST /api/play` may have `"numbers": true`: the board in the corner is open from the beginning (`STUDIO_BOARD=1`). Whether it is or not, the measuring is kept
+  when it ends. The switch is remembered for the whole studio: `numbers.set` in the log, by `POST /api/run` `numbers-on` or `numbers-off` (`tools/running.py`).
 - `POST /api/pulse` `{"project", "for": "laptop"}`: the person's choice of section 5.
-- `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round.
+- `GET /api/picture?project=<slug>&slow=1`: the picture of the slowest moment, drawn from the recording of that round, or 202 while that goes on.
+  The recordings are `studio.json` and `play.json` in `.studio/pulse/`. A game that was ended from outside leaves none, and its slow moment is named by its place alone.
 
 `docs/layout.md` names the files, variables, routes and events. Events: `pulse.measured` (by the tool, with the numbers) `pulse.heavier`, `pulse.mending` (the ticket that makes
 it lighter) and `pulse.for` (what the person wants it to run on).

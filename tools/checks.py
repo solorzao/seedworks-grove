@@ -567,16 +567,19 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
     godot_names.build_ahead(r.dotnet)  # it takes about as long as the import, and needs nothing of it
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
-        problem = godot_run.prepare(godot, r.game, work / "game", keep=r.shelf is not None) or godot_run.amiss(godot, r.game, work / "game")
+        problem = godot_run.prepare(godot, r.game, work / "game", keep=r.shelf is not None)
         if problem:
             return False, "godot: " + problem
+        amiss = godot_run.amiss(godot, r.game, work / "game")
         names = godot_names.verdict(work / "game")
         if of and godot_names._reader:
             its = godot_names._reader.parent
             godot_run.put(r.shelf, "reader", of, its, godot_run.everything(its))
-        if names:
-            return False, "godot: " + names
+        # It is red already with one of these, and whoever mends it wants to know at once what else is: one line of QA's has cost hours
         ok, text = godot_run.boot_test(godot, work / "game", work, game=r.game)
+        already = [each for each in (amiss, names) if each]
+        if already:
+            return False, "godot: " + "; ".join([*already, "and nothing else: all of the boot test passed, " + text if ok else text])
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if not ok:

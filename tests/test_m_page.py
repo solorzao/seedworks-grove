@@ -105,12 +105,12 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_how_long_a_piece_takes_is_what_was_measured_here(self):
         """The page said 10 to 30 minutes, and the first pieces took 93 and 122."""
         if shutil.which("node"):
-            script = self.page.split("\nconst howLong")[1].split("\n/* ")[0]
-            said = subprocess.run(["node", "-e", 'const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");\nconst howLong' + script
-                                   + "\nfor (const took of [[], [93], [5, 9], [14, 36, 15], [7, 7, 7]]) console.log(howLong(took));"], capture_output=True, text=True, encoding="utf-8", timeout=60)
-            self.assertEqual((said.stdout.splitlines(), said.stderr), (["The first piece of a game can take an hour or two.", "The last piece took 93 minutes here.",
-                                                                        "On this computer the last 2 pieces took 5 to 9 minutes each.", "On this computer the last 3 pieces took 14 to 36 minutes each.",
-                                                                        "On this computer the last 3 pieces took 7 minutes each."], ""))
+            script = "const about = " + self.page.split("\nconst about = ")[1].split("\n/* Why a piece has stopped")[0]
+            said = subprocess.run(["node", "-e", script + "\nfor (const took of [[], [93], [5, 9], [14, 36, 15], [7, 7, 7], [39, 40, 63, 90, 206], [300, 290]]) console.log(somethingNew({ took }, true).split(\", so\")[0]);"],
+                                  capture_output=True, text=True, encoding="utf-8", timeout=60)
+            takes = "A piece of this game takes "
+            self.assertEqual((said.stdout.splitlines(), said.stderr), (["The first piece of a game can take an hour or two."] + [takes + one for one in (
+                "about two hours", "a few minutes", "about a quarter of an hour", "a few minutes", "about an hour", "about 5 hours")], ""))
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
@@ -335,7 +335,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_it_asks_only_the_routes_that_the_server_has(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
-                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model"})
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/story", "/api/models", "/api/model", "/api/pulse"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
@@ -1340,11 +1340,13 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_an_approval_is_told_without_the_tools_id_for_the_choice(self):
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
-        self.assertIn('("request.approved", "%s %s: %s" % (rid, "begun at once, out of their own words" if words else "approved", choice["technique"]),', tool)
+        self.assertIn('("request.approved", "%s %s: %s" % (rid, how, choice["technique"]),', tool)
+        self.assertIn('how = "approved, with their yes in %s" % words if clicked else "begun at once, out of their own words" if words else "approved"\n', tool)
         told = re.search(r'"request\.approved": \(e\) => e\.summary\.replace\(/(.+)/, "\$1"\)\.replace\("their own", "your own"\)', self.page)
         self.assertIsNotNone(told, "the line would show the id the catalog has for the choice")
         for how in ("approved", "begun at once, out of their own words"):
             self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 %s: realtime-lights" % how), "R-0005 " + how)
+        self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 approved, with their yes in Q-1a2b3c: realtime-lights"), "R-0005 approved")
 
     def test_what_became_of_a_replaced_request_is_said_in_plain_words(self):
         """One of these lines stood there in the tool's own words: "R-0001: T-0006 was already done"."""
@@ -1430,7 +1432,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "plans", "begun", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity", "newer", "show", "story", "tried", "models"]))
+                                                "requests", "experiments", "health", "activity", "faults", "newer", "show", "story", "tried", "models", "pulse"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])

@@ -212,9 +212,10 @@ class TestTheSky(PageCase):
         got = self.ask([self.studio(run, games=[], game={}, wishes=idea) for run in ({}, dict(state="failed"), dict(paused=RUN["at"]))], "return said([firstIdea().more]);")
         self.assertEqual(["usually within a few minutes" in words for words in got], [True, False, False])
 
-    def test_how_long_a_piece_takes_is_said_while_one_is_being_built_and_goes_on(self):
-        for stage, words in (("ready", ""), ("building", "The first piece of a game can take an hour or two. You can close this page meanwhile. Leave Claude Code open.")):
-            view = self.studio({})
+    def test_how_long_a_piece_takes_is_said_while_one_is_built_or_comes_next_and_the_studio_goes_on(self):
+        long = "The first piece of a game can take an hour or two.You can close this page meanwhile. Leave Claude Code open."
+        for stage, words, more in (("ready", long, {}), ("building", long, {}), ("done", "", {"next": []})):
+            view = self.studio({}, **more)
             view["game"]["demo"]["tickets"]["list"] = [{"id": "T-0001", "title": "Jump", "stage": stage, "kind": "feature", "request_ref": None, "experiment_ref": None}]
             goes, held = self.ask([dict(view, working=[AGENT]), dict(view, run=dict(RUN, paused=RUN["at"]))], "return said(drawn('ahead'));")
             with self.subTest(stage=stage):
@@ -592,7 +593,7 @@ class TestWhatItSends(PageCase):
         self.assertTrue(all("Copy" in words for words in off))
 
     def test_what_is_told_here_decides_nothing(self):
-        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model"})
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer", "/api/models", "/api/model", "/api/pulse"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertIn('\nconst readOnly = (address) => fetch(address, { cache: "no-cache" });', self.page, "and this one can only read")
         self.assertEqual(self.page.count("done(answer);"), 1)
@@ -1025,7 +1026,7 @@ class TestPlaying(PageCase):
 
     def test_until_there_is_a_picture_of_the_game_the_one_that_they_chose_stands_there(self):
         code = """const g = { slug: "a&b", title: "Pond", picture: "", chosen: { name: "b", at: "2026" } }, one = lookOf(g), same = lookOf(g).kids[0] === one.kids[0];
-          return [one.kids[0].src, one.kids[0].alt, one.kids[1].kids.join(""), same, lookOf({ ...g, picture: "2026-12-31T08:00:00Z" }).kids[0].src.split("?")[0]];"""
+          return [one.kids[0].src, one.kids[0].alt, said(one.kids[1].kids[0]), same, lookOf({ ...g, picture: "2026-12-31T08:00:00Z" }).kids[0].src.split("?")[0]];"""
         self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [
             ["/api/draft?project=a%26b&name=b&at=2026", "The picture that you chose for Pond", "This is how it is to look", True, "/api/picture"]])
 

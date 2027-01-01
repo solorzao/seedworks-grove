@@ -207,7 +207,7 @@ class TestGames(ViewBase):
                                          "going_on": "", "problem": "",
                                          "stage_now": "concept", "stopped": False, "unsure": False, "built": True, "picture": "", "film": None, "chosen": None,
                                          "sketch": None, "tried": {"numbers": [], "at": "", "seen": ""}, "talk": "", "album": [], "story": None,
-                                         "models": {"made": "", "making": False, "models": []}, "making": [], "to_come": None, "waiting": 0}])
+                                         "models": {"made": "", "making": False, "models": []}, "making": [], "took": [], "to_come": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -1746,7 +1746,7 @@ class TestQuestionsAndWishes(ViewBase):
         wid = wish.make("studio", "A frog that crosses a road", "new-game", "Frog")
         made = self.log()[-1]["ts"]
         self.assertEqual(self.build()["wishes"], [{"id": wid, "project": "studio", "kind": "new-game", "text": "A frog that crosses a road",
-                                                   "title": "Frog", "about": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": []}])
+                                                   "title": "Frog", "about": "", "shows": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": []}])
         wish.take(wid, "The game is made.")
         (w,) = self.build()["wishes"]
         self.assertEqual((w["state"], w["answer"], w["taken"]), ("taken", "The game is made.", self.log()[-1]["ts"]))

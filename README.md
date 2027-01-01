@@ -65,6 +65,19 @@ snowy valley where all the lights have gone out". The village is in the game and
 
 ![The page. Large, a game in the snow at night: a fox with a lantern stands before a hedgehog, who says: I am Bruno. I used to light the big lamp here every evening. Below it, How it has grown: the first sketch and the picture that was chosen. Beside it, What the studio does next, with a button that holds it, and a box for a wish](docs/pictures/dashboard.png)
 
+**When your game tells something,** its story stands on that page too, as a line with branches: which moments there are and who is in them, what each
+of them feels like, after how many minutes one comes to them, and which are built. This is the story of the same fox. A click on a moment changes it, or
+asks for other ways in which it could go. The studio draws them beside the one you have, and nothing changes before you take one:
+
+![The story of The Lantern Fox as a line from left to right. In the village three things are found in any order, each with a small picture out of the game, then the village shines. After it come the forest and the old mill. Below it runs a curve with words: quiet, funny, glad, tender. At the bottom: 5 in your game, 1 being built now, 8 planned](docs/pictures/story.png)
+
+**And you can pick up what it is made of.** Turn a person, an animal or a house, click the spot that bothers you and say what should be different. The
+studio makes new versions of it, you look at them beside the old one, and the one that you take comes into the game. These are the people on the girl's island:
+
+![The page shows Girl, Hanne and Jory, each on a small round stand. Hanne is large, with a lantern in her hand. A yellow 1 on her skirt says: A little shorter, please. A 2 on her face says: She may smile more. Below that a button: Make new versions](docs/pictures/models.png)
+
+Both are new. Their pictures come out of the games of the trials, but the studio's agents have not yet changed a story or a model for anybody.
+
 ## Get it running
 
 **1. Let Claude get it.** Open Claude Code in the folder where your projects lie, or in a new and empty one:
@@ -122,7 +135,9 @@ say whether it builds what you wish in your own words at once. Then the page sho
 
 **What it needs from you:** the computer on, a laptop plugged in and not closed, and the window of Claude Code open. While the studio works by itself,
 it keeps the computer from falling asleep. The screen may go dark. On battery it does not do that, and the page says so. Under "Keep this computer awake"
-you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you
+you change it, for all your games. No setting of your computer is touched. You can close the page. It is there again when you ask Claude: "show me the dashboard".
+Leave it open in a tab and press "Tell me" on it, and your browser shows a message when there is something new to play, or when everything waits for
+your answer, at most once in an hour. When Claude Code has to ask you
 something in its own window, the page says so. If nobody answers there within two minutes, the answer is no: the studio does
 without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
@@ -201,7 +216,7 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change while QA looks again and runs every check, and only when both say yes the game changes. You are not asked in between |
 | `/playtest games/<name>` | opens the game. **You play** and say what felt good, bad or confusing |
-| A fresh look | when all that was planned so far is built, the designer looks at a whole round of your game as somebody who sees it for the first time, and suggests at most three things that would do it the most good, each with what one sees now. **You say yes to each or leave it.** What you leave does not come again. After `/run-studio` only |
+| A fresh look | when all that was planned so far is built, the designer looks at a whole round of your game as somebody who sees it for the first time, and suggests at most two things that would do it the most good, each with what one sees now. **You say yes to each or leave it.** A yes is the whole yes: it is built without a second question, unless it turns out to cost something or to take something away. What you leave does not come again. After `/run-studio` only |
 | `/gate slice` | the first piece that can be played from start to end. **You decide** as before |
 | Your whole game | only when it has several places: while the first one is being built, the designer draws all the others, each with two or three sentences. **One click says yes to all of them, or you write below one what should be different there.** Each is built like its picture once the first piece has your yes. After `/run-studio` only |
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
