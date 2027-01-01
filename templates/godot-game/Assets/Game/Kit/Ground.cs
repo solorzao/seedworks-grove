@@ -257,6 +257,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         /// turn: where somebody goes, in degrees, as Land.Ahead takes it: 0 is away from the one who looks.</summary>
         public void Follow(Vector3 who, float turn = 0f, float far = 9f, float up = 4.5f)
         {
+            if (Ease.Ago) { _up = -1f; _placed = false; return; } // it begins anew when somebody looks again
             if (_up < 0f) { _behind = turn; _up = up; }
             float away = Mathf.PosMod(turn - _behind + 180f, 360f) - 180f;
             _behind += away * (Mathf.Abs(away) > 150f ? 0.004f : 0.03f); // who comes towards it is seen from the front for a while

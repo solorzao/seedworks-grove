@@ -1057,6 +1057,7 @@ namespace Game.Tests
             Test("what was set is there the next time, and a broken file does no harm", t => t.KeepsSettings()),
             Test("the best score is kept, and never that of a test", t => t.KeepsTheBest()),
             Test("a game that was closed goes on where it was", t => t.GoesOnWhereItWas()),
+            Test("the name of the game stands there until its first picture is drawn", t => t.NobodySeesAnEmptyWindow()),
             Test("begin again can be taken back, until the new game is worth keeping", t => t.BeginAgainCanBeTakenBack()),
             Test("a game that has changed since, or a broken file, begins anew", t => t.BeginsAnew()),
             Test("a gamepad is as good as the keys", t => t.GamepadPlays()),
@@ -1241,6 +1242,13 @@ namespace Game.Tests
             bool again = Best.Take(8, less: true), other = Best.Take(9, less: true);
             Sounds.Silent = false;
             Check(again && !other, "a game that was closed at its new best says afterwards that it is none");
+            string was = File.ReadAllText(Path.Combine(folder, Best.Name));
+            Settings.Load(folder);
+            Best.Then = 0; // it goes on, and it was the very first one
+            string said = Best.Score + " " + Best.Take(3) + " " + Best.Score + " " + Best.Take(8) + " " + Best.Take(8) + " " + Best.Take(5) + " " + Best.Score;
+            Best.Then = null;
+            Check(said == "0 True 3 True False False 8", "in a closed game that goes through its rounds again the best is: " + said);
+            Check(Best.Score == 8 && File.ReadAllText(Path.Combine(folder, Best.Name)) == was, "the rounds of a closed game are written once more");
             File.WriteAllText(Path.Combine(folder, Best.Name), "nine");
             Settings.Load(folder);
             Check(Best.Score == 0, "a broken file gives a best score");
@@ -1305,6 +1313,7 @@ namespace Game.Tests
             Keeps(folder);
             int sounded = Sounded();
             Frame.Now.Return();
+            await Until(() => !Frame.Now.Comes, "it never comes");
             await Frames(3);
             Check(Frame.Now.Open && _runner.World.Tick == tick && _runner.World.StateHash() == hash, "after " + tick + " ticks the game was closed, and it goes on at " + _runner.World.Tick + ", in the pause: " + Frame.Now.Open);
             Check(Sounded() == sounded, "what was heard long ago is heard again");
@@ -1318,7 +1327,39 @@ namespace Game.Tests
             hash = await PlaysOn();
             Kept.Keep(_runner, wait: true);
             Check(Kept.Return(_runner) && _runner.World.StateHash() == hash, "it cannot be closed and opened a second time");
+
+            // After hours of play it takes longer than a frame: it comes in pieces, and nothing else goes on meanwhile.
+            tick = _runner.World.Tick;
+            Check(Kept.Ask(_runner), "nothing lies there");
+            bool? there = null;
+            int pieces = 0;
+            for (; there == null && pieces < 100000; pieces++)
+            {
+                there = Kept.Comes(_runner, 0.0);
+                if (there == null && _runner.Coming) Check(_runner.World.Tick < tick, "it says that it is on its way, and it is there");
+                Kept.Look(_runner);
+            }
+            Check(there == true && pieces > 1 && !_runner.Coming && _runner.World.Tick == tick && _runner.World.StateHash() == hash, "in " + pieces + " pieces it comes to " + _runner.World.Tick + " and not to " + tick);
+            Check(Best.Then == null && !Sounds.Silent && !Ease.Ago, "what holds only for long ago still holds");
             Settings.Load(null);
+        }
+
+        private async Task NobodySeesAnEmptyWindow()
+        {
+            await Ticks(2, "the game does not tick");
+            bool built = false;
+            Curtain curtain = Curtain.Hang(Root, () => built = true);
+            Check(!built, "the world is made before the name is seen");
+            await Frames(1);
+            Check(!built && curtain.Visible, "the world is made before the name is seen");
+            await Until(() => built && _runner.Waits, "the curtain does not stop the game");
+            int tick = _runner.World.Tick;
+            await Frames(1);
+            Check(_runner.World.Tick == tick || !_runner.Waits, "the game goes on behind the curtain");
+            await Until(() => !curtain.Visible, "the curtain stays");
+            Check(!_runner.Waits && !Root.Disable3D, "the curtain is gone, and the game still waits for it");
+            await Ticks(3, "the game does not go on after it");
+            curtain.Free();
         }
 
         private async Task BeginAgainCanBeTakenBack()
@@ -1335,6 +1376,7 @@ namespace Game.Tests
                     await Frames(2);
                     await Tap(Key.Down);
                     await Tap(Key.Enter);
+                    await Until(() => !Frame.Now.Comes, "it never comes");
                 }
                 await Again();
                 await Ticks(3, "the game does not begin again");
@@ -1374,6 +1416,7 @@ namespace Game.Tests
                 File.WriteAllText(file, text);
                 Keeps(folder);
                 Frame.Now.Return();
+                await Until(() => !Frame.Now.Comes, "it never comes");
                 await Frames(2);
                 Check((says ? _runner.World.Tick == 1 : _runner.World.Tick < 60) && Frame.Now.Open == says && Kept.Says(0) == (says ? "The game has changed since last time, so it starts over" : ""), "the pause is open: " + Frame.Now.Open + ", and it says: " + Kept.Says(0));
                 if (!says) continue;

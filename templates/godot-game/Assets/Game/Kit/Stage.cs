@@ -26,6 +26,7 @@
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there. No emoji: draw an SVG.   Words.Clock(ticks): 1:05
 //   Words.Number("Stars", "2 / 3", 34, 44)        label and number; pop: a Spring's Value makes it jump; Words.Boards = true: on boards, over a restless picture
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
+//   Words.Clear(OnPicture(star), 60f)             in Live or Paint, as long as it counts: boards, lines and the bubble of a key glide out of its way
 //   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters, how: g.Talk.How)   somebody speaks, on a board at the top (y: 380 puts it below; numbers there only while !g.Talk.On). All that is said stands in Assets/Talk.txt
 //                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says,
 //                                                 and talk-badger-sad.svg when the line begins "Badger (sad): ". The other ways stand at the head of Talk.cs.
@@ -100,6 +101,9 @@ namespace Game.Runtime
 
         /// <summary>The camera glides towards this place; by: how much of the way in one tick.</summary>
         protected void Glide(Vector2 to, float by = 0.06f) { Look = Ease.Now ? to : Look.Lerp(to, by); }
+
+        /// <summary>Where on the picture (960 x 540) a place of the world is seen: for Words.Clear. In Paint it knows where the camera of a great moment is, too.</summary>
+        protected internal Vector2 OnPicture(Vector2 place) { return (place - Look) * Zoom + new Vector2(W, H) * 0.5f; }
 
         /// <summary>The picture shakes, by so many units at first.</summary>
         protected internal void Shake(float units) { _shake = Mathf.Max(_shake, units); }
@@ -188,8 +192,8 @@ namespace Game.Runtime
 
         public override void _Process(double delta)
         {
-            if (Runner == null || Runner.World == null) return;
-            Sounds.Held = Runner.Paused;
+            if (Runner == null || Runner.World == null || Runner.Coming) return;
+            Sounds.Held = Runner.Paused || Runner.Waits;
             See();
             QueueRedraw();
         }
@@ -199,7 +203,7 @@ namespace Game.Runtime
             if (Runner.World.Tick < _seen) _seen = 0; // it was started anew
             for (; _seen < Runner.World.Tick; _seen++)
             {
-                Tick++;
+                Words.Tick = ++Tick;
                 Ease.Now = false;
                 _shake *= 0.88f;
                 Dots.Step();
@@ -213,7 +217,7 @@ namespace Game.Runtime
 
         public override void _Draw()
         {
-            if (Runner == null || Runner.World == null) return;
+            if (Runner == null || Runner.World == null || Runner.Coming) return;
             Vector2 window = GetViewportRect().Size;
             float scale = Mathf.Max(0.001f, Mathf.Min(window.X / W, window.Y / H));
             Vector2 shaken = new Vector2(Mathf.Sin(Tick * 2.1f), Mathf.Cos(Tick * 2.9f)) * _shake;

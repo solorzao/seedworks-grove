@@ -70,7 +70,7 @@ namespace Game.Runtime
                 return;
             }
             // No bug report from a game that is not playing (SimRunner.Blocked): there is nothing to replay.
-            if (Runner != null && !Runner.Blocked && InputSource.Pressed(GameKey.BugReport)) Begin();
+            if (Runner != null && !Runner.Blocked && Runtime.Frame.Now?.Comes != true && InputSource.Pressed(GameKey.BugReport)) Begin();
         }
 
         public override void _Notification(int what)

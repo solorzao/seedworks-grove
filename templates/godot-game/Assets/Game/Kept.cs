@@ -2,6 +2,7 @@
 //   Kept.On();
 // The rules need nothing for it, whatever the game is: with the same seed and the same commands they come to the same place. So what is kept is
 // the recording that SimRunner makes anyway, and the hash of the state at its end. Going on is playing it again, as fast as it goes and unheard.
+// That takes a moment after hours of play: it is done in pieces between the frames, behind the name of the game (Curtain.cs).
 //
 // It is written when the game pauses, when it is closed, and every half a minute while it is played, in case the power goes. The next time the
 // game stands there, in the pause (Frame.cs). "Begin again" writes nothing over a longer game until the new one is two minutes old: until then
@@ -39,6 +40,9 @@ namespace Game.Runtime
         private static string _news = "";
         private static Tape _tape;                 // the one that is being kept
         private static int _entries, _ticks;       // how much of it has been handed on to be written
+        private static int? _best;                 // the best score when it began (Best.Then)
+        private static (Tape Of, int Score) _began;
+        private static Task<(Tape Tape, string Commands, int? Best, bool Changed)> _read;
         private static StringBuilder _text;        // its commands as they stand in the file. Only the writing touches it
         private static Task _writing = Task.CompletedTask;
         private static volatile bool _missed;      // the last time it could not be written, such as on a full disk
@@ -47,7 +51,7 @@ namespace Game.Runtime
         public static void On() { _on = Settings.Folder != null; }
 
         /// <summary>At the start of a game, when it is known for whom something is kept (Settings.Load).</summary>
-        public static void Load() { _on = false; _news = ""; _tape = null; Before = 0; _missed = false; }
+        public static void Load() { _on = false; _news = ""; _tape = null; _read = null; _began = default; Best.Then = null; Before = 0; _missed = false; }
 
         /// <summary>What the pause says about it, or "".</summary>
         public static string Says(int ticks)
@@ -63,32 +67,63 @@ namespace Game.Runtime
         }
 
         /// <summary>The game stands where it was closed. False: there is nothing of the kind, and it is as it was.</summary>
-        public static bool Return(SimRunner runner)
+        public static bool Return(SimRunner runner) { return Ask(runner) && Comes(runner, double.MaxValue) == true; }
+
+        /// <summary>A closed game is on its way, and Comes takes it further in each frame. False: there is none.</summary>
+        public static bool Ask(SimRunner runner)
         {
             if (!_on || runner.Blocked) return false;
             Before = 0;
             _news = "";
+            string path = Path.Combine(Settings.Folder, Name);
+            Tuning tuning = runner.Tape.Tuning;
+            _writing.Wait();
+            if (!File.Exists(path)) return false;
+            _read = Task.Run(() => Read(path, tuning)); // beside the picture: after two hours it takes seconds, and half of that is here
+            return true;
+        }
+
+        /// <summary>For so many milliseconds. True: it stands where it was closed. False: that could not be, and it is as it was, or begins anew and says why.
+        /// null: it is still on its way.</summary>
+        public static bool? Comes(SimRunner runner, double most)
+        {
             try
             {
-                _writing.Wait();
-                string path = Path.Combine(Settings.Folder, Name);
-                if (!File.Exists(path) || new FileInfo(path).Length > Most) return false;
-                string[] parts = File.ReadAllText(path).Split('\n', 4); // the sum of all that follows; hash, seed, ticks; the numbers; the commands
-                if (parts.Length < 4 || parts[0] != Sum(parts[1], parts[2], parts[3])) return false; // cut off, or not one of these
-                string[] head = parts[1].Split(' ');
-                Tape tape = new Tape { Seed = Number(head[1]), Ticks = Number(head[2]) };
-                if (parts[2] == runner.Tape.Tuning.ToJsonObject() && Leads(tape, runner.Tape.Tuning, parts[3], head[0]))
+                if (_read != null)
                 {
-                    runner.Take(tape);
-                    (_tape, _entries, _ticks, _text) = (tape, tape.Entries.Count, tape.Ticks, new StringBuilder(parts[3]));
-                    return true;
+                    if (!_read.Wait((int)Math.Min(most, int.MaxValue))) return null;
+                    (Tape tape, string commands, int? best, bool changed) = _read.Result;
+                    _read = null;
+                    if (changed)
+                    {
+                        _news = "The game has changed since last time, so it starts over";
+                        File.Delete(Path.Combine(Settings.Folder, Name)); // it is said once
+                        runner.Take(new Tape { Seed = runner.Seed, Tuning = runner.Tape.Tuning, Ticks = 1 }); // a view draws nothing before the first tick
+                    }
+                    if (tape == null) return false;
+                    (_tape, _entries, _ticks, _text, _best, Best.Then) = (tape, tape.Entries.Count, tape.Ticks, new StringBuilder(commands), best, best);
+                    runner.Comes(tape);
                 }
-                _news = "The game has changed since last time, so it starts over";
-                File.Delete(path); // it is said once
-                runner.Take(new Tape { Seed = runner.Seed, Tuning = runner.Tape.Tuning, Ticks = 1 }); // a view draws nothing before the first tick
+                if (!runner.Goes(most)) return null;
+                Best.Then = null;
+                return true;
             }
             catch (Exception) { /* a file that nobody can read: the game begins anew */ }
+            _read = null;
+            Best.Then = null;
             return false;
+        }
+
+        /// <summary>What lies there, when it still leads to where it was closed. No tape: it does not, or nobody can read it.</summary>
+        private static (Tape Tape, string Commands, int? Best, bool Changed) Read(string path, Tuning tuning)
+        {
+            if (new FileInfo(path).Length > Most) return default;
+            string[] parts = File.ReadAllText(path).Split('\n', 4); // the sum of all that follows; hash, seed, ticks, the best score before it; the numbers; the commands
+            if (parts.Length < 4 || parts[0] != Sum(parts[1], parts[2], parts[3])) return default; // cut off, or not one of these
+            string[] head = parts[1].Split(' ');
+            Tape tape = new Tape { Seed = Number(head[1]), Ticks = Number(head[2]) };
+            if (parts[2] != tuning.ToJsonObject() || !Leads(tape, tuning, parts[3], head[0])) return (null, null, null, true);
+            return (tape, parts[3], head.Length > 3 ? Number(head[3]) : null, false);
         }
 
         /// <summary>Does this recording still end in the state in which it was closed?</summary>
@@ -109,6 +144,7 @@ namespace Game.Runtime
         /// <summary>In each frame.</summary>
         public static void Look(SimRunner runner)
         {
+            if (runner.Tape != _began.Of) _began = (runner.Tape, Best.Score); // no round of it is over yet
             if (_on && Math.Abs(runner.World.Tick - (_tape == runner.Tape ? _ticks : 0)) >= Often) Keep(runner);
         }
 
@@ -132,17 +168,17 @@ namespace Game.Runtime
         private static bool Changed(SimRunner runner)
         {
             Tape tape = runner.Tape;
-            return tape.Entries.Count > 0 && tape.Ticks == runner.World.Tick && (Before == 0 || tape.Ticks >= Worth) && (tape != _tape || tape.Ticks != _ticks || _missed);
+            return _read == null && !runner.Coming && tape.Entries.Count > 0 && tape.Ticks == runner.World.Tick && (Before == 0 || tape.Ticks >= Worth) && (tape != _tape || tape.Ticks != _ticks || _missed);
         }
 
         private static void Hand(SimRunner runner)
         {
             Tape tape = runner.Tape;
-            if (tape != _tape) (_tape, _entries, _text) = (tape, 0, new StringBuilder());
+            if (tape != _tape) (_tape, _entries, _text, _best) = (tape, 0, new StringBuilder(), tape == _began.Of ? _began.Score : Best.Score);
             Tape.Entry[] fresh = new Tape.Entry[tape.Entries.Count - _entries]; // only what is new: after two hours all of it would take too long here
             for (int i = 0; i < fresh.Length; i++) fresh[i] = tape.Entries[_entries + i];
             (_entries, _ticks, Before, _news) = (tape.Entries.Count, tape.Ticks, 0, "");
-            string state = runner.World.CanonicalState(), rest = string.Create(CultureInfo.InvariantCulture, $" {tape.Seed} {tape.Ticks}"), numbers = tape.Tuning.ToJsonObject();
+            string state = runner.World.CanonicalState(), rest = string.Create(CultureInfo.InvariantCulture, $" {tape.Seed} {tape.Ticks}") + (_best == null ? "" : " " + _best), numbers = tape.Tuning.ToJsonObject();
             string path = Path.Combine(Settings.Folder, Name);
             StringBuilder text = _text;
             _writing = _writing.ContinueWith(_ => Write(path, StateWriter.Sha256Hex(state) + rest, numbers, text, fresh), TaskScheduler.Default);

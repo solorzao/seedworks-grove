@@ -44,7 +44,8 @@ namespace Game.Runtime
         private Mark _mark;
         private Vector3 _to, _way = Vector3.Back;
         private Vector3? _face;
-        private bool _there;
+        private bool _there, _past;
+        private Vector3 _last;
         private int _side;
         private float _rest = 1f;
 
@@ -56,7 +57,7 @@ namespace Game.Runtime
 
         private void Settle()
         {
-            Position = _to;
+            Position = _last = _to;
             if (!_there && _face is Vector3 face) Yaw = Mathf.Atan2(face.X - _to.X, face.Z - _to.Z);
             _there = true;
             foreach (Foot foot in Feet) { foot.At = OnGround(HomeOf(foot)); foot.Part = 1f; }
@@ -65,20 +66,42 @@ namespace Game.Runtime
         public void Step(int tick)
         {
             if (!_there) { _to = Position; Yaw = Rotation.Y; Settle(); _there = false; } // nobody gives it a Go: it stands where it was put
+            if (_past) { _past = false; Settle(); }
             if (Others != null && (tick + Number * 7) % 15 == 0) LookUp();
             Vector3 moved = new Vector3(_to.X - Position.X, 0f, _to.Z - Position.Z);
             float far = moved.Length();
             if (far > 1.5f) { Settle(); far = 0f; } // it was put somewhere else
-            Position = _to;
+            Position = _last = _to;
             Speed = Ease.To(Speed, far, 0.2f);
-            Vector3 toward = _face is Vector3 face ? face - _to : far > 0.003f ? moved : Vector3.Zero;
-            toward.Y = 0f;
-            if (toward.Length() > 0.001f) Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(toward.X, toward.Z), 0.18f);
+            Faces(moved, far);
             Rotation = new Vector3(0f, Yaw, 0f);
             Walk(moved, far);
             Live(tick);
             _mark?.Step(tick);
         }
+
+        private void Faces(Vector3 moved, float far)
+        {
+            Vector3 toward = _face is Vector3 face ? face - _to : far > 0.003f ? moved : Vector3.Zero;
+            toward.Y = 0f;
+            if (toward.Length() > 0.001f) Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(toward.X, toward.Z), 0.18f);
+        }
+
+        /// <summary>Long ago: it is there, and it faces where it went. No foot is lifted.</summary>
+        public void Past(int tick)
+        {
+            if (!_there) return;
+            Vector3 moved = new Vector3(_to.X - _last.X, 0f, _to.Z - _last.Z);
+            float far = moved.Length();
+            Faces(moved, far > 1.5f ? 0f : far);
+            if (_last != _to) Position = _last = _to;
+            Speed = 0f;
+            _past = true;
+            Done();
+        }
+
+        /// <summary>What it has begun is done.</summary>
+        private protected virtual void Done() { }
 
         /// <summary>Who goes by within three metres, and not behind its back, is looked at, and for two seconds more when they stand there.</summary>
         private void LookUp()
@@ -255,6 +278,13 @@ namespace Game.Runtime
             _thing = thing; _other = to; to._other = this; to._thing = null;
             _given = to._given = 0;
             thing.Reparent(Palm, true);
+        }
+
+        private protected override void Done()
+        {
+            _take = _reach = 0f;
+            if (_thing != null) Over();
+            _given = Hands;
         }
 
         private void Over() { _thing.Reparent(_other.Palm, true); _other._carries = _thing; _other._lies = _lies; _thing = null; }
@@ -732,6 +762,8 @@ namespace Game.Runtime
             under.AddChild(made);
             return made;
         }
+
+        public void Past(int tick) { }
 
         public void Step(int tick)
         {

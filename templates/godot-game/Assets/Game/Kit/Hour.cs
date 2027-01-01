@@ -77,7 +77,9 @@ void fragment() {
                 _dome = Put(new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24, Rings = 12 }, _heaven, Vector3.Zero, Camera, false);
             }
             if (Mathf.Abs(hour - _hour) < 0.0005f && !_stale) return;
-            _hour = hour; _stale = false;
+            Dark = hour > 12f ? Mathf.SmoothStep(18.3f, 20.4f, hour) : 1f - Mathf.SmoothStep(5f, 6.6f, hour);
+            _hour = hour; _stale = Ease.Ago;
+            if (Ease.Ago) return; // nobody sees that light
             _dome.Scale = Vector3.One * Camera.Far * 0.96f;
             int n = 1;
             while (n < Day.Length - 1 && Day[n].At < hour) n++;
@@ -85,7 +87,6 @@ void fragment() {
             float t = Mathf.Clamp((hour - a.At) / (b.At - a.At), 0f, 1f);
             Color edge = a.Edge.Lerp(b.Edge, t), light = a.Light.Lerp(b.Light, t), all = a.All.Lerp(b.All, t), top = a.Top.Lerp(b.Top, t), shine = a.Shine.Lerp(b.Shine, t);
             float strong = Mathf.Lerp(a.Strong, b.Strong, t), much = Mathf.Lerp(a.Much, b.Much, t);
-            Dark = hour > 12f ? Mathf.SmoothStep(18.3f, 20.4f, hour) : 1f - Mathf.SmoothStep(5f, 6.6f, hour);
 
             float day = (hour - 5.8f) / 14.2f, night = Mathf.PosMod(hour - 20f, 24f) / 9.8f;
             Vector3 sun = Arc(Mathf.Clamp(day, -0.02f, 1.02f), 58f, 1.3f, 0.8f, -0.2f), moon = Arc(Mathf.Clamp(night, 0f, 1f), 40f, 0.7f, -0.9f, 0f);
