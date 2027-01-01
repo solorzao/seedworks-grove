@@ -155,6 +155,7 @@ MADE = {
     ".studio": ("tools/factory_common.py", '".studio"'),
     "Assets/Sim/Sketch.cs": ("templates/sketch/Assets/Sim/Sketch.cs", "class Sketch"),
     "Assets/Sim/StandIn.cs": ("templates/sketch/Assets/Sim/StandIn.cs", "class StandIn"),
+    "SimTests/StandIn.cs": ("tools/grow.py", '"SimTests/StandIn.cs"'),
     "Assets/Game/SketchView.cs": ("templates/sketch/Assets/Game/SketchView.cs", "class SketchView"),
     ".studio/play": ("tools/experiment.py", '".studio" / "play"'),
     ".studio/sessions": ("tools/factory_common.py", '"sessions"'),

@@ -30,7 +30,7 @@ You make a small game of a person's idea, quick but whole, in the look they chos
    - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it: are the words there, is it the picture they chose?
    - The last one without `--ticks`: nine moments, into the next round, and the film that the person sees first. Mend at one go what keeps somebody from playing or reading, or looks broken. Then once more.
    - After a change of the rules run `try` again first: it writes the round anew.
-9. **Hand it over**: `ASSUMED.txt` true? Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
+9. **Hand it over**: Assumptions true? Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
 
 ## What it does not need
 No tests, no `tools/checks.py`, no numbers to tune, no second level, no Evidence. `SimTests/` does not build here.

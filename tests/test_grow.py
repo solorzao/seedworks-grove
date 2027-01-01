@@ -22,7 +22,7 @@ import whats_next  # noqa: E402
 TICKET = "---\nid: %s\ntitle: A hop\nstage: %s\nkind: %s\n---\n# A hop\n\n## Acceptance criteria\n- [ ] it hops (sim-test)\n\n## Out of scope\n- the rest\n\n" \
     "## Evidence\n<!-- Filled at handoff. -->\n"
 
-TALK = "## The owl wakes\nOwl: Who is there?\n"
+TALK = "## The owl wakes\n(not in the game yet)\nOwl: Who is there?\n"
 
 
 class NameTests(unittest.TestCase):
