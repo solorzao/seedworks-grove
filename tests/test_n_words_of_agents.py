@@ -1223,8 +1223,8 @@ class RunTests(Words):
         """Two wishes came half a minute after the yes. They were asked about, the plan was changed by them, a second yes was asked for, and
         the first test of the game was begun thirteen minutes late."""
         self.assertIn("After the yes the building does not wait for it: each point is a draft", self.item("wish"))
-        self.assertIn("After a yes without new words move its first ticket to `ready` yourself, commit and `build` it", self.item("plan"))
-        self.assertIn("On plan=yes without words: `python tools/ticket.py move --project-dir games/frog T-0002 ready`", self.plan["then"])
+        self.assertIn("After a yes without new words `build` that", self.item("plan"))
+        self.assertIn("On plan=yes without words: T-0002 is in ready already", self.plan["then"])
 
     def item(self, kind):
         return self.RUN.split("\n**%s**: " % kind)[1].split("\n**")[0].split("\n## ")[0]
@@ -1342,10 +1342,10 @@ class RunTests(Words):
     def test_nobody_builds_or_tests_again_what_every_new_game_has(self):
         """The frog and the owl had tickets for a pause, for sounds and for the best number. Now each game begins with them."""
         for text, pieces in (("builder", ("Write none of this a second time", "`Assets/Game/Kit/Stage.cs`", "`Frame.Wear`", "`Best.Take`", "pictures and sounds the ticket asks for in `Assets/`, `Assets/ABOUT.txt`", "godot_run.py sounds <copy>",
-                                          "for both stand on the same kit", "A game without `Assets/Game/Kit` is older")),
+                                          "A game without `Assets/Game/Kit` is older")),
                              ("a sketch", ("`Assets/Game/Kit/Stage.cs`", "a `Tune` in the mood", "`Frame.Wear`", "`Best.Take(points)` once", "`Assets/ABOUT.txt`")),
                              ("qa", ("the pause with its settings, the best score, the gamepad, faults of sounds. Never write one of those again", "picture <copy> --played",
-                                     "its `Assets/Sim/StandIn.cs` becomes the stand-in", "`Played`", "godot_run.py sounds <copy>")),
+                                     "the sketch's stand-in in `SimTests/StandIn.cs`", "`Played`", "godot_run.py sounds <copy>")),
                              ("designer", ("Only where they say `No round was played` do you see ten seconds of somebody who looks at nothing",)),
                              ("reviewer", ("something that every game has built a second time",))):
             for piece in pieces:
@@ -1362,8 +1362,8 @@ class RunTests(Words):
         for piece in ("Their pages and their words go before what the sketch does, and so does the picture that they have chosen", "What it has only because it was quick, you leave out",
                       "The first ticket is the whole loop", "as few as without a sketch, or fewer"):
             self.assertIn(piece, lead)
-        self.assertIn("Its rules have no tests: write them anew from the spec", TEXTS["builder"])
-        self.assertIn("When the person has chosen another picture than it was made from, the game looks like theirs", TEXTS["builder"])
+        self.assertIn("Go on from it and write nothing anew that is there", TEXTS["builder"])
+        self.assertIn("when the person has chosen another one than the sketch was made from, the game looks like theirs", TEXTS["builder"])
         self.assertIn('T-0001, the sketch" -m "<the builder', TEXTS["/build"])  # what it says would be gone with the conversation that heard it
         self.assertIn('git log -1 --grep "^<slug>: T-0001, the sketch"', lead)
         self.assertEqual(self.plan["play"], "sketch")
