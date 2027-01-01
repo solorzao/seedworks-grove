@@ -26,7 +26,7 @@ namespace Game.Runtime
         private static readonly Dictionary<string, string> Said = new Dictionary<string, string>();
 
         /// <summary>The style of this game. STUDIO_STYLE shows it in another one, for the studio's pictures.</summary>
-        public static readonly Style Now = Chosen();
+        public static Style Now { get; private set; } = Chosen();
 
         /// <summary>The code of a canvas_item shader that is laid over the finished picture, or "".</summary>
         internal virtual string Pass { get { return ""; } }
@@ -57,18 +57,22 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
         /// <summary>A line of Assets/STYLE.txt, or what stands behind it here.</summary>
         protected static string Say(string name, string otherwise) { return Said.TryGetValue(name, out string value) ? value : otherwise; }
 
+        /// <summary>Another style while the program runs, as a STYLE.txt says it: one start of Godot makes the studio's pictures of all styles (tools/styles.py).</summary>
+        internal static void Wear(string text) { Now = Read(new StringReader(text), ""); }
+
         private static Style Chosen()
         {
             using Stream file = typeof(Style).Assembly.GetManifestResourceStream("Text/STYLE");
-            string name = "";
-            if (file != null)
-            {
-                using StreamReader reader = new StreamReader(file);
-                name = (reader.ReadLine() ?? "").Trim();
-                for (string line = reader.ReadLine(); line != null; line = reader.ReadLine())
-                    if (line.IndexOf(':') > 0) Said[line.Substring(0, line.IndexOf(':')).Trim()] = line.Substring(line.IndexOf(':') + 1).Trim();
-            }
-            string shown = OS.GetEnvironment("STUDIO_STYLE");
+            using TextReader reader = file == null ? new StringReader("") : new StreamReader(file);
+            return Read(reader, OS.GetEnvironment("STUDIO_STYLE"));
+        }
+
+        private static Style Read(TextReader reader, string shown)
+        {
+            string name = (reader.ReadLine() ?? "").Trim();
+            Said.Clear();
+            for (string line = reader.ReadLine(); line != null; line = reader.ReadLine())
+                if (line.IndexOf(':') > 0) Said[line.Substring(0, line.IndexOf(':')).Trim()] = line.Substring(line.IndexOf(':') + 1).Trim();
             return All.TryGetValue(shown != "" ? shown : name, out Func<Style> made) ? made() : new Style();
         }
     }
