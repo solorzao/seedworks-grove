@@ -106,6 +106,14 @@ class OnThePage(PageCase):
     def test_what_one_can_miss_hangs_below_the_moment_where_one_finds_it(self):
         self.assertEqual(self.told("return hangsOf(game().story);", TALE), {"the-old-poster": "the-quarrel-breaks-out"})
 
+    def test_a_way_without_a_moment_has_its_words_also_where_the_row_ends_behind_it(self):
+        got = self.told("""const g = game(), says = [], plain = el, laid = (node) => Object.assign(node, { style: { setProperty() {} }, offsetHeight: 60, querySelector: () => ({ offsetHeight: 40, offsetLeft: 0, offsetWidth: 20, offsetTop: 40 }) });
+            el = (...given) => laid(plain(...given));
+            return [2000, 560].map((W) => { const map = laid(taleMap(g, g.story, () => {}, "story/")); Object.values(map.at).forEach(laid); map.ink = { replaceChildren() {} }; says.length = 0; map.says = (l) => { says.push(l.says); return el("button"); };
+            layWide(map, W); return [new Set(Object.values(map.spot).map((s) => s.row)).size > 1, says.slice()]; });""")
+        self.assertEqual(got[0][1], got[1][1])
+        self.assertTrue(got[0][1] and got[1][0], got)
+
     def test_nobody_is_told_to_drag_where_nothing_can_go_anywhere(self):
         self.assertEqual(self.told("""const s = game().story; return [mayBeMoved(s), mayBeMoved({ ...s, moments: s.moments.slice(0, 1) })];"""), [True, False])
         self.assertIn("(mayBeMoved(story) ? ", self.page.split("and to change it.")[1][:60])

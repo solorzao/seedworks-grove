@@ -1234,7 +1234,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .station b { max-width: 100%; font-size: var(--t-xs); font-weight: 700; line-height: 1.2; overflow-wrap: break-word; }
 .station small { margin-top: 2px; max-width: 100%; font-size: 0.75rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .station .says { max-width: 100%; margin-bottom: 1px; font-size: 0.75rem; font-style: italic; line-height: 1.2; color: var(--pine); }
-.station .tag { margin: 1px 0 3px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; font-size: 0.75rem; font-weight: 600; line-height: 16px; } .station .tag:not(.back) { white-space: nowrap; }
+.station .tag { margin: 1px 0 3px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; font-size: 0.75rem; font-weight: 600; line-height: 16px; } .station .tag:not(.back) { white-space: nowrap; } .station.slim .tag.yours { white-space: normal; }
 .station .tag.best, .station .tag.yours { background: var(--yours); } .station .tag.back { margin: 3px 0 0; border-style: dashed; }
 .station .more { display: none; }
 button.line-says { color: inherit; } button.line-says:hover { background: var(--quiet); }
@@ -3827,15 +3827,17 @@ function layWide(map, W) {
     const a = its(l.from), b = its(l.to), p = spot[a.id], q = spot[b.id], s = [p.x, p.y], e = [q.x, q.y];
     if (l.kind === "jump") continue;
     if (q.hung) { ink.unshift(stroke(p.hung ? `M${q.x} ${p.y}V${q.y}H${q.x + 9}` : `M${p.x} ${p.y}H${q.x + 10}Q${q.x} ${p.y} ${q.x} ${p.y + 10}V${q.y - 8}Q${q.x} ${q.y} ${q.x + 9} ${q.y}`, { "stroke-dasharray": "0.1 8", "stroke-width": 4 })); continue; }
+    const way = past.get(l);  // a way without a moment of its own goes past the others, with its words on it
+    if (way && l.says) { const on = map.says(l); Object.assign(on.style, { left: (way[0][0] + way.at(-1)[0]) / 2 + "px", top: way[0][1] + "px", maxWidth: way.at(-1)[0] - way[0][0] - 10 + "px" }); map.loose.append(on); }
     if (p.row !== q.row) {  // round the end of the row, back below it, and into the next one
       const g = rows[p.row].foot + 17, R = W - 8, L = 8, r = 11, arc = (x, top, from, to) => Array.from({ length: 7 }, (_, i) => { const turn = (from + (to - from) * i / 6) * Math.PI / 2; return [x + r * Math.cos(turn), top + r * Math.sin(turn)]; });
-      ink.push(...roadOf([s, ...arc(R - r, s[1] + r, -1, 0), ...arc(R - r, g - r, 0, 1), ...arc(L + r, g + r, 3, 2), ...arc(L + r, e[1] - r, 2, 1), e], a, b, .55));
+      const out = way ? [s, ...bendOf([fork(p), s[1]], way[0]), way.at(-1)] : [s], high = out.at(-1)[1];
+      ink.push(...roadOf([...out, ...arc(R - r, high + r, -1, 0), ...arc(R - r, g - r, 0, 1), ...arc(L + r, g + r, 3, 2), ...arc(L + r, e[1] - r, 2, 1), e], a, b, .55));
       continue;
     }
-    const way = past.get(l), leaves = [fork(p), s[1]], comes = [(q.left + q.x) / 2, e[1]], points = way ? [s, ...bendOf(leaves, way[0]), ...bendOf(way.at(-1), comes), e]
+    const leaves = [fork(p), s[1]], comes = [(q.left + q.x) / 2, e[1]], points = way ? [s, ...bendOf(leaves, way[0]), ...bendOf(way.at(-1), comes), e]
       : p.alone && !q.alone ? [s, ...bendOf(leaves, [q.left + 6, e[1]]), e] : !p.alone && q.alone ? [s, ...bendOf([p.right - 8, s[1]], comes), e] : bendOf(s, e);
     ink.push(...roadOf(points, a, b));
-    if (way && l.says) { const on = map.says(l); Object.assign(on.style, { left: (way[0][0] + way.at(-1)[0]) / 2 + "px", top: way[0][1] + "px", maxWidth: way.at(-1)[0] - way[0][0] - 10 + "px" }); map.loose.append(on); }
   }
   for (const id of new Set(story.lines.filter((l) => l.kind === "one" && !spot[l.from].hung).map((l) => l.from))) { const p = spot[id]; ink.push(diamond(fork(p), p.y, 7.5)); }
   map.style.height = y - 34 + (map.small ? 8 : 14) + "px";
