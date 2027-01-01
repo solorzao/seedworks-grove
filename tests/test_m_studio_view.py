@@ -895,6 +895,17 @@ class TestUnsaved(ViewBase):
                 self.emit(kind, actor="human")
                 self.assertEqual(self.unsaved(), n, kind)
 
+    def test_a_yes_to_the_first_stage_that_was_given_in_an_answer_is_one_decision_with_it(self):
+        data = {"gate": "concept", "decision": "approve", "question": "Q-1a2b3c"}
+        with mock.patch.object(studio_view, "_committed", return_value=set()):
+            self.emit("gate.decided", actor="human", data=data)
+            self.assertEqual(self.unsaved(), 1, "the program died before the answer: the decision is not forgotten")
+            self.emit("question.answered", actor="human", data={"question": "Q-1a2b3c"})
+            self.assertEqual(self.unsaved(), 1)
+            self.emit("gate.decided", actor="human", data=dict(data, question="Q-ffffff"))
+            self.emit("gate.decided", actor="human", data={"gate": "slice", "decision": "approve"})
+            self.assertEqual(self.unsaved(), 3)
+
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_an_answer_and_a_wish_are_told_to_a_conversation_that_knows_nothing_of_them(self):
         for args in (("init",), ("commit", "--allow-empty", "-m", "begin")):

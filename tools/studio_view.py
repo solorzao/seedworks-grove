@@ -409,8 +409,12 @@ def _in_full(event):
 
 
 def _decisions(events):
-    """{(ts, project, type, summary)}: a summary has the person's note in it, so it can be longer than other texts."""
-    return {tuple(_text(e.get(k)) for k in ("ts", "project", "type")) + (_in_full(e),) for e in events if _decided(e)}
+    """{(ts, project, type, summary)}: a summary has the person's note in it, so it can be longer than other texts.
+    A yes that was given in an answer is one click with it, and the line of the answer says both."""
+    mine = [e for e in events if _decided(e)]
+    told = {_text(_dict(e.get("data")).get("question")) for e in mine if e.get("type") == "question.answered"}
+    return {tuple(_text(e.get(k)) for k in ("ts", "project", "type")) + (_in_full(e),) for e in mine
+            if not (e.get("type") == "gate.decided" and _text(_dict(e.get("data")).get("question")) in told - {""})}
 
 
 def _committed(log):
