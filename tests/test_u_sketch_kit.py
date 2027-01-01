@@ -692,13 +692,13 @@ public sealed partial class KeysTest : SceneTree
             }
             GD.Print("on a slope a standing foot moved by ", drag, " at most and was ", off, " off the ground, on a jetty ", even);
             Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.005f && off < 0.005f && even < 0.035f);
-            string Wears(int number, int parts) // the colours of the coat, and with 2 also those of the head
+            string Wears(int number, int parts) // the colours of the coat, and with 3 also those of the head: the tails of the coat are a part of their own
             {
                 Figure one = space.Figure(Build.Grown, number);
                 return string.Join(" ", one.FindChildren("*", "MeshInstance3D", true, false).Take(parts).SelectMany(part => ((MeshInstance3D)part).Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Color].AsColorArray()).Distinct());
             }
             Look("seven people in a row have seven coats, and no two of thirty are the same", Enumerable.Range(1, 7).Select(n => Wears(n, 1)).Distinct().Count() == 7
-                && Enumerable.Range(1, 30).Select(n => Wears(n, 2)).Distinct().Count() == 30);
+                && Enumerable.Range(1, 30).Select(n => Wears(n, 3)).Distinct().Count() == 30);
             Figure sits = space.Figure(Build.Grown, 2, skirt: Colors.Plum);
             for (int i = 0; i < 90; i++) { sits.Go(Vector3.Zero); sits.Sits = 0.45f; sits.Step(i); }
             float hem = sits.GetChild(0).GetChildren().OfType<MeshInstance3D>().Min(part => (part.GlobalTransform * part.Mesh.GetAabb()).Position.Y);
