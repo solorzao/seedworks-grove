@@ -1,0 +1,162 @@
+# A story line, and a room for models
+
+Two wishes of the person who owns this studio, from 1 January 2027:
+
+> There should be a visual way to track the main elements of the story, like a timeline with branches, so that the user can analyze the story
+> progression and choose to change parts of it.
+
+> A model module would be great to give feedback on specific models and assets, then iterate on them.
+
+Both belong on the page of a game, for somebody who does not program. In both the way is the same: see it, say what should be different, see two or
+three ways in which it could be, take one, and it goes into the game. Each round takes minutes. This page holds the names and shapes that several
+builders rely on. Who changes one changes it here.
+
+## 1. The story line
+
+### 1.1 What the person gets
+
+A game with a story shows it on its page as a line, from left to right, and on a phone from top to bottom. Each moment is a station with its picture,
+its name and who is in it. Where the choice of the one who plays leads apart, the line branches and comes together again. What is done in any order
+runs side by side. What one can miss hangs beside the line. The places of the game are tinted stretches behind it. Below runs how strong each moment
+feels, in the colour of its feeling. One sees what is in the game already, what is being built and what is only planned, and after how many minutes
+somebody who played came to each moment.
+
+A click on a moment opens it: its picture, what happens, what is said in it in the game's own words, what it makes one wonder and where that is
+answered, where it leads. There the person changes the story. They write it as they want it, and it stands there at once. Or they say what they miss
+and press "Show me other ways": the studio draws two or three ways in which the story could go, each as a small line of its own in which what is new,
+changed and gone is marked, and a click takes one. What is in the game already and is different now becomes work for the studio.
+
+Below the line stands what the studio notices in it, in one sentence each: a question that nobody ever answers, a choice after which all goes on the
+same, somebody who is seen once and never again, three minutes in which nothing new happens, a great moment that is no stronger than the one before.
+
+A game without a story, such as a small game of skill, has no such line, and nobody asks for one.
+
+### 1.2 The file
+
+`docs/story.txt` of the game, in the words of the head of `tools/story.py`. That head is the one place where the form is described. The file is read by
+the person too: no numbers of files, no names of the code but behind `Reached:` and `Piece:`.
+
+The `tech-lead` writes it together with the plan, from the story that the person has chosen, before they say yes to the plan, and it stands on the card
+of the plan. A story that exists already, in a game that was begun earlier, gets its line from the `tech-lead` as soon as the studio comes to it.
+
+- What happens (the words, the names, the feelings, the order, the ways) is the person's. Once they have seen it, it changes only with their click, or
+  with their words in the conversation: through `tools/story.py`, which writes down that it was they (C3, C19).
+- What the studio adds goes through the tool as well and needs nobody's yes: `Talk:`, `Reached:`, `Piece:`, `Picture:`.
+
+### 1.3 `tools/story.py`
+
+- `read(text)` gives the story laid out; `of(game_dir)` the one of a game; `seen(game_dir, tickets)` what the page shows (1.4).
+- `changed(text, what)` gives the file with one change and every other line sign by sign as it was. `what["do"]` is one of
+  `say` (moment, name, text, feels, strong: those that are given), `after` (moment, name, text: a new one behind it), `way` (moment, says, name, text:
+  a way of its own from here; where the line did not part before, the way that was there stays the other one), `out` (moment; its ways go with it, and
+  the line closes), `earlier` and `later` (moment: changes places with its neighbour on its line).
+- `differs(old, new)` gives `{id: "new" | "changed" | "gone" | "moved"}`.
+- `notices(story)` gives `[{"says": one sentence, "about": [ids]}]`, the weightiest first, seven at most.
+- On the command line: `show <game> [<draft>]` (the line in words, with what is noticed), `check <game> [<draft>]` (exit 1 and the lines that are
+  wrong), `add <game> "<moment>" --piece T-0003 | --reached "stage = 3" | --talk "<heading>" | --picture place-2`, `take <game> story-1a --answer Q-...`,
+  `change <game> <file.json> [--answer Q-...]`, `play <game>` (1.6).
+- A draft is a whole story of its own, `docs/drafts/story-1a.txt`, `story-1b.txt`: the number of the round and a letter.
+- Events: `story.changed` (the person: `data` = {"what": the change, "moment": its name, "before", "after": the sentences}), `story.taken` (the person:
+  {"draft", "differs"}), `story.drawn` (the studio wrote the first one, or added to it).
+
+### 1.4 What the page is given
+
+`games[].story` of `GET /api/studio`, `null` without a story:
+
+    {"title", "about",
+     "places":  [{"name", "from", "to"}],                                         columns, from 0
+     "moments": [{"id", "name", "text", "place", "who": [], "feels", "strong", "asks": [], "answers": [], "great", "end",
+                  "x": column, "y": row (0 is the line, less is above it, halves happen),
+                  "picture": "place-2" or "", "shot": time of its picture out of the game or "", "minute": 3.4 or null,
+                  "piece": "T-0003" or "", "state": "planned" | "building" | "there",
+                  "said": [{"name": a heading of Talk.txt, "lines": [{"who", "how", "says"}]}]}],
+     "lines":   [{"from", "to", "kind": "next" | "one" | "all" | "beside" | "jump", "says": what leads there}],
+     "threads": [{"asks", "from", "to": "" when nobody answers it}],
+     "notices": [{"says", "about": [ids]}],
+     "size":    {"across", "up", "down"},
+     "sign":    a fingerprint of the file, "wrong": [[line, sentence]]}
+
+`GET /api/story?project=<slug>&draft=story-1a` gives a draft in the same shape, and each of its moments has `mark`: "", "new", "changed" or "moved". What is gone
+stands there too, with `mark` "gone", at the place where it was. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
+
+### 1.5 What a click does
+
+- `POST /api/story {"project", "sign", "do", "moment", ...}` makes one change (1.3) at once, in the person's name, and answers `{"ok": true}`, or `{"error"}`
+  with a sentence, such as when the file has changed since they saw it.
+- `POST /api/wish {"project", "kind": "story", "about": "story <id>" or "", "text"}` is "Show me other ways".
+- In a question a choice may be a way the story could go: `"story": "docs/drafts/story-1a.txt"` with `"decides": ["take-story story-1a"]`. The page draws its
+  line on the card. `answer` takes it.
+- After any of these the studio wakes, and `tools/whats_next.py` names what follows: three ways to be drawn (the `designer`), or what the change means
+  for the plan and the tickets (the `tech-lead`). What nobody has built yet costs nothing more. What is in the game becomes a ticket.
+
+### 1.6 When one comes to a moment
+
+`python tools/story.py play <game>` lets the game be played by its own rules, by its stand-in and by each walk in `tests/walks/`, and looks after every tick
+whether the `Reached:` of a moment has become true. It writes `.studio/story/played.json` ({"<id>": tick}) and the picture of each moment that was reached,
+`.studio/story/<id>.webp`, 640 wide, all in one start of Godot. After a landing the studio does that by itself. A moment that is in the game and that nobody
+has reached is named among what the studio notices.
+
+## 2. The room for models
+
+### 2.1 What the person gets
+
+On the page of a game, "What it is made of": its people, animals, buildings and things, its drawings, its sounds and tunes, each with a picture out of
+the game itself. A click opens one, large. One turns it with the mouse, a finger or the arrow keys, sees how somebody stands, walks, is glad or sad, and
+plays a sound. Where something bothers them they click on the very spot: a numbered pin with room for a few words. Below is room for everything else, and
+"Make new versions". Minutes later two or three new versions stand beside the one that is in the game, each can be turned, and the same spot can be
+compared. They take one, or say what should still be different, and the next round goes on from the one they like best. What they take goes into the
+game as a piece of work with its checks. Every version stays and can be taken later.
+
+### 2.2 `tools/models.py`
+
+- `list <game> [--json]` says what the game is made of. `show <game> [<id> ...]` makes the pictures that are missing or out of date. Both start the real
+  game in a copy, as the other tools do, and change nothing in it.
+- In three dimensions a model is what the game's own files put into its `Space`, found while the game runs: its name is that of the field, of who is
+  `Called` so, or of the call, and the place in the code is kept, for that is what has to be changed. What the same line makes many times counts once.
+- In two dimensions it is a family of drawings in `Assets/Art`, whose names begin alike (`fox-body`, `fox-tail`), as the game puts them together.
+- Sounds and tunes are those of `godot_run.py sounds`.
+- It works in a game that began before there was this tool, and it asks nothing of the game's own files.
+
+It writes `.studio/models/models.json` and the pictures beside it:
+
+    {"made": time, "of": a fingerprint of what they were made from,
+     "models": [{"id": "hanne", "name": "Hanne", "kind": "people" | "animals" | "buildings" | "things" | "drawings" | "sounds" | "music",
+                 "from": "Assets/Game/HarbourView.cs:321", "count": 1, "size": "1.5 m tall" or "",
+                 "turn":  {"steps": 24, "across": 6, "wide": 480, "high": 480} or null,      hanne/turn.webp, a sheet of all sides, the front first
+                 "poses": {"names": ["stands", "walks", "glad"], "across": 4, "wide": 360, "high": 480} or null,      hanne/poses.webp
+                 "sound": {"seconds": 1.2} or null}]}                                        hop/sound.wav
+
+A version lies in `.studio/models/<id>/<round><letter>/` with the same files and `version.json` {"says": what is different, "from": "" or "1a", "ticket": "T-0012"}.
+
+### 2.3 What the page is given
+
+`games[].models` of `GET /api/studio`: `{"made": time or "", "making": true while the pictures are being made, "models": [{"id", "name", "kind", "count", "versions": ["1a", "1b"],
+"taken": "1a" or "", "state": "" | "asked" | "making" | "choose"}]}`, `null` for a game that is not built yet. `GET /api/models?project=<slug>` gives `models.json` whole, with the
+`version.json` of each version. `GET /api/model?project=<slug>&id=hanne&version=1a&what=turn` (or `poses`, `sound`) gives one file, `version` empty for the one in the game.
+
+### 2.4 What a click does
+
+- `POST /api/models {"project"}` makes the pictures, in the background.
+- `POST /api/wish {"project", "kind": "model", "about": "model hanne/1a" or "model hanne", "text", "pins": [{"step": 5, "x": 0.43, "y": 0.2, "says"}], "picture"}`. `x` and `y` are
+  parts of the picture. `picture` is the side with the numbered pins on it, drawn by the page, as a data URL of a PNG or WebP of at most 400 KB. The
+  server lays it into `.studio/models/<id>/notes/<W-id>.webp` or `.png`, so that the agent sees what they saw.
+- In a question a choice may be a version: `"model": "hanne/1a"` with `"decides": ["take-model hanne/1a"]`. The page shows it turning on the card, beside the one in the game.
+
+### 2.5 How versions are made
+
+- `python tools/models.py begin <game> hanne --wish W-...` makes a ticket of the kind `look` with the person's words, and its copy. No tests are written first: it changes
+  how something looks, and no rule.
+- The `builder` changes the model in that copy and saves each version with `python tools/models.py keep <copy> hanne a --says "a smaller hat, pushed back"`. That makes its
+  pictures, keeps the change as a commit, and puts the copy back to where it began, so that the next version begins there too (`--from 1a` begins at an earlier one).
+- The studio asks the person with the two or three versions on one card.
+- `take-model hanne/1a` lays that version into the copy, and the ticket goes on as every other: checks, the reviewer, QA's yes, the landing. What they still want to
+  be different is the next round, in the same copy.
+
+## 3. What holds for both
+
+- The person's own words and clicks are written down as theirs, and no agent can do in their name what is theirs (C3, C19). An agent that calls `take` or `change` is
+  refused, unless the answer on the page says it.
+- Nothing is lost: every change stands in the log, and the file is in git.
+- On a phone and on a wide screen, with the keyboard alone, and for somebody who cannot see the picture: each moment and each model is a button with its name.
+- Pictures are made by the game itself in Godot and never drawn to look like it. What could not be made says so in words.
+- The page stays quick: what is large is fetched when it is looked at.

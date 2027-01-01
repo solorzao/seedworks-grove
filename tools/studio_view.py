@@ -61,6 +61,7 @@ import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import story  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
 import wish  # noqa: E402
@@ -1364,6 +1365,7 @@ def build():
                    "tried": _found(g["dir"], True) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
+                   "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
