@@ -34,16 +34,20 @@ vec3 few(sampler2D from, vec3 c) { ivec3 k = ivec3(clamp(c, 0.0, 1.0) * 47.0 + 0
 void fragment() {
   float cell = max(2.0, floor(unit * 540.0 / points + 0.5)); // as Point() has it
   vec2 px = SCREEN_PIXEL_SIZE, one = px * cell, i = floor(SCREEN_UV / one + 0.001), at = (i + 0.5) * one;
-  vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c, beside[4]; float all = 1.0, rough = 0.0; int n_ = 0;
+  vec3 c = seen(at, px, cell < 3.0 ? 0.5 : floor(cell * 0.25 + 0.5)), sum = c, side[4], beside[4]; float all = 1.0, rough = 0.0; int n_ = 0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) if (x != 0 || y != 0) { // a grain that one hardly sees is gone, an edge stays
     vec3 n = texture(screen, at + vec2(float(x), float(y)) * one).rgb, d = abs(n - c); float far = max(d.r, max(d.g, d.b)), w = max(0.0, 1.0 - far / 0.11);
-    sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); beside[n_++] = n; } }
+    sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); side[n_++] = n; } }
   vec3 h = abs(texture(screen, at + vec2(3.0, 0.0) * one).rgb - texture(screen, at - vec2(3.0, 0.0) * one).rgb), v = abs(texture(screen, at + vec2(0.0, 3.0) * one).rgb - texture(screen, at - vec2(0.0, 3.0) * one).rgb);
   h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
   int also = 0;
-  for (int k = 0; k < 4; k++) { vec3 n = few(first, beside[k]); if (n != few(other, beside[k])) also++; beside[k] = n; }
+  for (int k = 0; k < 4; k++) { beside[k] = few(first, side[k]); if (beside[k] != few(other, side[k])) also++; }
   c = sum / all; goes = goes && also > 2; // a single row of dots would be a dotted line
-  c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
+  vec3 mixed = c; c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
+  float off = 0.06; // on an edge lies a mixture of both sides, in a colour of neither: it becomes the one or the other
+  if (rough > 0.12) for (int a = 0; a < 3; a++) for (int b = a + 1; b < 4; b++) {
+    vec3 way_ = side[b] - side[a]; float part = dot(mixed - side[a], way_) / max(0.0001, dot(way_, way_)), by = length(mixed - side[a] - way_ * part);
+    if (part > 0.1 && part < 0.9 && by < off && dot(way_, way_) > 0.03) { off = by; c = part < 0.5 ? beside[a] : beside[b]; } }
   if (!goes && rough < 0.15 && c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) // one alone in a surface that is nearly plain is no star and no eye, only a grain
     c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c;
   COLOR = vec4(c, 1.0);
@@ -105,7 +109,7 @@ void fragment() {
                 {
                     Vector3 way = looks[n] - looks[near];
                     float far = way.Length(), part = (its - looks[near]).Dot(way) / Mathf.Max(0.00001f, far * far), beside = (its - looks[near] - way * part).Length();
-                    if (far < 0.001f || far > 0.18f || part < 0.38f || beside > 0.04f || beside + far * 0.5f >= least) continue;
+                    if (far < 0.001f || far > 0.18f || part < 0.42f || beside > 0.04f || beside + far * 0.5f >= least) continue;
                     (least, next) = (beside + far * 0.5f, n);
                 }
                 Put(first, i, colors[near]); Put(other, i, colors[next]);

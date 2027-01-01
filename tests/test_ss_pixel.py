@@ -208,6 +208,12 @@ class InGodotTests(unittest.TestCase):
         self.assertGreater(dark[3] - dark[2], 27)
         self.assertNotIn(DARKEST, [self.pictures[0][y][x] for y in range(160, 240) for x in range(480, 590)])
 
+    def test_an_edge_has_no_third_colour(self):
+        """Half of the line and half of the ground is neither: single points in a colour that nobody chose."""
+        picture, orange = self.pictures[0], (227, 122, 50)
+        ground = {picture[y][x] for y in range(174, 228) for x in range(250, 280)}  # beside it, and as high
+        self.assertEqual({picture[y][x] for y in range(177, 225) for x in range(132, 189)} - ground, {DARKEST, orange})
+
     def test_who_was_drawn_with_a_line_gets_no_second_one(self):
         line = self.pictures[0][200][:110]  # 120 x 300 of the picture is 80 x 200 of this window
         self.assertEqual(line.count(DARKEST), 6, line)  # one point on each side, as it was drawn
