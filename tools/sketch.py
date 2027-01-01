@@ -235,7 +235,8 @@ class Wrong(Exception):
 
 
 def _files(folder):
-    return sorted(path for path in folder.rglob("*.cs") if path.is_file())
+    """The rules, and what is said in the game (Assets/Talk.txt)."""
+    return sorted(path for path in (*folder.rglob("*.cs"), folder.parent / "Talk.txt") if path.is_file())
 
 
 def _built(rules, home):

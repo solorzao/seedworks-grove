@@ -22,6 +22,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../Assets/Sim/**/*.cs" />
+    <EmbeddedResource Include="../Assets/Talk.txt" LogicalName="Text/Talk" Condition="Exists('../Assets/Talk.txt')" />
   </ItemGroup>
 
 </Project>

@@ -40,6 +40,7 @@ namespace Game.Tests
             Test("the game starts and ticks at its own pace", t => t.StartsAndTicks()),
             Test("the picture is drawn", t => t.IsDrawn()),
             Test("every picture in Assets/Art can be drawn", t => t.PicturesCanBeDrawn()),
+            Test("the board has room for every line that somebody says", t => t.TalkHasRoom()),
             Test("the recorded tape ends in the same state", t => t.TapeReplays()),
             Test("F3 shows the debug line and hides it again", t => t.F3ShowsTheLine()),
             Test("F4 is slow motion", t => t.F4IsSlowMotion()),
@@ -1270,6 +1271,22 @@ namespace Game.Tests
                 "Assets/ABOUT.txt still tells of Pong, and the pause shows its keys: say there what this game is, and its keys");
             foreach ((string key, string does) in About.Game.Keys)
                 Check(Frame.Own.All(own => own.Key != key) || key == "Escape" && !Frame.Escape || key == "M" && !Frame.M, "Assets/ABOUT.txt names " + key + ", which the pause says by itself: " + does);
+            await Frames(1);
+        }
+
+        /// <summary>Assets/Talk.txt against the board of Words.Talk. What cannot be reached yet has to fit, too.</summary>
+        private async Task TalkHasRoom()
+        {
+            foreach (Talk.Moment one in Talk.Moments)
+            {
+                foreach ((string who, string says) in one.Lines)
+                {
+                    List<string> rows = Words.Rows(says);
+                    Check(rows.Count <= 3 && rows.All(row => Words.Wide(row, 23f) <= 590f) && Words.Wide(who, 20f) <= 590f,
+                        "the board has no room for this line: make two of it, each below the other. \"" + one.Name + "\", " + who + ": " + says);
+                }
+            }
+            Check(Words.Rows("One two").Count == 1 && Words.Rows(string.Concat(Enumerable.Repeat("seven words are in this long sentence ", 9))).Count > 3, "a long line is not broken into rows");
             await Frames(1);
         }
 

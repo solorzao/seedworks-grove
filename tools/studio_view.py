@@ -1145,6 +1145,16 @@ def _to_come(dir_, slug, state, asked, its_sketch):
     return {"since": since, "pictures": pictures, "sketch": plays} if pictures or plays else None
 
 
+def _talk(dir_, built):
+    """What is said in the game (Assets/Talk.txt), as the person reads it: out of its sketch while there is nothing else of it, "" when nobody talks."""
+    try:
+        there = None if built else sketch.of(dir_)
+        file = (there["copy"] if there else dir_) / godot_run.TALK
+        return _text(records.read_text(file), MAX_BRIEF) if file.is_file() else ""
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
 _SOUND = {}  # a chosen picture -> its time and size when nothing was wrong with it: the page asks every few seconds
 
 
@@ -1224,6 +1234,7 @@ def build():
                    "film": godot_run.film_in(g["dir"] / godot_run.FILM) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
+                   "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),

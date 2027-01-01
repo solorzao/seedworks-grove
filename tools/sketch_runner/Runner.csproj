@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="Runner.cs" />
     <Compile Include="$([MSBuild]::Escape($(SKETCH_RULES)))/**/*.cs" />
+    <EmbeddedResource Include="$([MSBuild]::Escape($(SKETCH_RULES)))/../Talk.txt" LogicalName="Text/Talk" Condition="Exists('$([MSBuild]::Escape($(SKETCH_RULES)))/../Talk.txt')" />
   </ItemGroup>
 
 </Project>

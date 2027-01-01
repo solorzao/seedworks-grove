@@ -127,6 +127,7 @@ import records  # noqa: E402
 
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
+TALK = "Assets/Talk.txt"  # what is said in the game: its rules read it (Assets/Sim/Talk.cs)
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
 BOOT_LIMIT = 120  # seconds without a new line, after which the boot test, or a part of it, is thought to hang: it names each test
@@ -1707,6 +1708,8 @@ def _player(game, home):
         raise Problem("SimTests/Measure.cs holds no stand-in that could play")
     (home / "SimTests").mkdir(parents=True)
     shutil.copytree(game / "Assets/Sim", home / "Assets/Sim")
+    if (game / TALK).is_file():
+        shutil.copyfile(game / TALK, home / TALK)
     for path in (*its, TEMPLATE / "SimTests/SimTests.csproj", TEMPLATE / "SimTests/Program.cs" if asked else PLAY):
         shutil.copyfile(path, home / "SimTests" / path.name)
     if asked:  # without the tests, which that program would begin when it is asked for nothing

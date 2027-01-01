@@ -18,6 +18,7 @@ work is finished, a ticket to be played and a blocked one are not named again af
 game (a blocked one also when it is blocked anew), and the parts that nobody has decided about only once in a stage: else the same
 question would come back the moment it is answered. So it is with a draft of a request or an experiment, when the choice "later" was taken.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
+While a question about "<game> story" is open no plan is written, for it is built on that. All else goes on.
 The first form carries the decision about the first stage itself (tools/question.py, `gate`). After that yes `plan` comes as soon as the person's
 pages say what the game is. What else is missing in the first stage is one small question, `concept`, asked once, and the plan does not wait for it.
 When nobody has answered the first form about a new game for five minutes, the pictures and the sketch are named all the same, from the idea
@@ -77,6 +78,9 @@ BEGINS = 120                    # seconds within which an agent that was started
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 FROM_IDEA = ", from your idea alone"  # what the person reads of a picture or a sketch that does not wait for their answers
 IDEAS = "suggestions"  # what a question is about that says what would do a game good: "<game> suggestions". "look" are the three pictures
+STORY = (". When the idea tells of somebody who finds out, looks for or brings back something: once more the designer agent, beside it, for its task \"Three ways the story "
+         "could go\". What it gives becomes a question of its own at once: %s, a field with \"into\": \"docs/design.md#Story\" and its stories as choices, each with its `text`. "
+         "Nothing but the plan waits for the answer")
 LOOKED = "looked at the game"  # so begins the note of a look that found nothing to ask about
 LATER_ID = "later"  # the choice in a question about a draft that leaves it as it is for now
 BELL = "python tools/whats_next.py --bell"
@@ -262,7 +266,8 @@ def _of_game(view, asked, slug, title, state, folder):
             "Commit that, before you ask about the plan. " if "tech-lead" not in roles and _no_look_planned(folder) else ""
         late = ". The game is there in part. So `then` says too: when they have chosen, the tech-lead agent writes a ticket that gives what is there this look" if any(
             t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]) else ""  # they wanted none of those that were there before it
-        add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") if look[1] else
+        add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") + (
+            "" if any("%s story" % slug in map(records.one_line, q["about"]) for q in asked) else STORY % _ask(slug, ["story"])) if look[1] else
             "The three are there: python tools/drafts.py show %s. Commit them. %sThen %s%s" % (place, first, _ask(slug, ["look"]), late) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
                 if sketch.alone(asked, slug, _drawn(folder)) else ""))
@@ -496,7 +501,7 @@ def _of_game(view, asked, slug, title, state, folder):
                 "%s. They have said yes to the first stage, so this is one small question with only what is missing, and no field with \"gate\". %sOpen: %s. Then %s") % (
                     show, "The plan waits for it: their pages do not say yet what the game is. " if silent else "The plan does not wait for it. ",
                     ", ".join(lacks) or "Hook and Core loop in docs/concept.md", _ask(slug, ["concept", *lacks])))
-        if silent:
+        if silent or not free("story"):  # a plan is built on the story, and they have not said yet which one it is
             return out
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
             add("plan", ["plan"], "Write the plan from your concept", (

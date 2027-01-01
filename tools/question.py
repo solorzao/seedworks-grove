@@ -62,6 +62,10 @@ words stand there then. That line is the studio's: `now` leaves it out, and an a
 Two questions never ask for the same heading at once, but for this one: the first form and the pictures may, when nothing stood there for the
 form, and both answers stay.
 
+A choice may be a way the story of the game could go: in a field with "into": "docs/design.md#Story" a choice may have a `text`, such as
+{"id": "a", "label": "The light that was lent", "means": "Quiet, and a little sad", "text": "Four or five short sentences."}. The page shows it
+below the label, and `write` puts the label and the text there. A page that has no such heading yet, in an older game, gets it with the answer.
+
 The first form about a game carries the decision about its first stage itself, in one field:
 {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "choices": [{"id": "yes", "label": "Yes, begin",
 "decides": "approve"}, {"id": "no", "label": "Not yet"}]}. Exactly one of its choices decides, no two of them read the same, the field has to be answered, and it goes to no page. Its `help` is always
@@ -102,6 +106,7 @@ MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "m
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
+STORY = "docs/design.md#Story"  # where the story of the game goes: its choices may have a text of the studio's own
 LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
 FIRST, YES = "concept", "approve"  # the only stage that a form decides about, and the only decision
 DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
@@ -210,8 +215,9 @@ def problems_of(spec, game_dir=None):
                 out.append("%s: 'wish' of the choice %r must be the id of a wish, such as \"W-1a2b3c\"" % (name, c["id"]))
             if c.get("decides", "") not in (("", YES) if field.get("gate") else ("",)):
                 out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'" % (name, c["id"], YES))
-            if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish"):
-                out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names" % (name, c["id"]))
+            if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish") and field.get("into") != STORY:
+                out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names, or is a story in a field with \"into\": \"%s\""
+                           % (name, c["id"], STORY))
         out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir)]
         if len(set(known)) != len(known):
             out.append("%s: two of its choices have the same id" % name)
@@ -358,6 +364,19 @@ def _as_written(words, stood):
     return "".join(line if line.strip() in there else re.sub(r"\A(\ufeff?[ \t]*)" + _FRAME, r"\1\\", line) for line in words.splitlines(keepends=True))
 
 
+def _on_page(choice):
+    """What a choice puts onto the person's page: its label, the words of their wish, or a story with its name."""
+    return "\n\n".join(t for t in ("" if choice["wish"] and choice["text"] else choice["label"], choice["text"]) if t)
+
+
+def _with_story(text, into):
+    """The page with the heading Story when an answer goes there: that of an older game has none."""
+    if into != STORY or any(h[0] == "Story" for h in _headings(text)):
+        return text
+    end = "\r\n" if "\r\n" in text else "\n"
+    return text.rstrip() + end * 2 + "## Story" + end
+
+
 def _look_of(text):
     """All that stands under "Look" on this page, the line about the picture too."""
     begins, ends = _under(text, LOOK.partition("#")[2])
@@ -419,7 +438,7 @@ def _with_now(spec, game_dir, project, known):
         if game_dir is None:
             raise Refused("field %r: 'into' needs the game whose page it is (--project-dir)" % f["id"])
         try:
-            text = _page(game_dir, name)[1]
+            text = _with_story(_page(game_dir, name)[1], f["into"])
             begins, ends = _under(text, heading)
         except Refused as e:
             raise Refused("field %r: 'into' names %s, and %s" % (f["id"], f["into"], e)) from None
@@ -776,8 +795,8 @@ def _pages_with(question):
     home, pages = _home(question["project"]), {}
     for f in question["fields"]:
         one = question["answers"].get(f["id"], {})
-        chosen, words = _chosen(f, one, "text") or _chosen(f, one), _lines(one.get("words", ""))
-        there, now = [_lines(c["text"] or c["label"]) for c in f["choices"]], _lines(f["now"])
+        chosen, words = next((_on_page(c) for c in f["choices"] if c["id"] == one.get("choice")), ""), _lines(one.get("words", ""))
+        there, now = [_lines(_on_page(c)) for c in f["choices"]], _lines(f["now"])
         last = max((t for t in there if (words + "\n").startswith(t + "\n") and (now + "\n").startswith(t + "\n")), key=len, default="")
         if chosen:
             words = words[len(last):].strip()  # what they chose the last time gives way to what they choose now
@@ -787,7 +806,7 @@ def _pages_with(question):
         if name not in pages:
             file, text = _page(home, name)
             pages[name] = [file, text, text]
-        text = pages[name][2]
+        text = _with_story(pages[name][2], f["into"])
         try:
             begins, ends = _under(text, heading)
         except Refused as e:

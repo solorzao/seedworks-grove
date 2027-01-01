@@ -395,6 +395,8 @@ p + .made { margin-top: 18px; }
 .texts summary svg { transition: transform .15s; }
 .texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
 .texts details[open] summary svg { transform: rotate(90deg); }
+.said { margin-top: 12px; }
+.said .acts { padding: 0 14px 12px; }
 .texts .paper { border: 0; border-radius: 0 0 12px 12px; max-height: min(60vh, 420px); }
 .take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 46px; }
 .asks { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -2869,6 +2871,13 @@ function textFold({ name, text }) {
   summary.dataset.key = "text/" + name;
   return el("details", "", summary, fromItsTop(paper));
 }
+/* What the figures of a game say, out of its one text. To have a line changed is a wish, as everything is. */
+function talkFold(g) {
+  if (!g.talk) return null;
+  const from = g.talk.search(/^## /m), fold = textFold({ name: "talk/" + g.slug, text: "# What is said in your game\n" + (from < 0 ? "" : g.talk.slice(from)) });
+  fold.append(el("div", "acts", button("btn small", "talk/" + g.slug, (e) => wishPanel(e.currentTarget, "talk", "Change what is said", g.slug), "Change a line")));
+  return el("div", "texts said", fold);
+}
 /* How a game stands whose window was opened from this page. */
 function howPlayed(slug, variant) {
   const p = studio.playing;
@@ -3612,7 +3621,7 @@ section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(se
       const line = plots.get(g.slug) || el("li"), early = !g.built;  // the game itself is nothing yet that one could play
       plots.set(g.slug, line);
       line.className = "plot" + (at ? " at" : "");
-      fill(line, [b, at ? [lookOf(g), sketchBox(g, d.above), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
+      fill(line, [b, at ? [lookOf(g), sketchBox(g, d.above), talkFold(g), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
         const f = button("front", "front/" + id, (e) => openDrawer(e.currentTarget, g.slug, id), el("b", "", TABS[id]), el("span", cls, cls === "on" ? el("i", "dot") : cls === "bad" ? icon("i-warn", 14) : null, text), icon("i-chev", 14));
         f.setAttribute("aria-haspopup", "dialog");
         return el("li", "", f);
