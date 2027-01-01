@@ -342,11 +342,11 @@ One JSON object per line:
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
 | `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py`, `tools/question.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note`, `question` when it was given in the first form, and `parts`, those that a yes on the page has made done (a `map.done` each) |
-| `question.asked` | `tools/question.py` | `ask`: a question stands on the dashboard | `question`, `title`, `text`, `fields`, `show`, `texts` (a fingerprint of each text in `show` and of each picture), `play`, `about`, `then` |
+| `question.asked` | `tools/question.py` | `ask`: a question stands on the dashboard | `question`, `title`, `text`, `fields`, `show`, `texts` (a fingerprint of each text in `show`, of each picture, and of each way for the story with the story itself), `play`, `about`, `then` |
 | `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`) |
 | `question.left_out` | `tools/question.py` | `write --leave-out`: words that answer nothing stay off the person's page | `question`, `fields` (their ids) |
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome` |
-| `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`), `text`, `title`, `about` |
+| `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`), `text`, `title`, `about` |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
 | `wishes.set` | `tools/running.py` | the same for what they wish in their own words: whether it goes into work without a second yes | `at_once` (true or false) |
@@ -355,7 +355,7 @@ One JSON object per line:
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/skills/build/SKILL.md` | the fix is in the game | |
-| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest (`tools/whats_next.py` names the line), anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
+| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest, a change in the story that was followed up, a game with no story to be told (`tools/whats_next.py` names these lines), anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits`; of a change in the story: `until`, the time of the last one that was followed |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).

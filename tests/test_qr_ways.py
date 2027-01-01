@@ -45,14 +45,16 @@ class WaysBase(PagesBase):
     """A planned game that tells a story, with its line."""
 
     def setUp(self):
-        super().setUp()
+        with mock.patch.object(fc, "_now", return_value=ago(hours=2)):
+            super().setUp()
         self.told()
         self.write("design.md", "Story", "The girl carries a lamp through the valley.")
         (self.game / "docs/drafts").mkdir(exist_ok=True)
         (self.game / "docs/spec.md").write_text("# Spec: Demo\n\n## 1. Rules\n- One walks.\n", encoding="utf-8")
         self.line = self.game / "docs/story.txt"
         self.line.write_text(LINE, encoding="utf-8")
-        self.slice()
+        with mock.patch.object(fc, "_now", return_value=ago(hours=1)):
+            self.slice()
         self.ticket("T-0001", "done", title="The way")
         self.ticket("T-0002", "ready", title="The storm")
 
@@ -363,8 +365,8 @@ class TheWordsTests(unittest.TestCase):
         for agent, tasks in (("designer", ("Another way for the story",)), ("tech-lead", ("The story as a line", "A change in the story"))):
             page = (REPO / ".claude/agents" / (agent + ".md")).read_text(encoding="utf-8")
             for task in tasks:
-                self.assertIn("\n## %s\n" % task, page)
-        self.assertIn("\n## Another way for your story\n", (REPO / ".claude/skills/run-studio/examples.md").read_text(encoding="utf-8"))
+                self.assertTrue("\n## %s\n" % task in page, task)
+        self.assertTrue("\n## Another way for your story\n" in (REPO / ".claude/skills/run-studio/examples.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

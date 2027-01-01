@@ -907,7 +907,7 @@ def _story(view, asked, slug, place, folder, roles, tickets, news):
             "another one.%s Go on with the next item meanwhile. The wish is taken up when the question stands") % (
                 place, w["id"], _listed(names[:2]), names[2], " %s is there and sound already." % _listed(there) if there else "")))
         return out
-    choices = [{"id": name[-1], "label": "<its name>", "means": "<what becomes better, and what is lost>", "story": "docs/drafts/%s.txt" % name, "decides": ["take-story " + name],
+    choices = [{"id": name[-1], "label": "<the name of %s>" % name, "means": "<what becomes better, and what is lost>", "story": "docs/drafts/%s.txt" % name, "decides": ["take-story " + name],
                 "outcome": "Your story goes like this from now on. The studio looks what that changes in your game."} for name in there[:3]]
     out.append(([w["id"]], "Show you %s in which your story could go" % ("two ways" if len(there) == 2 else "three ways"), (
         "They are drawn: %s. Commit them. Then %s, as in the example \"Another way for your story\", with this field: %s. Then python tools/wish.py take %s --answer \"<that the ways "
