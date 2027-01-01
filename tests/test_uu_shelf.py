@@ -3,6 +3,7 @@
 import json
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,6 +14,7 @@ for folder in ("tools", "dashboard", "tests"):
 from test_m_dashboard import RouteBase  # noqa: E402
 from test_m_studio_view import ViewBase  # noqa: E402
 from test_p_page_run import PageCase  # noqa: E402
+import godot_run  # noqa: E402
 import kit  # noqa: E402
 import shelf  # noqa: E402
 
@@ -91,6 +93,33 @@ class TheList(unittest.TestCase):
         self.assertEqual(sorted((shown | set(left)) - there), [], "a part that the kit no longer has")
         self.assertEqual(sorted(left), sorted(set(left) - shown), "it stands on the shelf, and is left out nowhere")
         self.assertTrue(all(len(why.split()) > 3 for why in self.all["left_out"]))
+
+
+class TheCuts(unittest.TestCase):
+    """How a picture of the shelf comes out of a sheet: `python tools/kit.py shelf`."""
+    def test_a_place_on_a_sheet_is_found_and_cut_around_its_middle(self):
+        sheets = {name: (int(across), int(wide), int(high)) for name, across, wide, high in re.findall(r'Sheet\("(\w+)", "[^"]*", (\d+), (\d+), (\d+)', kit.SHOW.read_text(encoding="utf-8"))}
+        for thing in shelf.read()["things"]:
+            with self.subTest(thing["id"]):
+                found, asked = shelf.pieces(thing["picture"]), re.findall(r"\d+", thing["picture"])
+                self.assertEqual(len(found), len(asked))
+                self.assertEqual(sum(piece["to_wide"] for piece in found), shelf.WIDE if found else 0)
+                for piece, at in zip(found, asked):
+                    across, wide, high = sheets[Path(piece["sheet"]).stem]
+                    left, top = 12 + (int(at) - 1) % across * (wide + 12), 54 + (int(at) - 1) // across * (high + 80)
+                    self.assertTrue(left <= piece["x"] and piece["x"] + piece["wide"] <= left + wide and top <= piece["y"] and piece["y"] + piece["high"] <= top + high, piece)
+                    self.assertAlmostEqual(2 * piece["x"] + piece["wide"], 2 * left + wide, delta=1)
+                    self.assertAlmostEqual(piece["wide"] / piece["high"], piece["to_wide"] / shelf.HIGH, delta=0.02)  # nothing is pressed together
+
+    def test_what_stands_on_no_sheet_is_not_cut(self):
+        self.assertRegex(shelf.cut(["railway", "journal", "nothing"]), r"\ANothing on a sheet is named for journal, nothing\. There are: .*\brailway\b")
+
+    @unittest.skipUnless(godot_run.binary(), "there is no Godot here")
+    def test_godot_cuts_it_small_enough_for_the_page(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(shelf.cut(["places"], folder), "")
+            raw = (Path(folder) / "places.webp").read_bytes()
+        self.assertEqual((raw[:4], raw[8:12], len(raw) <= shelf.MOST), (b"RIFF", b"WEBP", True))
 
 
 class TheCalls(unittest.TestCase):

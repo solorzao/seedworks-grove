@@ -3989,16 +3989,19 @@ function thingRows(key, { groups, things }, press, mark = "In your game", marks 
         const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tiles.length - 1 }[e.key];
         if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
-        if (tiles[to]) tiles[to].focus();
+        if (!tiles[to]) return;
+        tiles[to].focus({ preventScroll: true });
+        const left = tiles[to].offsetLeft - row.offsetLeft;  // by itself the browser would bring only a part of it
+        if (left < row.scrollLeft || left + tiles[to].offsetWidth > row.scrollLeft + row.clientWidth) row.scrollTo({ left: left - 5, behavior: smoothly() });
       });
       return b;
     });
     const row = el("ul", "row", tiles.map((b) => el("li", "", b)));
-    const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); return b; };
+    const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); b.tabIndex = -1; return b; };  // for the keyboard a row is one stop
     const pushes = el("div", "", push(-1, "Back", "\u2190"), push(1, "More", "\u2192"));
     row.dataset.hold = key + "/" + group.id;
     new ResizeObserver(() => { pushes.hidden = row.scrollWidth <= row.clientWidth + 1; }).observe(row);
-    const all = el("section", "gallery", el("header", "", el("h3", "", group.name), el("small", "keys", "The arrow keys go along the row."), pushes), row);
+    const all = el("section", "gallery", el("header", "", el("h3", "", group.name), el("small", "keys", "Along the row: \u2190 \u2192"), pushes), row);
     all.style.setProperty("--many", tiles.length);
     return all;
   }));
