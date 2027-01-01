@@ -54,19 +54,6 @@ namespace Game.Runtime
             on.TreeExiting += () => { Forget(); Free(); };
         }
 
-        /// <summary>The window shows Assets/Art/icon.svg, when there is one.</summary>
-        public static void ShowIcon()
-        {
-            using Stream file = typeof(Art).Assembly.GetManifestResourceStream("Art/icon");
-            if (file == null) return;
-            using StreamReader reader = new StreamReader(file);
-            using Image image = new Image();
-            string svg = reader.ReadToEnd();
-            if (image.LoadSvgFromString(svg) != Error.Ok) return; // the checks say what is wrong with it
-            image.LoadSvgFromString(svg, 128f / image.GetWidth());
-            DisplayServer.SetIcon(image);
-        }
-
         /// <summary>First in every _Draw: a draft of this size stands in the middle of the window, as large as it fits.</summary>
         public void Begin(Vector2 draft)
         {
