@@ -186,6 +186,17 @@ class LayTests(Older):
         self.assertEqual(["Assets/Game/Runner.cs"], older.lay(self.game)["own"])
         self.assertEqual(its, self.read("Assets/Game/Runner.cs"))
 
+    def test_what_a_game_had_put_into_the_runner_is_named_for_it_is_not_in_the_newest_one(self):
+        runner = member("Main", "PlayTheTape();", kind="public static void %s()")
+        write(self.root / KIT, {"SimTests/Program.cs": text("Program", runner)})
+        self.keep("The runner as it was")
+        write(self.root / KIT, {"SimTests/Program.cs": text("Program", runner.replace("PlayTheTape", "PlayAnyTape"))})
+        self.keep("The runner as it is")
+        write(self.game, {"SimTests/Program.cs": text("Program", runner, member("TheWholeRound", "HopToTheOtherSide();", kind="public static void %s()"))})
+        told = older.lay(self.game)
+        self.assertNotIn("TheWholeRound", self.read("SimTests/Program.cs"))
+        self.assertIn("`SimTests/Program.cs`: TheWholeRound", told["tests"])
+
     def test_a_second_time_there_is_nothing_left_to_do(self):
         older.lay(self.game)
         write(self.game, {"Assets/Game/InputSource.cs": NEW["Assets/Game/InputSource.cs"]})
@@ -202,6 +213,14 @@ class AskTests(Older):
                          "Shall it get them? The rules and the look stay as they are.", req["ask"])
         self.assertEqual([], request.approval_problems(self.game, rid, req)[0])
         self.assertTrue(older.is_offer(req))
+
+    def test_what_the_person_reads_names_no_file_and_says_what_it_costs(self):
+        with mock.patch.object(older, "lacks", lambda game: list(older.OFFERS)):
+            rid = self.ask()
+        req = request_schema.load_all(self.game)[0][rid]
+        self.assertNotRegex(json.dumps([req[key] for key in ("ask", "goal", "answers", "choice", "ruled_out", "done_when")]), r"\w/\w|\.(?:cs|json|txt|py)\b|hash")
+        self.assertIn("costs you nothing", req["choice"]["reason"])
+        self.assertIn("a long game that goes on where you closed it", req["ask"])
 
     def test_a_yes_makes_one_ticket(self):
         rid = self.ask()

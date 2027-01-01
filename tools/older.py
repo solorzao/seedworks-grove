@@ -46,8 +46,10 @@ OFFERS = (
     ("Assets/Game/Kit/Tune.cs", "", "a tune of its own", "a tune of the game's own plays, and the pause turns it down"),
     ("Assets/Game/Best.cs", "", "the best score that is kept",
      "the best score is there after the next start, also the one that was reached before (in a game without a score: how far somebody came)"),
+    ("Assets/Game/Kept.cs", "", "a long game that goes on where you closed it",
+     "a game that takes longer than a few minutes stands where it was closed, in the pause, and a short one begins anew as before"),
     ("Assets/Game/Trying.cs", "", "sliders for its numbers, to try out while you play",
-     "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does (the head of Assets/Sim/Numbers.cs)"),
+     "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does"),
 )
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"
@@ -331,14 +333,15 @@ def ask(game, again=False):
     draft.update({
         "goal": "%s gets what every new game has: %s" % (title, what), "topic": "uncatalogued", "gives": [offer[0] for offer in offers],
         "answers": [{"question": "Who asks for this?", "answer": "The studio offers it. Every new game begins with these things"}],
-        "choice": {"technique": GIVES, "engine_name": "the files of templates/godot-game", "cost": "none",
-                   "reason": "It lies ready and is tried. The studio puts it into your game and fits it to the game's colours and keys"},
+        "choice": {"technique": GIVES, "engine_name": "the same as in every new game", "cost": "none",
+                   "reason": "Every new game begins with these. The studio puts them into yours and fits them to its colours and keys. It costs you nothing but the time "
+                             "that the studio works on it, and you can play on meanwhile"},
         "ruled_out": [{"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
                       {"technique": "a second pause, or a second file for the best score", "reason": "what the game has of its own becomes one with this"}],
         "done_when": [{"outcome": "; ".join(some), "check": "godot-test", "evidence": "the boot tests of every game and of this one, and a picture"}
                       for some in (seen[:half], seen[half:]) if some] + [
                      {"outcome": "the rules are the same: every recorded game ends as before", "check": "sim-test",
-                      "evidence": "tests/expected.json and the tapes in tests/tapes are not changed, and every hash is the same"}]})
+                      "evidence": "each of them is played again and ends with the same number as before, and none is recorded anew"}]})
     records.write_atomic(path, records.request_bytes(draft))
     print("%s offers %s. The page shows it. Commit %s and the log." % (rid, what, path.name))
     return rid
@@ -391,11 +394,13 @@ def lay(game):
         mine = _text(its)
         if mine == new or path.suffix == ".uid":  # a file keeps the name that Godot knows it by
             continue
+        base = None if _id(mine) in ids else _base(root, ids, mine)
         if _id(mine) in ids or name == RUNS:
             put(name, new)
             told["newer"].append(name)
+            its_own = [one for one, _ in _members(mine) if one and one not in _names(base or mine) | _names(new)]
+            told["tests"] += ["`%s`: %s" % (name, ", ".join(its_own))] if its_own else []
             continue
-        base = _base(root, ids, mine)
         if base is None:
             told["own"].append(name)
             continue
@@ -458,7 +463,10 @@ def for_ticket(told, asked, whose, before):
         "tested in the two `EveryGame.cs`, so no second test of it is written. `Script` has to give what `tests/tapes/sample.json` holds (seed 12345, 600 ticks). `tests/` stays as it is: the same hashes are the proof." % (PLAYER, RUNS),
         "- builder: the marks; the pause in the colours of the game (`Frame.Wear`); the sounds and the tune of the game through `Kit/Sounds.cs`, so that the volumes "
         "of the pause hold for them, and no second player of sounds; one best score, `Best`, and when the game kept one in a file of its own, the value reached goes "
-        "over once; a pause or a key for the sound that the game had is taken out, for `Frame.cs` has both; the game's keys go through `InputSource` with a gamepad beside them; `Assets/ABOUT.txt` from the person's page, with the keys of this game. "
+        "over once; a pause or a key for the sound that the game had is taken out, for `Frame.cs` has both; the game's keys go through `InputSource` with a gamepad beside them; `Assets/ABOUT.txt` from the person's page, with the keys of this game; "
+        "what each number does in plain words (the head of `Assets/Sim/Numbers.cs`); only when a game takes longer than a few minutes `Kept.On()` in the view, and a view that "
+        "remembers something from tick to tick and does not stand on `Kit/Stage.cs` looks at the world in `Runner.Seen` too (the heads of `Kept.cs` and `SimRunner.cs`). A way of "
+        "its own to go on that the game has stays the only one. "
         "The rules (`Assets/Sim`) and the look stay as they are.",
         "- at the end: Escape opens the pause and the game stands still, a gamepad steers, the best score is there after the next start, and every recorded game ends "
         "with its old hash."] + (["- the game had changed these general tests, and now has them as every game. qa looks whether something of the game's own is lost. %s." % (
