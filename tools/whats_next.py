@@ -444,10 +444,11 @@ def _of_game(view, asked, slug, title, state, folder):
         add("story", *one)
     follows = _moments_of(folder, news_of_it)
 
-    shown, (took, by) = answers_about("look"), _look_taken(slug)
-    newer = took if took and not (shown and (by == shown[-1]["id"] or took <= shown[-1]["answered"])) else ""  # a click on the page of their game since they were asked
-    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(shown), _wished_real(slug, shown, took)
-    look = _drafts(folder, place, shown, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
+    events = studio_view.sound_events()
+    of_look, (took, in_which) = answers_about("look"), studio_view.look_taken(events, slug)
+    newer = took if took and not (of_look and (in_which == of_look[-1]["id"] or took <= of_look[-1]["answered"])) else ""  # a click on the page of their game since they were asked
+    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.for_real(slug, wish.read(events).values(), asked, took)
+    look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
     if look:
         first = "The plan was written before there were pictures, and no ticket asks for a look. So first take back a question about the plan that is open, and the " \
             "tech-lead agent gives the spec its section \"The look\", for whichever they choose, and the look to the tickets that draw something and are not begun. " \
@@ -551,7 +552,7 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved and t["id"] not in follows]  # which of them waits for which, only their own words say
-        unsaid = _not_chosen(folder, view, slug, tickets["list"], shown) if not newer else ""
+        unsaid = _not_chosen(folder, view, slug, tickets["list"], of_look) if not newer else ""
         # What every new game has goes into all of a game at once, so it is built alone. Behind a large ticket it held up eight others
         whole = next((t for t in sound if folder and t["request_ref"] and t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready", *BEGUN)
                       and free(t["id"]) and older.comes_with(folder, t)), None)
@@ -1308,19 +1309,6 @@ def _in_styles(folder, place, real=False):
         "Each choice with a picture gets its \"styles\" in the question, four to six, first the one that the designer suggests for it. " if names != [drafts.SCENE] else
         "It gets its \"styles\" in the question, four to six, and %s is among them each time%s. " % (
             question.REAL, ", here as the first, for that is what they want" if real else ". First stands the one that the designer suggests"))
-
-
-def _look_taken(slug):
-    """(when the person has taken a look for this game the last time, the question in which they did, "" when it was on the page of their game), ("", "") when they never did."""
-    found = [(e.get("ts") or "", e["data"].get("answer") or "") for e in studio_view.sound_events()
-             if (e.get("type"), e.get("actor"), e.get("project")) == ("style.taken", "human", slug) and isinstance(e.get("data"), dict)]
-    return found[-1] if found else ("", "")
-
-
-def _wished_real(slug, told, took):
-    """Their click on "See it as real as it gets" on the page of a flat game, {} without one, and as soon as a scene was shown to them, or they have taken a look, since then."""
-    its = wish.for_real(slug, studio_view.sound_events())
-    return {} if its and (took > its["made"] or any(question.SCENE in q["texts"] and q["asked"] > its["made"] for q in told)) else its
 
 
 def _drafts(folder, place, told, tickets, form=None, nobody=False, like="", newer="", wished=None):

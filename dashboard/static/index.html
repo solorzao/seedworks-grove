@@ -2821,7 +2821,7 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles, toStyles: g.to_styles, real: realNow(g) };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles, toStyles: g.to_styles };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);
@@ -5726,15 +5726,9 @@ function stylesFirst(g) {
       done: () => { const now = gameOf(g.slug); if (now) now.to_styles = { state: "waits", id: "" }; redraw("show"); } })),  // at once, for on a busy computer the card itself comes some seconds later
     el("p", "soft small", "From pixel art to as real as it gets. Your game began before there were styles, so they have to come into it first, and the studio asks for your yes to that. Nothing looks different until you choose a look."));
 }
-/* What is drawn flat cannot be shown as it would really look: one scene of it has to be built. So this click is a wish, and they decide when they see the scene.
-   "ask": they can wish for it. "asked": the studio has the wish. "": there is no need, or the scene waits for their word already. */
-function realNow(g) {
-  if (!g.styles || !g.styles.flat || (g.star && g.star.style === "real")) return "";
-  if (studio.questions.some((q) => q.project === g.slug && q.state === "open" && q.fields.some((f) => (f.choices || []).some((c) => c.picture === "docs/drafts/scene.cs")))) return "";
-  return studio.wishes.some((w) => w.project === g.slug && w.about === "style real" && w.state === "waits") ? "asked" : "ask";
-}
+/* What is drawn flat cannot be shown as it would really look: one scene of it has to be built. So this click is a wish, and they decide when they see the scene. */
 function realBox(g) {
-  const now = realNow(g);
+  const now = g.styles && g.styles.real;
   return !now ? null : now === "asked" ? el("p", "small", "You want to see your game as real as it gets. The studio builds one scene of it in three dimensions and shows it to you on this page. " + comesToIt())
     : el("div", "star-ask", writer("btn small", "styles/real", "See it as real as it gets", () => send("/api/wish", { project: g.slug, kind: "wish", title: "", about: "style real", text: "I want to see my game as real as it gets." },
       { where: () => byId("show"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => sayIn(() => byId("show"), " good", "The studio has your wish.") })),

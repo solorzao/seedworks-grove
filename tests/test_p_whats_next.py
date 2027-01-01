@@ -1143,13 +1143,16 @@ class TicketTests(NextBase):
 
     def test_a_game_with_a_real_piece_is_offered_what_every_new_game_has(self):
         key = "request demo what-new-games-have"
-        with mock.patch.object(whats_next.older, "to_offer", return_value=[whats_next.older.OFFERS[0]]):
+        with mock.patch.object(whats_next.older, "to_offer", return_value=list(whats_next.older.OFFERS)):
             self.ticket("T-0001", "done", kind="sketch")
             self.ticket("T-0002", "building")
             self.assertNotIn(key, self.now(), "it gets this with its first piece")
             self.ticket("T-0002", "done")
             self.assertIn(key, self.now())
-            self.assertIn("a pause with settings", self.one("request")["text"])
+            text = self.one("request")["text"]
+            places = [text.index(what) for _, _, what, _ in whats_next.older.OFFERS]  # the look first, for that is what they ask for most, and then all the rest that the game lacks
+            self.assertEqual(places, sorted(places))
+            self.assertLess(text.index("a look of your choice"), text.index("a pause with settings"))
         self.assertNotIn(key, self.now(), "it has all, or they were asked")
 
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):

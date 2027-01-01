@@ -370,10 +370,15 @@ class AGameThatIsThere(Listed):
         self.take()
         self.assertEqual(self.drafts(), [])
         self.assertNotIn("as real as it gets", self.one("build")["how"])
-        self.clicked()
+
+    def test_what_the_page_has_promised_them_is_built_also_when_they_take_another_look_meanwhile(self):
+        wid = self.clicked()
+        self.take()
+        self.assertEqual(len(self.drafts()), 1, "the page still says that it is being built")
+        wish.take(wid, "One scene of it is being built.")
         self.assertEqual(len(self.drafts()), 1)
         self.take("water")
-        self.assertEqual(self.drafts(), [])
+        self.assertEqual(self.drafts(), [], "they have read that answer, and have chosen")
 
 
 class TheWay(test_p_whats_next.PagesBase):
