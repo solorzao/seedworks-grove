@@ -708,7 +708,7 @@ def _imported_from(godot, made):
 
 def _built_from(made):
     """All that the build of a game goes by. When in doubt that is every file."""
-    names = [name for name in _names(made) if not name.startswith("tickets/")]
+    names = [name for name in _names(made) if not name.startswith("tickets/") or name.endswith(".cs")]
     if is_the_templates(made, PROJECT) and not any(name.endswith((".props", ".targets", ".rsp")) for name in names):
         names = [name for name in names if "/" not in name or not name.endswith(NOT_BUILT)]
     return sum_of(dotnet_here(made), _prints(Path(__file__).parent, [Path(__file__).name]), _prints(made, names))

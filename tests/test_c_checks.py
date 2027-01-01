@@ -511,9 +511,10 @@ class KeptTests(unittest.TestCase):
     def test_only_what_the_rules_and_their_tests_go_by_counts(self):
         self.assertEqual((self.built(), self.built()), (True, False))
         for name, again in (("Assets/Game/Art.cs", False), ("Assets/Scenes/Boot.tscn", False), ("tickets/T-0001.md", False), ("Assets/Sim/World.cs", True),
-                            ("Assets/Sim/New.cs", True), ("SimTests/Tests.cs", True), ("SimTests/SimTests.csproj.user", True), ("SimTests/SimTests.csproj", True),
+                            ("Assets/Sim/New.cs", True), ("Assets/Sim/tickets/Ticket.cs", True), ("Assets/Sim/obj/A.cs", True),
+                            ("SimTests/obj/A.cs", False), ("SimTests/Tests.cs", True), ("SimTests/SimTests.csproj.user", True), ("SimTests/SimTests.csproj", True),
                             ("Assets/Game/Art.cs", True)):  # with another project file any file may be in it
-            (self.game / name).parent.mkdir(exist_ok=True)
+            (self.game / name).parent.mkdir(parents=True, exist_ok=True)
             with open(self.game / name, "a", encoding="utf-8") as file:
                 file.write(" ")
             self.assertEqual((self.built(), self.built()), (again, False), name)

@@ -448,12 +448,12 @@ class Runner:
 
     def _goes_by(self) -> str | None:
         """All that the build of SimTests goes by, with warnings as errors: when in doubt every file of the game. None when that cannot be known."""
-        def names(folder: str) -> list[str]:  # a .user file in it counts, too
-            there = godot_run._names(self.game / folder, leave_out=lambda *_: {"bin", "obj", ".studio", ".git", ".godot", "tickets"})
-            return [f"{folder}/{name}" if folder else name for name in there]
+        def names(folder: str, out: tuple = ()) -> list[str]:  # a .user file counts, too, and so does what lies in Assets/Sim/obj: it is compiled
+            return [f"{folder}/{name}" for name in godot_run.everything(self.game / folder) if not name.startswith(out)]
         try:
             its = godot_run.is_the_templates(self.game, "SimTests/SimTests.csproj")
-            files = [*names("SimTests"), *names("Assets/Sim")] if its else names("")
+            files = [*names("SimTests", ("bin/", "obj/")), *names("Assets/Sim")] if its else names(
+                ".", (".studio/", ".git/", ".godot/", "bin/", "obj/", "SimTests/bin/", "SimTests/obj/"))
             return godot_run.sum_of(godot_run.dotnet_here(self.game), str(self.game), godot_run._prints(self.game, files),
                                     godot_run._prints(Path(__file__).parent, ["checks.py", "factory_common.py"]))
         except OSError:

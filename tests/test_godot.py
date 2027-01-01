@@ -965,7 +965,7 @@ class KeptTests(TempFolder):
         self.again(0, 0, "nothing has changed")
         code = self.game / "Assets/Game/Art.cs"
         for name, imports, builds in (("Assets/Game/Art.cs", 0, 1), ("Assets/Sim/World.cs", 0, 1), (godot_run.EVERY_GAME, 0, 1), ("Assets/Pictures/a.png", 1, 0),
-                                      (godot_run.SCENE, 1, 0), ("tests/expected.json", 0, 0), ("tickets/T-0001.md", 0, 0), ("docs/a.md", 0, 0),
+                                      (godot_run.SCENE, 1, 0), ("tests/expected.json", 0, 0), ("tickets/T-0001.md", 0, 0), ("tickets/a.cs", 0, 1), ("docs/a.md", 0, 0),
                                       ("Assets/Art/a.svg", 0, 1), ("project.godot", 1, 1), ("Game.csproj", 1, 1), ("global.json", 1, 1),
                                       ("Directory.Build.props", 1, 1)):
             self.write(name, "other")
