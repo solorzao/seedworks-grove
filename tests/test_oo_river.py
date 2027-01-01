@@ -94,6 +94,17 @@ static class Program
         Console.WriteLine($"rows {vines.All.Length > 300} {even} {Math.Abs(land.Height(70 * M + ax, 30 * M + az) - land.Height(70 * M - ax, 30 * M - az)) > 2 * M} {right} {apples.All.Length > 30} {vines.Every}");
         Spots wood = land.Strew(3, 400, 0, 0, 300);
         Console.WriteLine($"wood {wood.All.Length > 200} {wood.All.All(p => land.Dry(p.X, p.Z) && land.FromPath(p.X, p.Z) > 0)}");
+        Land high = new Land(500, 11, Land.Isle(0, 0, 1600, 3), Land.Hill(-70, -190, 200, 62), Land.Hill(70, -200, 200, 70), Land.Hill(0, -130, 150, 16), Land.Bay(-10, 285, 150),
+            Land.Lake(4, -128, 44, 19), Land.River(9, 4, -128, 14, -80, -18, -40, 6, 10, -22, 60, -6, 110, -14, 170, -12, 235));
+        int runs = 0, wet = 0, top = high.Lakes[0].High[0];
+        bool In(int x, int z) { return high.Water(x, z) > top - 60 && high.Bed(x, z) < top; }
+        for (int x = -60 * M; x < 70 * M; x += M) for (int z = -190 * M; z < -70 * M; z += M)
+        {
+            if (!In(x, z) || high.Bed(x, z) > top - 200) continue;
+            wet++;
+            foreach ((int dx, int dz) in new[] { (M, 0), (-M, 0), (0, M), (0, -M) }) if (!In(x + dx, z + dz) && high.Dry(x + dx, z + dz) && high.Bed(x + dx, z + dz) < top - 200) runs++;
+        }
+        Console.WriteLine($"rim {wet > 700} {runs}");
         Console.WriteLine($"nowhere {Wrong(() => Made(Land.River(9, 0, -110, 20, -60)))}");
         Console.WriteLine($"uphill {Wrong(() => Made(Land.Lake(0, -110, 40, 17), Land.Lake(0, 60, 30, 2), Land.River(9, 0, 60, 20, -40, 0, -110)))}");
     }
@@ -121,6 +132,9 @@ class RiverTests(unittest.TestCase):
 
     def test_a_lake_in_the_hills_holds_its_water(self):
         self.assertEqual(self.said["lake"], "17000 True True")
+
+    def test_no_water_of_a_lake_stands_over_lower_dry_land_where_its_river_falls_away(self):
+        self.assertEqual(self.said["rim"], "True 0")
 
     def test_a_path_crosses_the_river_on_a_bridge_and_through_a_ford(self):
         self.assertEqual(self.said["bridge"], "there 0 True", "how deep she went, and was she on the planks")

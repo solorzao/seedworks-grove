@@ -105,8 +105,9 @@ namespace Game.Sim
         private void Shore(int n, long beside, int level, long deep, bool open)
         {
             long h = _high[n], more = Math.Max(0, beside - 6 * M);
-            if (beside <= 0) h = Math.Min(h, level - deep);
+            if (beside <= 0) h = open ? Math.Min(h, level - deep) : Math.Clamp(h, level - deep * 2, level - deep);
             else if (!open) h = Math.Clamp(h, level + Math.Min(300, beside * 4 / 10) - more * 4 / 10, level + Math.Min(beside * 6 / 10, 300 + Math.Min(beside, 6 * M) * 35 / 100) + more);
+            if (!open && beside > 0 && _bank[n] <= Edge && _water[n] > level) h = Math.Max(h, _water[n] + Math.Min(300, _bank[n] * 4 / 10)); // the bank of a lake above it stays
             _high[n] = (int)h;
             if (beside < _bank[n] && beside <= Edge) _water[n] = level;
             _bank[n] = (int)Math.Min(_bank[n], beside);
@@ -145,6 +146,11 @@ namespace Game.Sim
                 for (int side = -1; side <= 1; side += 2) // it lies in the land, and not on it
                     lowest = Math.Min(lowest, Bed(x - (int)(dz * side * (half + 3 * M) / far), z + (int)(dx * side * (half + 3 * M) / far)));
                 most[i] = Math.Max(0, lowest - 600);
+            }
+            for (int i = 1, left = 0; i < many; i++) // it leaves a lake as high as the lake is, so that the lake keeps its bank
+            {
+                left = still[i] ? 9 : left - 1;
+                if (!still[i] && left > 0 && most[i - 1] > 0) most[i] = most[i - 1];
             }
             (int X, int Z) end = line[many - 1];
             if (!still[many - 1] && Math.Max(Math.Abs(end.X), Math.Abs(end.Z)) < Wide / 2 - 6 * Cell)
