@@ -43,7 +43,8 @@ namespace Game.Runtime
         private readonly List<ImageTexture> _old = new List<ImageTexture>(); // what was drawn a moment ago may still need them
         private readonly CanvasItem _on;
         private float _pixels; // for one unit of the draft
-        private float _settled; // the same, when the textures were made
+        private float _far; // the same without the camera
+        private float _settled; // and that, when the textures were made
         private int _still;
 
         /// <summary>From units of the draft to places in the window. The AffineInverse() of it says where in the draft the mouse is.</summary>
@@ -58,6 +59,16 @@ namespace Game.Runtime
         /// <summary>A round spot, white in its middle, that ends softly at its edge.</summary>
         public ImageTexture Round { get { return _round ??= Spot(); } }
 
+        internal float Loud = 1f; // less while a great moment is shown, and only for what stands on the screen
+        /// <summary>using Art.Aloud stays = new Art.Aloud(Screen); what is drawn until the end of the method stays all the same.</summary>
+        internal readonly struct Aloud : IDisposable
+        {
+            private readonly Art _art;
+            private readonly float _was;
+            public Aloud(Art art) { _art = art; _was = art.Loud; art.Loud = 1f; }
+            public void Dispose() { _art.Loud = _was; }
+        }
+        private Color? Seen(Color? tint) { return Loud >= 1f ? tint : new Color(tint ?? Colors.White, (tint ?? Colors.White).A * Loud); }
         internal const float Mark = 131072f; // pixels: see Kit/Light.cs
         internal bool Marked; // while it is night
         internal bool Floats; // as snow does
@@ -83,18 +94,21 @@ namespace Game.Runtime
             Begin((window - draft * scale) * 0.5f, scale);
         }
 
-        /// <summary>The same for a game with a camera of its own: where 0,0 lies on the node, and how long a unit is there.</summary>
-        public void Begin(Vector2 origin, float scale)
+        /// <summary>The same for a game with a camera of its own: where 0,0 lies on the node, and how long a unit is there. near: by how much of that
+        /// the camera has come nearer. That makes no picture smaller that was made already, or each would be made again whenever it goes to and fro.</summary>
+        public void Begin(Vector2 origin, float scale, float near = 1f)
         {
             Free();
             float pixels = scale * (_on.GetViewportTransform() * _on.GetGlobalTransform()).Scale.X;
-            _still = Mathf.IsEqualApprox(pixels, _pixels) ? _still + 1 : 0; // about: a node that turns has never quite the same
-            if (_pixels == 0f) _settled = pixels;
-            if (_still == Rest && !Mathf.IsEqualApprox(pixels, _settled))
+            float far = pixels / near;
+            _still = Mathf.IsEqualApprox(far, _far) ? _still + 1 : 0; // about: a node that turns has never quite the same
+            if (_pixels == 0f) _settled = far;
+            if (_still == Rest && !Mathf.IsEqualApprox(far, _settled))
             {
                 Forget(); // the window has its new size: all of them as sharp as they can be
-                _settled = pixels;
+                _settled = far;
             }
+            _far = far;
             _pixels = pixels;
             Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
             _share = 0f;
@@ -133,7 +147,7 @@ namespace Game.Runtime
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
             Place(at, turn, stretch);
-            _on.DrawTextureRect(picture.Texture, picture.Box, false, tint);
+            _on.DrawTextureRect(picture.Texture, picture.Box, false, Seen(tint));
             Place(Vector2.Zero);
         }
 
@@ -159,7 +173,7 @@ namespace Game.Runtime
             Place(at);
             for (int i = 0; i < 3; i++)
                 _on.DrawTextureRectRegion(picture.Texture, new Rect2(to[i], box.Position.Y, to[i + 1] - to[i], box.Size.Y),
-                    new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), tint);
+                    new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), Seen(tint));
             Place(Vector2.Zero);
         }
 

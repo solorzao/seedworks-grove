@@ -45,6 +45,8 @@ namespace Game.Runtime
         protected void Lamp(Vector2 at, float far, Color color, float strong = 1f, float flicker = 0.05f) { On.Lamp(at, far, color, strong, flicker); }
         protected void Ground(Func<float, float> path, Color above, Color below, Color? rim = null, float thick = 5f) { On.Ground(path, above, below, rim, thick); }
         protected void Shake(float units) { On.Shake(units); }
+        protected void Show(Vector2 place, float wide = 1.6f * Stage.W) { On.Show(place, wide); }
+        protected void Between(Vector2 a, Vector2 b) { On.Between(a, b); }
 
         /// <summary>When one comes here, each time: what happened here before is no news.</summary>
         public virtual void Begin() { }

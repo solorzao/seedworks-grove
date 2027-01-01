@@ -27,6 +27,7 @@ namespace Game.Runtime
         private Vector2 _tip;
         private string _key, _does = "";
         private float _shown;
+        internal float Loud = 1f; // an arrow fades while a great moment is shown
 
         public Dots(CanvasItem on, Art art) { _on = on; _art = art; }
 
@@ -73,6 +74,9 @@ namespace Game.Runtime
         /// <summary>In Paint: an arrow whose tip nods at this place, from above, or turned (radians).</summary>
         public void Arrow(Vector2 at, Color? color = null, float turn = 0f)
         {
+            if (Loud < 0.02f) return;
+            Color its = color ?? Colors.White;
+            its.A *= Loud;
             Vector2[] shape =
             {
                 new Vector2(0f, 0f), new Vector2(-20f, -22f), new Vector2(-8.5f, -22f), new Vector2(-8.5f, -44f),
@@ -82,10 +86,10 @@ namespace Game.Runtime
             _art.Bright = true;
             Vector2 nod = new Vector2(0f, -7f - 6f * Mathf.Sin(_tick * 0.11f)).Rotated(turn);
             _art.Place(at + nod + new Vector2(1.5f, 4f), turn);
-            _on.DrawColoredPolygon(shape[..7], new Color(0.05f, 0.13f, 0.22f, 0.28f));
+            _on.DrawColoredPolygon(shape[..7], new Color(0.05f, 0.13f, 0.22f, 0.28f * Loud));
             _art.Place(at + nod, turn);
-            _on.DrawColoredPolygon(shape[..7], color ?? Colors.White);
-            _on.DrawPolyline(shape, color ?? Colors.White, 2f, true); // smooth edges
+            _on.DrawColoredPolygon(shape[..7], its);
+            _on.DrawPolyline(shape, its, 2f, true); // smooth edges
             _art.Bright = was;
             _art.Place(Vector2.Zero);
         }

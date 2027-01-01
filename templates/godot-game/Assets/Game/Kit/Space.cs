@@ -11,7 +11,8 @@
 //   _space.Land(Isle.Island, grass, sand, rock)   Sea(shallow, deep)   At(g.X, g.Z): that place on the ground   High(x, z)
 //   _space.Grass(grass, flowers)   _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them
 //   in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
-//   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill
+//   in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill. In place of it, for as long as it lasts (Scene.cs):
+//   _space.Between(_girl.Head, _man.Head)   while they talk     Show(place, 30f)   a great moment, 30 m wide     Open(tower, 40f, g.Walked > 0)   the first seconds
 // Who walks there and what stands there, in three dimensions (one line each in Begin; what else they can do is at the head of Folk.cs, Village.cs, Shapes.cs)
 //   _girl = _space.Figure(Build.Child, 3, coat: red, hat: Hat.Wool)   in Live: _girl.Go(place); she walks by herself. Talks, Sits, Eyes, Wants, Take(), Reach()
 //   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
@@ -77,7 +78,7 @@ void fragment() {
             Sun.LookAtFromPosition(new Vector3(6f, 12f, 5f), Vector3.Zero, Vector3.Up);
             AddChild(Camera);
             Goes(Painted); // what is made of Models takes the light of the hour, too
-            if (GetParent() is Stage stage) stage.Ticked += Lives; // what walks, rocks and flies by itself
+            if (GetParent() is Stage stage) { stage.Ticked += Stages; stage.Ticked += Lives; stage.Ticked += Rests; } // the camera of a great moment; what walks, rocks and flies by itself
             _Process(0.0);
         }
 
