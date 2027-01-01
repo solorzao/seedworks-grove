@@ -147,6 +147,10 @@ Nothing of this needs a ticket. `Assets/Game/Frame.cs` says at its head what a g
 * **M** turns the sound off and on, **F11** is the whole screen and back.
 * What was set is there the next time (`Settings.cs`), and so is the best score: `Best.Take(points)` at the end of a round (`Best.cs`). No test,
   picture, recorded game or variant reads or writes either.
+* A game that takes longer than a few minutes goes on where somebody has closed it: `Kept.On();` in the `Begin` of its view (`Kept.cs`), and
+  nothing in its rules. It is written at the pause, when the game is closed and every half a minute, and the next time the game stands there
+  in the pause. Until a new game is two minutes old, "Begin again" reads "Back to where you were". When the rules or the numbers have
+  changed since, it begins anew and says so.
 * A gamepad is as good as the arrow keys, Space and Enter. `InputSource.cs` tells the rules of it as of keys, so it is on the tape.
 * `Assets/ABOUT.txt` tells somebody who plays what the game is, its keys and who made it. The pause reads it (`About.cs`).
 
