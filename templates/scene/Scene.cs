@@ -40,8 +40,8 @@ namespace Game.Runtime
         protected override void Live()
         {
             // The moment: she has come running down the jetty, and the ferryman holds out his hand. Go(where, what they look at).
-            Vector3 her = new Vector3(-2.7f, 3.05f, 2.6f), him = new Vector3(-1.3f, 2.95f, 0.1f);
-            _girl.Go(her, him); _dog.Go(new Vector3(-4.1f, 3.05f, 4.4f), her); _man.Go(him, her); _man.Feels = "waves";
+            Vector3 her = new Vector3(-2.7f, 2.99f, 2.6f), him = new Vector3(-1.3f, 2.95f, 0.1f); // on the planks, which go down towards the water
+            _girl.Go(her, him); _dog.Go(new Vector3(-4.1f, 3.03f, 4.4f), her); _man.Go(him, her); _man.Feels = "waves";
 
             // 3. The three views. The evening is the whole at another hour. Near shows a face: 3 to 5 metres away, as high as their eyes.
             string view = StudioStyles.View;

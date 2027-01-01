@@ -42,7 +42,8 @@ namespace Game.Runtime
         private Walker _who;
         private int _seen;
         private Mark _mark;
-        private Vector3 _to, _way = Vector3.Back;
+        private Vector3 _to;
+        private protected Vector3 _way = Vector3.Back;
         private Vector3? _face;
         private bool _there, _away;
         private Vector3 _last;
@@ -563,6 +564,7 @@ namespace Game.Runtime
 
                 Vector3 sole = Transform.AffineInverse() * foot.At, ankle = sole + new Vector3(0f, Legs * 0.1f, 0f);
                 float heel = foot.Part < 1f ? 0.9f * Mathf.Clamp(1f - 1.7f * foot.Part, -0.35f, 1f) * (0.35f + 0.65f * fast) : 0f;
+                if (Grown) ankle += Rolls(i, fast, ref heel);
                 Vector3 hip = _body.Transform * new Vector3(side * _hip, 0f, 0f);
                 _shoe[i].Position = Bend(_thigh[i], _shin[i], hip, ankle, Legs * 0.48f, Legs * 0.44f, 1f) - new Vector3(0f, Legs * 0.1f - 0.045f, 0f);
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
