@@ -98,6 +98,7 @@ import sys
 import tempfile
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -146,6 +147,8 @@ GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
 LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
+LOOKED = ".studio/looked.txt"  # what was said while the game was looked at after a landing
+DRESS = "The style of the game, and its letters"  # tools/drafts.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -1689,6 +1692,15 @@ def is_look(place, tid):
     return False
 
 
+def taken_by_them(place, tid, otherwise):
+    """Else Blocked: a ticket that makes new versions of a model goes on only when the person has taken one of them (C19)."""
+    if is_look(place, tid):
+        import versions  # here: it needs this file
+        if not any(one["ticket"] == tid and one["taken"] for one in versions.of(place.slug).values()):
+            raise Blocked("C19", "C19 human gates (P6): %s, for the person has taken no version yet, and which one goes into the game is theirs alone. Keep what "
+                          "is there with `python tools/models.py keep`, show it to them with `python tools/models.py ask`, and wait for their click." % otherwise)
+
+
 def no_sketch(place, *tids):
     """Raise Stop when one of these tickets is the sketch of a game."""
     for tid in tids:
@@ -1699,16 +1711,17 @@ def no_sketch(place, *tids):
 
 
 def _give_talk(game, given):
-    """What a game that began before there was talk lacks for it: the reader of Assets/Talk.txt, and the line that puts that into the program."""
+    """What a game that began before there was talk, or before there were styles, lacks for them: the reader of Assets/Talk.txt, and the lines that put that
+    and Assets/STYLE.txt into the program."""
     reader, project = "Assets/Sim/Talk.cs", game / "Game.csproj"
     if not (game / reader).exists():
         for name in (reader, reader + ".uid"):
             shutil.copy2(given / name, game / name)
-    text = project.read_bytes().decode("utf-8", "surrogateescape")
-    if "Text/Talk" not in text:
-        line = re.search(r"[^\n]*Text/Talk[^\n]*\n", (given / "Game.csproj").read_text(encoding="utf-8"))[0]
+    text, its = project.read_bytes().decode("utf-8", "surrogateescape"), (given / "Game.csproj").read_text(encoding="utf-8")
+    lines = [re.search(r"[^\n]*%s[^\n]*\n" % name, its)[0] for name in ("Text/Talk", "Text/STYLE") if name not in text]
+    if lines:
         before, last, behind = text.rpartition("</Project>")
-        new = ("  <ItemGroup>\n%s  </ItemGroup>\n\n" % line).replace("\n", "\r\n" if "\r\n" in text else "\n")
+        new = ("  <ItemGroup>\n%s  </ItemGroup>\n\n" % "".join(lines)).replace("\n", "\r\n" if "\r\n" in text else "\n")
         project.write_bytes((before + new + last + behind).encode("utf-8", "surrogateescape"))
 
 
@@ -1815,11 +1828,46 @@ def lay_later(place, copy):
     return said
 
 
-def letters_of(place, copy):
-    """Put the letters of the picture that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+def lay_style(place, copy):
+    """Dress the copy of a sketch in the style that the person has taken, or else in the one that the studio suggests (drafts.dress), and save these files
+    alone, for its builder may be at work on all others. Returns the commit, when there is one."""
     import drafts
     import letters
-    name = drafts.font_of(drafts.chosen(place.game))
+    import styles
+    try:
+        drafts.dress(place.game, copy.game)
+    except OSError as e:
+        raise Stop("%s could not be drawn in the style of the game: %s" % (copy.ticket, e))
+    paths = [place.prefix + path for path in (styles.STYLE, letters.FONT, letters.LICENCE, letters.ORIGINS) if (copy.game / path).is_file()]
+    if not paths or not git(copy.folder, "status", "--porcelain", "--", *paths).out.strip():
+        return None
+    git(copy.folder, "add", "--sparse", "--", *paths)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths, given=commit_text([DRESS], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
+def dress(game_dir):
+    """Dress every sketch of a game that is there or is being made as `lay_style` does: at the person's click, and when the builder asks for the picture.
+    Returns what is new, as sentences. Where git is in the way the sketch is dressed all the same, and its builder saves it with the rest."""
+    import drafts
+    import sketch
+    told = []
+    for its in (sketch.making(game_dir), sketch.of(game_dir)):
+        copy = its and sketch.copy_of(game_dir, its["ticket"])
+        if copy:
+            told += drafts.dress(game_dir, copy)
+            with contextlib.suppress(Stop):
+                place = find_place(game_dir)
+                lay_style(place, copy_for(place, its["ticket"]))
+    return told
+
+
+def letters_of(place, copy):
+    """Put the letters of the picture and the style that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+    import drafts
+    import letters
+    import styles
+    name = drafts.font_of(drafts.chosen(place.game), styles.chosen(place.game))
     return bool(name) and letters.lay(copy.game, name)
 
 
@@ -1921,7 +1969,7 @@ def create(place, tid, from_main=False, after=None):
                 tid, after, after, command(place, "create", tid)))
         start = _handed_over(place, tid, after, head) if after and not own else head
         on = {"after": after} if after and not own else {}
-        lay = [(lay_sketch, LAID)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
+        lay = [(lay_sketch, LAID), (functools.partial(lay_style, place), DRESS)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
             (functools.partial(lay_grown, place, grown), GROWN)] * bool(grown) + [
             (functools.partial(lay_letters, place), LETTERS)] * (fields.get("kind") not in older.NO_PIECE)
         laid = _make(place, copy, start, old, bool(own), lay)
@@ -2625,7 +2673,17 @@ def update(place, tid, back=False):
 
 
 # --------------------------------------------------------------------------- verify
-def verify(place, tid):
+def _beside_its_star(place, copy, tip, said, godot, otherwise):
+    """What QA has seen of the game beside the picture that the person has chosen: for the event, {} when there is nothing to say."""
+    import star
+    since = git(copy.folder, "log", "-1", "--format=%ct", tip, "--", *(place.prefix + one for one in ("Assets/Game", "Assets/Art"))).out
+    text, lacks = star.held(copy.game, said, int(since or 0)) if godot else (None, "")
+    if lacks and (place.role == "qa" or said):
+        raise Stop("%s: %s." % (otherwise, lacks))
+    return {} if text is None else {"star": text}
+
+
+def verify(place, tid, star=None):
     """Record the yes of whoever asks to what is saved at this moment, when the checks pass on it. They take minutes, and other tickets are
     saved meanwhile. So all that could have changed since is looked at once more behind them."""
     role, otherwise = place.role, "%s cannot have a yes" % tid
@@ -2637,6 +2695,7 @@ def verify(place, tid):
             copy, tip, _ = _to_say_yes_to(place, tid, otherwise)
             back = _sent_back(place, tid)
         godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
+        beside = _beside_its_star(place, copy, tip, star, godot, otherwise)
         print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
         checks = check(place, copy, tip, godot, otherwise, ": not all checks pass on what is saved (%s). When the fault is in a test or in "
                        "the hash of a recorded game, qa mends it, saves, and says yes to that. Else the ticket goes back to the builder, with "
@@ -2649,7 +2708,7 @@ def verify(place, tid):
                 raise Stop("%s: something was saved in its copy while the checks ran (%s). Look at that, and run this again." % (otherwise, now[:7]))
             told_left_out(place, copy)
             lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
-                                       checks=checks, godot=godot, checked_with=by))
+                                       checks=checks, godot=godot, checked_with=by, **beside))
     if lost:
         raise Stop("the yes was not recorded: %s." % lost)
     print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s" % (role, tid, tip[:7], named(own)))
@@ -2705,6 +2764,7 @@ def _to_say_yes_to(place, tid, otherwise):
     if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
         raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
                    "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
+    taken_by_them(place, tid, otherwise)
     copy = settled_copy(place, tid, "nobody could tell what the yes is for")
     main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
     own = own_commits(place, tip, main)
@@ -2780,8 +2840,8 @@ def land(place, tid, without_godot=False):
        (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
        meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
-    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), and the copy
-       and its branch go (`finish`).
+    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), or a new one of the
+       game is begun when that does not show all of it (`look_anew`), and the copy and its branch go (`finish`).
     """
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
@@ -2802,6 +2862,7 @@ def land(place, tid, without_godot=False):
         if lacks:  # it could not go to done
             raise Blocked("C1", "C1 ticket contract (P1): %s, for nothing stands in these sections of the ticket: %s. Write "
                           "them first." % (otherwise, ", ".join(lacks)))
+        taken_by_them(place, tid, otherwise)
         copy = settled_copy(place, tid, "it cannot land")
         begun = under_way(place.top)
         if begun:
@@ -3183,7 +3244,10 @@ def finish(place, copy, commit, yes, checks, godot):
         return 0
     import album  # here, as godot_run above
     album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
-    keep_look(place, copy)
+    its, news_since = keep_look(place, copy), [e.get("ts") or "" for e in kept_events(place) if e.get("type") == "ticket.landed" and e.get("ticket") != tid]
+    if godot is not False and (its is None or max(news_since, default="") > its):  # what came into the game after the picture was made is not in it
+        with contextlib.suppress(OSError):
+            look_anew(place.game)
     import grow
     with contextlib.suppress(OSError):
         grow.landed(place.game, tid)
@@ -3207,18 +3271,19 @@ def finish(place, copy, commit, yes, checks, godot):
 def keep_look(place, copy):
     """The picture that qa has made of the copy (tools/godot_run.py picture) is how the game looks now, and the dashboard shows it. It keeps its
     own time, so one that is older than the game's stays behind. The film of the same moment goes along, and an old one never stays beside a
-    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. A landing never fails for it."""
+    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. One with nothing to see on it stays behind, too.
+    Returns when the picture was made that is there from this copy now, as the log writes a time, or None. A landing never fails for it."""
     import godot_run
     made, its = (game / ".studio" / "look.png" for game in (copy.game, place.game))
     with contextlib.suppress(OSError):
-        if made.is_symlink() or not made.is_file():
-            return
+        if made.is_symlink() or not made.is_file() or godot_run.blank(made):
+            return None
         plays, kept = godot_run.shows_play(made), godot_run.shows_play(its)
         if its.exists() and its.stat().st_mtime >= made.stat().st_mtime and (kept or not plays):
-            return
+            return None
         if kept and not plays:
             print("The person's page keeps its picture and its film of the game: they show somebody who plays, and nobody does in those of this copy.")
-            return
+            return None
         its.parent.mkdir(exist_ok=True)
         shutil.copy2(made, its.with_name("look.new"))
         # Windows refuses it while the page reads the old one
@@ -3229,6 +3294,17 @@ def keep_look(place, copy):
         if film.is_file() and not film.is_symlink():
             shutil.copy2(film, its.with_name("film.new"))
             records._past_a_meeting(lambda: os.replace(its.with_name("film.new"), its.with_name(film.name)))
+        return datetime.fromtimestamp(its.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return None
+
+
+def look_anew(game):
+    """Let a program of its own play a round of the game as it is now, for its picture and its film on the person's page (tools/godot_run.py), and wait for
+    nothing. What it says lies in LOOKED."""
+    if not (game / "Assets" / "Game").is_dir():  # nothing is drawn in it
+        return
+    (game / LOOKED).parent.mkdir(exist_ok=True)
+    fc.on_its_own([fc.TOOLS_DIR / "godot_run.py", "picture", game, "--played"], game / LOOKED)
 
 
 def _commit_the_end(place, tid, news):
@@ -3391,6 +3467,8 @@ def main(argv=None):
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")
         if name == "update":
             s.add_argument("--put-back", action="store_true", help="take back what was brought in and is not saved")
+        if name == "verify":
+            s.add_argument("--star", metavar="close", help="how the game looks beside the north star of the person's choice: close, or what is different, in one sentence for them")
         if name == "land":
             s.add_argument("--without-godot", action="store_true", help="there is no Godot here, and it lands all the same")
         if name == "remove":
@@ -3410,7 +3488,7 @@ def main(argv=None):
             no_sketch(place, tid)
         no_sketch(place, getattr(a, "after", None))
         mend(place, place.top)
-        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": verify, "list": lambda place, _: list_copies(place),
+        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": lambda *it: verify(*it, a.star), "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except (Stop, OSError) as e:  # OSError: a full disk, a file that stays closed. To run the command again does no harm

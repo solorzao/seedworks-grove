@@ -49,14 +49,14 @@ namespace Game.Runtime
                 Vector2 before = all[i] - all[i - 1], after = all[i + 1] - all[i];
                 float round = Mathf.Min(soft, 0.5f * Mathf.Min(before.Length(), after.Length()));
                 Vector2 from = all[i] - before.Normalized() * round, to = all[i] + after.Normalized() * round;
-                int steps = round > 0.2f * Mathf.Min(before.Length(), after.Length()) ? 4 : 1;
+                int steps = round > 0.2f * Mathf.Min(before.Length(), after.Length()) && !Style.Now.Folded ? 4 : 1;
                 for (int s = 0; s <= steps; s++)
                 {
                     float t = s / (float)steps;
                     side.Add((from.Lerp(all[i], t).Lerp(all[i].Lerp(to, t), t), Right(before).Lerp(Right(after), t).Normalized()));
                 }
             }
-            int around = Mathf.Clamp((int)(8f + 10f * Mathf.Sqrt(widest)), 8, 28), first = _points.Count;
+            int around = Style.Now.Folded ? 7 : Mathf.Clamp((int)(8f + 10f * Mathf.Sqrt(widest)), 8, 28), first = _points.Count;
             foreach ((Vector2 point, Vector2 normal) in side)
                 for (int a = 0; a <= around; a++)
                 {
@@ -90,7 +90,7 @@ namespace Game.Runtime
         /// <summary>A ball (size: how far to the side, up, and to the front), with its middle there. bumps 0.15 and a number make a stone or the crown of a tree of it.</summary>
         public void Pebble(Color color, Vector3 at, Vector3 size, float bumps = 0f, int number = 0, int fine = 2)
         {
-            (Vector3[] ball, int[] corners) = Sphere(fine);
+            (Vector3[] ball, int[] corners) = Sphere(Style.Now.Folded ? Math.Min(fine, 1) : fine);
             Vector3[] made = new Vector3[ball.Length], normals = new Vector3[ball.Length];
             Vector3 one = new Vector3(2.1f + Part(number, 1), 1.9f + Part(number, 2), 2.3f + Part(number, 3)), many = one * 2.1f;
             float begin = 6f * Part(number, 4);
@@ -119,11 +119,11 @@ namespace Game.Runtime
             for (int i = 0; i + 1 < line.Length; i++)
             {
                 Vector3 before = line[Math.Max(0, i - 1)], after = line[Math.Min(line.Length - 1, i + 2)];
-                int steps = line.Length == 2 ? 1 : 4;
+                int steps = line.Length == 2 ? 1 : Style.Now.Folded ? 2 : 4;
                 for (int s = 0; s < steps; s++) way.Add(line[i].CubicInterpolate(line[i + 1], before, after, s / (float)steps));
             }
             way.Add(line[^1]);
-            int around = Mathf.Clamp((int)(4f + 30f * Mathf.Max(from, to)), 5, 10), first = _points.Count, rings = 0;
+            int around = Style.Now.Folded ? 5 : Mathf.Clamp((int)(4f + 30f * Mathf.Max(from, to)), 5, 10), first = _points.Count, rings = 0;
             Vector3 side = Vector3.Zero;
             void Ring(Vector3 at, Vector3 ahead, float thick, float along)
             {
@@ -340,7 +340,7 @@ namespace Game.Runtime
         // As Soft is, but with the colours of each point, so that a whole house is one object. What sways goes by the tick (now).
         private static readonly Shader PaintedShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform float night = 0.0; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
-uniform float stands = 0.0; varying vec3 n; varying vec3 shade; varying vec3 there; varying flat vec2 root;
+uniform float stands = 0.0; varying vec3 n; varying " + Whole + "vec3 shade; varying " + Whole + @"vec3 there; varying flat vec2 root;
 " + Clears + Noise + Breeze + Painting + Looks + @"
 vec3 linear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }
 void vertex() {
@@ -360,6 +360,7 @@ void vertex() {
 }
 void fragment() {
   " + Clear + @"
+  NORMAL = lies(NORMAL, VERTEX);
   float t = tone(0.5 + 0.5 * dot(facing(normalize(n), VERTEX, INV_VIEW_MATRIX), sun));
   vec3 c = COLOR.rgb;
   if (stands > 0.5) c = worn_thing(c, there, root, normalize(n).y, UV.y);

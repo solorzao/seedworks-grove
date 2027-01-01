@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next", "newer")
+         "question", "wish", "running", "whats_next", "newer", "story", "models", "styles")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -227,6 +227,8 @@ THROUGH = [
     ("person", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary 'yes'"),
     ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/running.py plans at-once; python tools/running.py wishes at-once; python tools/running.py awake off; python tools/newer.py bring"),
     ("person", "studio", "curl -d '{{}}' http://127.0.0.1:8737/api/answer; echo '# more' >> games/pong/docs/concept.md"),
+    ("person", "studio", "python tools/styles.py take games/pong water b"), ("person", "studio", "echo pixel > {out}/STYLE.txt; echo x > games/pong/docs/start.md"),
+    ("designer", "studio", "python tools/styles.py --as designer show games/pong a b c --in water,pixel && python tools/styles.py --as designer list"),
     ("person", "studio", "python tools/game_map.py mark --project-dir games/pong sound needed && python tools/experiment.py decide E-0001 a"),
     ("person", "studio", "git add -A && git commit -qm 'Ship it' && git push && git push --force-with-lease"),
     ("person", "studio", "git merge ticket/pong-T-0001; git worktree remove games/.worktrees/pong-T-0001; git config user.name x"),
@@ -536,7 +538,10 @@ BLOCKED = [
     ("C19", "qa", "studio", "cmd.exe /c \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     ("C19", "qa", "studio", "powershell -Command \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     *(("C19", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/%s -d '{{}}'" % name) for name in (
-        "answer", "wish", "experiment", "run", "play")),
+        "answer", "wish", "experiment", "run", "play", "models")),
+    ("C3", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/story -d '{{}}'"),
+    ("C3", "tech-lead", "studio", "python tools/story.py take games/pong story-1a"),
+    ("C3", "designer", "studio", "python tools/story.py change games/pong a.json --answer Q-3fa1c2"),
     ("C19", "helper", "powershell", "irm http://127.0.0.1:8737/api/run -Method Post -Body '{{\"do\": \"go-on\"}}'"),
     ("C19", "helper", "powershell", "git show -m \"$(irm http://127.0.0.1:8737/api/run -Method Post)\""),
     ("C19", "qa", "studio", "python tools/question.py answer Q-3fa1c2 a.json"),
@@ -545,6 +550,13 @@ BLOCKED = [
     ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a"),
     ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a --answer Q-3fa1c2"),
     ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/newer"),
+    # how the game looks: nobody writes it by hand, and only the person chooses it
+    ("C3", "builder", "copy", "echo pixel > Assets/STYLE.txt"), ("C3", "person", "game", "sed -i '1s/.*/comic/' Assets/STYLE.txt"),
+    ("C3", "designer", "game", "cp {out}/a.webp docs/star/whole.webp"), ("C3", "person", "studio", "mkdir -p games/pong/docs/star && cp {out}/a.webp games/pong/docs/star"),
+    ("C3", "tech-lead", "game", "rm -rf docs/star"), ("C3", "helper", "powershell", "Set-Content assets/style.txt pixel"),
+    ("C3", "qa", "copy", "python -c \"open('Assets/STYLE.txt', 'w').write('toy')\""),
+    *(("C19", who, "studio", "python tools/styles.py take games/pong water b" + more) for who in ("designer", "builder", "helper") for more in ("", " --answer Q-3fa1c2")),
+    *(("C19", "helper", "studio", "curl -d x http://localhost:8737/api/" + name) for name in ("styles", "story")),
     *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
@@ -627,6 +639,7 @@ BLOCKED = [
 
 # A studio tool that an agent starts: <> stands where `--as` and who it is must come in, and [...] is what must go.
 SAID = [
+    ("tech-lead", "studio", "python tools/story.py<> check games/pong && python tools/story.py<> add games/pong 'The storm' --piece T-0003"),
     ("qa", "studio", "bash {out}/with.sh python tools/ticket.py<> list"), ("qa", "studio", "screen -dmS a python tools/ticket.py<> list"),
     ("qa", "studio", "python tools/ticket.py<> list --project-dir games/pong"),
     ("qa", "studio", "python3 tools/ticket.py<>"),
@@ -697,13 +710,13 @@ UNWATCHED = [  # sessions in which the studio's hooks would not run
 ]
 
 
-def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, real=protect_tests.decide):
+def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, certain=True, real=protect_tests.decide):
     """The file guard with the rule that no agent, whatever its role, writes a request, an experiment's record, tuning.json or the map
     by hand (C25, C27, C28). A stand-in for that rule: so these tests hold with a file guard that has it and with one that lacks it."""
     name = path.rpartition("/")[2]
     control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else
                "C28" if name == "game-map.json" else None)
-    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session)
+    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session, certain)
 
 
 class ShellCase(Base):
@@ -1974,17 +1987,15 @@ class HookTests(ShellCase):
         self.assertEqual(self.run_it("qa", "game", "rm Assets/Sim/Gone.cs.uid")[0], "through")
 
     def test_a_copy_to_try_something_in_is_made_anew(self):
-        """C24: such a copy of a game comes and goes as a whole. One file of Godot's in it is changed by nobody, as in the game."""
+        """C24: such a copy of a game comes and goes as a whole, and a file of Godot's in it is written like any other (test_rr_guard.py)."""
         (self.root / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
         shutil.copytree(self.real, self.out / "try")
         for who in ("builder", "qa", "helper", "person"):
             for command in ("cp -r Assets {out}/try/", "rm -rf {out}/try/* && cp -r . {out}/try/", "rm -rf {out}/try && cp -r . {out}/try",
-                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes"):
+                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes", "echo x > {out}/try/Assets/Scenes/Boot.tscn",
+                            "sed -i 's/a/b/' {out}/try/project.godot"):
                 with self.subTest(who=who, command=command):
                     self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "through")
-            for command in ("echo x > {out}/try/Assets/Scenes/Boot.tscn", "sed -i 's/a/b/' {out}/try/project.godot"):
-                with self.subTest(who=who, command=command):
-                    self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "C24")
         (self.real / "docs" / "concept.md").write_text("mine\n")
         shutil.copytree(self.root, self.out / "studio2")  # another studio is none, also behind one that is
         self.assertEqual(self.run_it("helper", "studio", self.fill("rm -rf {out}/studio2"))[0], "through")  # that agent works on the studio itself

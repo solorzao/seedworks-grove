@@ -167,6 +167,7 @@ namespace Game.Runtime
                     corners[at] = a; corners[at + 1] = corners[at + 3] = b; corners[at + 2] = corners[at + 5] = a + 1; corners[at + 4] = b + 1;
                 }
             }
+            Art.Throws(line);
             Art.Place(Vector2.Zero);
             RenderingServer.CanvasItemAddTriangleArray(To.GetCanvasItem(), corners, points, colors);
             DrawPolyline(line, rim ?? above, thick, true);

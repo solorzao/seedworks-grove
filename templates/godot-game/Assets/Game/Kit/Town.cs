@@ -46,7 +46,7 @@ namespace Game.Runtime
     {
         private static readonly Shader CobbleShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform vec3 stone : source_color = vec3(0.68, 0.64, 0.58); uniform vec3 sun = vec3(0.54, 0.81, 0.36);
-varying vec3 at; varying vec3 n; varying vec3 shade;
+varying vec3 at; varying vec3 n; varying " + Whole + @"vec3 shade;
 " + Noise + Breeze + Painting + @"
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; n = NORMAL; shade = cloudy(at); }
 void fragment() {

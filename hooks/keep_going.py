@@ -130,6 +130,7 @@ def asks(running, call, who, now):
         running.asks(who, agent, running.name_of(call), what_of(call), "" if stands else running.later(pause))
     if stands:
         return None
+    from shell_guard import NO_YES
     there = running.window()
     while 0 <= running.age(now) < pause:
         time.sleep(LOOK)
@@ -139,10 +140,8 @@ def asks(running, call, who, now):
         running.went_on(who, agent, running.name_of(call))
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny", "message": (
         NOBODY + " whether this may be done. The studio works by itself here, and nobody was there to "
-        "answer, so the answer is no. Do without it, and do not try to get the same in another way. Go on with everything else. When your work "
-        "cannot go on without it, " + (
-            "end your work and say what you need and why." if agent else
-            "put onto the dashboard what you need and why (python tools/question.py ask), and go on with something else."))}}}
+        "answer, so the answer is no. Do without it, and do not try to get the same in another way. " + (
+            "Go on with everything else. When your work cannot go on without it, end your work and say what you need and why." if agent else NO_YES))}}}
 
 
 def left_undone(running, fc, call):
