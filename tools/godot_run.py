@@ -128,9 +128,10 @@ EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
 WORK = "studio-godot-"  # so begins the name of a temporary folder with a copy of a game
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
-PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5, and one more for every
+PICTURE_LIMIT = 150  # seconds for a picture, which takes about 5, and one more for every
 SLOWEST = 10  # ticks: so few come in a second when each is drawn without a graphics card on a busy computer
 PICTURE_MOST = 480  # seconds: an agent's shell ends a command after 600, with the import and the build in it, and then nobody reads why
+PICTURE_SAVING = 30  # the last of these seconds: nothing more is drawn, and the moments that are there are saved
 AFRESH = {"MESA_SHADER_CACHE_DISABLE": "true"}  # Mesa draws without what it kept, which may be for another processor (docs/engine-seams.md)
 SHORT = 3  # seconds: nobody has played a game whose window was open for less
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
@@ -189,6 +190,8 @@ _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
+_MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
+_FILMED = re.compile(r"^@ film (\d+)\n", re.M)  # and how many lie in the film
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 # The list of the tests, and the one place that goes through it: in EveryGame.cs, or in BootTest.cs in a game from before there was one. In a
 # copy `prepare` gives the list another name, and its own name to a part of it, all in the one line, so that .NET names the right lines of
@@ -1713,7 +1716,7 @@ def _too_long(ran, ticks):
     """What to say of a picture that did not come in time: how far the game was, and what would fit. Fewer ticks get less time,
     and a quarter of that is left over."""
     came = max(map(int, _CAME_TO.findall(ran.out)), default=0)
-    fits = max((n for n in range(10, came, 10) if n * ran.seconds / came <= _time_for(n) * 3 / 4), default=0)
+    fits = max((n for n in range(10, came, 10) if n * ran.seconds / came <= (_time_for(n) - PICTURE_SAVING) * 3 / 4), default=0)
     return (f"it had come to tick {came} of {ticks}. "
             + (f"Ask for fewer ticks: --ticks {fits} should fit" if fits else "So fewer ticks would not help: it hangs, or this computer is very busy"))
 
@@ -1764,7 +1767,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     """Play a copy of the game for so many ticks, with nobody at the keys or as it was recorded in `tape`, and save what its window
     shows then. `ticks` is one number or a list of them. On Windows and on a Mac the window opens for a moment. Returns a Problem
     when something was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong. When the drawing
-    crashes without a graphics card, it is tried once more."""
+    crashes without a graphics card, it is tried once more. When the time is nearly up, the moments that are there are saved."""
     game, godot = _game(game_dir), _godot()
     if tape and (tuning or variant):
         raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
@@ -1800,6 +1803,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         of = of if (game / ".studio" / "prepared" / of).is_dir() else ""  # somebody has changed the game meanwhile
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
+               f"--seconds={limit - PICTURE_SAVING}",
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
                *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
                *values.given]
@@ -1810,6 +1814,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             ran = run(cmd, work / "game", limit, values.listen, also={**also, **AFRESH})
             if ran.code == 0:
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
+        missing = [int(n) for found in _MISSING.findall(ran.out) for n in found.split(",")]
+        came, ticks = max(ticks), [tick for tick in ticks if tick not in missing]
         there = (work / "picture.png").is_file()
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -1826,15 +1832,19 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
                 new = (game / FILM).with_suffix(".new")  # the page would show also the half of it, and never ask again
-                new.write_bytes(as_film((work / "film.png").read_bytes(), len(film), of=of))
+                new.write_bytes(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of))
                 os.utime(new, (began, began))
                 records._past_a_meeting(lambda: new.replace(game / FILM))
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
-    late = _too_long(ran, max(ticks)) if ran.code is None else None
-    for line in (_CAME_TO, _ACROSS, _FULLEST):
+    late = _too_long(ran, came) if ran.code is None or missing else None
+    for line in (_CAME_TO, _ACROSS, _FULLEST, _MISSING, _FILMED):
         ran.out = line.sub("", ran.out)
-    problem = values.verdict(ran) or (None if there else "the game ended before the picture was taken")
+    problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
+    if missing:
+        less = f"this took too long, and the picture of tick {' and '.join(map(str, missing))} is missing" + (
+            ", and the end of the film" if film and there else "") + (". What was there by then is saved" if there else "")
+        problem = f"{problem}; {less}" if problem else less
     problem = f"{problem}; {late}" if late else problem
     return Problem(problem, _said(ran)) if problem else None
 

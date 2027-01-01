@@ -5,12 +5,13 @@
 # however long it takes. It says once a second how far it has come.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>]
-#         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>]
+#         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
 # seen. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
 # --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
+# After --seconds it saves the moments that it has, and says which are missing.
 extends SceneTree
 
 const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
@@ -18,6 +19,7 @@ const SHEET := Vector2i(1920, 1080)  # as large several moments may be together
 const GAP := 4  # between two of them
 const SMALL := 320  # as wide or as high a moment of the film may be
 const PATIENCE := 600  # frames without a step of a recorded game
+const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
 
 var _file := ""
 var _fullest := ""
@@ -34,6 +36,10 @@ var _waited := 0
 var _said := 0
 var _all := false  # does something in the game live off being drawn? Then every frame is
 var _draws := true  # as Godot begins
+var _seconds := 0
+var _slow := false  # no graphics card: the processor draws
+var _grows := false  # is there a light that takes several frames until it is right?
+var _fine := []  # what the game has set, while its three dimensions are drawn coarser
 
 
 func _initialize() -> void:
@@ -49,9 +55,13 @@ func _initialize() -> void:
 		elif word.begins_with("--film-ticks="):
 			for tick in word.trim_prefix("--film-ticks=").split(","):
 				_film_ticks.append(tick.to_int())
+		elif word.begins_with("--seconds="):
+			_seconds = word.trim_prefix("--seconds=").to_int()
 		elif word.begins_with("--ticks="):
 			for tick in word.trim_prefix("--ticks=").split(","):
 				_ticks.append(tick.to_int())
+	_slow = (RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU
+			or RenderingServer.get_video_adapter_name().contains("llvmpipe"))  # OpenGL does not say what type it is
 	var first := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	if first == null:
 		quit(1)  # Godot has said why
@@ -78,6 +88,33 @@ func _look(node: Node) -> void:
 			or node is SubViewport):
 		_all = true
 		_draw(true)
+	_grows = _grows or node is ReflectionProbe or node is VoxelGI
+
+
+# So many frames before each moment that is to be seen as the person would. One of them took the processor 0.7 seconds in a game in three dimensions.
+func _before() -> int:
+	var world := root.find_world_3d()
+	var air := world.environment
+	var eye := root.get_camera_3d()
+	var grows := (_grows or root.use_taa or root.scaling_3d_mode > Viewport.SCALING_3D_MODE_FSR
+			or air != null and (air.sdfgi_enabled or air.volumetric_fog_enabled or air.ssr_enabled or air.ssil_enabled)
+			or [world.camera_attributes, eye.attributes if eye != null else null].any(
+				func(lens: CameraAttributes) -> bool: return lens != null and lens.auto_exposure_enabled))
+	return DRAWN if grows or not _slow else 1
+
+
+# For the film, and for frames that nobody sees. The words and all that is flat stay as they are.
+func _coarse(on: bool) -> void:
+	if on == not _fine.is_empty():
+		return
+	if on:
+		_fine = [root.msaa_3d, root.scaling_3d_scale]
+		root.msaa_3d = Viewport.MSAA_DISABLED
+		root.scaling_3d_scale = COARSE * _fine[1]
+	else:
+		root.msaa_3d = _fine[0]
+		root.scaling_3d_scale = _fine[1]
+		_fine = []
 
 
 # Not render_loop_enabled: without it the clock of the shaders stands still, and Godot draws all the same whenever a
@@ -107,22 +144,32 @@ func _process(_delta: float) -> bool:
 			return true
 		_played = now
 	var soon := false
+	var before := _before()
 	for tick in _ticks:
 		if tick <= _played and not _taken.has(tick):
 			_taken[tick] = root.get_texture().get_image()
-		soon = soon or tick > _played and tick - _played <= DRAWN
+		soon = soon or tick > _played and tick - _played <= before
 	while _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] <= _played:
 		_shot.append(_small(root.get_texture().get_image()))
 	# One is enough here: the film came out the same as with DRAWN of them.
-	soon = soon or _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] - _played <= 1
-	_draw(_all or soon)
+	var drawn := _all or soon or _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] - _played <= 1
+	if drawn:
+		_coarse(_slow and not soon and root.get_camera_3d() != null)
+	_draw(drawn)
 	if Time.get_ticks_msec() >= _said + 1000:
 		_said = Time.get_ticks_msec()
 		print("@ tick ", _played)
 	if not _taken.has_all(_ticks) or _shot.size() < _film_ticks.size():
-		if not _recorded:
-			_played += 1
-		return false
+		if _seconds == 0 or Time.get_ticks_msec() < 1000 * _seconds:
+			if not _recorded:
+				_played += 1
+			return false
+		var missing := _ticks.filter(func(tick: int) -> bool: return not _taken.has(tick))
+		if missing:
+			print("@ missing ", ",".join(missing.map(func(tick: int) -> String: return str(tick))))
+		_ticks.assign(_ticks.filter(func(tick: int) -> bool: return _taken.has(tick)))
+		if _ticks.is_empty():
+			return true
 	var error := _save()
 	if error != OK:
 		printerr("ERROR: the picture cannot be saved: ", error_string(error))
@@ -161,7 +208,8 @@ func _save_film() -> Error:
 
 
 func _save() -> Error:
-	if _film != "":
+	if not _shot.is_empty():
+		print("@ film ", _shot.size())
 		var error := _save_film()
 		if error != OK:
 			return error

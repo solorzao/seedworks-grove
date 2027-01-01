@@ -124,6 +124,11 @@ was written and tested for C# 9.
   `picture` puts only the window's viewport to sleep, until the last 5 frames: 2400 ticks of such a game took 6 seconds and
   not 155, and the picture was the same to the byte. GPU particles, a `VisibleOnScreenNotifier` and a `SubViewport` live off
   the drawing. Where there is one, every frame is drawn.
+- In three dimensions such a frame of 1152 by 648 takes the processor 0.6 to 0.8 seconds, and the flat part of it 0.15. Smoother edges
+  (MSAA) are 0.3 of it. So without a graphics card `picture` draws one frame before each moment and not 5, unless a light needs several
+  until it is right, and the three dimensions of the film at half the width and height and without MSAA. The moments were the same to the
+  byte in two games. In the film thin lines are a little broken, and a frame of it takes 0.2 to 0.25 seconds.
+- A sky that lights the scene (`AmbientSource.Sky`) takes the processor 38 seconds in the first frame that is drawn. A colour takes none.
 - An import and a build take longer than the picture itself. So `picture` keeps what they made in the game's
   `.studio/prepared/` and takes it again while no file of the game has changed, but for those in `tickets/`. No check does.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a

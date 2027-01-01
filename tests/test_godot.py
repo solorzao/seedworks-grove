@@ -1834,11 +1834,11 @@ class PictureTests(TempFolder):
                          "it had come to tick 2150 of 5400. Ask for fewer ticks: --ticks 600 should fit")
         self.assertEqual((self.limit, self.problem.said), (480, ""), "an agent's shell ends every command after ten minutes")
         self.picture(ticks=600)
-        self.assertEqual(self.limit, 180, "more time for more ticks")
-        self.assertLess(600 / 2150 * 480, 180, "what is proposed has to fit into the shorter time that it gets")
-        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=126)), "the game did not end by itself within 126 seconds; it had come "
+        self.assertEqual(self.limit, 210, "more time for more ticks")
+        self.assertLess(600 / 2150 * 480, 210 - godot_run.PICTURE_SAVING, "what is proposed has to fit into the shorter time that it gets")
+        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=156)), "the game did not end by itself within 156 seconds; it had come "
                          "to tick 0 of 60. So fewer ticks would not help: it hangs, or this computer is very busy")
-        self.assertEqual(self.limit, 126)
+        self.assertEqual(self.limit, 156)
 
     def test_the_next_one_of_an_unchanged_game_takes_what_was_made_for_the_last(self):
         asked = []
@@ -1965,7 +1965,7 @@ class PictureTests(TempFolder):
         self.assertEqual((looks.read_bytes(), look.read_bytes()), (b"picture at 120,480,300", b"picture at 120"))
         self.assertEqual(self.said, [f"Saved: {looks.resolve()} (row by row, from the left, after tick 120, 480 / 300)",
                                      f"Saved: {look.resolve()} (after tick 120 alone)"])
-        self.assertEqual(self.limit, 168, "as long as the latest of them takes")
+        self.assertEqual(self.limit, 198, "as long as the latest of them takes")
         shutil.rmtree(look.parent)
         self.assertIsNone(self.picture(ticks=[120, 480]))
         self.assertEqual((self.file.read_bytes(), len(self.said), look.parent.is_dir() and look.exists()), (b"picture at 120,480", 1, False))
@@ -2037,6 +2037,22 @@ class PictureTests(TempFolder):
             with self.subTest(seen.name):
                 self.assertLessEqual(before.stat().st_mtime, seen.stat().st_mtime)
                 self.assertLess(seen.stat().st_mtime, meanwhile.stat().st_mtime)
+
+    def test_when_the_time_is_nearly_up_the_moments_that_are_there_are_saved_and_the_others_named(self):
+        """An agent's own limit had ended it, and nothing was left of eight minutes of drawing."""
+        film, looks, said = self.game / godot_run.FILM, self.game / godot_run.LOOKS, ["tape: seed 7, 200 ticks"]
+        out = HEADER + "@ tick 60\n@ tick 160\n@ missing 177,200\n@ film 25\n@ across 3\n"
+        with mock.patch.object(self, "file", None):
+            problem = self.picture(says=said, tape=self.tape(), ended=ran(out=out, seconds=95))
+            self.assertEqual(problem, "this took too long, and the picture of tick 177 and 200 is missing, and the end of the film. What was there by "
+                             "then is saved; it had come to tick 160 of 200. Ask for fewer ticks: --ticks 150 should fit")
+            self.assertIn(f"--seconds={self.limit - godot_run.PICTURE_SAVING}", self.cmd)
+            self.assertEqual(godot_run.film_in(film)["moments"], 25, "the page shows no empty moment")
+            self.assertEqual(self.said[0], f"Saved: {looks.resolve()} (row by row, from the left, after tick 22, 44, 66 / 88, 111, 133 / 155)")
+        problem = self.picture(takes=False, ticks=[500, 400], ended=ran(out=HEADER + "@ missing 500,400\n", seconds=95))
+        self.assertEqual(problem, "this took too long, and the picture of tick 500 and 400 is missing; it had come to tick 0 of 500. "
+                         "So fewer ticks would not help: it hangs, or this computer is very busy")
+        self.assertFalse(self.file.exists())
 
     def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
         """Windows takes no file away that somebody reads, and a browser shows also the half of a PNG."""
@@ -3026,6 +3042,44 @@ func _initialize() -> void:
                     self.assertIsNone(godot_run.picture(self.game, self.tmp / "a.png", 100, report=lambda line: None))
                 pictures.append((self.tmp / "a.png").read_bytes())
         self.assertEqual(*pictures)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_without_a_graphics_card_only_the_film_of_three_dimensions_is_coarser_and_what_is_there_in_time_is_saved(self):
+        made, script, tape, said = self.tmp / "made", godot_run.PICTURE.read_text(encoding="utf-8"), self.tmp / "tape.json", []
+        tape.write_text('{"seed": 1, "ticks": 24, "commands": []}', encoding="utf-8")
+        there, slow, late = "\tcurrent_scene = scene", "\t_slow = (", "Time.get_ticks_msec() < 1000 * _seconds"
+        self.assertEqual([script.count(text) for text in (there, slow, late)], [1, 1, 1])
+        things = """
+	var eye := Camera3D.new()
+	eye.position = Vector3(0, 1, 4)
+	root.add_child(eye)
+	var thing := MeshInstance3D.new()
+	thing.mesh = BoxMesh.new()
+	thing.rotation = Vector3(0.3, 0.5, 0.2)
+	root.add_child(thing)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-1, 0.5, 0)
+	sun.shadow_enabled = true
+	root.add_child(sun)
+	root.msaa_3d = Viewport.MSAA_4X
+	root.canvas_cull_mask = 0  # the flat game would hide it
+"""
+        script = script.replace(there, things + there)
+        self.assertIsNone(godot_run._made_before(GODOT, self.game, made))
+        pictures = []
+        with mock.patch.object(godot_run, "_made_before", lambda godot, game, to: shutil.copytree(made, to) and None), \
+                mock.patch.object(godot_run, "PICTURE_LIMIT", 450):  # the first draws every frame as on a graphics card
+            for text in (script.replace(slow, "\t_slow = false and ("), script.replace(slow, "\t_slow = true or ("), script.replace(late, "_played < 13")):
+                file = self.tmp / "picture.gd"
+                file.write_text(text, encoding="utf-8", newline="\n")
+                with mock.patch.object(godot_run, "PICTURE", file):
+                    problem = godot_run.picture(self.game, None, tape=tape, report=said.append)
+                pictures.append([(self.game / name).read_bytes() for name in (godot_run.LOOKS, godot_run.LOOK, godot_run.FILM)])
+                moments = godot_run.film_in(self.game / godot_run.FILM)["moments"]
+                self.assertEqual((problem is None, moments), (len(pictures) < 3, 4 if len(pictures) < 3 else 2), problem)
+        self.assertEqual(pictures[0][:2], pictures[1][:2], "the moments are what the person would see")
+        self.assertTrue(pictures[0][2] != pictures[1][2], "the film is not drawn coarser")
+        self.assertIn("the picture of tick 16 and 18 and 21 and 24 is missing, and the end of the film. What was there by then is saved", str(problem))
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_the_template_passes_in_a_window_too(self):
