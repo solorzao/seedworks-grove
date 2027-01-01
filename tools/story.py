@@ -56,8 +56,10 @@ and below it the moments of that way, with one # more than the moment at which i
 below. Python stdlib only.
 """
 import argparse
+import hashlib
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -65,20 +67,25 @@ import factory_common  # noqa: E402  (it takes the `--as <role>` that a hook put
 import reached  # noqa: E402
 import records  # noqa: E402
 
-FILE, TALK = "docs/story.txt", "Assets/Talk.txt"
+FILE, TALK, DRAFTS = "docs/story.txt", "Assets/Talk.txt", "docs/drafts"
+DRAFT = re.compile(r"story-[1-9][0-9]?[a-z]")  # the number of the round, and a letter
 FEELS = ("quiet", "glad", "funny", "tender", "curious", "tense", "sad", "angry", "afraid", "solemn")
 ONE, ALL, BESIDE, NEXT, JUMP = "one", "all", "beside", "next", "jump"
 SIGNS = {">": ONE, "+": ALL, "?": BESIDE}
 KEYS = ("who", "feels", "asks", "answers", "talk", "then", "reached", "piece", "picture")
 GREAT, END = "the great moment", "the end"
 MOST_BYTES, MOST_MOMENTS = 100 * 1024, 200
+MOST_NOTICED, LONG_WAIT, LONG_STILL = 7, 3, 4  # sentences; minutes; steps of the story
+NUMBERS = {3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten"}
 _KEY = re.compile(r"(%s):\s*(.*)" % "|".join(KEYS), re.I)
 _SPOKEN = re.compile(r"([^:(]{1,40}?)\s*(?:\(([^)]*)\))?:\s*(.+)")
 
 
 def id_of(name):
-    """The name of a moment as it stands in an address: "He takes off his cap" -> "he-takes-off-his-cap"."""
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60]
+    """The name of a moment as it stands in an address: "He takes off his cap" -> "he-takes-off-his-cap". A name in other letters than ours gets a number."""
+    plain = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode("ascii")
+    short = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:60].strip("-")
+    return short or ("moment-" + hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:8] if re.search(r"\w", name) else "")
 
 
 def _moment(name, row, level, place):
@@ -256,6 +263,146 @@ def read(text):
             "size": {"across": wide and max(one["x"] for one in all_) + 1, "up": -top, "down": foot}, "wrong": sorted(wrong)}
 
 
+def _named(one):
+    return "\"%s\"" % one["name"]
+
+
+def _in_a_row(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def notices(story):
+    """What is worth a look in a story as read() or seen() gives it: [{"says": one sentence, "about": [the moments]}], the weightiest first. A good story is silent."""
+    ones, out, leads, comes = {one["id"]: one for one in story["moments"]}, [], {}, {}
+    if not ones:
+        return out
+    for one in story["lines"]:
+        leads.setdefault(one["from"], []).append(one)
+        comes.setdefault(one["to"], []).append(one)
+
+    def say(what, *about):
+        out.append({"says": what, "about": list(dict.fromkeys(about))})
+
+    def after(begin):
+        """All that can come after a moment."""
+        there, todo = set(), [begin]
+        while todo:
+            new = {one["to"] for one in leads.get(todo.pop(), [])} - there
+            there |= new
+            todo += new
+        return there
+
+    def missed(begin, them, way=()):
+        """Can one play from here to the end and come by none of them?"""
+        if begin in them or begin in way:  # round in a circle is no end
+            return False
+        goes = [one for one in leads.get(begin, []) if one["kind"] != BESIDE]
+        ends = [missed(one["to"], them, (*way, begin)) for one in goes]
+        return not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+
+    first = story["moments"][0]["id"]
+    there = after(first) | {first}
+    for one in ones.values():  # the first one that nobody comes to. What lies behind it is the same fault
+        if one["id"] not in there and not any(line["from"] not in there for line in comes.get(one["id"], [])):
+            say("One cannot get to %s." % _named(one), one["id"])
+    asked = {}
+    for one in ones.values():
+        for what in one["asks"]:
+            asked.setdefault(what, []).append(one["id"])
+    told = {what: [one["id"] for one in ones.values() if what in one["answers"]] for what in asked}
+    for what, where in asked.items():
+        if not told[what]:
+            say("This question is never answered: %s" % what, *where)
+    for one in ones.values():
+        for what in one["answers"]:
+            if what not in asked:
+                say("%s answers a question that nobody has asked before: %s" % (_named(one), what), one["id"])
+    for one in ones.values():
+        ways = [line for line in leads.get(one["id"], []) if line["kind"] == ONE]
+        if len(ways) > 1 and len({line["to"] for line in ways}) == 1:
+            say("Whatever one does at %s, it goes on the same way." % _named(one), one["id"])
+    great = next((one for one in ones.values() if one["great"]), None)
+    if great and great["strong"]:
+        above = [one for one in ones.values() if one["strong"] >= great["strong"] and one is not great and great["id"] in after(one["id"])]
+        if above:
+            say("The great moment, %s, is no stronger than what comes before it: %s." % (_named(great), _named(above[-1])), above[-1]["id"], great["id"])
+    for what, where in asked.items():
+        their = told[what]
+        if not their:
+            continue
+        for at in where:
+            known = after(at) | {at}
+            if not known & set(their):
+                before = [one for one in their if at in after(one)]
+                if before:
+                    say("The answer comes before the question, in %s: %s" % (_named(ones[before[0]]), what), before[0], at)
+                elif missed(first, their):
+                    say("Who comes by %s never hears the answer to this: %s" % (_named(ones[at]), what), at, *their)
+            elif missed(at, their):
+                say("One can play to the end without hearing the answer to this: %s" % what, at, *their)
+    empty = [one for one in ones.values() if not one["text"]]
+    if empty:
+        say("Nothing says yet what happens in %s." % _in_a_row([_named(one) for one in empty[:3]] + (["others"] if len(empty) > 3 else [])), *(one["id"] for one in empty))
+    _long_waits(story, ones, say)
+    main = [one for one in ones.values() if one["id"] in there and not _hangs(one["id"], comes)]
+    _stands_still(main, great, say)
+    if not great and len(main) >= 5:
+        say("No moment is the great one yet, the one that all the others lead to.")
+    _seen_once(ones, main, say)
+    return out[:MOST_NOTICED]
+
+
+def _hangs(one, comes):
+    """Does a moment lie beside the way, or behind one that does?"""
+    seen_ = set()
+    while one not in seen_ and len(comes.get(one, [])) == 1:
+        seen_.add(one)
+        if comes[one][0]["kind"] == BESIDE:
+            return True
+        one = comes[one][0]["from"]
+    return False
+
+
+def _long_waits(story, ones, say):
+    for line in story["lines"]:
+        one, other = ones[line["from"]], ones[line["to"]]
+        waits = (other.get("minute") or 0) - (one.get("minute") or 0) if one.get("minute") is not None else 0
+        if waits >= LONG_WAIT and line["kind"] != BESIDE:
+            say("%s minutes pass between %s and %s, and nothing new happens." % (NUMBERS.get(round(waits), str(round(waits))), _named(one), _named(other)), one["id"], other["id"])
+
+
+def _stands_still(main, great, say):
+    """The longest stretch before the great moment in which nothing feels stronger than what came before it."""
+    steps = {}
+    for one in main:
+        if not great or one["x"] < great["x"]:
+            steps.setdefault(one["x"], []).append(one)
+    best, run = [], []
+    for x in sorted(steps):
+        strong = [one["strong"] for one in steps[x]]
+        if not all(strong):
+            run = []
+            continue
+        run = run + [x] if run and max(strong) <= max(one["strong"] for one in steps[run[-1]]) else [x]
+        best = run if len(run) > len(best) else best
+    if len(best) >= LONG_STILL:
+        one, other = steps[best[0]][0], steps[best[-1]][-1]
+        say("From %s to %s nothing gets stronger." % (_named(one), _named(other)), *(it["id"] for x in best for it in steps[x]))
+
+
+def _seen_once(ones, main, say):
+    """Who has one moment on the way, and early enough that one waits for them to come again."""
+    far = max([one["x"] for one in main], default=0)
+    once = {}
+    for one in ones.values():
+        for who in one["who"]:
+            once.setdefault(who, []).append(one)
+    lost = [(who, where[0]) for who, where in once.items() if len(where) == 1 and where[0] in main and where[0]["y"] == 0 and 3 * where[0]["x"] < 2 * far]
+    if lost and len(once) > len(lost):  # where nobody ever comes again, that is how this story goes
+        names = [("the " if at else "The ") + who[4:] if who.lower().startswith("the ") else who for at, (who, _) in enumerate(lost)]
+        say("%s %s seen once and never again." % (_in_a_row(names), "is" if len(lost) == 1 else "are"), *(one["id"] for _, one in lost))
+
+
 def spoken(text):
     """What is said in a game (Assets/Talk.txt): {heading: [{"who", "how", "says"}]}."""
     out, now = {}, None
@@ -269,21 +416,109 @@ def spoken(text):
     return out
 
 
-def of(game_dir):
-    """The story of a game out of its file, or None while it has none."""
-    file = Path(game_dir) / FILE
+def differs(old, new):
+    """{moment: "new" | "changed" | "moved" | "gone"} between two stories as read() gives them. One that only got another name is changed."""
+    return _compared(old, new)[0]
+
+
+def _compared(old, new):
+    """(what differs() gives, {the moment in the new story: the one that it was})."""
+    was, now = ({one["id"]: one for one in story["moments"]} for story in (old, new))
+    same = {one: one for one in now if one in was}
+    lost = {one["text"]: one["id"] for one in was.values() if one["id"] not in now and one["text"]}
+    same.update({one["id"]: lost.pop(one["text"]) for one in now.values() if one["id"] not in was and one["text"] in lost})
+    out = {one: "new" for one in now if one not in same}
+    before, after = (_about(story) for story in (old, new))
+    back = {it: one for one, it in same.items()}
+    at = {one: n for n, one in enumerate(was)}
+    stays = _longest([at[same[one]] for one in now if one in same])
+    for one, it in same.items():
+        if before[it][0] != after[one][0]:
+            out[one] = "changed"
+        elif at[it] not in stays or before[it][1] != after[one][1]:
+            out[one] = "moved"
+    out.update({it: "gone" for it in was if it not in back})
+    return out, same
+
+
+def _about(story):
+    """{moment: (what the person reads of it, does it lie beside the way)}."""
+    ways, beside = {}, set()
+    for line in story["lines"]:
+        if line["kind"] in SIGNS.values():
+            ways.setdefault(line["from"], []).append((line["kind"], line["says"]))
+        if line["kind"] == BESIDE:
+            beside.add(line["to"])
+    return {one["id"]: ([one[key] for key in ("name", "text", "who", "feels", "strong", "asks", "answers", "great", "end")] + [id_of(one["then"]), sorted(ways.get(one["id"], []))],
+                        one["id"] in beside) for one in story["moments"]}
+
+
+def _longest(row):
+    """The longest stretch of numbers that only grow, as a set: what stands outside of it has changed its place."""
+    best = []  # the best one that ends at each number
+    for at, one in enumerate(row):
+        best.append(max((so_far for so_far in best[:at] if so_far[-1] < one), key=len, default=[]) + [one])
+    return set(max(best, key=len, default=[]))
+
+
+def _marked(new, old):
+    """A draft with the `mark` of each moment, and with what is gone: near the place where it was, on a row that is free."""
+    marks, same = _compared(old, new)
+    for one in new["moments"]:
+        one["mark"] = marks.get(one["id"], "")
+    now = {it: next(one for one in new["moments"] if one["id"] == at) for at, it in same.items()}
+    shift = 0
+    for one in old["moments"]:
+        if one["id"] in now:
+            shift = now[one["id"]]["x"] - one["x"]
+            continue
+        x, taken = max(0, one["x"] + shift), [other["y"] for other in new["moments"] if other["x"] == max(0, one["x"] + shift)]
+        y = one["y"] if all(abs(one["y"] - other) >= 1 for other in taken) else max(taken) + 1
+        new["moments"].append(dict(one, x=x, y=y, mark="gone", state="planned", said=[], minute=None, shot=""))
+    for one in new["moments"]:
+        one["place"] = min(one["place"], max(0, len(new["places"]) - 1))
+        new["size"] = {"across": max(new["size"]["across"], one["x"] + 1), "up": max(new["size"]["up"], -one["y"]), "down": max(new["size"]["down"], one["y"])}
+    return new
+
+
+def _text(file):
+    """What stands in the file of a story, None when there is none that can be read. Every sign of it: a \\r too."""
     try:
-        if not file.is_file() or file.stat().st_size > MOST_BYTES:
-            return None
-        return read(records.read_text(file))
+        with open(file, "rb") as f:
+            raw = f.read(MOST_BYTES + 1)
+        return raw.decode("utf-8") if len(raw) <= MOST_BYTES else None
     except (OSError, ValueError):
         return None
 
 
-def seen(game_dir, tickets=()):
-    """The story as the page shows it: what of() gives, and of each moment `state` ("planned", "building" or "there", by its ticket), what is `said` in it, the
-    `minute` in which somebody who played came to it, None when nobody has, and `shot`: when its picture was taken, "" without one."""
-    found = of(game_dir)
+def sign_of(text):
+    """The fingerprint of a story: the page sends it with each change, so that a change counts for what the person has seen."""
+    return records.fingerprint(text)
+
+
+def draft_of(game_dir, name):
+    """The file of a way the story could go ("story-1a"), or None: only one that lies in the game's own folder for them."""
+    if not isinstance(name, str) or not DRAFT.fullmatch(name):
+        return None
+    try:
+        home, file = Path(game_dir).resolve() / DRAFTS, (Path(game_dir) / DRAFTS / (name + ".txt")).resolve()
+        return file if file.is_file() and file == home / (name + ".txt") else None  # not one that leads elsewhere
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def of(game_dir, draft=""):
+    """The story of a game out of its file, or None while it has none. draft: one of the ways it could go."""
+    file = draft_of(game_dir, draft) if draft else Path(game_dir) / FILE
+    text = _text(file) if file else None
+    return None if text is None else dict(read(text), sign=sign_of(text))
+
+
+def seen(game_dir, tickets=(), draft=""):
+    """The story as the page shows it: what of() gives with `notices`, and of each moment `state` ("planned", "building" or "there", by its ticket), what is `said` in it, the
+    `minute` in which somebody who played came to it, None when nobody has, and `shot`: when its picture was taken, "" without one.
+    A draft has the `mark` of each moment beside the story as it is (differs), and what is gone stands there too."""
+    found = of(game_dir, draft)
     if found is None:
         return None
     stages = {t["id"]: t["stage"] for t in tickets}
@@ -296,10 +531,11 @@ def seen(game_dir, tickets=()):
         stage = stages.get(one["piece"], "")
         one["state"] = "there" if stage == "done" else "building" if stage in ("building", "review", "qa") else "planned"
         one["said"] = [{"name": name, "lines": said.get(name, [])} for name in one["talk"]]
-        one["minute"], one["shot"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1), reached.shot(game_dir, one["id"])
-    missed = reached.notice(found["moments"], ticks)
-    found["notices"] = ([missed] if missed else []) + found.get("notices", [])
-    return found
+        one["minute"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1)  # a draft has those of the moments that it keeps
+        one["shot"] = reached.shot(game_dir, one["id"])
+    missed = None if draft else reached.notice(found["moments"], ticks)
+    found["notices"] = (([missed] if missed else []) + notices(found))[:7]
+    return _marked(found, of(game_dir) or read("")) if draft else found
 
 
 def main(argv=None):
