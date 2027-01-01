@@ -221,8 +221,8 @@ What was seen of crashes that were made on purpose, on Linux:
   machines it was tried twice. On Windows it was an access violation, and once it never ended, so that the time limit had to end it. On a Mac
   it ended with -6, and once after `ERROR: Unhandled exception`, which is not played again.
 - `raise(11)`, which C# can call in `libc`, looks like a fault in Godot's own code. 24 times out of 24 it ended with -11: Godot's crash handler
-  prints its first lines, and then it crashes too. Just so ended the first of the two above. The test of all this does it that way, on
-  Linux alone.
+  prints its first lines, and then it crashes too. Just so ended the first of the two above. On GitHub's Linux machine it crashes before
+  those lines, so a crash may say nothing at all. The test of all this does it that way, on Linux alone.
 - C# that writes past its memory, with `unsafe` or `Marshal.Copy`, ends with -6 and .NET's own `Fatal error.` with the C# lines. That is an error
   before the crash, so it is not played again.
 - Godot's crash handler ends with -6 when it comes to its end, whatever signal it was called for. The signal stands in its first line.
