@@ -119,15 +119,25 @@ if os.name == "nt" and sys.version_info < (3, 12):  # Python 3.11 does not know 
     _which_of_python, shutil.which = shutil.which, _which
 
 
-def build_folder():
-    """A new folder to build a game's SimTests in (dotnet's --artifacts-path), removed when this program ends.
+def build_folder(prefix="simtests-"):
+    """A new folder to build a game's SimTests in (dotnet's --artifacts-path), removed when this program ends. One that was killed leaves
+    its own behind: the next one takes that away when it is a day old and no program holds its lock any more.
 
     MSBuild compiles again only what is newer than the last build. The build that lies in SimTests/ may have been
     made by hand, with such a file or with warnings let through, or before an older file was put back.
     """
-    import atexit, shutil, tempfile  # noqa: E401  here: every hook loads this file, and none of them builds
-    folder = tempfile.mkdtemp(prefix="simtests-")
-    atexit.register(shutil.rmtree, folder, True)
+    import atexit, contextlib, records, shutil, tempfile, time  # noqa: E401  here: every hook loads this file, and none of them builds
+    for left in Path(tempfile.gettempdir()).glob(prefix + "*"):
+        with contextlib.suppress(OSError):  # records.Busy: somebody is at work in it
+            if left.is_dir() and not left.is_symlink() and time.time() - left.stat().st_mtime > 24 * 3600:
+                with records.locked(left, 0):
+                    shutil.rmtree(left, ignore_errors=True)
+    folder = tempfile.mkdtemp(prefix=prefix)
+    lock = records.locked(Path(folder))
+    with contextlib.suppress(OSError):  # without it the folder only looks forsaken after a day
+        lock.__enter__()
+        atexit.register(lock.__exit__, None, None, None)
+    atexit.register(shutil.rmtree, folder, True)  # before the lock is let go: what is registered last runs first
     return folder
 
 
