@@ -202,7 +202,9 @@ namespace Game.Sim
 
         // ---- the way to a place ----
 
-        private const int Grain = M / 2, Reach = 500 * M, Room = 70, Goals = 32, Lengths = 22; // how fine the net is, the room left beside it, what is kept, and the longest thread
+        private const int Reach = 500 * M, Room = 70, Goals = 32, Lengths = 22; // the room left beside the net, what is kept, and the longest thread
+        /// <summary>How fine the net is. Between the furniture of a room one passes where there is less than a metre: a Chamber has a finer one.</summary>
+        internal int Grain = M / 2;
         private static readonly int[] Right = { 1, 0, -1, 0, 1, -1, -1, 1 }, Down = { 0, 1, 0, -1, 1, 1, -1, -1 };
         private readonly List<Net> _nets = new List<Net>();
 
@@ -212,7 +214,7 @@ namespace Game.Sim
         public bool Way(int x, int z, int toX, int toZ, int within, int step, out int dx, out int dz, params Spots[] standing)
         {
             dx = dz = 0;
-            within = Math.Max(Grain, within);
+            within = Math.Max(M / 2, within);
             long ax = toX - x, az = toZ - z;
             if (ax * ax + az * az <= (long)within * within) return true;
             lock (_nets)
@@ -249,13 +251,13 @@ namespace Game.Sim
         {
             public readonly Land Land;
             public readonly Spots[] Standing;
-            public readonly int Left, Top, Side;
+            public readonly int Left, Top, Side, Grain;
             private readonly byte[] _free; // 0: nobody has looked yet
             private readonly Dictionary<(int, int, int), Goal> _goals = new Dictionary<(int, int, int), Goal>();
 
             public Net(Land land, Spots[] standing, int left, int top, int side)
             {
-                Land = land; Standing = (Spots[])standing.Clone(); Left = left; Top = top; Side = side;
+                Land = land; Standing = (Spots[])standing.Clone(); Left = left; Top = top; Side = side; Grain = land.Grain;
                 _free = new byte[Side * Side];
             }
 
@@ -298,16 +300,17 @@ namespace Game.Sim
             private readonly byte[] _way; // which of the eight directions leads on from there
             private readonly List<int>[] _open = new List<int>[Lengths];
             private readonly int _x, _z, _within;
+            private readonly int _grain, _each; // _each: what one of _far counts beside metres, so that a finer net compares as the wide one does
             private int _at, _left; // all nearer than _at is settled; so many points wait
 
             public Goal(Net net, int x, int z, int within)
             {
-                _net = net; _x = x; _z = z; _within = within;
+                _net = net; _x = x; _z = z; _within = within; _grain = net.Grain; _each = _grain / 5;
                 _far = new int[net.Side * net.Side];
                 _way = new byte[_far.Length];
                 Array.Fill(_far, int.MaxValue);
                 for (int k = 0; k < Lengths; k++) _open[k] = new List<int>();
-                long near = Math.Max(Grain * 3 / 4, within - 120); // she comes to rest a little beside the point
+                long near = Math.Max(_grain * 3 / 4, within - 120); // she comes to rest a little beside the point
                 for (int j = net.OfZ(z - within); j <= net.OfZ(z + within); j++)
                     for (int i = net.OfX(x - within); i <= net.OfX(x + within); i++)
                     {
@@ -359,7 +362,7 @@ namespace Game.Sim
                             least = far + gone * 3; best = way;
                         }
                     }
-                    if (_left == 0 || least <= (_at - Lengths) * 100L) return best; // what is not settled yet is farther
+                    if (_left == 0 || least <= (_at - Lengths) * (long)_each) return best; // what is not settled yet is farther
                     More();
                 }
             }
@@ -392,9 +395,9 @@ namespace Game.Sim
                     {
                         int n = b * _net.Side + a, ox = x - _net.X(a), oz = z - _net.Z(b), its = _way[n];
                         if (_far[n] >= _at || _far[n] == 0) continue; // nobody is there and has not arrived
-                        int along = ox * Right[its] + oz * Down[its], beside = Math.Abs(ox * Down[its] - oz * Right[its]), whole = Grain;
-                        if (its > 3) { along = along * 71 / 100; beside = beside * 71 / 100; whole = Grain * 141 / 100; }
-                        long left = _far[n] * 100L - along * (_far[n] - _far[n + Down[its] * _net.Side + Right[its]]) * 100L / whole;
+                        int along = ox * Right[its] + oz * Down[its], beside = Math.Abs(ox * Down[its] - oz * Right[its]), whole = _grain;
+                        if (its > 3) { along = along * 71 / 100; beside = beside * 71 / 100; whole = _grain * 141 / 100; }
+                        long left = _far[n] * (long)_each - along * (_far[n] - _far[n + Down[its] * _net.Side + Right[its]]) * (long)_each / whole;
                         if (beside > slack || along < -slack || along > whole - slack || left >= far) continue;
                         far = left; way = its;
                     }
