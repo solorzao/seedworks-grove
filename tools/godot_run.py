@@ -2225,8 +2225,9 @@ def play(game_dir, tuning=None, variant=None, report=_say):
         report("Opening the window. Close it when you are done. When something in the game is wrong, press F9 in it: that keeps the moment and your "
                "words about it.")
         import running
-        before, opened = bundles(), time.monotonic()
+        before = bundles()
         with running.plays(), _measured(game, not variant) as also, _in_front():
+            opened = time.monotonic()  # only now: `plays` may have waited for another window
             ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen, also=also)
     seconds = ran.seconds - ((values.since or opened) - opened)
     report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")
