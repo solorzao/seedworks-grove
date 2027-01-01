@@ -114,7 +114,7 @@ namespace Game.Runtime
             Board.A = 1f; // what lies behind would make the words hard to read
             Rounded(new Rect2(84f, y, 792f, _high), 26f, show);
             Board = board;
-            if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
+            if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, _high + 4f), new Color(1f, 1f, 1f, show));
             Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
             for (int i = 0, at = 0; i < _rows.Count; at += _rows[i].Length, i++)
             {

@@ -102,6 +102,12 @@ class LaidTests(unittest.TestCase):
         self.assertEqual(re.findall(r"Say\((\w+), x, [^,]+, \d", panel), [], "a size of its own, whatever stands there")
         self.assertEqual(len(re.findall(r"= Fits\(", panel)), 5)
 
+    def test_the_face_beside_a_talk_grows_with_its_board(self):
+        """After a line of somebody without a face the board is low for some ticks: a whole face would hang out of it, at the foot beyond the picture."""
+        words = (GAME / "Assets/Game/Kit/Words.cs").read_text(encoding="utf-8")
+        high = re.search(r"Screen\.DrawInto\([^;]*new Rect2\(100f, y - 12f, 148f, ([^)]+)\)", words)
+        self.assertEqual(high and high[1], "_high + 4f", "as high as the board, and a little above it")
+
     def test_its_pictures_have_nothing_that_godot_leaves_out(self):
         for path in (SKETCH / "Assets/Art").glob("*.svg"):
             svg = ET.fromstring(path.read_text(encoding="utf-8"))
