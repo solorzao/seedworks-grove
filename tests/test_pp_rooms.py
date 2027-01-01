@@ -78,10 +78,18 @@ static class Program
         Say("state", State(g));
         g.Go(""); while (g.Goes(ref x, ref z, ref turn)) { }
         Say("out before the same door", g.Here, x == ax && z == az, turn);
-        Houses.Before("Bruno", out x, out z);
+        g = new Indoors(Houses, Shop, Attic, new Chamber("Bruno", 4000, 4000, Trade.Home, Chamber.Door(0)));
+        foreach (string to in new[] { "the attic", "", "Bruno", "", "the attic", "", "Bruno", "the attic", "" }) { g.Go(to); while (g.Goes(ref x, ref z, ref turn)) { } if (to == "") Say("taken into the attic and out", x == ax && z == az); }
+        // A table, chairs, a stove: no metre between any two of them, and she gets through
+        Chamber full = new Chamber("Bruno", 6000, 4200, Trade.Home, Chamber.Door(900, 90), Chamber.Stove(0, 0, 1300), Chamber.Stairs(900, "the attic", 270), Chamber.Table(-300, 700), Chamber.Chair(-300, 0), Chamber.Chair(700, 1500, 180));
+        full.Before("", out x, out z); full.Before("the attic", out sx, out sz);
+        for (steps = 0; steps < 600 && full.Way(x, z, sx, sz, 500, 75, out int dx, out int dz) && (dx != 0 || dz != 0); steps++) full.Walk(ref x, ref z, dx, dz);
+        Say("between furniture", new Spot(sx, sz).Far(x, z) <= 500);
+        Houses.Before("Bruno", out x, out z); g = new Indoors(Houses, Shop, Attic);
         Say("a house without a room is shut", g.Step(x, z, true), g.Near, g.Going);
         foreach (Func<object> wrong in new Func<object>[] { () => new Chamber("x", 4000, 4000, Trade.Home, Chamber.Window(0)), () => new Chamber("x", 4000, 4000, Trade.Home, Chamber.Door(0), Chamber.Table(0, -1200)),
-            () => Chamber.Door(0, 180), () => new Indoors(Houses, Shop, Shop), () => { g.Go("the cellar"); return null; }, () => Shop.Named("the bed") })
+            () => Chamber.Door(0, 180), () => new Indoors(Houses, Shop, Shop), () => { g.Go("the cellar"); return null; }, () => new Indoors(Houses, Attic),
+            () => new Chamber("x", 6000, 4000, Trade.Home, Chamber.Door(-2000), Chamber.Stairs(1700, "y"), Chamber.Counter(0, 0, 90, 1, 4000)), () => Shop.Named("the bed") })
             try { wrong(); Say("refused", "nothing"); } catch (ArgumentException e) { Say("refused", e.Message); }
 
         Places p = new Places(); Rng rng = new Rng(1); List<Command> none = new List<Command>();
@@ -131,6 +139,13 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(self.said["nothing and no wall lets her through"], "0")
         self.assertEqual(self.said["the way to the stair is found"], "True True the attic")
 
+    def test_she_gets_through_where_furniture_stands_close_together(self):
+        self.assertEqual(self.said["between furniture"], "True")
+
+    def test_whoever_the_story_took_upstairs_comes_out_of_the_house_below(self):
+        """She stood at the same numbers on the land as in the room, in the sea or in a wall, or before the house that she had been in last."""
+        self.assertEqual([found for name, _, found in self.lines if name == "taken into the attic and out"], ["True", "False", "True", "True"])
+
     def test_a_stair_leads_into_another_room_and_back(self):
         self.assertEqual(self.said["up there she stands at the hatch"], "the attic True")
         self.assertEqual(self.said["and down again at the stair"], "Hanne True")
@@ -140,6 +155,8 @@ class RoomTests(unittest.TestCase):
         self.assertEqual([found for name, _, found in self.lines if name == "refused"], [
             "nobody gets out of the room of x: it needs a Chamber.Door, or a Chamber.Hatch with the room below", "in the room of x there is no room to stand 0.65 m before the door",
             "the walls are at 0 (the back one), 90 (the left one) and 270 (the right one), and not at 180", "two rooms are called Hanne", "there is no room called the cellar",
+            "nobody gets out of the attic: no house is called so, and no stair leads from there to one that is",
+            "in the room of x nobody gets from the door to the stairs: what stands there leaves less than a metre between",
             "nothing in the room of Hanne is called the bed", "no place with the number 5 is Apart: one goes into a house, and to the others with Go"])
 
     def test_in_two_dimensions_a_house_is_no_station_on_the_way(self):

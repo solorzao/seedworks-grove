@@ -54,11 +54,18 @@ namespace Game.Sim
             };
             foreach (Spot one in All) if (Stops(one.Is)) solid.Add(one);
             Solid = new Spots(0, solid.ToArray());
-            _floor = new Land(Math.Max(wide, deep) / M + 10, 1, Land.Flat(0, 0, 900, 1));
+            _floor = new Land(Math.Max(wide, deep) / M + 10, 1, Land.Flat(0, 0, 900, 1)) { Grain = 200 };
             if (Array.FindIndex(All, one => one.Is == Built.Door || one.Is == Built.Hatch || one.Is == Built.Stairs) < 0)
                 throw new ArgumentException("nobody gets out of the room of " + name + ": it needs a Chamber.Door, or a Chamber.Hatch with the room below");
             foreach (Spot one in All)
                 if (Leads(one) != null && Gap(one) < 0) throw new ArgumentException("in the room of " + name + " there is no room to stand 0.65 m before the " + one.Is.ToString().ToLowerInvariant());
+            Spot[] outs = Array.FindAll(All, one => Leads(one) != null);
+            for (int i = 1; i < outs.Length; i++)
+            {
+                Before(outs[0], out int x, out int z); Before(outs[i], out int ax, out int az);
+                if (!Way(x, z, ax, az, 500, 75, out _, out _)) throw new ArgumentException("in the room of " + name + " nobody gets from the " + outs[0].Is.ToString().ToLowerInvariant()
+                    + " to the " + outs[i].Is.ToString().ToLowerInvariant() + ": what stands there leaves less than a metre between");
+            }
         }
 
         // ---- what is in it. along: so far beside the middle of its wall, as the page is read: x at the back wall, z at the two others
@@ -179,9 +186,24 @@ namespace Game.Sim
             _houses = houses; Rooms = rooms;
             for (int i = 0; i < rooms.Length; i++)
                 if (Array.FindIndex(rooms, one => one.Name == rooms[i].Name) < i) throw new ArgumentException("two rooms are called " + rooms[i].Name);
+            foreach (Chamber one in rooms)
+                if (Behind(one) == null) throw new ArgumentException("nobody gets out of " + one.Name + ": no house is called so, and no stair leads from there to one that is");
         }
 
         private Chamber Called(string name) { foreach (Chamber one in Rooms) if (one.Name == name) return one; return null; }
+
+        /// <summary>Through the door of which house one comes out of that room: where she came in when that is possible, for the story may have taken her there by no door.</summary>
+        private string Behind(Chamber room)
+        {
+            List<Chamber> all = new List<Chamber> { room }; string found = null;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (Array.Exists(_houses.All, one => one.Name == all[i].Name)) { found ??= all[i].Name; if (all[i].Name == _house) return _house; }
+                foreach (Spot one in all[i].All)
+                    if (!string.IsNullOrEmpty(Chamber.Leads(one)) && Called(one.Name) is Chamber next && !all.Contains(next)) all.Add(next);
+            }
+            return found;
+        }
 
         /// <summary>First in each tick. True while she is on the way: then she does nothing else.</summary>
         public bool Goes(ref int x, ref int z, ref int turn)
@@ -191,9 +213,9 @@ namespace Game.Sim
             if (--Going != Takes / 2) return true;
             string from = Here == null ? "" : Here.Name;
             Here = _to == "" ? null : Called(_to);
-            if (Here != null && Array.Exists(_houses.All, one => one.Name == Here.Name)) _house = Here.Name;
+            if (Here != null) _house = Array.Exists(_houses.All, one => one.Name == Here.Name) ? Here.Name : Behind(Here);
             if (Here != null) Here.Enter(from, out x, out z, out turn);
-            else if (_house != null)
+            else
             {
                 _houses.Before(_house, out x, out z);
                 int ahead = Chamber.Looks(_houses.Named(_house)), most = int.MinValue; // along the house, to the freer side: the camera stands behind her, and not in the house
