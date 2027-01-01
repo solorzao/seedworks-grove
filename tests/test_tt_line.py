@@ -96,6 +96,11 @@ class OnThePage(PageCase):
     def test_what_one_can_miss_hangs_below_the_moment_where_one_finds_it(self):
         self.assertEqual(self.told("return hangsOf(game().story);", TALE), {"the-old-poster": "the-quarrel-breaks-out"})
 
+    def test_what_is_gone_hangs_below_what_is_there_now_and_moves_nothing_aside(self):
+        got = self.told("""const s = structuredClone(game().story); s.moments.push({ ...momentOf(s, "the-owl-asks"), id: "gone", mark: "gone", x: momentOf(s, "the-storm").x });
+            const under = hangsOf(s); return [under, columnsOf(s, under).map((c) => c.alone)];""")
+        self.assertEqual(got, [{"gone": "the-storm"}, [True, False, True, False, True]])
+
     def test_a_row_is_full_and_never_tears_a_parting_apart(self):
         """Sixty moments go over as many rows as they need, and none is wider than the page."""
         got = self.told("""const s = game().story, cols = columnsOf(s, hangsOf(s)), need = cols.map((c) => c.alone ? 148 : 206), many = Array.from({ length: 60 }, (_, i) => ({ alone: i % 7 !== 3, place: Math.floor(i / 9) }));
