@@ -1872,8 +1872,9 @@ class PlayTests(TempFolder):
 
     def test_what_the_game_is_told(self):
         always = [f"--bugs={(self.game / 'bugs').resolve()}", "--commit=0a1b2c3+changes"]
+        tried = f"--tried={(self.game / '.studio/tried.json').resolve()}"  # where the numbers go that the person finds while they play
         self.assertIsNone(self.play())
-        self.assertEqual(self.told, always)
+        self.assertEqual(self.told, [*always, tried])
         with contextlib.chdir(self.tmp):  # there is no relative path from one drive of Windows to another
             self.play(tuning=os.path.relpath(self.values), variant="E-0001/a")
         self.assertEqual(self.told, always + [f"--tuning={self.values.resolve()}", "--variant=E-0001/a"])
@@ -2485,7 +2486,7 @@ class TemplateTests(unittest.TestCase):
 
     def test_what_holds_for_every_game_names_nothing_of_this_one(self):
         """Else the first ticket of a new game would have to go through it."""
-        numbers = re.findall(r'\("(\w+)", \d+\)', self.read("Assets/Sim/Pong/PongGame.cs"))
+        numbers = re.findall(r'new Number\("(\w+)"', self.read("Assets/Sim/Pong/PongGame.cs"))
         self.assertIn("paddle_speed", numbers)
         for name in ("Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs", "SimTests/Program.cs"):
             # One test asks whether the page for whoever plays (ABOUT.txt) still tells of this one
