@@ -2389,7 +2389,7 @@ function playGame(from, slug, variant = "") {
   asked = { slug, sketch: variant === "sketch", before: (studio.playing || {}).since };
   playSaid.replaceChildren();
   render();
-  focusOn(byId(studio.numbers && !variant && (pulseGame() || {}).slug === slug ? "pulse-h" : "playing-h"), true);
+  focusOn(byId(studio.numbers && !variant && (gameOf(slug) || {}).pulse ? "pulse-h" : "playing-h"), true);
   return send("/api/play", toPlayIt(slug, variant), { where: () => byId("playing"), lost: "Look whether the window opens.", done: () => {} });
 }
 section("playing", () => {
@@ -2571,7 +2571,10 @@ const ownCard = (c) => !!c.computer && c.computer.real_card;
 const whyNone = (c) => !c.computer ? "Not measured yet." : ownCard(c) ? "This computer was busy when it was measured." : "This computer has no graphics card.";
 const runsOf = {};  // for each game what GET /api/pulse says of it, and for which measuring
 let runsOpen = { slug: "", id: "" };
-const pulseGame = () => [game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
+function pulseGame() { // the one that somebody plays goes before the one that the page is open at, until they have said how it was
+  const p = studio.playing, played = p && !p.sketch && drafts[PLAYED] !== p.since ? gameOf(p.project) : null;
+  return [played, studio.games.find((g) => g.pulse && g.pulse.live), game(), largeGame()].find((g) => g && !g.problem && g.built && g.pulse) || null;
+}
 function cardOfRuns(g) {
   const had = runsOf[g.slug] = runsOf[g.slug] || { sign: "", card: null };
   if (g.pulse.sign !== had.sign && !had.asking) {
