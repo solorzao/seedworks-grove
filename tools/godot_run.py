@@ -198,10 +198,11 @@ PLAY = Path(__file__).resolve().parent / "godot_play.cs"  # lets the stand-in of
 ROUND = ".studio/round.json"  # what the stand-in did, of --played. It is no tape of the game's: nobody has recorded it
 WALK, WALKED = "SimTests/Walk.cs", ".studio/walk.png"  # what plays a walk, of the template, and where its pictures lie
 SAMPLE = "tests/tapes/sample.json"
-MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
-PLAY_LIMIT, PLAY_BUILD_LIMIT, LAND_LIMIT = 60, 180, 180  # seconds. They take about one, ten and two
+PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
 SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
+LAND_LIMIT = 180  # seconds, which takes about two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
