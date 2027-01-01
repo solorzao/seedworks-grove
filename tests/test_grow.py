@@ -15,10 +15,12 @@ sys.path.insert(0, str(REPO / "tests"))
 
 from test_a_worktree import Repos, write  # noqa: E402
 import breaks  # noqa: E402
+import experiment  # noqa: E402
 import godot_run  # noqa: E402
 import grow  # noqa: E402
 import older  # noqa: E402
 import records  # noqa: E402
+import studio_view  # noqa: E402
 import whats_next  # noqa: E402
 import worktree  # noqa: E402
 
@@ -326,6 +328,33 @@ class AheadTests(Grown):
         self.yes("update", "T-0001")
         self.assertIn('"speed", 6000,', self.read("Assets/Sim/PongGame.cs"), "the rules are the builder's from here on")
 
+    def test_numbers_that_they_find_while_the_game_is_being_built_are_asked_about_when_it_is_there(self):
+        self.tried(speed=(5200, 7000))
+        self.with_tests()
+        self.stage("T-0001", "building")
+        self.assertEqual(([], False), grow.since(self.game))
+        self.tried(speed=(5200, 7000), glide=(8, 12))
+        found, there = grow.since(self.game)
+        self.assertEqual(([("glide", 8, 12)], False), ([(one["name"], one["was"], one["now"]) for one in found], there))
+        self.assertIsNone(experiment.numbers_for(self.game)[0], "the game on the page is still that of the template")
+        shutil.rmtree(self.game / "Assets")
+        for name in ("Assets", "tickets"):
+            shutil.copytree(self.copy_of("T-0001") / name, self.game / name, dirs_exist_ok=True)
+        file = self.sketch / experiment.TRIED
+        grow.landed(self.game, "T-0001")
+        self.assertTrue(file.exists(), "nobody has asked them yet")
+        found, path = experiment.numbers_for(self.game)
+        self.assertEqual(([("glide", 8, 12)], file.resolve()), ([(one["name"], one["was"], one["now"]) for one in found["numbers"]], path.resolve()))
+        self.assertEqual(studio_view._found(self.game, True)["seen"], found["seen"])
+        self.tried(speed=(5200, 9000))
+        self.assertEqual(1, experiment.main(["tried", "--project-dir", str(self.game), "no", "--expect", found["seen"]]), "they have read another number")
+        self.assertEqual(7000, experiment.numbers_for(self.game)[0]["numbers"][0]["was"], "what the game has, and not what the sketch began with")
+        self.assertEqual(0, experiment.main(["tried", "--project-dir", str(self.game), "no"]))
+        self.assertEqual((False, None), (file.exists(), experiment.numbers_for(self.game)[0]))
+        self.tried(speed=(5200, 7000))
+        grow.landed(self.game, "T-0001")
+        self.assertFalse(file.exists(), "the game has it, and another number that they choose later is no question")
+
     def test_a_second_sketch_is_another_game_so_the_copy_is_made_anew(self):
         self.with_tests()
         self.assertFalse(whats_next._of_an_older_sketch(self.game, "T-0001"))
@@ -349,12 +378,71 @@ class AheadTests(Grown):
 
 
 class BreakTests(unittest.TestCase):
-    def test_each_number_and_each_if_of_the_rules_has_a_switch_and_nothing_that_cannot_be_called_there(self):
-        text, places = breaks.broken('const int U = 1000;\ncase 1:\nif (Y < 30 * U) { Y = 5; Say("7"); }\nif (Near(a, 3)) Found++; // 9\nw.Int("x", 4);\nX = 0;\n', 1)
-        self.assertEqual(["const int U = 1000;", "case 1:", 'if (Y < 30 * U) { Y = 5; Say("7"); }',
-                          "if (Break.Turn(2, Near(a, Break.Number(1, 3)))) Found++; // 9", 'w.Int("x", 4);', "X = 0;", ""], text.split("\n"))
-        self.assertEqual([(4, "3 larger"), (4, "the `if` turned round")], places)
+    def switched(self, text, leave=()):
+        texts, places = breaks.broken({"Hop.cs": text}, leave)
+        return texts["Hop.cs"], [one[1:] for one in places]
 
+    def test_each_number_and_each_if_of_the_rules_has_a_switch_and_nothing_that_cannot_be_called_there(self):
+        self.assertEqual(('const int U = 1000;\ncase 1:\nif (Break.Turn(1, Near(a, Break.Number(3, 3)))) { if (Break.Goes(2)) Found++; } // 9\nw.Int("x", 4);\nx = 0;\n', [
+            (3, "the `if` turned round", None), (3, "`Found++;` left out", None), (3, "3 larger", None)]),
+            self.switched('const int U = 1000;\ncase 1:\nif (Near(a, 3)) Found++; // 9\nw.Int("x", 4);\nx = 0;\n'))
+
+    def test_what_a_rule_remembers_and_a_line_with_words_in_it_are_broken_too(self):
+        for line, switched, what in (
+                ("Y += Vy;", "{ if (Break.Goes(1)) Y += Vy; }", ["`Y += Vy;` left out"]),
+                ("Best = Math.Max(Best, Found);", "{ if (Break.Goes(1)) Best = Math.Max(Best, Found); }", ["`Best = Math.Max(Best, Found);` left out"]),
+                ("bool won = a && b;", "bool won = Break.Turn(1, a && b);", ["`won` turned round"]),
+                ('if (action == "x 7") x = 3;', 'if (Break.Turn(1, action == "x 7")) x = Break.Number(2, 3);', ["the `if` turned round", "3 larger"]),
+                ("if (a) Taken[i] = true; else if (b) Left--;", "if (Break.Turn(1, a)) { if (Break.Goes(3)) Taken[i] = true; } else if (Break.Turn(2, b)) { if (Break.Goes(4)) Left--; }",
+                 ["the `if` turned round"] * 2 + ["`Taken[i] = true;` left out", "`Left--;` left out"]),
+                ("for (int i = 0; i < Most; N += Step) Go(i);", None, []), ('Say("if (a) X = 3;");', None, []), ("// if (a) X = 3;", None, [])):
+            self.assertEqual((switched or line, what), (lambda text, places: (text, [one[1] for one in places]))(*self.switched(line)), line)
+        self.assertEqual(("Y += Vy;", []), self.switched("Y += Vy;", leave={("Hop.cs", 1)}), "where a switch does not build, the line stays")
+
+    def test_the_numbers_that_decide_how_it_feels_come_first_and_by_their_names(self):
+        text = 'if (a) X = 1;\n    new Number("speed", 5200, 1500, 12000, "How fast"),\n// new Number("old", 1, 1, 1, "")\nint far = tuning.Get("far", Far);\n'
+        said, places = self.switched(text)
+        self.assertEqual([(2, "speed larger", "speed"), (4, "far larger", "far"), (1, "the `if` turned round", None), (1, "`X = 1;` left out", None), (1, "1 larger", None)], places)
+        self.assertEqual(text.split("\n")[1:], said.split("\n")[1:], "it is set through Tuning, for the list is filled once when the program begins")
+        self.assertIn(breaks.READS, (REPO / "templates/godot-game/Assets/Sim/Tuning.cs").read_text(encoding="utf-8"))
+
+    def played(self, *runs, words=()):
+        """What it says when the program that plays the tests answers so, one after the other: (its exit code, what it prints). With what it was begun each time."""
+        game, asked, runs = Path(tempfile.mkdtemp()) / "pong", [], list(runs)
+        self.addCleanup(shutil.rmtree, game.parent, True)
+        write(game, {"SimTests/Tests.cs": "", "Assets/Sim/Hop.cs": "if (a) X = 1;\n"})
+
+        def run(cmd, folder, limit):
+            if "build" in cmd:
+                write(Path(folder).parent, {"out/bin/SimTests/debug/SimTests.dll": ""})
+                return godot_run.Ran(0, "", "", 1)
+            asked.append(cmd[2:])
+            return godot_run.Ran(*runs.pop(0), "", 1)
+        with mock.patch.object(breaks.shutil, "which", return_value="dotnet"), mock.patch.object(godot_run, "run", run), mock.patch("builtins.print") as said, \
+                mock.patch("sys.stderr") as stopped:
+            code = breaks.main([str(game), *words])
+        return code, "\n".join(str(one.args[0]) for one in said.call_args_list) + "".join(one.args[0] for one in stopped.write.call_args_list), asked
+
+    def test_it_ends_before_the_command_of_an_agent_does_and_says_how_to_go_on(self):
+        self.assertLess(breaks.LIMIT + 30, 600)
+        code, said, asked = self.played((0, "0 2.5 \n1 seen\n"))
+        self.assertEqual((0, 1), (code, len(asked)))
+        self.assertIn("1 of 3 places of the rules were broken, one at a time. The tests of this game saw 1 of them.", said)
+        self.assertRegex(said, r"To go on, .*python tools/breaks.py .*pong --from 2$")
+        code, said, asked = self.played((0, "0 2.5 \n2 passed\n3 seen\n"), words=("--from", "2"))
+        self.assertEqual([2, 3], asked[0][2:])
+        self.assertIn("Hop.cs line 1: `X = 1;` left out", said)
+        self.assertNotIn("To go on", said)
+
+    def test_when_the_time_was_over_before_anything_was_broken_it_says_that_nothing_is_known(self):
+        code, said, _ = self.played((0, "0 2.5 \n"))
+        self.assertEqual(1, code)
+        self.assertIn("nothing is known yet", said)
+
+    def test_a_place_with_which_the_tests_do_not_end_or_the_program_dies_holds_up_no_other(self):
+        code, said, asked = self.played((2, "0 2.5 \n1 endless\n"), (134, ""), (0, "3 seen\n"))
+        self.assertEqual([["0", 1, 2, 3], ["2.5", 2, 3], ["2.5", 3]], [[one[0], *one[2:]] for one in asked])
+        self.assertIn("nobody knows more: Hop.cs line 1, Hop.cs line 1", said)
 
     def test_a_test_finds_every_file_of_the_game_that_it_reads_and_nothing_that_was_made(self):
         """QA took three tests out of the real file because they were red in the tool's own copy alone."""
@@ -367,7 +455,7 @@ class BreakTests(unittest.TestCase):
             if "build" in cmd:
                 seen.extend(path.relative_to(folder).as_posix() for path in Path(folder).rglob("*") if path.is_file())
                 write(Path(folder).parent, {"out/bin/SimTests/debug/SimTests.dll": ""})
-            return godot_run.Ran(0, "0 60\n", "", 1)
+            return godot_run.Ran(0, "0 60 \n1 seen\n", "", 1)
         with mock.patch.object(breaks.shutil, "which", return_value="dotnet"), mock.patch.object(godot_run, "run", run), mock.patch("builtins.print"):
             self.assertEqual(0, breaks.main([str(game)]))
         self.assertEqual(["Assets/ABOUT.txt", "Assets/Game/View.cs", "Assets/Sim/Hop.cs", "SimTests/Break.cs", "SimTests/Tests.cs", "docs/spec.md", "game.json"], sorted(seen))

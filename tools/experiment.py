@@ -131,7 +131,8 @@ nothing, whoever wrote it. `yes` makes an experiment of them, whose question is 
 It goes the whole way at once, through the same functions: new, approve, run, shortlist, decide. So nothing that the game refuses gets in, and
 what is left is the ticket that brings the pick into the game, as after every pick. When something on the way is refused, the experiment is
 abandoned. `no` leaves the game as it is. Both take the file away. `numbers_found(folder)` reads it, for the page and for tools/sketch.py: in
-the copy of a sketch nobody decides anything about it, for the real game begins with them.
+the copy of a sketch nobody decides anything about it, for the real game begins with them. What they find there once the real game is being
+built is asked about too, as soon as its first piece is in the game (`numbers_for`).
 
 `abandon` gives an experiment up, with a reason. A studio that works by itself names with
 `--answer` the question on the dashboard in whose answer the person said so. It works on a draft, an approved or a ran
@@ -1462,6 +1463,22 @@ def numbers_found(folder):
     return {"numbers": numbers, "at": said["utc"] if isinstance(said.get("utc"), str) else "", "seen": seen}
 
 
+def numbers_for(game):
+    """(what waits for the person's yes or no, as `numbers_found` gives it, or None; the file that it stands in): what they have found in the game,
+    else what they have found in its sketch since the game was built out of it (grow.since)."""
+    import grow
+    import sketch
+    found, path = numbers_found(game), Path(game) / TRIED
+    try:
+        numbers, asks = ([], False) if found else grow.since(game)
+    except OSError:  # an agent writes there just now, and the page looks again in a moment
+        return None, path
+    if not asks or not numbers:
+        return found, path
+    copy = sketch.of(game)["copy"]
+    return dict(numbers_found(copy) or {}, numbers=numbers), copy / TRIED
+
+
 def tried(project_dir, answer, expect=None):
     """The person keeps the numbers that they have found, or not. Returns 0, or 1 and the game goes on as it was."""
     if not _is_game_dir(project_dir) or _builder(project_dir, "tried") or _in_a_copy(project_dir):
@@ -1469,7 +1486,7 @@ def tried(project_dir, answer, expect=None):
     why = fc.not_the_person("What becomes of the numbers that were found while playing")
     if why:
         return _refuse(project_dir, None, why)
-    found, path = numbers_found(project_dir), Path(project_dir) / TRIED
+    found, path = numbers_for(project_dir)
     if found is None or expect not in (None, found["seen"]):
         return _refuse(project_dir, None, "nothing was decided: %s" % (
             "there are no numbers any more that were found while playing" if found is None else "they have found other numbers since. Read them, then decide"))
@@ -1488,7 +1505,7 @@ def tried(project_dir, answer, expect=None):
             abandon(project_dir, eid, "These numbers could not be kept")
     if not done:
         return 1
-    if (numbers_found(project_dir) or found)["seen"] == found["seen"]:  # that took minutes, and they may have kept others since: those are asked too
+    if (numbers_for(project_dir)[0] or found)["seen"] == found["seen"]:  # that took minutes, and they may have kept others since: those are asked too
         path.unlink(missing_ok=True)
     return 0
 
