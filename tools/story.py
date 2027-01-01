@@ -55,12 +55,14 @@ and below it the moments of that way, with one # more than the moment at which i
 `read(text)` gives the story as plain values, laid out: `x` is the column of a moment and `y` its row, 0 for the line itself, less above it and more
 below. Python stdlib only.
 """
+import argparse
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common  # noqa: E402  (it takes the `--as <role>` that a hook puts into an agent's command)
+import reached  # noqa: E402
 import records  # noqa: E402
 
 FILE, TALK = "docs/story.txt", "Assets/Talk.txt"
@@ -289,9 +291,32 @@ def seen(game_dir, tickets=()):
         said = spoken(records.read_text(Path(game_dir) / TALK))
     except (OSError, ValueError):
         said = {}
+    ticks = reached.played(game_dir)
     for one in found["moments"]:
         stage = stages.get(one["piece"], "")
         one["state"] = "there" if stage == "done" else "building" if stage in ("building", "review", "qa") else "planned"
         one["said"] = [{"name": name, "lines": said.get(name, [])} for name in one["talk"]]
-        one["minute"], one["shot"] = None, ""
+        one["minute"], one["shot"] = None if ticks.get(one["id"]) is None else round(ticks[one["id"]] / reached.MINUTE, 1), reached.shot(game_dir, one["id"])
+    missed = reached.notice(found["moments"], ticks)
+    found["notices"] = ([missed] if missed else []) + found.get("notices", [])
     return found
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="The story of a game as a line of moments with branches.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    sub.add_parser("play", help="let the studio play the game, and see when one comes to each moment and what it looks like there").add_argument("game")
+    args = ap.parse_args(argv)
+    import godot_run
+    try:
+        wrong = reached.play(args.game)
+    except (godot_run.Problem, OSError) as e:
+        wrong = [str(e)]
+    for one in wrong:
+        print("PROBLEM: %s" % one, file=sys.stderr)
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    import goes_on
+    sys.exit(goes_on.run(main, "story.py", lambda: goes_on.files(*goes_on.named(), factory_common.TOOLS_DIR)) if "play" in sys.argv[1:2] else main())
