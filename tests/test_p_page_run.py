@@ -212,9 +212,10 @@ class TestTheSky(PageCase):
         got = self.ask([self.studio(run, games=[], game={}, wishes=idea) for run in ({}, dict(state="failed"), dict(paused=RUN["at"]))], "return said([firstIdea().more]);")
         self.assertEqual(["usually within a few minutes" in words for words in got], [True, False, False])
 
-    def test_how_long_a_piece_takes_is_said_while_one_is_being_built_and_goes_on(self):
-        for stage, words in (("ready", ""), ("building", "The first piece of a game can take an hour or two. You can close this page meanwhile. Leave Claude Code open.")):
-            view = self.studio({})
+    def test_how_long_a_piece_takes_is_said_while_one_is_built_or_comes_next_and_the_studio_goes_on(self):
+        long = "The first piece of a game can take an hour or two.You can close this page meanwhile. Leave Claude Code open."
+        for stage, words, more in (("ready", long, {}), ("building", long, {}), ("done", "", {"next": []})):
+            view = self.studio({}, **more)
             view["game"]["demo"]["tickets"]["list"] = [{"id": "T-0001", "title": "Jump", "stage": stage, "kind": "feature", "request_ref": None, "experiment_ref": None}]
             goes, held = self.ask([dict(view, working=[AGENT]), dict(view, run=dict(RUN, paused=RUN["at"]))], "return said(drawn('ahead'));")
             with self.subTest(stage=stage):

@@ -23,8 +23,11 @@ In this order:
    - `*`, `?` and find mean the files that are there and fit, and one with a made-up name: `rm Assets/*.tscn` is a scene.
    - A folder that is deleted, moved or copied as a whole stands for what lies in it, as far as the studio, its games and
      their copies go. A game that is copied as a whole takes along what only Godot or the studio's tools write (C24, C16, C25,
-     C27 and C28 do not mind) and the person's own pages, and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and
+     C27 and C28 do not mind) and the person's own pages, but out of a place where somebody tries something no file of Godot's
+     that was changed there, and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and
      dotnet make those anew. A copy that somebody made to try something, outside of the studio, comes and goes as a whole.
+   - In such a copy Godot's files are written like any other (protect_tests.is_scratch). Not when the path may lead somewhere
+     else by the time the command writes: a part of it is not known, or the command makes a link, or copies a folder back.
    - No agent deletes or moves a whole game of this studio, or writes another one over it (C25), or takes away a ticket's copy
      (C12). The conversation with the person may, unless git says that something in it is not committed. While it works by itself it
      takes away no game, and no request, experiment or ticket of one: giving something up is the person's.
@@ -72,9 +75,11 @@ for everybody else what could be read is judged. When shell_words.py is missing 
 plainly HARMLESS one, whatever its role, and when protect_tests.py is, or cannot judge a path, none that writes files; the
 conversation with the person goes on. Hook input that holds no command is exit 0.
 """
+import filecmp
 import json
 import os
 import re
+import stat
 import sys
 import time
 from pathlib import Path
@@ -96,6 +101,12 @@ TICKET = re.compile(r"T-[0-9]{4,}")
 COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
 SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
+# What gives a file or a folder a second name, which is not there yet when the command is judged: for what shell_words.py does not follow.
+# A lamp that blinks is none, nor is a line that is called ln: `for ln in lines: print(ln)`.
+LINKS = re.compile(r"(?i)(?:sym(?:bolic)?|hard|mk)link|\blink(?:_to|sync)?\b|(?<![$\w-])ln\b(?![ \t]*(?:(?:in|for|if|else|and|or|not|is)\b|[])}=.:,;+!\[\n]|$))|"
+                   r"type\s+[\"']?junction\b|\bmount\s+-|\b(?:(?:bsd)?tar|cpio|unzip)\b|tarfile|unpack_archive")  # links may lie in an archive too
+JUNCTION = 0xA0000003  # of Windows: a folder that is another one. Python 3.11 has no os.path.isjunction
+REPOSITORY = ("clone", "worktree", "init")  # of git: what makes a repository of a folder, or another copy of this one
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
 RECORD = re.compile(r"[RET]-[0-9]{4,}\.(?:json|md)")
 ORDINARY = re.compile(r"[\w() +-][\w.() +-]*(\.[A-Za-z0-9]{1,9})")  # a name with an ending, without any sign that Windows reads in its own way
@@ -116,19 +127,24 @@ PERSONS = {
                 "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan or a wish, and whether it keeps the computer awake"),
     "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
+    "story": (("change", "take"), "C3", "C3 spec change control (P6): only the person changes what happens in their story"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 # What takes `--answer Q-...` in a run: the tool itself sees whether the person has said it there (factory_common.not_the_person).
 ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon"),
-            ("ticket", "more-steps"), ("models", "take")}
+            ("ticket", "more-steps"), ("story", "change"), ("story", "take"), ("models", "take")}
 # The same for what the dashboard is asked for (shell_words.API).
-CALLS = {"gate": GATE, "request": PERSONS["request"][1:], **dict.fromkeys(
-    ("answer", "wish", "experiment", "run", "play", "program", "newer"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
+CALLS = {"gate": GATE, "request": PERSONS["request"][1:], "story": PERSONS["story"][1:], **dict.fromkeys(
+    ("answer", "wish", "experiment", "run", "play", "program", "newer", "models"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
 INSTEAD = (". This command would do it in their place. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
 ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "
          "stands on no card there goes into a question: `python tools/question.py ask`. Go on with something else until they have answered. "
          "If they have just written it into this conversation, ask them to write it once more, and record it before anything else.")
+# Word for word as in protect_tests.py, which may be broken when this is needed.
+NO_YES = ("No yes on the page opens this, and the person does not see this window, so do not ask for it. Go on with what does not need it. When a piece of a "
+          "game cannot go on without it, put it aside and write the fault down: `python tools/studio_events.py fault \"<one sentence for the person: what is put "
+          "aside>\" --why \"<what went wrong, and where>\" --about \"<slug> T-0001\"`.")
 # What git does here is the work of tools/worktree.py: it commits, puts aside what is not committed, or hides that it has changed.
 GIT_BY_HAND = ("add", "stage", "commit", "stash", "reset", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "update-index")
 SAVE = "`python tools/worktree.py save --project-dir <game> %s -m \"...\"%s`"
@@ -183,7 +199,8 @@ class Files:
     def __init__(self, found, role, ticket, of_a_ticket, words, guard, session=None):
         self.session, self.role, self.ticket, self.of_a_ticket, self.words, self.guard = session, role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
-        self.gone, self.made, self.asks = set(), set(), found.ask
+        self.gone, self.made, self.asks, self.fresh, self.sure = set(), set(), found.ask, found.fresh, True
+        self.found, self.back, self.looked = found, None, 0
         self.alone, self.takes = role == "human" and guard.alone(session), False  # takes: this write takes away what was there
         # the names and endings that the file guard has a rule for: every text in its constants
         self.named = {text.lower() for name, value in vars(guard).items() if name.isupper() for text in (
@@ -194,6 +211,7 @@ class Files:
             (self.gone if write.kind == "gone" else self.made).add(self.words.norm(self.meant(write.path)))
         for write in self.writes:
             path, result, self.takes = self.meant(write.path), None, write.kind in ("gone", "git")
+            self.sure = self.thrown_away(path) and self.certain(write.path) and not self.leads_back()
             if self.role == "builder" and not self.words.exact(write.path):
                 result = self.unknown(write.path)
             if self.tired():
@@ -206,13 +224,13 @@ class Files:
     def ask(self, path):
         """What the file guard says about a path: (control, reason, path) or None."""
         folder, _, name = path.rpartition("/")
-        plain, key = ORDINARY.fullmatch(name.lower()), (path, self.takes)
+        plain, key = ORDINARY.fullmatch(name.lower()), (path, self.takes, self.sure)
         if plain and not {plain.group(), plain.group(1)} & self.named and not os.path.islink(path):
             key = folder, plain.group(1), self.takes  # thousands of files in one folder: one answer
         if key not in self.answers:
             self.count += 1
             try:
-                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session) or self.a_record(folder, name)
+                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session, self.sure) or self.a_record(folder, name)
             except Exception as e:  # as in protect_tests.main: a path nobody can judge is not known to be allowed
                 result = None if self.role == "human" else (
                     "C5", "C5/C3 test and spec protection (P2, P1): role %r may not write %s: the path could not be judged (%s), "
@@ -269,6 +287,37 @@ class Files:
                 self.answers[key] = False
         return self.answers[key]
 
+    def leads_back(self):
+        """True if what is written in a place to try something in could come into a game by this command, or may be a file of one already."""
+        if self.back is None:
+            found, words = self.found, self.words
+            self.back = found.links or bool(LINKS.search(found.command)) or any(git.sub in REPOSITORY for git in found.gits) or any(
+                w.source and w.kind == "write" and (not words.exact(w.source) or self.thrown_away(w.source)) and not self.thrown_away(self.meant(w.path))
+                for w in found.writes) or any(self.holds_a_link(source) for source in dict.fromkeys(found.taken))
+        return self.back
+
+    def holds_a_link(self, source):
+        """True if what is copied or moved has a second name somewhere, or may have one: whoever writes into it afterwards writes there too."""
+        known = source if self.words.exact(source) else source[:self.words.MARKS.search(source).start()].rpartition("/")[0]
+        places = [known.rstrip("/")]
+        while places:
+            self.looked += 1  # counted for itself: where `count` is too high, nobody looks at what else the command writes
+            if not places[-1] or self.looked > FILES:
+                return True
+            try:
+                about = os.lstat(places[-1])
+                if stat.S_ISDIR(about.st_mode) and getattr(about, "st_reparse_tag", 0) != JUNCTION:
+                    places[-1:] = [entry.path for entry in os.scandir(places[-1])]
+                elif stat.S_ISREG(about.st_mode) and about.st_nlink < 2:
+                    places.pop()
+                else:
+                    return True
+            except FileNotFoundError:  # the command itself makes it first, out of something that is looked at as well
+                places.pop()
+            except OSError:
+                return True
+        return False
+
     def of_godot(self, write, path):
         """The file is Godot's own (C24). None when it may go all the same, else what stops it."""
         neutral = path.rpartition("/")[0] + "/x"  # what else speaks against a file in this folder
@@ -282,7 +331,7 @@ class Files:
     def moved(self, path):
         """True if a file of this ending is moved in the same command: one that is made up is not."""
         ending = os.path.splitext(path)[1]
-        return any(gone.endswith(ending) for gone in self.gone)
+        return any(gone.endswith(ending) and not self.thrown_away(gone) for gone in self.gone)  # there anybody may have written it
 
     def matters(self, folder):
         """True inside a studio, a game or a ticket's copy. Elsewhere the names of folders say nothing."""
@@ -297,6 +346,7 @@ class Files:
         source = (write.source or top).rstrip("/") or "/"
         if not self.words.exact(source) or not self.matters(top) or not os.path.isdir(source):
             return None
+        tried = self.thrown_away(source) and not self.thrown_away(top)
         whole = set()  # folders of games, and of studios that are not this one, that go along as a whole
         home = str(self.guard.STUDIO_HOME).replace("\\", "/")
         for folder, folders, files in os.walk(source):
@@ -312,6 +362,8 @@ class Files:
                 if self.tired():
                     return None if self.role != "builder" else self.too_many(top)
                 result = self.ask(top.rstrip("/") + below + "/" + name)
+                if tried and result and result[0] == "C24" and not same(folder + "/" + name, result[2]):
+                    return result
                 if result and (result[0] in NOT_BY_HAND or name.lower() in self.guard.PERSONS_PAGES) and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
                 if result and result[0] == "C24" and os.path.splitext(name)[1] in (".uid", ".import") and os.path.splitext(name)[0] in files:
@@ -368,6 +420,19 @@ class Files:
 
     # ---- paths that are not known in full
 
+    def certain(self, path):
+        """True if it is known which folder a path leads into. That is so for one that `mktemp` has just made, and for a * that the shell
+        fills in, when the file lies in such a folder or in a copy of a game: what is there and fits is judged by its own name."""
+        words, made = self.words, next((folder for folder in self.fresh if path.startswith(folder + "/")), "")
+        path = words.MARKS.sub("x", made) + path[len(made):]
+        folder, _, name = path.rpartition("/")
+        if words.exact(path) or words.exact(folder) and words.ANY not in name:
+            return True
+        if any(sign in folder for sign in (words.ANY, words.PART, words.SOME)) or words.ANY in name:
+            return False
+        known = folder[:words.MARKS.search(folder).start()].rpartition("/")[0]
+        return bool(made or self.guard.holding(Path(known) / "x", "game.json"))
+
     def meant(self, path):
         """The path that is judged for one with marks: its known parts, with a made-up name in the place of the marks."""
         words = self.words
@@ -393,6 +458,14 @@ class Files:
             if result:
                 return (result[0], reason % (shown, "it could lead into %s/" % place), shown)
         return None
+
+
+def same(one, other):
+    """True if two files hold the same."""
+    try:
+        return filecmp.cmp(one, other, shallow=False)
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- 3. what only the person records
@@ -529,13 +602,13 @@ def of_git(found, role, ticket):
         if git.sub == "revert":
             return ("C12", "C12 worktree isolation (P4, P6): %s may run `git revert`. It would take back whatever that commit brought, also "
                     "a decision of the person's. %s" % (
-                        ("while the studio works by itself, nobody", "Ask them: `python tools/question.py ask`.") if role == "human" else
+                        ("while the studio works by itself, nobody", "What is wrong in the game is mended with a ticket. " + NO_YES) if role == "human" else
                         ("no agent", "The conversation with the person does it: say in your answer which commit, and why.")), None)
         if git.sets:
             return ("C12", "C12 worktree isolation (P4, P3): %s may write a setting of git, or change one for a single command. It can send the next "
-                    "fetch or push to another place, or start a program. To read them is free: `git config --list`. If one is missing or wrong, "
-                    "%s" % (("while the studio works by itself, nobody", "ask the person: `python tools/question.py ask`.") if role == "human" else
-                            ("no agent", "say in your answer which, and why.")), None)
+                    "fetch or push to another place, or start a program. To read them is free: `git config --list`. %s" % (
+                        ("while the studio works by itself, nobody", NO_YES) if role == "human" else
+                        ("no agent", "If one is missing or wrong, say in your answer which, and why.")), None)
         if role == "builder" and forbidden(git, flags, letters, words):
             return refused(git, role, ticket)
     return None

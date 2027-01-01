@@ -13,9 +13,14 @@ Principles: P6 (the person decides), P5 (everything leaves evidence), P3 (enforc
   python tools/question.py close  <Q-id> --take-back --outcome "<why it needs no answer any more>"
   python tools/question.py close  <Q-id> --not-done --outcome "<why what their click was to do can never be done>"
 
+`ask` refuses a question about the studio itself: its programs, limits, hooks, settings and files. No click opens any of them, so the piece that
+cannot go on is put aside (`python tools/studio_events.py fault`). It refuses a choice whose click would not go through at that moment, and a
+question about a ticket, a request or an experiment when their last answer about it came to nothing and nothing has changed since.
+
 A studio that works by itself has nobody beside it whom it could ask. So it asks on the dashboard, goes on with what does not
 hang on the answer, and comes back when the answer is there. A question is a small form: a title, a text in plain words, and one
-to twelve fields. A field has choices to click, or room for the person's own words, or both.
+to three fields. `ask` refuses more than that, and more words than somebody reads in two minutes (MOST_QUESTIONS, MOST_ABOVE, MOST_IN_THEM). The places of a game
+with their pictures, a story and the person's own words count for nothing there: these are looked at and not answered. A field has choices to click, or room for the person's own words, or both.
 
 A question lives in the event log and nowhere else, so nobody can change it, or an answer, afterwards. It is
   open       asked, and the person has not answered yet
@@ -94,13 +99,16 @@ A choice may say itself what the click does, so that no agent writes down for th
   done, needed, not-needed, later, reopen   and a part of this game's map, as tools/game_map.py does it
   done                                      and a ticket of the kind `playtest`, as tools/ticket.py does it
   give-up                                   and a ticket, the draft of a request, or an experiment that is not in the game
+  approve                                   and the draft of a request whose `ask` stands in the label: the click is the yes to it, and nobody is asked once more
+                                            (tools/request.py begin). The draft need not be written out before they are asked
   more-steps                                and a ticket that somebody builds: as many tool calls again for it (C14), and no limit of the studio changes
   take-story                                and a draft, story-1a, which the same choice names in `story`
   take-model                                and a version of a model, such as hanne/1a: it is laid into the copy of its ticket, which goes on to review
                                             (tools/versions.py). Words beside it want something else still, so then nothing is taken
 That is all there is, and only for the game that is asked about. `ask` puts the things into `about`, and a sentence below the field about what is hard to
-take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. For the rest the page says once, beside
-Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
+take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. It says nothing of what is only tidied up
+(_is_said), and of the draft of a request that the yes to a plan gives up (the choice "yes" of the field "plan") that it is in the plan now: so write that only when
+the plan has taken it in. For the rest the page says once, beside Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
 of them.
 `answer` writes the answer down and then does it, in the person's name and with the tools' own checks. Words alone do nothing. The reason of a
 "not-needed" and of an experiment is what they write, or else the label. What they say about a ticket to play goes into its Evidence. What cannot be
@@ -128,12 +136,24 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 
+MEASURED = re.compile(r"\bfps\b|\bframe ?(?:rate|time)\b|\b(?:frames|pictures|images) (?:a|an|per|each|every|in a) second\b|\bmilliseconds?\b", re.I)
 UNASKED = re.compile(r"""\bwithout\ (?:(?:being\ asked|having\ to\ ask|asking|checking\ (?:back\ )?with|waiting\ for)\b
     |(?:my|your|an?|any|another|the)\ (?:\w+\ ){0,2}(?:yes|ok|okay|approval|permission|consent|agreement|go-ahead)\b)
     |\b(?:do\ not|don['\u2019]t|never|no\ longer|need\ not|needn['\u2019]t|will\ not|won['\u2019]t|not)\ (?:have\ to\ |need\ to\ )?(?:ask|be\ asked|asked)
         (?:\ (?:me|you|us|again|first|before|in\ between)\b|(?:\ \w+){1,4}\ again\b|[ ]*(?:[.,;:!?)]|$))
     |\bno\ (?:more\ )?need\ to\ ask\b|\bno\ (?:more|further)\ questions\b|\bno\ questions\ asked\b|\bno\ confirmation\b""", re.I | re.X | re.M)
 PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:and|or|then|but)\b)\w+ ){1,5})?(?:here )?below\b", re.I)
+# What the studio is made of, tried on every question that it asked in its test games (tests/test_rr_quiet.py has those of the night it was made for)
+INNARDS = re.compile(r"""[\w./\\-]*\w\.(?:jsonl?|py|cs|gd|csproj|tscn|ttf)\b | \b(?:CLAUDE|SKILL|CONTROLS)\.md\b | (?<![\w/])\.(?:claude|studio)/[\w./-]*
+    | \bwindow\ of\ Claude\ Code\b | \bClaude\ Code(?:['\u2019]s\b|\ refuse) | ["\u201c]Bring\ it\ in["\u201d]
+    | \bstudio['\u2019]s\ (?:own\ )?(?:tools?|programs?|guards?|hooks?|settings|files?)\b
+    | \b(?:tools?|programs?|guards?|hooks?|settings|files?)\ of\ the\ studio\b""", re.I | re.X)
+LIMITS = re.compile(r"\bstudio['\u2019]s\ (?:own\ )?limits?\b | \blimits?\ of\ the\ studio\b | \bthe\ studio\ has\ (?:a|its)\ limits?\b", re.I | re.X)
+TO_TYPE = re.compile(r"\bpython3?\ tools[\\/]\w+\.py\b", re.X)  # installing a program and making the finished game are theirs, and take a line to type
+# The limit of C14, in one sentence: so many steps, a limit, and a piece. "Each piece may take up to three steps" is a game
+STEPS = re.compile(r"\b(?:tool calls|steps of work|[1-9][0-9]{2,} (?:\w+ )?steps)\b", re.I)
+A_LIMIT, OF_WORK = re.compile(r"\b(?:limit|used up|fit within|at most|may take|raise[sd]?|up to)\b", re.I), \
+    re.compile(r"\b(?:studio|builder|piece of work|(?:each|every|later|this) piece|pieces)\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 OWN_SHOWN = 160  # characters of a wish that a choice stands for, where an answer is told in one line
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -148,6 +168,10 @@ NOT_OURS = "what was sent does not fit this question. Load the page again, then 
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
 MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
+# What one reads and answers in two minutes. This is a choice and no law: of 44 answers in three test games 8 of 10 had words of the person's own where at most 150
+# words stood above the questions, 20 of 27 with up to 300, and 2 of 7 with more. Five of six cards with more than three questions got theirs as well, with 350 to
+# 1540 words in them
+MOST_QUESTIONS, MOST_ABOVE, MOST_IN_THEM = 3, 150, 250
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
 STORY = "docs/design.md#Story"  # where the story of the game goes: its choices may have a text of the studio's own
@@ -158,14 +182,16 @@ LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictur
 LINE, WAY = "docs/story.txt", re.compile(r"docs/drafts/(story-[1-9][0-9]{0,2}[a-z])\.txt")  # the story as a line of moments, and another way for it (tools/story.py)
 ADDED = re.compile(r"\s*(?:talk|reached|piece|picture)\s*:", re.I)  # lines of it that the studio fills in: with another one nothing else happens in the story
 FIRST, YES = "concept", "approve"  # the only stage that a form decides about, and the only decision
+IN_PLAN = "%s is in the plan now"  # a draft that goes away with the yes to a plan: nothing of theirs is lost
 DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
 
 # What a choice can do: the verb, what it is about, and how the person reads it. In this order it is done: a part is done when its work is over
-DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TRE", "the studio gives up %s"), ("more-steps", "T", "the studio may take as many steps again as each piece gets for %s"),
+DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TR", "this does not come into your game, and you can wish for it again: %s"),
+         ("give-up", "E", "this is not tried out: %s"), ("approve", "R", "the studio builds %s"), ("more-steps", "T", "the studio goes on with %s, for as long again as a piece may take"),
          ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
-         ("done", "P", "this is done for this stage: %s"), ("take-model", "V", "%s comes into your game"))
-HARD = ("give-up", "more-steps", "not-needed", "done")
+         ("done", "P", "this is good enough for now: %s"), ("take-model", "V", "%s comes into your game"))
+HARD = ("give-up", "approve", "more-steps", "not-needed", "done")
 KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
 
 
@@ -202,6 +228,25 @@ def text_of(value):
     return value if isinstance(value, str) and is_whole(value) else ""
 
 
+def innards(text):
+    """The words of a text for the person that speak of what the studio is made of, "" when there are none."""
+    found = INNARDS.search(TO_TYPE.sub(" ", text))
+    return '"%s"' % found.group().strip() if found else ""
+
+
+def about_the_studio(spec):
+    """The words with which a question is about the studio's own programs, limits, hooks, settings or files, "" when it is about the game. Words that are
+    the person's own, or a story for their page, do not count. More steps for a piece are theirs where the click itself gives them."""
+    fields = spec["fields"]
+    choices = [c for f in fields for c in f.get("choices", [])]
+    said = [spec["title"], spec.get("text", ""), *(f.get(k, "") for f in fields for k in ("label", "help")), *(c.get(k, "") for c in choices for k in ("label", "means"))]
+    found = next(filter(None, map(innards, said)), "")
+    if found or any(verb == "more-steps" for c in choices for verb, _ in filter(None, _deeds_of(c))):
+        return found
+    sentences = (one for text in said for one in re.split(r"(?<=[.!?:])\s|\n", text))
+    return next(('"%s"' % _brief(one) for one in sentences if LIMITS.search(one) or STEPS.search(one) and A_LIMIT.search(one) and OF_WORK.search(one)), "")
+
+
 def _misleads(spec):
     """What the words of a question promise and the studio or the page does not keep."""
     fields = [f for f in spec["fields"] if isinstance(f, dict)]
@@ -211,6 +256,23 @@ def _misleads(spec):
            "they still decide then" % c.get("id") for c in choices if UNASKED.search("%s\n%s" % (c.get("label"), c.get("means")))]
     if spec.get("play") and any(PLAY_BELOW.search(str(one)) for one in (spec.get("text"), *(f.get(k) for f in fields for k in ("label", "help")))):
         out.append("the button that opens the game stands above the text, and the words say \"below\"")
+    return out
+
+
+def _too_much(spec):
+    """Why this is too long for a card, or cannot be answered from playing, in sentences. Only `ask` goes by it: a question that was asked before stays one."""
+    def words(*texts):
+        return sum(len(str(text or "").split()) for text in texts)
+    fields = [f for f in spec["fields"] if not f.get("picture")]
+    above, within = words(spec.get("text")), sum(words(f["label"], f.get("help"), *(c.get(k) for c in f.get("choices", []) for k in ("label", "means"))) for f in fields)
+    out = ["it asks %d questions, and a card has room for %d. Keep those without which nothing goes on, decide what is not theirs, and ask the "
+           "rest when this is answered" % (len(fields), MOST_QUESTIONS)] if len(fields) > MOST_QUESTIONS else []
+    for what, n, most in (("the text above the questions", above, MOST_ABOVE), ("the questions with their choices", within, MOST_IN_THEM)):
+        out += ["%s: %d words, and there is room for %d. Say what hangs on the answer, and leave the rest out" % (what, n, most)] if n > most else []
+    for f in fields:
+        found = MEASURED.search("\n".join(str(t or "") for t in (f["label"], f.get("help"), *(c.get(k) for c in f.get("choices", []) for k in ("label", "means")))))
+        out += ['field %r asks for "%s", and nobody knows that from playing. Measure it, or ask what one notices, and let it stay empty: '
+                '{"label": "Did it stutter anywhere?", "must": false, "words": "may"}' % (f["id"], found[0])] if found else []
     return out
 
 
@@ -283,11 +345,12 @@ def problems_of(spec, game_dir=None):
                            % (name, c["id"], len(c["label"]), MOST["label"]))
             if c.get("wish", "") != "" and not (isinstance(c["wish"], str) and re.fullmatch(r"W-[0-9a-f]{6}", c["wish"])):
                 out.append("%s: 'wish' of the choice %r must be the id of a wish, such as \"W-1a2b3c\"" % (name, c["id"]))
-            if c.get("decides", "") not in (("", YES) if field.get("gate") else ("",)) and (field.get("gate") or not _are_deeds(c["decides"])):
-                out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'. In another one it is a list "
+            if c.get("decides", "") != "" and not (_begins if field.get("gate") else _are_deeds)(c["decides"]):
+                out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate', also as the first of a list with what the first version needs. In another one it is a list "
                             "such as [\"done first-minute\"]: one of "
                             "%s, and a part of the map or an id, each of them once" % (name, c["id"], YES, KNOWN))
-            if c.get("model", "") != "" and not (isinstance(c["model"], str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
+            takes = any(one and one[0] == "take-model" for one in _deeds_of(c))  # and nobody takes what they do not see
+            if (takes or c.get("model", "") != "") and not (isinstance(c.get("model"), str) and A_MODEL.fullmatch(c["model"]) and c.get("decides") == ["take-model " + c["model"]]):
                 out.append("%s: 'model' of the choice %r is a version such as \"hanne/1a\", and the same choice has \"decides\": [\"take-model hanne/1a\"]" % (name, c["id"]))
             if not _is_text(c.get("outcome", ""), MOST["outcome"], empty=True):
                 out.append("%s: 'outcome' of the choice %r must be a sentence for the person" % (name, c["id"]))
@@ -301,7 +364,7 @@ def problems_of(spec, game_dir=None):
             out.append("%s: 'suggest' names no choice of it" % name)
         if field.get("gate", "") not in ("", FIRST):
             out.append("%s: 'gate' can only be %r. The other stages are decided on their own card, with a brief" % (name, FIRST))
-        elif field.get("gate") and (field.get("must", True) is not True or [c.get("decides") for c in choices if isinstance(c, dict)].count(YES) != 1):
+        elif field.get("gate") and (field.get("must", True) is not True or sum(_begins(c.get("decides")) for c in choices if isinstance(c, dict)) != 1):
             out.append("%s: a field with 'gate' has to be answered, and exactly one of its choices has \"decides\": %r" % (name, YES))
         elif field.get("gate") and field.get("into"):  # "Yes, begin" would stand on their page as what the game is
             out.append("%s: a field with 'gate' is a decision and goes to no page. Leave 'into' out" % name)
@@ -347,13 +410,18 @@ def _topic(verb, thing):
     return "mark" if verb in ("needed", "not-needed", "later") else {"more-steps": "steps", "take-model": "take"}.get(verb, "done"), thing
 
 
+def _begins(value):
+    """Is this the `decides` of the yes to the first stage? Behind it may stand which parts the first version needs: ["approve", "needed controls"]."""
+    return value == YES or isinstance(value, list) and value[:1] == [YES] and _are_deeds(value[1:])
+
+
 def _are_deeds(value):
     deeds = [_deed(one) for one in value] if isinstance(value, list) else []
     return bool(deeds) and None not in deeds and len({_topic(*one) for one in deeds}) == len(deeds)
 
 
 def _deeds_of(choice):
-    return [_deed(one) for one in choice["decides"]] if isinstance(choice.get("decides"), list) else []
+    return [_deed(one) for one in choice["decides"] if one != YES] if isinstance(choice.get("decides"), list) else []
 
 
 def _by_thing(field):
@@ -486,7 +554,7 @@ def _whole(spec):
     for f in spec["fields"]:
         choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "story", "model", "decides", "outcome")}, id=c["id"], label=c["label"])
                    for c in f.get("choices", [])]
-        yes = next((c["label"] for c in choices if c["decides"] == YES or f.get("into") == PLACES and c["id"] == "yes"), "")
+        yes = next((c["label"] for c in choices if _begins(c["decides"]) or f.get("into") == PLACES and c["id"] == "yes"), "")
         fields.append({"id": f["id"], "label": f["label"], "help": (WORLD if f.get("into") == PLACES else DECIDES) % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
                        "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", ""),
                        "gate": f.get("gate", ""), "picture": f.get("picture", "")})
@@ -743,7 +811,7 @@ def _decision(question, answers):
     if field is None:
         return None
     one, stands = answers.get(field["id"], {}), _stage(question["project"])
-    yes = _chosen(field, one, "decides") == YES
+    yes = _begins(_chosen(field, one, "decides"))
     if yes and stands == "killed":
         raise Refused("you have stopped this game since you were asked, so this cannot begin it again. Ask the studio for it in your own words")
     if not yes and stands == "approved":  # also when a program died between the two lines of an earlier yes
@@ -779,7 +847,9 @@ def _name_for(verb, thing, home):
         one = records.read_json(home / ("requests" if kind == "R" else "experiments") / (thing + ".json"))[0]
         one = one if isinstance(one, dict) else {}
         if one.get("status") not in (("draft",) if kind == "R" else ("draft", "approved", "ran", "decided")) or one.get("applied") is not None:
-            wrong = "cannot be given up: its status is %s" % one.get("status")
+            wrong = "cannot be %s: its status is %s" % ("approved" if verb == "approve" else "given up", one.get("status"))
+        elif verb == "approve":
+            wrong = "it takes the place of another one, or is not in their words, so it has a card of its own" if one.get("supersedes") is not None or "gives" in one else None
         name = one.get("ask" if kind == "R" else "question")
         if kind == "R":  # as experiment.abandon_with does it
             import experiment_schema
@@ -797,12 +867,19 @@ def _names_in(question, deeds):
             return _name_for(verb, thing, _home(question["project"]))
         except (Refused, OSError):
             return thing
-    return {thing: name(verb, thing) for verb, thing in deeds}
+    return {(verb, thing): name(verb, thing) for verb, thing in deeds}
 
 
 def _brief(text):
     text = records.one_line(str(text)).rstrip(".")
     return text if len(text) <= 100 else text[:97] + "..."
+
+
+def _stays(thing, home):
+    """New versions of a model stay when their ticket is given up, and any of them can be taken later: that is not hard to take back."""
+    import ticket
+    file = home / "tickets" / (thing + ".md")
+    return _kind(thing) == "T" and file.is_file() and records.split_front_matter(records.read_text(file))[0].get("kind") == ticket.LOOK_KIND
 
 
 def _in_order(deeds):
@@ -814,7 +891,7 @@ def _as_read(deeds, names):
     """What these do, in words for the person: what is done to several things is said once."""
     out = []
     for verb, kinds, says in DEEDS:
-        some = [names[thing] for v, thing in deeds if v == verb and _kind(thing) in kinds]
+        some = [names[v, thing] for v, thing in deeds if v == verb and _kind(thing) in kinds]
         out += [says % " and ".join(filter(None, (", ".join(some[:-1]), some[-1])))] if some else []
     return ", and ".join(out)
 
@@ -823,34 +900,142 @@ def _with_deeds(spec, home, project):
     """The whole spec with a sentence below each field where a click does what is hard to take back, and with all that the choices are about in
     `about`. Raises Refused."""
     mine = [{one for c in f["choices"] for one in _deeds_of(c)} for f in spec["fields"]]
-    names = {thing: _name_for(verb, thing, home) for verb, thing in dict.fromkeys(one for deeds in mine for one in sorted(deeds))}
+    names = {one: _name_for(*one, home) for one in dict.fromkeys(one for deeds in mine for one in sorted(deeds))}
+    asks = {thing: records.read_json(home / "requests" / (thing + ".json"))[0]["ask"] for _, thing in names if _kind(thing) == "R"}
+    _says_what_is_built(spec, asks)
     for f in spec["fields"]:
-        alike = {}  # (what is done, whether other fields have to say so too): the labels with which it is
+        alike, kept = {}, {}  # (what is done, whether other fields have to say so too): the labels with which it is
         for c in f["choices"]:
+            does = [one for one in _in_order(_deeds_of(c)) if _is_said(f, one, asks, home)]
+            if f["id"] == "plan" and c["id"] == "yes":
+                kept = {one: names[one] for one in does if one[0] == "give-up" and _kind(one[1]) == "R"}
             for both in (False, True):
-                some = tuple(one for one in _in_order(_deeds_of(c)) if one[0] in HARD and (sum(one in deeds for deeds in mine) > 1) == both
-                             and not (one[0] == "done" and _kind(one[1]) == "P" and len(f["choices"]) > 1 and all(one in _deeds_of(other) for other in f["choices"])))
+                some = tuple(one for one in does if one not in kept and (sum(one in deeds for deeds in mine) > 1) == both)
                 if some:
                     alike.setdefault((some, both), []).append('"%s"' % c["label"])
-        f["help"] = " ".join(filter(None, [f["help"]] + ["With %s%s %s." % (
+        f["help"] = " ".join(filter(None, [f["help"]] + [IN_PLAN % name + "." for name in kept.values()] + ["With %s%s %s." % (
             "each of these choices" if len(labels) == len(f["choices"]) else " or ".join(labels),
-            " here and at the other questions about it" if both else "", _as_read(some, names)) for (some, both), labels in alike.items()]))
+            " here and at the other questions about it" if both else "", _as_read(some, {**names, **{one: "this" for one in some if one[0] == "approve"}}))
+            for (some, both), labels in alike.items()]))
     there = set(map(records.one_line, spec["about"]))
     _can_be_done(spec, home)
-    spec["about"] += [one for one in ("%s %s" % (project, thing) for thing in names) if one not in there]
+    spec["about"] += [one for one in dict.fromkeys("%s %s" % (project, thing) for _, thing in names) if one not in there]
     return spec
 
 
+def _is_said(field, deed, asks, home):
+    """Does a sentence below the field name this? Not what only tidies up: a ticket to play that was played, a wish that stands in the label and
+    that they leave, the ticket of new versions when a model stays as it is, and a part that every choice calls done."""
+    verb, thing = deed
+    if verb not in HARD or verb == "done" and _kind(thing) == "T":
+        return False
+    if verb == "give-up" and _kind(thing) == "R":
+        return not _stands_in(asks[thing], field["label"])
+    if verb == "give-up" and _kind(thing) == "T":
+        return not _stays(thing, home)
+    return not (verb == "done" and len(field["choices"]) > 1 and all(deed in _deeds_of(other) for other in field["choices"]))
+
+
+def _stands_in(ask, *labels):
+    return any(records.one_line(ask).rstrip(".") == records.one_line(label).rstrip(".") for label in labels)
+
+
+def _says_what_is_built(spec, asks):
+    """Raises Refused when a click would be the yes to a request that the person does not read there."""
+    for f in spec["fields"]:
+        for c in f["choices"]:
+            for thing in [thing for verb, thing in _deeds_of(c) if verb == "approve"]:
+                if not _stands_in(asks[thing], f["label"], c["label"]):
+                    raise Refused("field %r: %r would be the yes to %s, and what that asks for does not stand in the label: %s" % (f["id"], c["label"], thing, _brief(asks[thing])))
+
+
+def yes_to(rid, questions, ask):
+    """(the question whose answer is the person's yes to this request, what they have written beside it), ("", "") without one. The newest answer
+    in which they could say it counts, and only as long as the request still asks for what they have read there. questions: those of its game."""
+    last = max((q for q in questions if q["answered"] and any(("approve", rid) in _deeds_of(c) for f in q["fields"] for c in f["choices"])),
+               key=lambda q: q["answered"], default=None)
+    if last is None or ("approve", rid) not in _clicked(last) or not any(
+            _stands_in(ask, f["label"], _chosen(f, one)) for f, one in _about_it(last, "approve", rid)):
+        return "", ""
+    return last["id"], "\n".join(filter(None, (one["words"].strip() for _, one in _about_it(last, "approve", rid) if one)))
+
+
 def _can_be_done(spec, home):
-    """Raises Refused when a click would say that a part is done which the game does not need: no command does that, so the click would do nothing."""
+    """Raises Refused when a click would not go through as things stand now: nobody is asked for a yes that does nothing."""
     import map_schema
     choices = [_deeds_of(c) for f in spec["fields"] for c in f["choices"]]
+    things, wrong = {thing for deeds in choices for _, thing in deeds}, ""
+    studio_map, game_map = map_schema.load_map() if things else None, map_schema.read_game_map(home)[0] if things else None
+    work, tickets, unread = map_schema.read_work(home) if things else ([], [], [])
+    rows = {row["id"]: row for row in map_schema.rows(studio_map, game_map, work, tickets)} if studio_map else {}
+    for verb, thing, deeds in ((verb, thing, deeds) for deeds in choices for verb, thing in deeds):
+        row = rows.get(thing) or {}
+        left = [one for one in row.get("open", ()) if one not in things]  # a ticket to play is done by the same form
+        if verb == "done" and row and (left or unread):
+            wrong = "there is open work on %s: %s" % (thing, ", ".join(left)) if left else "nobody can read %s" % unread[0][0]
+        elif verb == "reopen" and row and not row["done"]:
+            wrong = "%s is not marked done" % thing
+        elif verb in ("not-needed", "later") and row.get("done") and ("reopen", thing) not in deeds:
+            wrong = "%s is marked done. Put \"reopen %s\" before it" % (thing, thing)
+        elif verb == "done" and _kind(thing) == "T":
+            import ticket
+            missing = ticket.c1_problems(records.split_front_matter(records.read_text(home / "tickets" / (thing + ".md")))[1])
+            wrong = "these sections of %s are empty: %s" % (thing, ", ".join(missing)) if missing else ""
+        elif verb == "take-model":
+            import versions
+            one = versions.of(fc.game_slug(home)).get(thing.partition("/")[0])
+            wrong = "an earlier version of it is on its way into the game" if versions._open(home, one) in versions.wt.MAY_LAND else ""
+        if wrong:
+            raise Refused("'decides' says \"%s %s\", and that click would not go through now: %s. Put that right first, or leave it out" % (verb, thing, wrong))
     done = sorted({thing for deeds in choices for verb, thing in deeds if verb == "done" and _kind(thing) == "P"})
-    parts = (map_schema.read_game_map(home)[0] or {}).get("parts") or {} if done else {}  # a question about the studio has no game
+    parts = (game_map or {}).get("parts") or {}
     for thing in done:
         both = any(("done", thing) in deeds and (("not-needed", thing) in deeds or ("later", thing) in deeds) for deeds in choices)
         if both or (parts.get(thing) or {}).get("needed") != "yes" and not any(("needed", thing) in deeds for deeds in choices):
             raise Refused("'decides' says \"done %s\", and only what the game needs can be done. Put \"needed %s\" before it" % (thing, thing))
+
+
+def _file_of(home, thing):
+    """The print of the file of a ticket, a request or an experiment, "" when it is not there."""
+    folder, end = {"T": ("tickets", ".md"), "R": ("requests", ".json"), "E": ("experiments", ".json")}[_kind(thing)]
+    try:
+        return hashlib.sha256((home / folder / (thing + end)).read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
+def _pieces(project, about):
+    """The tickets, requests and experiments among what a question is about."""
+    named = [one.partition(" ")[2] for one in map(records.one_line, about) if one.startswith(project + " ")]
+    return [one for one in named if records.is_ticket_id(one) or records.is_request_id(one) or records.is_experiment_id(one)]
+
+
+def _is_new(e, project, piece):
+    """Does this event change something about the piece? So does a newer studio, and whatever came into the game: a "not now" holds until then
+    (tools/whats_next.py)."""
+    data = studio_events._data(e)
+    return e.get("type") == "studio.updated" or e.get("project") == project and e.get("type") not in KINDS + fc.TRACE_TYPES and (
+        piece in (e.get("ticket"), data.get("request"), data.get("experiment"))
+        or e.get("type") == "experiment.applied" or e.get("type") == "ticket.moved" and data.get("to") == "done")
+
+
+def _came_to_nothing(spec, project, home, known, events):
+    """The last question about the same, when its answer brought nothing and all stands as it stood then. None when there is something new to ask."""
+    pieces, last = _pieces(project, spec["about"]), None
+    for one in pieces:
+        before = next((q for q in reversed(list(known.values())) if q["project"] == project and q["state"] == CLOSED and q["answered"]
+                       and one in _pieces(project, q["about"])), None)
+        if before is None or before["stood"].get(one) != _file_of(home, one):
+            return None
+        brought = _clicked(before) or any(f["into"] and any(before["answers"].get(f["id"], {}).values()) for f in before["fields"])
+        if brought and not before["not_done"]:
+            return None
+        if any(_is_new(e, project, one) for e in events if (e.get("ts") or "") > before["answered"]):
+            return None
+        last = before if last is None or before["answered"] > last["answered"] else last
+    if last is None or not set(map(records.one_line, spec["about"])) <= set(map(records.one_line, last["about"])):
+        return None
+    return None if any(last["texts"].get(name) != _print_of(home, name) for name in spec["show"]) else last
 
 
 def passed_over(question, thing):
@@ -901,6 +1086,8 @@ def _not_yet(question):
 
     def stands(verb, thing):
         kind = _kind(thing)
+        if verb == "approve":  # the click is the yes itself: tools/request.py begin goes by it once the request is written out
+            return True
         if kind == "V":
             import versions
             return thing in versions.taken_by(question["project"], question["id"])
@@ -971,12 +1158,15 @@ def _act(question):
 
 
 def _take_story(question, home, thing):
-    """Lay the way in that they have clicked, as long as it and the story are still those that they have seen."""
+    """Lay the way in that they have clicked. story.take looks whether it and the story are still those that they have seen."""
     import story
-    lost = [name for name in ("%s/%s.txt" % (drafts.FOLDER, thing), LINE) if question["texts"].get(name) != _print_of(home, name)]
-    if lost:
-        raise Refused("%s is not what the person has seen any more, so nothing was taken. Draw the ways anew, and ask anew" % lost[0])
     story.take(home, thing, answer=question["id"])
+
+
+def not_as_seen(question, home, way):
+    """A sentence when a way for the story, or the story itself, is not what the person has seen in this question any more, else ""."""
+    lost = [name for name in ("%s/%s.txt" % (drafts.FOLDER, way), LINE) if question["texts"].get(name) != _print_of(home, name)]
+    return "%s is not what the person has seen any more, so nothing was taken. Draw the ways anew, and ask anew" % lost[0] if lost else ""
 
 
 def _about_it(question, verb, thing):
@@ -1046,6 +1236,7 @@ def read(events):
                 spec = _whole(spec)
                 found[qid] = dict(spec, id=qid, project=text_of(e.get("project")) or "studio", state=OPEN, asked=text_of(e.get("ts")), answers={},
                                   texts=data["texts"] if isinstance(data.get("texts"), dict) else {}, unheard={}, left_out=[],
+                                  stood=data["stood"] if isinstance(data.get("stood"), dict) else {}, not_done=False,
                                   answered="", outcome="", closed="", seen=records.fingerprint([qid, spec]))
         elif qid not in found:
             continue
@@ -1060,7 +1251,7 @@ def read(events):
             if e.get("actor") == "human" and not answer_problems(found[qid], data.get("answers")):
                 found[qid]["unheard"] = _whole_answers(found[qid], data["answers"])
         elif found[qid]["state"] != CLOSED:
-            found[qid].update(state=CLOSED, outcome=text_of(data.get("outcome")), closed=text_of(e.get("ts")))
+            found[qid].update(state=CLOSED, outcome=text_of(data.get("outcome")), closed=text_of(e.get("ts")), not_done=data.get("not_done") is True)
     return found
 
 
@@ -1181,7 +1372,7 @@ def ask(project, spec, game_dir=None):
     if role == "builder":
         raise Refused("the builder asks nobody: it says in its answer what it needs to know, and the conversation asks")
     spec = _with_places(spec, game_dir)
-    wrong = problems_of(spec, game_dir)
+    wrong = problems_of(spec, game_dir) or _too_much(spec)
     if wrong:
         raise Refused("; ".join(wrong))
     if game_dir is None and spec.get("show"):
@@ -1195,8 +1386,15 @@ def ask(project, spec, game_dir=None):
         wrong = problems_of(spec, game_dir)
         if wrong:
             raise Refused("; ".join(wrong))
+    about = about_the_studio(spec)
+    if about:
+        raise Refused("this speaks of the studio itself: %s. About its programs, limits, hooks, settings and files the person is asked nothing. Take the way that "
+                      "needs nobody. If there is none, put the piece aside, write that down and go on with something else: python tools/studio_events.py fault \"<one "
+                      "sentence for the person>\" --why \"<what went wrong, and where>\" --about \"%s T-0001\". When the steps of a piece are used up, a choice has "
+                      "\"decides\": [\"more-steps T-0001\"]. When this is about the game, say it without these words" % (about, project))
     with _turn():
-        known = _known()
+        events = fc.read_log(tool_calls=False)[0]
+        known = read(events)
         spec = _with_deeds(_with_wishes(_with_now(_whole(spec), game_dir, project, known), project), game_dir, project)
         wrong = problems_of(spec)
         if wrong:
@@ -1212,6 +1410,14 @@ def ask(project, spec, game_dir=None):
         if other:
             raise Refused("%s asks for the same place on their page, and %s" % (other["id"], "is still open" if other["state"] == OPEN else
                           "its answer does not stand there yet: python tools/question.py write %s" % other["id"]))
+        home = game_dir and _safely(_home, project) or game_dir  # the files of the game itself, also when a ticket's copy asks
+        last = game_dir and _came_to_nothing(spec, project, home, known, events)
+        if last:
+            raise Refused("they have answered %s about this already, nothing came of it (%s), and nothing has changed since. Change something about it "
+                          "first, or put it aside and write that down: python tools/studio_events.py fault \"<one sentence for the person>\" "
+                          "--why \"<what is in the way>\" --about \"%s\"" % (
+                              last["id"], last["outcome"], records.one_line(spec["about"][0])))
+        stood = {one: _file_of(home, one) for one in _pieces(project, spec["about"])} if game_dir else {}
         texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec) + _drawn_from(spec)}
         if any(map(_has_pictures, spec["fields"])):  # `now` is not all that stands there, so its fingerprint says whether that is still the same
             texts[LOOK] = records.fingerprint(_look_of(_page(game_dir, LOOK.partition("#")[0])[1]))
@@ -1219,7 +1425,7 @@ def ask(project, spec, game_dir=None):
         while qid in known:
             qid = new_id("Q", project, spec["title"])
         _written(fc.emit("question.asked", spec["title"], project=project, actor="system" if role == "human" else role, control="C19",
-                         status="waiting", data=dict(spec, question=qid, texts=texts)))
+                         status="waiting", data=dict(spec, question=qid, texts=texts, stood=stood)))
         return qid
 
 
@@ -1314,7 +1520,7 @@ def close(qid, outcome, take_back=False, not_done=False):
             outcome = "%s%s The studio took this for no answer, and left it off the page of your game: %s" % (
                 outcome.strip(), stop, "; ".join('"%s"' % short(words) for _, words in _left_out(question)))
         return _written(fc.emit("question.closed", outcome, project=question["project"], actor="system" if role == "human" else role, control="C19",
-                                data={"question": qid, "outcome": outcome}))
+                                data=dict({"question": qid, "outcome": outcome}, **({"not_done": True} if not_done else {}))))
 
 
 def _home(slug):
@@ -1460,7 +1666,7 @@ def _said(question, answers):
                                       "no choice" if f["choices"] else ""))
         out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
         out += ["    its picture: " + f["picture"]] if f["picture"] else []
-        if _chosen(f, one, "decides") == YES and question["answers"]:
+        if _begins(_chosen(f, one, "decides")) and question["answers"]:
             out.append("    with this they have said yes to the first stage, and that is written down")
         out += _in_full("the text of this choice", _chosen(f, one, "text")) + _in_full("in their own words", one.get("words", ""))
     return out

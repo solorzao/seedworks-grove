@@ -40,6 +40,11 @@ CLI:
   python tools/studio_events.py emit --type T --summary S [--project --actor
         --ticket --control --status --set KEY=VALUE ... --data JSON]
   python tools/studio_events.py state
+  python tools/studio_events.py fault "<one sentence for the person: what is put aside>" --why "<what went wrong, and where>"
+        [--about "<slug> T-0001" ...]
+
+`fault` is for what is wrong in the studio itself, in its programs, limits or settings, and stops a piece of a game. Nobody is asked
+about it: the page shows the sentence, calmly, and the piece waits (`--about`) until the studio is newer than the line (`faults`).
 
 --set gate=concept puts one text into the event's data, and may stand there several times. It
 does what --data '{"gate": "concept"}' does and needs no quotes: Windows PowerShell 5.1 takes
@@ -53,6 +58,7 @@ wishes stand nowhere but in this log, so only tools/question.py and tools/wish.p
 the studio waits for their yes to a plan.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -109,6 +115,59 @@ def emit(type, summary, *, project="studio", actor="system", ticket=None,
         "summary": summary,
         "data": data if data is not None else {},
     })
+
+
+def _version():
+    """The print of this studio's programs and of its news. Another one belongs to a newer studio, also when it came without the page's button."""
+    home, said = factory_common.TOOLS_DIR.parent, hashlib.sha256()
+    for file in sorted([home / "NEWS.md", *home.glob("tools/*.*"), *home.glob("hooks/*.py")], key=lambda one: (one.parent.name, one.name)):
+        try:
+            said.update(file.read_bytes())
+        except OSError:  # a folder, or gone at this moment
+            pass
+    return said.hexdigest()[:12]
+
+
+def faults(events):
+    """(what is put aside because of the studio itself, the same of which a newer studio has come since), each a list of {"ts", "text", "about"}."""
+    found, now = [], None  # the page asks every few seconds, and mostly there is no fault
+    for e in events:
+        if e.get("type") == "studio.updated":
+            found = [dict(one, over=True) for one in found]
+        elif e.get("type") == "studio.fault" and _text(_data(e).get("aside")):
+            about, now = _data(e).get("about"), now or _version()
+            found.append({"ts": _text(e.get("ts")) or "", "text": _data(e)["aside"], "over": _data(e).get("studio") != now,
+                          "about": [one for one in about if isinstance(one, str)] if isinstance(about, list) else []})
+    still, over = ([{k: one[k] for k in ("ts", "text", "about")} for one in found if one["over"] == is_over] for is_over in (False, True))
+    return still, over
+
+
+def fault(aside, why, about=()):
+    """Write down what is put aside because something is wrong in the studio itself. Returns why not, or None."""
+    from question import Refused, _home, innards  # here: it imports this file
+    aside, why = " ".join(aside.split()), why.strip()
+    role = factory_common.current_role()
+    if role != "human":
+        return "only the conversation writes a fault down, and here the role %r asks. Say it in your answer" % role
+    if not aside or len(aside) > 300 or not why:
+        return "it needs one sentence for the person, of at most 300 characters, and --why"
+    named = innards(aside) or next(iter(re.findall(r"\b[TREQW]-[0-9a-f]{4,6}\b", aside)), "")
+    if named:
+        return "the person reads the sentence, and %s is nothing to them. Say there what of their game waits, and the rest in --why" % named
+    wrong = [one for one in about if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63} [A-Za-z0-9-]{1,60}", one)]
+    if wrong:
+        return "--about is a game and what waits in it, such as \"frog T-0001\", and not %r" % wrong[0]
+    games = {one.partition(" ")[0] for one in about}
+    for game in sorted(games):
+        try:
+            _home(game)
+        except Refused as e:
+            return str(e)
+    if any((one["text"], one["about"]) == (aside, list(about)) for one in faults(read_events())[0]):
+        return "this stands there already. Go on with something else"
+    emit("studio.fault", aside, project=games.pop() if len(games) == 1 else "studio", status="blocked",
+         data={"aside": aside, "why": why, "about": list(about), "studio": _version()})
+    return None
 
 
 def read_events(path=None):
@@ -283,7 +342,19 @@ def _cli(argv=None):
     em.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="one text of the event's data: --set gate=concept")
     em.add_argument("--data", default=None, help="JSON object")
     sub.add_parser("state")
+    fa = sub.add_parser("fault")
+    fa.add_argument("aside")
+    fa.add_argument("--why", required=True)
+    fa.add_argument("--about", action="append", default=[])
     args = ap.parse_args(argv)
+    if args.cmd == "fault":
+        try:
+            wrong = fault(args.aside, args.why, args.about)
+        except OSError as e:
+            wrong = "%s could not be written: %s" % (log_path(), e.strerror or e)
+        print("STOP nothing was written down: " + wrong if wrong else "Written down. The page shows it, and nobody has to answer. Go on with something else.",
+              file=sys.stderr if wrong else sys.stdout)
+        return 1 if wrong else 0
     if args.cmd == "emit":
         if args.type == "project.created":
             print("Only tools/new_game.py writes it. With it a game begins anew: nothing that was approved, asked for or "
@@ -291,9 +362,13 @@ def _cli(argv=None):
                   "put in by hand, with a time (ts) before that of the game's other lines, in %s"
                   % (args.project, log_path()), file=sys.stderr)
             return 2
-        writes = {"question": "question", "wish": "wish", "plans": "running", "wishes": "running", "awake": "running"}.get(args.type.partition(".")[0])
+        writes = {"question": "question", "wish": "wish", "plans": "running", "wishes": "running", "awake": "running", "story": "story",
+                  "model": "versions"}.get(args.type.partition(".")[0])
         if writes and "." in args.type:  # they are records here, and no notes: one that was made up would count
             print("Only tools/%s.py writes %s, and `emit` never does" % (writes, args.type), file=sys.stderr)
+            return 2
+        if args.type == "studio.fault":
+            print("Write it with: python tools/studio_events.py fault \"...\" --why \"...\"", file=sys.stderr)
             return 2
         if args.type == "ticket.verified":  # a landing goes by it, and leaves out the checks that it names
             print("Only `python tools/worktree.py verify` writes it, when the checks have passed", file=sys.stderr)
