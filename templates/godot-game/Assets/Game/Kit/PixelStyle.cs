@@ -44,11 +44,14 @@ void fragment() {
   for (int k = 0; k < 4; k++) { beside[k] = few(first, side[k]); if (beside[k] != few(other, side[k])) also++; }
   c = sum / all; goes = goes && also > 2; // a single row of dots would be a dotted line
   vec3 mixed = c; c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
-  float off = 0.06; // on an edge lies a mixture of both sides, in a colour of neither: it becomes the one or the other
-  if (rough > 0.12) for (int a = 0; a < 3; a++) for (int b = a + 1; b < 4; b++) {
-    vec3 way_ = side[b] - side[a]; float part = dot(mixed - side[a], way_) / max(0.0001, dot(way_, way_)), by = length(mixed - side[a] - way_ * part);
-    if (part > 0.1 && part < 0.9 && by < off && dot(way_, way_) > 0.03) { off = by; c = part < 0.5 ? beside[a] : beside[b]; } }
-  if (!goes && rough < 0.15 && c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) // one alone in a surface that is nearly plain is no star and no eye, only a grain
+  float up = min(luma(side[0]), luma(side[3])), along = min(luma(side[1]), luma(side[2])), off = 0.06;
+  bool thin = !deep && max(up, along) - luma(mixed) > 0.1; // a dark line that covers only a part of the point is there all the same
+  if (thin) c = few(first, 2.0 * mixed - 0.5 * (up > along ? side[0] + side[3] : side[1] + side[2]));
+  else if (rough > 0.12) // on an edge lies a mixture of both sides, in a colour of neither: it becomes the one or the other
+    for (int a = 0; a < 3; a++) for (int b = a + 1; b < 4; b++) {
+      vec3 way_ = side[b] - side[a]; float part = dot(mixed - side[a], way_) / max(0.0001, dot(way_, way_)), by = length(mixed - side[a] - way_ * part);
+      if (part > 0.1 && part < 0.9 && by < off && dot(way_, way_) > 0.03) { off = by; c = part < 0.5 ? beside[a] : beside[b]; } }
+  if (!thin && !goes && rough < 0.15 && c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) // one alone in a surface that is nearly plain is no star and no eye, only a grain
     c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c;
   COLOR = vec4(c, 1.0);
 }"; } }
