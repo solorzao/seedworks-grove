@@ -59,11 +59,11 @@ older game once, and the studio builds it in after your yes.
 
 ![A green frog with big eyes sits on one of the brown logs that drift by in seven rows on a blue river. At the bottom: Crossings 4, Lives 3](docs/pictures/frog-crossing.png)
 
-**What you do meanwhile** happens on one page. This one shows a pretend studio, as it looks to somebody who comes back after a night: two
-pieces went into the game, six things wait for the person, and two builders are at work. Further down, a short film shows how the game
-moves by now.
+**What you do meanwhile** happens on one page. It shows the game itself first, as it is now and how it has grown, then what the studio does
+next, and in front of everything what waits for you. This is the page three hours after another sentence, "a little fox with a lantern walks through a
+snowy valley where all the lights have gone out". The village is in the game and can be played, and the forest behind it is being built:
 
-![The page. A card asks whether stage 2 of a game is done: Play the game, Approve, Reject. Beside it stands what happened while the person was away](docs/pictures/dashboard.png)
+![The page. Large, a game in the snow at night: a fox with a lantern stands before a hedgehog, who says: I am Bruno. I used to light the big lamp here every evening. Below it, How it has grown: the first sketch and the picture that was chosen. Beside it, What the studio does next, with a button that holds it, and a box for a wish](docs/pictures/dashboard.png)
 
 ## Get it running
 
