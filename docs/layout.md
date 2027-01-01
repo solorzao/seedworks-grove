@@ -381,7 +381,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
-| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `hooks/keep_going.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py`, `tools/newer.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id`; `left_undone` when nobody answered in Claude Code's own window |
+| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `hooks/keep_going.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py`, `tools/newer.py`, `tools/story.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id`; `left_undone` when nobody answered in Claude Code's own window |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 
