@@ -63,7 +63,7 @@ uniform sampler2D ways : hint_normal_roughness_texture, repeat_disable, filter_n
 uniform float unit = 2.0; uniform float dark = 0.0; uniform vec3 sun; uniform float end = 1000.0;
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 " + NeonStyle.Six + @"
-float mark(vec2 uv) { float r = texture(ways, uv).a; return (r > 0.5 ? 1.0 - r : r) * 255.0 / 127.0; } // what Space.Marked has left there
+float mark(vec2 uv) { return texture(ways, uv).a; } // what Space.Marked has left there
 vec3 way(vec2 uv) { return normalize(texture(ways, uv).rgb * 2.0 - 1.0); }
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 void fragment() {
