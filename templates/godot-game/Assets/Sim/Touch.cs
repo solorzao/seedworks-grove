@@ -6,11 +6,12 @@
 //       new Thing("cat", Does.Stroke, 420 * U, 410 * U, 40 * U, "stroke the cat"));           how near, and the words beside the key. In three dimensions x and z
 //   Touch.Step(X, Y, again, x != 0 || y != 0, busy);                                          in each tick, last. again: once for each press. The two after it:
 //                                                                                             does one walk? Is the key for something else, a talk or an errand
-//                                                                                             in reach (Doings.cs says it)? That goes first
+//                                                                                             in reach (Doings.cs says it)? That goes first. True: the key is taken
 //   Touch.Write(w);                                                                           in Write
 //
 // The view: Touch.Near is what one could do now, or null:        if (g.Touch.Near is Thing near && !near.Answers) Dots.Key(above it, near.Says);
 //   Touch.Times grows with each press, and Touch.Last answers:   if (g.Touch.Times > _touched) switch (g.Touch.Last.Name) { case "cat": Sounds.Play(Purr); ... }
+//   Nothing is stepped while somebody talks, so no hint then: !g.Talk.On
 //   Touch.Sits is what one sits on, or null: draw the figure there. It stands up with the first step, or with the key.
 //   Answers is true for a second after the press, and Since counts its ticks: for what moves while it answers. A door (Open) is Open or shut; what one took (Take) is Gone.
 // Nothing here is solid: the rules keep her out of the cat, or the view draws her beside it while she strokes it.
@@ -71,25 +72,27 @@ namespace Game.Sim
             }
         }
 
-        public void Step(int x, int y, bool again, bool walks, bool busy = false)
+        /// <summary>One tick. True: the key is for something already, here or before it, and nothing behind it may have it.</summary>
+        public bool Step(int x, int y, bool again, bool walks, bool busy = false)
         {
             foreach (Thing one in All) if (one.Since >= 0 && one.Since < 600) one.Since++;
             bool sat = Sits != null;
             if (walks || again && !busy) Sits = null;
             Near = null;
-            if (busy || Sits != null) return;
+            if (busy || Sits != null) return true;
             long least = long.MaxValue;
             foreach (Thing one in All)
             {
                 long dx = one.X - x, dy = one.Y - y, far = dx * dx + dy * dy;
                 if (!one.Gone && far < least && far <= (long)one.Reach * one.Reach) { least = far; Near = one; }
             }
-            if (!again || Near == null || sat) return; // the key that lets one stand up does nothing else
+            if (!again || Near == null || sat) return Near != null || again && sat; // the key that lets one stand up does nothing else
             (Last, Near.Since) = (Near, 0);
             Near.Times++; Times++;
             if (Near.Does == Does.Sit) Sits = Near;
             if (Near.Does == Does.Take) Near.Gone = true;
             if (Near.Does == Does.Sit || Near.Does == Does.Take) Near = null;
+            return true;
         }
 
         public void Write(StateWriter w)

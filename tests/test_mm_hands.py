@@ -94,6 +94,17 @@ static class Program
         for (int i = 0; i < 60; i++) rung.Step(0, 0, false, false);
         Say("it is heard again", rung.Shows, rung.Sounds);
         Press(1); Press(0); Press(2); Say("and done", rung.Done, rung.Good);
+        rung.Show(); for (int i = 0; i < 70; i++) rung.Step(0, 0, false, false);
+        Say("and stays done", rung.Shows, rung.Right, rung.Since);
+
+        foreach (Does does in Enum.GetValues(typeof(Does))) // the first press is for the thing, and the second one only when it is still there
+        {
+            Touch one = new Touch(new Thing("it", does, 0, 0, 50 * U, ""));
+            Call owl = new Call(900 * U, 0, 60 * U, 600 * U);
+            bool free = one.Step(99 * U, 0, false, false), busy = one.Step(99 * U, 0, false, false, true);
+            owl.Step(0, 0, !one.Step(0, 0, true, false), false); int first = owl.Calls;
+            owl.Step(0, 0, !one.Step(0, 0, true, false), false); Say("one press is one thing, " + does, free, busy, first, owl.Calls);
+        }
 
         int Answer(int x) { Call deer = new Call(1000 * U, 0, 60 * U, 600 * U); deer.Step(x * U, 0, true, false); int first = deer.Answer; for (int i = 0; i < 30; i++) deer.Step(0, 0, false, false); return first > 0 ? -1 : deer.Answer; }
         Say("nearer is stronger", Answer(300), Answer(500), Answer(700), Answer(900), Answer(950));
@@ -168,6 +179,13 @@ class HandsTests(unittest.TestCase):
         self.assertEqual(self.said["a mistake"], "2 0 1")
         self.assertEqual(self.said["it is heard again"], "True 1")
         self.assertEqual(self.said["and done"], "True 75")
+
+    def test_an_order_that_is_done_does_not_sound_again(self):
+        self.assertEqual(self.said["and stays done"], "False 3 90")
+
+    def test_the_press_that_sits_down_or_takes_something_is_no_call_as_well(self):
+        for does in ("Sit", "Stroke", "Knock", "Ring", "Open", "Look", "Take"):
+            self.assertEqual(self.said["one press is one thing, " + does], "False True 0 " + ("1" if does == "Take" else "0"), does)
 
     def test_the_nearer_one_is_the_stronger_it_answers(self):
         strong = [int(one) for one in self.said["nearer is stronger"].split()]
