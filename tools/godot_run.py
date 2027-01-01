@@ -2110,7 +2110,8 @@ def along(game_dir, file=None, place=0, report=_say):
                           + f". To see the game:  python tools/godot_run.py picture {factory_common.typed(Path(game_dir))} --played")
         file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(work / "along.png", file)
-    report(f"Saved: {file} ({wide} units from the left end to the right one" + (f", in {rows} rows: each goes on in the one below it" if rows > 1 else "") + ")")
+    more = f", in {rows} rows: each goes on in the one below it" if rows > 1 else ""
+    report(f"Saved: {file} ({wide} units from the left end to the right one{more}). A moon goes along with whoever walks, so there can be several.")
 
 
 def sounds(game_dir, waves=None, report=_say):
