@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402,F401  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
 import records  # noqa: E402
+import running  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_models.cs"
 IN_COPY = "Assets/Game/StudioModels.cs"
