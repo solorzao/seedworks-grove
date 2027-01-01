@@ -19,12 +19,14 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 
 An item is over when its work is committed, agents are at work on it, or an open question or a fault names it in `about`.
 
-**Several at once.** Start agents in the background and take the next item meanwhile. Tickets side by side: `/build` ("Which tickets"). When an agent ends, go on with its ticket before anything new.
+**Several at once.** Start agents in the background, and take the next item. Tickets side by side: `/build` ("Which tickets"). When an agent ends, go on with its ticket before anything new.
 
 ## The items
 **newer**: read this file again.
 
 **save**: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
+
+**wrong-test**: as its line says, at once.
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do, in this order:
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand. Words that answer nothing ("I don't know") stay off: `--leave-out <field>` behind it, and ask anew.
@@ -87,7 +89,7 @@ What has to wait for something to be built is taken up at once too: a draft made
 
 **finished**: a question with `play` "game": what one feels there, in at most three fields, good enough (`done <part>` for each, and an `outcome`) or not yet, words. Not yet: a draft with their words and that part.
 
-**play**: the same for the Acceptance criteria of the ticket, each yes with `done T-0001`: with all of them it is done, and its Evidence has their words. Numbers you measure yourself. Part and ticket go into one form. Not met: a draft with their words and that part.
+**play**: the same for the Acceptance criteria of the ticket, each yes with `done T-0001`: with all of them it is done, and its Evidence has their words. Numbers you measure yourself. Part and ticket go into one form. Not met: a draft, as there.
 
 **look**: the `designer` agent, as its line says. Check its points in its pictures, make a draft of each, and ask as in the last example, also beside a gate's card: the click is the yes to the draft.
 
