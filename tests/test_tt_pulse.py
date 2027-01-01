@@ -71,6 +71,11 @@ class WhatIsNoticedTests(unittest.TestCase):
             self.assertEqual([one["what"] for one in weight.heavier(lines)], found)
             self.assertEqual([one["number"] for one in pulse.grown(lines)], found, "the page says the same")
 
+    def test_a_computer_too_slow_to_see_all_of_a_heavy_game_still_says_that_it_is_too_heavy(self):
+        none = REPO / "no such game"
+        self.assertEqual(pulse.what_is_sure(none, 2400, 2600000, whole=False), {"draws": None, "triangles": 2600000})
+        self.assertEqual(pulse.what_is_sure(none, 2400, 5, whole=True), {"draws": 2400, "triangles": 5})
+
     def test_too_much_is_said_also_where_nobody_knows_how_fast_it_is_and_slow_is_not(self):
         for real_card in (False, True):
             said, tone = pulse._sentence(None, {"real_card": real_card}, [{"number": "draws"}])
