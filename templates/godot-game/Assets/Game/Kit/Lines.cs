@@ -18,8 +18,8 @@ namespace Game.Runtime
 uniform sampler2D deep_ : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D looks_ : hint_normal_roughness_texture, repeat_disable, filter_nearest;
 float near_(vec2 uv, mat4 back) { vec4 p = back * vec4(uv * 2.0 - 1.0, textureLod(deep_, uv, 0.0).r, 1.0); return max(0.0001, -p.w / p.z); } // one part of a metre, which is even on a flat thing
-float walks_(float rough) { rough = rough > 0.5 ? 1.0 - rough : rough; return smoothstep(0.72, 0.6, rough * 255.0 / 127.0); }
-float grows_(float rough) { rough = (rough > 0.5 ? 1.0 - rough : rough) * 255.0 / 127.0; return smoothstep(0.84, 0.88, rough) * smoothstep(0.96, 0.92, rough); }
+float walks_(float rough) { return smoothstep(0.72, 0.6, rough); }
+float grows_(float rough) { return smoothstep(0.84, 0.88, rough) * smoothstep(0.96, 0.92, rough); }
 vec4 lines(vec2 uv, vec2 window, float wide, mat4 back, out vec3 face, out float far) {
   vec2 px = min(window.x / 960.0, window.y / 540.0) / window;
   vec2 ring[4] = { vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.707, 0.707), vec2(0.707, -0.707) };

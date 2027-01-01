@@ -75,9 +75,9 @@ void fragment() {
   float lies = dot(at, along) * exp2(level), wide = gap * unit * exp2(often - level);
 
   vec3 c = shown(textureLod(scene, SCREEN_UV, 0.7).rgb);
-  float here = luma(c), around = luma(shown(textureLod(scene, SCREEN_UV, 5.5).rgb)), dark = shade_(here, around) * (1.0 - 0.72 * l.w);
+  float here = luma(c), around = luma(shown(textureLod(scene, SCREEN_UV, 5.5).rgb)), dark = shade_(here, around) * (1.0 - 0.8 * l.w);
   dark *= 0.84 + 0.32 * bumps(sky ? at.xz * 9.0 : at.xz * 2.3 + at.y * 1.7);
-  float first = 0.5 * dark / (1.0 + between), cut = abs(fract(lies) - 0.5), ink = smoothstep(-0.65, 0.65, (first - 0.5 + cut) * wide), more = smoothstep(-0.65, 0.65, (first * between - cut) * wide);
+  float first = 0.5 * dark / (1.0 + between), cut = abs(fract(lies) - 0.5), ink = smoothstep(-0.65, 0.65, (first - 0.5 + cut) * wide) * smoothstep(0.1, 0.6, first * wide), more = smoothstep(-0.65, 0.65, (first * between - cut) * wide) * smoothstep(0.1, 0.6, first * between * wide);
   ink = max(ink, more) * smoothstep(0.03, 0.12, dark);
   ink = max(ink, smoothstep(0.86, 0.95, dark));
   ink *= 1.0 - l.z * (1.0 - l.w); // a seam of paper around who walks there
