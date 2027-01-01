@@ -7,7 +7,8 @@
 //
 // Where nobody looks, which godot_picture.gd says, one step is many: between them everything that the game has written itself gets its turn as in a
 // frame of its own, so the view sees each tick and knows afterwards what it would know. Only nothing is drawn, and what Godot itself moves by the
-// frame stands still: that has the last ticks before a picture for it.
+// frame stands still: that has the last ticks before a picture for it. While the game rests or goes slowly, when it begins anew, and where its way
+// depends on each frame of Godot's (_PhysicsProcess, a camera with a margin), each frame is one of its own.
 
 using System;
 using System.Collections.Generic;
@@ -22,9 +23,11 @@ namespace Game.Sim
         private static readonly Godot.StringName Shown = "studio_tick"; // godot_picture.gd reads there how far the game is
         private static readonly Dictionary<int, List<Command>> Commands = new Dictionary<int, List<Command>>();
         private static readonly Godot.StringName Far = "studio_far"; // and says there up to which tick nobody looks
+        private static readonly Godot.StringName Paused = "Paused", TimeScale = "TimeScale";
         private static readonly System.Reflection.FieldInfo Silent = Type.GetType("Game.Runtime.Sounds")?.GetField("Silent"); // an older game has none
         private static Tape _tape;
         private static List<Godot.Node> _all; // what has a turn in each frame. null: somebody has come or gone
+        private static Godot.Node _runner;
         private static bool _broken, _listens;
 
         /// <summary>Before a world is made: the seed and the values of the recording.</summary>
@@ -42,6 +45,7 @@ namespace Game.Sim
                 _tape = tape;
                 GD.Print("tape: seed " + tape.Seed + ", " + tape.Ticks + " ticks");
             }
+            _broken |= _listens; // else the world that is given up would go on in the same frame, and nobody would hear of the new one
             seed = _tape.Seed;
             tuning = _tape.Tuning;
             Godot.Engine.Singleton.SetMeta(Shown, 0); // a new round, also when it begins in the very frame that ends the last one
@@ -60,8 +64,8 @@ namespace Game.Sim
             if (_tape == null) return false;
             bool on = world.Tick < Godot.Engine.Singleton.GetMeta(Far, 0).AsInt32() && world.Tick < _tape.Ticks && !_broken && OthersSee();
             Silent?.SetValue(null, on);
+            Godot.Engine.Singleton.SetMeta(Shown, world.Tick); // in every tick, for the next step may throw
             if (on) return true;
-            Godot.Engine.Singleton.SetMeta(Shown, world.Tick);
             if (world.Tick == _tape.Ticks) GD.Print("tape: ended with STATE_HASH=" + world.StateHash());
             return false;
         }
@@ -75,8 +79,11 @@ namespace Game.Sim
                 Godot.SceneTree tree = (Godot.SceneTree)Godot.Engine.GetMainLoop();
                 if (!_listens) { tree.NodeAdded += _ => _all = null; tree.NodeRemoved += _ => _all = null; }
                 _listens = true;
-                _all = Under(tree.Root).Where(HasATurn).OrderBy(node => node.ProcessPriority).ToList();
-                _broken = _all.RemoveAll(node => node.GetType().Name == "SimRunner") != 1;
+                List<Godot.Node> there = Under(tree.Root).ToList(), runners = there.FindAll(node => node.GetType().Name == "SimRunner" && Has(node, "_Process"));
+                _runner = runners.FirstOrDefault();
+                _all = there.Where(node => node != _runner && Has(node, "_Process")).OrderBy(node => node.ProcessPriority).ToList();
+                _broken = runners.Count != 1 || there.Exists(node => node != _runner && Has(node, "_PhysicsProcess")
+                    || node is Godot.Camera2D eye && (eye.DragHorizontalEnabled || eye.DragVerticalEnabled));
                 if (_broken) return false;
             }
             try
@@ -90,12 +97,12 @@ namespace Game.Sim
                 GD.PushError(e.ToString());
                 _broken = true;
             }
-            return !_broken;
+            return !_broken && !_runner.Get(Paused).AsBool() && _runner.Get(TimeScale).AsSingle() >= 1f;
         }
 
-        private static bool HasATurn(Godot.Node node)
+        private static bool Has(Godot.Node node, string turn)
         {
-            return node.GetType().GetMethod("_Process", new[] { typeof(double) })?.DeclaringType.Assembly == typeof(StudioTape).Assembly;
+            return node.GetType().GetMethod(turn, new[] { typeof(double) })?.DeclaringType.Assembly == typeof(StudioTape).Assembly;
         }
 
         private static IEnumerable<Godot.Node> Under(Godot.Node node)
