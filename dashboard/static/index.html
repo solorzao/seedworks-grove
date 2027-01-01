@@ -1148,6 +1148,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 @media (min-width: 861px) {  /* two beside each other share their rows, so that both pictures are at one height, whatever stands above and below them */
   #large .two .easel-big { grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 0; }
   #large .two .easel-big figure { grid-row: span 3; grid-template-rows: subgrid; }
+  #large .two .easel-big figcaption { align-self: start; }
 }
 @media (max-width: 860px) {
   .gallery > header > div:last-child { display: none; }  /* there one swipes */
