@@ -320,6 +320,7 @@ void fragment() {
                 Color[] own = all[(int)Mesh.ArrayType.Color].AsColorArray();
                 Vector2[] uv = all[(int)Mesh.ArrayType.TexUV].AsVector2Array();
                 float[] stuff = Style.Now.Real ? all[(int)Mesh.ArrayType.Custom0].AsFloat32Array() : Array.Empty<float>(); // what it is made of
+                float[] hangs = Style.Now.Real ? all[(int)Mesh.ArrayType.Custom1].AsFloat32Array() : Array.Empty<float>(); // and from where its twigs hang
                 int[] corners = all[(int)Mesh.ArrayType.Index].AsInt32Array();
                 Dictionary<Vector3I, (Vector3 sum, int many)> cells = new Dictionary<Vector3I, (Vector3, int)>();
                 Dictionary<(Vector3I, Color, int), int> points = new Dictionary<(Vector3I, Color, int), int>();
@@ -355,6 +356,7 @@ void fragment() {
                 if (own.Length > 0) some[(int)Mesh.ArrayType.Color] = kept.ConvertAll(one => own[one.of]).ToArray();
                 if (uv.Length > 0) some[(int)Mesh.ArrayType.TexUV] = kept.ConvertAll(one => uv[one.of]).ToArray();
                 if (stuff.Length > 0) some[(int)Mesh.ArrayType.Custom0] = Model.Of(stuff, kept.ConvertAll(one => one.of));
+                if (hangs.Length > 0) some[(int)Mesh.ArrayType.Custom1] = Model.Of(hangs, kept.ConvertAll(one => one.of));
                 made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, some, null, null, stuff.Length > 0 ? Model.WithMade : 0);
                 made.SurfaceSetMaterial(made.GetSurfaceCount() - 1, mesh.SurfaceGetMaterial(surface));
             }
@@ -501,8 +503,11 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
   float beside = length((v.xy * h.z / v.z - h.xy) * vec2(1.0, 0.8));
   float gone = max(before * (1.0 - smoothstep(0.9 * lens, 2.1 * lens, beside)), 1.0 - smoothstep(1.2 * lens, 3.0 * lens, -v.z)) * her.w * (1.0 - solid);
   return gone * 1.02 - fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))); }
+float torn(vec3 p) { return 0.5 + 0.25 * sin(p.x * 3.1 + 2.0 * sin(p.y * 2.3 + p.z)) + 0.25 * sin(p.y * 4.7 + p.z * 3.9 + 2.0 * sin(p.x * 2.9)); }
 ";
-        private const string Clear = "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, VIEW_MATRIX[1].xyz, FRAGCOORD.xy) > 0.0) discard;";
+        // As real as it gets nothing may consist of dots: there the opening has an edge, ragged as where plaster has come off, and the trees part (Foliage.cs).
+        private static string Clear { get { return "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, VIEW_MATRIX[1].xyz, " + (Style.Now.Real
+            ? "vec2(0.0)) > 0.35 + 0.5 * torn((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) discard;" : "FRAGCOORD.xy) > 0.0) discard;"); } }
         private static readonly StringName HerName = "her", LensName = "lens", SolidName = "solid";
         private const float Person = 1.5f; // so many metres high, a child and a grown one
         private float _clear;

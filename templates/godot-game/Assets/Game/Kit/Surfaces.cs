@@ -10,7 +10,7 @@ using Godot;
 namespace Game.Runtime
 {
     /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn }
+    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark }
 
     public sealed partial class Model
     {
@@ -19,14 +19,22 @@ namespace Game.Runtime
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
         private int _grain = 2; // along which of its sides the wood has grown: 1 x, 2 y, 3 z
-        private readonly List<float> _made = new List<float>();
+        private readonly List<float> _made = new List<float>(), _hangs = new List<float>();
+        private Vector4? _hang; // of a twig: its middle, and at which height of the trunk its branch begins, or NoBranch
+        private const float NoBranch = -99f;
         private static readonly Color Pane = new Color("7f9fb5");
 
         private void Remember(Vector3 at, Color color)
         {
             Made what = Is != Made.Guessed ? Is : Guess(color);
             _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : 0.1f * _grain)); // half: somebody wears it
+            if (_hang is not Vector4 hang) return;
+            while (_hangs.Count < _made.Count - 4) _hangs.Add(0f);
+            _hangs.Add(hang.X); _hangs.Add(hang.Y); _hangs.Add(hang.Z); _hangs.Add(hang.W);
         }
+
+        /// <summary>From where each twig hangs, for all points, or nothing when there is none.</summary>
+        private float[] Hangs() { if (_hangs.Count > 0) while (_hangs.Count < _made.Count) _hangs.Add(0f); return _hangs.ToArray(); }
 
         private Made Guess(Color c)
         {
@@ -56,7 +64,8 @@ namespace Game.Runtime
             return middle > 0.78f && Mathf.Abs(r - middle) + Mathf.Abs(g - middle) + Mathf.Abs(b - middle) < 0.03f;
         }
 
-        internal static readonly Mesh.ArrayFormat WithMade = (Mesh.ArrayFormat)((long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom0Shift);
+        internal static readonly Mesh.ArrayFormat WithMade = (Mesh.ArrayFormat)((long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom0Shift
+            | (long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom1Shift);
 
         /// <summary>The same for some of these points.</summary>
         internal static float[] Of(float[] all, List<int> some)
@@ -69,6 +78,7 @@ namespace Game.Runtime
         /// <summary>A small card with leaves or needles on it, seen from both sides. It takes the light as the whole crown does, so look goes out from its middle.</summary>
         internal void Twig(Color color, Vector3 at, Vector3 look, Vector3 right, Vector3 up)
         {
+            Vector4? was = _hang; _hang = new Vector4(at.X, at.Y, at.Z, NoBranch);
             for (int side = 0; side < 2; side++)
             {
                 int first = _points.Count;
@@ -80,6 +90,7 @@ namespace Game.Runtime
                 }
                 _corners.AddRange(side == 0 ? new[] { first, first + 1, first + 2, first, first + 2, first + 3 } : new[] { first, first + 2, first + 1, first, first + 3, first + 2 });
             }
+            _hang = was;
         }
     }
 
@@ -367,8 +378,9 @@ void fragment() {
             Smokes.Shader.Code = Smokes.Shader.Code.Replace("vec3(0.86, 0.85, 0.84) * seen.rgb * lit; ALPHA = seen.a * there;", "vec3(0.5, 0.5, 0.51) * seen.rgb * mix(vec3(dot(lit, vec3(0.34))), lit, 0.3); ALPHA = seen.a * there * 0.6;"); // grey, whatever the hour
             FallShader.Code = FallShader.Code.Replace("alpha = 0.42 * 0.006 / thin + 0.1;", "alpha = 0.16 * 0.006 / thin + 0.05;"); // one hardly sees rain, one sees what it wets
             _above = new ShaderMaterial { Shader = new Shader { Code = TrueAbove } };
+            Crown.Shader.Code = TrueCrown; Crown.SetShaderParameter(TwigsName, _twigs ??= Twigs()); Goes(Crown);
             _uneven ??= Uneven();
-            foreach (Shader one in new[] { PaintedShader, SoftShader, GroundShader, CobbleShader, SkyShader, SeaShader, GrassShader, _above.Shader }) one.SetDefaultTextureParameter(UnevenName, _uneven);
+            foreach (Shader one in new[] { PaintedShader, SoftShader, GroundShader, CobbleShader, SkyShader, SeaShader, GrassShader, Crown.Shader, _above.Shader }) one.SetDefaultTextureParameter(UnevenName, _uneven);
             Air.Sky = new Godot.Sky { SkyMaterial = _above, RadianceSize = Godot.Sky.RadianceSizeEnum.Size128, ProcessMode = Godot.Sky.ProcessModeEnum.Quality };
             Air.TonemapMode = Godot.Environment.ToneMapper.Agx;
             Air.SsaoEnabled = true; Air.SsaoRadius = 1.1f; Air.SsaoIntensity = 2.4f; Air.SsaoPower = 1.5f; Air.SsaoLightAffect = 0.15f;
