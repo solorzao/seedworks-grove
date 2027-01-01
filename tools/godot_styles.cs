@@ -80,6 +80,7 @@ namespace Game.Runtime
         private async Task Look(JsonElement job, string view)
         {
             int wide = job.GetProperty("wide").GetInt32();
+            if (_finer == 1) wide = Math.Min(wide, 960); // where the processor draws, a view of a scene takes a minute and more
             View = view;
             if (_scene == null)
             {

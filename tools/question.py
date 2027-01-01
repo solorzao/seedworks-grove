@@ -62,8 +62,10 @@ A label is short. When a choice stands for a longer text that the person has tol
 by sign, the page shows them below the label, and `write` puts them on the page in place of the label.
 
 A choice may be a picture of how the game may look: {"id": "b", "label": "Night river", "means": "...", "picture": "docs/drafts/b.svg"},
-one of the game's own in docs/drafts/ in which tools/drafts.py finds nothing wrong. Then every choice of the field has one, but for a
-last one that may stand beside them, {"id": "none", "label": "None of these"}, and the field has "into": "docs/direction.md#Look". An
+one of the game's own in docs/drafts/ in which tools/drafts.py finds nothing wrong. Then every choice of the field has one, but for the
+last ones that stand beside them, and the field has "into": "docs/direction.md#Look". These are {"id": "none", "label": "None of these"}, and before it
+{"id": "real", "label": "As real as it gets"}: a drawing cannot become that, so `ask` puts this choice in by itself, with the studio's words, and it is only suggested
+to somebody who has said that they like it. Like `none` it is no look and takes nothing: the designer builds one scene, and they are asked about that. An
 answer counts for the pictures as they were, as it does for the texts in `show`. `write` puts the label, the words, and in a line of
 its own "The picture: docs/drafts/b.svg" there, in place of what an earlier click has put there. Without a picture chosen only the
 words stand there then. That line is the studio's: `now` leaves it out, and an answer to another question about "Look" keeps it.
@@ -71,7 +73,8 @@ Two questions never ask for the same heading at once, but for this one: the firs
 form, and both answers stay.
 
 Such a picture is shown in several styles: "styles": ["water", "pixel", "book"], names of catalog/styles.json, the suggested one first. `ask` wants all three views
-of each to be there (python tools/styles.py show). In three dimensions the picture is "docs/drafts/scene.cs", which is only there in styles. Then the answer
+of each to be there (python tools/styles.py show). In three dimensions the picture is "docs/drafts/scene.cs", which is only there in styles, and "real" is one
+of them each time. Then the answer
 says both, {"look": {"choice": "b", "style": "water", "words": ""}}, and the click does both by itself: what `write` does, and tools/styles.py `take`. An answer
 counts for these pictures as they were. Words alone take nothing. The line "The style: Watercolour" above that of the picture is the studio's too.
 
@@ -187,7 +190,9 @@ PLACES, GAME = "docs/design.md#Places", "game"  # where the places go that they 
 WORLD = "With \"%s\" each place is built like its picture, when you have played the first one and said yes to it. What stands below the pictures comes " \
     "onto the page of your game. Where you have written something, that place alone is drawn again first, and you see it here."
 SCENE = drafts.FOLDER + "/scene.cs"  # the picture of a game in three dimensions: built, and not drawn
-LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
+LOOK, NONE, REAL = "docs/direction.md#Look", "none", "real"  # where the choice between pictures goes, and the two choices that have none
+AS_REAL = {"id": REAL, "label": "As real as it gets", "means": "Not drawn, but built in three dimensions: true stone, water and light. The studio builds one scene of your game that way and "
+           "shows it to you first"}
 LINE, WAY = "docs/story.txt", re.compile(r"docs/drafts/(story-[1-9][0-9]{0,2}[a-z])\.txt")  # the story as a line of moments, and another way for it (tools/story.py)
 ADDED = re.compile(r"\s*(?:talk|reached|piece|picture)\s*:", re.I)  # lines of it that the studio fills in: with another one nothing else happens in the story
 FIRST, YES = "concept", "approve"  # the only stage that a form decides about, and the only decision
@@ -483,14 +488,42 @@ def _with_places(spec, game_dir):
     return dict(spec, fields=fields)
 
 
+def _with_real(spec, game_dir):
+    """The spec with the choice `real` beside pictures that are drawn: no agent has to remember it, and none leaves it out. A game that was begun before there
+    were scenes gets none, for nobody could show it to them."""
+    if not isinstance(spec, dict) or not isinstance(spec.get("fields"), list) or game_dir is None or not styles._leaves_it_out(Path(game_dir)):
+        return spec
+
+    def more(field):
+        choices = field.get("choices") if isinstance(field, dict) else None
+        if not isinstance(choices, list) or not all(isinstance(c, dict) for c in choices) or field.get("into") != LOOK:
+            return field
+        named = [c["picture"] for c in choices if c.get("picture", "") != ""]
+        if not named or SCENE in named:
+            return field
+        if any(c.get("id") == REAL for c in choices):
+            return dict(field, choices=[dict(AS_REAL, **c) if c.get("id") == REAL else c for c in choices])
+        last = len(choices) - (choices[-1].get("id") == NONE)
+        return dict(field, choices=[*choices[:last], dict(AS_REAL), *choices[last:]])
+    return dict(spec, fields=[more(field) for field in spec["fields"]])
+
+
+def wants_real(told):
+    """Did they click `real` beside the drawings that they were shown last? That is no look yet: a scene is built, and they are asked about that one."""
+    return [q["answers"].get(f["id"], {}).get("choice") for q in told for f in q["fields"] if _has_pictures(f)][-1:] == [REAL]
+
+
 def _wrong_pictures(field, choices, game_dir):
     """What is wrong with the pictures of a field, in sentences."""
     choices, out = [c for c in choices if isinstance(c, dict)], []
     named = [c["picture"] for c in choices if c.get("picture", "") != ""]
     if not named:
         return []
-    if any(c.get("picture", "") == "" and (c is not choices[-1] or c.get("id") != NONE) for c in choices):
-        out.append("every choice has a picture, or none has. Only a last choice with the id %r may stand beside them without one" % NONE)
+    bare = [c for c in choices if c.get("picture", "") == ""]
+    if bare != choices[len(choices) - len(bare):] or [c.get("id") for c in bare] not in ([], [NONE], [REAL], [REAL, NONE]):
+        out.append("every choice has a picture, or none has. Only the last ones may stand beside them without one: one with the id %r, and after it one with the id %r" % (REAL, NONE))
+    if SCENE in named and any(c.get("id") == REAL for c in bare):
+        out.append("%s is shown in the style %r itself, so there is no choice of that name beside it" % (SCENE, REAL))
     if field.get("into") != LOOK:
         out.append("the choice between pictures goes onto the person's page: \"into\": \"%s\"" % LOOK)
     for name in named:
@@ -513,7 +546,7 @@ def _wrong_styles(choices, game_dir):
     shown, out = [c for c in choices if c.get("picture", "") != ""], []
     some = [c for c in shown if c.get("styles")]
     if not some:
-        return ["%s is only there in styles: \"styles\": [\"toy\", \"water\"]" % SCENE] if any(c["picture"] == SCENE for c in shown) else []
+        return ["%s is only there in styles: \"styles\": [\"toy\", \"real\"]" % SCENE] if any(c["picture"] == SCENE for c in shown) else []
     if len(some) != len(shown):
         out.append("either every picture is shown in styles, or none is")
     for c in some:
@@ -525,6 +558,9 @@ def _wrong_styles(choices, game_dir):
             lacks = [one for one in names if not all(_print_of(game_dir, view) for view in _seen_in(c["picture"], one))]
             if lacks:
                 out.append("%s is not drawn in: %s. First: python tools/styles.py show <game> %s --in %s" % (c["picture"], ", ".join(lacks), Path(str(c["picture"])).stem, ",".join(lacks)))
+            if c["picture"] == SCENE and REAL not in names:  # only when it is asked: one that stands on the page already stays there
+                out.append("%s is shown in %r each time, so that nobody has to ask for it: python tools/styles.py show <game> %s --in %s, and then \"styles\": %s" % (
+                    SCENE, REAL, Path(SCENE).stem, REAL, json.dumps([*names, REAL])))
     return out
 
 
@@ -1464,7 +1500,7 @@ def ask(project, spec, game_dir=None):
     role = fc.current_role()
     if role == "builder":
         raise Refused("the builder asks nobody: it says in its answer what it needs to know, and the conversation asks")
-    spec = _with_places(spec, game_dir)
+    spec = _with_real(_with_places(spec, game_dir), game_dir)
     wrong = problems_of(spec, game_dir) or _too_much(spec)
     if wrong:
         raise Refused("; ".join(wrong))
@@ -1494,6 +1530,10 @@ def ask(project, spec, game_dir=None):
             raise Refused("; ".join(wrong))
         if any(f["gate"] for f in spec["fields"]):
             _may_decide(spec, game_dir, project)
+        if any(f["suggest"] == REAL and _has_pictures(f) for f in spec["fields"]):
+            import sketch  # it needs this file itself
+            if sketch.liked(known.values(), project) != REAL:
+                raise Refused("'suggest' names one of the pictures. %r is only suggested to somebody who has said that they like it" % REAL)
         same = next((q["id"] for q in known.values() if q["state"] == OPEN
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:
@@ -1764,6 +1804,7 @@ def _said(question, answers):
         out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
                                       "no choice" if f["choices"] else ""))
         out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
+        out += ["    this is no look yet: the designer builds one scene in three dimensions, %s, and they are asked about that" % SCENE] if one.get("choice") == REAL and _has_pictures(f) else []
         out += ["    the style that they chose: %s (%s)" % (_style_of(one), one["style"])] if one.get("style") else []
         out += ["    its picture: " + f["picture"]] if f["picture"] else []
         if _begins(_chosen(f, one, "decides")) and question["answers"]:
