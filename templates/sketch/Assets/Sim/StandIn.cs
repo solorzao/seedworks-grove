@@ -17,6 +17,7 @@ namespace Game.Sim
             Sketch g = (Sketch)game;
             if (g.Phase == Phase.Over) { if (g.PhaseTicks > 90) doing.Add(new Command(1, "again", 1)); return; }
             if (g.Phase == Phase.Waiting && g.PhaseTicks < 40) return; // looks first
+            if (g.Phase == Phase.Waiting) { doing.Add(new Command(1, "x", 1)); return; } // the key that begins the round, as in Sketch.Step
             if (tick % 30 < Hesitates[hand]) return;
 
             // HERE: what it wants to do now. This one runs to the nearest star.

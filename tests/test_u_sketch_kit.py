@@ -57,6 +57,12 @@ class LaidTests(unittest.TestCase):
             self.assertNotRegex(text, r"\b(float|double|decimal|Random|DateTime|Stopwatch|Godot)\b", name)
         self.assertLess(len((SKETCH / "Assets/Sim/Sketch.cs").read_text(encoding="utf-8").splitlines()), 80)
 
+    def test_chance_is_at_hand_and_the_stand_in_begins_the_round_by_itself(self):
+        """Who wrote the tower of pancakes had sixty rounds that never began: without HERE nobody pressed the first key."""
+        self.assertIn("private void Play(int x, int y, Rng rng)", (SKETCH / "Assets/Sim/Sketch.cs").read_text(encoding="utf-8"))
+        before = (SKETCH / "Assets/Sim/StandIn.cs").read_text(encoding="utf-8").partition("// HERE")[0]
+        self.assertIn("if (g.Phase == Phase.Waiting) { doing.Add(new Command(1, ", before)
+
     def test_the_page_at_the_head_of_the_view_names_every_helper(self):
         view = (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8")
         page = view[:view.index("using ")]

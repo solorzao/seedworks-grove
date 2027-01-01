@@ -67,7 +67,7 @@ void fragment() {
             Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher));
         }
 
-        /// <summary>The sky: pictures of Assets/Art as large as the draft, the farthest first, such as Sky("sky", "clouds").
+        /// <summary>The sky: pictures of Assets/Art with viewBox="0 0 960 540", the farthest first, such as Sky("sky", "clouds").
         /// The nearer ones move more with the camera.</summary>
         public void Sky(params string[] pictures) { _backdrop.Pictures = pictures; }
 

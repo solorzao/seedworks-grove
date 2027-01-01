@@ -22,7 +22,8 @@
 //   Sounds.Loop(Wind, loud)          in each tick; left out it goes silent.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
 // Space (three dimensions, behind all of that)
-//   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"); then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
+//   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"), each with viewBox="0 0 960 540"
+//   then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
 //   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
 //   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
 //   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is

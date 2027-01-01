@@ -47,11 +47,11 @@ namespace Game.Sim
             PhaseTicks++;
             if (Phase == Phase.Over && again && PhaseTicks > 40) Start(rng); // not by a key that was still meant for the round
             else if (Phase == Phase.Waiting && (x != 0 || y != 0)) Enter(Phase.Playing); // the first key begins the round
-            if (Phase == Phase.Playing) Play(x, y);
+            if (Phase == Phase.Playing) Play(x, y, rng);
         }
 
-        /// <summary>HERE: one tick of the game.</summary>
-        private void Play(int x, int y)
+        /// <summary>HERE: one tick of the game. What comes by chance comes from rng: rng.NextInt(6) is 0 to 5, NextRange(1, 6) is 1 to 6.</summary>
+        private void Play(int x, int y, Rng rng)
         {
             Played++;
             int top = x != 0 && y != 0 ? Speed * 71 / 100 : Speed; // as fast across as straight on

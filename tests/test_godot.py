@@ -2097,6 +2097,17 @@ class GodotRunTests(TempFolder):
         self.assertEqual(status, "fail")
         self.assertRegex(detail, r"sample\.json: hash [0-9a-f]{12} != expected 68d570a0a000")
 
+    def test_rules_that_ignore_one_of_their_numbers(self):
+        rules = (self.game / "Assets/Sim/Pong/PongGame.cs").read_text(encoding="utf-8")
+        last = '"tuning: ai_dead_zone must be from 0 to " + FieldH);'
+        for field, said in (("_ballStartSpeed = 1000;", "ball_start_speed 1000 and 500"), ("_ballMaxSpeed = 2200;", "ball_max_speed 2200 and 1100")):
+            with self.subTest(said):
+                self.change("Assets/Sim/Pong/PongGame.cs", last, last + " " + field)
+                status, detail = checks.check_c8(checks.Runner(self.game), False)
+                self.assertEqual(status, "fail")
+                self.assertIn(said + " played the same game", detail)
+                (self.game / "Assets/Sim/Pong/PongGame.cs").write_text(rules, encoding="utf-8")
+
     # ---- with Godot
     def test_a_compile_error_in_the_game_layer(self):
         self.change("Assets/Game/Boot.cs", "AddChild(runner);", "AddChild(runner)")

@@ -291,10 +291,11 @@ def odd(rounds):
     if len(ended) < len(every):
         out.append("%d of %d rounds had no end: they went on for five minutes of the game." % (len(every) - len(ended), len(every)))
     if ended and len({one[1] for one in ended}) == 1:
-        out.append("Nobody ever loses, so nothing is at stake." if ended[0][1] else "Nobody ever wins, not even the good one.")
+        out.append("Nobody ever loses, so nothing is at stake. Put the goal (Won) where the clumsy one misses it now and then." if ended[0][1] else
+                   "Nobody ever wins, not even the good one.")
     clumsy, good = ((sum(one[1] for one in played), _spread([one[2] for one in played])[1])
                     for played in ([one if one[0] is not None else (None, False, one[2]) for one in rounds[hand]] for hand in (0, 2)))
-    if good <= clumsy:
+    if good[0] <= clumsy[0] and good[1] <= clumsy[1]:  # where one plays for points, who is good may take more risks
         out.append("The good one does not do better than the clumsy one (won %d and %d, points %d and %d), so skill does not count." % (
             good[0], clumsy[0], good[1], clumsy[1]))
     return out

@@ -423,12 +423,16 @@ def give_art(game, template):
     project = read(godot_run.PROJECT)
     counts = re.sub(r"(?s)<!--.*?-->", "", project)  # what stands in a comment does nothing
     line = re.search(r"<EmbeddedResource [^\n]*Assets/Art/[^\n]*/>", (template / godot_run.PROJECT).read_text(encoding="utf-8"))[0]
-    if not re.search(r"<EmbeddedResource\s[^>]*Assets[/\\]Art[/\\]", counts):
+    there = re.findall(r"(?s)<EmbeddedResource\s[^>]*?(?:/>|>.*?</EmbeddedResource>)", counts)
+    there = [one for one in there if re.search(r"Assets[/\\]Art[/\\]", one)]
+    asks = ART in new or '"Art/" + name' in read(ART)  # a class of the game's own may know them by other names
+    if not there or asks and not any(re.search(r"[\">]Art/%\(Filename\)[\"<]", one) for one in there):
+        lines = ['    <EmbeddedResource Remove="Assets/Art/*.svg" />'] * bool(there) + ["    " + line]  # the same file twice does not build
         before, last, behind = project.rpartition("</Project>")
         if counts.count("</Project>") != 1 or re.search(r"\S", behind):
             raise SystemExit("STOP nothing was changed: %s does not end as a project of .NET does" % (game / godot_run.PROJECT))
         end = ended(project)[1]
-        new[godot_run.PROJECT] = (before + end.join(["  <ItemGroup>", "    " + line, "  </ItemGroup>", "", last]) + behind).encode("utf-8", "surrogateescape")
+        new[godot_run.PROJECT] = (before + end.join(["  <ItemGroup>", *lines, "  </ItemGroup>", "", last]) + behind).encode("utf-8", "surrogateescape")
         said.append("the line in %s that puts Assets/Art/*.svg into the program" % godot_run.PROJECT)
     if not (game / "Assets/Art/.gdignore").exists():
         if list((game / "Assets/Art").glob("**/*.import")):  # Godot would lose the pictures that it has there

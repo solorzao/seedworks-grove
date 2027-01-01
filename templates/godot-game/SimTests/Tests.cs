@@ -21,7 +21,7 @@ namespace SimTests
             T("Pong: the serve follows the seed", ServeFollowsSeed),
             T("Tuning: values the rules cannot run with are refused", TuningUnusableValuesRefused),
             T("Tuning: the largest usable values play a sound game", TuningLargestValuesPlay),
-            T("Tuning: ball_speed_per_hit changes the game", HitsMakeTheBallFaster),
+            T("Tuning: every number changes the game", EveryNumberChangesTheGame),
             T("Counters: add up", CountersAddUp),
             T("Measure: the stand-in player does not read the variant", StandInIgnoresVariant),
         };
@@ -138,14 +138,18 @@ namespace SimTests
             }
         }
 
-        private static void HitsMakeTheBallFaster()
+        private static void EveryNumberChangesTheGame()
         {
             Tape tape = Scripted(1, 3600);
-            World fast = GameFactory.CreateWorld(1, Tuning.Of("ball_speed_per_hit", 60));
-            World flat = GameFactory.CreateWorld(1, Tuning.Of("ball_speed_per_hit", 0));
-            StepThrough(fast, tape);
-            StepThrough(flat, tape);
-            Check(GameOnlyHash(fast) != GameOnlyHash(flat), "ball_speed_per_hit 60 and 0 played the same game");
+            World own = GameFactory.CreateWorld(1);
+            StepThrough(own, tape);
+            foreach (KeyValuePair<string, int> number in GameFactory.TuningDefaults())
+            {
+                World half = GameFactory.CreateWorld(1, Tuning.Of(number.Key, number.Value / 2));
+                StepThrough(half, tape);
+                Check(GameOnlyHash(half) != GameOnlyHash(own),
+                    number.Key + " " + number.Value + " and " + number.Value / 2 + " played the same game");
+            }
         }
 
         private static void CountersAddUp()

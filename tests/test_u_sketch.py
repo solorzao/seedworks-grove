@@ -237,6 +237,13 @@ class CopyTests(Repos):
         code, said = self.done()
         self.assertEqual((1, True), (code, "is saved" in said), said)
         self.yes("save", "T-0003", "-m", "More")
+        later = (copy / ".studio/look.png").stat().st_mtime + 60
+        os.utime(copy / "Assets/Game/New.cs", (later, later))
+        code, said = self.done()
+        self.assertEqual((1, True, True), (code, "Assets/Game/New.cs was changed after its picture" in said, "sketch.py try" in said), said)
+        os.utime(copy / ".studio/look.png", (later, later))
+        self.assertEqual(1, self.done()[0], "the film is still the old one")
+        os.utime(copy / ".studio/film.png", (later, later))
         with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
             self.assertIn("BLOCKED [C12]", self.done()[1])
         self.assertIsNone(sketch.of(self.game))
@@ -288,6 +295,12 @@ class NumberTests(unittest.TestCase):
                               ({0: [(9, False, 5)], 1: [(9, True, 5)], 2: [(9, False, 5)]}, "skill does not count"),
                               ({0: [(9, False, 5)], 1: [(None, True, 5)], 2: [(9, True, 5)]}, "1 of 3 rounds had no end")):
             self.assertEqual([True], [words in one for one in sketch.odd(rounds)], rounds)
+
+    def test_skill_counts_when_it_brings_points_or_wins(self):
+        """In the breakfast race the good one had 55 points and the clumsy one 13, but won 16 rounds and not 17, and it was sent back twice."""
+        for clumsy, good in (([(9, True, 13)] * 17 + [(9, False, 6)] * 3, [(9, True, 55)] * 16 + [(9, False, 4)] * 4),
+                             ([(9, True, 5), (9, False, 5)], [(9, True, 5)] * 2)):
+            self.assertEqual([], sketch.odd({0: clumsy, 1: [(9, True, 30)], 2: good}))
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")

@@ -129,6 +129,21 @@ class OlderGameTests(Base):
         self.assertEqual(len(list(ET.fromstring((self.old / "Game.csproj").read_bytes()).iter("EmbeddedResource"))), 1)
         self.assertIn("Nothing to do", self.art())
 
+    def test_pictures_that_are_in_the_program_by_another_name_are_not_found_there(self):
+        own = (self.old / "Game.csproj").read_text(encoding="utf-8")
+        for there, lacks in (('<EmbeddedResource Include="Assets/Art/*.svg" />', True),
+                             ('<EmbeddedResource Include="Assets/Art/*.svg" LogicalName="Art/%(Filename)%(Extension)" />', True),
+                             (r'<EmbeddedResource Include="Assets\Art\*.svg"><LogicalName>Art/%(Filename)</LogicalName></EmbeddedResource>', False)):
+            with self.subTest(there):
+                self.put("Game.csproj", own.replace("</Project>", "  <ItemGroup>%s</ItemGroup>\n</Project>" % there))
+                self.assertEqual("the line in Game.csproj" in self.art(), lacks)
+                made = (self.old / "Game.csproj").read_text(encoding="utf-8")
+                self.assertEqual(('<EmbeddedResource Remove="Assets/Art/*.svg" />\n    ' + LINE in made), lacks, "the same file twice does not build")
+                self.assertIn("Nothing to do", self.art())
+        self.put("Assets/Game/Art.cs", "// its own, which knows them by other names")
+        self.put("Game.csproj", own.replace("</Project>", '  <ItemGroup><EmbeddedResource Include="Assets/Art/*.svg" /></ItemGroup>\n</Project>'))
+        self.assertIn("Nothing to do", self.art())
+
     def test_what_is_no_game_is_left_alone(self):
         self.assertIn("STOP this is no game", self.art(str(self.tmp), code=1))
         self.put("Game.csproj", "<Project />")
