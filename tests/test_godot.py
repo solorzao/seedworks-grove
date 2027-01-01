@@ -112,6 +112,8 @@ class ErrorsTests(unittest.TestCase):
         its_own = "+[IMKClient subclass]: chose IMKClient_Modern"
         for line, counts in ((mac + its_own, False), (mac + "+[IMKInputSession subclass]: chose IMKInputSession_Modern", False),
                              (mac + "error messaging the mach port for IMKCFRunLoopWakeUpReliable", False),
+                             ("ERROR: timeout waiting for fence\n   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:58)", False),
+                             ("ERROR: timeout waiting for fences of mine", True), ("SCRIPT ERROR: timeout waiting for fence", True),
                              ("ERROR: " + mac + its_own, True), (mac + its_own + ": it failed", True), (its_own, True),
                              (mac + "-[IMKClient subclass]: unrecognized selector", True), (mac + "Metal: out of memory", True)):
             with self.subTest(line):
@@ -2961,11 +2963,11 @@ namespace Game.Tests
         self.caught("held keys move the paddle (W moved the paddle from 45000 to 45000)", "the rules are told nothing of what the test does")
 
     def test_nothing_is_drawn(self):
-        self.change("Assets/Game/Kit/Stage.cs", "QueueRedraw();", "")
+        self.change("Assets/Game/Kit/Stage.cs", "\n            QueueRedraw();", "")
         self.caught("the picture is drawn (the view was drawn")
 
     def test_nothing_but_a_light_is_there_in_three_dimensions(self):
-        self.change("Assets/Game/Kit/Stage.cs", "QueueRedraw();", "")
+        self.change("Assets/Game/Kit/Stage.cs", "\n            QueueRedraw();", "")
         self.change("Assets/Game/Kit/Stage.cs", "Art = new Art(this);", "Art = new Art(this); AddChild(new Camera3D()); AddChild(new OmniLight3D());")
         self.caught("the picture is drawn (the view was drawn")
 
@@ -3736,6 +3738,29 @@ func _process(_delta: float) -> void:
         told = json.loads(results.read_text(encoding="utf-8"))
         self.assertEqual([(t["name"], t["message"]) for t in told["tests"] if not t["passed"]], [])
         self.assertEqual((went.returncode, told["passed"]), (0, told["total"]), went.stdout[-2000:])
+
+
+class StillFitTests(unittest.TestCase):
+    """What GodotRunTests breaks on purpose still stands in the template. Each of them is played up to where it would start a program: whoever
+    changes the template hears of it here in a few seconds, and not only from GitHub's machines. Where one breaks several things in turn, only
+    the first is seen."""
+
+    def test_each_break_still_fits(self):
+        class Far(Exception):
+            pass
+
+        def far(*_, **__):
+            raise Far
+        for name in unittest.TestLoader().getTestCaseNames(GodotRunTests):
+            one = GodotRunTests(name)
+            with self.subTest(name), mock.patch.object(subprocess, "Popen", far), mock.patch.object(godot_run, "run", far):
+                try:
+                    one.setUp()
+                    getattr(one, name)()
+                except (Far, unittest.SkipTest):
+                    pass
+                finally:
+                    one.doCleanups()
 
 
 if __name__ == "__main__":

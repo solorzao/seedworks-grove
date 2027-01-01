@@ -1533,7 +1533,8 @@ class SketchTests(Carrying):
         self.assertEqual((sketch.making(self.game)["stage"], self.its_look()), ("review", b"one"))
         with contextlib.redirect_stderr(io.StringIO()) as said:  # git has written its files just now, so nobody knows whether the picture shows them
             self.assertEqual(1, ticket.move_ticket(self.game, "T-0003", "done"))
-        self.assertIn("was changed after its picture was made", said.getvalue())
+        for piece in ("its copy is newer than its picture", "dotnet build", "sketch.py try"):
+            self.assertIn(piece, said.getvalue())
         self.looks(1_700_000_200)
         self.move("T-0003", "done")
         self.assertEqual(sketch.of(self.game)["ticket"], "T-0003")

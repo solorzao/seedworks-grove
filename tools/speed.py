@@ -30,7 +30,9 @@ FILE = ".studio/styles/" + NAME
 WINDOW, LONGEST = 1920, 2  # points from left to right of a usual window, and the seconds that a look may take
 TIMES, BEGINS, ENDS = "@ times ", "@ begins", "@ timed "  # what godot_styles.cs says: so many are timed, and around the second that counts
 SCENE, GAME = BUILT = ("scene", "now")  # a scene, and the game itself. Every other picture is a drawing
+WHOLE = "whole"  # the view that is timed
 NO_CARD = "How quickly the looks run, nobody can say here: no graphics card draws, and the processor says nothing about one."
+NOT_YET = "How quickly the looks of this game run on this computer is not known: `show` measures it behind the pictures, where a graphics card draws."
 
 
 def job(whole):
@@ -42,7 +44,7 @@ def jobs(pictures):
     """Behind these pictures: one for each style whose whole view is among them. One drawing says it for the others in that style, see `known`."""
     whole = {}
     for one in pictures:
-        if not one.get("timed") and Path(one["to"]).stem.endswith("-whole"):
+        if not one.get("timed") and Path(one["to"]).stem.endswith("-" + WHOLE):
             whole.setdefault(of(one["to"])[1], one)
     return [job(one) for one in whole.values()]
 
@@ -103,15 +105,27 @@ def _counts(measured):
     return pulse._tells(measured) and pulse._number(measured.get("fps")) is not None
 
 
-def known(game_dir, picture, style):
-    """The measuring that counts for a picture in a style, or None. A drawing costs what every other one costs in the same style, one picture and what the
-    style lays over it. So each style is timed with one of them, and that holds for all."""
-    its = read(game_dir)
-    mine = its.get(picture, {}).get(style)
-    if mine and _counts(mine):
-        return mine
-    others = [some[style] for name, some in its.items() if style in some and not {name, picture} & set(BUILT)]
-    return max(filter(_counts, others), key=lambda one: str(one.get("at")), default=None)
+def known(its, picture, style):
+    """The measuring that counts for a picture in a style, or None. its: what `read` gives. A drawing costs what every other one costs in the same style, one
+    picture and what the style lays over it. So each style is timed with one of them, and that holds for all."""
+    return next(filter(_counts, _of(its, picture, style)), None)
+
+
+def _of(its, picture, style):
+    """All that was measured of a picture in a style: itself first, and of a drawing then the others in that style, the newest first."""
+    mine = [its[picture][style]] if style in its.get(picture, {}) else []
+    others = [] if picture in BUILT else [some[style] for name, some in its.items() if style in some and name not in (*BUILT, picture)]
+    return mine + sorted(others, key=lambda one: str(one.get("at")), reverse=True)
+
+
+def once_more(game_dir, views):
+    """Those of these views (the name of a picture, a style, a view) whose look was timed here while others kept the computer busy, each once, as its whole
+    view: when the rest of its pictures is drawn, there may be more room. One that stands among them whole is timed anyway."""
+    its, whole, found = read(game_dir), {one[:2] for one in views if one[2] == WHOLE}, {}
+    for picture, style, _ in views:
+        if _of(its, picture, style) and not known(its, picture, style) and (picture, style) not in whole:
+            found.setdefault((picture if picture in BUILT else "", style), (picture, style, WHOLE))
+    return list(found.values())
 
 
 def said(measured, picture=SCENE):
@@ -130,24 +144,38 @@ def said(measured, picture=SCENE):
     return {"fps": fps, "tone": tone, "says": says}
 
 
-def table(rows, picture=SCENE):
-    """What was measured, in lines: how many pictures a second, and what it comes to. rows: [(the name of a look, its measuring)]."""
+def looks(game_dir, pairs):
+    """{(picture, style): {"fps", "tone", "says"}} of these, as far as it is known."""
+    its = read(game_dir)
+    found = {pair: said(known(its, *pair), pair[0]) for pair in pairs}
+    return {pair: one for pair, one in found.items() if one}
+
+
+def in_words(game_dir, picture, styles):
+    """How one picture runs here in these styles, for whoever suggests one of them, "" when nothing is known."""
+    runs = looks(game_dir, [(picture, style) for style in styles])
+    said = ["%s %s" % (style, {"good": "runs smoothly", "fair": "may stutter"}.get(one["tone"], "is too much (about %d pictures a second)" % max(1, round(one["fps"])))) for (_, style), one in runs.items()]
+    return "On this computer %s" % ", ".join(said) if said else ""
+
+
+def table(rows):
+    """What was measured, in lines: how many pictures a second, and what it comes to. rows: [(the name of a look, its measuring, of which picture it is)]."""
     if not rows:
         return []
-    of_all, wide = rows[-1][1], max(len(name) for name, _ in rows)
+    of_all, wide = rows[-1][1], max(len(name) for name, _, _ in rows)
     lines = ["How quickly each look runs on this computer, in a window of %s. It is drawn by %s:" % (" x ".join(map(str, of_all.get("window") or ())), of_all.get("card") or "a card without a name")]
-    for name, measured in rows:
+    for name, measured, picture in rows:
         its = said(measured, picture)
         lines.append("  %-*s  %6.1f pictures a second  %s" % (wide, name, pulse._number(measured.get("fps")) or 0, its["says"].partition(":")[0] if its else
                                                              "It does not count: other programs took %s %% of the processor meanwhile" % measured.get("others")))
     return lines
 
 
-def of_looks(game_dir, looks):
-    """The same of a game's own pictures, each (the picture, its style), as far as something is known: a line for each style, and not for each picture."""
+def of_looks(game_dir, pairs):
+    """The same of a game's own pictures, each (the picture, its style), as far as something was measured: a line for each style, and not for each drawing."""
     its, rows = read(game_dir), {}
-    for picture, style in looks:
-        measured = known(game_dir, picture, style) or its.get(picture, {}).get(style)
-        if measured and (style not in rows or picture in BUILT):  # in three dimensions a look has far more to do
-            rows[style] = measured
-    return table(list(rows.items()), GAME if any(picture == GAME for picture, _ in looks) else SCENE)
+    for picture, style in pairs:
+        measured = known(its, picture, style) or next(iter(_of(its, picture, style)), None)
+        if measured:
+            rows.setdefault((style, picture if picture in BUILT else ""), (style + (", the game itself" if picture == GAME else ""), measured, picture))
+    return table(list(rows.values()))

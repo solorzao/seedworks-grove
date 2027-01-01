@@ -252,6 +252,13 @@ What was seen of crashes that were made on purpose, on Linux:
   before the crash, so it is not played again.
 - Godot's crash handler ends with -6 when it comes to its end, whatever signal it was called for. The signal stands in its first line.
 
+**4. A Mac calls a slow frame an error**
+
+`ERROR: timeout waiting for fence`: one frame took the graphics processor more than a second. Only there does Godot wait no longer than that, and only
+the Godot of the studio says it, not a finished program. Then it goes on with the next frame (`Fence::wait` in its driver for Metal). On 2027-01-01
+GitHub's Mac, whose graphics processor is a shared one, said it at the first frame of each scene in three dimensions, and every picture was whole. So
+the studio does not count it as a fault of the game (`_THE_MACS` in `tools/godot_run.py`). How quick a game is, `tools/pulse.py` says.
+
 ## A finished program
 
 `python tools/program.py make <game>` makes it. On 2026-12-31 it was tried on Linux with the template and with a finished
