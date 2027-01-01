@@ -12,7 +12,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 - `templates/docs/`, the blank documents of a new game, of a ticket and of a gate brief: `concept.md`, `direction.md`, `gate-brief.md`, `kill-criteria.md`, `spec.md`, `ticket.md`
 - `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result `tests/expected.json`, and the
   rules `Assets/Sim/Command.cs`, `Assets/Sim/GameFactory.cs`, `Assets/Sim/ISimulation.cs`,
-  `Assets/Sim/Pong/PongGame.cs`, `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tuning.cs`,
+  `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tuning.cs`,
   `Assets/Sim/World.cs`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that named
   Unity. The same final state is the proof that the rules did not change.
 - `tests/`: `test_d_fallback_append.py`, `test_m_ready_and_runs.py`
@@ -21,6 +21,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 
 | File | What differs |
 |------|--------------|
+| `templates/godot-game/Assets/Sim/Pong/PongGame.cs` | Its five numbers stand in one list, each with how far it can go and what it does in plain words (`Assets/Sim/Numbers.cs`): the sliders in the game's window come from it. The rules are the same, and so is the final state of the sample tape |
 | `templates/docs/design.md` | It has a heading for the story of a game that tells one. |
 | `templates/godot-game/Assets/Sim/Tape.cs` | A replay can show somebody the world after each tick: so a game that goes on where it was closed tells what was already seen and heard. |
 | `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. What holds for every game lies in `EveryGame.cs`, apart from the game's own tests. |
