@@ -1971,17 +1971,17 @@ def _walked(game, work, walk, to, report):
 
 
 def comes(game, work, tapes, conditions):
-    """When each condition, such as `stage = 3 and lamp = 1`, is true for the first time in each of these recordings: ([{number of the condition: tick}], {number: why it
-    cannot be understood}). It takes no Godot."""
+    """When each condition, such as `stage = 3 and lamp = 1`, is true for the first time in each of these recordings: ([{number of the condition: tick}], the same with the tick
+    at which somebody says the next thing after that, {number: why it cannot be understood}). It takes no Godot."""
     program, wanted = _walker(game, work / "comes"), work / "conditions.txt"
     wanted.write_text("".join(one + "\n" for one in conditions), encoding="utf-8")
     ran = run([shutil.which("dotnet"), program, "--comes", str(wanted), *map(str, tapes)], work, PLAY_LIMIT)
     if ran.code != 0:
         raise Problem("the recordings could not be looked through: " + (f"it was not done within {PLAY_LIMIT} seconds" if ran.code is None else (ran.err or ran.out).strip()[-300:]))
-    found = [{} for _ in tapes]
-    for tape, one, tick in re.findall(r"^COMES (\d+) (\d+) (\d+)$", ran.out, re.M):
-        found[int(tape)][int(one)] = int(tick)
-    return found, {int(one): why for one, why in re.findall(r"^WRONG (\d+) (.*)$", ran.out, re.M)}
+    found, said = [{} for _ in tapes], [{} for _ in tapes]
+    for what, tape, one, tick in re.findall(r"^(COMES|SAID) (\d+) (\d+) (\d+)$", ran.out, re.M):
+        (found if what == "COMES" else said)[int(tape)][int(one)] = int(tick)
+    return found, said, {int(one): why for one, why in re.findall(r"^WRONG (\d+) (.*)$", ran.out, re.M)}
 
 
 def drawn_from(game):
