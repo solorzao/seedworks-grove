@@ -93,7 +93,7 @@ class GoesOnTests(unittest.TestCase):
 
     def test_another_line_and_another_role_have_a_run_of_their_own(self):
         self.ask(3, "game")
-        self.ask(3, "game", "--more")
+        self.assertIn("python tools/tool.py game --more\n", self.ask(3, "game", "--more")[1])
         self.ask(3, "game", STUDIO_ROLE="qa")
         self.assertEqual(self.began(), 3)
 

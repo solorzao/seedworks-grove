@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Less waiting on a busy computer: a check goes on as long as something comes of it, and work on the first piece begins while you still read the plan.
 - Less waiting: what was only slow because your computer is busy is tried once more and not taken for broken, and what was found wrong with a piece is still known after a break.
 - The film of your game on the page shows the moment that matters, such as the lamp that burns at last, and no longer any ten seconds.
 - The film of your game on the page is twice as sharp, and when it ends it goes over into the picture of its fullest moment.
