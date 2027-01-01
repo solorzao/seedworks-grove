@@ -45,7 +45,7 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 * `World.Step` is the *only* way state changes. Same seed + same commands on the same ticks gives the
   same state hash on any machine. That makes every bug replayable.
 * `ISimulation` is the seam. `Pong/` is a sample game; to make your own, add a folder beside it, implement
-  `ISimulation`, and change the one line in `GameFactory.cs`. `World`, `Rng`, `Tape` and `StateWriter` stay. Pong's pictures in
+  `ISimulation`, and change what names Pong in `GameFactory.cs`. `World`, `Rng`, `Tape` and `StateWriter` stay. Pong's pictures in
   `Assets/Art/` go with it.
 
 ## Rules for code in `Assets/Sim` (check C7 enforces all but 4 and 5)
@@ -84,7 +84,7 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 
 A view stands on `Assets/Game/Kit/Stage.cs`. The head of that file is one page that names every helper: words and numbers, dots that fly,
 springs, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
-game as it is. Sounds and music are made of a formula, without a file:
+game as it is, under a name of its own in `Boot.cs`, with its pictures and its `Assets/ABOUT.txt`. Sounds and music are made of a formula, without a file:
 
 ```csharp
 private static readonly float[] Pick = Waves.Chime(880f);
