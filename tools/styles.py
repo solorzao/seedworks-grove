@@ -3,14 +3,16 @@
 
 Controls: C3 (the choice is the person's), C7 (what an agent has drawn is looked at). Principles: P6 (the person decides), P5 (what is shown is made by the game's own code).
 
-  python tools/styles.py list [--deep | --flat]   every style with its name, what one sees, and the rules to draw by in it. --deep: three dimensions
+  python tools/styles.py list [<game>] [--deep | --flat]   every style with its name, what one sees, and the rules to draw by in it. --deep: three dimensions.
+        With a game also how quickly each look that was drawn of it runs on this computer.
   python tools/styles.py show <game> [a b c | scene] [--in pixel,water] [--views whole,evening,near]
         draws the pictures of docs/drafts in these styles and views, and says each as soon as it is there, and what is wrong with one. Without names it takes
         the newest set, and without --in every style that fits. They lie in the game's .studio/styles/<picture>-<style>-<view>.webp, and beside each other in
         .studio/styles.png, for whoever has drawn them. `scene` is docs/drafts/scene.cs, built with the kit in three dimensions. In two styles or more and
         all views it is for the person: a scene is then drawn in `real` too, for nobody has to remember that, and nobody can leave it out. The whole views
         come first, and as soon as the person can be asked the command says so and ends. The rest is drawn on by itself and comes onto their card. Called
-        again it goes on where it was cut off, and leaves what is there as it is.
+        again it goes on where it was cut off, and leaves what is there as it is. Where a graphics card draws it also says how quickly each look runs here
+        (tools/speed.py): one that is too much for this computer is not the one to suggest.
   python tools/styles.py go-on <game>             draws what was asked for and is not there yet. `show` starts it
   python tools/styles.py take <game> <style> [<picture>] --answer Q-1a2b3c
         the person's choice, and only theirs: Assets/STYLE.txt, docs/star/ and the line in docs/direction.md, all in one go. On the page their click does it.
@@ -249,7 +251,7 @@ def _project(godot, scene=None):
         yield place
 
 
-def draw(wanted, scene=None, runs=None, tell=None):
+def draw(wanted, scene=None, tell=None, runs=None):
     """Let Godot make these pictures. Drawings all with one start; a scene is built once, and each style of it has a start of its own, for what paints three
     dimensions is made only once in a game. tell: hears of each picture as soon as it is there. Where a graphics card draws, each style is timed behind its
     pictures (tools/speed.py): that is kept beside them, or goes into the list `runs`. Returns what is wrong, in sentences."""
@@ -358,13 +360,12 @@ def _draw(game, some, sheet=None, tell=None):
                 os.utime(file, (began, began))
             if tell:
                 tell(file)
-    for name, style, view in some:
+    timed = speed.once_more(game, some)
+    for name, style, view in some + timed:
         def to(view, name=name, style=style):
             return game / MADE / _file(name, style, view)
-        if name == SCENE:
-            built += scene_jobs(style, [view], to)
-        else:
-            flat += jobs(data[name], style, [view], to)
+        its = scene_jobs(style, [view], to) if name == SCENE else jobs(data[name], style, [view], to)
+        (built if name == SCENE else flat).extend(map(speed.job, its) if (name, style, view) in timed else its)
     last = [sheet] if sheet else []
     if built and not flat:  # a scene alone: its own project lays the sheet too, for a second one would be built for nothing else
         return wrong + draw([*built, *last], data[SCENE], tell=told)
@@ -570,10 +571,10 @@ def samples(only=()):
             deep += [speed.job(one) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
         else:
             deep += scene_jobs(style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
-    wrong = draw(flat, None, runs[0]) if flat else []
+    wrong = draw(flat, runs=runs[0]) if flat else []
     deep = [one for one in deep if runs[0] or not one.get("timed")]  # no card has drawn the others, so there is nothing to be timed in three dimensions either
-    wrong += draw(deep, (SAMPLE / "Scene.cs").read_bytes(), runs[1]) if deep else []
-    rows = [("%s, %s dimensions" % (styles()[speed.of(file)[1]]["name"], many), one) for many, some in zip(("two", "three"), runs) for file, one in some]
+    wrong += draw(deep, (SAMPLE / "Scene.cs").read_bytes(), runs=runs[1]) if deep else []
+    rows = [("%s, %s dimensions" % (styles()[speed.of(file)[1]]["name"], many), one, SCENE) for many, some in zip(("two", "three"), runs) for file, one in some]
     return wrong, speed.table(rows) or [speed.NO_CARD]
 
 
@@ -595,7 +596,8 @@ def beside(game_dir):
 
 
 def again(game_dir, only=()):
-    """Three moments of the game itself in other styles, out of its newest recording. Returns ([the files], what is wrong, in sentences)."""
+    """Three moments of the game itself in other styles, out of its newest recording, and how quickly it runs in each of them. Returns ([the files], what is
+    wrong, in sentences)."""
     import godot_run
     import models
     game = Path(game_dir).resolve()
@@ -611,7 +613,8 @@ def again(game_dir, only=()):
         its, made, wrong = chosen(game) or ("toy" if deep else "book"), [], []
         for style in only or [name for name in fits(deep) if name != its]:
             files = {tick: game / MADE / ("now-%s-%d.webp" % (style, n)) for n, tick in enumerate(at, 1)}
-            wrong += ["%s: %s" % (styles()[style]["name"], one) for one in godot_run.stills(game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST)]
+            wrong += ["%s: %s" % (styles()[style]["name"], one) for one in godot_run.stills(
+                game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST, hears=speed.Ear().hear)]
             made += [path for path in files.values() if path.is_file()]
     return made, wrong
 
@@ -676,6 +679,7 @@ def main(argv=None):
     def words(text):
         return [one for one in re.split(r"[\s,]+", text) if one]
     p = sub.add_parser("list", help="every style, and the rules to draw by in it")
+    p.add_argument("game_dir", nargs="?", help="with this also how quickly its looks run on this computer")
     p.add_argument("--deep", dest="deep", action="store_const", const=True, default=None)
     p.add_argument("--flat", dest="deep", action="store_const", const=False)
     p = sub.add_parser("show", help="draw the pictures of a game in several styles and views")
@@ -701,7 +705,12 @@ def main(argv=None):
     p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE")
     args = ap.parse_args(argv)
     if args.command == "list":
-        print("\n".join(_listed(args.deep)))
+        game = _game(args.game_dir) if args.game_dir else None
+        if args.game_dir and game is None:
+            print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
+            return 1
+        timed = speed.of_looks(game, [(picture, style) for picture, some in speed.read(game).items() for style in some]) or [speed.NOT_YET] if game else []
+        print("\n".join(_listed(args.deep) + timed))
         return 0
     if args.command == "take":
         import star as its
@@ -735,6 +744,7 @@ def main(argv=None):
             made = [file] if file else []
         elif args.command == "again":
             made, wrong = again(game, only)
+            told = speed.of_looks(game, [speed.of(file) for file in made])
         elif args.command == "go-on":
             go_on(game)
             return 0
@@ -767,8 +777,8 @@ def _shown(game, names, only, views):
         made, wrong = show(game, names, only, views, lambda file: say("Made: %s" % factory_common.typed(file)))
         if made:
             say("Look at all of them in one: %s" % factory_common.typed(game / SHEET))
-    for line in speed.of_looks(game, pairs):  # as far as it was drawn by a graphics card already
-        say(line)
+    for line in speed.of_looks(game, pairs):  # what is known by now: the looks that are still to be drawn are timed behind their pictures
+        print(line)
     for one in wrong:
         print("PROBLEM: %s" % one, file=sys.stderr)
     return 1 if wrong else 0

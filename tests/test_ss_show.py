@@ -363,7 +363,7 @@ class AgainTests(GameCase):
         (kit / "Style.cs").write_text("", encoding="utf-8")
         tape.write_text('{"ticks": 1000}', encoding="utf-8")
 
-        def stills(game, wanted, also, wide, most):
+        def stills(game, wanted, also, wide, most, hears):
             asked.append((also["STUDIO_STYLE"], sorted(wanted[0][1])))
             for file in wanted[0][1].values():
                 file.parent.mkdir(parents=True, exist_ok=True)

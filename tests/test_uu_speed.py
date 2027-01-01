@@ -13,13 +13,20 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from studio_case import GODOT  # noqa: E402
-from test_ss_show import LAMPS, SCENE, WORDS, GameCase  # noqa: E402
+from test_p_questions import TalkBase  # noqa: E402
+from test_p_whats_next import PagesBase  # noqa: E402
+from test_ss_choose import knows_styles, lay  # noqa: E402
+from test_ss_show import LAMPS, SCENE, WORDS, GameCase, here  # noqa: E402
 from test_t_drafts import svg  # noqa: E402
+import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 import pulse  # noqa: E402
+import question  # noqa: E402
+import sketch  # noqa: E402
 import speed  # noqa: E402
 import styles  # noqa: E402
 import weight  # noqa: E402
+import wish  # noqa: E402
 
 MAY, GAME = (weight.limits()["looks"][of] for of in ("scene", "game"))
 
@@ -53,9 +60,10 @@ class Pretended:
         return godot_run.Ran(self.ends, "Godot Engine v4.8.stable.mono.official - https://godotengine.org\n" + "\n".join(said), "", 540)
 
     @contextlib.contextmanager
-    def draws(self, others=3):
+    def draws(self, *others):
+        """In here it is the one of this computer, where others take so many percent of the processor. What the studio starts to go on behind, goes on here."""
         with tempfile.TemporaryDirectory() as place, mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "run", self.run), \
-                mock.patch.object(styles, "_project", lambda *_: contextlib.nullcontext(Path(place))), clocks(others):
+                mock.patch.object(styles, "_project", lambda *_: contextlib.nullcontext(Path(place))), mock.patch.object(factory_common, "on_its_own", here), clocks(*others or (3,)):
             yield self
 
 
@@ -67,9 +75,10 @@ def said(*words):
     return code, out.getvalue(), err.getvalue()
 
 
-def clocks(others, own=10.0):
-    """The clock of a computer that has worked so many percent for others, and so many for Godot, between two looks at it."""
-    return mock.patch.object(pulse, "_clock", side_effect=[(0.0, 0.0), (others + own, 100.0)] * 50)
+def clocks(*others, own=10.0):
+    """The clock of a computer that has worked so many percent for others, and so many for Godot, between two looks at it. others: for one look after the other,
+    and the last of them for all that come then."""
+    return mock.patch.object(pulse, "_clock", side_effect=[at for some in others + others[-1:] * 50 for at in ((0.0, 0.0), (some + own, 100.0))])
 
 
 class WordsTests(unittest.TestCase):
@@ -138,68 +147,188 @@ class KeptTests(GameCase):
 
     def test_what_one_drawing_costs_in_a_style_holds_for_the_others_and_never_for_a_scene(self):
         self.keep(("a-water", 400), ("scene-pixel", 50))
-        self.assertEqual([400, 400, None, None, 50], [(speed.known(self.game, *look) or {}).get("fps") for look in (
-            ("a", "water"), ("b", "water"), ("scene", "water"), ("b", "pixel"), ("scene", "pixel"))])
+        pairs = [("a", "water"), ("b", "water"), ("scene", "water"), ("b", "pixel"), ("scene", "pixel")]
+        self.assertEqual([400, 400, None, None, 50], [(speed.known(speed.read(self.game), *pair) or {}).get("fps") for pair in pairs])
+        self.assertEqual({("a", "water"): "good", ("b", "water"): "good", ("scene", "pixel"): "fair"}, {pair: one["tone"] for pair, one in speed.looks(self.game, pairs).items()})
 
     def test_a_time_that_does_not_count_is_kept_and_not_told(self):
         self.keep(("a-water", 20), busy=True, others=60)
         self.keep(("b-water", 400))
-        self.assertEqual((20, 400), (speed.read(self.game)["a"]["water"]["fps"], speed.known(self.game, "a", "water")["fps"]))
-        self.assertIsNone(speed.known(self.game, "scene", "water"))
+        its = speed.read(self.game)
+        self.assertEqual((20, 400), (its["a"]["water"]["fps"], speed.known(its, "a", "water")["fps"]))
+        self.assertIsNone(speed.known(its, "scene", "water"))
 
     def test_a_file_that_cannot_be_read_knows_nothing(self):
         file = self.game / speed.FILE
         file.parent.mkdir(parents=True, exist_ok=True)
         for text in ("", "[]", '{"a": 3}', '{"a": {"water": 5}}', "{", "\x00"):
             file.write_text(text, encoding="utf-8")
-            self.assertIsNone(speed.known(self.game, "a", "water"), text)
+            self.assertEqual({}, speed.looks(self.game, [("a", "water")]), text)
         self.keep(("a-water", 400))
-        self.assertEqual(400, speed.known(self.game, "a", "water")["fps"])
+        self.assertEqual(400, speed.looks(self.game, [("a", "water")])[("a", "water")]["fps"])
 
 
 class ShowTests(GameCase):
     """What Godot is asked for, and who is told what it says."""
-    def show(self, *words, fps=None, others=3):
-        with Pretended(fps).draws(others) as self.godot:
+    def show(self, *words, fps=None, others=(3,)):
+        with Pretended(fps).draws(*others) as self.godot:
             code, out, err = said("show", self.game, *words)
         self.assertEqual((0, ""), (code, err))
         return out
 
-    def test_each_style_is_timed_once_when_all_pictures_are_there(self):
+    def scene(self):
+        self.draw("a")
+        (self.game / styles.SCENE_FILE).write_bytes(b"class Scene")
+
+    def timed(self):
+        """Which looks were timed in which start of Godot, and whether they came behind its pictures."""
+        for start in self.godot.starts:
+            self.assertEqual(start, sorted(start, key=lambda name: name.endswith("timed")))
+        return [(n, name[:-len("-whole.webp timed")]) for n, start in enumerate(self.godot.starts) for name in start if name.endswith("timed")]
+
+    def test_each_style_is_timed_once_when_the_pictures_are_there_that_somebody_waits_for(self):
         for name in "ab":
             self.draw(name, svg(WORDS, LAMPS))
-        self.show("a", "b", "--in", "pixel,water")
-        self.assertEqual([["a-pixel-whole.webp", "a-pixel-evening.webp", "a-pixel-near.webp", "a-water-whole.webp", "a-water-evening.webp", "a-water-near.webp",
-                           "b-pixel-whole.webp", "b-pixel-evening.webp", "b-pixel-near.webp", "b-water-whole.webp", "b-water-evening.webp", "b-water-near.webp",
-                           "styles.png", "a-pixel-whole.webp timed", "a-water-whole.webp timed"]], self.godot.starts)
-        self.assertEqual(dict(self.godot.jobs[0], timed=True, wide=speed.WINDOW), self.godot.jobs[-2])  # the same view, and nothing else but larger
+        self.show("a", "b", "--in", "pixel,water", fps=400.0)
+        self.assertEqual((2, [(0, "a-pixel"), (0, "a-water")]), (len(self.godot.starts), self.timed()))
+
+    def test_it_is_the_same_view_in_a_usual_window(self):
+        self.draw("a", svg(WORDS, LAMPS))
+        self.show("a", "--in", "pixel", "--views", "whole", fps=400.0)
+        whole, _, again = self.godot.jobs
+        self.assertEqual(dict(whole, timed=True, wide=speed.WINDOW), again)
 
     def test_an_early_look_at_one_side_of_it_is_not_timed(self):
         self.draw("a", svg(WORDS, LAMPS))
-        self.show("a", "--in", "pixel", "--views", "near")
+        self.show("a", "--in", "pixel", "--views", "near", fps=400.0)
         self.assertEqual([["a-pixel-near.webp", "styles.png"]], self.godot.starts)
 
     def test_a_scene_is_timed_in_the_start_of_each_style_and_the_agent_reads_it(self):
-        self.draw("a")
-        (self.game / styles.SCENE_FILE).write_bytes(b"class Scene")
+        self.scene()
         out = self.show("scene", "--in", "toy,pixel", fps={"toy": 143.2, "pixel": 62.0, "real": 14.2})
-        self.assertEqual(["scene-%s-whole.webp timed" % style for style in ("toy", "pixel", "real")], [start[-1] for start in self.godot.starts if start != ["styles.png"]])
+        self.assertEqual([(0, "scene-toy"), (1, "scene-pixel"), (2, "scene-real")], self.timed())
         self.assertEqual({"toy": 143.2, "pixel": 62.0, "real": 14.2}, {style: one["fps"] for style, one in speed.read(self.game)["scene"].items()})
+        self.assertIn(styles.ASK, out)
         for line in (r"in a window of 1920 x 1080\. It is drawn by A card:", r"  toy +143\.2 pictures a second  Runs smoothly on this computer",
                      r"  pixel +62\.0 pictures a second  May stutter on this computer", r"  real +14\.2 pictures a second  Too much for this computer\n"):
             self.assertRegex(out, line)
 
+    def test_an_early_look_says_it_too(self):
+        self.scene()
+        self.assertRegex(self.show("scene", "--in", "toy", "--views", "whole", fps=143.2), r"  toy +143\.2 pictures a second  Runs smoothly on this computer")
+
     def test_on_a_busy_computer_the_agent_reads_why_it_does_not_count(self):
         self.draw("a", svg(WORDS, LAMPS))
-        out = self.show("a", "--in", "pixel", fps=33.0, others=40)
+        out = self.show("a", "--in", "pixel", fps=33.0, others=(40,))
         self.assertRegex(out, r"  pixel +33\.0 pictures a second  It does not count: other programs took 40 % of the processor meanwhile")
-        self.assertIsNone(speed.known(self.game, "a", "pixel"))
+        self.assertEqual({}, speed.looks(self.game, [("a", "pixel")]))
+
+    def test_what_was_timed_on_a_busy_computer_is_timed_once_more_behind_the_rest_of_its_pictures(self):
+        self.scene()
+        self.show("scene", "--in", "toy,real", fps=50.0, others=(3, 70, 3))  # the realistic look is the second one here
+        timed = self.timed()
+        self.assertEqual(["scene-toy", "scene-real", "scene-real"], [name for _, name in timed])
+        self.assertIn("scene-real-evening.webp", self.godot.starts[timed[-1][0]])
+        self.assertEqual({"toy", "real"}, {style for _, style in speed.looks(self.game, [("scene", "toy"), ("scene", "real")])})
 
     def test_where_the_processor_draws_nothing_is_claimed(self):
         self.draw("a", svg(WORDS, LAMPS))
-        out = self.show("a", "--in", "pixel")
+        out = self.show("a", "--in", "pixel", "--views", "whole")
         self.assertNotIn("this computer", out)
         self.assertFalse((self.game / speed.FILE).exists())
+
+
+class AgainTests(GameCase):
+    """The moments of the game itself in other styles."""
+    def test_the_game_itself_is_timed_in_each_style_and_judged_as_a_game(self):
+        kit, tape = self.game / "Assets/Game/Kit", self.game / "tape.json"
+        kit.mkdir(parents=True, exist_ok=True)
+        (kit / "Style.cs").write_text("", encoding="utf-8")
+        tape.write_text('{"ticks": 1000}', encoding="utf-8")
+
+        def stills(game, wanted, also, wide, most, hears):
+            files = wanted[0][1]
+            for file in files.values():
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"webp")
+            for line in ["@ times 1", *timed(files[300], {"pixel": 60.0, "water": 25.0}[also["STUDIO_STYLE"]])]:
+                hears(line)
+            return []
+        with mock.patch.object(godot_run, "stills", stills), mock.patch("models._recording", return_value=tape), clocks(3):
+            code, out, err = said("again", self.game, "--in", "pixel,water")
+        self.assertEqual((0, ""), (code, err))
+        self.assertEqual({"now": {"pixel": 60.0, "water": 25.0}}, {picture: {style: one["fps"] for style, one in some.items()} for picture, some in speed.read(self.game).items()})
+        self.assertRegex(out, r"  pixel, the game itself +60\.0 pictures a second  Runs smoothly on this computer")  # of a scene it would say that it may stutter
+        self.assertRegex(out, r"  water, the game itself +25\.0 pictures a second  Too much for this computer")
+
+
+def a_scene(game, **fps):
+    """A scene that is drawn in toy, in wood and as real as it gets, and that ran so quickly here."""
+    (game / "docs/drafts").mkdir(parents=True, exist_ok=True)
+    (game / styles.SCENE_FILE).write_text("// a scene", encoding="utf-8")
+    knows_styles(game)
+    lay(game, "scene-toy", "scene-wood", "scene-real")
+    for style, many in fps.items():
+        speed.keep(game / styles.MADE / ("scene-%s-whole.webp" % style), measured(many))
+
+
+class AskedTests(TalkBase):
+    """Whoever asks how the game is to look lets one stand first that runs here."""
+    def asked(self, *names):
+        return self.ask({"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": "scene", "choices": [
+            {"id": "scene", "label": "The lake", "picture": styles.SCENE_FILE, "styles": list(names)}, {"id": "none", "label": "None of these"}]}, title="How shall it look?", about=["demo look"])
+
+    def test_one_that_is_too_much_for_this_computer_does_not_stand_first_while_another_runs(self):
+        a_scene(self.game, toy=60, wood=20, real=14.2)
+        why = self.refused(self.asked, "wood", "toy", "real")
+        self.assertIn("docs/drafts/scene.cs would stand first in wood, and that is too much for this computer: about 20 pictures a second", why)
+        self.assertIn("one stand first that runs here: toy.", why)
+        speed.keep(self.game / styles.MADE / "scene-real-whole.webp", measured(140))
+        self.assertIn("one stand first that runs here: real, toy.", self.refused(self.asked, "wood", "toy", "real"), "the one that runs smoothly is named first")
+        self.assertTrue(question.is_question_id(self.asked("toy", "wood", "real")))
+
+    def test_where_nothing_was_measured_or_nothing_runs_any_may_stand_first(self):
+        for fps in ({}, {"wood": 20}, {"toy": 20, "wood": 20, "real": 2}):
+            a_scene(self.game, **fps)
+            qid = self.asked("wood", "toy", "real")
+            question.close(qid, "Asked once more.", take_back=True)
+
+    def test_what_they_have_asked_for_themselves_stands_first_all_the_same(self):
+        a_scene(self.game, toy=143, wood=143, real=14.2)
+        self.assertIn("too much for this computer", self.refused(self.asked, "real", "toy", "wood"))
+        for what in (mock.patch.object(sketch, "liked", return_value="real"), mock.patch.object(question, "wants_real", return_value=True),
+                     mock.patch.object(wish, "for_real", return_value={"id": "W-1"}), mock.patch.object(weight, "kind_of", return_value="gaming")):
+            with what:
+                question.close(self.asked("real", "toy", "wood"), "Asked once more.", take_back=True)
+
+
+class NextTests(PagesBase):
+    def how(self):
+        return self.one("drafts")["how"]
+
+    def test_who_is_about_to_ask_reads_how_each_look_runs_here(self):
+        self.told()
+        a_scene(self.game)
+        self.assertNotIn("On this computer", self.how())
+        a_scene(self.game, toy=143, wood=62, real=14.2)
+        self.assertRegex(self.how(), r"On this computer (?=.*toy runs smoothly)(?=.*wood may stutter)(?=.*real is too much \(about 14 pictures a second\)).*\. One that runs smoothly comes first")
+
+
+class ListTests(GameCase):
+    def test_the_list_says_how_the_looks_of_a_game_run_here(self):
+        everything = said("list")[1]
+        a_scene(self.game)
+        self.assertEqual((0, everything + speed.NOT_YET + "\n", ""), said("list", self.game))
+        a_scene(self.game, toy=143, real=14.2)
+        code, out, wrong = said("list", self.game, "--deep")
+        self.assertEqual((0, ""), (code, wrong))
+        self.assertTrue(out.startswith(said("list", "--deep")[1]))
+        self.assertRegex(out, r"(?s)It is drawn by A card:\n.*  toy +143\.0 pictures a second  Runs smoothly.*  real +14\.2 pictures a second  Too much")
+
+    def test_a_folder_that_is_no_game_is_said_to_be_none(self):
+        code, _, wrong = said("list", self.game / "docs")
+        self.assertEqual(1, code)
+        self.assertIn("is not a game of this studio", wrong)
 
 
 class DrawTests(unittest.TestCase):
@@ -207,7 +336,7 @@ class DrawTests(unittest.TestCase):
     def draw(self, **how):
         with tempfile.TemporaryDirectory() as folder, Pretended(**how).draws() as self.godot:
             runs, whole = [], {"to": str(Path(folder) / "a-book-whole.webp"), "style": "book", "wide": 1280}
-            return styles.draw([whole], None, runs), [(file.name, one["fps"]) for file, one in runs]
+            return styles.draw([whole], runs=runs), [(file.name, one["fps"]) for file, one in runs]
 
     def test_it_is_heard_and_never_missed(self):
         self.assertEqual(([], [("a-book-whole.webp", 61.0)]), self.draw(fps=61.0))
@@ -222,7 +351,7 @@ class DrawTests(unittest.TestCase):
     def test_a_start_that_only_times_is_not_closed_before_it_has(self):
         with tempfile.TemporaryDirectory() as folder, Pretended(61.0).draws() as godot:
             runs = []
-            self.assertEqual([], styles.draw([speed.job({"to": str(Path(folder) / "pixel-whole.webp"), "style": "pixel", "view": "whole"})], b"class Scene", runs))
+            self.assertEqual([], styles.draw([speed.job({"to": str(Path(folder) / "pixel-whole.webp"), "style": "pixel", "view": "whole"})], b"class Scene", runs=runs))
         self.assertEqual(([61.0], [None, None, None]), ([one["fps"] for _, one in runs], godot.answers))
 
 
