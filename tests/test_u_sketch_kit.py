@@ -64,7 +64,7 @@ class LaidTests(unittest.TestCase):
             text = file.read_text(encoding="utf-8").split("class Backdrop")[0]  # that one is only for Space
             for name in re.findall(r"^        (?:public|protected) (?:static )?(?!override|abstract|readonly|const)[\w.\[\]]+\??(?:\[\])? (\w+)\(", text, re.M):
                 with self.subTest(file.name + " " + name):
-                    if (file.name, name) not in {("Dots.cs", "Step"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once")}:
+                    if (file.name, name) not in {("Dots.cs", "Step"), ("Sounds.cs", "Step"), ("Sounds.cs", "Still"), ("Dots.cs", "Draw"), ("Dots.cs", "Clear"), ("Words.cs", "Rounded"), ("Words.cs", "Wide"), ("Waves.cs", "Once")}:
                         self.assertRegex(page, rf"\b{name}\(")
         self.assertLess(len(page.splitlines()), 50)
 
@@ -73,6 +73,19 @@ class LaidTests(unittest.TestCase):
         space = (SKETCH / "Assets/Game/Kit/Space.cs").read_text(encoding="utf-8")
         for words in ("private const int Behind = -10;", "BackgroundCanvasMaxLayer = Behind,", "new CanvasLayer { Layer = Behind }"):
             self.assertIn(words, space)
+
+    def test_the_hills_reach_to_every_edge_of_a_window_of_any_shape(self):
+        """In a window of 400 by 900 the sky came again below them, and in one of 3000 by 700 they were cut off on both sides."""
+        hills, view = (SKETCH / "Assets/Art/hills.svg").read_text(encoding="utf-8"), (SKETCH / "Assets/Game/SketchView.cs").read_text(encoding="utf-8")
+        left, top, wide, high = map(int, re.search('viewBox="([^"]+)"', hills)[1].split())
+        self.assertIn(f"{{ {2 * left + 1}f, {2 * (left + wide) - 1}f }}) Art.Draw(\"hills\", new Vector2(side, 0f), 0f, new Vector2(-1f, 1f))", view)
+        self.assertRegex(view, rf'DrawRect\(.*\b{top + high - 10}f.*"{re.findall("stop-color=.#(.{6})", hills)[-1]}"')
+
+    def test_nothing_in_the_panel_at_the_end_is_wider_than_the_panel(self):
+        words = (SKETCH / "Assets/Game/Kit/Words.cs").read_text(encoding="utf-8")
+        panel = words[words.index("public void End("):words.index("public void Rounded(")]
+        self.assertEqual(re.findall(r"Say\((\w+), x, [^,]+, \d", panel), [], "a size of its own, whatever stands there")
+        self.assertEqual(len(re.findall(r"= Fits\(", panel)), 5)
 
     def test_its_pictures_have_nothing_that_godot_leaves_out(self):
         for path in (SKETCH / "Assets/Art").glob("*.svg"):
@@ -214,6 +227,31 @@ public sealed partial class KeysTest : SceneTree
             while (game.Phase != Phase.Over && _runner.World.Tick < 2000) await Frames(1);
             await Frames(60);
             Look("the round is over", game.Phase == Phase.Over);
+
+            AudioStreamPlayer[] voices = Root.FindChildren("*", "AudioStreamPlayer", true, false).OfType<AudioStreamPlayer>().ToArray();
+            _runner.Paused = true; await Frames(2);
+            Look("its sounds stand still with the game", voices.Any(voice => voice.StreamPaused));
+            _runner.Paused = false; await Frames(2);
+            Look("and go on with it", voices.All(voice => !voice.StreamPaused));
+            Look("many sounds at once are no louder than one", AudioServer.GetBusEffectCount(0) == 1 && AudioServer.GetBusEffect(0, 0) is AudioEffectHardLimiter);
+            Sounds sounds = new Sounds(); Root.AddChild(sounds);
+            float[] hum = Waves.Hum();
+            for (int i = 0; i < 60; i++) { sounds.Loop(hum, 0.5f); sounds.Step(); }
+            AudioStreamPlayer loop = (AudioStreamPlayer)sounds.GetChild(0);
+            bool heard = loop.VolumeDb > -13f;
+            for (int i = 0; i < 60; i++) sounds.Step();
+            Look("a loop that nobody names any more goes silent", heard && loop.VolumeDb < -70f);
+            sounds.Loop(hum, 0.5f); sounds.Step();
+            Look("and begins again", loop.VolumeDb > -70f && sounds.GetChildCount() == 1);
+
+            Space space = new Space(); Root.AddChild(space);
+            space.Glide(Vector3.Zero, new Vector3(0f, 4f, 8f));
+            Vector3 aside = new Vector3(5f, 0f, 0f);
+            Root.Size = new Vector2I(960, 540); await Frames(3);
+            Vector2 wide = space.On(aside);
+            Root.Size = new Vector2I(400, 900); await Frames(3);
+            Look("a narrow window shows as much of a scene from the left to the right", wide.X < 960f && space.On(aside).DistanceTo(wide) < 1f);
+            space.Free(); sounds.Free();
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
             Quit(0);

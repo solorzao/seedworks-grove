@@ -80,6 +80,7 @@ namespace Game.Runtime
         public override void _Process(double delta)
         {
             if (Runner == null || Runner.World == null) return;
+            Sounds.Still(Runner.Paused);
             if (Runner.World.Tick < _seen) _seen = 0; // it was started anew
             for (; _seen < Runner.World.Tick; _seen++)
             {
@@ -87,6 +88,7 @@ namespace Game.Runtime
                 _shake *= 0.88f;
                 Dots.Step();
                 Live();
+                Sounds.Step();
             }
             QueueRedraw();
         }

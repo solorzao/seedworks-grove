@@ -22,7 +22,9 @@ void fragment() {
   EMISSION = ALBEDO * glow; ROUGHNESS = 1.0; }" };
         private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "light", GlowName = "glow";
 
-        public readonly Camera3D Camera = new Camera3D { Fov = 50f, Near = 0.2f, Far = 300f };
+        public readonly Camera3D Camera = new Camera3D { Near = 0.2f, Far = 300f };
+        /// <summary>How much the camera sees, in degrees from the top of the picture to its foot. Not Camera.Fov: that follows from this and the window.</summary>
+        public float Fov = 50f;
         /// <summary>To change its colour, its strength and where it stands: Sun.LookAtFromPosition(from, Vector3.Zero, Vector3.Up).</summary>
         public readonly DirectionalLight3D Sun = new DirectionalLight3D
         {
@@ -54,6 +56,15 @@ void fragment() {
             AddChild(Sun);
             Sun.LookAtFromPosition(new Vector3(6f, 12f, 5f), Vector3.Zero, Vector3.Up);
             AddChild(Camera);
+            _Process(0.0);
+        }
+
+        /// <summary>In a window narrower than the picture it sees more above and below, and still all from the left to the right.</summary>
+        public override void _Process(double delta)
+        {
+            Vector2 window = GetViewport().GetVisibleRect().Size;
+            float higher = Mathf.Max(1f, window.Y / Stage.H * Stage.W / Mathf.Max(1f, window.X));
+            Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher));
         }
 
         /// <summary>The sky: pictures of Assets/Art as large as the draft, the farthest first, such as Sky("sky", "clouds").

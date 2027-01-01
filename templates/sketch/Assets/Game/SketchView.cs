@@ -11,6 +11,7 @@
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
 //   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump;
 //                                                 Words.Boards = true puts a board under each: over a bright or restless picture
+//   Every language, but no emoji: these lie over each other or are missing. Draw an SVG
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
 //   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
 // Dots (in the world; from Live, but Dot, Arrow and Under from Paint)
@@ -18,13 +19,13 @@
 //   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it
 // Sounds (Waves makes them of a formula, quiet, once and for all: private static readonly float[] Pick = Waves.Chime(880f);)
 //   Sounds.Play(Pick, pitch, loud)   Waves.Chime(hz)  Tone(hz, to)  Knock(hz)  Noise(seconds, low)  Tune(each, hz, hz, ...)
-//   Sounds.Loop(Wind, loud)          in each tick; loud 0 is silence.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
+//   Sounds.Loop(Wind, loud)          in each tick; left out it goes silent.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
 // Ease   Ease.To(from, to, 0.1f) once in each tick   Ease.Out(0 to 1)   Ease.Back(0 to 1)   Ease.Count(number, ticks)   Spring: Push(0.2f), Step(), Value, Squash
 // Space (three dimensions, behind all of that)
 //   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"); then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
 //   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
 //   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
-//   in Live: _space.Glide(look, from); set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
+//   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
 //
 // The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
 
@@ -83,6 +84,9 @@ namespace Game.Runtime
         {
             if (_game == null) return;
             Art.Fill("sky");
+            Rect2 all = Art.Window;
+            DrawRect(new Rect2(all.Position.X, 850f, all.Size.X, Mathf.Max(0f, all.End.Y - 850f)), new Color("353f78")); // the ground below, in a high window
+            foreach (float side in new[] { -799f, 2719f }) Art.Draw("hills", new Vector2(side, 0f), 0f, new Vector2(-1f, 1f)); // mirrored, in a wide one
             Art.Draw("hills", Vector2.Zero);
             for (int i = 0; i < 26; i++) // fireflies: any place that comes from i is the same in every round
             {

@@ -57,13 +57,15 @@ namespace Game.Runtime
         {
             float show = Mathf.Min(1f, ticks / 14f);
             y += (1f - Ease.Back(ticks / 26f)) * 70f;
-            float wide = Mathf.Max(400f, Mathf.Max(Wide(title, 32f), Wide(best, 19f)) + 80f);
+            float Fits(string words, float size) { return Mathf.Min(size, size * 800f / Mathf.Max(1f, Wide(words, size))); } // smaller, if it is very long
+            float big = Fits(title, 32f), huge = Fits(number, 80f), small = Fits(under, 20f), low = Fits(best, 19f), last = Fits(key, 24f);
+            float wide = 80f + Mathf.Max(320f, Mathf.Max(Mathf.Max(Wide(title, big), Wide(number, huge)), Mathf.Max(Wide(under, small), Mathf.Max(Wide(best, low), Wide(key, last)))));
             Rounded(new Rect2(x - wide * 0.5f, y - 138f, wide, 276f), 28f, show);
-            Say(title, x, y - 82f, 32f, new Color(Ink, show), 0.5f, false);
-            Say(number, x, y + 6f, 80f, new Color(Gold, show), 0.5f, false);
-            Say(under, x, y + 36f, 20f, new Color(Ink, show * 0.85f), 0.5f, false);
-            Say(best, x, y + 68f, 19f, new Color(Ink, show * 0.7f), 0.5f, false);
-            if (ticks > 40) Say(key, x, y + 112f, 25f * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
+            Say(title, x, y - 82f, big, new Color(Ink, show), 0.5f, false);
+            Say(number, x, y + 6f, huge, new Color(Gold, show), 0.5f, false);
+            Say(under, x, y + 36f, small, new Color(Ink, show * 0.85f), 0.5f, false);
+            Say(best, x, y + 68f, low, new Color(Ink, show * 0.7f), 0.5f, false);
+            if (ticks > 40) Say(key, x, y + 112f, last * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
         }
 
         /// <summary>A rounded board of its own, for what the others do not have.</summary>

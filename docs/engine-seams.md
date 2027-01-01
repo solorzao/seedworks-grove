@@ -248,6 +248,10 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
   (templates/sketch: `InputSource.Hear`). `Viewport.GetMousePosition` follows `Input.ParseInputEvent` without a window, too.
 - Sounds need no file: `AudioStreamWav` takes 16-bit numbers that a formula makes. A tone that ends anywhere but at 0 clicks, and a loop
   clicks unless whole waves fit into it. A loop of two seconds out of 48 tones took 50 ms to make on a busy computer.
+- Eight of these at once added up to 1.5 times what can be played, and crackled. An `AudioEffectHardLimiter` on the master bus held them
+  at 0.5. `StreamPaused` of a player that plays nothing stays false, whatever is set.
+- `Camera3D` keeps its angle from top to bottom, so a window of 400 by 900 cuts the scene off at both sides.
+- Emoji in `DrawString` lay over each other or were missing (4.8 on Linux).
 
 ## Not here yet
 
