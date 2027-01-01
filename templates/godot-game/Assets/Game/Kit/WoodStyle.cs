@@ -88,6 +88,6 @@ void fragment() {
 
         internal override void Dress(Space space) { _deep = space.Over(Cuts) != null; }
 
-        internal override void Each(ShaderMaterial pass, int tick) { pass.SetShaderParameter(DeepName, _deep ? 1f : 0f); }
+        internal override void Each(ShaderMaterial pass, Stage stage) { pass.SetShaderParameter(DeepName, _deep ? 1f : 0f); }
     }
 }

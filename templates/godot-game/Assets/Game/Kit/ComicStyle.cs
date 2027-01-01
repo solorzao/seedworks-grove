@@ -52,6 +52,6 @@ float halves(float much_, vec2 spot_, vec2 window_) { spot_ /= min(window_.x / 9
 
         internal override void Dress(Space space) { _deep = space.Lines(new Color("0f0d1a"), 1.5f); }
 
-        internal override void Each(ShaderMaterial pass, int tick) { pass.SetShaderParameter(DeepName, _deep ? 1f : 0f); }
+        internal override void Each(ShaderMaterial pass, Stage stage) { pass.SetShaderParameter(DeepName, _deep ? 1f : 0f); }
     }
 }

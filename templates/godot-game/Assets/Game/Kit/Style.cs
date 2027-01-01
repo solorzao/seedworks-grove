@@ -7,7 +7,7 @@
 //   Light     how painted things in three dimensions take the light: tone, facing and reach, as they stand in Plain
 //   Falls     the same for each point of the window, for who draws light with dots or strokes
 //   Dress     once, in three dimensions: the sun, the air, outlines
-//   Each      in every frame: numbers that the pass needs
+//   Each      in every frame: numbers that the pass needs, out of the view
 //   Point     pixels of the window in whose steps painted things stand and move, or 0 for none; Stepped: letters and boards have hard edges, too
 
 using System;
@@ -40,7 +40,7 @@ namespace Game.Runtime
         internal virtual string Falls { get { return "reach(d * ATTENUATION)"; } }
 
         internal virtual void Dress(Space space) { }
-        internal virtual void Each(ShaderMaterial pass, int tick) { }
+        internal virtual void Each(ShaderMaterial pass, Stage stage) { }
         internal virtual float Point(Vector2 window) { return 0f; }
         internal virtual bool Stepped { get { return false; } }
 
@@ -108,11 +108,11 @@ float cloud(vec2 p) { return bumps(p) * 0.5 + bumps(p * 2.03 + 7.0) * 0.25 + bum
         public override void _Draw()
         {
             Vector2 window = GetViewportRect().Size;
-            int tick = (GetParent() as Stage)?.Tick ?? 0;
+            Stage stage = GetParent<Stage>();
             _pass.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)) * GetViewportTransform().Scale.X);
-            _pass.SetShaderParameter(NowName, tick / 60f);
-            _pass.SetShaderParameter(LookName, (GetParent() as Stage)?.Moved ?? Vector2.Zero);
-            Style.Now.Each(_pass, tick);
+            _pass.SetShaderParameter(NowName, stage.Time);
+            _pass.SetShaderParameter(LookName, stage.Moved);
+            Style.Now.Each(_pass, stage);
             DrawRect(new Rect2(Vector2.Zero, window), Colors.White);
         }
     }

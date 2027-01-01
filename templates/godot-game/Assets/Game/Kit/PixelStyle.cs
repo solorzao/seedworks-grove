@@ -61,7 +61,7 @@ void fragment() {
             Small();
         }
 
-        internal override void Each(ShaderMaterial pass, int tick)
+        internal override void Each(ShaderMaterial pass, Stage stage)
         {
             if (_first == null) Table();
             pass.SetShaderParameter(FirstName, _first); pass.SetShaderParameter(OtherName, _other);
