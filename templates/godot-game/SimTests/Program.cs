@@ -260,6 +260,7 @@ namespace SimTests
         private const int TwoMinutes = 7200, Longest = 36000;   // of a game that does not say when a round is over, and of one that does
         private const int ThreeMinutes = 10800, Stuck = 3600;   // a round that never is over ends here, or later: when for a minute nothing has come of it
         private const int LeadsUp = 60, Film = 600;             // the film on the person's page begins a little before what it shows, and is ten seconds long
+        private const int Comes = 120;                          // so much of it at least is what comes of that
         private const int Least = 600;                          // a round that is over at once is followed by more of them
         private const int Looks = 150, GivesUp = 450, Next = 90; // the end is looked at, no new round begins, and the new one has begun
 
@@ -292,7 +293,7 @@ namespace SimTests
                     else if (ends.Count > 0) ends[ends.Count - 1] += world.Tick;
                 }
                 if (asked == 0 && ends.Count > 0 && world.Tick >= Least && since >= (over ? GivesUp : Next)) break;
-                if (asked == 0 && ends.Count == 0 && world.Tick >= ThreeMinutes && world.Tick - watch.News.LastOrDefault() >= Stuck) break;
+                if (asked == 0 && ends.Count == 0 && world.Tick >= ThreeMinutes && world.Tick - watch.Onward >= Stuck) break;
                 batch.Clear();
                 if (!over || ends.Count == 0 || since >= Looks) Measure.StandIn(world.Sim, world.Tick, chance, batch);
                 foreach (Command command in batch) tape.Add(world.Tick, command);
@@ -318,14 +319,16 @@ namespace SimTests
         }
 
         /// <summary>The film shows the last thing that happened before a round was over, and what came of it, such as a lamp that burns and the
-        /// windows that light up after that. Not the end alone: that is a panel. When nothing happened, it leads up to the end.</summary>
+        /// windows that light up after that. What led to it is in it too, when it fits: the lamp, and not only the thanks for it. Not the end alone:
+        /// that is a panel. When nothing happened, it leads up to the end.</summary>
         private static int FilmBegins(int ticks, List<string> ends, List<int> changes)
         {
             int begun = 0, over = ticks;
             if (ends.Count > 0) over = int.Parse(ends[ends.Count - 1].Split('-')[0], CultureInfo.InvariantCulture);
             if (ends.Count > 1) begun = int.Parse(ends[ends.Count - 2].Split('-')[1], CultureInfo.InvariantCulture);
             int news = changes.LastOrDefault(tick => tick > begun && tick < over);
-            return Math.Max(1, Math.Min(news > 0 ? news - LeadsUp : over, Math.Min(over + LeadsUp, ticks) - Film));
+            int first = changes.FirstOrDefault(tick => tick > begun && tick >= news + LeadsUp + Comes - Film);
+            return Math.Max(1, Math.Min(news > 0 ? first - LeadsUp : over, Math.Min(over + LeadsUp, ticks) - Film));
         }
 
         private static int Walked(string walk, string path, int seed, Tuning tuning)
