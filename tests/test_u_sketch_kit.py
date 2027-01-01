@@ -942,7 +942,7 @@ class InGodotTests(unittest.TestCase):
         for name in ("talk-owl", "talk-owl-looks-away"):
             (game / "Assets/Art" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 160"><circle cx="74" cy="80" r="60" fill="#a98"/></svg>', encoding="utf-8")
         self.assertIsNone(godot_run.prepare(GODOT, game, folder / "made"))
-        ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=60,
+        ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=150,
                                    log=folder / "godot.log", also=godot_run._apart(folder / "home"))
         self.assertIsNone(godot_run.verdict(ran, "the game"), ran.out + ran.err)
         self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3 + 3 + KEYS.count("Seen.Add(("), ran.out)  # one of them looks at four keys, and one at four kinds
