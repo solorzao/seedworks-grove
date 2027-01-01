@@ -37,6 +37,11 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         alone: what the builder may write is the builder's, all else of the game is qa's, and what Godot writes beside a script or a picture
         goes with that one. The ticket, where both write their Evidence, goes whole with whoever saves first. What is the other one's stays
         as it lies there, is not even opened, and is named. So qa mends a test that the builder has called wrong (WRONG) while the builder goes on.
+        The builder hears there what qa has saved since its last save, and what anybody has said against the ticket since (`came_meanwhile`).
+        Before qa saves tests of the rules, a look goes through them (tools/tests_first.py): what no builder could make right is refused, and what they
+        ask of the builder is printed.
+points  prints what was said against a ticket when it was looked at last, by whom, and what has changed in it since: whoever mends it has all of it
+        there, and whoever looks again reads these points and what has changed, and not everything once more. It only reads.
 update  brings the main branch into the copy. Into one that was begun with --after it brings first what the ticket before it has saved, from
         the moment that this one is handed over until it lands, for only then the code can be written. While that one is still being built
         it brings the save in which its builder has said that the rules are green (GREEN). Its tests were written before
@@ -121,6 +126,7 @@ MAY_HAVE_A_COPY = ("ready", "building", "review", "qa")  # C1 was checked on the
 MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 LINE = 3  # tickets that go on at the same time, each begun on the one before: one is judged, one is built, and one gets its tests
+RIGHT = "the test is right"  # and what qa says then, or to a look at its tests that finds fault with one (`_looked_through`)
 GREEN = "the rules are green"  # what a builder calls the save from which others may go on before it hands over
 WRONG = "a test is wrong"  # and the one with which it says so of a test: qa looks at it while the builder goes on with the rest
 BOTH = {"builder": "qa", "qa": "builder"}  # who can be at work in a copy at the same moment, each with files of its own
@@ -1672,6 +1678,39 @@ def said_wrong(events):
     return found
 
 
+def is_no(event):
+    """Has the reviewer or qa said no to a ticket with this line of the log? "approve, but too weak" is a yes: that is about a test."""
+    said, who = str(event.get("summary")).lower(), event.get("actor")
+    return event.get("type") == "note" and (who == "reviewer" and said.startswith("review verdict") and not said.startswith("review verdict: approve")
+                                            or who == "qa" and said.startswith("qa verdict: no"))
+
+
+def said_no(events):
+    """{ticket: [each no to it]} by the events of one game, since it was handed over last. The first one is enough to begin with the mending, and who
+    is still looking then can say another."""
+    found = {}
+    for event in events:
+        tid, kind, data = event.get("ticket"), event.get("type"), data_of(event)
+        if kind in ("ticket.copied", "ticket.landed") and not data.get("goes_on") or kind == "ticket.moved" and data.get("to") == "review":
+            found.pop(tid, None)
+        elif is_no(event):
+            found.setdefault(tid, []).append(event)
+    return found
+
+
+def copied(game_dir):
+    """(the game, the ticket) whose copy this folder is, or lies in. None for a game's own folder."""
+    found = re.search(r"[\\/]\.worktrees[\\/]([^\\/]+)-(T-[0-9]+)[\\/]", str(Path(game_dir).resolve()) + "/")
+    return found.groups() if found else None
+
+
+def refused(game_dir):
+    """Has somebody said no to what is in this copy of a ticket, and is it not handed over again? Then nobody has to look at the rest of it, and what
+    takes long ends (tools/pulse.py)."""
+    slug, tid = copied(game_dir) or ("", "")
+    return bool(tid) and tid in said_no([event for event in studio_events.read_log(tool_calls=False)[0] if event.get("project") == slug])
+
+
 def waits_for(place, tid):
     """The tickets that have to land before this one, the one that it was begun on first."""
     begun, found = begun_after(kept_events(place)), []
@@ -2290,22 +2329,108 @@ def _taken(copy, mine):
 
 
 def came_meanwhile(place, tid):
-    """What qa has saved in a copy since the builder saved there last, one line for each, for the tests are others then."""
-    found, begun = [], False
+    """([what qa has saved in a copy since the builder saved there last], [what was said against the ticket since]), a line for each."""
+    saved, said, begun = [], [], False
     for event in kept_events(place):
-        if event.get("ticket") != tid or event.get("type") != "ticket.saved":
+        data = data_of(event)
+        if event.get("ticket") != tid or not begun and event.get("actor") != "builder":
             continue
-        if event.get("actor") == "builder":
-            found, begun = [], True
-        elif event.get("actor") == "qa" and begun:
-            data = data_of(event)
-            found.append('%s "%s": %s' % (str(data.get("commit"))[:7], str(data.get("message"))[:80], ", ".join(map(str, data.get("files") or ()))[:200]))
-    return found
+        if (event.get("type"), event.get("actor")) == ("ticket.saved", "builder"):
+            saved, said, begun = [], [], True
+        elif (event.get("type"), event.get("actor")) == ("ticket.saved", "qa"):
+            saved.append('%s "%s": %s' % (str(data.get("commit"))[:7], str(data.get("message"))[:80], ", ".join(map(str, data.get("files") or ()))[:200]))
+        elif is_no(event):
+            said.append(_words_of(event))
+    return saved, said
+
+
+def _words_of(event):
+    """Who has said no, and the words: those that the builder is to go by, else the line itself."""
+    return "%s: %s" % (_the(event.get("actor")), records.one_line(str(data_of(event).get("findings") or event.get("summary"))))
+
+
+def not_heard(project_dir, tid):
+    """Why a builder cannot hand a ticket over yet, or None: since it has saved there last, qa has saved a test or somebody has found something, so
+    nobody has run the checks on that. Else the ticket comes back for it, and that takes a whole round more."""
+    try:
+        saved, said = came_meanwhile(find_place(project_dir), tid)
+    except (Stop, OSError):
+        return None  # the move itself says what is wrong
+    return "since you saved last, this has come:\n%s\n%s, save, and hand it over then." % (
+        some([*("saved by qa: " + one for one in saved), *said]), "Mend what it asks for, run the checks once more, put their output into the Evidence" if saved else
+        "Mend it, run the checks once more and put their output into the Evidence. Is it mended already, say there by what") if saved or said else None
+
+
+def points(place, tid):
+    """What was said against a ticket when it was looked at last, and what has changed in it since: for whoever mends it, and for whoever looks again."""
+    looked, newest, handed, said, still = "", "", "", [], ""
+    for event in kept_events(place):
+        data = data_of(event)
+        if event.get("ticket") != tid:
+            continue
+        if event.get("type") == "ticket.copied" and not data.get("goes_on"):
+            looked, newest, handed, said, still = "", "", "", [], ""
+        elif event.get("type") == "ticket.saved":
+            newest = str(data.get("commit"))
+        elif event.get("type") == "ticket.moved" and data.get("to") == "review":
+            handed = newest
+        elif is_no(event):
+            if looked != handed:
+                looked, said, still = handed, [], ""
+            said.append(_words_of(event))
+            still = str(data.get("open") or "") if event.get("actor") == "qa" else still
+    copy, main = copy_for(place, tid), main_tip(place)
+    tip = commit_of(place.top, "refs/heads/" + copy.branch)
+    if not said:
+        print("Nobody has said no to %s since its copy was made, so whoever looks at it reads all of it." % tid)
+        return 0
+    print("%s was sent back%s. What was said against it, word for word:\n%s" % (tid, ", as it was saved in %s" % looked[:7] if looked else "", "\n".join(
+        "%d. %s" % (n, one) for n, one in enumerate(said, 1))))
+    print("What qa had not looked at yet, so it does now: %s" % records.one_line(still) if still else
+          "qa has not said how far it had come. Who looks for qa now looks at everything that its own no does not name." if not any(one.startswith("qa: ") for one in said) else
+          "qa had looked at all the rest.")
+    there = commit_of(place.top, looked) if re.fullmatch("[0-9a-f]{7,64}", looked) else None
+    if not tip or not there or not holds(place.top, tip, there):
+        print("What has changed since, nobody can say: read all of it.")
+        return 0
+    saved = saves(place)
+    its = [one for one in own_commits(place, tip, main, there) if len(one.parents) < 2 and ticket_for(one, saved) == tid]
+    paths = {change.path: role_for(one, saved) for one in its for change in between(place.top, one.parents[0], one.id)}
+    if not paths:
+        print("Nothing has changed since.")
+        return 0
+    print("Changed since, up to %s:\n%s" % (tip[:7], some("%s (%s)" % (in_game(place, path), _the(paths[path])) for path in sorted(paths))))
+    print("To see it:  git %sdiff %s %s -- %s" % ("" if _same(place.top, fc.studio_root()) else "-C %s " % as_typed(place.top), looked[:7], tip[:7], shlex.join(sorted(paths))))
+    return 0
+
+
+def _looked_through(place, tid, text):
+    """What the tests of the rules that qa saves now ask of the builder, in words, or "". Raises Stop when something is wrong in them that no builder can mend: before
+    there is a builder nobody can run them, so that came out an hour later. Once the ticket is handed over `verify` runs them all."""
+    copy = copy_for(place, tid)
+    if place.role != "qa" or not (copy.game / "SimTests" / "SimTests.csproj").is_file() or stage_of(place, tid) not in ("ready", "building") or (
+            git_home(copy.folder) / "MERGE_HEAD").exists():
+        return ""
+    if not any(in_game(place, path).startswith("SimTests/") and path.endswith(".cs") for path in changes(copy.folder)):
+        return ""
+    import tests_first
+    try:
+        asks, wrong = tests_first.look(copy.game, godot=False, certain=True)
+    except (tests_first.Problem, OSError, ValueError) as e:
+        print("NOTE nobody has looked through the tests: %s" % records.one_line(str(e)))
+        return ""
+    if wrong and RIGHT not in text.lower():
+        raise Stop("%s was not saved: this is wrong in its tests, and no builder can mend it:\n%s\nMend it, and save again. Only when it is right all the same, "
+                   "say so in the message, with the words \"%s\"." % (tid, some(wrong), RIGHT))
+    if wrong:
+        print("NOTE you say that this is right all the same:\n%s" % some(wrong))
+    return tests_first.in_words(asks)
 
 
 def save(place, tid, messages, back=False):
     role = place.role
     text = commit_text(messages, tid, role)
+    asks = _looked_through(place, tid, text)  # before the others have to wait for this one
     with one_at_a_time(place, "studio-saving", 60, "%s was not saved: another command is saving at this moment." % tid):
         copy, stage = open_copy(place, tid), stage_of(place, tid)
         if role == "builder" and stage in MAY_LAND:  # else a yes would take in what nobody has looked at
@@ -2414,7 +2539,7 @@ def save(place, tid, messages, back=False):
                           % (tid, some(lost), as_typed(copy.folder)))
             except Stop as e:  # it is saved, and nothing may keep that out of the event log
                 print("WARNING: nobody has looked whether an older save is missing in this one: %s" % e)
-    meanwhile = came_meanwhile(place, tid) if role == "builder" else []
+    meanwhile, against = came_meanwhile(place, tid) if role == "builder" else ([], [])
     there = {path for one in [commit, *sides] for path in files_at(copy.folder, one)}  # what lay beside a folder had yet another name in `base`
     files = [in_game(place, change.path) for change in answered_for(copy.folder, base, commit, both) if change.path in there]
     subject = text.split("\n")[0]
@@ -2444,6 +2569,10 @@ def save(place, tid, messages, back=False):
     told_others(place, other, others)
     if meanwhile:
         print("NOTE qa has saved here since you saved last, so run the tests once more. What it says stands in the Evidence of the ticket:\n%s" % some(meanwhile))
+    if against:
+        print("NOTE this was said against the ticket since you saved last. What of it you have not mended yet comes next:\n%s" % some(against))
+    if asks:
+        print("The tests ask this of the builder:\n" + asks)
     told_left_out(place, copy)
     return 0
 
@@ -2822,14 +2951,15 @@ def verify(place, tid, star=None):
                       "the reviewer or the person says it." % (role, tid))
     with checks_of(place, tid, otherwise):
         with _saving(place, tid):
+            back = _sent_back(place, tid)  # first: it can be sent back at any moment from here on
             copy, tip, _ = _to_say_yes_to(place, tid, otherwise)
-            back = _sent_back(place, tid)
         godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
         beside = _beside_its_star(place, copy, tip, star, godot, otherwise)
         print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
         checks = check(place, copy, tip, godot, otherwise, ": not all checks pass on what is saved (%s). When the fault is in a test or in "
                        "the hash of a recorded game, qa mends it, saves, and says yes to that. Else the ticket goes back to the builder, with "
-                       "these lines:  python tools/ticket.py move --project-dir %s %s building" % (tip[:7], place.shown, tid))
+                       "these lines:  python tools/ticket.py move --project-dir %s %s building" % (tip[:7], place.shown, tid), None,
+                       lambda: _sent_back(place, tid) != back)
         with _saving(place, tid):
             copy, now, own = _to_say_yes_to(place, tid, otherwise)
             if _sent_back(place, tid) != back:  # and handed over again since: that takes a yes back, also this one
@@ -3166,9 +3296,10 @@ def _stages_then(place, copy, game, behind):
                     file.write_bytes(with_stage(text, now, given_up).encode("utf-8", "surrogateescape"))
 
 
-def check(place, copy, commit, godot, otherwise, red, before=None):
+def check(place, copy, commit, godot, otherwise, red, before=None, gone=None):
     """Run the checks on the game exactly as a commit has it: {control: what was found}. Raises Stop when not all pass: `otherwise`, and then
-    `red`. before: what `passed_before` gives. These do not run, and what they found then stands in the answer.
+    `red`. before: what `passed_before` gives. These do not run, and what they found then stands in the answer. gone: says whether somebody has sent
+    the ticket back since. Then they end at once, for nobody waits for them any more.
 
     The copy may hold more than was saved, such as a file that .gitignore names. So the commit's files are written once more,
     into a folder of the copy that git passes over and where no agent may write (C16).
@@ -3188,14 +3319,18 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
             given="".join(path + "\0" for path in files_of(copy.folder, commit, place.prefix)))
         _stages_then(place, copy, folder / place.prefix, not holds(place.top, commit, main_tip(place)))
         rest = ["--controls", "C25,C27,C28"] if before else []
-        ran = godot_run.run([sys.executable, CHECKS, folder / place.prefix, "--from-nothing"] + rest + (["--godot"] if godot else []),
-                            fc.studio_root(), None, also={"PYTHONIOENCODING": "utf-8"})
+        with godot_run.ended_when(gone) as stop:
+            ran = godot_run.run([sys.executable, CHECKS, folder / place.prefix, "--from-nothing"] + rest + (["--godot"] if godot else []),
+                                fc.studio_root(), None, also={"PYTHONIOENCODING": "utf-8"}, stop=stop)
     finally:
         _deleted(folder)
         with contextlib.suppress(OSError):
             index.unlink()
     text = (ran.err + ran.out).strip()
     print(text, flush=True)
+    if stop and stop.is_set():
+        raise Stop("%s: it was sent back while the checks ran, so they were ended. Somebody has found something already:  %s" % (
+            otherwise, command(place, "points", copy.ticket)))
     if text.split("\n")[-1].startswith("RESULT: INCOMPLETE"):  # nothing is red, so to send the ticket back would lead in a circle
         raise Stop("%s: not all checks pass, for some did not run. The lines above say what this computer lacks. No builder can mend "
                    "that. Leave the ticket in its stage, and put these lines into your answer." % otherwise)
@@ -3592,7 +3727,7 @@ def ended(e, command, place, tid=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="A copy of the game for each ticket, and its way back (C12).")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("create", "save", "update", "verify", "land", "list", "remove"):
+    for name in ("create", "save", "points", "update", "verify", "land", "list", "remove"):
         s = sub.add_parser(name)
         s.add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
         if name != "list":
@@ -3627,7 +3762,7 @@ def main(argv=None):
         no_sketch(place, getattr(a, "after", None))
         mend(place, place.top)
         return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": lambda *it: verify(*it, a.star), "list": lambda place, _: list_copies(place),
-                "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
+                "save": lambda *it: save(*it, a.message, a.put_back), "points": points, "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except (Stop, OSError) as e:  # OSError: a full disk, a file that stays closed. To run the command again does no harm
         return ended(e, "worktree.py " + a.cmd, place, tid)

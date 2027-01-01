@@ -485,7 +485,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("bad = whyNot(got, where === onCard, lost);", send)
         why = self.page.split("\nconst whyNot = ")[1].split("\n/*")[0]
         self.assertIn('status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : '
-                      '"Close this, and look at the request again when the page is connected."))', why)  # a panel stays as it is, and would wait for ever
+                      '"Close this, and look at the wish again when the page is connected."))', why)  # a panel stays as it is, and would wait for ever
         self.assertIn('status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. '
                       'If it says the same again, show this to Claude Code: " : "This was refused: "', why)
         self.assertIn("const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);", send)  # only the card goes when the record has the decision after all
@@ -519,9 +519,9 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         became = self.made("became")
         for words in ('if (!w && s && s.stopped) return { head: "This game is stopped" };',
                       's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }',  # hurt: TestWhichTicketIsDamaged
-                      'blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : ',
-                      'if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };',  # and by whom
-                      'x.status === "abandoned" ? { head: x.id + " was given up", over: true, note: x.abandon_reason }'):
+                      'blocked ? "Nothing is stuck any more" : play ? "This does not wait to be played any more" : ',
+                      'if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of this experiment" };',  # and by whom
+                      'x.status === "abandoned" ? { head: "This experiment was given up", over: true, note: x.abandon_reason }'):
             self.assertIn(words, became)
 
     def test_the_path_has_what_waits_for_the_person_although_no_click_decides_it(self):
@@ -568,7 +568,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertRegex(self.page, r'\n  "try-out": \(slug, id\) => \["Have it tried out", "[^"]+", COMMANDS\.experiment\(slug, id\)\[2\]\],\n')
         self.assertIn('...whose(x.by, "said yes to this plan"), ". Nobody has tried it out since."', stops)
         became = self.made("became")
-        words = ['if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : ', 'if (!w && ["approved", "ran"].includes(x.status))']  # the card did not wait for the yes
+        words = ['if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? "This experiment has run" : ', 'if (!w && ["approved", "ran"].includes(x.status))']  # the card did not wait for the yes
         self.assertEqual(sorted(words, key=became.index), words)
         self.assertIn("| `approved` | `run` |", (PAGE.parents[2] / ".claude" / "skills" / "run-experiment" / "SKILL.md").read_text(encoding="utf-8"))  # so that is what the command does
 
@@ -593,7 +593,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         """They said that nothing needs a yes or no while a ticket, a plan or a playtest waited."""
         standing = self.made("standing")
         said = ['silent.length ? ["For a while nothing was heard of an agent on ", namesOf(silent), ". Perhaps it waits for your answer in Claude Code."] : null',
-                'say("blocked", (games, n) => [n === 1 ? "A ticket is" : n + " tickets are", " blocked in ", games, "."])',
+                'say("blocked", (games, n) => [n === 1 ? "A piece is" : n + " pieces are", " stuck in ", games, "."])',
                 'say("plan", (games, n) => n === 1 ? ["The plan of an experiment in ", games, " waits for your yes."] : [n + " plans in ", games, " wait for your yes."])',
                 'say("run", (games, n) => n === 1 ? ["An experiment in ", games, " was approved, but it did not run."] : [n + " experiments in ", games, " were approved, but they did not run."])',
                 'say("build", (games, n) => [toBuild(n), " in ", games, ". No agent starts by itself."], (m) => !m.quiet && !m.lost)',
@@ -655,7 +655,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
                 'left ? (left === 1 ? "An experiment" : left + " experiments") + " did not run" : ', 'of(toPlay) ? "Something to play" : ', "n ? toBuild(n) : "]
         self.assertEqual(sorted(said, key=hint.index), said)  # one thing about each game: the one that matters most
         self.assertIn('mine("experiment") ? mine("experiment") + " for you" : plans ? (plans === 1 ? "A plan" : plans + " plans") + " for you" : left ? left + " did not run" : ""', fronts)
-        self.assertIn('" done" + (blocked ? ", " + blocked + " blocked" : "")', fronts)
+        self.assertIn('" done" + (blocked ? ", " + blocked + " stuck" : "")', fronts)
 
     def test_a_check_that_a_damaged_file_overtook_is_not_called_passed(self):
         """It passed, and then a file that it looks at was damaged. The log says PASS until the checks run again."""
@@ -726,7 +726,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         decide = self.made("decideRequest")
         self.assertIn('play = r.done_when.some((x) => !x.check.endsWith("-test")),', decide)
         self.assertIn('built = (made) => play ? made.slice(0, -1) : made;', decide)  # however many outcomes went into one ticket
-        self.assertIn('...madeOf(a).slice(built(madeOf(a)).length).map((t) => t + " is yours: you play it once the rest is built."), ', decide)
+        self.assertIn('...madeOf(a).slice(built(madeOf(a)).length).map(() => "The last of it is yours: you play it once the rest is built."), ', decide)
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")  # those to be built come first, and then the one to play
         self.assertLess(tool.index('kind=max('), tool.index('plan.append(dict(title="Playtest: %s"'))
         self.assertEqual([c for c in catalog_schema.CHECKS if c.endswith("-test")], [c for c in catalog_schema.CHECKS if c in catalog_schema.TESTS])
@@ -757,13 +757,13 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn('quote: asks.join("; "),\n    rows: list.map((t) => [t.id, t.title || "(no title)"]), tickets: list.map((t) => t.id) }', self.made("playStop"))
         self.assertIn("filter(([, rest]) => rest.length && rest.every((t) => tickets.includes(t.id)))", self.made("buildStop"))
         self.assertIn("shows: [g.title, g.folder, busy && whoIsOn(slug), lost, left, rows, later, plan], card: buildCard };", self.made("buildStop"))
-        self.assertIn('later.length ? el("p", "small num how", ids(later, 8), (later.length === 1 ? " is" : " are") + " yours to play once this is built.") : null', self.made("buildCard"))
+        self.assertIn('later.length ? el("p", "small num how", pieces(slug, later), (later.length === 1 ? " is" : " are") + " yours to play once this is built.") : null', self.made("buildCard"))
         self.assertIn("play = toPlay(slug).map((t) => t.id).filter((t) => r.tickets.includes(t));", self.made("requestPanel"))
         self.assertIn('play.length ? goOn(slug, play, "judge") : null', self.made("requestPanel"))
         self.assertIn('\nconst isOpen = (t) => !["done", "blocked"].includes(t.stage) && t.kind !== "playtest";\n', self.page)
         work = self.section("work")
         self.assertIn("play: toPlay(selected).map((t) => t.id)", work)
-        self.assertIn('d.play.length ? el("div", "foot", el("p", "num", ids(d.play, 8), (d.play.length === 1 ? " is" : " are") + " yours: play the game, and say how it is."), '
+        self.assertIn('d.play.length ? el("div", "foot", el("p", "num", pieces(d.slug, d.play), (d.play.length === 1 ? " is" : " are") + " yours: play the game, and say how it is."), '
                       'commandButton("btn small", "work/play", "Play it", "judge", d.slug, d.play)) : null', work)
 
     def test_a_ticket_that_is_blocked_waits_for_the_person(self):
@@ -772,7 +772,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("aside = [...putAside(s), ...mayBeAside(s)];", self.made("blockedIn"))
         work = self.section("work")
         self.assertIn("blocked: blockedIn(selected).map((t) => t.id)", work)
-        self.assertIn('stuck.length === 1 && stuck[0].title ? [own(stuck[0].title.', work)
+        self.assertIn('areBlocked(stuck.length) + ": ", pieces(d.slug, stuck.map((t) => t.id))', work)
         self.assertIn('d.blocked.length ? commandButton("link", "work/blocked", "See what is in the way", "unblock", d.slug, d.blocked) : null', work)
 
     def test_a_ticket_that_was_put_aside_waits_for_nobody(self):
@@ -788,16 +788,16 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("replaced: replacedIn(s),", work)  # the drawer says why, by the same rule
         self.assertIn('stuck = blocked.filter((t) => !d.put.includes(t.id))', work)
         self.assertIn('stage === "blocked" ? stuck.length : ', work)  # not on the pile either
-        self.assertIn('plural(list.length, "ticket") + (put ? ", " + put + " of them put aside" : "")', work)
-        for why in ('" with a request you replaced or closed", ', '" with an experiment you gave up", ', 'aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone'):
+        self.assertIn('plural(list.length, "piece") + (put ? ", " + put + " of them put aside" : "")', work)
+        for why in ('" with a wish you replaced or closed", ', '" with an experiment you gave up", ', 'aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone'):
             self.assertEqual(work.count(why), 1, why)
         self.assertIn('real = s.tickets.list.filter((t) => t.kind !== "sketch"), aside = putAside(s), tickets = real.filter((t) => !aside.includes(t)).length, ', self.made("fronts"))
 
     def test_the_drawer_of_the_work_says_only_what_is_so(self):
-        """It was called "Being worked on now" while nobody worked, and tickets were said to come from requests alone."""
+        """It was called "Being worked on now" while nobody worked, and the pieces were said to come from wishes alone."""
         work = self.section("work")
         self.assertIn('heading("work", "Work", "h3")', work)
-        self.assertIn("The first ones come with the plan, once the concept is approved, and later ones when you approve a request.", work)
+        self.assertIn("The first ones come with the plan of your game, and later ones with what you wish for.", work)
 
     def test_work_that_was_begun_and_left_is_said(self):
         """An agent stops when its session is closed, and its ticket stays where it was. The page only said that nobody is at work."""
@@ -826,11 +826,11 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("unstarted: underWay(selected) ? [] : unstarted(selected), ", work)
         # also when no ticket is open any more: else the drawer said "No agent is at work" beside "Claude Code at work"
         self.assertIn('goingOn: !s.stopped && !atWork(selected) ? goingOn(selected) : "", open: s.tickets.list.some(isOpen),', work)
-        self.assertIn('" has not said yet that it is finished." + (d.open ? " Before a ticket goes into the game, everything is checked once more, and that takes some minutes." : "")), el("small", "num", "last step " + when(d.goingOn))', work)
+        self.assertIn('" has not said yet that it is finished." + (d.open ? " Before a piece goes into the game, everything is checked once more, and that takes some minutes." : "")), el("small", "num", "last step " + when(d.goingOn))', work)
 
     def test_one_is_not_spoken_of_as_several(self):
-        for name, words in (("goOn", 'mayNot(slug, one ? "this ticket" : "these tickets")'), ("goOn", '(one ? "it." : "them.")'),
-                            ("buildCard", 'mayNot(slug, one ? "this one" : "these")'), ("buildCard", '(one ? "This ticket waits" : "These tickets wait") + " until you say so."'),
+        for name, words in (("goOn", 'mayNot(slug, one ? "this piece" : "these pieces")'), ("goOn", '(one ? "it." : "them.")'),
+                            ("buildCard", 'mayNot(slug, one ? "this one" : "these")'), ("buildCard", '(one ? "This piece waits" : "These pieces wait") + " until you say so."'),
                             ("became", '"Nothing here waits to be built any more"'),  # the card may show two, and one was left when somebody last looked
                             ("blockedStop", '"If you do not want " + (list.length === 1 ? "it" : "one of them") + " any more, '), ("standing", '", and something for you may be in there."'),
                             ("hint", 'hurt.names.length > 1 || hurt.names[0].endsWith("s") ? " are damaged" : " is damaged"')):  # "Its numbers" is one name
@@ -843,15 +843,15 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         """The ticket of a picked version has no builder and no review: QA puts its numbers into the game (.claude/agents/qa.md).
         The page promised tests, code, a review and a last look for it."""
         self.assertRegex(self.page, r'\nconst picksIn = .+ => .+ \? tickets\.filter\(.+ && t\.kind === "tuning"\)\) : \[\];\n')
-        self.assertIn('\nconst howBuilt = (picks, all) => picks.length > 0 && picks.length === all.length ? "The numbers that you picked are put into the game, and then it is checked."\n  : "Each ticket gets its tests, its code, a review', self.page)
+        self.assertIn('\nconst howBuilt = (slug, picks, all) => picks.length > 0 && picks.length === all.length ? "The numbers that you picked are put into the game, and then it is checked."\n  : "Each piece is built, tried out by a program, read through', self.page)
         # beside another ticket the promise holds for that one only
-        self.assertIn('(picks.length ? " Not " + picks.join(" and ") + ": there the numbers that you picked are put in, and then it is checked." : "");\n', self.page)
-        self.assertIn('\n  build: (slug, tickets) => ["Get it built", howBuilt(picksIn(slug, tickets || []), tickets || []) + " You are not asked in between.', self.page)
+        self.assertIn('(picks.length ? " Not " + asText(pieces(slug, picks)) + ": there the numbers that you picked are put in, and then it is checked." : "");\n', self.page)
+        self.assertIn('\n  build: (slug, tickets) => ["Get it built", howBuilt(slug, picksIn(slug, tickets || []), tickets || []) + " You are not asked in between.', self.page)
         self.assertIn("It needs no test from you, no builder and no copy", (PAGE.parents[2] / ".claude" / "agents" / "qa.md").read_text(encoding="utf-8"))
 
     def test_a_game_whose_tickets_are_all_put_aside_had_some(self):
         """The row said "No tickets yet", and its drawer "1 ticket, 1 of them put aside"."""
-        self.assertIn(' : real.length ? "All put aside" : playable(g) && !g.picture ? "A sketch to play" : "No tickets yet", ', self.made("fronts"))
+        self.assertIn(' : real.length ? "All put aside" : playable(g) && !g.picture ? "A sketch to play" : "Nothing to build yet", ', self.made("fronts"))
 
     def test_the_button_of_the_next_step_is_drawn_anew_when_it_may_be_pressed(self):
         """It is white while somebody is at work. They were done, the words of the card stayed the same, and so it stayed white."""
@@ -887,7 +887,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_it_claims_no_more_than_this_computer_knows(self):
         """Who is at work and what was checked stays on the computer where it was (studio_events.TRACE_TYPES). In a fresh copy of the
         studio the page said "Never checked", and that nobody was working, while a builder was at work elsewhere."""
-        self.assertIn('v ? checks.verdict : "Not checked on this computer")', self.page)
+        self.assertIn('v ? OVERALL[checks.verdict] : "Not checked on this computer")', self.page)
         self.assertIn('" passed" : "Nothing checked on this computer"]', self.made("weigh"))
         for words in ("Never checked", "Nothing checked yet", "nobody is working", "Nobody is at work", "no agent is at work"):
             self.assertNotIn(words, self.page)
@@ -901,7 +901,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         work = self.section("work")
         for line in ("  const crew = [...d.agents].sort((a, b) => here(b) - here(a) || a.quiet - b.quiet || ",  # one line for each, this game first
                      '  const [rows, moreRows] = upTo(6, crew, "crew", "work", (a) => {\n',  # so many are shown, and a button for the rest
-                     'here(a) ? (a.ticket ? [on + a.ticket, ', ': "since " + (when(a.since) || "?")',
+                     'here(a) ? (t && t.title ? [on, own("\\u201c" + brief(t.title) + "\\u201d")] : at)', ': "since " + (when(a.since) || "?")',
                      "\n    crewList, moreRows, "):  # the button stands right behind the list: upTo looks for the new line there
             self.assertIn(line, work)
 
@@ -926,7 +926,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_a_check_in_a_tickets_copy_says_which(self):
         """The copy of a game in the studio holds the game further down; the copy of a game elsewhere is the game."""
-        rule = re.compile(re.search(r"\nconst inCopy = \(f\) => \{ const at = /(.+)/\.exec\(f\.game_dir ", self.page).group(1))
+        rule = re.compile(re.search(r"\nconst inCopy = \(e, f\) => \{ const at = /(.+)/\.exec\(f\.game_dir ", self.page).group(1))
         for folder, tid in (("/s/games/.worktrees/block-drop-T-0005/games/block-drop", "T-0005"), ("/g/.worktrees/rally-T-0012", "T-0012"),
                             ("C:\\my studio\\games\\.worktrees\\a-T-1-T-0007\\games\\a-T-1", "T-0007"),
                             ("/s/games/block-drop", None), ("/s/games/x-T-0005", None), ("/s/.worktrees/notes/a-T-0005", None)):
@@ -973,15 +973,15 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("\nconst wordsFor = (table, word, other) => has(table, word) ? table[word] : other;", self.page)
         for use in ("wordsFor(COST, r.choice.cost, r.choice.cost)", "wordsFor(CHECKED, x.check, x.check)", "wordsFor(CHECK_CHIP, c.status, [", "wordsFor(ASKS, c.id, "):
             self.assertIn(use, self.page)
-        ours = {"stage", "t.stage", "r.state", "part.state", "decision", "name", "w.kind", "kind", "part", "id", "role", "checks.verdict", "r.verdict"}  # words that the view or this page chose
+        ours = {"stage", "t.stage", "r.state", "part.state", "decision", "name", "w.kind", "kind", "part", "id", "role", "checks.verdict", "r.verdict", "v", "folder", "file"}  # words that the view or this page chose
         for line in self.page.split("<script>")[-1].splitlines():
             for table, word in re.findall(r"\b([A-Z][A-Z_]+)\[([\w.]+)\]", line):
                 self.assertTrue(word in ours or "has(%s, %s)" % (table, word) in line, line.strip()[:200])
 
     def test_what_a_request_would_replace_is_not_said_once_it_did(self):
-        self.assertIn('const replaces = (r, draft) => r.supersedes && r.status !== "rejected" && (draft || r.status !== "draft") ? el("p", draft ? "undecided" : "", ', self.page)
-        self.assertRegex(self.made("requestPanel"), r"replaces\(r, draft\)")
-        self.assertIn("replaces(r, true)", self.made("requestBody"))  # there the yes is given
+        self.assertIn('const replaces = (slug, r, draft) => r.supersedes && r.status !== "rejected" && (draft || r.status !== "draft") ? el("p", draft ? "undecided" : "", ', self.page)
+        self.assertRegex(self.made("requestPanel"), r"replaces\(slug, r, draft\)")
+        self.assertIn("replaces(slug, r, true)", self.made("requestBody"))  # there the yes is given
 
     def test_it_says_where_a_command_goes(self):
         self.assertIn('"opened in the studio folder (" + studio.studio.folder + ")"', self.page)
@@ -1043,7 +1043,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
 
     def test_a_draft_is_not_judged_without_the_facts_of_the_game(self):
         """While game.json was half written, the open card said "Still missing: the project facts cannot be read, ... JSON: Expecting"."""
-        self.assertIn('if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(w.id, (x) => [...x.requests.problems, ...x.problems]);', self.made("became"))
+        self.assertIn('if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(capital(wishIn(slug, w.id)), (x) => [...x.requests.problems, ...x.problems]);', self.made("became"))
 
     def test_nothing_is_suggested_while_the_history_of_the_game_is_missing(self):
         """Without the log every stage is open again: the page suggested the gate of stage 1 for a game in stage 2."""
@@ -1072,7 +1072,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn("busy = mayBeOn(slug), ", step)
         self.assertNotIn("underWay(slug) ?", step)
         self.assertIn('part.stage === stage))) return busy ? null : say("The decision about stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
-        self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
+        self.assertIn('"The plan of your game", "Its rules in writing, and the first pieces of work. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
         self.assertIn('t.kind === "sketch")) return busy ? null : say(', step)  # not a second time while it is being written
         self.assertIn('nextStep() ? "Take a break, or go on below." : "Take a break."', self.made("ending"))
@@ -1229,14 +1229,14 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertLess(copy.index("clearTimeout(back);"), copy.index("back = setTimeout("))  # a second press counts anew
 
     def test_it_tells_only_kinds_of_events_the_studio_writes(self):
-        told = re.findall(r'^  "([a-z]+\.[a-z]+)": \(e', self.page, re.M)
+        told = re.findall(r'^  "([a-z._]+)": \(', self.page.split("\nconst TELL = {\n")[1].split("\n};")[0], re.M)
         repo = PAGE.parents[2]
         code = "".join(p.read_text(encoding="utf-8") for d in ("tools", "dashboard") for p in (repo / d).glob("*.py")
                        if not p.name.startswith("demo_"))
         words = "".join(p.read_text(encoding="utf-8") for p in (repo / ".claude" / "skills").glob("*/SKILL.md"))
         # a kind that a tool only reads, or that a demo makes up, does not count
-        written = re.findall(r'(?:emit|_log)\(\s*(?:project_dir, )?"([a-z.]+)"', code) + re.findall(r"emit --type ([a-z.]+)", words)
-        self.assertEqual((len(told), set(told) - set(written)), (15, set()))
+        written = re.findall(r'(?:emit|_log|note)\((?:\s*\w+(?:\(.*?\))?,)*\s*"([a-z._]+)"', code) + re.findall(r"emit --type ([a-z._]+)", words)
+        self.assertEqual((len(told), set(told) - set(written)), (32, set()))
 
     def test_a_ticket_that_the_person_gave_up_is_told_as_that(self):
         """The activity said "Studio: T-0001 moved to Blocked", as if something were in the way of it."""
@@ -1244,7 +1244,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         tool = (PAGE.parents[2] / "tools" / "ticket.py").read_text(encoding="utf-8")
         self.assertRegex(tool, r'said = "%s: %s -> %s%s" % \(tid, old, stage, " \(given up\)" if give_up else ')
         self.assertIn("(NOT_YOURS.test(e.type) && !gaveUp(e)) || ", self.page.split("\nconst who = ")[1].split("\n")[0])
-        self.assertIn('e.ticket + (gaveUp(e) ? " was given up" : " moved to " + LANES[f.to]) + because(f.title)', self.page)
+        self.assertIn('thatPiece(e, f) + " " + (gaveUp(e) ? "was given up" : MOVED[f.to])', self.page)
 
     def test_a_bug_is_told_without_the_name_of_its_folder(self):
         rule = re.search(r'\nconst bugWords = \(e\) => e\.summary\.replace\(/(.+?)/, ""\);\n', self.page).group(1)
@@ -1354,11 +1354,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
         self.assertIn('("request.approved", "%s %s: %s" % (rid, how, choice["technique"]),', tool)
         self.assertIn('how = "approved, with their yes in %s" % words if clicked else "begun at once, out of their own words" if words else "approved"\n', tool)
-        told = re.search(r'"request\.approved": \(e\) => e\.summary\.replace\(/(.+)/, "\$1"\)\.replace\("their own", "your own"\)', self.page)
-        self.assertIsNotNone(told, "the line would show the id the catalog has for the choice")
-        for how in ("approved", "begun at once, out of their own words"):
-            self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 %s: realtime-lights" % how), "R-0005 " + how)
-        self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 approved, with their yes in Q-1a2b3c: realtime-lights"), "R-0005 approved")
+        self.assertIn('\n  "request.approved": (e) => (/ begun at once/.test(e.summary) ? "Begun at once, as you said it: " : "Said yes to the wish ") + thatWish(e),\n', self.page)  # the wish by its own words, and nothing else of that line
 
     def test_what_became_of_a_replaced_request_is_said_in_plain_words(self):
         """One of these lines stood there in the tool's own words: "R-0001: T-0006 was already done"."""
@@ -1478,7 +1474,7 @@ class TestWhatIsDamaged(ViewBase):
         for p in self.demo()["requests"]["problems"]:
             self.assertNotRegex(p, self.wrong_name)
             self.assertEqual(self.record.search(p).groups(), ("R", "0005"))
-        for line in ('add(s.tickets.problems, "a ticket", "tickets");', 'add(s.requests.problems, "a request", "requests");'):
+        for line in ('add(s.tickets.problems, "a piece", "tickets");', 'add(s.requests.problems, "a wish", "requests");'):
             self.assertIn(line, self.made)
 
     def test_only_the_file_with_the_numbers_is_called_the_numbers(self):
@@ -1499,8 +1495,8 @@ class TestWhatIsDamaged(ViewBase):
     def test_a_folder_that_is_lost_is_named_as_that(self):
         for name in ("tickets", "requests", "experiments"):
             self.assertEqual(self.folder.search("the folder %s of this game cannot be opened: [Errno 2] No such file or directory" % name).group(1), name)
-        self.assertIn('folder ? "its " + folder : name, rec ? rec[1] + at + rec[2] : folder || file);', self.made)
-        self.assertIn('!list[0].names[0].endsWith(" " + list[0].files[0]);', self.page)  # and it is not "a file"
+        self.assertIn('folder ? "its " + FOLDERS[folder] : name, rec ? rec[1] + at + rec[2] : folder || file);', self.made)
+        self.assertIn('!list[0].names[0].endsWith(" " + FOLDERS[list[0].files[0]]);', self.page)  # and it is not "a file"
 
     def test_files_with_a_wrong_name_are_counted(self):
         """They have no number of their own. If nobody counted them, two of them would be "a request" and "a file"."""
@@ -1508,7 +1504,7 @@ class TestWhatIsDamaged(ViewBase):
             (self.game / "requests" / name).write_text("{}", encoding="utf-8")
         self.assertEqual([bool(self.wrong_name.search(p)) for p in self.demo()["requests"]["problems"]], [True, True])  # one line for each of them
         self.assertIn("if (stray) strays[file] = (strays[file] || 0) + 1;", self.made)
-        self.assertIn('names: [...found].map(([name, file]) => strays[file] > 1 ? strays[file] + " " + file : name), ', self.made)  # "2 requests"
+        self.assertIn('names: [...found].map(([name, file]) => strays[file] > 1 ? strays[file] + " " + FOLDERS[file] : name), ', self.made)  # "2 wishes"
 
     def test_one_file_and_many_have_the_same_words(self):
         """One line says it of both, so it must not say "in them"."""

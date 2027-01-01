@@ -5,10 +5,13 @@ The copies are real git repositories (test_a_worktree.Repos), and who is at work
 import contextlib
 import io
 import os
+import shutil
+import tempfile
 import threading
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import test_a_worktree
@@ -17,7 +20,11 @@ from studio_case import on_the_page
 from test_a_worktree import write
 
 import factory_common as fc
+import godot_run
+import pulse
 import studio_view
+import tests_first
+import ticket
 import whats_next
 import worktree
 
@@ -338,6 +345,294 @@ class SaidWrongTests(Beside):
         self.assertEqual(self.wrong(), {})
 
 
+class NoTests(Beside):
+    """The first no begins the mending at once, whoever is still looking."""
+    FOUND, SEEN = "1. Assets/Sim/Rules.cs:1 the lamp never goes out. 2. nobody hears the horn", "the boat sinks twice"
+
+    def handed_over(self):
+        """The builder has handed T-0001 over, and the reviewer and qa look at it. Returns the copy."""
+        copy = self.begun(both=False)
+        write(copy, SaveTests.MINE)
+        self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+        self.move("T-0001", "review")
+        self.ends("builder")
+        self.move("T-0001", "qa")
+        self.at_work("qa")
+        return copy
+
+    def says_no(self, role, found, **more):
+        fc.emit("note", "QA verdict: no" if role == "qa" else "review verdict: changes requested", project="pong", actor=role, ticket="T-0001", data={"findings": found, **more})
+
+    def points(self, role="builder"):
+        return self.yes("points", "T-0001", role=role)
+
+    def hands_over(self):
+        """(exit code, what was said) of the builder's `ticket.py move T-0001 review`."""
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "builder"}), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            return ticket.move_ticket(self.game, "T-0001", "review"), said.getvalue()
+
+    def test_whoever_mends_and_whoever_looks_again_gets_the_points_and_what_has_changed(self):
+        copy = self.handed_over()
+        self.assertIn("Nobody has said no to T-0001 since its copy was made", self.points())
+        looked = self.git("rev-parse", "HEAD", at=copy)
+        self.says_no("reviewer", self.FOUND)
+        said = self.points()
+        self.assertIn("as it was saved in %s. What was said against it, word for word:\n1. reviewer: %s\n" % (looked[:7], self.FOUND), said)
+        self.assertIn("qa has not said how far it had come", said)
+        self.assertIn("Nothing has changed since.", said)
+        self.says_no("qa", self.SEEN, open="the pictures, and the walk to the mill")
+        self.move("T-0001", "building")
+        self.at_work("builder", who="builder-2")
+        write(copy, {"Assets/Sim/Rules.cs": "class Rules { int mended; }\n", "SimTests/FirstTests.cs": "class FirstTests { int boat; }\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: a test for the boat", role="qa")
+        self.yes("save", "T-0001", "-m", "T-0001: mended", role="builder")
+        said = self.points("reviewer")
+        self.assertIn("\n2. qa: %s\n" % self.SEEN, said)
+        self.assertIn("What qa had not looked at yet, so it does now: the pictures, and the walk to the mill\n", said)
+        self.assertIn("\n  Assets/Sim/Rules.cs (the builder)\n  SimTests/FirstTests.cs (qa)\n", said)
+        seen = self.typed(said.split("To see it:  ")[1].strip())
+        self.assertEqual(("int mended" in seen, "int boat" in seen, "ball.png" in seen), (True, True, False))
+
+    def test_the_points_are_those_of_the_last_look_alone(self):
+        copy = self.handed_over()
+        self.says_no("reviewer", self.FOUND)
+        self.move("T-0001", "building")
+        write(copy, {"Assets/Sim/Rules.cs": "class Rules { int mended; }\n"})
+        self.ends("qa")
+        self.yes("save", "T-0001", "-m", "T-0001: mended", role="builder")
+        self.move("T-0001", "review")
+        self.says_no("reviewer", "the horn is heard too late")
+        said = self.points("qa")
+        self.assertIn("1. reviewer: the horn is heard too late\n", said)
+        self.assertNotIn("the lamp never goes out", said)
+        fc.emit("note", "review verdict: approve, but too weak: the test of the horn", project="pong", actor="reviewer", ticket="T-0001")
+        self.assertEqual(self.points("qa"), said, "that is no no")
+
+    def test_a_builder_hears_of_a_further_point_and_hands_over_only_what_was_checked_with_it(self):
+        copy = self.handed_over()
+        self.says_no("reviewer", self.FOUND)
+        self.move("T-0001", "building")
+        code, said = self.hands_over()
+        self.assertEqual(code, 1, "nothing was mended")
+        self.assertIn(self.FOUND, said)
+        self.ends("qa")
+        write(copy, {"Assets/Sim/Rules.cs": "class Rules { int mended; }\n"})
+        said = self.yes("save", "T-0001", "-m", "T-0001: mended", role="builder")
+        self.assertIn("NOTE this was said against the ticket since you saved last", said)
+        self.assertIn("reviewer: " + self.FOUND, said)
+        self.says_no("qa", self.SEEN)
+        code, said = self.hands_over()
+        self.assertEqual((code, "qa: " + self.SEEN in said, "Is it mended already, say there by what" in said), (1, True, True))
+        self.evidence("The boat sinks once now, by the line in Rules.cs")
+        self.yes("save", "T-0001", "-m", "T-0001: what became of the boat", role="builder")
+        write(copy, {"SimTests/FirstTests.cs": "class FirstTests { int boat; }\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: a test for the boat", role="qa")
+        code, said = self.hands_over()
+        self.assertEqual((code, "saved by qa: " in said, "run the checks once more" in said), (1, True, True))
+        self.evidence("RESULT: PASS")
+        self.yes("save", "T-0001", "-m", "T-0001: checked with it", role="builder")
+        self.assertEqual(self.hands_over()[0], 0)
+
+    def test_the_checks_of_a_yes_end_as_soon_as_somebody_has_sent_the_ticket_back(self):
+        """They take many minutes, and who waits for them cannot hear of the no meanwhile."""
+        self.handed_over()
+        begun = []
+
+        def sends_back():
+            while not self.seen() and not over.wait(0.2):  # until the checks have begun
+                pass
+            begun.append(time.monotonic())
+            self.move("T-0001", "building")
+        over, other = threading.Event(), threading.Thread(target=sends_back)
+        with mock.patch.dict(os.environ, {"FAKE_DO": "import time; time.sleep(300)"}):
+            other.start()
+            code, said = self.tool("verify", "T-0001", role="qa")
+        over.set()
+        other.join()
+        self.assertEqual(code, 1)
+        self.assertIn("it was sent back while the checks ran, so they were ended", said)
+        self.assertIn("worktree.py points --project-dir games/pong T-0001", said)
+        self.assertLess(time.monotonic() - begun[0], 200)
+        self.assertEqual(self.kept("ticket.verified"), [])
+        self.assertFalse((self.copy_of("T-0001").parent.parent / ".studio" / "landing").exists())
+
+    def a_game(self):
+        """The games of these tests lack what Godot needs, and nothing here starts it."""
+        return mock.patch.object(godot_run, "_game", lambda folder, *_: Path(folder).resolve())
+
+    def test_nobody_weighs_what_was_refused_already(self):
+        copy = self.handed_over()
+
+        def weighs(role, where=copy):
+            with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}):
+                no = pulse._no_to_it(where)
+                return no and no()
+        self.assertEqual([weighs(role) for role in ("qa", "reviewer", "builder")], [False, False, None])
+        self.says_no("reviewer", self.FOUND)
+        self.assertEqual([weighs(role) for role in ("qa", "reviewer", "builder")], [True, True, None], "a builder measures what it mends")
+        self.assertIsNone(weighs("qa", self.game), "what is in the game is weighed whatever becomes of a ticket")
+        with self.a_game(), mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}), mock.patch.object(godot_run, "run", side_effect=AssertionError("nothing is started")):
+            with self.assertRaisesRegex(godot_run.Problem, "said no to this ticket already"):
+                pulse.take(copy, 5)
+        self.move("T-0001", "building")
+        self.move("T-0001", "review")
+        self.assertIs(weighs("qa"), False, "it was handed over again")
+
+    def test_a_no_ends_a_weighing_that_has_begun(self):
+        """In a trial qa weighed a piece for 22 minutes that two reviewers had sent back."""
+        copy = self.handed_over()
+
+        def run(cmd, cwd, limit, *more, stop=None, **how):
+            later.start()
+            stop.wait(60)
+            return godot_run.Ran(None, "", "", 1.0)
+        later = threading.Timer(0.5, self.says_no, ("reviewer", self.FOUND))
+        with self.a_game(), mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}), mock.patch.object(godot_run, "run", run):
+            with self.assertRaisesRegex(godot_run.Problem, "said no to this ticket already"):
+                pulse.take(copy, 5, report=lambda _: None)
+
+
+class TestsFirstTests(unittest.TestCase):
+    """Before the builder begins the tests do not build, so nobody could run them, and what was wrong in them came out an hour later. All of it is
+    read in one go here, for that takes some seconds."""
+    FILES = {
+        "SimTests/SimTests.csproj": "<Project />\n",
+        "Assets/Sim/World.cs": "namespace Game.Sim { public sealed class World { public int Here { get { return 0; } } public void Step(int by) { } } }\n",
+        "SimTests/EveryGame.cs": "namespace SimTests { public static class EveryGame { public static void Check(bool yes, string why) { if (!yes) throw new System.Exception(why); } } }\n",
+        "Assets/Tests/LampTest.cs": """using Godot;
+public partial class LampTest : Node
+{
+    private static readonly StringName Lamp = "Lamp";
+    private bool Is(Node node) { return node.Name == Lamp; }
+    private Node Found() { return GetNode("Lamp"); }
+    private bool Pressed() { return Input.IsActionPressed(Lamp); }
+}
+"""}
+    PIP = """using Game.Sim;
+namespace SimTests
+{
+    public sealed class %s
+    {
+        public World W = new World();
+        public int Here { get { return W.Here; } }
+        public void Into(int place)
+        {
+            string by = place == 0 ? "door" : "mill";
+            if (Here == place) return;
+            if (%s) Into(0);
+            if (Here == place) return;
+            W.Step(by.Length);
+        }
+        public void Down(int n) { if (n == 0) return; Down(n - 1); }
+    }
+}
+"""
+    BODIES = {"Asks": """Lamp lamp = w.LampAt(3, "mill");
+Check(w.Minute > 30, "");
+if (w.Night) w.Step(1, true);
+int lit = Lamps.Count(w);
+bool on = w.Set[0];
+if (w.Where("mill", out int x, out int y)) w.Step(x + y);
+string said = "it is " + w.Places.Here.Number;""",
+              "Helper": 'Chek(true, "");', "Text": "string s = 3;", "OfText": 'int n = "lamp".Lit();', "NoSharp": "int x = ;", "Number": 'Check(3, "");', "Twofold": "w.Lit(3);\nif (w.Lit > 2) w.Step(1);"}
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("dotnet"):
+            raise unittest.SkipTest("dotnet is not here")
+        at = Path(tempfile.mkdtemp(prefix="studio-test-"))
+        cls.addClassCleanup(shutil.rmtree, at, True)
+        game = at / "Grüne Spiele" / "pong"
+        write(game, {**cls.FILES, "SimTests/Pip.cs": cls.PIP % ("Pip", "Here != 0 && Here != place"), "SimTests/Pop.cs": cls.PIP % ("Pop", "place != 0 && Here != 0"), **{
+            "SimTests/%s.cs" % name: "using System.Linq; using Game.Sim; using static SimTests.EveryGame;\nnamespace SimTests { public static class %s { static void Burns() { World w = new World();\n%s\n} } }\n" % (
+                name, body) for name, body in cls.BODIES.items()}})
+        before = sorted(at.rglob("*"))
+        cls.asks, cls.wrong = tests_first.look(game)
+        cls.left = [path for path in at.rglob("*") if path not in before]
+
+    def of(self, name):
+        """What is wrong in one of the files."""
+        return [line[len(name) + 1:] for line in self.wrong if line.startswith(name + ":")]
+
+    def test_what_the_builder_has_to_write_is_listed_with_its_form_and_is_no_fault(self):
+        self.assertEqual(self.of("SimTests/Asks.cs"), [])
+        its = {name: int(at[0].split(":")[1]) for name, at in self.asks.items() if at[0].startswith("SimTests/Asks.cs")}
+        self.assertEqual(its, {
+            "Lamp": 3, "World.LampAt(int, string)": 3, "World.Minute gives int": 4, "World.Night gives bool": 5, "World.Step, as in w.Step(1, true)": 5, "Lamps.Count(World) gives int": 6,
+            "World.Set[int] gives bool": 7, "World.Where(string, out int, out int) gives bool": 8, "World.Places.Here.Number": 9})
+
+    def test_what_no_builder_can_mend_is_wrong(self):
+        for name, words in {"Helper": "'Chek' does not exist", "Text": "'int' to 'string'", "OfText": "'Lit'", "NoSharp": "CS1525", "Number": "'int' to 'bool'"}.items():
+            with self.subTest(name):
+                its = self.of("SimTests/%s.cs" % name)
+                self.assertEqual(len(its), 1, its)
+                self.assertRegex(its[0], "^3  .*" + words)
+        self.assertEqual(self.of("SimTests/Twofold.cs"), ["4  World.Lit is read here as a value and called in SimTests/Twofold.cs:3. No code can be both: take one of the two."])
+
+    def test_a_helper_that_calls_itself_for_ever_is_found(self):
+        """In a trial all tests of the first piece went through such a one. Its builder found it after 47 minutes, and waited 67 for the answer."""
+        self.assertEqual(self.of("SimTests/Pip.cs"), ["12  Pip.Into calls itself here for ever: all that leads to this line holds again in Into(0). Say what ends it."])
+        self.assertEqual(self.of("SimTests/Pop.cs"), [], "the way out of a place is through its door, and that one is no place")
+
+    def test_a_name_of_godots_that_is_made_while_a_test_runs_is_found(self):
+        if not tests_first._sharp():
+            self.skipTest("Godot is not here")
+        self.assertEqual([line.split(" makes one of")[0] for line in self.of("Assets/Tests/LampTest.cs")], ["5  node.Name", '6  "Lamp"'])
+
+    def test_it_writes_nothing_and_says_when_it_cannot_look(self):
+        self.assertEqual(self.left, [])
+        with self.assertRaisesRegex(godot_run.Problem, "no SimTests/SimTests.csproj"):
+            tests_first.look(tempfile.gettempdir())
+        said = io.StringIO()
+        with mock.patch.object(tests_first, "look", side_effect=godot_run.Problem("it is raining")), contextlib.redirect_stderr(said):
+            self.assertEqual(tests_first.main(["x"]), 2)
+        self.assertEqual(said.getvalue(), "PROBLEM: it is raining\n")
+
+
+class SavedFirstTests(Beside):
+    """`save` looks through the tests by itself when qa saves, for a rule that stands in a page alone is forgotten."""
+
+    def saves(self, found, *more, role="qa", words="T-0001: tests that fail"):
+        """(exit code, what was said, whether anybody has looked) of a save, where a look finds this."""
+        look = mock.Mock(side_effect=found) if isinstance(found, Exception) else mock.Mock(return_value=found)
+        with mock.patch.object(tests_first, "look", look):
+            code, said = self.tool("save", "T-0001", "-m", words, *more, role=role)
+        return code, said, look.called
+
+    def setUp(self):
+        super().setUp()
+        self.copy = self.begun(both=False)
+        write(self.copy, {"SimTests/SimTests.csproj": "<Project />\n", "SimTests/FirstTests.cs": "class FirstTests { int boat; }\n"})
+
+    def test_what_no_builder_can_mend_is_not_saved_and_what_he_has_to_write_is_said(self):
+        was = self.git("rev-parse", "HEAD", at=self.copy)
+        code, said, _ = self.saves(({"World.Minute gives int": ["SimTests/FirstTests.cs:3"]}, ["SimTests/Pip.cs:12  Pip.Into calls itself here for ever"]))
+        self.assertEqual((code, self.git("rev-parse", "HEAD", at=self.copy)), (1, was))
+        self.assertIn("no builder can mend it:\n  SimTests/Pip.cs:12  Pip.Into calls itself here for ever", said)
+        self.assertIn("the test is right", said)
+        code, said, _ = self.saves(({"World.Minute gives int": ["SimTests/FirstTests.cs:3"]}, []))
+        self.assertEqual(code, 0, said)
+        self.assertIn("The tests ask this of the builder:\n  World.Minute gives int   (SimTests/FirstTests.cs:3)", said)
+
+    def test_qa_can_say_that_it_is_right_all_the_same_and_nothing_else_holds_it_up(self):
+        code, said, _ = self.saves(({}, ["SimTests/Pip.cs:12  odd"]), words="T-0001: tests that fail. What is said of Pip: the test is right")
+        self.assertEqual((code, "NOTE" in said and "SimTests/Pip.cs:12  odd" in said), (0, True), said)
+        write(self.copy, {"SimTests/FirstTests.cs": "class FirstTests { int ship; }\n"})
+        code, said, _ = self.saves(godot_run.Problem("dotnet is not here"))
+        self.assertEqual((code, "nobody has looked through the tests: dotnet is not here" in said), (0, True), said)
+
+    def test_only_what_qa_saves_before_the_handover_is_looked_at(self):
+        self.assertTrue(self.saves(({}, []))[2])
+        self.assertFalse(self.saves(({}, []))[2], "nothing of the tests has changed since")
+        write(self.copy, {"Assets/Sim/Rules.cs": "class Rules { int more; }\n"})
+        self.assertFalse(self.saves(({}, []), role="builder", words="T-0001: built")[2])
+        self.move("T-0001", "review")
+        self.move("T-0001", "qa")
+        write(self.copy, {"SimTests/FirstTests.cs": "class FirstTests { int ferry; }\n"})
+        self.assertFalse(self.saves(({}, []))[2], "verify runs them all a moment later")
+
+
 class ItemTests(test_p_whats_next.NextBase):
     """What the list says of a test that a builder thinks is wrong, and for what the bell rings."""
     ONE, TWO = "wrong-test demo T-0001 1111111", "wrong-test demo T-0001 2222222"
@@ -360,7 +655,7 @@ class ItemTests(test_p_whats_next.NextBase):
             self.emit("tool.used", "Bash", ticket=tid, actor=role, data=dict(data, tool_name="Bash"))
 
     def ends(self, who):
-        self.emit("agent.stopped", actor=who, data={"agent_id": who, "session_id": "s"})
+        self.emit("agent.stopped", actor="builder" if who == "second" else who, data={"agent_id": who, "session_id": "s"})
 
     def says_so(self, commit="1", tid="T-0001"):
         self.emit("ticket.saved", ticket=tid, actor="builder", data={"commit": commit * 40, "message": "%s: a test is wrong" % tid})
@@ -392,6 +687,34 @@ class ItemTests(test_p_whats_next.NextBase):
         self.assertEqual(self.now(), [self.ONE], "it was cut off before it could say anything")
         self.emit("ticket.saved", ticket="T-0001", actor="qa", data={"commit": "a" * 40, "message": "T-0001: the test is right"})
         self.assertEqual(self.now(), [])
+
+    def test_a_no_brings_a_builder_at_once_also_while_qa_still_looks(self):
+        """In a trial the reviewers had said no after 2 minutes, and the builder heard of it after 44."""
+        self.emit("ticket.saved", ticket="T-0001", actor="builder", data={"commit": "3" * 40, "message": "T-0001: built"})
+        self.emit("ticket.moved", ticket="T-0001", actor="builder", data={"from": "building", "to": "review"})
+        self.ends("builder")
+        self.ticket("T-0001", "qa")
+        self.agent("qa")
+        self.agent("reviewer")
+        self.assertEqual(self.now(), [])
+        self.emit("note", "review verdict: changes requested", ticket="T-0001", actor="reviewer", data={"findings": "the lamp never goes out"})
+        self.ends("reviewer")
+        self.assertEqual(self.now(), ["carry-on demo T-0001"])
+        got = self.one("carry-on")
+        self.assertEqual(got["text"], 'Mend the piece "Jump", for a look at it has found something')
+        for words in ('"At a no": a fresh builder agent now, in the background', "python tools/worktree.py points --project-dir", "Whoever still looks at the ticket goes on beside it"):
+            self.assertIn(words, got["how"])
+        self.agent("builder", "", "second")
+        self.assertEqual(self.now(), [], "it has begun, and has not said yet with what")
+        with mock.patch.object(whats_next, "BEGINS", 0):
+            self.emit("tool.used", "Bash", ticket="T-0001", actor="builder", data={"agent_id": "second", "agent_type": "builder", "session_id": "s", "tool_name": "Bash"})
+            self.assertEqual(self.now(), [])
+            self.ends("second")
+            self.assertEqual(self.now(), ["carry-on demo T-0001"], "it was cut off before it could save anything")
+            self.emit("ticket.saved", ticket="T-0001", actor="builder", data={"commit": "4" * 40, "message": "T-0001: mended"})
+            self.assertEqual(self.now(), [], "qa is still at it, and what comes then the builder has begun")
+            self.ends("qa")
+            self.assertEqual(self.one("carry-on")["text"], 'Go on with the piece "Jump"')
 
     def test_the_same_save_is_new_only_once_and_the_next_one_is_new(self):
         self.says_so()

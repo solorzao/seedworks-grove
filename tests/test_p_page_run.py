@@ -537,7 +537,7 @@ class TestWhatItSends(PageCase):
 
     def test_a_draft_that_has_to_wait_says_for_what(self):
         code = "return [['T-0004', 'T-0005'], []].map((waits_for) => requestWords({ status: 'draft', ready: false, waits_for }, false)[2]);"
-        self.assertEqual(self.ask([self.studio(dict(state="resting"))], code), [["Draft, waits for T-0004, T-0005", "Draft, not finished"]])
+        self.assertEqual(self.ask([self.studio(dict(state="resting"))], code), [["It waits for another piece", "Not finished yet"]])
 
     def test_a_draft_that_has_to_wait_is_not_offered_to_be_continued_and_names_all_that_it_waits_for(self):
         code = """const draft = (id, waits_for) => ({ id, status: "draft", ask: "Louder", goal: "", topic: "", choice: {}, ruled_out: [], done_when: [], answers: [], tickets: [], tickets_done: 0,
@@ -551,7 +551,7 @@ class TestWhatItSends(PageCase):
           return got;"""
         waits, other, goes_on, stuck = self.ask([self.studio(dict(state="resting"))], code)[0]
         self.assertEqual((waits, other), (False, True))
-        self.assertIn('The studio goes on with it once "Cars", "Lanes" and E-0002 are finished.', goes_on)
+        self.assertIn('The studio goes on with it once "Cars", "Lanes" and an experiment are finished.', goes_on)
         self.assertIn('It waits for "Lanes", and that cannot go on without you. The studio asks you about it.', stuck)
 
     def test_only_what_was_said_with_a_no_is_called_so(self):
@@ -642,7 +642,7 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(three[1:], [["wait/requests/demo", "Shall these three wishes be built?", ""]])
         self.assertEqual(seven[1:], [["wait/requests/demo", "Shall these seven wishes be built?", ""]])
         self.assertEqual(head, "4 things wait for you")
-        self.assertIn("3 requests", line)
+        self.assertIn("3 wishes", line)
 
     def test_what_it_costs_and_what_the_studio_has_put_in_is_seen_without_unfolding(self):
         code = "return reqs.map((r) => said(wishWords('demo', r)));"
@@ -678,14 +678,14 @@ class TestSeveralWishesOneYes(PageCase):
             await yes(); return [posts, settled[0], settled[1], settled[3].all.map((w) => w.id)];""")
         self.assertEqual(posts, [["/api/request", {"project": "demo", "request": "R-000%d" % i, "decision": "approve", "reason": "", "seen": "seen%d" % i}] for i in (1, 2, 3)])
         self.assertEqual((title, decided), ("You said yes to three wishes", ["R-0001", "R-0002", "R-0003"]))
-        self.assertEqual(text, "It is written down. They became these tickets: T-0001, T-0002, T-0003 and T-0004. Nothing in the game changes until they are built.\n"
-                               "T-0002 is yours: you play it once the rest is built.\nThe studio goes on with it by itself.")
+        self.assertEqual(text, "It is written down. They became 4 pieces of work. Nothing in the game changes until they are built.\n"
+                               "The last of it is yours: you play it once the rest is built.\nThe studio goes on with it by itself.")
 
     def test_among_several_it_is_said_which_one_replaces_an_older_one(self):
         text, alone = self.look(self.wishes(2), """const old = () => { const all = done("R-0002", "T-0002"); all[1].lines.push("R-0009: superseded by R-0002"); return all; };
             opens(KEY); replies = [done("R-0001", "T-0001"), old()]; await yes(); const text = settled[1]; press(card, "wish/demo/R-0001/out"); replies = [old()]; await yes(); return [text, settled[1]];""")
-        self.assertIn("\nR-0002 replaces R-0009.\n", text)
-        self.assertIn("\nIt replaces R-0009.\n", alone)
+        self.assertIn("\n\u201cWish 2. In my words\u201d takes the place of the wish before it.\n", text)
+        self.assertIn("\nIt takes the place of the wish before it.\n", alone)
 
     def test_what_is_taken_out_gets_no_yes_stays_open_and_is_still_out_when_the_card_is_drawn_anew(self):
         names, ids, text, no, none = self.look(self.wishes(3), """const names = []; opens(KEY); names.push(words("requests/approve")); press(card, "wish/demo/R-0002/out"); names.push(words("requests/approve"));
@@ -712,8 +712,8 @@ class TestSeveralWishesOneYes(PageCase):
         view = self.wishes(2)
         view["waiting"][0]["ts"] = "2026-12-12T12:00:00.000Z"
         one, two = self.look(view, """opens(KEY); return list().kids.map((li) => li.kids[0].textContent);""")
-        self.assertRegex(one, "^R-0001, written on .*2026")
-        self.assertEqual(two, "R-0002")
+        self.assertRegex(one, "^Written on .*2026")
+        self.assertEqual(two, "")
 
     def test_the_no_to_one_that_was_taken_out_is_the_one_with_words_as_everywhere(self):
         self.assertEqual(self.look(self.wishes(2), """let asked = null; requestPanel = (from, ...what) => { asked = what; }; opens(KEY); press(card, "wish/demo/R-0002/out"); press(card, "wish/demo/R-0002/no"); return [asked, posts];"""), [["demo", "R-0002"], []])
@@ -723,7 +723,7 @@ class TestSeveralWishesOneYes(PageCase):
         ids, title, text, decided = self.look(self.wishes(3), """opens(KEY); replies = [done("R-0001", "T-0001"), [409, %s], done("R-0003", "T-0002")]; await yes();
             return [posts.map((p) => p[1].request), settled[0], settled[1], settled[3].all.map((w) => w.id)];""" % json.dumps(why))
         self.assertEqual((ids, title, decided), (["R-0001", "R-0002", "R-0003"], "You said yes to two wishes", ["R-0001", "R-0003"]))
-        self.assertIn("\nR-0002, \u201cWish 2. In my words.\u201d, did not go through: it changed after it was read. Read it again, then decide.", text)
+        self.assertIn("\n\u201cWish 2. In my words.\u201d did not go through: it changed after it was read. Read it again, then decide.", text)
         settled, told = self.look(self.wishes(2), """opens(KEY); replies = [[409, %s], [409, %s]]; await yes(); return [settled, answer.textContent];""" % ((json.dumps(why),) * 2))
         self.assertIsNone(settled)  # the card stays, and says it
         self.assertEqual(told.count("did not go through"), 2)
@@ -732,7 +732,7 @@ class TestSeveralWishesOneYes(PageCase):
     def test_two_that_replace_the_same_older_one_say_in_plain_words_why_the_second_did_not_go_through(self):
         why = {"ok": False, "reason": "BLOCKED [C25] C25 request contract (P1): R-0002 cannot be approved: supersedes R-0009, which is not an approved request: R-0001 took its place, so name that one"}
         text, = self.look(self.wishes(2), """opens(KEY); replies = [done("R-0001", "T-0001"), [409, %s]]; await yes(); return [settled[1]];""" % json.dumps(why))
-        self.assertIn("\nR-0002, \u201cWish 2. In my words.\u201d, did not go through: it was to take the place of R-0009, and R-0001 has done that already. "
+        self.assertIn("\n\u201cWish 2. In my words.\u201d did not go through: it was to take the place of an older wish, and a newer one has done that already. "
                       "It has to be written anew first, and then it asks you again", text)
         self.assertNotIn("supersedes", text)
         said = (REPO / "tools/request.py").read_text(encoding="utf-8")
@@ -744,8 +744,8 @@ class TestSeveralWishesOneYes(PageCase):
             ids, title, text, decided, off = self.look(self.wishes(4), """opens(KEY); replies = [done("R-0001", "T-0001"), %s]; await yes();
                 return [posts.map((p) => p[1].request), settled[0], settled[1], settled[3].all.map((w) => w.id), sending];""" % reply)
             self.assertEqual((ids, title, decided, off), (["R-0001", "R-0002"], "You said yes to one wish", ["R-0001"], False), reply)
-            self.assertIn("R-0003 and R-0004 were not sent, and still wait for you.", text)
-            self.assertIn("R-0002, ", text)
+            self.assertIn("\u201cWish 3. In my words.\u201d and \u201cWish 4. In my words.\u201d were not sent, and still wait for you.", text)
+            self.assertIn("\u201cWish 2. In my words.\u201d: ", text)
             self.assertNotIn("did not go through", text)  # nobody knows that
 
     def test_what_has_its_yes_leaves_the_path_at_once_and_the_rest_is_still_there(self):
@@ -757,7 +757,7 @@ class TestSeveralWishesOneYes(PageCase):
         view = self.wishes(3, r1={"status": "approved", "ready": False}, r2={"supersedes": "R-0001"}, experiments=[
             {"id": "E-0001", "status": status, "question": "How %s?" % status, "request_ref": "R-0003", "problem": ""} for status in ("ran", "abandoned")])
         two, three = self.look(view, """opens(KEY); return list().kids.map((li) => li.kids.filter((k) => k.tag !== "details").map((k) => k.textContent).join(" "));""")
-        self.assertIn("It takes the place of R-0001, \u201cWish 1. In my words.\u201d. What is not finished of that one is put aside.", two)
+        self.assertIn("It takes the place of \u201cWish 1. In my words.\u201d. What is not finished of that one is put aside.", two)
         self.assertIn("\u201cWish 2. In my words.\u201d Gives 2.", two)
         self.assertIn("It belongs to the experiment \u201cHow ran?\u201d.", three)
         self.assertNotIn("abandoned", three)
@@ -775,7 +775,7 @@ class TestSeveralWishesOneYes(PageCase):
             gone("R-0003", { status: "approved", ready: false }); const one = [stops()[0].key, l.still(stops()[0]), words("requests/approve")];
             reqs[0].goal = "Something else."; return [first, [after, name], over, one, l.still(stops()[0])];""")
         self.assertEqual((first, after, more, other), (True, [True, "Yes, build these twoThe studio builds them"], ["wait/requests/demo", True, "Yes, build this oneThe studio builds it"], False))
-        self.assertIn("You rejected R-0002.", over)
+        self.assertIn("You rejected \u201cWish 2. In my words\u201d.", over)
 
     def test_one_that_is_being_read_stays_alone_and_comes_together_with_the_others_once_nobody_is_there(self):
         """Nothing changes under the hand. But a page that stands open overnight shows one card in the morning."""
@@ -971,7 +971,7 @@ class TestPlaying(PageCase):
     def test_a_sketch_that_is_done_is_no_piece_of_work_that_is_done(self):
         code = self.SKETCH + """g.sketch = there; const s = studio.game.demo, t = (id, kind, stage) => ({ id, kind, stage, title: "x", request_ref: "", experiment_ref: "" }), work = () => fronts("demo").find((f) => f[0] === "work")[2];
           s.tickets.list = [t("T-0001", "sketch", "done")]; const alone = work(); g.sketch = null; const gone = work(); s.tickets.list.push(t("T-0002", "code", "ready")); return [alone, gone, work()];"""
-        self.assertEqual(self.ask([self.studio(dict(state="asked"))], code)[0], ["A sketch to play", "No tickets yet", "0 of 1 done"])
+        self.assertEqual(self.ask([self.studio(dict(state="asked"))], code)[0], ["A sketch to play", "Nothing to build yet", "0 of 1 done"])
 
     def test_once_the_game_has_a_picture_of_its_own_the_sketch_is_one_quiet_line(self):
         code = self.SKETCH + """g.sketch = there; g.picture = at; const quiet = see(), picture = img(drawn("games")); studio.screen = false; const cloud = see(); g.picture = ""; g.built = false; return [quiet, picture, cloud, see(), said([sketchWords()])];"""

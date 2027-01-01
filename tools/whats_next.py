@@ -30,6 +30,7 @@ alone (sketch.waits): the bell works the list out anew every minute, so it wakes
 In a game with several places (drafts.places) the designer draws the further ones while the first is being built, and the person sees them in a row:
 the question about "<game> places". Nothing waits for it. What they said yes to is cut into tickets once the second gate has its yes.
 When the person chooses another story or another look afterwards, those that no ticket names yet are drawn and shown anew, and none is cut before that.
+A ticket to which somebody has said no goes back to a builder at once, also while another one still looks at it (`carry-on`).
 A test that a builder thinks is wrong is looked at while that builder goes on with the rest in the same copy (`wrong-test`, tools/worktree.py
 `said_wrong`): once for each save that says so, until qa has saved what it says of it, and not while a qa agent is at that ticket. Of one that
 stands in blocked for that nobody is asked before.
@@ -546,8 +547,15 @@ def _of_game(view, asked, slug, title, state, folder):
                 "The qa agent, in the background, with %s, %s, %s and \"When a builder says that a test is wrong\" in its page: which test and why stands in the Evidence of "
                 "the ticket in that copy. %s. Its save is the answer, also when the test is right") % (place, fc.typed(copy, fc.TOOLS_DIR.parent) if copy else "its copy", t["id"],
                 "The builder goes on there meanwhile, so send it nothing" if t["stage"] == "building" else "Then /build, \"At a no\""))
+    # After a no the builder begins at once, also while somebody still looks at the rest
+    hands, unmended = {a["ticket"] for a in here if a["role"] == "builder" and (a["ticket"] or 0 <= running.age(a["since"]) < BEGINS)}, _unmended(slug)
+    back = [t for t in sound if t["id"] in unmended and t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not hands & {t["id"], ""}]
+    for t in back:
+        add("carry-on", [t["id"]], "Mend %s, for a look at it has found something" % _named([t]), (
+            "The skill build with %s %s, \"At a no\": a fresh builder agent now, in the background, with what python tools/worktree.py points --project-dir %s %s prints%s") % (
+                place, t["id"], place, t["id"], ". Whoever still looks at the ticket goes on beside it" if t["id"] in held else ""))
     before, tested, green = _line(slug, tickets["list"])
-    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and not _waits(t, before, tested, green)], "Go on with %s",
+    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and t not in back and not _waits(t, before, tested, green)], "Go on with %s",
                 "The skill build with %(place)s %(ids)s" + _after(work, before, tested, green))
     models = versions.of(slug, studio_view.sound_events())
     for t in can:
@@ -826,7 +834,7 @@ def _of_game(view, asked, slug, title, state, folder):
         story = ("Which story it is they have not said yet. So the plan goes by the one that %s suggests, and says in its first lines that this is assumed. Nothing of it goes "
                  "onto their page, and the question stays open. " % theirs["id"]) if assumed else ""
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
-            add("plan", ["plan"], "Write the plan from your concept", story + (
+            add("plan", ["plan"], "Write the plan of your game", story + (
                 "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
                 "the agent goes by them, by Assets/ASSUMED.txt and by Assets/Talk.txt beside them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads "
                 "them once more before it hands over. "
@@ -835,7 +843,7 @@ def _of_game(view, asked, slug, title, state, folder):
         elif free("plan") and "tech-lead" not in roles and not making:
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if written else \
-                ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+                ("Write the plan of your game", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             unnamed = [r["id"] for r in parts(map_schema.NOT_STARTED) if r["stage"] == stage]
             how += " No ticket names these parts, which they want: %s. First the tech-lead agent adds each to the `part:` line of the ticket that builds it, " \
                 "or says who builds it." % ", ".join(unnamed) if written and unnamed else ""
@@ -1099,6 +1107,13 @@ def _events_of(slug):
     return events[max((at for at, e in enumerate(events) if e.get("type") == "project.created"), default=0):]
 
 
+def _unmended(slug):
+    """The tickets to which somebody has said no since they were handed over, and whose builder has saved nothing since the first of these."""
+    events = _events_of(slug)
+    saved = {e.get("ticket"): e.get("ts") or "" for e in events if (e.get("type"), e.get("actor")) == ("ticket.saved", "builder")}
+    return {tid for tid, nos in worktree.said_no(events).items() if saved.get(tid, "") <= (nos[0].get("ts") or "")}
+
+
 def _line(slug, tickets):
     """({ticket: (the one that it was begun on, whether that is in the game)}, the tickets for which qa has saved tests, those whose builder is
     still at work and has called its rules green), by the log (`worktree.py create --after`)."""
@@ -1153,15 +1168,17 @@ def _after(work, before, tested, green):
 
 
 def _tests_ahead(tickets, before, tested):
-    """The command that begins the tests of the next ticket while this one is built, as long as the line may get longer (worktree.LINE)."""
+    """The command that begins the tests of the next ticket while this one is built, as long as the line may get longer (worktree.LINE). A second one may be begun on
+    the same ticket, when its files are its own: the pieces after the first one are small, and two of them can be there soon after it."""
     def goes_on(tid):
         line = _line_of(tid, before)
         return len(line) + 1 < worktree.LINE and not any(one["stage"] == "blocked" for one in line)
-    behind = {one["id"] for tid, (one, landed) in before.items() if not landed}
-    last = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and t["id"] not in behind
-            and (t["id"] in tested or t["stage"] != "building") and goes_on(t["id"])]
-    return last and ". One that has to wait for %s gets its copy and its tests now: python tools/worktree.py create --project-dir %%(place)s <its id> --after %s" % (
-        " or ".join(last), last[-1]) or ""
+    behind = [one["id"] for one, landed in before.values() if one and not landed]
+    begun = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and (t["id"] in tested or t["stage"] != "building") and goes_on(t["id"])]
+    last, fork = ([tid for tid in begun if behind.count(tid) == n] for n in (0, 1))
+    create = "python tools/worktree.py create --project-dir %%(place)s <its id> --after %s"
+    return (". One that has to wait for %s gets its copy and its tests now: " % " or ".join(last) + create % last[-1] if last else "") + (
+        ". One whose `## Files` are its own gets them beside what was begun on %s already: " % fork[0] + create % fork[0] if fork else "")
 
 
 def _next(view, asked, slug, title, state, folder):
