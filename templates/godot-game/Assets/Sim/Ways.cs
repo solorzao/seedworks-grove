@@ -4,6 +4,7 @@
 //   Turn      which way they look, in degrees: 0 away from the one who looks, 90 to the right
 //   Goes      they walk just now     In: they are in a house, and nobody sees them     Does: "sits", "sweeps", "talks" ..., or "" on the way
 //   Greets    they have just seen who plays, and greet for a moment
+//   Late      so many minutes their own clock is behind that of the town, if the page gives them one, and Hour: what it shows, in thousandths of an hour
 
 using System;
 using System.Collections.Generic;
@@ -44,7 +45,14 @@ namespace Game.Sim
         public int Greets { get; internal set; }
         /// <summary>They have something to say that hangs on what was done: the view sets a mark above their head.</summary>
         public bool News { get; internal set; }
+        /// <summary>So many minutes their own clock is behind that of the town; less than 0: it is ahead.</summary>
+        public int Late { get; internal set; }
+        /// <summary>What their own clock shows, in thousandths of an hour.</summary>
+        public int Hour { get { return Lives == null ? 0 : Lives.HourOf(this); } }
 
+        internal int Minute { get { return Lives == null ? 0 : Lives.MinuteOf(this); } }
+        internal Lives Lives; // whose day it is, or nobody's
+        internal bool Own; // the page gives them an hour of their own
         internal int Pace, DX, DZ, Waits, Side = 1, Ease, Lane; // the last step; ticks without coming nearer; on which side they pass; ticks in which they squeeze by
         internal int[] Route; // x, z, x, z to where they go
         internal int Along, AimX, AimZ, Least;
@@ -278,9 +286,9 @@ namespace Game.Sim
         /// <summary>They set out, from where they are.</summary>
         public bool Sets(Person one, Stand to)
         {
-            bool seat = one.Is == Leg.There && one.At is Stand from && (from.X != one.X || from.Z != one.Z);
+            bool seat = one.Is == Leg.Out || one.Is == Leg.Into || one.Is == Leg.There && one.At is Stand from && (from.X != one.X || from.Z != one.Z); // in a door, or on a bench
             int x = one.X, z = one.Z;
-            if (seat) { x = one.At.Value.X; z = one.At.Value.Z; }
+            if (one.Is == Leg.Out) { x = one.AimX; z = one.AimZ; } else if (seat) { x = one.At.Value.X; z = one.At.Value.Z; }
             int[] route = Route(x, z, to.X, to.Z);
             if (route == null) return false;
             one.Route = route; one.Along = 0; one.Waits = one.Ease = 0; one.Does = "";

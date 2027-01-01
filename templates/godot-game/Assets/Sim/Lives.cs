@@ -4,9 +4,12 @@
 //       .Place("the steps", -4000, 21000, 180)                 // what has no name there gets one: where, and which way one looks (none: to the middle)
 //       .Has("Hanne", "6 in the bakery", "12 the fountain: sits", "15 the steps: looks at the sea", "21 home")
 //       .Has("Jory", "9 behind the stall: serves", "18 in the tavern", "23 home")
-//       .Knows("Hanne got the letter", "you rang the bell");   // all that can happen and is talked of later. The game refuses what does not stand here
+//       .Knows("Hanne got the letter", "you rang the bell")    // all that can happen and is talked of later. The game refuses what does not stand here
+//       .Late("Greta", 360)                                    // her clock is so many minutes behind the town's: what stands at 6 she does at noon. .Early("Nils", 60)
+//       .Then("Nils", "his clock is right", "6 the quay: fishes", "20 home");   // another day for him from when that is so, or anything else that Knows has
 // "the fountain" is before it, "behind the stall" behind it, "in the bakery" goes in at the door and is seen no more, "home" is in the house with their name.
 // A town on the land (Streets.cs) is known with its houses and squares: new Lives(Isle.Island), and "12 the market" is around its fountain.
+// An hour of their day is half a minute of ours, and in that somebody walks 45 metres: with places further apart than 100 metres they are always on the way.
 // What they do is any word; Kit/Lives.cs shows sits, sweeps, fishes, serves, reads, talks, works, and "looks at the sea" as standing there.
 //
 //   class MyGame : ISimulation, ILives                       so that the tests of every game look after their day, too
@@ -15,6 +18,9 @@
 //                                                            They go their ways, greet, and who is asked answers. True: the key was for somebody
 //   Lives.Happened("Hanne got the letter");                  from now on it is so. Lives.Did("...") asks
 //   Lives.Sleep(7);                                          goes on at seven, and everybody is where they are at seven
+//   Lives.Sets("Greta");                                     her clock is right from now on, and she goes and does what belongs to this hour. Lives.Sets("Greta", 30): half an hour late
+//   Lives["Greta"].Late, .Hour                               so many minutes late, and what her clock shows, counted as Lives.Hour is
+//   Lives.Calls("the market");                               everybody comes there, out of their houses too. Lives.Gathered: they are there. Lives.Calls(null): each goes on with their day
 //   Lives.Write(w);                                          in Write
 // The view: _space.Hour(g.Lives.Hour / 1000f), and _space.People(g.Lives, 24) draws them all (Kit/Lives.cs). Lives.Day, Lives.Rain = true, Lives.Near: who would answer.
 //
@@ -22,6 +28,7 @@
 //   ## Hanne, the first time                                 ## Hanne, in the evening                 in the morning, at noon, in the afternoon, at night
 //   ## Hanne, after she got the letter                       ## Hanne, the day after she got the letter       ## Jory, before Hanne got the letter
 //   ## Hanne, at the fountain, in the rain                   ## Hanne, in the evening, 2              one more of the same
+//   ## Greta, before her clock is right                      ## Greta, after her clock is right       ## Nils, after Greta's clock is right
 //   ## Hanne, again                                          short, for when all is said: this one may come again. Lives.Faults() names every mistake
 
 using System;
@@ -38,8 +45,10 @@ namespace Game.Sim
         private const int Whole = 24 * 60, Greeting = 80;
         private enum By { Front, Behind, In }
 
-        private sealed class Time { public int From; public string Place, Does; public By Side; }
-        private sealed class Life { public Person Who; public readonly List<Time> Day = new List<Time>(); }
+        private sealed class Time { public int From; public string Place, Does = ""; public By Side; }
+        /// <summary>Somebody. Days: that of the page, and each other one from when something has happened; Day: the one that holds. Now: where they are or go to. Called: all are
+        /// called there. First: so many minutes late at the beginning. Pace: as fast as they are by nature.</summary>
+        private sealed class Life { public Person Who; public readonly List<(string What, List<Time> Hours)> Days = new List<(string, List<Time>)>(); public List<Time> Day; public Time Now, Called; public int First, Pace; }
         private sealed class Named { public int X, Z, Thick; public int? Turn; public Spot? Built; }
 
         /// <summary>A heading of Talk.txt that is meant for one of them.</summary>
@@ -72,6 +81,7 @@ namespace Game.Sim
         private List<Word> _words;
         private bool _row; // a flat game from the side: who is at one place stands side by side
         private int _clock; // ticks since midnight
+        private int _called; // ticks since somebody was called, or 0
         internal Ways Ways { get; private set; }
         internal readonly Person Plays = new Person("", -1, 0);
         internal int Jumps { get; private set; }
@@ -102,31 +112,72 @@ namespace Game.Sim
         /// <summary>Somebody and their day: "7 the bakery: sweeps", "21 home".</summary>
         public Lives Has(string name, params string[] day)
         {
-            Life life = new Life { Who = new Person(name, _lives.Count, _wide * (40 + _lives.Count * 5 % 9) / 1000) };
-            foreach (string each in day)
-            {
-                int blank = each.IndexOf(' '), colon = each.IndexOf(':'), from;
-                if (blank < 1 || !int.TryParse(each.Substring(0, blank), out from) || from < 0 || from > 23) throw new ArgumentException(name + ": \"" + each + "\" has to begin with an hour from 0 to 23: \"7 the bakery\", or \"7 the bakery: sweeps\"");
-                string place = (colon < 0 ? each.Substring(blank) : each.Substring(blank, colon - blank)).Trim();
-                By side = By.Front;
-                if (place == "home") { place = name; side = By.In; }
-                else if (place.StartsWith("in ", StringComparison.Ordinal)) { place = place.Substring(3); side = By.In; }
-                else if (place.StartsWith("behind ", StringComparison.Ordinal)) { place = place.Substring(7); side = By.Behind; }
-                else if (place.StartsWith("before ", StringComparison.Ordinal)) place = place.Substring(7);
-                life.Day.Add(new Time { From = from * 60, Place = place, Side = side, Does = colon < 0 ? "" : each.Substring(colon + 1).Trim() });
-            }
-            if (day.Length == 0) throw new ArgumentException(name + " has no day: say at least \"0 the gate\"");
-            for (int i = 1; i < life.Day.Count; i++) if (life.Day[i].From <= life.Day[i - 1].From) throw new ArgumentException(name + ": the hours have to come one after the other, and " + life.Day[i].From / 60 + " comes behind " + life.Day[i - 1].From / 60);
+            Life life = new Life { Pace = _wide * (40 + _lives.Count * 5 % 9) / 1000 };
+            life.Who = new Person(name, _lives.Count, life.Pace) { Lives = this };
+            life.Days.Add((null, life.Day = Hours(name, day)));
             if (_lives.Exists(one => one.Who.Name == name)) throw new ArgumentException("two people are called " + name);
             _lives.Add(life);
             _all.Add(life.Who);
             return this;
         }
 
+        private static List<Time> Hours(string name, string[] day)
+        {
+            List<Time> all = new List<Time>();
+            foreach (string each in day)
+            {
+                int blank = each.IndexOf(' '), colon = each.IndexOf(':'), from;
+                if (blank < 1 || !int.TryParse(each.Substring(0, blank), out from) || from < 0 || from > 23) throw new ArgumentException(name + ": \"" + each + "\" has to begin with an hour from 0 to 23: \"7 the bakery\", or \"7 the bakery: sweeps\"");
+                Time hour = There(name, colon < 0 ? each.Substring(blank) : each.Substring(blank, colon - blank));
+                (hour.From, hour.Does) = (from * 60, colon < 0 ? "" : each.Substring(colon + 1).Trim());
+                all.Add(hour);
+            }
+            if (day.Length == 0) throw new ArgumentException(name + " has no day: say at least \"0 the gate\"");
+            for (int i = 1; i < all.Count; i++) if (all[i].From <= all[i - 1].From) throw new ArgumentException(name + ": the hours have to come one after the other, and " + all[i].From / 60 + " comes behind " + all[i - 1].From / 60);
+            return all;
+        }
+
+        /// <summary>"in the bakery", "behind the stall", "the fountain", "home".</summary>
+        private static Time There(string name, string place)
+        {
+            place = place.Trim();
+            if (place == "home") return new Time { Place = name, Side = By.In };
+            foreach ((string word, By side) in new[] { ("in ", By.In), ("behind ", By.Behind), ("before ", By.Front) })
+                if (place.StartsWith(word, StringComparison.Ordinal)) return new Time { Place = place.Substring(word.Length), Side = side };
+            return new Time { Place = place };
+        }
+
+        /// <summary>Their clock is so many minutes behind that of the town, and their whole day with it, until Sets says something else.</summary>
+        public Lives Late(string name, int minutes)
+        {
+            Life life = Of(name);
+            (life.First, life.Who.Late, life.Who.Own) = (minutes, minutes, true);
+            _known.Add(name + Right);
+            return this;
+        }
+
+        /// <summary>Their clock is so many minutes ahead of that of the town.</summary>
+        public Lives Early(string name, int minutes) { return Late(name, -minutes); }
+
+        /// <summary>Another day for somebody from when this has happened: "his clock is right", or what Knows has. Of several the last one on the page that is so holds.</summary>
+        public Lives Then(string name, string what, params string[] day) { Of(name).Days.Add((what, Hours(name, day))); return this; }
+
+        private const string Right = "'s clock is right";
+        private Life Of(string name) { return _lives.Find(one => one.Who.Name == name) ?? throw new ArgumentException("nobody is called " + name + (_all.Count == 0 ? "" : ", only " + string.Join(", ", _all.Select(one => one.Name))) + ". First .Has(\"" + name + "\", ...)"); }
+
+        /// <summary>What a heading or a day says of its own: "she got the letter", "her clock is right", with the name.</summary>
+        private string Whose(string who, string what)
+        {
+            if (_known.Contains(what)) return what;
+            foreach ((string they, string name) in new[] { ("she ", who + " "), ("he ", who + " "), ("they ", who + " "), ("her ", who + "'s "), ("his ", who + "'s "), ("their ", who + "'s ") })
+                if (what.StartsWith(they, StringComparison.Ordinal)) return name + what.Substring(they.Length);
+            return what;
+        }
+
         /// <summary>All that can happen and is talked of later, each a short sentence: "Hanne got the letter".</summary>
         public Lives Knows(params string[] what) { foreach (string one in what) _known.Add(one); return this; }
 
-        public Person this[string name] { get { return _lives.Find(one => one.Who.Name == name)?.Who ?? throw new ArgumentException("nobody is called " + name + ", only " + string.Join(", ", _all.Select(one => one.Name))); } }
+        public Person this[string name] { get { return Of(name).Who; } }
 
         // ---- the day ----
 
@@ -137,6 +188,7 @@ namespace Game.Sim
             (_clock, Day, Near, Rain) = (hour * 60 * Pace, 1, null, false);
             _did.Clear(); _said.Clear();
             foreach (Person one in _all) { one.Greets = one.Seen = 0; one.News = false; }
+            foreach (Life life in _lives) life.Who.Late = life.First;
             Settle();
         }
 
@@ -150,7 +202,12 @@ namespace Game.Sim
 
         private void Prepare()
         {
-            foreach (Life life in _lives) foreach (Time hour in life.Day)
+            foreach (Life life in _lives) for (int i = 1; i < life.Days.Count; i++)
+            {
+                life.Days[i] = (Whose(life.Who.Name, life.Days[i].What), life.Days[i].Hours);
+                if (!_known.Contains(life.Days[i].What)) throw new ArgumentException(life.Who.Name + " has another day from when \"" + life.Days[i].What + "\", and nothing ever says so. " + (life.Days[i].What.EndsWith(Right, StringComparison.Ordinal) ? "Say how wrong the clock is: .Late(...)" : "Add it to .Knows(...)" + (_known.Count == 0 ? "" : ", which has: " + string.Join("; ", _known))));
+            }
+            foreach (Life life in _lives) foreach ((string _, List<Time> day) in life.Days) foreach (Time hour in day)
             {
                 if (_places.ContainsKey(hour.Place)) continue;
                 throw new ArgumentException(hour.Place == life.Who.Name ? life.Who.Name + " goes home, and no house is called " + life.Who.Name + ": build one with that name, or say \"" + hour.From / 60 + " in the mill\""
@@ -165,27 +222,82 @@ namespace Game.Sim
             _words = Words();
         }
 
-        private int Minute { get { return _clock / Pace; } }
+        /// <summary>The minutes since midnight.</summary>
+        public int Minute { get { return _clock / Pace; } }
+        /// <summary>The minute on a clock that is so late.</summary>
+        private static int On(int minute, int late) { return ((minute - late) % Whole + Whole) % Whole; }
+        internal int MinuteOf(Person one) { return On(Minute, one.Late); }
+        internal int HourOf(Person one) { return (int)(((long)(_clock - one.Late * Pace) % (Whole * Pace) + Whole * Pace) % (Whole * Pace) * 1000 / (60 * Pace)); }
 
-        private static int Entry(Life life, int minute)
+        private static int Entry(List<Time> day, int minute)
         {
-            int at = life.Day.Count - 1; // before the first hour it is still the last one
-            for (int i = 0; i < life.Day.Count; i++) if (life.Day[i].From <= minute) at = i;
+            int at = day.Count - 1; // before the first hour it is still the last one
+            for (int i = 0; i < day.Count; i++) if (day[i].From <= minute) at = i;
             return at;
+        }
+
+        /// <summary>The day that holds since what has happened until now.</summary>
+        private List<Time> Today(Life life)
+        {
+            for (int i = life.Days.Count - 1; i > 0; i--) if (_did.ContainsKey(life.Days[i].What)) return life.Days[i].Hours;
+            return life.Days[0].Hours;
         }
 
         private void Settle()
         {
+            _called = 0;
             foreach (Person one in _all) one.At = null;
             foreach (Life life in _lives)
             {
-                int entry = Entry(life, Minute);
-                Time hour = life.Day[entry];
-                Ways.Puts(life.Who, Seat(life.Who, hour));
-                (life.Who.Entry, life.Who.Takes, life.Who.Does, life.Who.Place) = (entry, -1, hour.Does, hour.Place);
+                Person one = life.Who;
+                life.Day = Today(life);
+                life.Called = null;
+                int entry = Entry(life.Day, On(Minute, one.Late));
+                Time hour = life.Now = life.Day[entry];
+                Ways.Puts(one, Seat(one, hour));
+                (one.Entry, one.Takes, one.Does, one.Place, one.Pace) = (entry, -1, hour.Does, hour.Place, life.Pace);
             }
             Jumps++;
         }
+
+        /// <summary>Their clock is set: right, or so many minutes late. They go where they belong at this hour, and "after her clock is right" in Talk.txt is meant from now on.</summary>
+        public void Sets(string name, int minutes = 0)
+        {
+            Life life = Of(name);
+            if (!life.Who.Own) throw new ArgumentException(name + " has no hour of their own: say .Late(\"" + name + "\", 60) or .Early(\"" + name + "\", 60) on the page");
+            if (Ways == null) Start();
+            life.Who.Late = minutes % Whole;
+            if (life.Who.Late != 0) _did.Remove(name + Right);
+            else if (!_did.ContainsKey(name + Right)) _did[name + Right] = Day;
+            Anew(name);
+        }
+
+        /// <summary>Where they belong is asked again: now, for the one whose clock was set, and for whoever has another day since.</summary>
+        private void Anew(string name = null)
+        {
+            if (Ways == null) return;
+            foreach (Life life in _lives)
+            {
+                List<Time> day = Today(life);
+                if (day == life.Day && life.Who.Name != name) continue;
+                (life.Day, life.Who.Entry, life.Who.Takes) = (day, -1, -1);
+            }
+        }
+
+        /// <summary>Everybody comes there, or those who are named, from wherever they are, a little faster than they walk else, and stays. null: each goes on with their own day.</summary>
+        public void Calls(string place, params string[] names)
+        {
+            if (Ways == null) Start();
+            Time there = place == null ? null : There("", place);
+            if (there != null && !_places.ContainsKey(there.Place)) throw new ArgumentException("nobody can be called to \"" + place + "\": there is no such place, only " + string.Join(", ", _places.Keys) + ". Add one: .Place(\"" + place + "\", x, z)");
+            foreach (string name in names) Of(name);
+            foreach (Life life in _lives)
+                if (names.Length == 0 || Array.IndexOf(names, life.Who.Name) >= 0) (life.Called, life.Who.Entry, life.Who.Takes, life.Who.Pace) = (there, -1, -1, there == null ? life.Pace : life.Pace * 3 / 2);
+            _called = _lives.Exists(life => life.Called != null) ? 1 : 0;
+        }
+
+        /// <summary>Whoever was called is there, or a minute and a half has gone by: nobody waits for the last one for ever.</summary>
+        public bool Gathered { get { return _called > 5400 || _called > 0 && _lives.TrueForAll(life => life.Called == null || life.Now == life.Called && life.Who.Is == Leg.There); } }
 
         /// <summary>One tick: the clock goes, and everybody with it. x, z: where who plays is. again: the key, once for each press. True: it was for somebody, who answers.
         /// While somebody talks the clock stands, who talks stands still, and the others go on.</summary>
@@ -197,6 +309,7 @@ namespace Game.Sim
             (Plays.DX, Plays.DZ) = Jumps == Plays.Seen && Math.Abs(x - Plays.X) < 2 * _wide && Math.Abs(z - Plays.Z) < 2 * _wide ? (x - Plays.X, z - Plays.Z) : (0, 0);
             (Plays.X, Plays.Z, Plays.Seen) = (x, z, Jumps);
             if (!talks && ++_clock == Whole * Pace) { _clock = 0; Day++; }
+            if (!talks && _called > 0 && _called <= 5400) _called++;
             foreach (Life life in _lives) Live(life, talks && Speaks(talk, life.Who.Name) && Far(life.Who) < Ways.Of(8000));
             string near = null;
             int least = Ways.Of(1900);
@@ -221,7 +334,7 @@ namespace Game.Sim
             if (one.Seen > 0) one.Seen--;
             if (_clock % Pace == one.Number % Pace) { Turns(life); one.News = Fits(one) is Word word && word.After.Count > 0; }
             if (talks) { one.Still(); one.Greets = 0; one.Seen = 90 * Pace; one.Turn = Ways.Turn(Plays.X - one.X, Plays.Z - one.Z); return; }
-            if (one.Is != Leg.There) { if (Ways.Goes(one, _all, null, Plays)) { one.Does = life.Day[one.Entry].Does; one.Takes = -1; } }
+            if (one.Is != Leg.There) { if (Ways.Goes(one, _all, null, Plays)) { one.Does = life.Now.Does; one.Takes = -1; } }
             else if (one.At is Stand there) one.Turn = one.Greets > 0 && one.Does != "sits" ? Ways.Turn(Plays.X - one.X, Plays.Z - one.Z) : there.Turn;
             if (one.Seen == 0 && !one.In && Far(one) < Ways.Of(3200) && Sees(one)) { one.Greets = Greeting; one.Seen = 120 * Pace; } // not again for two hours
         }
@@ -236,8 +349,9 @@ namespace Game.Sim
         private void Turns(Life life)
         {
             Person one = life.Who;
-            int now = Entry(life, Minute), next = (now + 1) % life.Day.Count;
-            if (one.Entry != now && one.Entry != next) Sets(life, now);
+            if (life.Called != null) { if (life.Now != life.Called) Sets(life, life.Called, -1); return; }
+            int own = On(Minute, one.Late), now = Entry(life.Day, own), next = (now + 1) % life.Day.Count;
+            if (one.Entry != now && one.Entry != next) Sets(life, life.Day[now], now);
             else if (one.Entry == now && next != now && one.Is == Leg.There)
             {
                 if (one.Takes < 0)
@@ -247,19 +361,18 @@ namespace Game.Sim
                     int[] route = Ways.Route(one.At.Value.X, one.At.Value.Z, there.X, there.Z);
                     one.Takes = route == null ? 0 : Ways.Long(one.X, one.Z, route) / one.Pace * 11 / 10 / Pace + 1;
                 }
-                if ((life.Day[next].From - Minute + Whole) % Whole <= one.Takes) Sets(life, next);
+                if ((life.Day[next].From - own + Whole) % Whole <= one.Takes) Sets(life, life.Day[next], next);
             }
         }
 
-        private void Sets(Life life, int entry)
+        private void Sets(Life life, Time hour, int entry)
         {
             Person one = life.Who;
-            Time hour = life.Day[entry];
-            if (one.Place == hour.Place && one.Entry >= 0 && life.Day[one.Entry].Side == hour.Side) { one.Entry = entry; if (one.Is == Leg.There) one.Does = hour.Does; one.Takes = -1; return; }
+            if (one.Place == hour.Place && life.Now.Side == hour.Side) { one.Entry = entry; life.Now = hour; if (one.Is == Leg.There) one.Does = hour.Does; one.Takes = -1; return; }
             if (one.In && one.At is Stand door && _all.Exists(other => other != one && !other.In && Ways.Far(other.X, other.Z, door.EndX, door.EndZ) < 2 * _wide)) return; // one after the other
             Stand to = Seat(one, hour);
             if (!Ways.Sets(one, to)) return; // nobody can get there: Faults says so
-            (one.Entry, one.Place, one.In) = (entry, hour.Place, false);
+            (one.Entry, one.Place, one.In, life.Now) = (entry, hour.Place, false, hour);
         }
 
         // ---- where one stands ----
@@ -360,7 +473,9 @@ namespace Game.Sim
         public void Happened(string what)
         {
             if (!_known.Contains(what)) throw new ArgumentException("nobody knows that \"" + what + "\" can happen. Add it to .Knows(...), which has: " + string.Join("; ", _known));
+            if (what.EndsWith(Right, StringComparison.Ordinal)) { Sets(what.Substring(0, what.Length - Right.Length)); return; }
             if (!_did.ContainsKey(what)) _did[what] = Day;
+            Anew();
         }
 
         /// <summary>Is it so?</summary>
@@ -447,14 +562,23 @@ namespace Game.Sim
         private static string Never(Word word, Life life)
         {
             foreach (string what in word.Before) if (word.After.Contains(what)) return "it cannot be before and after \"" + what + "\"";
-            if (word.Times.Count == 0) return null;
-            bool time = false, outside = false;
-            for (int minute = 0; minute < Whole; minute += 60)
+            bool time = word.Times.Count == 0, outside = word.Times.Count == 0 && word.At == null;
+            int first = word.After.Count == 0 ? 0 : life.Days.FindLastIndex(one => one.What != null && word.After.Contains(one.What)); // a later day than this one, or this
+            for (int i = Math.Max(0, first); i < life.Days.Count; i++)
             {
-                if (!word.Times.TrueForAll(each => Between(each.From, each.To, minute / 60))) continue;
-                time = true;
-                Time hour = life.Day[Entry(life, minute)];
-                outside |= hour.Side != By.In ? word.At == null || word.At == hour.Place : word.At == null && life.Day[Entry(life, (minute + 60) % Whole)].Place != hour.Place; // or on the way to the next house
+                (string from, List<Time> day) = life.Days[i];
+                if (from != null && word.Before.Contains(from)) continue;
+                foreach (int late in new[] { life.First, 0 }) // with the clock that they begin with, and with the right one
+                {
+                    if (word.After.Contains(word.Who + Right) ? late != 0 : life.Who.Own && late == 0 && word.Before.Contains(word.Who + Right)) continue;
+                    for (int minute = 0; minute < Whole; minute += 60)
+                    {
+                        if (!word.Times.TrueForAll(each => Between(each.From, each.To, minute / 60))) continue;
+                        time = true;
+                        Time hour = day[Entry(day, On(minute, late))];
+                        outside |= hour.Side != By.In ? word.At == null || word.At == hour.Place : word.At == null && day[Entry(day, On(minute + 60, late))].Place != hour.Place; // or on the way to the next house
+                    }
+                }
             }
             return !time ? "it cannot be both times of the day" : outside ? null : word.Who + (word.At == null ? " is in a house the whole time then" : " is not at \"" + word.At + "\" at that time");
         }
@@ -471,15 +595,14 @@ namespace Game.Sim
             if (part.StartsWith("at ", StringComparison.Ordinal))
             {
                 string place = part.Substring(3);
-                if (!life.Day.Exists(hour => hour.Place == place && hour.Side != By.In)) return who + " is never at \"" + place + "\", where one could talk to them";
+                if (!life.Days.Exists(day => day.Hours.Exists(hour => hour.Place == place && hour.Side != By.In))) return who + " is never at \"" + place + "\", where one could talk to them";
                 word.Weight += 4; word.At = place; word.When.Add(() => life.Who.Place == place && life.Who.Is == Leg.There);
                 return null;
             }
             foreach ((string begins, int weight) in new[] { ("the day after ", 12), ("after ", 10), ("before ", 1) })
             {
                 if (!part.StartsWith(begins, StringComparison.Ordinal)) continue;
-                string what = part.Substring(begins.Length);
-                foreach (string they in new[] { "she ", "he ", "they " }) if (what.StartsWith(they, StringComparison.Ordinal)) what = who + " " + what.Substring(they.Length);
+                string what = Whose(who, part.Substring(begins.Length));
                 if (!_known.Contains(what)) return "nothing in the game ever says that \"" + what + "\"" + (_known.Count == 0 ? "" : ". It knows: " + string.Join("; ", _known));
                 word.Weight += weight;
                 (weight > 1 ? word.After : word.Before).Add(what);
@@ -495,10 +618,10 @@ namespace Game.Sim
         {
             if (Ways == null) Prepare();
             List<string> all = new List<string>(_faults);
-            foreach (Life life in _lives)
-                for (int i = 0; i < life.Day.Count; i++)
+            foreach (Life life in _lives) foreach ((string _, List<Time> day) in life.Days)
+                for (int i = 0; i < day.Count; i++)
                 {
-                    Time hour = life.Day[i], next = life.Day[(i + 1) % life.Day.Count];
+                    Time hour = day[i], next = day[(i + 1) % day.Count];
                     Stand from = Seat(life.Who, hour), to = Seat(life.Who, next);
                     if (!Ways.Stands(from.X, from.Z)) all.Add(life.Who.Name + " cannot stand at \"" + hour.Place + "\": something is in the way, or it is in the water or too steep");
                     else if (Ways.Route(from.X, from.Z, to.X, to.Z) == null) all.Add(life.Who.Name + " finds no way from " + Where(hour) + " to " + Where(next));
@@ -513,9 +636,11 @@ namespace Game.Sim
             w.Int("lives.day", Day); w.Int("lives.hour", Hour); w.Int("lives.clock", _clock); w.Bool("lives.rain", Rain); w.Str("lives.near", Near ?? "");
             w.Str("lives.did", string.Join("; ", _did.Select(one => one.Key + " (" + one.Value + ")")));
             w.Str("lives.said", string.Join("; ", _said.Select(one => one.Key + " (" + one.Value + ")")));
+            if (_called > 0) w.Str("lives.called", _called + string.Concat(_lives.Where(one => one.Called != null).Select(one => " " + one.Who.Name + ": " + Where(one.Called))));
             foreach (Person one in _all)
             {
                 string name = one.Name.ToLowerInvariant().Replace(' ', '_');
+                if (one.Own) w.Int(name + ".late", one.Late);
                 w.Int(name + ".x", one.X); w.Int(name + ".z", one.Z); w.Str(name + ".place", one.Is == Leg.There ? one.Place : ""); w.Bool(name + ".in", one.In);
                 w.Str(name + ".way", one.Entry + " " + one.Turn + " " + (int)one.Is + " " + one.Along + " " + one.AimX + " " + one.AimZ + " " + one.Least + " " + one.Waits + " " + one.Side + " " + one.Ease
                     + " " + one.Takes + " " + one.Seen + " " + one.Greets + " " + one.DX + " " + one.DZ + (one.At is Stand at ? " " + at.EndX + " " + at.EndZ : "") + (one.Route == null ? "" : " " + one.Route.Length));

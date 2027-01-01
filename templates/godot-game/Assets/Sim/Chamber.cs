@@ -75,8 +75,8 @@ namespace Game.Sim
         public static Spot Door(int along, int turn = 0) { return OnWall(Built.Door, "", along, turn, 1000, 0); }
         public static Spot Window(int along, int turn = 0, int wide = 1100) { return OnWall(Built.Window, null, along, turn, wide, 0); }
         public static Spot Picture(int along, int turn = 0, int number = 1) { return OnWall(Built.Picture, null, along, turn, 600, 0, number); }
-        /// <summary>It goes, and shows the hour.</summary>
-        public static Spot Clock(int along, int turn = 0, int number = 1) { return OnWall(Built.Clock, null, along, turn, 400, 0, number); }
+        /// <summary>It goes, and shows the hour of the town. With a name it is one of its own: it can be wrong, stand still and be set (Turn.cs here, Clocks.cs in the kit).</summary>
+        public static Spot Clock(int along, int turn = 0, int number = 1, string name = null) { return OnWall(Built.Clock, name, along, turn, 400, 0, number); }
         public static Spot TallClock(int along, int turn = 0, int number = 1, string name = null) { return OnWall(Built.TallClock, name, along, turn, 520, 340, number); }
         /// <summary>A fire burns in it. So wide by itself; in a bakery it is the oven.</summary>
         public static Spot Stove(int along, int turn = 0, int wide = 1100, string name = null) { return OnWall(Built.Stove, name, along, turn, wide, 500 + wide * 3 / 10); }
