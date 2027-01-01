@@ -1,11 +1,12 @@
 """The north star of a game is taken by the person alone, and it holds: the half of tools/styles.py that writes, and what looks whether it still stands.
 
 Controls: C3 (nobody but the person changes what was agreed), C7 (the places agree, and no view goes around the style), C19 (their click or their words
-alone), C16 (event log: style.taken).
+alone), C16 (event log: style.taken, style.drawn).
 Principles: P6 (the person decides), P5 (what they saw is what is kept), P3 (enforce, don't ask).
 
 `take` lays all of it in one go, or nothing: Assets/STYLE.txt, the three pictures of docs/star as the person saw them, the lines "The style:" and "The
-picture:" under "Look" of docs/direction.md, and the event. Then it commits these, so that no piece of work waits for it and every new copy has it.
+picture:" under "Look" of docs/direction.md, and the event. Then it commits these, so that no piece of work waits for it and every new copy has it. They can
+take a picture while its evening and its near view are still being drawn: then the event names these, and `complete` lays them beside it when they are there.
 `faults` is what C7 of tools/checks.py asks: do the places agree, and has the person taken this very star? `held` is what QA says of the game beside it with
 its yes (tools/worktree.py verify --star), and `last_said` what the person reads of that on their page.
 Python stdlib only.
@@ -48,10 +49,16 @@ def sign(text, pictures):
 
 
 def _taken(slug):
-    """[the data of each time that the person has taken a style], the newest last. None when the log does not know this game."""
-    events = [e for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug]
-    return [e["data"] for e in events if e.get("type") == "style.taken" and e.get("actor") == "human" and isinstance(e.get("data"), dict)
-            and e["data"].get("sign")] if events else None  # one without a fingerprint does not say of which star it speaks
+    """[the data of each time that the person has taken a style], the newest last, and behind it how it was when the rest of its views had been drawn.
+    None when the log does not know this game."""
+    events, taken = [e for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug], []
+    for e in events:
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        if e.get("type") == "style.taken" and e.get("actor") == "human" and data.get("sign"):  # one without a fingerprint does not say of which star it speaks
+            taken.append(data)
+        elif e.get("type") == "style.drawn" and data.get("sign") and taken and taken[-1]["sign"] == data.get("of"):
+            taken.append(dict(taken[-1], sign=data["sign"], later=data.get("later")))
+    return taken if events else None
 
 
 # ---------------------------------------------------------------- taking it
@@ -97,12 +104,13 @@ def take(game_dir, style, picture=None, answer=None):
         raise Refused("This game was begun before there were styles, and cannot be drawn in another one yet.")
     saw = [game / styles.MADE / ("%s-%s-%s.webp" % (picture or "now", style, view)) for view in (styles.VIEWS if picture else "123")]
     seen = [_bytes(file) for file in saw]
-    if not seen[0] or picture and not all(seen):
+    if not seen[0]:
         raise Refused("There is no picture of it yet in %s, so nobody has seen what it would look like." % name)
-    seen = [one or seen[0] for one in seen]  # a game may have had one moment only
+    seen = seen if picture else [one or seen[0] for one in seen]  # a game may have had one moment only. Of a picture the evening can still be being drawn
     if answer is not None:
         texts = question.everything()[answer]["texts"]
-        if any(texts.get(file.relative_to(game).as_posix()) != question._print_of(game, file.relative_to(game).as_posix()) for file in saw):
+        its = {file.relative_to(game).as_posix() for file in saw}
+        if its & set(question.other(game, its, texts)):
             raise Refused("These are not the pictures any more that the person has chosen from, so nothing was taken. Ask anew")
     with records.locked(game / styles.STYLE):
         try:
@@ -113,25 +121,70 @@ def take(game_dir, style, picture=None, answer=None):
         drawn = drafts.file_of(game, picture) if picture else drafts.chosen(game)
         new = {game / styles.STYLE: styles.says(style, _bytes(drawn) if drawn and drawn.suffix == ".svg" else None).encode("utf-8"), page: after.encode("utf-8"),
                **{game / styles.STAR / (view + ".webp"): one for view, one in zip(styles.VIEWS, seen)}}
-        was = {file: _bytes(file) for file in new}
-        data = {"style": style, "picture": picture or "", "was": (_lines(was[game / styles.STYLE]) or [""])[0], "answer": answer or "", "sign": sign(_lines(new[game / styles.STYLE]), seen)}
+        was, later = {file: _bytes(file) for file in new}, [view for view, one in zip(styles.VIEWS, seen) if one is None]
+        data = {"style": style, "picture": picture or "", "was": (_lines(was[game / styles.STYLE]) or [""])[0], "answer": answer or "", "sign": sign(_lines(new[game / styles.STYLE]), seen),
+                **({"later": later} if later else {})}
         if was == new and ((_taken(slug) or [{}])[-1]).get("sign") == data["sign"]:
             return None
         try:
             for file, what in new.items():
-                file.parent.mkdir(parents=True, exist_ok=True)
-                records.write_atomic(file, what)
+                _put(file, what)
             why = fc.not_written(fc.emit("style.taken", "The person has chosen how the game looks: %s" % name, project=slug, actor="human", control="C3", data=data))
         except OSError as e:
             why = str(e)
         if why:
             for file, what in was.items():
                 with contextlib.suppress(OSError):
-                    records.write_atomic(file, what) if what is not None else file.unlink()
+                    _put(file, what)
             raise Refused("Nothing was changed, because it could not be written down: %s" % why)
-    _commit(game, [*new, *_letters(game)], name)
+    _commit(game, [*new, *_letters(game)], "the person has chosen how it looks, " + name)
     _sketch(game)
+    if picture and (later or (game / styles.ROUND).is_file()):
+        with contextlib.suppress(OSError):
+            styles.begin(game, [(picture, style)], only=True)  # the others are not wanted any more, and what this one still lacks comes now
+        complete(game)  # a view that came while this was being written down
     return data
+
+
+def _put(file, what):
+    """Write these bytes, or take the file away when there are none."""
+    if what is not None:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        records.write_atomic(file, what)
+    elif file.is_file():
+        file.unlink()
+
+
+def complete(game_dir):
+    """Lay the views beside the star that were still being drawn when the person took it, those that are there by now. Nothing when the star is not as they took
+    it any more. Returns the views that are new."""
+    import styles
+    game = Path(game_dir).resolve()
+    slug = fc.game_slug(game) or "studio"
+    if not (_taken(slug) or [{}])[-1].get("later"):
+        return []
+    with records.locked(game / styles.STYLE):
+        its = (_taken(slug) or [{}])[-1]
+        there = {view: one for view in its.get("later") or () if view in styles.VIEWS
+                 for one in [_bytes(game / styles.MADE / ("%s-%s-%s.webp" % (its.get("picture"), its.get("style"), view)))] if one}
+        text, files = _lines(_bytes(game / styles.STYLE)), {view: game / styles.STAR / (view + ".webp") for view in styles.VIEWS}
+        pictures = {view: _bytes(file) for view, file in files.items()}
+        if not there or sign(text, pictures.values()) != its["sign"]:
+            return []
+        data = {"style": its["style"], "of": its["sign"], "sign": sign(text, {**pictures, **there}.values()), "later": [view for view in its["later"] if view not in there]}
+        try:
+            for view, one in there.items():
+                _put(files[view], one)
+            why = fc.not_written(fc.emit("style.drawn", "The rest of the pictures of its north star is drawn: %s" % ", ".join(there), project=slug, control="C3", data=data))
+        except OSError as e:
+            why = str(e)
+        if why:
+            for view in there:
+                with contextlib.suppress(OSError):
+                    _put(files[view], None)
+            return []
+    _commit(game, [files[view] for view in there], "the rest of the pictures of its north star")
+    return list(there)
 
 
 def _letters(game):
@@ -140,9 +193,9 @@ def _letters(game):
     import letters
     import styles
     with contextlib.suppress(OSError):
-        name = drafts.font_of(drafts.chosen(game), styles.chosen(game))
+        name, was = drafts.font_of(drafts.chosen(game), styles.chosen(game)), letters.there(game)
         if name and letters.lay(game, name):
-            return [game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")]
+            return [*(game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")), *letters.in_tests(game, was, name)]
     return []
 
 
@@ -153,7 +206,7 @@ def _sketch(game):
         wt.dress(game)
 
 
-def _commit(game, files, name):
+def _commit(game, files, what):
     """Save it in git, with the line in the log. What goes wrong here takes nothing back: then the conversation commits it."""
     import worktree as wt
     with contextlib.suppress(wt.Stop, OSError):
@@ -162,7 +215,7 @@ def _commit(game, files, name):
         paths = [one for one in (*(file.resolve().relative_to(place.top.resolve()).as_posix() for file in files), wt.log_in(place)) if one in changed]
         if paths:
             wt.git(place.top, "add", "--sparse", "--", *paths)
-            wt.git(place.top, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths, given="%s: the person has chosen how it looks, %s\n" % (place.slug, name))
+            wt.git(place.top, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths, given="%s: %s\n" % (place.slug, what))
 
 
 # ---------------------------------------------------------------- does it still stand
@@ -194,12 +247,11 @@ def faults(game_dir):
     wrong = []
     if named != [known[style]["name"]]:
         wrong.append("%s says %s, and %s says %s" % (styles.STYLE, style, LOOK[0], SAYS + named[0] if named else "nothing of a style"))
-    if not all(pictures):
+    theirs = [one for one in ((taken or []) if in_copy else (taken or [])[-1:]) if one["sign"] == sign(text, pictures)]
+    if not all(pictures) and not theirs:  # as they took it, some can still be being drawn, and the fingerprint knows that
         wrong.append("%s lacks a picture of the star" % styles.STAR)
-    if not wrong and taken is not None:
-        theirs = [one.get("sign") for one in (taken if in_copy else taken[-1:])]
-        if sign(text, pictures) not in theirs:
-            wrong.append("%s and %s are not as the person has taken them" % (styles.STYLE, styles.STAR))
+    if not wrong and taken is not None and not theirs:
+        wrong.append("%s and %s are not as the person has taken them" % (styles.STYLE, styles.STAR))
     return [one + instead for one in wrong]
 
 

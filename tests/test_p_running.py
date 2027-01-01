@@ -893,7 +893,12 @@ class KeepGoingTests(Case):
             self.say("<task-notification>")
             running.note(failing=at(-ago))  # the clock of this test stood still meanwhile
         self.assertEqual(waited, [10, 10, 20, 40, 60, 60])
-        running.note(at=at(-3600))  # this turn has worked for an hour
+        self.quiet_mark()
+        running.note(at=at(-3600))  # this turn has tried for an hour, and ran nothing
+        self.assertEqual(self.wakes()[1], 3600)
+        self.say("<task-notification>")
+        running.note(at=at(-3600))
+        fc.note_guards(RUN)  # and this one has worked
         self.assertEqual(self.wakes()[1], 600)
         self.keep("Stop", background_tasks=[BELL])
         self.assertEqual(running.read()["failing"], "")

@@ -287,6 +287,7 @@ _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how ma
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _AMISS = re.compile(r"^@ amiss (\d+) (.*)\n", re.M)  # and what cannot be read on one, as godot_marks.cs says it
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
+_TIMED = re.compile(r"^@ (?:times|begins|timed)\b.*\n", re.M)  # and how quickly the game runs here (tools/speed.py)
 _PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
 _WHEN = re.compile(r"^WHEN (.*)$", re.M)  # and then when something changed in the state
 _FILM = re.compile(r"^FILM (\d+)$", re.M)  # and where the ten seconds begin that are to be its film
@@ -2051,10 +2052,10 @@ def drawn_from(game):
     return sum_of(_prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES)[:16]
 
 
-def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None):
+def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None, hears=None):
     """Small pictures of moments of some recordings, for the story on the person's page. wanted: [(the file of a recording, {tick: the .webp file})]. Godot starts
-    once for each recording. What was made is laid there at once. also: more environment variables; wide, most: points and bytes of a larger picture. Returns what
-    was wrong, in sentences."""
+    once for each recording. What was made is laid there at once. also: more environment variables; wide, most: points and bytes of a larger picture. hears: gets
+    each line of Godot's, and then the game is timed behind its pictures as well, in the name of the first one (tools/speed.py). Returns what was wrong, in sentences."""
     game, godot, wrong = _game(game_dir), _godot(), []
     _its_own_copy(game)
     _with_tape(game)
@@ -2067,16 +2068,21 @@ def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None):
             values, out, ticks = _Recorded(tape, lambda _: None), work / f"stills-{n}", sorted(files)
             out.mkdir()
             limit = 3 * _time_for(max(ticks))  # no shell ends it after ten minutes (tools/goes_on.py), and after a landing the next piece is built beside it
+
+            def listen(line, listen=values.listen):
+                if hears:
+                    hears(line)
+                return listen(line)
             ran = run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync", "--fixed-fps", "60",
                        "--script", str(PICTURE), "--", f"--stills={out}", f"--ticks={','.join(map(str, ticks))}", f"--seconds={limit - PICTURE_SAVING}", f"--settles={settles}",
-                       *([f"--stills-wide={wide}", f"--stills-most={most}"] if wide else [])],
-                      work / "game", limit, values.listen, also={**values.put_into(work / "game", work / "home"), **(also or {})})
+                       *([f"--stills-wide={wide}", f"--stills-most={most}"] if wide else []), *([f"--times={files[ticks[0]]}"] if hears else [])],
+                      work / "game", limit, listen, also={**values.put_into(work / "game", work / "home"), **(also or {})})
             for tick in ticks:
                 if whole(out / f"{tick}.webp"):
                     files[tick].parent.mkdir(parents=True, exist_ok=True)
                     _lay((out / f"{tick}.webp").read_bytes(), files[tick], began)
             left = [tick for tick in ticks if not (out / f"{tick}.webp").is_file()]
-            for line in (_CAME_TO, _MISSING, _AMISS):
+            for line in (_CAME_TO, _MISSING, _AMISS, _TIMED):
                 ran.out = line.sub("", ran.out)
             problem = values.verdict(ran) or (f"{len(left)} of {len(ticks)} pictures did not come within {limit} seconds" if left else None)
             if problem:

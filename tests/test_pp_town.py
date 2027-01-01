@@ -8,6 +8,7 @@ from pathlib import Path
 from test_jj_land import PROJECT, SIM
 
 PROGRAM = """using System;
+using System.Collections.Generic;
 using System.Linq;
 using Game.Sim;
 
@@ -48,6 +49,11 @@ static class Program
         int steps = town.Ways.Sum(way => way.Steps.Count), tall = town.Ways.Max(way => way.Steps.Count == 0 ? 0 : way.Steps.Max(one => one.High - one.Low));
         Console.WriteLine($"steps {steps > 40} {tall < 170} {leaps} {off}");
         Console.WriteLine($"same {differs}");
+        string Its(Spot one) { return $"{one.X} {one.Z} {one.Turn} {one.Wide} {one.Deep} {one.Number} {one.Floors}"; }
+        Streets shops = Made(Streets.Shop("the smith", 30, 3), Streets.Home("Ole", 22, 50)), more = Made(Streets.Street(4, -13, 20, -50, 24)); On(shops); On(more);
+        HashSet<string> then = homes.Select(Its).ToHashSet(), later = more.Houses.All.Select(Its).ToHashSet();
+        int far = homes.Count(one => !later.Contains(Its(one)) && (one.X > 0 || Math.Abs(one.Z - 22 * M) > 14 * M));
+        Console.WriteLine($"grows {shops.Houses.All.Count(one => !then.Contains(Its(one)))} {shops.Houses.All.Length == homes.Length} {far} {more.Houses.All.Length > homes.Length + 5}");
 
         string Goes(string door, int x, int z)
         {
@@ -118,7 +124,7 @@ class TownTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in ("Land.cs", "Rng.cs", "Valley.cs", "Streets.cs", "Track.cs", "Lives.cs", "Crowd.cs", "Ways.cs", "Talk.cs", "Command.cs", "StateWriter.cs"):
+        for name in ("Land.cs", "Rng.cs", "Valley.cs", "Streets.cs", "Track.cs", "Lives.cs", "Rooms.cs", "Chamber.cs", "Crowd.cs", "Ways.cs", "Talk.cs", "Command.cs", "StateWriter.cs"):
             shutil.copy(SIM / name, folder)
         (folder / "town.csproj").write_text(PROJECT, encoding="utf-8")
         (folder / "Program.cs").write_text(PROGRAM, encoding="utf-8")
@@ -135,6 +141,9 @@ class TownTests(unittest.TestCase):
 
     def test_the_same_number_is_always_the_same_town(self):
         self.assertEqual(self.said["same"], "0")
+
+    def test_one_more_shop_or_street_leaves_the_rest_of_the_town_as_it_was(self):
+        self.assertEqual(self.said["grows"], "0 True 0 True", "houses that became others by two names, as many as before, others far from the new street, and it has houses of its own")
 
     def test_a_way_is_found_through_the_streets_to_a_door_with_a_name(self):
         self.assertEqual(self.said["bakery"], "0 0 the bakery")

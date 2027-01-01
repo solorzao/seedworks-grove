@@ -287,15 +287,21 @@ browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` befor
 When a run is on (`run.state` is working, resting, asking, failed or silent, or it is paused), the page is where everything is done, and no card tells the person to copy a line into Claude Code. When none is on, everything is as it was,
 and one card in front says how to let the studio work by itself: `/run-studio`.
 
-- The sky says how it stands: at work (the studio's own last words with their time, the ones before behind a button, and who is at work), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck. While there is no game and no idea was sent, it asks for the first one.
+- The sky answers in one order, however the studio stands: how it stands and at what it is, or what to do where it stands still; whether something waits for them ("Nothing waits for you." is said too, and where something else comes first the number of things is marked);
+  what came while they were away; and the ways to the game, to the news and to the box for their own words, where these do not stand beside it. Last come the studio's own last words with their time, cut to their beginning, and the ones before behind a button.
+  It is at work, resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), or stuck. While there is no game and no idea was sent, it asks for the first one.
+- Where the parts stand (`arrange` in the page): what waits and the game on the left, the studio on the right, the story and the models below both. As long as nothing waits, "Your grove" stands on the left too, below the picture, so that neither side ends long before the other.
+  In one column, as on a phone, come what waits, the game, what is new, what the studio does next, their own words, the grove and the settings, and then how the game runs and its story. As long as nothing waits, the game comes first. The parts themselves are moved, so the keys go through them as one sees them;
+  those where somebody may be writing never are, one that is in use only when the hand has gone, and what is being read keeps its place in the window.
 - Who comes back after half an hour or more reads in the sky what was done since they last looked, or why nothing was, and how long the studio worked in that time. The list of it, "While you were away", stands
-  before "What the studio does next" until they put it away or have been away again: then it begins where they left. The browser keeps when a hand was on the page last.
+  before "What the studio does next", and on a phone below the game, until they put it away or have been away again: then it begins where they left. The browser keeps when a hand was on the page last.
   Where a piece went into a game that has a picture, a button leads to it, "Look at the game". Of what was decided only the newest stands on the path, the rest behind a button.
 - "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. Before them stands what is being made now, since when, and since when it is being checked, or mended because something was found.
   A line says what the last pieces took on this computer, and before the first one that it can take an hour or two.
-- "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
-- "Your yes to a plan": whether the studio waits for it, what the other way means, and the button for it. In the card of a plan a tick says the same together with the yes.
-  Below it the same for what they wish in their own words. "Built at once, as you said it" names what was begun so, until it is built.
+- "Tell the studio": a box that is always there. What was sent stands below it with what became of it. A long answer is cut to its beginning, and "Show all" stands below it.
+- "How the studio works with you": a line for each setting, shut, with how it stands in a few words: "Your yes to a plan", the same for what they wish in their own words, whether this computer is kept awake, and whether the browser tells them
+  when there is something to play or to answer. It unfolds where it is to what it means and its button, and stays open as long as they leave it open. When the computer may fall asleep while the studio works, or messages were refused, its line says so.
+  Whatever leads to a setting (`focusOn`) opens its line first. In the card of a plan a tick says the same as the first line together with the yes. "Built at once, as you said it" names what was begun so, until it is built.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was. The button, the one for a program to give away and the picture of the game are there once something of the game itself is (`built`): a ticket that is no sketch
   is done, or its files are not those of the small game in the template any more.

@@ -7,6 +7,7 @@
 //   Flat(() => Dots.Arrow(here));               drawn in Paint    Said(() => Words.Line("..."));  in Write
 // What the words should not show stands in the other parts: begin (what is there before), live (what happens then), ticks (how long).
 // at and place are places, and colours are called as they look. Then: python tools/kit.py show houses
+// Somebody who does not program could wish for it, too? Then it gets its place in catalog/shelf.json, which the page shows them: python tools/kit.py shelf
 
 using System;
 using System.Collections.Generic;
@@ -331,6 +332,8 @@ namespace Game.Runtime
             public static readonly Land Town = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
             public static readonly Chamber Workshop = new Chamber("Hanne", 7000, 4600, Trade.Clocks, Chamber.Door(-2500), Chamber.Window(-300), Chamber.Window(1300), Chamber.Workbench(-600, 90), Chamber.Stove(2500),
                 Chamber.Clock(-1400), Chamber.Shelf(0, 270), Chamber.Table(600, 300), Chamber.Chair(600, 1100, 180), Chamber.Lamp(600, 300));
+            public static readonly Chamber Bakery = new Chamber("Ole", 6000, 4400, Trade.Bakery, Chamber.Door(-2100), Chamber.Stove(1700, 0, 1900), Chamber.Clock(-400, name: "the clock"), Chamber.Window(-300, 90),
+                Chamber.Counter(-300, 700), Chamber.Shelf(300, 270), Chamber.Sacks(2300, 1500), Chamber.Lamp(300, 600));
         }
 
         // ---- the sheets
@@ -459,6 +462,7 @@ namespace Game.Runtime
             ShowShot From(ShowShot one, Vector3 look, Vector3 from, float fov = 40f) { one.Floor = null; one.View = () => (look, from); one.Fov = fov; return one; }
             From(Deep(() => _space.Town(Isle.Harbour), Harbour), new Vector3(0f, 8f, 20f), new Vector3(40f, 60f, 130f));
             From(Deep(() => _space.Town(Isle.Harbour), Harbour, hour: 20.5f), new Vector3(0f, 12f, 4f), new Vector3(2f, 13f, 36f), 50f);
+            From(Deep(() => _space.Town(Isle.Harbour, walls: new[] { white, sand }, roofs: new[] { red }, cloths: new[] { blue }, lean: 2f), Harbour), new Vector3(0f, 12f, 4f), new Vector3(2f, 13f, 36f), 50f);
             Lives day = null;
             From(Deep(() => _space.People(day, 24), () => { Harbour(); _space.Town(Isle.Harbour); day = new Lives(Isle.Town, Isle.Harbour.Houses).Has("Hanne", "6 the market"); day.Start(8); }), new Vector3(0f, 10f, 8f), new Vector3(3f, 15f, 30f), 50f);
             Deep(() => _space.Stall(at, 0f, 1), size: true);
@@ -487,6 +491,40 @@ namespace Game.Runtime
             Deep(() => dial = _space.Thermometer(new Vector3(0f, 0.1f, 0f), 0.9f), live: () => dial.Shows = 0.7f).Words = "_space.Thermometer(at, 0.9f).Shows = 0.7f;";
             Deep(() => dial = _space.Clock(new Vector3(0f, 0.5f, 0f), 0.4f), live: () => dial.Shows = 17.5f).Words = "_space.Clock(at, 0.4f).Shows = 17.5f;";
             Shape(m => m.Things(Trade.Bakery, 3, -1f, 1f, 0.4f));
+
+            Sheet("clocks", "Clocks that go, strike and can be set: _space.Clock(...), and who is met in a house: Doors(...)", 4, 280, 280, new Vector3(0.3f, 0.06f, 1f));
+            Clock clock = null;
+            foreach ((Clocks one, float above) in new[] { (Clocks.Wall, 1.9f), (Clocks.Cuckoo, 1.9f), (Clocks.Case, 0f), (Clocks.Post, 0f), (Clocks.Door, 3.2f), (Clocks.Tower, 9f) }) // at is the middle of its face, or its foot
+                Deep(() => clock = _space.Clock(new Vector3(0f, above, 0f), one, one == Clocks.Door ? -55f : 0f), size: true).Words = "_space.Clock(at, Clocks." + one + ");";
+            Deep(() => clock = _space.Clock(new Vector3(0f, 1.9f, 0f), Clocks.Cuckoo), live: () => { if (Tick == 26) clock.Strike(3); }).Words = "clock.Strike(3);";
+            void Over(ShowShot made, Vector3 look, Vector3 from) { made.Floor = null; made.Fov = 40f; made.View = () => (clock.GlobalTransform * look, clock.GlobalBasis * from); } // before the house that has it
+            void Town() { Harbour(); _space.Town(Isle.Harbour); }
+            Over(Deep(() => clock = _space.Clock("the clock tower"), Town, live: () => clock.Shows = 3.17f), new Vector3(0f, 10.6f, 0f), new Vector3(7f, 2f, 15f));
+            Over(Deep(() => clock = _space.Clock("the bakery"), Town, live: () => clock.Shows = 7.5f), new Vector3(0.6f, -1f, 0f), new Vector3(-6.4f, 0.4f, 4.4f));
+            Turn hands = null;
+            void Bakery() { Girl(); rooms = new Indoors(Isle.Village, Isle.Bakery); rooms.Go("Ole"); clock = _space.Clock(Isle.Bakery, "the clock"); hands = new Turn(-400, -1400, 900, 75, 490, 720); _girl.Go(new Vector3(-0.4f, 0f, -1.45f)); }
+            ShowShot Sets(Action line, bool held, [CallerArgumentExpression(nameof(line))] string words = "")
+            {
+                return Add(new ShowShot { Deep = true, Own = true, Floor = null, Hour = 8.17f, Ticks = 170, Begin = Bakery, Live = () =>
+                {
+                    int x = 0, z = 0, turn = 0; rooms.Goes(ref x, ref z, ref turn); _space.In(rooms, _girl);
+                    hands.Step(-400, -1400, held && Tick == 60, false, Array.Empty<Command>()); line();
+                } }, words);
+            }
+            Sets(() => clock.Turns(hands, _girl), false);
+            Sets(() => clock.Turns(hands, _girl), true).Words = "clock.Turns(hands, _girl);   while she has hold of it";
+            HouseViews houses = null; // who lives in a house that is a file of its own, here ShowHouse at the foot of this file
+            void Met()
+            {
+                Girl(); Harbour();
+                Houses<ShowHouse> all = new Houses<ShowHouse>(); day = all.Live(new Lives(Isle.Town)); rooms = all.Doors(Isle.Harbour.Houses); all.Start(new Rng(1)); day.Start(10); rooms.Go("the bakery");
+                houses = Doors(all.All, _space, _girl); _space.People(day, 24, houses.Who()); _girl.Go(new Vector3(-1.2f, 0f, 1.7f));
+            }
+            Add(new ShowShot { Deep = true, Own = true, Floor = null, Ticks = 170, Begin = Met, Live = () =>
+            {
+                int x = 0, z = 0, turn = 0; rooms.Goes(ref x, ref z, ref turn); day.Step(rooms, -1200, 1700, false); _space.In(rooms, _girl); houses.Live();
+            } }, "_houses = Doors(g.Houses.All, _space, _girl); _space.People(g.Lives, 24, _houses.Who());");
+            Said(() => Words.Watch(17.6f, 480f, 270f, 90f));
 
             Sheet("sky", "The hour: _space.Hour(...), and what falls and floats in three dimensions (once in Begin it stays)", 4, 352, 198);
             void Hours(Action line, float hour, bool paint = false, [CallerArgumentExpression(nameof(line))] string words = "")
@@ -687,5 +725,20 @@ namespace Game.Runtime
         private static Mesh bush { get { Model m = new Model(); m.Pebble(green, new Vector3(0f, 0.35f, 0f), new Vector3(0.42f, 0.42f, 0.42f), 0.15f, 3); return m.Mesh(); } }
         private static Model model { get { Model m = new Model(); m.Block(wood, new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.16f, 2.6f)); m.Turned(brown, new Vector3(0f, 0.63f, 0f), 0.05f, new Vector2(0.4f, 0f), new Vector2(0.52f, 0.5f), new Vector2(0.4f, 1f)); return m; } }
         private static List<Transform3D> way { get { return Enumerable.Range(0, 13).Select(i => i * 0.13f).Select(a => new Transform3D(new Basis(Vector3.Up, -a), new Vector3(3f * Mathf.Cos(a) - 2f, 0.5f, 3f * Mathf.Sin(a) - 1.5f))).ToList(); } }
+    }
+
+    // A house of a town, as a game has it in a file of its own (Assets/Sim/House.cs), and what it has to show (Kit/HouseView.cs).
+
+    public sealed class ShowHouse : House
+    {
+        internal static readonly Chamber Shop = new Chamber("the bakery", 6000, 4400, Trade.Bakery, Chamber.Door(-2100), Chamber.Stove(1700, 0, 1900), Chamber.Clock(-400, name: "the clock"), Chamber.Window(-300, 90),
+            Chamber.Counter(-300, 300), Chamber.Shelf(300, 270), Chamber.Sacks(2300, 1500), Chamber.Lamp(300, 600));
+        public override Chamber[] Rooms { get { return new[] { Shop }; } }
+        public override void Live(Lives lives) { lives.Has("Greta", "6 in the bakery, behind the counter: serves").Has("Ole", "6 in the bakery, at the shelf"); }
+    }
+
+    public sealed class ShowHouseView : HouseView<ShowHouse>
+    {
+        public override (string, Figure)[] Who() { return new[] { ("Greta", Space.Figure(Build.Stout, 5, coat: new Color("f3ead8"), hair: Hair.Bun, skirt: new Color("c8553d"))) }; }
     }
 }

@@ -36,9 +36,11 @@ namespace Game.Runtime
         public struct Second
         {
             public int At, Tick, Draws, Nodes;
+            public int Lost, Resources, Objects; // nodes that are in no picture any more; pictures, sounds, shapes and materials; and all that Godot counts
             public double Fps, Slow, CpuMs, GpuMs, RulesMs; // the slowest frame, and what one frame or one step of the rules takes, in milliseconds
             public double Cpu, Gpu; // percent of the whole processor, and of the time. Gpu is below 0 where no graphics card draws
             public long Memory, Graphics, Triangles, Garbage; // megabytes, megabytes, triangles in a frame, kilobytes a second
+            public double Fresh; // megabytes that the code has made since C# cleared away last: nobody knows yet what of it is rubbish
             public string Where;
             public bool Idle, Last;
 
@@ -48,7 +50,8 @@ namespace Game.Runtime
                 static string As(FormattableString words) { return words.ToString(CultureInfo.InvariantCulture); }
                 return As($"{{\"at\": {At}, \"tick\": {Tick}, \"fps\": {Fps:0.0}, \"slow\": {Slow:0.0}, \"cpu_ms\": {CpuMs:0.00}, \"gpu_ms\": {GpuMs:0.00}, ")
                     + As($"\"rules_ms\": {RulesMs:0.000}, \"cpu\": {Cpu:0.0}, \"gpu\": ") + (Gpu < 0 ? "null" : As($"{Gpu:0.0}"))
-                    + As($", \"memory\": {Memory}, \"graphics\": {Graphics}, \"draws\": {Draws}, \"triangles\": {Triangles}, \"nodes\": {Nodes}, \"garbage\": {Garbage}")
+                    + As($", \"memory\": {Memory}, \"graphics\": {Graphics}, \"draws\": {Draws}, \"triangles\": {Triangles}, \"nodes\": {Nodes}, \"lost\": {Lost}, \"resources\": {Resources}, \"objects\": {Objects}, ")
+                    + As($"\"garbage\": {Garbage}, \"fresh\": {Fresh:0.0}")
                     + (string.IsNullOrEmpty(Where) ? "" : ", \"where\": " + MiniJson.Quote(Where)) + (Idle ? ", \"idle\": true" : "") + (Last ? ", \"last\": true" : "") + "}";
             }
         }
@@ -117,7 +120,7 @@ namespace Game.Runtime
             if (!_measures) return;
             _measures = false;
             RenderingServer.FramePreDraw -= Draws;
-            if (_told && _count > 0) Ends(Stopwatch.GetTimestamp(), true);
+            if (_told) Ends(Stopwatch.GetTimestamp(), true);
             _meter.Stop();
             if (_file == "" || _slowestTape == null) return;
             try { File.WriteAllText(Path.ChangeExtension(_file, ".tape.json"), _slowestTape.ToJson(), new UTF8Encoding(false)); }
@@ -176,8 +179,11 @@ namespace Game.Runtime
             one.Draws = (int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
             one.Triangles = (long)Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame);
             one.Nodes = (int)Performance.GetMonitor(Performance.Monitor.ObjectNodeCount);
+            one.Lost = (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
+            one.Resources = (int)Performance.GetMonitor(Performance.Monitor.ObjectResourceCount);
+            one.Objects = (int)Performance.GetMonitor(Performance.Monitor.ObjectCount);
             one.Where = Where();
-            one.Idle = _idle || last && took < 500.0; // too short to say anything
+            one.Idle = _idle || last && (took < 500.0 || _count == 0); // too short to say anything
             one.Last = last;
             _meter.Take(this, _seconds++, one);
             (double, double) slow = (Math.Round(one.Fps, 1), -Math.Round(one.Slow, 1)); // as tools/pulse.py finds the slowest one in the file
@@ -309,6 +315,7 @@ namespace Game.Runtime
                         one.Cpu = Percent((worked - _worked).TotalSeconds, seconds, System.Environment.ProcessorCount);
                         one.Garbage = Math.Max(0L, (long)((thrown - _thrown - _mine) / 1024.0 / seconds));
                         one.Memory = (long)(Memory() / Mega);
+                        one.Fresh = Math.Max(0L, GC.GetTotalMemory(false) - GC.GetGCMemoryInfo(GCKind.Any).HeapSizeBytes) / Mega;
                         (_clock, _worked, _thrown) = (now, worked, thrown);
                         lock (this) of._lately[number % Pulse.Kept] = one;
                         Done = number + 1;

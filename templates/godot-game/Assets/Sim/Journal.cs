@@ -11,7 +11,9 @@
 //   Journal.Met("Hanne", "She bakes before it is light.");                 whom one has met. A second time with other words it says those
 //   Journal.Clock(g.Day, g.Minute);                      in each tick, in a game with days: from then on each entry has its day and its hour. Minutes since midnight
 //   Journal.Here(X, Z);                                  in each tick, on a Land: where one is. The map shows what one has come near to (sees: 40 metres)
+//   Journal.Here(In.Outside(X, Z));                      the same in a town with rooms that one goes into: in there it is the door of the house (Chamber.cs)
 //   Journal.Here(Places);                                the same in a game with several places: it shows where one has been
+//   Journal.Finds = Lives.Finds;                         in the constructor: whom one has met, the book says where they are at this hour, and who waits has the flag on the map there (Lives.cs)
 //   Journal.Write(w);                                    in Write
 // The same line once more writes nothing new, so it may stand there in every tick. What one has answered in a Talk comes into it by itself.
 //
@@ -57,7 +59,18 @@ namespace Game.Sim
         private int _answers, _day, _minute = -1, _way;
         private long _sum; // of the squares that one has seen
 
+        /// <summary>Where somebody of this name is now: in words, and on the land. null: nobody is called so.</summary>
+        public Func<string, (string Where, int X, int Z)?> Finds;
+
         public Journal(Talk talk = null) { _talk = talk; }
+
+        /// <summary>Where the map has the flag of this wish: where the page said, or where they are who wait for it. null: nowhere.</summary>
+        public (int X, int Z)? Waits(Entry one)
+        {
+            if (one.Chapter != Chapter.Wants || one.Done) return null;
+            if (one.X != Nowhere) return (one.X, one.Z);
+            return one.Who != "" && Finds?.Invoke(one.Who) is (string, int, int) found ? (found.Item2, found.Item3) : ((int, int)?)null;
+        }
 
         public IReadOnlyList<Entry> All { get { return _all; } }
         /// <summary>Does one read in it now?</summary>
@@ -98,6 +111,8 @@ namespace Game.Sim
         public void Clock(int day, int minute) { _day = day; _minute = minute; }
 
         public void Here(Places places) { Places = places; }
+
+        public void Here((int X, int Z) at, int sees = 40) { Here(at.X, at.Z, sees); }
 
         public void Here(int x, int z, int sees = 40)
         {

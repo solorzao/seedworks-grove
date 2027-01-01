@@ -12,6 +12,8 @@ Principles: P5 (evidence: it reads the files of the game itself, so what it says
                                                     one of these alone, whole, by its name or by words out of the name of the test
   python tools/kit.py show                          makes the pictures of docs/kit anew: every call that is seen, once, with its line below. In some minutes
   python tools/kit.py show houses people            these sheets alone. What is on them stands in tools/godot_show.cs
+  python tools/kit.py shelf                         cuts the pictures for "What your game can have" on the page out of these sheets
+  python tools/kit.py shelf railway boat            these alone. Which they are, and from where, stands in catalog/shelf.json
 
 <game_dir> is a game, or a ticket's copy of it. The kit is what every new game has and no game writes anew: the template's own files in
 Assets/Game/Kit, Assets/Game and Assets/Sim, and the helpers of the tests in Assets/Tests and SimTests. In a game that began earlier it is
@@ -328,13 +330,18 @@ def show(names):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="*", help="the folder of a game or of a ticket's copy, and then the files: land talk folk. Or: show")
+    ap.add_argument("names", nargs="*", help="the folder of a game or of a ticket's copy, and then the files: land talk folk. Or: show, or: shelf")
     args = ap.parse_args(argv).names
     game = TEMPLATE
-    if args and args[0] == "show":
+    if args and args[0] in ("show", "shelf"):
         import godot_run
+        import shelf
         try:
-            return show(args[1:])
+            if args[0] == "show":
+                return show(args[1:])
+            wrong = shelf.cut(args[1:])
+            print(wrong or "They lie in dashboard/static/%s." % shelf.PICTURES, file=sys.stderr if wrong else sys.stdout)
+            return 1 if wrong else 0
         except godot_run.Problem as e:  # no Godot here, or a line in godot_show.cs that does not build
             print(e, file=sys.stderr)
             return 1

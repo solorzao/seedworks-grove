@@ -5,7 +5,7 @@
 # however long it takes. It says once a second how far it has come.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--each=<folder>] [--stills=<folder>] [--ended=<number>,<number>...]
-#         [--film=<file.webp> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>] [--kept=<folder>] [--settles=<number>]
+#         [--film=<file.webp> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>] [--kept=<folder>] [--settles=<number>] [--times=<name>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
 # seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
@@ -18,6 +18,8 @@
 # takes only the others. From the second minute on each is laid there at once, for a very busy computer may not even come to the saving.
 # A recorded game goes to --settles ticks before each moment in a few frames. From there on each tick has its own, and what Godot itself moves comes to
 # rest in them, such as sparks: what the game moves tick by tick has missed nothing (godot_tape.cs).
+# With --times a recorded game goes on when all is saved, until there was a second that counts, in a usual window, and nothing waits for the screen: how quickly it
+# runs here, under that name, in the lines that tools/speed.py reads (see tools/godot_styles.cs). Only where a graphics card draws, or STUDIO_CARD pretends one.
 extends SceneTree
 
 const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
@@ -30,6 +32,16 @@ const PATIENCE := 600  # frames without a step of a recorded game
 const STRIDE := 300  # ticks at most in one frame where nobody looks. Between two such frames Godot takes away what the game has let go
 const STILL := 60000  # bytes at most of a picture in the story, and 640 points wide
 const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
+const PROCESSORS := ["llvmpipe", "softpipe", "swiftshader", "basic render"]  # programs that draw in place of a card, as in the kit's Pulse.cs
+const WARMS := 0  # the three parts of timing a game: until the window is at home in its size,
+const COUNTS := 1  # the second that counts when the card is ready, else once more,
+const RESTS := 2  # and until whoever listens has looked at the clock
+const LASTS := [0.4, 1.0, 0.15]  # seconds of each
+const FEW := [1, 4, 1]  # and frames at least
+const LONGEST := 6  # seconds for all of it, as in tools/speed.py
+const MADE := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]  # how many times something was made ready with which the card draws
 
 var _file := ""
 var _fullest := ""
@@ -59,6 +71,16 @@ var _grows := false  # is there a light that takes several frames until it is ri
 var _leap := 1  # so many ticks a recorded game went on in one frame, at most
 var _far := 0  # up to this tick nobody looks, so a recorded game goes there in one frame (godot_tape.cs)
 var _fine := []  # what the game has set, while its three dimensions are drawn coarser
+var _times := ""  # the name under which it is said how quickly the game runs
+var _card := ""  # the graphics card that draws, or nothing
+var _began := 0  # microseconds: when the timing began
+var _since := 0  # and the frame that is timed
+var _part := WARMS
+var _frames: Array[float] = []  # seconds that each of this part took
+var _took := 0.0  # and all of them
+var _after := 0.0  # when this part began: seconds from the beginning, what was made ready until then, and seconds that the game had used the processor
+var _made := 0
+var _worked := 0.0
 
 
 func _initialize() -> void:
@@ -91,14 +113,20 @@ func _initialize() -> void:
 			_kept = word.trim_prefix("--kept=")
 		elif word.begins_with("--settles="):
 			_settles = word.trim_prefix("--settles=").to_int()
+		elif word.begins_with("--times="):
+			_times = word.trim_prefix("--times=")
 		elif word.begins_with("--ticks="):
 			for tick in word.trim_prefix("--ticks=").split(","):
 				_ticks.append(tick.to_int())
 	for tick in _ticks:
 		if _kept != "" and FileAccess.file_exists(_its(tick)):
 			_taken[tick] = Image.load_from_file(_its(tick))
+	var name := RenderingServer.get_video_adapter_name()
 	_slow = (RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU
-			or RenderingServer.get_video_adapter_name().contains("llvmpipe"))  # OpenGL does not say what type it is
+			or PROCESSORS.any(func(one: String) -> bool: return name.containsn(one)))  # OpenGL does not say what type it is, and Windows calls its own program a card
+	_card = OS.get_environment("STUDIO_CARD")
+	if _card == "" and not _slow:
+		_card = name
 	var first := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	if first == null:
 		quit(1)  # Godot has said why
@@ -167,6 +195,8 @@ func _draw(on: bool) -> void:
 # Comes before the nodes of the game have their turn, and the frame is drawn after them. So when it is
 # called for the first time after n frames, the window shows tick n.
 func _process(_delta: float) -> bool:
+	if _since > 0:
+		return _timed()
 	if _recorded:
 		var now := _drawn
 		_waited = 0 if now != _played else _waited + 1
@@ -225,7 +255,57 @@ func _process(_delta: float) -> bool:
 	var error := _save()
 	if error != OK:
 		printerr("ERROR: the picture cannot be saved: ", error_string(error))
-	return true
+	return error != OK or _times == "" or _card == "" or not _recorded or _timed()
+
+
+# The game goes on as it was recorded, with all that it does in a frame, and the clock says how long each frame takes. When a second counts, and why, stands at
+# Times in tools/godot_styles.cs. Returns whether all of it is done.
+func _timed() -> bool:
+	var now := Time.get_ticks_usec()
+	if _since == 0:
+		_draw(true)
+		_coarse(false)
+		root.size = SHEET
+		print("@ times ", LONGEST)
+		_began = now
+		_since = now
+		return false
+	_frames.append((now - _since) / 1e6)
+	_took += _frames[-1]
+	_since = now
+	var all := (now - _began) / 1e6
+	if all + _frames[-1] <= LONGEST and (_took + _took / _frames.size() <= LASTS[_part] or _frames.size() < FEW[_part]):
+		return false  # one more belongs to it
+	if _part == RESTS:
+		return true
+	var worked: float = (Engine.get_meta(&"studio_worked") as Callable).call() if Engine.has_meta(&"studio_worked") else 0.0  # godot_marks.cs
+	var made: int = MADE.reduce(func(sum: int, one: int) -> int: return sum + RenderingServer.get_rendering_info(one), 0)
+	var ready := _part == COUNTS and made == _made and _even()
+	if ready or _part == COUNTS and all + LASTS[COUNTS] >= LONGEST:
+		var its := {"to": _times, "fps": snappedf(_frames.size() / _took, 0.1), "frames": _frames.size(), "ready": ready, "after": snappedf(_after, 0.1),
+			"window": [root.size.x, root.size.y], "card": _card, "computer": OS.get_processor_name()}
+		if worked > 0.0:
+			its["cpu"] = snappedf(100.0 * (worked - _worked) / _took / OS.get_processor_count(), 0.1)
+		print("@ timed ", JSON.stringify(its))
+		_part = RESTS
+	else:
+		print("@ begins")
+		_part = COUNTS
+		_after = all
+		_made = made
+		_worked = worked
+	_frames.clear()
+	_took = 0.0
+	return false
+
+
+# Did these frames stay about as quick as they were? One half of them says it of the other.
+func _even() -> bool:
+	var half := _frames.size() / 2
+	var add := func(sum: float, one: float) -> float: return sum + one
+	var first: float = _frames.slice(0, half).reduce(add, 0.0)
+	var last: float = _frames.slice(_frames.size() - half).reduce(add, 0.0)
+	return first > 0.0 and maxf(first, last) < 1.5 * minf(first, last)
 
 
 # What of the words and bars on it cannot be read (godot_marks.cs, in a game with the kit).

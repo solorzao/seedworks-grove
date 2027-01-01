@@ -217,21 +217,23 @@ def godot_note():
     return main / ".studio" / "godot.txt"
 
 
-def on_its_own(words, said):
-    """Start one of the studio's programs, and wait for nothing: what it prints lies in the file `said`. Nobody who asks for it is asked to stay."""
+def on_its_own(words, said, waited_for=False):
+    """Start one of the studio's programs, and wait for nothing: what it prints lies in the file `said`. Nobody who asks for it is asked to stay.
+    It steps back behind all else, because the next piece is being built meanwhile. Not when it is waited_for: then the person sits before an empty place."""
     import subprocess  # here: the hooks need none of it
     env = {name: value for name, value in os.environ.items() if name not in ("CLAUDECODE", "STUDIO_GOES_ON", *OTHER_AGENTS)}
     with open(said, "wb") as out:
         how = {"cwd": str(studio_root()), "env": {**env, "PYTHONIOENCODING": "utf-8"}, "stdin": subprocess.DEVNULL, "stdout": out, "stderr": out,
                "start_new_session": os.name != "nt"}
-        cmd, quiet = [sys.executable, *map(str, words)], sum(getattr(subprocess, name, 0) for name in ("CREATE_NO_WINDOW", "BELOW_NORMAL_PRIORITY_CLASS"))
+        quiet = ("CREATE_NO_WINDOW",) if waited_for else ("CREATE_NO_WINDOW", "BELOW_NORMAL_PRIORITY_CLASS")
+        cmd, quiet = [sys.executable, *map(str, words)], sum(getattr(subprocess, name, 0) for name in quiet)
         try:  # as in tools/goes_on.py: what the shell started may end with the shell
             its = subprocess.Popen(cmd, creationflags=quiet | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
         except PermissionError:
             its = subprocess.Popen(cmd, creationflags=quiet, **how)
-    if hasattr(os, "PRIO_PROCESS"):  # not on Windows
+    if hasattr(os, "PRIO_PROCESS") and not waited_for:  # not on Windows
         try:
-            os.setpriority(os.PRIO_PROCESS, its.pid, 10)  # the next piece is being built meanwhile, and that goes first
+            os.setpriority(os.PRIO_PROCESS, its.pid, 10)
         except OSError:
             pass
 
