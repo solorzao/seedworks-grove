@@ -2663,14 +2663,13 @@ async function yesToAll(slug, rows, left) {
   }
   sending = false;
   syncWrites();
-  const went = got.filter((g) => g.good), unsent = rows.slice(got.length).map(({ r }) => r.id), names = (list) => and(list).join("");
-  const unsure = got.some((g) => !g.good && !(g.status >= 400 && g.status < 500));
-  const failed = [...got.filter((g) => !g.good).map((g) => g.r.id + ", " + quoted(g.r.ask, 90) + ", did not go through: " + whyNot(g, !went.length, LOOK_LATER).replace(/^Nothing was decided\. /, "").replace(/^R-\d+ cannot be approved: /, "")),
+  const clear = (g) => g.good || (g.status >= 400 && g.status < 500), went = got.filter((g) => g.good), unsent = rows.slice(got.length).map(({ r }) => r.id), names = (list) => and(list).join("");
+  const failed = [...got.filter((g) => !g.good).map((g) => g.r.id + ", " + quoted(g.r.ask, 90) + (clear(g) ? ", did not go through: " : ": ") + whyNot(g, !went.length, LOOK_LATER).replace(/^Nothing was decided\. /, "").replace(/^R-\d+ cannot be approved: /, "")),
     unsent.length ? names(unsent) + (unsent.length === 1 ? " was not sent, and still waits for you." : " were not sent, and still wait for you.") : ""].filter(Boolean);
   if (!went.length) {
     poll();
     if (!box.isConnected) return;
-    const note = el("p", "said f bad" + (unsure ? " unsure" : ""), failed.join("\n"));
+    const note = el("p", "said f bad" + (got.every(clear) ? "" : " unsure"), failed.join("\n"));
     note.setAttribute("role", "alert");
     box.replaceChildren(note);
     intoView(note);
@@ -2681,7 +2680,7 @@ async function yesToAll(slug, rows, left) {
   const tickets = made.flatMap((m) => [...m.build, ...m.play]), yours = made.flatMap((m) => m.play);
   const text = ["It is written down." + (tickets.length ? " " + (went.length === 1 ? "It" : "They") + " became these tickets: " + names(tickets) + ". Nothing in the game changes until they are built." : ""),
     yours.length ? names(yours) + (yours.length === 1 ? " is yours: you play it" : " are yours: you play them") + " once the rest is built." : "",
-    ...went.flatMap(({ answer }) => (answer.lines || []).filter((l) => !/^R-\d+: (approved$|created )/.test(l)).map(plainly)), ...failed, left ? "What you took out stays open, and waits for you." : "", goesOn()].filter(Boolean).join("\n");
+    ...went.flatMap(({ answer }) => (answer.lines || []).filter((l) => !/^R-\d+: (approved$|created )/.test(l)).map(plainly)), goesOn(), ...failed, left ? "What you took out stays open, and waits for you." : ""].filter(Boolean).join("\n");
   settle("You said yes to " + wishes(went.length), text, () => (stateOf(slug) || {}).stopped ? null : goOn(slug, made.flatMap((m) => toBegin(slug, m.id, m.build))), requestsStop(rows.filter((row) => went.some((g) => g.r === row.r)).map((row) => row.x)));
   poll();
 }

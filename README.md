@@ -95,7 +95,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 - see what it is doing, what it does next and how your games stand
 - choose how your game is to look, from three pictures
 - play a quick sketch of it before anything is planned, and say what should be different
-- answer its questions, and say yes or no, and with a no what you want instead
+- answer its questions, and say yes or no, and with a no what you want instead. Wishes that are ready together take one yes
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
 

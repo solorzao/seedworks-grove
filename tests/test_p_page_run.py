@@ -563,7 +563,7 @@ class TestSeveralWishesOneYes(PageCase):
         ids, title, text, decided = self.look(self.wishes(3), """opens(KEY); replies = [done("R-0001", "T-0001"), [409, %s], done("R-0003", "T-0002")]; await yes();
             return [posts.map((p) => p[1].request), settled[0], settled[1], settled[3].all.map((w) => w.id)];""" % json.dumps(why))
         self.assertEqual((ids, title, decided), (["R-0001", "R-0002", "R-0003"], "You said yes to two wishes", ["R-0001", "R-0003"]))
-        self.assertIn("\nR-0002, \u201cWish 2. In my words.\u201d, did not go through: it changed after it was read. Read it again, then decide.\n", text)
+        self.assertIn("\nR-0002, \u201cWish 2. In my words.\u201d, did not go through: it changed after it was read. Read it again, then decide.", text)
         settled, told = self.look(self.wishes(2), """opens(KEY); replies = [[409, %s], [409, %s]]; await yes(); return [settled, answer.textContent];""" % ((json.dumps(why),) * 2))
         self.assertIsNone(settled)  # the card stays, and says it
         self.assertEqual(told.count("did not go through"), 2)
@@ -576,6 +576,7 @@ class TestSeveralWishesOneYes(PageCase):
             self.assertEqual((ids, title, decided, off), (["R-0001", "R-0002"], "You said yes to one wish", ["R-0001"], False), reply)
             self.assertIn("R-0003 and R-0004 were not sent, and still wait for you.", text)
             self.assertIn("R-0002, ", text)
+            self.assertNotIn("did not go through", text)  # nobody knows that
 
     def test_what_has_its_yes_leaves_the_path_at_once_and_the_rest_is_still_there(self):
         for went, left in ((1, ["wait/requests/demo"]), (2, ["wait/request/demo/R-0003"]), (3, [])):
