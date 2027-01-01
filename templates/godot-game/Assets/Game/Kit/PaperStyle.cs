@@ -42,7 +42,7 @@ float reach(float much) { return much; }
 
         private static readonly StringName DriftName = "drift";
 
-        internal override void Each(ShaderMaterial pass, Stage stage) { pass.SetShaderParameter(DriftName, Drift(stage)); }
+        internal override void Each(ShaderMaterial pass, int tick) { pass.SetShaderParameter(DriftName, Drift()); }
 
         // ------------------------------------------------------------ one drawing, cut into its shapes
         private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";

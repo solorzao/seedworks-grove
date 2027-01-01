@@ -46,11 +46,11 @@ void fragment() {
         private static readonly StringName RimName = "rim", DriftName = "drift";
         private float _rests;
 
-        internal override void Each(ShaderMaterial pass, Stage stage)
+        internal override void Each(ShaderMaterial pass, int tick)
         {
-            _rests = Mathf.MoveToward(_rests, stage.Runner?.Resting == true ? 1f : 0f, 0.05f);
-            pass.SetShaderParameter(RimName, Mathf.Max(Ease.Out(_rests), 1f - Mathf.SmoothStep(150f, 330f, stage.Tick)));
-            pass.SetShaderParameter(DriftName, Drift(stage));
+            _rests = Mathf.MoveToward(_rests, Its?.Runner?.Resting == true ? 1f : 0f, 0.05f);
+            pass.SetShaderParameter(RimName, Mathf.Max(Ease.Out(_rests), 1f - Mathf.SmoothStep(150f, 330f, tick)));
+            pass.SetShaderParameter(DriftName, Drift());
         }
     }
 }
