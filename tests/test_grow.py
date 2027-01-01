@@ -28,6 +28,14 @@ TALK = "## The owl wakes\n(not in the game yet)\nOwl: Who is there?\n"
 
 
 class NameTests(unittest.TestCase):
+    def test_a_type_within_another_one_or_in_a_text_is_no_type_of_the_file(self):
+        self.assertEqual({"A", "B"}, grow.types('namespace X\n{\n  // class C\n  class A { class D { } string s = "}class E "; }\n  enum B { }\n}\n'))
+        self.assertEqual({"A", "B"}, grow.types("namespace X;\nclass A { class D { } }\nrecord struct B(int Of);\n"))
+
+    def test_what_a_type_of_the_studio_calls_so_keeps_its_name(self):
+        self.assertEqual('Words.Talk(g.OwlTalk); x = OwlTalk.On ? "Talk" : $"{g.OwlTalk} Talk"; // Talk',
+                         grow._named('Words.Talk(g.Talk); x = Talk.On ? "Talk" : $"{g.Talk} Talk"; // Talk', {"Talk": "OwlTalk"}, {"Words", "Talk"}))
+
     def test_the_game_is_called_by_a_good_word_out_of_its_short_name(self):
         for slug, name in (("owl-and-fireflies", "Owl"), ("lantern-fox", "LanternFox"), ("the-keepers-island", "KeepersIsland"), ("frog", "Frog"),
                            ("2048", "The2048"), ("the", "The"), ("a-walk-in-the-snow", "Walk")):
@@ -185,6 +193,62 @@ class LaidTests(Grown):
         self.assertTrue(self.read(name).endswith("// of the sketch\n"))
         self.assertTrue(self.read(other).endswith("// of a newer studio\n"))
         self.assertIn("`%s` of the sketch was not taken" % other, self.read("tickets/T-0001.md"))
+
+
+LAND = """namespace Game.Sim
+{
+    public enum Carry { None, Jar }
+    public sealed class Number { public int Talk = 1; }
+    /* Talk of it */
+    public sealed class Land
+    {
+        public sealed class Places { }
+        public readonly Number Numbers = new Number();
+        public Carry Carry;
+        public int High(Land other) { return $"Land {(int)other.Carry}: {Numbers.Talk}".Length + "Land ahoy".Length; } // Land
+    }
+}
+"""
+
+
+class TwinTests(Grown):
+    """Between the sketch and the first ticket the studio was brought up to date: it has a Land, a Carry and a Number for every game now, and so has the sketch."""
+    BROUGHT = ("Land", "Doings", "Numbers", "Places", "Touch")
+
+    def setUp(self):
+        with mock.patch.object(godot_run, "LEFT_OUT", shutil.ignore_patterns(*(name + ".cs*" for name in self.BROUGHT))):
+            super().setUp()
+        for name in self.BROUGHT:
+            for its in (self.root / "templates/godot-game", self.game):
+                for more in (".cs", ".cs.uid"):
+                    shutil.copy2(REPO / "templates/godot-game/Assets/Sim" / (name + more), its / "Assets/Sim")
+        self.stage("T-0003", "building")
+        rules = re.sub(r"(?s) +// HERE: the numbers.*?N = Numbers.With\(tuning\); }\n", "        public readonly Land Land = new Land();\n",
+                       (self.sketch / grow.RULES).read_text(encoding="utf-8"))
+        rules = re.sub(r'N\["(\w+)"\]', lambda m: {"speed": "5200", "glide": "8", "reach": "97", "seconds": "9"}[m[1]], rules)
+        rules = rules.replace('w.Int("found", Found);', 'w.Int("found", Found); w.Int("Land", Land.High(Land));')
+        factory = (self.sketch / grow.FACTORY).read_text(encoding="utf-8")
+        write(self.sketch, {"Assets/Sim/Land.cs": LAND, grow.RULES: rules, grow.FACTORY: factory.replace("new Sketch(tuning)", "new Sketch()").replace(
+            "return Sketch.Numbers;", "return new KeyValuePair<string, int>[0];")})
+        self.yes("save", "T-0003", "-m", "a land of its own", role="builder")
+        self.stage("T-0003", "done")
+        self.yes("create", "T-0001")
+
+    def test_what_the_studio_has_for_every_game_by_now_gets_another_name_in_the_sketch(self):
+        self.assertIn("public static Part Isle(", self.read("Assets/Sim/Land.cs"), "the studio's own")
+        self.assertEqual(LAND.replace("sealed class Number ", "sealed class PongNumber ").replace("Number Numbers = new Number()", "PongNumber Numbers = new PongNumber()")
+                         .replace("class Land", "class PongLand").replace("(Land other)", "(PongLand other)").replace("enum Carry", "enum PongCarry")
+                         .replace("public Carry Carry", "public PongCarry PongCarry").replace("other.Carry", "other.PongCarry"), self.read("Assets/Sim/PongLand.cs"))
+        self.assertIn('w.Int("Land", PongLand.High(PongLand));', self.read("Assets/Sim/PongGame.cs"), "what is said and what is written down stays")
+        evidence = records.section_text(self.read("tickets/T-0001.md"), "Evidence")
+        self.assertIn("`Land` of the sketch is called `PongLand` here", evidence)
+        self.assertIn("first its numbers, a list as in", evidence)
+
+    @unittest.skipUnless(shutil.which("dotnet"), "needs .NET")
+    def test_it_builds(self):
+        mock.patch.stopall()
+        red = grow.record(self.copy_of("T-0001"), 500)
+        self.assertFalse([line for line in red if not line.startswith("red: ")], red)
 
 
 class RecordTests(Repos):

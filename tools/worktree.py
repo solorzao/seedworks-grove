@@ -1768,12 +1768,12 @@ def lay_grown(place, sketch, copy):
         given = {in_game(place, path): (its.folder / path).read_bytes() for path in files_of(its.folder, tip, deep) if (its.folder / path).is_file()}
         changed = {in_game(place, change.path) for change in between(its.folder, begun, tip)}
         found = sketch_tool.numbers(its.game)
-        came, own, left = grow.lay(copy.game, name, given, changed, lambda path: (git(
+        came, own, left, other = grow.lay(copy.game, name, given, changed, lambda path: (git(
             its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode("utf-8", "surrogateescape"), found)
         wrong = grow.record(copy.game)
         file = copy.game / "tickets" / (copy.ticket + ".md")
         text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(
-            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in given[grow.RULES], found, left))
+            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in (copy.game / ("Assets/Sim/%sGame.cs" % name)).read_bytes(), found, left, other))
         records.write_atomic(file, text.encode("utf-8"))
     except OSError as e:
         raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
