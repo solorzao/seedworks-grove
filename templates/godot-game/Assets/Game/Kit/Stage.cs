@@ -6,6 +6,8 @@
 // Stage (what the view is: public sealed partial class OwlView : Stage)
 //   Begin, Live, Paint, Write  once; after each tick of the rules; the world in each frame; the words above it. Tick and Time count on for ever
 //   Glide(place) Look Zoom     the camera, only if the world is larger than the picture (Wide = 3000f in Begin: how wide)      Shake(8f)   the picture shakes
+//   Show(place, 2400f)         the great moment: the camera goes there and sees so much, and numbers and hints fade. Between(a, b) near while two talk (their faces).
+//                              Open(tower, 1400f, g.Walked > 0) the first seconds. Each in Live in place of Glide, as long as it lasts: Kit/Scene.cs
 //   Way(g.Places)              only in a game with several places, a file for each: Kit/PlaceView.cs, and Assets/Sim/Places.cs for the rules
 //   Fill(above, below)         the whole window in a colour; Art.Fill("sky") does it with a picture     Edges(color)   beside a picture that ends at 960 x 540
 //   Kept.On();                 in Begin, in a game that takes longer than a few minutes: who closes it goes on there the next time (Kept.cs)
@@ -22,11 +24,9 @@
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
 //   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump;
 //                                                 Words.Boards = true puts a board under each: over a bright or restless picture
-//   Every language, but no emoji: these lie over each other or are missing. Draw an SVG
-//   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
-//   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters)   somebody speaks, on a board at the top (y: 380 puts it below). All that is said stands in Assets/Talk.txt
+//   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint. Every language, but no emoji: draw an SVG
+//   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters)   somebody speaks, on a board at the top (y: 380 puts it below; numbers there only while !g.Talk.On). All that is said stands in Assets/Talk.txt
 //                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says.
-//                                                 It lies over what stands at the top: draw numbers and hints there only while !g.Talk.On
 //   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
 // Dots (in the world; from Live, but Dot, Arrow and Under from Paint)
 //   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)
@@ -203,6 +203,7 @@ namespace Game.Runtime
                 Dots.Step();
                 Weather.Step();
                 Live();
+                Staged.Step();
                 Ticked?.Invoke(Tick);
                 Sounds.Step();
             }
@@ -218,9 +219,11 @@ namespace Game.Runtime
             _lamps = 0;
             _light?.Clear();
             Vector2 look = Look;
+            float zoom = Zoom;
             bool along = !float.IsNaN(Along);
+            Stages(along ? 0f : Staged.Part);
             if (along) Look.X = Along;
-            Art.Begin(window * 0.5f - (Look + shaken) * scale * Zoom, scale * Zoom);
+            Art.Begin(window * 0.5f - (Look + shaken) * scale * Zoom, scale * Zoom, Zoom);
             Words.Screen.Begin(new Vector2(W, H));
             Words.Screen.Bright = true;
             Words.Tick = Tick;
@@ -229,7 +232,7 @@ namespace Game.Runtime
             Art.Bright = true;
             Dots.Draw(Words);
             if (!along) { Write(); PaintWay(); }
-            Look = look;
+            (Look, Zoom) = (look, zoom);
             if (_dark) _light.Reckon(_night, window);
             if (_dark && !_lit) _day = Material;
             if (_dark != _lit) Material = _dark ? _light.Material : _day;

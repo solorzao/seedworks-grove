@@ -17,6 +17,9 @@ namespace Game.Runtime
         /// <summary>Draws on the screen, where no camera moves it: Words.Screen.Draw("heart", new Vector2(40, 90)).</summary>
         public readonly Art Screen;
         public int Tick;
+        /// <summary>How much of numbers and hints is seen: 0 while a great moment is shown (Scene.cs). For what a view draws itself on the screen.</summary>
+        public float Loud { get { return Screen.Loud; } }
+        internal int Above = -9; // the tick in which the camera has left the room above the faces to the board
         private int _quiet;
         private string _says = "";
         private List<string> _rows;
@@ -61,6 +64,8 @@ namespace Game.Runtime
         public void Talk(string who, string says, int letters, float y = 24f)
         {
             if (says == "") { _quiet = Tick; return; }
+            using Art.Aloud stays = new Art.Aloud(Screen);
+            if (Above >= Tick - 1) y = 24f;
             float show = Mathf.Min(1f, (Tick - _quiet) / 10f);
             if (says != _says) { _says = says; _rows = Rows(says); }
             y = Mathf.Min(y, Stage.H - 168f) - 30f * (1f - Ease.Out(show));
@@ -113,6 +118,7 @@ namespace Game.Runtime
         /// key: what begins the next round, "Space: once more".</summary>
         public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float y = 262f)
         {
+            using Art.Aloud stays = new Art.Aloud(Screen);
             float show = Mathf.Min(1f, ticks / 14f);
             y += (1f - Ease.Back(ticks / 26f)) * 70f;
             float Fits(string words, float size) { return Mathf.Min(size, size * 800f / Mathf.Max(1f, Wide(words, size))); } // smaller, if it is very long
@@ -129,6 +135,7 @@ namespace Game.Runtime
         /// <summary>A rounded board of its own, for what the others do not have.</summary>
         public void Rounded(Rect2 box, float round, float show = 1f)
         {
+            show *= Loud;
             _board.BgColor = new Color(Board, Board.A * show);
             _board.ShadowColor = new Color(Shade, 0.2f * show);
             _board.SetCornerRadiusAll((int)round);
@@ -148,6 +155,8 @@ namespace Game.Runtime
         /// <summary>The same as the first Say, with any Art: with that of the world the words go along with the camera.</summary>
         public void Say(Art art, string words, float x, float y, float size, Color color, float lies, bool shadow)
         {
+            if (art == Screen) color.A *= Loud;
+            if (color.A <= 0f) return;
             int made = Mathf.Max(8, 4 * Mathf.CeilToInt(size / 4f)); // few sizes, and drawn smaller: a size of its own in every frame would be slow
             float by = size / made, sharp = art.Stage.Scale.X;
             Vector2 at = new Vector2(-Wide(words, made) * lies, 0f);

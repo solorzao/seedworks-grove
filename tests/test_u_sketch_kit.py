@@ -81,7 +81,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -358,6 +358,7 @@ def _line(theme):
 
 
 KEYS = """using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -495,6 +496,8 @@ public sealed partial class KeysTest : SceneTree
             evening.Dark = false; await Frames(3);
             Look("and the day is as it was", evening.Material == evening.Own);
             evening.Free();
+            List<string> once = await Moments(true), twice = await Moments(false);
+            Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
             Look("and another one begins", game.Phase == Phase.Waiting);
             Settings.Load(OS.GetUserDataDir());
@@ -503,6 +506,91 @@ public sealed partial class KeysTest : SceneTree
             Quit(0);
         }
         catch (Exception e) { GD.PrintErr("ERROR: " + e.Message); Quit(1); }
+    }
+
+    private async Task<List<string>> Moments(bool look)
+    {
+        SimRunner runner = new SimRunner(); Root.AddChild(runner);
+        Moment m = new Moment { Runner = runner }; Root.AddChild(m);
+        void Look(string what, bool so) { if (look) KeysTest.Look(what, so); }
+        async Task Until(int tick) { while (m.Ticks < tick) await Frames(1); }
+        await Until(20);
+        Look("the game begins with what it is about, at once", Mathf.Abs(m.Seen.X - m.Tower.X) < 1f && m.Near < 0.7f && m.Eye.X > 15f && m.Loud == 0f);
+        m.Walks = true; await Until(100);
+        Look("the first step leads to who walks, and the words come back", m.Seen == Moment.Fox && m.Near == 1f && m.Loud == 1f && m.Eye == m.Behind);
+        m.Walks = false; m.Does = 1; await Until(170);
+        Look("all that matters is seen, down to the foot of the picture, and numbers and hints are gone", Mathf.IsEqualApprox(m.Near, 0.4f) && Mathf.IsEqualApprox(m.Seen.Y + 270f / m.Near, 540f) && m.Loud == 0f && m.Arrows == 0f);
+        Look("what is said stays meanwhile", m.Said == 1f);
+        Look("who stands near turns the head to it, and has her own eyes again after it", m.Head().DistanceTo(m.Before) > 0.3f && m.Girl.Eyes == null);
+        m.Does = 0; await Until(240);
+        Look("and afterwards the camera is back, and so are the words", m.Seen == Moment.Fox && m.Near == 1f && m.Loud == 1f && m.Arrows == 1f && m.Eye == m.Behind && m.Head().DistanceTo(m.Before) < 0.05f);
+        m.Does = 2; await Until(330);
+        Look("in a talk both faces are below the board", m.Faces.All(at => at.X > 100f && at.X < 860f && at.Y > 190f && at.Y < 480f));
+        Look("and on a slope as well, with no hill between", m.Eye.Y > m.Isle.High(m.Eye.X, m.Eye.Z) + 0.3f && m.Deep.All(at => at.X > 100f && at.X < 860f && at.Y > 190f && at.Y < 480f));
+        m.Does = 3; await Until(420);
+        Look("from one moment to the next it glides", m.Farthest < 1.2f);
+        m.Does = 0; await Until(640);
+        Look("the beginning comes only once", m.Seen == Moment.Fox && m.Eye == m.Behind);
+        List<string> all = m.All;
+        m.Free(); runner.Free();
+        return all;
+    }
+
+    private sealed partial class Moment : Stage
+    {
+        public static readonly Vector2 Fox = new Vector2(700f, 270f);
+        public Vector2 Tower = new Vector2(2000f, 200f), Seen;
+        public Vector3 Eye, Behind, Before;
+        public Vector2[] Faces = new Vector2[2], Deep = new Vector2[2];
+        public Space Isle;
+        public Figure Girl, Man;
+        public float Near, Loud, Arrows, Said, Farthest;
+        public bool Walks;
+        public int Does;
+        public readonly List<string> All = new List<string>();
+        public int Ticks { get { return Tick; } }
+        public Vector3 Head() { return Girl.GetChild(0).GetChild<Node3D>(1).GlobalBasis.Z; }
+
+        protected override void Begin()
+        {
+            Wide = 5000f;
+            Isle = new Space(); AddChild(Isle);
+            Isle.Land(new Land(200, 3, Land.Isle(0, 0, 150, 4), Land.Hill(0, 20, 60, 26)), Colors.Green, Colors.Wheat, Colors.Gray);
+            Girl = Isle.Figure(Build.Child, 3); Man = Isle.Figure(Build.Grown, 4);
+        }
+
+        protected override void Live()
+        {
+            Glide(Fox, 1f);
+            Vector3 her = Isle.At(0, 60000), him = Isle.At(1500, 58500);
+            Girl.Go(her, face: him); Man.Go(him, face: her);
+            Isle.Glide(her, new Vector3(0f, 4f, 9f), 1f);
+            if (Tick < 3) Behind = Isle.Camera.Position;
+            Vector2 a = new Vector2(600f, 380f), b = new Vector2(800f, 400f);
+            Vector3 eye = Isle.Camera.Position;
+            if (Does == 1) { Show(new Vector2(2500f, 300f), 2400f); Isle.Show(Isle.At(40000, 60000, 3f), 60f); }
+            else if (Does == 2) { Between(a, b); Isle.Between(Girl.Head, Man.Head); }
+            else if (Does == 3) Isle.Show(Man.Head, 5f);
+            Open(Tower, 1500f, Walks); Isle.Open(Isle.At(30000, 60000), 20f, Walks);
+        }
+
+        protected override void Paint()
+        {
+            if (Tick > 100 && Tick < 110) Before = Head();
+            (Seen, Near, Arrows) = (Look, Zoom, Dots.Loud);
+            if (Does == 3) Farthest = Mathf.Max(Farthest, Eye.DistanceTo(Isle.Camera.Position));
+            Eye = Isle.Camera.Position;
+            Faces[0] = (new Vector2(600f, 380f) - Look) * Zoom + new Vector2(480f, 270f); Faces[1] = (new Vector2(800f, 400f) - Look) * Zoom + new Vector2(480f, 270f);
+            if (Does == 2) { Deep[0] = Isle.On(Girl.Head); Deep[1] = Isle.On(Man.Head); }
+            if (All.Count < Tick) All.Add(Tick + " " + Look + Zoom + Isle.Camera.Transform + Head());
+        }
+
+        protected override void Write()
+        {
+            Loud = Words.Loud;
+            using Art.Aloud stays = new Art.Aloud(Words.Screen);
+            Said = Words.Loud;
+        }
     }
 
     private sealed partial class Evening : Stage
@@ -551,7 +639,7 @@ class InGodotTests(unittest.TestCase):
         ran = godot_run.windowless(GODOT, folder / "made", "--fixed-fps", "60", "--script", "res://Assets/Tests/KeysTest.cs", timeout=60,
                                    log=folder / "godot.log", also=godot_run._apart(folder / "home"))
         self.assertIsNone(godot_run.verdict(ran, "the game"), ran.out + ran.err)
-        self.assertEqual(ran.out.count("\nso: "), KEYS.count("Look(\"") + 3, ran.out)  # one of them looks at four keys
+        self.assertEqual(ran.out.count("\nso: "), KEYS.count(" Look(\"") + 3, ran.out)  # one of them looks at four keys
 
 
 if __name__ == "__main__":

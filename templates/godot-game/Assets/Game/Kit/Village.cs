@@ -360,6 +360,7 @@ void fragment() {
     public sealed partial class Mark : MeshInstance3D, ILive
     {
         private static Mesh _shape;
+        internal static float Loud = 1f; // while a great moment is shown there are none
         private Vector3? _at;
 
         public Mark()
@@ -381,7 +382,7 @@ void fragment() {
             _at ??= Position;
             float hop = Mathf.Abs(Mathf.Sin(tick * 0.055f));
             Position = _at.Value + Vector3.Up * 0.12f * hop;
-            Scale = new Vector3(1f + 0.12f * (1f - hop), 0.9f + 0.1f * hop, 1f + 0.12f * (1f - hop));
+            Scale = new Vector3(1f + 0.12f * (1f - hop), 0.9f + 0.1f * hop, 1f + 0.12f * (1f - hop)) * Mathf.Max(0.001f, Loud);
             Rotation = new Vector3(0f, tick * 0.03f, 0f);
         }
     }
