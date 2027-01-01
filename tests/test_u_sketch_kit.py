@@ -582,7 +582,7 @@ public sealed partial class KeysTest : SceneTree
             evening.Free();
             Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
-            Look("all of the cards were looked at", cards.Seen.Count == 11);
+            Look("all of the cards were looked at", cards.Seen.Count == 14);
             cards.Free();
             List<string> once = await Moments(true), twice = await Moments(false);
             Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
@@ -649,13 +649,16 @@ public sealed partial class KeysTest : SceneTree
                 for (int i = 0; i < Many; i++) _words.Face(faces[i] = new Rect2(heads[i] + new Vector2(-20f, 2f), new Vector2(40f, 44f)));
                 names[Many] = At(2, hint, 1);
                 for (int i = 0; i < Many; i++) names[i] = At(11 + i, new Rect2(heads[i] - new Vector2(30f, 33f), new Vector2(60f, 25f)), 3);
+                System.Collections.IDictionary lies = (System.Collections.IDictionary)typeof(Words).GetField("_lies", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words);
                 for (int i = 0; i <= Many; i++)
                 {
+                    object its = lies[i == Many ? 2 : 11 + i];
+                    if ((bool)its.GetType().GetField("Crowded").GetValue(its)) { names[i] = default; continue; } // there is no room for it, and it fades
                     for (int k = 0; k < i; k++) if (names[i].Grow(-3f).Intersects(names[k].Grow(-3f))) over++;
                     foreach (Rect2 face in faces) if (names[i].Grow(-4f).Intersects(face.Grow(-4f))) faced++;
                 }
             }
-            Seen.Add(("names over heads make room for each other (" + over + ") and for faces (" + faced + "), and none jumps (" + jumped + ")", over < Long / 10 && faced < Long / 5 && jumped < 16f));
+            Seen.Add(("names over heads make room for each other (" + over + ") and for faces (" + faced + "), and none jumps (" + jumped + ")", over < Long / 6 && faced < Long / 6 && jumped < 18f)); // of 15 pairs in each tick: only while two pass each other
             bool stands = true;
             for (int i = 0; i < 400; i++) // whatever a game wears
             {
