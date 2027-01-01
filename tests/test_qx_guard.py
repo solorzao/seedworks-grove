@@ -1,8 +1,21 @@
 """Who decides: how the story goes and which version of a model goes into the game are the person's alone (C3, C19)."""
+import contextlib
+import io
+import os
 import unittest
 from unittest import mock
 
+import test_n_shell_guard
 import test_qr_rounds
+import test_qr_shelf
+import test_qr_tale
+import test_qr_ways
+from studio_case import a_run
+
+import factory_common as fc
+import question
+import story
+import versions
 import worktree
 
 
@@ -16,6 +29,29 @@ class WhatGoesIntoTheGame(test_qr_rounds.Rounds):
         with mock.patch.object(worktree, "taken_by_them"):
             self.yes("verify", "T-0003", role="qa")  # a yes from before there was this rule
         self.no("land", "T-0003", says=("BLOCKED [C19]",))
+
+    def test_a_line_that_an_agents_program_wrote_into_the_log_takes_no_version(self):
+        self.two()
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
+            fc.emit("model.taken", "hanne/1a: a shorter skirt", project="pong", actor="human", ticket="T-0003", data={"model": "hanne", "version": "1a", "laid": "x"})
+        self.assertEqual(self.now()["taken"], "")
+        self.click(self.asked(), "v1a")
+        self.assertEqual(self.now()["taken"], "1a")
+
+    def test_a_story_that_was_changed_in_a_tickets_copy_is_not_saved_there(self):
+        """A program of an agent's own can write into its copy, and a landing would bring that into the game."""
+        line = self.game / "docs" / "story.txt"
+        line.write_text(test_qr_tale.TALE, encoding="utf-8")
+        story.change(self.game, {"do": "out", "moment": "the-old-poster"})
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the story")
+        self.yes("create", "T-0001")
+        copy = self.copy_of("T-0001")
+        for role in ("tech-lead", "designer", "builder", "qa"):
+            (copy / "docs" / "story.txt").write_text(test_qr_tale.TALE, encoding="utf-8")
+            code, said = self.tool("save", "T-0001", "-m", "a better story", role=role)
+            self.assertEqual(code, 1, role + said)
+            self.assertIn("BLOCKED [C3]", said)
 
 
 if __name__ == "__main__":

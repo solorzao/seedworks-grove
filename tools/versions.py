@@ -61,7 +61,7 @@ def _about(slug, events=None):
         if e.get("project") == slug:
             if e.get("type") == "project.created":
                 found = []
-            elif e.get("type") in ("model.begun", "model.kept", "model.taken"):
+            elif e.get("type") in ("model.begun", "model.kept") or e.get("type") == "model.taken" and e.get("actor") == "human":  # nobody else takes one
                 found.append(e)
     return found
 
