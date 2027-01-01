@@ -73,8 +73,8 @@ class TestPageFile(unittest.TestCase):
     def test_the_game_stands_large_before_all_that_was_settled(self):
         """Nothing waited, and the wide side of the page was empty but for a bench, while the picture of the game stood far down, as wide as a hand."""
         show = self.page.split('\nsection("show", ')[1].split("\n});\n")[0]
-        self.assertIn("first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(),", show)  # what waits for the person comes before it
-        self.assertIn("path.insertBefore(box, d.first ? path.firstElementChild : byId(\"next\").nextElementSibling);", show)
+        self.assertIn("const isCalm = () => !stops().some((s) => !s.quiet) && !just && !away() && !nextStep();", self.page)  # what waits for the person comes before it
+        self.assertIn("left = calm ? [...play, ...now] : [...now, ...play]", self.made("orderOf"))  # see also test_uu_calm.py
         self.assertIn("d.album.filter((one) => one !== big)", show)  # and no picture is there twice: not among the small ones, and not in the grove
         self.assertIn("large: isLarge(selected),", self.page)
         self.assertIn("at ? [d.large ? null : lookOf(g), sketchBox(g, d.above),", self.page)
