@@ -2139,6 +2139,15 @@ class GodotRunTests(TempFolder):
         self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
         self.caught("the picture is drawn (the view was drawn")
 
+    def test_nothing_but_a_light_is_there_in_three_dimensions(self):
+        self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
+        self.change("Assets/Game/PongView.cs", "_art = new Art(this);", "_art = new Art(this); AddChild(new Camera3D()); AddChild(new OmniLight3D());")
+        self.caught("the picture is drawn (the view was drawn")
+
+    def test_what_is_done_stands_a_tick_late_on_the_tape(self):
+        self.change("Assets/Game/SimRunner.cs", "Tape.Add(World.Tick, ", "Tape.Add(World.Tick + 1, ")
+        self.caught("the recorded tape ends in the same state (in the middle of the game")
+
     def test_a_picture_that_godot_cannot_draw(self):
         """The game may show it only at its end, and nobody would know before."""
         shutil.copyfile(self.game / "Assets/Art/ball.svg", self.game / "Assets/Art/won.svg")

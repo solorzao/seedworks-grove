@@ -1,7 +1,13 @@
 // Controls: C8 (boot smoke, Godot tier).
 // What holds for every game, whatever it is: no ticket has to touch or read this file. A game's own tests lie in BootTest.cs,
 // which says in Play how the rules can be made to hear something, and may say in Look what has to be on a picture.
-// Behind "helpers" below stands what those tests use: Heard, Seconds, Ticks, Press, Tap, Click, Type, Restart, NewFile, Only, Under, DrawnBy, Check.
+// Those tests use, each with an await where it says so, what stands behind "helpers" below:
+//   _runner.World.Sim, _runner.World.Tick, _runner.Tape   the game that runs. Each test begins with a new one
+//   await Ticks(10, "what is wrong if they do not come"), await Seconds(0.2), await Frames(2)
+//   Press(Key.W, true) and false; await Tap(Key.W): down and up at once, which a game that only looks at held keys does not see
+//   Press(place, true) and false for the mouse; await Click(control), await Type("text"), await Heard(): Play(true) until the rules know
+//   await Restart("--tuning=" + NewFile("a.json", "{...}")); Only<T>(node), Under<T>(node): children; DrawnBy(item): where it has drawn
+//   Check(ok, "what is wrong otherwise")
 //
 // Rule: "it compiles" is not "it boots". This loads the scene the project starts with, lets the
 // game build itself and run in real time, and looks at it from outside: the game does not know it
@@ -152,7 +158,7 @@ namespace Game.Tests
             int drawn = 0;
             foreach (CanvasItem item in flat) item.Draw += () => drawn++;
             await Seconds(0.3);
-            if (Root.GetCamera3D() == null || !Under<VisualInstance3D>(CurrentScene).Any(item => item.IsVisibleInTree())) // no game in three dimensions
+            if (Root.GetCamera3D() == null || !Under<GeometryInstance3D>(CurrentScene).Any(item => item.IsVisibleInTree())) // no game in three dimensions
             {
                 Check(drawn > 1, "the view was drawn " + drawn + " times in 0.3 seconds");
                 Check(flat.Any(item => IsInstanceValid(item) && DrawnBy(item).HasArea()), "the view draws nothing");
@@ -198,6 +204,8 @@ namespace Game.Tests
         {
             await Heard();
             await Seconds(0.3);
+            // Now too: a command that is a tick late on the tape can lead to the same place in the end.
+            Check(_runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "in the middle of the game the replay of the tape is in another state than the game");
             Play(false);
             await Seconds(0.3);
             Tape tape = Tape.FromJson(_runner.Tape.ToJson());
