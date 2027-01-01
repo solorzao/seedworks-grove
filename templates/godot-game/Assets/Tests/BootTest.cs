@@ -54,6 +54,12 @@ namespace Game.Tests
             int stood = pong.Paddle1Y, tick = _runner.World.Tick;
             await Tap(Key.W);
             Check(pong.Paddle1Y < stood && _runner.World.Tick == tick + 2, "a short press did not reach a game that stands still");
+            Window.WindowInputEventHandler pauses = e => _runner.Paused |= e is InputEventKey k && k.Pressed;
+            Root.WindowInput += pauses;
+            await Tap(Key.P); // a key that pauses the game: that is no step which fails
+            Root.WindowInput -= pauses;
+            Check(_runner.Paused && _runner.World.Tick == tick + 2, "a short press that pauses the game made a step of it");
+            _runner.Paused = false;
         }
 
         private async Task Moves(PongGame pong, Key key, int direction)
