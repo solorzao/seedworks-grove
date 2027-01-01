@@ -17,19 +17,19 @@ All this comes from trials on 2026-12-31 and in the night after it. A program to
 never really played, so nobody knows yet whether the games are fun. The pictures of the games are as the games draw them. For them too
 a program pressed the keys.
 
-**Typed:** "A game where you stack pancakes. They fly out of the pan one after the other, I move the plate underneath, and the tower gets
-taller and taller and wobbles more and more. When it tips over, the round is done."
+**Typed:** "An owl flies through a dark forest at night. With one key it beats its wings, and it must not hit the branches. It catches
+fireflies, and each one makes it glow a bit brighter, so that I see further ahead. Without fireflies it gets darker and darker."
 
 **Five and a half minutes later** the page showed three pictures of how the game may look. One click chooses.
 
-![Three pictures of the same game, each with its name: a bright kitchen in the morning, a pink cartoon kitchen where the pancakes have faces, and a dark blue kitchen at night. Below them: None of these](docs/pictures/three-looks.png)
+![Three pictures of the same game, each with its name and a sentence: Soft night, with a golden owl in a misty blue forest, Paper cut-outs, and Stained glass. Below them: None of these](docs/pictures/three-looks.png)
 
-**Eleven and a half minutes after the sentence** there was a quick sketch of the game to play: one whole round, in the kitchen that had been
-chosen. Until then the page asks twice: for one of the pictures, and before that with a form of ten questions, where one click takes everything
-that the studio suggests. The last of them is the first of your four decisions: whether the studio begins with this game. (In that trial the
-decision still came on a card of its own.)
+**Nine and a half minutes after the sentence** there was a quick sketch of the game to play: one whole round, in the picture that had been
+chosen. The plan for the real game stood on the page twenty seconds later. Until then the page asks twice: for one of the pictures, and before
+that with a form of about ten questions, where one click takes everything that the studio suggests. The last of them is the first of your four
+decisions: whether the studio begins with this game.
 
-![Three moments of the game in the bright kitchen: 7 pancakes on the plate, 20 with the next one in the air, and 36 that lean far to one side, with red lines of warning](docs/pictures/pancake-sketch.png)
+![A short film: a golden owl beats its wings between black branches in a blue night forest and catches one firefly after the other, each of which makes the light around it larger. Above stand the number of fireflies and the time until dawn](docs/pictures/owl-sketch.webp)
 
 **It can be in three dimensions too.** "A little toy car on a big breakfast table, in 3D. I drive around cups, bowls and cereal boxes and collect
 sugar cubes before the time runs out." Twenty-five minutes later this was its sketch, on a computer without a graphics card, where pictures take longest:
@@ -145,7 +145,7 @@ are any fun:
   a quarter. The person was asked eight or nine times, the two gates among them, and nearly all of that time an agent was at work.
 - A person who sent things back, changed the plan, wrote wishes in between and said no. Nothing was decided in their place.
 - After the second gate, six wishes that got their yes at the same moment, and three pieces of work that were built side by side.
-- The three pictures and the sketch, which are the newest part: once from the sentence to the yes to the plan, with the pancakes above. Two
+- The three pictures and the sketch, which are the newest part: three times from the sentence to the yes to the plan, with the owl and the toy car above among them. Two
   more sketches, of a bee in the rain and of a marble in three dimensions, were made by themselves, to learn what it takes.
 - A run that went on after its window had become full nine times, and after it was ended by force three times.
 
