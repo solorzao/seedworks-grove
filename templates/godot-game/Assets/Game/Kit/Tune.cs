@@ -1,8 +1,8 @@
 // A quiet tune that a game can have for hours: soft chords that lead somewhere and come back, and a few notes over them. Made of a formula,
-// without a file. One line makes it, and Sounds.Sing(Night) in Begin plays it round and round, without a seam:
-//   private static readonly Tune Night = new Tune(Mood.Calm, 7);      another number is another tune. Two games should not have the same
+// without a file. One line makes it, and Sounds.Sing(Song) in Begin plays it round and round, without a seam:
+//   private static readonly Tune Song = new Tune(Mood.Calm, 7);       another number is another tune. Two games should not have the same
 //   new Tune(Mood.Merry, 3, tempo: 112, key: 2)                       beats in a minute (60 to 140); 0 is C, 2 D, 9 A. Left out, both fit the mood
-//   Sounds.Sing(Night, 0.5f, lively: danger)                          also in every tick: how loud, and how much is heard of its second voice, which drives
+//   Sounds.Sing(Song, 0.5f, lively: danger)                           also in every tick: how loud, and how much is heard of its second voice, which drives
 // Each mood has an instrument: Calm a flute, Merry plucked strings, Mysterious a music box, Tense a low organ, Sad soft strings.
 //
 // A game with a story has a melody of its own, its theme. Each place has a tune of its own, and the theme comes back in all of them:

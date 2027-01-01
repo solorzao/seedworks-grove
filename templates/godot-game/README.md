@@ -86,12 +86,9 @@ A view stands on `Assets/Game/Kit/Stage.cs`. The head of that file is one page t
 springs, night and lamps, hills that lie far away, snow and rain, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
 game as it is, under a name of its own in `Boot.cs`, with its pictures and its `Assets/ABOUT.txt`. Sounds and music are made of a formula, without a file:
 
-In a game that tells a story all that is said stands in `Assets/Talk.txt`, and no line of it in the code: the head of `Assets/Sim/Talk.cs` shows how
-that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Without that file there is nothing of it.
-
 ```csharp
 private static readonly float[] Pick = Waves.Chime(880f);
-private static readonly Tune Night = new Tune(Mood.Calm, 7);   // in Begin: Sounds.Sing(Night);
+private static readonly Tune Song = new Tune(Mood.Calm, 7);    // in Begin: Sounds.Sing(Song);
 ```
 
 A game with a story has a melody of its own, which comes back in each place in another mood, with another instrument:
@@ -110,6 +107,9 @@ python tools/godot_run.py sounds <this game dir>
 
 The boot test fails at a fault that is certain. A game's own test asks in one line whether something was heard: `Played("Pick")`.
 How a tune feels, only a person can say: no one has listened to them yet.
+
+In a game that tells a story all that is said stands in `Assets/Talk.txt`, and no line of it in the code: the head of `Assets/Sim/Talk.cs` shows how
+that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Without that file there is nothing of it.
 
 ## Running the checks
 
