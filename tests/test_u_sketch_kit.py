@@ -165,8 +165,10 @@ static class Program
             uneven = (float)(loud.Max() - loud.Min());
             Say("tune", wave); Say("tune", tune.Wave(true));
         }
+        float rest = 0; // the longest that only the chords are heard, in beats
+        for (int i = 1; i < song.Count; i++) rest = Math.Max(rest, song[i].At - song[i - 1].At - song[i - 1].Long);
         string notes = string.Join(",", song.Select(n => n.At + ":" + n.Pitch));
-        Console.WriteLine($"song {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {notes}");
+        Console.WriteLine($"song {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {rest} {song.Count * 60 / tune.Seconds:0} {notes}");
     }
 
     static void Say(string kind, float[] w)
@@ -227,13 +229,15 @@ class PlayedTests(unittest.TestCase):
     def test_a_tune_keeps_to_what_somebody_who_knows_music_would_do(self):
         songs = [line[1:] for line in self.said if line[0] == "song"]
         self.assertEqual((len(songs), len({song[-1] for song in songs})), (150, 150), "two of them are the same")
-        for mood, seconds, highest, small, wide, rubs, harsh, uneven, _ in songs:
+        for mood, seconds, highest, small, wide, rubs, harsh, uneven, rest, often, _ in songs:
             with self.subTest(mood):
                 self.assertTrue(30 <= float(seconds) <= 60, seconds)
                 self.assertLessEqual(int(highest), 86)  # 1175 Hz
                 self.assertGreater(float(small), 0.6, "it leaps about")
                 self.assertEqual((wide, rubs, harsh), ("0", "0", "0"))
                 self.assertLess(float(uneven), 6)
+                self.assertGreaterEqual(float(rest), 8, "the melody never rests for two bars, and after five minutes it gets on one's nerves")
+                self.assertLess(float(often), 90, "so many notes of the melody in a minute")
         self.assertIn(["same", "True"], self.said)
         waves = [list(map(float, line[1:])) for line in self.said if line[0] == "tune"]
         self.assertEqual(len(waves), 20)

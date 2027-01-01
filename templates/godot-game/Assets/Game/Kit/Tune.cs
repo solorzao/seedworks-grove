@@ -57,6 +57,7 @@ namespace Game.Runtime
             foreach (int bar in new[] { 0, 4, 12 })
                 foreach (Note one in song)
                 {
+                    if (bar == 4 && one.At < 8f || bar == 12 && one.At >= 8f) continue; // the chords alone: a melody that never rests gets on one's nerves
                     Note note = one;
                     note.At += bar * 4f;
                     if (bar == 4 && one.At >= 12f) note.Pitch = home;
