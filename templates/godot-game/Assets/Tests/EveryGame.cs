@@ -1408,6 +1408,12 @@ namespace Game.Tests
             Play(false);
             Check(Tape.FromJson(_runner.Tape.ToJson()).Replay().StateHash() == _runner.World.StateHash(), "a bug report from a game with other numbers ends in another state");
 
+            if (Frame.M)
+            {
+                await Tap(Key.M);
+                Check(File.ReadAllText(Path.Combine(folder, "settings.txt")).Contains("silent 1") && Settings.Folder == null, "the sound that was turned off while trying is on again the next time");
+                await Tap(Key.M);
+            }
             await Tap(Key.F2);
             Check(Frame.Now.Tries, "F2 does not open the panel again");
             int now = _runner.Tape.Tuning.Get(first, int.MinValue);
@@ -1419,6 +1425,10 @@ namespace Game.Tests
             Check(_runner.Tape.Tuning.Equals(own) && Settings.Folder == folder, "As it was does not put everything back");
             await Tap(Key.Escape);
             await Ticks(5, "the game does not go on after the panel");
+            _runner.Restart(_runner.Seed);
+            Frame.Now.TryOthers();
+            Check(_runner.World.Tick == 1 && _runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "the panel stands before a black window when it is opened before the first tick");
+            Frame.Now.GoOn();
             Settings.Load(null);
         }
 

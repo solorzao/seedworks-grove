@@ -167,7 +167,7 @@ namespace Game.Runtime
             bool clicked = click != null && click.Pressed && click.ButtonIndex == MouseButton.Left;
             _played |= clicked || key != Key.None;
 
-            if (key == Key.M && M) { Sounds.Off = !Sounds.Off; _signed = 1.2f; Settings.Save(); }
+            if (key == Key.M && M) { Sounds.Off = !Sounds.Off; _signed = 1.2f; SaveSettings(); }
             else if (key == Key.F11) Switch();
             else if (key == Key.F2 && _rows.Length > Lines.Length) { if (Tries) GoOn(); else if (Open) Choose(Others); else TryOthers(); }
             else if (Tries) Turn(key, what);
@@ -231,14 +231,14 @@ namespace Game.Runtime
             float loud = Mathf.Clamp(step, 0, Settings.Steps) / (float)Settings.Steps;
             if (row == Sound) Sounds.Effects = loud; else Sounds.Music = loud;
             Sounds.Off = false; // who turns it up wants to hear it
-            Settings.Save();
+            SaveSettings();
         }
 
         private void Switch()
         {
             Settings.Whole = !Settings.Whole;
             Fill();
-            Settings.Save();
+            SaveSettings();
         }
 
         private void Fill()

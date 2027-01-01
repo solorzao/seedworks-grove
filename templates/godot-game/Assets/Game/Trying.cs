@@ -77,6 +77,7 @@ namespace Game.Runtime
         {
             if (_rows.Length == Lines.Length || Runner.Blocked) return;
             Pause();
+            if (Runner.World.Tick == 0) FirstTick();
             Tries = true;
             _shown = 0f;
             _answer = "";
@@ -158,10 +159,21 @@ namespace Game.Runtime
             {
                 Settings.Folder = _folder;
                 Best.Load();
-                Settings.Save(); // the sound may have been turned down meanwhile
             }
             Runner.Restart(Runner.Seed);
-            Runner.Take(new Tape { Seed = Runner.Seed, Tuning = Runner.Tape.Tuning, Ticks = 1 }); // a view draws nothing before the first tick
+            FirstTick();
+        }
+
+        /// <summary>A view draws nothing before it, and the panel would stand before a black window.</summary>
+        private void FirstTick() { Runner.Take(new Tape { Seed = Runner.Seed, Tuning = Runner.Tape.Tuning, Ticks = 1 }); }
+
+        /// <summary>How loud it is has nothing to do with the numbers, so that is kept in any case.</summary>
+        private static void SaveSettings()
+        {
+            string folder = Settings.Folder;
+            if (Now?.Runner.Tried != null) Settings.Folder = Now._folder;
+            Settings.Save();
+            Settings.Folder = folder;
         }
 
         private void PutBack()
