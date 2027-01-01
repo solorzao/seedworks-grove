@@ -33,6 +33,10 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         the stages review and qa the builder saves nothing: there somebody looks at what it has handed over. The commit ends
         with the lines Studio-Ticket and Studio-Role. --put-back takes back what this role may not change, and saves the rest.
         What .gitignore names is never saved, and is named.
+        While the builder and qa are both at work in a copy (`beside`, by the trace of the agents), each save holds the files of its own role
+        alone: what the builder may write is the builder's, all else of the game is qa's, and what Godot writes beside a script or a picture
+        goes with that one. The ticket, where both write their Evidence, goes whole with whoever saves first. What is the other one's stays
+        as it lies there, is not even opened, and is named. So qa mends a test that the builder has called wrong (WRONG) while the builder goes on.
 update  brings the main branch into the copy. Into one that was begun with --after it brings first what the ticket before it has saved, from
         the moment that this one is handed over until it lands, for only then the code can be written. While that one is still being built
         it brings the save in which its builder has said that the rules are green (GREEN). Its tests were written before
@@ -118,6 +122,8 @@ MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 LINE = 3  # tickets that go on at the same time, each begun on the one before: one is judged, one is built, and one gets its tests
 GREEN = "the rules are green"  # what a builder calls the save from which others may go on before it hands over
+WRONG = "a test is wrong"  # and the one with which it says so of a test: qa looks at it while the builder goes on with the rest
+BOTH = {"builder": "qa", "qa": "builder"}  # who can be at work in a copy at the same moment, each with files of its own
 ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
 TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
 READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
@@ -1652,6 +1658,20 @@ def rules_green(events):
     return found
 
 
+def said_wrong(events):
+    """{ticket: the save with which its builder has called a test WRONG}, by the events of one game, as long as qa has saved nothing since, which is
+    the answer whatever it says, and the ticket was not handed over: then its tests pass."""
+    found = {}
+    for event in events:
+        tid, kind, data = event.get("ticket"), event.get("type"), data_of(event)
+        if kind == "ticket.copied" and not data.get("goes_on") or kind == "ticket.moved" and data.get("to") not in ("building", "blocked") or (
+                kind, event.get("actor")) == ("ticket.saved", "qa"):
+            found.pop(tid, None)
+        elif (kind, event.get("actor")) == ("ticket.saved", "builder") and WRONG in str(data.get("message")).lower():
+            found[tid] = event
+    return found
+
+
 def waits_for(place, tid):
     """The tickets that have to land before this one, the one that it was begun on first."""
     begun, found = begun_after(kept_events(place)), []
@@ -2223,6 +2243,66 @@ def no_other_text(place, tree, tickets, otherwise):
                    "Take out what was added, and write it in another way." % (otherwise, some(in_game(place, path) for path in broken)))
 
 
+def beside(place, tid):
+    """(who is at work in the copy of a ticket at the same moment as the one who asks, since when): "qa" beside the builder and "builder" beside qa,
+    else "". By the trace that the hooks write (tools/studio_view.py `at_work`): nobody has to say it, and where no hook runs it is nobody."""
+    other = BOTH.get(place.role)
+    try:
+        import studio_view  # here: it reads the whole log, and needs this file
+        there = studio_view.at_work() if other else ()
+    except Exception:  # noqa: BLE001  (then a save is what it always was: all that is there, or refused)
+        there = ()
+    since = [one["since"] for one in there if (one["role"], one["project"], one["ticket"]) == (other, place.slug, tid)]
+    return (other, min(since)) if since else ("", "")
+
+
+def _whose(place, path):
+    """Who of the two saves a file: qa all that the builder may not write, and what Godot writes beside a script or a picture goes with that."""
+    name, kind = os.path.splitext(path)
+    return "qa" if _kind(place, name if kind.lower() in BESIDE else path) == "guarded" else "builder"
+
+
+def _written_before(copy, path, since):
+    """True when a file was written before that moment, or taken away, by the time that the computer has kept for it or for its folder."""
+    import running
+    there = copy.folder / path
+    while not os.path.lexists(str(there)):
+        there = there.parent
+    return time.time() - os.lstat(str(there)).st_mtime > running.age(since) + 2  # some disks count in steps of 2 seconds
+
+
+def _shared_out(place, copy, paths, since):
+    """([those of these files that go into a save of this role], [those that the other one saves, who is at work in the copy `since` then]).
+    A test that was changed before qa was there is not qa's: the builder's own program did that, and its save is refused as ever (C5)."""
+    both, mine, others = ticket_file(place, copy.ticket), [], []
+    for path in paths:
+        ours = path == both or _whose(place, path) == place.role or place.role == "builder" and _written_before(copy, path, since)
+        (mine if ours else others).append(path)
+    return mine, others
+
+
+def _taken(copy, mine):
+    """Take these files alone into git's index, as they lie in the copy, and no half of one that somebody else is just writing. Returns the tree."""
+    git(copy.folder, "reset", "-q")  # what a command that was cut off has left in the index is not in this save
+    if mine:  # without a name `git add -A` would take everything
+        git(copy.folder, "add", "-A", "--sparse", "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(mine))
+    return git(copy.folder, "write-tree").out.strip()
+
+
+def came_meanwhile(place, tid):
+    """What qa has saved in a copy since the builder saved there last, one line for each, for the tests are others then."""
+    found, begun = [], False
+    for event in kept_events(place):
+        if event.get("ticket") != tid or event.get("type") != "ticket.saved":
+            continue
+        if event.get("actor") == "builder":
+            found, begun = [], True
+        elif event.get("actor") == "qa" and begun:
+            data = data_of(event)
+            found.append('%s "%s": %s' % (str(data.get("commit"))[:7], str(data.get("message"))[:80], ", ".join(map(str, data.get("files") or ()))[:200]))
+    return found
+
+
 def save(place, tid, messages, back=False):
     role = place.role
     text = commit_text(messages, tid, role)
@@ -2247,7 +2327,27 @@ def save(place, tid, messages, back=False):
         for name in _stage_lines_back(place, copy, base):
             print("The stage of a ticket is kept in the game's own folder, so the stage line of %s in the copy was put "
                   "back." % name)
-        tree = _all_taken(copy)
+        (other, since), others = beside(place, tid), []
+
+        def taken():
+            """The tree of what this save holds: all that is there, or beside somebody else what is of this role."""
+            if not other or merge:
+                return _all_taken(copy)
+            mine, others[:] = _shared_out(place, copy, changes(copy.folder), since)
+            tree, its = _taken(copy, mine), ticket_file(place, tid)
+            if its in mine and _judge(place, copy, role, base, tree, Change("M", its, "100644", "")):  # qa has changed more in it than the Evidence
+                mine.remove(its)
+                others.append(its)
+                tree = _taken(copy, mine)
+            return tree
+        tree = taken()
+        if other and merge:  # what comes in is saved as a whole
+            new = [change.path for change in between(copy.folder, base, tree) if change.path not in both]
+            waits = _shared_out(place, copy, new, since)[1]
+            if waits:
+                raise Stop("%s was not saved: what was brought into its copy is saved as a whole, and %s is at work there too and has not saved these "
+                           "yet:\n%s\nNothing was changed. Save again as soon as that one has ended." % (
+                               tid, _the(other), some(in_game(place, path) for path in waits)))
         refused = judge(place, copy, role, base, tree, both)
         if refused and back and not any(change.path in both or change.mode == "160000" for _, change, _ in refused):
             before, ignored, theirs = tree, left_out(place, copy), {change.path for _, change, _ in refused}
@@ -2255,7 +2355,7 @@ def save(place, tid, messages, back=False):
             _put_back(place, copy, base, refused)
             print("Put back, because role '%s' may not change them:\n%s" % (
                 role, some(in_game(place, change.path) for _, change, _ in refused)))
-            tree = _all_taken(copy)
+            tree = taken()
             went = {change.path for change in between(copy.folder, before, tree)}.union(
                 path for path in ignored if not os.path.lexists(str(copy.folder / path))) - theirs
             if went:
@@ -2279,7 +2379,9 @@ def save(place, tid, messages, back=False):
                        "sides changed.\n%s\nMake one text of the two, take the marks out, and save again."
                        % (tid, some(in_game(place, path) for path in marked)))
         if not merge and tree == tree_of(copy.folder, head):
-            print("There is nothing to save: the copy of %s is as it was saved last (%s)." % (tid, head[:7]))
+            print("There is nothing %sto save: the copy of %s is as it was saved last (%s)%s." % (
+                "of yours " if others else "", tid, head[:7], ", but for what is not yours" if others else ""))
+            told_others(place, other, others)
             main = main_tip(place)
             last = [one for one in own_commits(place, head, main)[-1:] if role != "builder" and one.id not in saves(place)]
             if last and not is_plain_merge(place, last[0], main):  # save was cut off after its commit. Anybody can write a commit that says so
@@ -2312,13 +2414,14 @@ def save(place, tid, messages, back=False):
                           % (tid, some(lost), as_typed(copy.folder)))
             except Stop as e:  # it is saved, and nothing may keep that out of the event log
                 print("WARNING: nobody has looked whether an older save is missing in this one: %s" % e)
+    meanwhile = came_meanwhile(place, tid) if role == "builder" else []
     there = {path for one in [commit, *sides] for path in files_at(copy.folder, one)}  # what lay beside a folder had yet another name in `base`
     files = [in_game(place, change.path) for change in answered_for(copy.folder, base, commit, both) if change.path in there]
     subject = text.split("\n")[0]
     many = "%d file%s" % (len(files), "" if len(files) == 1 else "s")
     lost = fc.not_written(note(
         place, tid, "ticket.saved", "%s saved %s: %s" % (role, many, subject), commit=commit,
-        role=role, files=files[:2 * SHOWN], count=len(files), message=subject, **told))
+        role=role, files=files[:2 * SHOWN], count=len(files), message=subject, **told, **({"beside": other} if others else {})))
     print("Saved for %s as %s, %s" % (
         role, commit[:7], "what was made on %s alone. These files are not as %s had them, or not there:\n%s" % (*alone, some(files))
         if alone and files else many + ":\n" + some(files) if files else "%s and nothing else." % (
@@ -2338,8 +2441,22 @@ def save(place, tid, messages, back=False):
               "decides about that:\n%s" % (place.branch if from_main else "another state", some(in_game(place, path) for path in both)))
     if lost:
         print("WARNING: the event log has no line about this save: %s.%s" % (lost, "" if role == "builder" else _FOR_THE_BUILDERS))
+    told_others(place, other, others)
+    if meanwhile:
+        print("NOTE qa has saved here since you saved last, so run the tests once more. What it says stands in the Evidence of the ticket:\n%s" % some(meanwhile))
     told_left_out(place, copy)
     return 0
+
+
+def _the(role):
+    return "the builder" if role == "builder" else role
+
+
+def told_others(place, other, others):
+    """Say what stays in the copy, for somebody else who is at work there saves it."""
+    if others:
+        print("Not in this save, and left as they are, for %s is at work in this copy too and saves them:\n%s" % (
+            _the(other), some(in_game(place, path) for path in others)))
 
 
 def told_left_out(place, copy):

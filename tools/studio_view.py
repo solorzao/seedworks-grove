@@ -334,6 +334,12 @@ def _working(events, cut=(), known=""):
     return out
 
 
+def at_work(silent=timedelta(hours=1)):
+    """Who is at work now, as `build` has it (_working), for a tool that leaves their files alone. One that is `quiet` counts as well, for a long
+    command can take longer than that, and after so much silence nobody waits for it any more."""
+    return [one for one in _working(_log()["events"], running.cut_off(), running.knows_of()) if one["last"] >= _ago(silent)]
+
+
 def _worked(events):
     """[[from, until]]: when somebody was at work in the studio, the oldest first, as far back as KNOWN_WORK.
 
