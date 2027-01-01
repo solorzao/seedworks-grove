@@ -174,7 +174,7 @@ namespace Game.Runtime
             if (!_alone && Style.Now.Outline > 0f)
             {
                 Transform2D there = new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
-                foreach (Rim.Part one in _rim.Behind(name, there, picture.Box, tint?.A ?? 1f, picture.Place, _strewn)) Inked(one);
+                foreach (Rim.Part one in _rim.Behind(name, there, picture.Box, tint?.A ?? 1f, picture.Place || _strewn)) Inked(one);
             }
             Place(at, turn, stretch);
             _on.DrawTextureRect(picture.Texture, picture.Box, false, Faded(tint));
