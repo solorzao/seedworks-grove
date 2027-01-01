@@ -37,10 +37,12 @@ void fragment() {
     sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); beside[n_++] = n; } }
   vec3 h = abs(texture(screen, at + vec2(3.0, 0.0) * one).rgb - texture(screen, at - vec2(3.0, 0.0) * one).rgb), v = abs(texture(screen, at + vec2(0.0, 3.0) * one).rgb - texture(screen, at - vec2(0.0, 3.0) * one).rgb);
   h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
-  c = sum / all; c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
-  if (!goes && rough < 0.15) { // a single point in a surface that is nearly plain is no star and no eye, only a grain
-    for (int k = 0; k < 4; k++) beside[k] = few(first, beside[k]);
-    if (c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c; }
+  int also = 0;
+  for (int k = 0; k < 4; k++) { vec3 n = few(first, beside[k]); if (n != few(other, beside[k])) also++; beside[k] = n; }
+  c = sum / all; goes = goes && also > 2; // a single row of dots would be a dotted line
+  c = goes && mod(i.x + i.y, 2.0) > 0.5 ? few(other, c) : few(first, c);
+  if (!goes && rough < 0.15 && c != beside[0] && c != beside[1] && c != beside[2] && c != beside[3]) // one alone in a surface that is nearly plain is no star and no eye, only a grain
+    c = beside[0] == beside[1] || beside[0] == beside[2] || beside[0] == beside[3] ? beside[0] : beside[1] == beside[2] || beside[1] == beside[3] ? beside[1] : beside[2] == beside[3] ? beside[2] : c;
   COLOR = vec4(c, 1.0);
 }"; } }
 
@@ -56,6 +58,7 @@ void fragment() {
             Viewport window = space.GetViewport();
             void Small() { window.Scaling3DScale = 1f / Point(window.GetVisibleRect().Size); }
             window.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+            window.Msaa3D = Viewport.Msaa.Disabled; // a mixture of two colours on every edge is what this style is not
             window.SizeChanged += Small;
             space.TreeExiting += () => { window.SizeChanged -= Small; window.Scaling3DScale = 1f; };
             Small();
