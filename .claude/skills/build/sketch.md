@@ -33,7 +33,7 @@ You make a small game of a person's idea, quick but whole, in the look they chos
 9. **Hand it over**: Assumptions true? Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
 
 ## What it does not need
-No tests, no `tools/checks.py`, no numbers to tune, no second level, no Evidence. `SimTests/` does not build here.
+No tests, no `tools/checks.py`, no second level, no Evidence. `SimTests/` does not build here.
 
 ## When it does not go
 The same thing fails twice: do it more simply, or leave it out. Cannot be played at all: save, move the ticket to `blocked`, and say why.

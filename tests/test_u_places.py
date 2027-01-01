@@ -20,7 +20,7 @@ import godot_run  # noqa: E402
 GAME = """using System.Collections.Generic;
 namespace Game.Sim
 {
-    public sealed class Walk : ISimulation, IPlaces
+    public sealed class Stroll : ISimulation, IPlaces
     {
         public Places Places { get; } = new Places();
         public int X;
@@ -68,7 +68,7 @@ namespace SimTests
 {
     public static class Measure
     {
-        public static IEnumerable<KeyValuePair<string, long>> Counters(ISimulation game) { yield return new KeyValuePair<string, long>("x", ((Walk)game).X); }
+        public static IEnumerable<KeyValuePair<string, long>> Counters(ISimulation game) { yield return new KeyValuePair<string, long>("x", ((Stroll)game).X); }
         public static void StandIn(ISimulation game, int tick, Rng chance, List<Command> doing) { Leave(game, 1, doing); }
         public static void Leave(ISimulation game, int way, List<Command> doing) { doing.Add(new Command(1, "x", way)); }
         public static void Script(Tape tape, Rng chance) { for (int t = 0; t < tape.Ticks; t++) tape.Add(t, new Command(1, "x", chance.NextRange(-1, 1))); }
@@ -96,9 +96,9 @@ class RealPlaces(unittest.TestCase):
         shutil.copytree(godot_run.TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
         shutil.rmtree(self.game / "Assets/Sim/Pong")
         factory = self.game / "Assets/Sim/GameFactory.cs"
-        text = factory.read_text(encoding="utf-8").replace("using Game.Sim.Pong;\n", "").replace("new PongGame(tuning)", "new Walk()").replace(
+        text = factory.read_text(encoding="utf-8").replace("using Game.Sim.Pong;\n", "").replace("new PongGame(tuning)", "new Stroll()").replace(
             "PongGame.TuningDefaults()", "new KeyValuePair<string, int>[0]").replace("(string[])PongGame.CounterNames.Clone()", 'new[] { "x" }')
-        for name, text in ((factory, text), ("Assets/Sim/Walk.cs", GAME), ("SimTests/Measure.cs", MEASURE), ("SimTests/Tests.cs", TESTS), ("game.json", "{}")):
+        for name, text in ((factory, text), ("Assets/Sim/Stroll.cs", GAME), ("SimTests/Measure.cs", MEASURE), ("SimTests/Tests.cs", TESTS), ("game.json", "{}")):
             (self.game / name).write_text(text, encoding="utf-8")
 
     def build(self):
