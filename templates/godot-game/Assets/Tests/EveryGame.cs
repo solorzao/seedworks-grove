@@ -6,7 +6,8 @@
 //   await Ticks(10, "what is wrong if they do not come"), await Until(() => game.Lives == 0, "the same"), await Seconds(0.2), await Frames(2)
 //   await Step(20): exactly 20 ticks, one in each frame, and then the game stands still, so that no slow computer changes what is seen
 //   await Replay(Recorded("sample.json")): it stands at the beginning of a recorded game, and Step, Until and Ticks play it, keys or not
-//   Press(Key.W, true) and false; await Tap(Key.W): down and up at once, which a game that only looks at held keys does not see
+//   Press(Key.W, true) and false; await Tap(Key.W): down and up at once, which a game that only looks at held keys does not see.
+//   Once Step has stopped the game, a Tap is two ticks of it: one with the key down, and one with it up again
 //   Press(place, true) and false for the mouse; await Click(control), await Type("text"), await Heard(): Play(true) until the rules know
 //   await Restart("--tuning=" + NewFile("a.json", "{...}")); Only<T>(node), Under<T>(node): children; DrawnBy(item): where it has drawn
 //   Check(ok, "what is wrong otherwise")
@@ -779,14 +780,23 @@ namespace Game.Tests
             if (pressed) _down.Add(key); else _down.Remove(key);
         }
 
-        /// <summary>A short press: the key is up again before the game has seen it go down. Then time for one step of the rules at least.</summary>
+        /// <summary>A short press: the key is up again before the game has seen it go down. Then time for one step of the rules at least.
+        /// A game that Step has stopped asks for no key by itself, so it makes a step for each of the two.</summary>
         protected async Task Tap(Key key, char text = '\0')
         {
             bool held = _down.Contains(key);
             Press(key, true, text);
+            if (Stands()) await Step();
             if (!held) Press(key, false);
+            if (Stands()) await Step();
             await Frames(4);
             if (text == '\0') await Seconds(0.03); // a letter is for a line of text, and that needs no step
+        }
+
+        /// <summary>Has Step stopped the game, and would another one ask for the keys? Not in a recorded one, nor beside an open bug report.</summary>
+        private bool Stands()
+        {
+            return !_runner.IsProcessing() && !_runner.Paused && !_runner.Blocked && _recorded == null;
         }
 
         /// <summary>The mouse is moved there and its button goes down, or up.</summary>
