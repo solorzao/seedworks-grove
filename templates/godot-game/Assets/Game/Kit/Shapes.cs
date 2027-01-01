@@ -381,7 +381,7 @@ void fragment() {
             get { return _night; }
             set { if (_night != value) { _night = value; Painted.SetShaderParameter(NightName, value); Standing.SetShaderParameter(NightName, value); } }
         }
-        private float _night;
+        private static float _night; // one for all, as the material is: in a second Space the windows would stay as the first has left them
         partial void Dusk(float dark) { Night = dark; } // with an Hour it comes by itself
         private readonly List<ILive> _alive = new List<ILive>();
 

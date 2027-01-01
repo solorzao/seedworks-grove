@@ -662,6 +662,7 @@ public sealed partial class KeysTest : SceneTree
             Look("what stands in the rules is built, as large and turned as it is there", isle.GetChildCount() == had + 4 && walls.HasPoint(drawn.Position + new Vector3(home.Deep / 2000f, 1f, 0f))
                 && walls.Size.Z > 5f && walls.Size.Z < 6.2f && walls.Size.X > home.Deep / 1000f && walls.Size.X < home.Deep / 1000f + 1.4f);
             Look("and who goes to the door stands on the step before it", Mathf.Abs(isle.At(stepX, stepZ).Y - isle.At(20000, -20000).Y - 0.25f) < 0.01f);
+            isle.Night = 1f;
             isle.Free();
             Railway();
 
@@ -695,6 +696,8 @@ public sealed partial class KeysTest : SceneTree
             vale.Free();
 
             Space space = new Space(); Root.AddChild(space);
+            space.Hour(10f);
+            Look("by day no window is lit, also when it was night in the world before this one", (float)Space.Painted.GetShaderParameter("night") == 0f);
             space.Glide(Vector3.Zero, new Vector3(0f, 4f, 8f));
             Vector3 aside = new Vector3(5f, 0f, 0f);
             Root.Size = new Vector2I(960, 540); await Frames(3);

@@ -244,7 +244,8 @@ class KitTests(unittest.TestCase):
 PARTS = {"Art", "Words", "Dots", "Weather", "Book"}  # what a view has by these names
 NOT_SEEN = {"Ease.cs", "PlaceView.cs", "Band.cs", "Light.cs", "Sounds.cs", "Tune.cs", "Waves.cs"}  # files of which nothing is seen by itself
 NO_PICTURE = {"Step", "Past", "None", "Nothing", "Says", "Takes", "Out", "World", "Roll", "Group", "On", "OnPicture", "Shake", "Edges", "Under", "Way", "Front",
-              "Part", "Turn", "Picture", "High", "Rolls", "Rows", "Wide", "Draw", "Clear", "Live", "Mesh", "Begin"}  # calls
+              "Part", "Turn", "Picture", "High", "Rolls", "Rows", "Wide", "Draw", "Clear", "Live", "Mesh", "Begin",
+              "Rail"}  # calls. Rail is the ground under Rails, which has its picture
 
 
 class ShownTests(unittest.TestCase):
@@ -262,7 +263,11 @@ class ShownTests(unittest.TestCase):
                 kinds = re.match(r"enum (\w+) \{ (.*) \}", line)
                 for name in ["%s.%s" % (kinds[1], one.strip()) for one in kinds[2].split(",")] if kinds else re.findall(r"^[^=(]*?(\w+)(?:<\w+>)?\(", line):
                     if name.rpartition(".")[2] not in NO_PICTURE and name != owner:
-                        yield path.name, name, r"\b" if kinds else before
+                        yield "Kit/" + path.name, name, r"\b" if kinds else before
+        for rel, path in kit.files(kit.TEMPLATE):  # what a land is made of stands with the rules, and is seen too
+            for name in re.findall(r"\bpublic static Part (\w+)\(", path.read_text(encoding="utf-8")) if rel.startswith("Assets/Sim/") else []:
+                if name not in NO_PICTURE:
+                    yield "Sim/" + path.name, name, r"\b[A-Z]\w*\."
 
     def lacks(self, text):
         return sorted({(file, name) for file, name, called in self.seen() if not re.search(called + re.escape(name) + r"\b", text)})
@@ -270,7 +275,7 @@ class ShownTests(unittest.TestCase):
     def test_every_call_that_is_seen_has_its_picture(self):
         self.assertGreater(len(set(self.seen())), 100)
         for file, name in self.lacks(kit.SHOW.read_text(encoding="utf-8")):
-            self.fail("%s in Kit/%s has no picture. Give it one line in tools/godot_show.cs (its head says how), in the sheet where one would look for "
+            self.fail("%s in %s has no picture. Give it one line in tools/godot_show.cs (its head says how), in the sheet where one would look for "
                       "it, and then: python tools/kit.py show <name of the sheet>" % (name, file))
 
     def test_each_way_to_say_something_is_shown(self):
@@ -286,8 +291,17 @@ class ShownTests(unittest.TestCase):
         large = {name: (kit.SHEETS / (name + ".webp")).stat().st_size // 1024 for name in sheets}
         self.assertEqual({name: size for name, size in large.items() if size >= 250}, {}, "KB, and every studio carries them")
         self.assertLess(sum(large.values()), 3 * 1024)
-        for file, name in self.lacks(page):
-            self.fail("%s in Kit/%s has a line in tools/godot_show.cs, and its sheet was made before that: python tools/kit.py show <name of the sheet>" % (name, file))
+        for file, name in self.lacks(page[page.index("\n## "):]):
+            self.fail("%s in %s has a line in tools/godot_show.cs, and its sheet was made before that: python tools/kit.py show <name of the sheet>" % (name, file))
+
+    def test_a_line_can_be_taken_as_it_stands(self):
+        page = (kit.SHEETS / "README.md").read_text(encoding="utf-8")
+        about, lines = page[:page.index("\n## ")], page[page.index("\n## "):]
+        for name in sorted(set(re.findall(r"\bIsle\.([A-Z]\w+)", lines))) + ["Hill", "bush", "model", "way", "gold", "wood"]:
+            self.assertRegex(about, r"static [^\n]*\b%s\b" % name, "a line uses it, and nobody can know what it is")
+        for sheet in re.findall(r"(?s)```csharp\n(.*?)```", lines):
+            made = [line.partition("   // ")[0] for line in sheet.splitlines()]
+            self.assertEqual(sorted({line for line in made if made.count(line) > 1}), [], "two pictures that differ, and the same line below both")
 
     def test_one_sheet_alone_leaves_the_others_as_they_are(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(kit, "SHEETS", Path(folder) / "kit"), contextlib.redirect_stdout(io.StringIO()):

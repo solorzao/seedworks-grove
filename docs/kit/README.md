@@ -3,7 +3,25 @@
 What every new game has to build with, each call once, in the real game engine, with the line that makes it below. Look here before you draw something of
 your own. What else goes into a call says `python tools/kit.py <game> folk`, or the file that the line comes from.
 
-`at`, `place`, `here` and `there` are places, and a colour is called as it looks. A sheet is made anew with `python tools/kit.py show <its name>`.
+`at`, `place`, `here` and `there` are places. What the other names stand for is below. A sheet is made anew with `python tools/kit.py show <its name>`.
+
+Three dimensions begin with `_space = new Space(); AddChild(_space);` in Begin. What stands there is made in Begin, too, and what somebody does is said in Live.
+Where a line belongs otherwise, the title of its sheet says so. The names, as these pictures have them:
+
+```csharp
+static readonly Color red = new Color("c8553d"), blue = new Color("3f6fa3"), green = new Color("5b8a4a"), brown = new Color("8a5a38"), gold = new Color("ffcf5a"), white = new Color("f3ead8"), grey = new Color("8d8a86");
+static readonly Color wood = new Color("a9794d"), grass = new Color("86ad5a"), sand = new Color("e6d3a0"), rock = new Color("9a9188"), path = new Color("cdb489"), dark = new Color("232c5c"), shallow = new Color("5fb9b4"), deep = new Color("2b6f9a");
+static float Hill(float x) { return 430f + 16f * Mathf.Sin(x * 0.011f); }
+// in static class Isle
+static readonly Land Cove = new Land(260, 7, Land.Isle(0, -60, 250, 4), Land.Hill(-60, -70, 130, 26), Land.Hill(70, -95, 110, 18), Land.Flat(0, 8, 46, 2), Land.Bay(30, 70, 60), Land.Path(3, 0, 34, 2, 8, -10, -20, -40, -50));
+static readonly Spots Village = new Spots(0, Spot.House("Hanne", -8500, 8000, 25, 3), Spot.House("Ole", 10500, 4000, -20, 5), Spot.House("Ida", -4000, -9000, 10, 2), Spot.Post("the lamp", 3800, 15500), Spot.Bench("the bench", -2500, 19000, 20));
+static readonly Track Line = new Track(4, 40, Track.Stop("the harbour", -150, 40, 60), Track.Via(-60, 30), Track.Via(20, -10), Track.Stop("the vineyard", 110, 30, 60));
+static readonly Land Valley = new Land(420, 5, Land.Isle(0, 0, 900, 8), Land.Hill(65, 0, 90, 34), Land.River(10, -40, -150, -30, -20, -50, 240), Land.Rail(Line));
+static readonly Track Ropeway = new Track(3, 900, Track.Via(-40, 10, 12), Track.Via(0, 0, 18), Track.Via(40, -12, 30));
+static Mesh bush { get { Model m = new Model(); m.Pebble(green, new Vector3(0f, 0.35f, 0f), new Vector3(0.42f, 0.42f, 0.42f), 0.15f, 3); return m.Mesh(); } }
+static Model model { get { Model m = new Model(); m.Block(wood, new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.16f, 2.6f)); m.Turned(brown, new Vector3(0f, 0.63f, 0f), 0.05f, new Vector2(0.4f, 0f), new Vector2(0.52f, 0.5f), new Vector2(0.4f, 1f)); return m; } }
+static List<Transform3D> way { get { return Enumerable.Range(0, 13).Select(i => i * 0.13f).Select(a => new Transform3D(new Basis(Vector3.Up, -a), new Vector3(3f * Mathf.Cos(a) - 2f, 0.5f, 3f * Mathf.Sin(a) - 1.5f))).ToList(); } }
+```
 
 ## people
 
@@ -32,7 +50,7 @@ _space.Figure(Build.Grown, 9, coat: blue, skirt: red);
 _space.Figure(Build.Grown, 9, coat: gold, trousers: brown);
 _space.Figure(Build.Grown, 9, holds: Holds.Basket);
 _space.Figure(Build.Old, 9, holds: Holds.Stick);
-_space.Figure(Build.Child, 9, holds: Holds.Lantern);
+_space.Hour(21f); _space.Figure(Build.Child, 9, holds: Holds.Lantern);
 _man.Talks = true;
 _man.Feels = "glad";
 _man.Feels = "sad";
@@ -66,27 +84,27 @@ _space.House(at, 15f, 5);   // 5.3 wide, 9.1 high, 5.5 deep
 _space.House(at, 15f, 6, wide: 9f, floors: 1);   // 10.6 wide, 8.9 high, 7.3 deep
 _space.House(at, 15f, 6, floors: 2);   // 5.9 wide, 8.8 high, 6.1 deep
 _space.House(at, 15f, 3, wall: white, roof: blue);
-_space.House(at, 15f, 5);
+_space.Hour(21.5f); _space.House(at, 15f, 5);
 Space.HouseModel(m, 7, deep: 8f);
 _space.Fence(5, new Vector3(-3f, 0f, 0f), at, new Vector3(3f, 0f, -1f));   // 6.1 wide, 1.1 high, 1.1 deep
 _space.Bench(at);   // 1.7 wide, 1.1 high, 0.6 deep
 _space.Post(at);   // 0.4 wide, 3.1 high, 0.4 deep
-_space.Post(at);
-Space.Lit(m, at);
+_space.Hour(21.5f); _space.Post(at);
+_space.Hour(21.5f); Space.Lit(m, at);
 _space.Jetty(new Vector3(-3f, 0.7f, -2f), new Vector3(3f, 0.7f, 2f));   // 7.3 wide, 2.4 high, 5.8 deep
 _space.Boat(at, 20f);   // 4.8 wide, 4.9 high, 3.3 deep
 _space.Boat(at, 20f, sail: red, hull: blue);
 _space.Smoke(new Vector3(0f, 0.3f, 0f));
 _space.Mark(new Vector3(0f, 0.6f, 0f));
 _space.Glint(new Vector3(0f, 0.5f, 0f));
-_space.Lamp(new Vector3(0f, 1.6f, 1.5f), 8f, gold);
+_space.Hour(22f); _space.Lamp(new Vector3(0f, 1.6f, 1.5f), 8f, gold);
 ```
 
 ## nature
 
-Animals, trees, and what is strewn
+Animals, trees, and what is strewn (Grass and Strew after _space.Land)
 
-![Animals, trees, and what is strewn](nature.webp)
+![Animals, trees, and what is strewn (Grass and Strew after _space.Land)](nature.webp)
 
 ```csharp
 _space.Animal(Beast.Dog);   // 0.4 wide, 0.8 high, 1.0 deep
@@ -94,7 +112,7 @@ _space.Animal(Beast.Fox);   // 0.4 wide, 0.7 high, 1.3 deep
 _space.Animal(Beast.Cat);   // 0.2 wide, 0.6 high, 0.7 deep
 _space.Animal(Beast.Dog, white);
 _space.Animal(Beast.Cat, grey);
-_dog.Sits = true;
+_fox.Sits = true;
 _dog.Go(place);
 _space.Gull(new Vector3(0f, 2f, 0f), 2f);
 _space.Tree(at, Trees.Round, 1);   // 2.7 wide, 3.4 high, 2.8 deep
@@ -146,11 +164,11 @@ _space.Hour(18.8f);
 _space.Hour(19.7f);
 _space.Hour(21f);
 _space.Hour(24f);
-_space.Sky("sky", "hills");
+_space.Sky("sky", "hills"); _space.Air.FogLightColor = new Color("f2957f");
 Weather.Snow(1f);
 Weather.Rain(1f);
 Weather.Leaves(1f);
-Weather.Fireflies(1f);
+_space.Hour(21f); Weather.Fireflies(1f);
 ```
 
 ## rails
@@ -212,7 +230,7 @@ _space.Ball(0.5f, red, new Vector3(0f, 0.5f, 0f));
 _space.Box(new Vector3(1.6f, 1f, 1f), blue, new Vector3(0f, 0.5f, 0f));
 _space.Drum(0.2f, 0.6f, 1f, green, new Vector3(0f, 0.5f, 0f));
 _space.Put(new PrismMesh { Size = new Vector3(1.4f, 1f, 1f) }, _space.Soft(gold), new Vector3(0f, 0.5f, 0f));
-_space.Put(new SphereMesh(), _space.Soft(gold, 1f), new Vector3(0f, 0.5f, 0f));
+_space.Hour(22f); _space.Put(new SphereMesh(), _space.Soft(gold, 1f), new Vector3(0f, 0.5f, 0f));
 _space.Card("star", 1.5f, new Vector3(0f, 0.8f, 0f));
 ```
 
@@ -234,10 +252,10 @@ Ground(Hill, green, dark, rim: white);
 Art.Strew(new[] { "fir" }, 7, 60f, Hill);
 Art.Far(0.3f); Art.Row("hills", 0f); Art.Far(1f);
 Night(dark, 0.8f);
-Lamp(new Vector2(470f, 380f), 260f, gold);
-Lamp(new Vector2(190f, 390f), 200f, red); Lamp(new Vector2(700f, 380f), 220f, gold, strong: 0.7f);
+Night(dark, 0.8f); Lamp(new Vector2(470f, 380f), 260f, gold);
+Night(dark, 0.9f); Lamp(new Vector2(190f, 390f), 200f, red); Lamp(new Vector2(700f, 380f), 220f, gold, strong: 0.7f);
 Art.Glow(new Vector2(470f, 400f), 200f, gold);
-Art.Bright = true; Art.Draw("star", here); Art.Bright = false;
+Night(dark, 0.9f); Art.Bright = true; Art.Draw("star", here); Art.Bright = false;
 Art.Place(foot, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 60f, new Color(0f, 0f, 0f, 0.3f)); Art.Place(Vector2.Zero);
 Glide(new Vector2(690f, 330f));
 Show(new Vector2(690f, 330f), 500f);
@@ -259,9 +277,9 @@ Weather.Rain(2.5f, wind: 0.8f);
 Weather.Leaves(1f);
 Weather.Leaves(1f, 0.3f, white);
 Weather.Mist(400f, 1f);
-Weather.Sparks(1f);
-Weather.Fireflies(1f);
-Weather.Snow(1f);
+Night(dark, 0.75f); Weather.Sparks(1f);
+Night(dark, 0.75f); Weather.Fireflies(1f);
+Night(dark, 0.75f); Weather.Snow(1f);
 ```
 
 ## words

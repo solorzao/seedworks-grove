@@ -48,6 +48,7 @@ ROOM = 29000
 LONG = 600  # lines: whoever needs one thing of such a file reads ten others
 TEST = re.compile(r'^[ \t]*T(?:est)?\(\s*"((?:\\.|[^"\\\n])*)"\s*,\s*(?:\w+\s*=>\s*\w+\.)?(\w+)', re.M)  # one line in a list of tests: its name, its method
 SHOW = Path(__file__).resolve().parent / "godot_show.cs"
+NAMES = r"(?m)^ +(?:public|private) (static (?:readonly (?:Color|Land|Spots|Track) |float Hill\(|Mesh |Model |List<Transform3D> way |class Isle).*)"
 SHEETS = Path(__file__).resolve().parent.parent / "docs" / "kit"
 LONGEST = 1800  # seconds, without a graphics card and with others at work on the same computer
 BEGINS = """extends SceneTree
@@ -64,7 +65,10 @@ ABOUT = """# The kit in pictures
 What every new game has to build with, each call once, in the real game engine, with the line that makes it below. Look here before you draw something of
 your own. What else goes into a call says `python tools/kit.py <game> folk`, or the file that the line comes from.
 
-`at`, `place`, `here` and `there` are places, and a colour is called as it looks. A sheet is made anew with `python tools/kit.py show <its name>`.
+`at`, `place`, `here` and `there` are places. What the other names stand for is below. A sheet is made anew with `python tools/kit.py show <its name>`.
+
+Three dimensions begin with `_space = new Space(); AddChild(_space);` in Begin. What stands there is made in Begin, too, and what somebody does is said in Live.
+Where a line belongs otherwise, the title of its sheet says so. The names, as these pictures have them:
 """
 
 
@@ -264,6 +268,12 @@ def alone(rel, text, wanted):
     return "\n\n".join(found) or None
 
 
+def named():
+    """What the names in the lines of the sheets stand for: colours, lands, ways and shapes of your own, as godot_show.cs has them."""
+    lines = "\n".join(re.findall(NAMES, SHOW.read_text(encoding="utf-8")))
+    return "\n```csharp\n%s\n```\n" % lines.replace("static class Isle", "// in static class Isle")
+
+
 def laid(out, known):
     """Takes the sheets that Godot has made in this folder into docs/kit, and their lines into the README.md there. The others stay as they are."""
     made = {path.stem: path.read_text(encoding="utf-8") for path in out.glob("*.txt")}
@@ -276,7 +286,7 @@ def laid(out, known):
     for name, text in made.items():
         title, _, lines = text.partition("\n")
         there[name] = "\n%s\n\n![%s](%s.webp)\n\n```csharp\n%s```\n\n" % (title, title, name, lines)
-    readme.write_text((ABOUT + "\n" + "".join("## %s\n%s" % (name, there[name]) for name in known if name in there)).rstrip() + "\n", encoding="utf-8", newline="\n")
+    readme.write_text((ABOUT + named() + "\n" + "".join("## %s\n%s" % (name, there[name]) for name in known if name in there)).rstrip() + "\n", encoding="utf-8", newline="\n")
     return made
 
 
@@ -287,11 +297,7 @@ def show(names):
     if set(names) - set(known):
         print("There is no sheet %s. There are: %s" % (" and no sheet ".join(sorted(set(names) - set(known))), " ".join(known)), file=sys.stderr)
         return 1
-    try:
-        godot, screen = godot_run._godot(), godot_run._screen()
-    except godot_run.Problem as e:
-        print(e, file=sys.stderr)
-        return 1
+    godot, screen = godot_run._godot(), godot_run._screen()
     with godot_run._Work() as work:
         game, out = work / "template", work / "out"
         godot_run.copy(TEMPLATE, game)
@@ -326,7 +332,12 @@ def main(argv=None):
     args = ap.parse_args(argv).names
     game = TEMPLATE
     if args and args[0] == "show":
-        return show(args[1:])
+        import godot_run
+        try:
+            return show(args[1:])
+        except godot_run.Problem as e:  # no Godot here, or a line in godot_show.cs that does not build
+            print(e, file=sys.stderr)
+            return 1
     if args and (Path(args[0]) / "Assets").is_dir():
         game, args = Path(args[0]), args[1:]
     elif args and args[0].lower().removesuffix(".cs") not in {path.stem.lower() for _, path in files(TEMPLATE)}:
