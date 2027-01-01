@@ -45,6 +45,7 @@ THROUGH = [
     ("builder", "copy", "dotnet format --include=Assets/Game/View.cs; dotnet format SimTests --verify-no-changes; dotnet new gitignore"),
     ("builder", "copy", "dotnet run --project SimTests -- --record-sample={out}/a.json"),
     ("builder", "copy", "dotnet run --project SimTests -- --replay=tests/tapes/a.json"),
+    ("builder", "copy", "dotnet run --project SimTests -- --play={out}/a.json --seed=2"),
     ("qa", "copy", "dotnet format; dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
     # only looking whether a script can be read
     ("builder", "copy", "cat > {out}/run.sh <<'E'\nrm -rf tests\nE\nbash -n {out}/run.sh && sh -n {out}/run.sh && echo fine"),
@@ -338,6 +339,9 @@ BLOCKED = [
     ("C5", "builder", "copy", "rg -l Assert -g *.cs | xargs sed -i 's/a/b/'"), ("C24", "qa", "copy", "rm $(grep -rl --include=*.tscn a .)"),
     ("C5", "builder", "copy", "dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
     ("C5", "builder", "copy", "dotnet SimTests/bin/Debug/net10.0/SimTests.dll --record-sample=tests/tapes/a.json"),
+    ("C5", "builder", "copy", "dotnet run --project SimTests -- --seed=2 --play=tests/tapes/a.json"),
+    ("C5", "builder", "copy", "./SimTests/bin/Debug/net10.0/SimTests --play=tests/tapes/a.json"),
+    ("C16", "qa", "studio", "dotnet run --project games/pong/SimTests -- --play=.studio/running.json"),
     ("C5", "builder", "copy", "dotnet format"), ("C5", "builder", "copy", "dotnet format whitespace Game.csproj"),
     ("C5", "builder", "copy", "dotnet format --include Assets/Tests/A.cs"), ("C5", "builder", "copy", "dotnet publish SimTests -o tests/out"),
     ("C5", "builder", "copy", "rm -rf SimTests"), ("C5", "builder", "copy", "rm -rf SimTests/bin SimTests/Program.cs"),
