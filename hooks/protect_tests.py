@@ -126,6 +126,10 @@ SETTINGS = "studio.json"
 BUILDER_FILES = ("game.json", SETTINGS)
 BUILD_FILES = ("global.json", "nuget.config")  # with BUILD_SUFFIXES, any folder: how the tests are built (C5)
 BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp", ".user")
+# Five builders wanted a small program of their own, to ask the rules something, and two wrote the rules again in Python instead.
+A_PROGRAM = (" To try out the game you need no program of your own: `python tools/godot_run.py picture <copy> --walk <your folder>/a.txt` plays what the lines "
+             "of your file say (the head of templates/godot-game/SimTests/Walk.cs has them all) and shows the state at each `mark`, and `dotnet run "
+             "--project <copy>/SimTests -- --play=<your folder>/a.json` lets the stand-in play a round and keeps it, without a picture.")
 GIT_ATTRIBUTES = ".gitattributes"  # any folder: how git brings two changes of a file together (C5)
 TUNING_FILE = "tuning.json"  # any folder: the game reads it from Assets/
 MAP_FILE = "game-map.json"  # any folder: a game's decisions about its parts. Keep in step with tools/map_schema.py MAP_FILE.
@@ -639,8 +643,8 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     if name in BUILD_FILES or os.path.splitext(name)[1] in BUILD_SUFFIXES:
         return ("C5", "C5 test protection (P2): role 'builder' may not write %s files (%s). They say how the tests are "
                 "built, in the folder they are in and in every folder below it, and the builder does not grade its own "
-                "work. If the build itself has to change, stop and escalate to tech-lead or qa."
-                % (name if name in BUILD_FILES else os.path.splitext(name)[1], p.name))
+                "work. If the build itself has to change, stop and escalate to tech-lead or qa.%s"
+                % (name if name in BUILD_FILES else os.path.splitext(name)[1], p.name, A_PROGRAM if name.endswith(".csproj") else ""))
 
     if name == GIT_ATTRIBUTES:
         return ("C5", "C5 test protection (P2): role 'builder' may not write .gitattributes. It tells git how to bring two changes of the same "
