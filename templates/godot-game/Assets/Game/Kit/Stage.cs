@@ -28,9 +28,9 @@
 //                                                 and the rules turn its pages: Assets/Sim/Talk.cs. Art/talk-badger.svg is the face beside what "Badger" says.
 //                                                 It lies over what stands at the top: draw numbers and hints there only while !g.Talk.On
 //   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
-// Dots (in the world; from Live, but Dot, Arrow and Under from Paint)
-//   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)
-//   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it
+// Dots (in the world; from Live, but Dot, Arrow, Fill, Key and Under from Paint)
+//   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)  Dots.Fill(at, ...) fills while one holds the key (Sim/Doings.cs)
+//   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it      Dots.Key(at, "sit down") in Paint: what the key does there now (Sim/Touch.cs)
 // Sounds (Waves makes them of a formula, quiet, once and for all: private static readonly float[] Pick = Waves.Chime(880f);)
 //   Sounds.Play(Pick, pitch, loud)   Waves.Chime(hz)  Tone(hz, to)  Knock(hz)  Noise(seconds, low)  Tune(each, hz, hz, ...)  Step(hz)  Whoosh()  Splash()  Sparkle()
 //   Sounds.Loop(Wind, loud)          in each tick; left out it goes silent.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor

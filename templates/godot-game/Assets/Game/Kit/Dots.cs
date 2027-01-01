@@ -1,4 +1,4 @@
-// What answers at once when something happens: dots that fly, rings, words that rise, and an arrow that points. In the world of Art.
+// What answers at once when something happens: dots that fly, rings, words that rise, an arrow that points, and what the key does now. In the world of Art.
 
 using System;
 using System.Collections.Generic;
@@ -23,7 +23,10 @@ namespace Game.Runtime
         private readonly CanvasItem _on;
         private readonly Art _art;
         private int _tick;
-        private bool _under;
+        private bool _under, _asked, _stays;
+        private Vector2 _tip;
+        private string _key, _does = "";
+        private float _shown;
 
         public Dots(CanvasItem on, Art art) { _on = on; _art = art; }
 
@@ -87,11 +90,36 @@ namespace Game.Runtime
             _art.Place(Vector2.Zero);
         }
 
-        public void Clear() { _all.Clear(); }
+        /// <summary>In Paint, as long as it is so: what the key does now, on a small board whose tip points at this place. It comes and goes by itself, is
+        /// whole in the picture, and no lamp and no camera changes its size. There is one at a time.</summary>
+        public void Key(Vector2 at, string does, string key = "Space")
+        {
+            (_tip, _does, _key, _asked) = (at, does, key, true);
+        }
+
+        /// <summary>In Paint: a ring that fills while the key is held, with the place where it is good to let go. All three of a hundred, as Hold has them.</summary>
+        public void Fill(Vector2 at, float full, float best, float wide, Color good, float size = 32f)
+        {
+            float Turn(float part) { return Mathf.Tau * (Mathf.Clamp(part, 0f, 100f) / 100f - 0.25f); } // it begins at the top
+            bool was = _art.Bright, there = Mathf.Abs(full - best) < wide * 0.67f;
+            _art.Bright = true;
+            _art.Place(at, 0f, Vector2.One * (there ? 1.1f : 1f));
+            _on.DrawCircle(Vector2.Zero, size + 9f, new Color(0.05f, 0.1f, 0.2f, 0.55f), true, -1f, true);
+            _on.DrawArc(Vector2.Zero, size, 0f, Mathf.Tau, 48, new Color(1f, 1f, 1f, 0.25f), 9f, true);
+            _on.DrawArc(Vector2.Zero, size, Turn(best - wide * 0.67f), Turn(best + wide * 0.67f), 24, good, 15f, true);
+            _on.DrawArc(Vector2.Zero, size, Turn(0f), Turn(full), 48, Colors.White, 6f, true);
+            _on.DrawCircle(Vector2.FromAngle(Turn(full)) * size, 7f, Colors.White, true, -1f, true);
+            if (there) _on.DrawCircle(Vector2.Zero, size * 0.42f, good, true, -1f, true); // now
+            _art.Bright = was;
+            _art.Place(Vector2.Zero);
+        }
+
+        public void Clear() { _all.Clear(); _shown = 0f; }
 
         public void Step()
         {
             _tick++;
+            _shown = Mathf.Clamp(_shown + (_stays ? 0.12f : -0.12f), 0f, 1f);
             for (int i = _all.Count - 1; i >= 0; i--)
             {
                 One one = _all[i];
@@ -111,6 +139,8 @@ namespace Game.Runtime
 
         public void Draw(Words words)
         {
+            if (_shown > 0f) Hint(words);
+            (_stays, _asked) = (_asked, false);
             foreach (One one in _all)
             {
                 if (one.Low && _under) continue;
@@ -130,6 +160,23 @@ namespace Game.Runtime
             }
             _under = false;
             _art.Place(Vector2.Zero);
+        }
+
+        private void Hint(Words words)
+        {
+            const float Size = 20f, Round = 21f;
+            Vector2 tip = words.Screen.Stage.AffineInverse() * (_art.Stage * _tip);
+            float cap = Words.Wide(_key, Size) + 22f, wide = cap + Words.Wide(_does, Size) + 30f, up = 5f * Ease.Out(_shown);
+            float left = Mathf.Clamp(tip.X - wide * 0.5f, 8f, Stage.W - 8f - wide), top = Mathf.Clamp(tip.Y - 52f - up, 8f, Stage.H - 50f);
+            tip = new Vector2(Mathf.Clamp(tip.X, left + Round, left + wide - Round), top + 52f);
+            Color board = words.Board;
+            words.Rounded(new Rect2(left, top, wide, 42f), Round, _shown);
+            _on.DrawColoredPolygon(new[] { tip, tip + new Vector2(-8f, -10.5f), tip + new Vector2(8f, -10.5f) }, new Color(board, board.A * _shown));
+            words.Board = words.Ink;
+            words.Rounded(new Rect2(left + 7f, top + 7f, cap, 28f), 9f, _shown);
+            words.Board = board;
+            words.Say(_key, left + 7f + cap * 0.5f, top + 28f, Size, new Color(board, _shown), 0.5f, false);
+            words.Say(_does, left + cap + 16f, top + 28f, Size, new Color(words.Ink, _shown), 0f, false);
         }
 
         private void Fading(One one)

@@ -172,7 +172,8 @@ README.md                    how the game is built up, for whoever works on it
 Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9). In a game that tells a story, Talk.cs
                              reads all that is said in it from a Talk.txt beside Sim/. In a game with several places
-                             each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs)
+                             each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs). Touch.cs is what answers a press
+                             (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call)
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kept.cs lets a longer game go on where it was closed.

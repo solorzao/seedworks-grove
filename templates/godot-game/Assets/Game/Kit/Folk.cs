@@ -2,6 +2,7 @@
 // In each Live: _girl.Go(place); and she walks, for a foot that stands on the ground stays where it is until the next step. Nobody else moves her.
 //   _girl.Go(place, face: other)   looks there and not where she goes        _girl.Eyes = baker.Head;   only her head turns (null: straight on)
 //   _girl.Talks = true;   while her words stand there      _girl.Take();   once: she bends down      _girl.Sits = 0.45f;   on something so high; 0: she stands
+//   _girl.Reach();        once: she holds out her hand, to knock, to ring, to stroke what is as high as her belt. What lies on the ground: Take()
 //   _man.Wants = true;    a mark above his head            _space.Put(model, at, 0f, _girl.Hand);   anything into her hand
 // The same number is always the same person; what you name yourself is as you say. Who never gets a Go stands where Go has put them last.
 
@@ -178,13 +179,16 @@ namespace Game.Runtime
         private readonly MeshInstance3D _eyes, _mouth;
         private readonly float _torso, _wide, _stoop, _size, _hip, _high;
         private readonly Holds _holds;
-        private float _take, _talk, _sit, _lean, _spread, _deep;
+        private float _take, _reach, _talk, _sit, _lean, _spread, _deep;
         private Vector2 _turned;
 
         protected override float Top { get { return _high; } }
 
         /// <summary>Once: it bends down, takes something from the ground, and stands up again. It is down after 20 ticks.</summary>
         public void Take() { _take = 1f; }
+
+        /// <summary>Once: it holds its hand out to what it looks at, moves it there a little, and takes it back. It is there after 12 ticks.</summary>
+        public void Reach() { _reach = 1f; }
 
         public Figure(Build build, int number, Color? coat, Color? trousers, Color? skin, Color? hairs, Hair? hair, Hat hat, Color? hats, Color? scarf, bool beard, Color? skirt, Holds holds)
         {
@@ -332,6 +336,8 @@ namespace Game.Runtime
         {
             int own = tick + Number * 37;
             _take = Mathf.Max(0f, _take - 1f / 44f);
+            _reach = Mathf.Max(0f, _reach - 1f / 70f);
+            float held = Mathf.Min(1f, 3f * Mathf.Sin(Mathf.Pi * _reach));
             float down = Mathf.Sin(Mathf.Pi * _take * _take * (3f - 2f * _take)), fast = Mathf.Min(1f, Speed / 0.05f), still = 1f - Mathf.Min(1f, Speed / 0.01f);
             _talk = Ease.To(_talk, Talks ? 1f : 0f, 0.12f);
             _sit = Ease.To(_sit, Sits > 0f ? 1f : 0f, 0.1f);
@@ -368,6 +374,7 @@ namespace Game.Runtime
                 arm = arm.Lerp(new Vector2(-0.45f - 0.22f * Mathf.Sin(tick * 0.09f + Number), -1.35f - 0.35f * Mathf.Sin(tick * 0.14f)), says);
                 arm = arm.Lerp(new Vector2(-0.55f, -0.75f), _sit * (1f - says));
                 arm = arm.Lerp(new Vector2(-1.25f, -0.15f), i == 1 ? down : 0.3f * down);
+                if (i == 1) arm = arm.Lerp(new Vector2(-1.35f + 0.16f * Mathf.Sin(tick * 0.28f), -0.25f), held);
                 _bends[i] = _bends[i].Lerp(arm, 0.3f);
                 _arm[i].Rotation = new Vector3(_bends[i].X - (_lean - _stoop) * 0.5f - _stoop * 0.8f, 0f, side * 0.13f);
                 _elbow[i].Rotation = new Vector3(_bends[i].Y, 0f, 0f);
