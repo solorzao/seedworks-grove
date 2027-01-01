@@ -1,17 +1,21 @@
 """As real as it gets, and a photographed miniature: every shader of the kit has its true one, people have a face and hands, and without these styles nothing knows of them.
 
 The first class only reads the kit. The second builds the small game of a sketch with a scene in which there is one of each kind of thing, and lets Godot read its shaders.
+The third draws two small pictures of the ground.
 """
 import json
 import math
+import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from studio_case import GODOT, REPO
 import godot_run
+from test_ss_water import light, rows
 from test_u_sketch_kit import lay
 
 KIT = REPO / "templates/godot-game/Assets/Game/Kit"
@@ -105,6 +109,34 @@ namespace Game.Runtime
 }
 '''
 
+# First a hill of rock, a hundred metres away, then the cobbles of a town, ten metres away
+GROUND = '''using Game.Sim;
+using Godot;
+namespace Game.Runtime
+{
+    public static class Crag { public static readonly Land Land = new Land(300, 5, Game.Sim.Land.Hill(0, -90, 130, 60)); }
+    public sealed partial class SketchView : Stage
+    {
+        private Space _space;
+        protected override void Begin()
+        {
+            _space = new Space(); AddChild(_space); _space.Hour(16.2f);
+            _space.Land(Crag.Land, new Color("86ab55"), new Color("dccb9c"), new Color("9a8f8c"));
+            Shader cobbles = (Shader)typeof(Space).GetField("CobbleShader", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+            _space.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(60f, 60f) }, Position = new Vector3(0f, 90f, 90f), MaterialOverride = new ShaderMaterial { Shader = cobbles } });
+        }
+        protected override void Live()
+        {
+            _space.Fov = Tick < 12 ? 8f : 24f;
+            if (Tick < 12) _space.Camera.LookAtFromPosition(new Vector3(0f, 25f, 40f), new Vector3(-6f, 19f, -60f), Vector3.Up);
+            else _space.Camera.LookAtFromPosition(new Vector3(0f, 97f, 96f), new Vector3(1f, 90f, 88f), Vector3.Up);
+        }
+        protected override void Paint() { }
+        protected override void Write() { }
+    }
+}
+'''
+
 
 def text(name):
     return (KIT / (name + ".cs")).read_text(encoding="utf-8")
@@ -165,6 +197,13 @@ class ReadTests(unittest.TestCase):
         for name in ("TruePainted", "TrueSoft"):
             self.assertIn('" + Clear + @"', code.partition("string " + name)[2][:4200], name)
 
+    def test_rock_and_cobbles_reckon_the_slope_of_each_pixel(self):
+        """DrawnTests looks at them where there is a window, and this one reads them everywhere."""
+        for name, asked in (("TrueGround", 3), ("TrueCobble", 0)):
+            drawn = text("Surfaces").partition("string " + name)[2].partition("void fragment() {")[2].partition('}"; } }')[0]
+            self.assertEqual(drawn.count("raised("), asked, name)
+            self.assertIn("NORMAL = leant(", drawn, name)
+
     def test_the_words_that_true_smoke_and_true_rain_replace_are_still_there(self):
         """Nothing complains when words that are to be replaced are not found, and the smoke would only be pink again."""
         was = re.findall(r'(\w+)\.(?:Shader\.)?Code\.Replace\("([^"]+)", "', text("Surfaces"))
@@ -224,6 +263,28 @@ class ReadByGodotTests(unittest.TestCase):
         wrong = self.folder / "wrong.gd"
         wrong.write_text('extends SceneTree\nfunc _initialize():\n\tvar shader = Shader.new()\n\tshader.code = "shader_type spatial; void fragment() { ALBEDO = nothing; }"\n\tshader.get_rid()\n\tquit()\n', encoding="utf-8")
         self.assertRegex(self.start("real", "--script", wrong) or "", "(?i)shader")
+
+
+@unittest.skipUnless(GODOT and shutil.which("dotnet") and shutil.which("xvfb-run"), "there is no Godot here, or dotnet or xvfb-run is not installed")
+class DrawnTests(unittest.TestCase):
+    def test_no_four_pixels_of_the_ground_share_one_slope(self):
+        """What dFdx says of a height counts for two by two pixels. A rock far away ended in little stairs, with a dark line beside each."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        game = lay(folder / "game")
+        (game / "Assets/Game/SketchView.cs").write_text(GROUND, encoding="utf-8")
+        self.assertIsNone(godot_run.prepare(GODOT, game, folder / "made"))
+        (folder / "seen").mkdir()
+        ran = subprocess.run([shutil.which("xvfb-run"), "-a", "-s", "-screen 0 320x180x24", GODOT, "--path", str(folder / "made"), "--resolution", "320x180", "--audio-driver", "Dummy",
+                              "--fixed-fps", "60", "--script", str(REPO / "tools/godot_picture.gd"), "--", f"--picture={folder / 'seen'}.png", f"--each={folder / 'seen'}", "--ticks=10,20"],
+                             capture_output=True, text=True, timeout=900, env={**os.environ, "STUDIO_STYLE": "real"})
+        self.assertNotRegex(ran.stdout + ran.stderr, r"SHADER ERROR|ERROR:|Unhandled")
+        for tick, what in ((10, "rock"), (20, "cobbles")):
+            picture = [[light(colour) for colour in row] for row in rows(folder / "seen" / f"{tick}.png")]
+            for way, lines in (("across", picture), ("down", list(zip(*picture)))):
+                inside, between = (sum(abs(line[i + 1] - line[i]) for line in lines for i in range(first, len(line) - 2, 2)) for first in (0, 1))
+                self.assertGreater(between, len(lines) * len(lines[0]), what)  # there is something to be seen
+                self.assertGreater(inside / between, 0.75, "%s, %s" % (what, way))
 
 
 if __name__ == "__main__":
