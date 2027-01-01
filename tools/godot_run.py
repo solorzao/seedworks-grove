@@ -882,6 +882,12 @@ def _at_once(made):
     return min(len(re.findall(r"^[ \t]*Test\(", its[1], re.M)), 2 * (os.cpu_count() or 1), AT_ONCE) if its else 0
 
 
+def _named(made):
+    """The names of the tests in the boot test's two files: the game's own first."""
+    files = [Path(made) / name for name in (BOOT_TEST.removeprefix("res://"), EVERY_GAME)]
+    return [name for file in files if file.is_file() for name in re.findall(r'^[ \t]*Test\("([^"\n]+)"', file.read_text(encoding="utf-8", errors="replace"), re.M)]
+
+
 def _tests(path, run_id):
     """The tests in what the boot test wrote. Raises Problem when the file is not a sound one of this very run."""
     try:
@@ -1088,7 +1094,7 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
             watch(line)
     names = next((part.names for part in parts if part.names), None)
     if only and names == [""]:
-        return False, f"no test of the boot test has {only!r} in its name"
+        return False, f"no test of the boot test has {only!r} in its name. These are there: {' | '.join(_named(project_dir))}"
     tests = [test for part in parts for test in part.tests]
     count = len(names) if names else len(tests)
     failed = _failed_tests(sorted(tests, key=lambda test: names.index(test[0]) if names and test[0] in names else 0), count)

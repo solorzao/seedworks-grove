@@ -770,7 +770,8 @@ class PartsTests(TempFolder):
         with mock.patch.object(self, "NAMES", ["the frog hops", "a log floats", "the frog drowns"]):
             self.assertEqual(self.boot(only="Frog"), (True, "2/2"))
             self.assertEqual(len(self.told), 1)
-            self.assertEqual(self.boot(only="bird"), (False, "no test of the boot test has 'bird' in its name"))
+            self.assertEqual(self.boot(only="bird"), (
+                False, "no test of the boot test has 'bird' in its name. These are there: " + " | ".join("abcdefg")))  # as they stand in the file
             self.assertEqual(self.boot(), (True, "3/3"))
         self.assertNotIn("only", (ROOT / "tools/checks.py").read_text(encoding="utf-8").partition("def godot_tier")[2].partition("\ndef ")[0])
         self.write("")

@@ -142,6 +142,7 @@ class ChosenTests(DraftsBase):
         copy.mkdir(parents=True)
         (copy / "game.json").write_text('{"slug": "demo"}', encoding="utf-8")
         self.assertEqual(said, self.says(game=copy)[1])
+        self.assertEqual(said, self.says(game="demo")[1], "its bare name will do")
 
     def test_none_of_them_is_said_and_the_page_counts_where_no_question_was_asked(self):
         for name in "abc":
