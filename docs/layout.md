@@ -188,6 +188,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
+| `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 
