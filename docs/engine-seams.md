@@ -233,10 +233,15 @@ What was seen of crashes that were made on purpose, on Linux:
 `python tools/program.py make <game>` makes it. On 2026-12-31 it was tried on Linux with the template and with a finished
 frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half each, once all parts were there.
 
-- **Started in a window: only the one for Linux.** It ran in an empty folder, without Godot, .NET and the studio's folder in its
-  environment, first without a window, then in one, where it drew the frog game. Without a window all three have run: since 2026-12-31
-  GitHub's machines make one of the template after each change, for Windows, for a Mac and for Linux, and start it (6, 11 and 5 seconds
-  long, without an error). At the first go all three failed, over two faults of the studio's own.
+- **Started in a window: the ones for Linux and for Windows.** The one for Linux ran in an empty folder, without Godot, .NET and the
+  studio's folder in its environment, first without a window, then in one, where it drew the frog game. Without a window all three have run:
+  since 2026-12-31 GitHub's machines make one of the template after each change, for Windows, for a Mac and for Linux, and start it (6, 11 and
+  5 seconds long, without an error). At the first go all three failed, over two faults of the studio's own.
+- **On a real Windows** (GitHub's Windows Server 2025, 2027-01-01) the program of the template had its window after 0.8 seconds, W moved the
+  paddle, and a click on the cross ended it with 0. `tests/seen_program.py` does it after each change and takes pictures. That machine has
+  neither a graphics card nor sound: Godot found no Vulkan, took Direct3D 12 and Microsoft's Basic Render Driver, and went on without sound.
+- **On a Mac its window has not been seen.** The program ran there and its icon stood in the Dock, but a Mac leaves the windows of others out of
+  a picture of the screen unless somebody has allowed it.
 - **The one for Windows runs under Wine 10.0**, seen on 2027-01-01 with the frog game on Linux: a window, the keys, a round to its end, and a
   clean end when the window was closed. No sound there, and that is no proof for a real Windows. Under Wine 9.0 it crashes at once
   ("page fault on read access to 0000000000000000"), for its `VirtualProtect` wants a place for the old protection, and Godot gives none. And
@@ -306,5 +311,5 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
   passes every check on Windows and on a Mac too, and a picture of its window looks there as it does on Linux; on
   Windows Godot drew it with Direct3D 12. Where nothing else is said, everything above was seen on Linux.
-- A finished program in its window on Windows or on a Mac: there it has run without one only (see above).
+- A finished program with sound on Windows, and one in its window on a Mac (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.
