@@ -1018,22 +1018,24 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .room > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
 .room h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
 .room > h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; margin-top: 8px; }
-.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); grid-auto-flow: row dense; gap: 14px 12px; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(112px, 30%), 1fr)); grid-auto-flow: row dense; gap: 14px 12px; }
 .model { position: relative; display: grid; gap: 5px; align-content: start; width: 100%; padding: 0; border: 0; background: none; text-align: center; font-size: var(--t-sm); line-height: 1.25; }
 .model .face { position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border: 1.5px solid var(--hair); border-radius: var(--r-md); background: var(--quiet); }
 .model:hover .face { border-color: var(--ink); }
 .model[aria-expanded="true"] .face { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yours); }
 .model canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .model b { font-weight: 600; -webkit-line-clamp: 2; }
-.model .state { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); }
+.model > .face { grid-area: 1 / 1; }
+.model .state { grid-area: 1 / 1; z-index: 1; place-self: end center; margin-bottom: -6px; }
 .wave { width: 100%; height: auto; fill: var(--edge); }
 .wave .on { fill: var(--ink); }
 .model .wave { width: 76%; }
 /* the one that was taken from the shelf: below its row, as wide as the shelf */
 .in-hand { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; margin: 2px 0 8px; border: var(--line-bold); border-radius: var(--r-lg); background: #fff; }
-.in-hand > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.in-hand > header { display: flex; align-items: center; gap: 4px 14px; }
 .in-hand h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.in-hand > header small { flex: 1 1 8em; color: var(--ink-soft); }
+.in-hand > header .btn { white-space: nowrap; }
+.in-hand > header small { flex: 1 1 4em; color: var(--ink-soft); }
 .in-hand h4 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { border: 1.5px solid var(--edge); border-radius: 999px; background: #fff; padding: 6px 13px; font-size: var(--t-sm); font-weight: 600; }
@@ -1042,13 +1044,13 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .turning { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .turning.alone { grid-template-columns: minmax(0, 1fr); }
 .one { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.turns { position: relative; display: grid; border: var(--line-calm); border-radius: var(--r-md); overflow: hidden; background: var(--quiet); }
-.turns > * { grid-area: 1 / 1; display: grid; place-items: center; min-width: 0; }
-.hold { aspect-ratio: 1; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.turns { position: relative; aspect-ratio: 1; border: var(--line-calm); border-radius: var(--r-md); overflow: hidden; background: var(--quiet); }
+.turns > * { position: absolute; inset: 0; display: grid; justify-content: center; }
+.hold { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .hold:active { cursor: grabbing; }
 .hold.still { cursor: default; }
 .hold:focus-visible { outline-offset: -4px; border-radius: var(--r-md); }
-.turns .fits { position: relative; height: 100%; max-width: 100%; }
+.turns .fits { position: relative; height: 100%; min-height: 0; }
 .turns canvas { display: block; width: 100%; height: 100%; }
 .spots { pointer-events: none; }
 .pin { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--yours); box-shadow: 0 0 0 2px #fff; font-family: var(--display); font-weight: 800; font-size: var(--t-sm); line-height: 1; }
@@ -1075,16 +1077,15 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .pins li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .pins .round { width: 34px; height: 34px; border-color: transparent; }
 .talk textarea { field-sizing: content; min-height: 76px; max-height: 300px; }
+@container (min-width: 560px) { .turning:not(.alone) { grid-template-columns: repeat(var(--beside, 2), minmax(0, 1fr)); } }
 @container (min-width: 700px) {
   .in-hand { padding: 20px; }
-  .turning:not(.alone) { grid-template-columns: repeat(var(--beside, 2), minmax(0, 1fr)); }
   .in-hand.single { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 24px; }
   .in-hand.single > :not(.seen-one, .talk) { grid-column: 1 / -1; }
 }
 .seen-one { display: grid; gap: 12px; align-content: start; min-width: 0; }
 /* the same on the card that asks: each with its button below it */
-.choices.turning { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
-@container (min-width: 560px) { .choices.turning { grid-template-columns: repeat(var(--beside, 2), minmax(0, 1fr)); } }
+.choices.turning { gap: 14px 12px; }
 .choices.turning > :not(.one) { grid-column: 1 / -1; }
 .choices.turning .one > b { padding: 2px; }
 .choices.turning .choice { padding-inline: 10px; }
@@ -2486,8 +2487,10 @@ function figure(slug, m, version, turn, label, onSpot) {
     const on = canvas.getContext("2d");
     on.clearRect(0, 0, sheet.wide, sheet.high);
     on.drawImage(img, ...cell(sheet, n), 0, 0, sheet.wide, sheet.high);
+    node.style.backgroundColor = "rgb(" + on.getImageData(0, sheet.high >> 1, 1, 1).data.slice(0, 3).join(" ") + ")";  // a pose is narrower than a side: its ground goes on beside it
   };
-  if (m.turn) hold.style.aspectRatio = m.turn.wide + " / " + m.turn.high;
+  const box = m.turn || m.poses;
+  node.style.aspectRatio = box.wide + " / " + box.high;
   hold.tabIndex = 0;
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
   hold.classList.toggle("still", turn.steps < 2);
@@ -2765,7 +2768,7 @@ async function withPins(slug, m, version, pins, side) {
 }
 
 const STANDS = { choose: ["yours", "i-half", "Choose"], making: ["doing", "i-hammer", "In work"], asked: ["", "i-dots", "Asked"] };
-const MOST_MODELS = 14, modelsSaid = el("div", "answer"), modelTiles = {};
+const MOST_MODELS = 12, modelsSaid = el("div", "answer"), modelTiles = {};
 section("models", () => {
   const g = roomGame(), known = g && partsOf(g.slug);
   if (inHand && g && (inHand.slug !== g.slug || known.sign && !known.models.some((m) => m.id === inHand.id))) inHand = null;
