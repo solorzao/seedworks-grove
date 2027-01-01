@@ -24,8 +24,10 @@ The actor, the ticket and the project are those of whoever made the call (tools/
 `asker`). data.agent_id and data.agent_type tell the agents apart; the conversation has neither.
 What a command said is not kept: it can hold a password.
 After a call and at the end of an agent the run is told that it went on there (tools/running.py `went_on`), and a call that got a no
-because nobody answered in the window is noted as left undone (hooks/keep_going.py `left_undone`).
+because nobody answered in the window is noted as left undone (hooks/keep_going.py `left_undone`). What became of a message to the person's phone
+is noted for the page (tools/calls.py `answered`).
 """
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -109,6 +111,10 @@ def main():
         if payload.get("tool_name") == "TaskStop":  # it stops commands in the background as well, and those are no agents
             told = [given.get("task_id") for given in (payload.get("tool_input"), payload.get("tool_response")) if isinstance(given, dict)]
             stopped("TaskStop", lambda agent_id: agent_id in told)
+        if event_name == "PostToolUse" and payload.get("tool_name") == "PushNotification":  # one that failed says nothing of why
+            with contextlib.suppress(OSError):
+                import calls
+                calls.answered(payload.get("tool_response"))
     elif event_name == "PostToolBatch":
         for call in without_a_line(fc, payload["tool_calls"]):
             said = call.get("tool_response")

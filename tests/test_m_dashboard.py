@@ -63,6 +63,8 @@ class TestStudioRoute(RouteBase):
         got = json.loads(raw)
         self.assertEqual((got.pop("current"), got.pop("page")), (True, str((server.STATIC / "index.html").stat().st_mtime_ns)))
         view = json.loads(json.dumps(studio_view.build()))
+        for game in got["games"]:  # how it runs is measured while somebody plays, and only the server looks there
+            self.assertEqual(set(game.pop("pulse", {})), {"sign", "live"} if game["built"] else set())
         self.assertEqual({key: got[key] for key in view}, view)  # the server has more to say than that: tests/test_b_server.py
 
     def test_it_says_when_the_studio_was_updated(self):

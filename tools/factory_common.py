@@ -229,7 +229,7 @@ def on_its_own(words, said):
             its = subprocess.Popen(cmd, creationflags=quiet | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
         except PermissionError:
             its = subprocess.Popen(cmd, creationflags=quiet, **how)
-    if hasattr(os, "setpriority"):
+    if hasattr(os, "PRIO_PROCESS"):  # not on Windows
         try:
             os.setpriority(os.PRIO_PROCESS, its.pid, 10)  # the next piece is being built meanwhile, and that goes first
         except OSError:
