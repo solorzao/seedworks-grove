@@ -1379,6 +1379,21 @@ class RunTests(Words):
         self.assertEqual(self.plan["play"], "sketch")
         self.assertIn("`play` when there is a sketch", self.item("plan"))
 
+    def test_a_story_has_something_to_do_and_a_moment_that_counts(self):
+        """Two test games were beautiful, and one walked and pressed the same key. The moment that their people loved was asked about after three hours."""
+        into = {f.get("into"): f for f in self.first["fields"]}
+        self.assertIn("one moment", into["docs/design.md#Feel notes"]["label"])
+        self.assertIn('under "Feel notes" in docs/design.md', read("catalog/game-map.json").replace('\\"', '"'))
+        self.assertNotIn("docs/kill-criteria.md#Time and effort", into, "the same as the size: both people gave the same answer twice")
+        self.assertIn("when is the time up", into["docs/concept.md#Scope"]["label"])
+        for text, pieces in (("tech-lead", ("stands under Feel notes in `docs/design.md`", "a criterion: what was fetched is seen going into its place", "A table with a row for each half minute",
+                                            "One law of its world", "the hands can do", "the card at the end comes only when one leaves", "where the horizon lies")),
+                             ("a sketch", ("the one moment they should remember", "the end comes when one leaves")),
+                             ("designer", ("in three kinds", "what did my hands do", "Which half minute would I skip?")),
+                             ("builder", ("no two neighbours are the same", "Whoever speaks has a face"))):
+            for piece in pieces:
+                self.assertIn(piece, TEXTS[text], text)
+
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
         import wish
