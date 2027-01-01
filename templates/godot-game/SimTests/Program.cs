@@ -11,9 +11,10 @@
 //                                                          their defaults, and its counter names
 //   dotnet run --project SimTests -- --measure --seeds=1,2,3 --ticks=3600
 //                                                          one "MEASURE seed=1 <counter>=.. ..." line per seed (C27)
-//   dotnet run --project SimTests -- --play=.studio/round.json   the stand-in plays a whole round and the beginning of
-//                                                          the next, and that is written down as a tape. One line says how it
-//                                                          went. To see it: python tools/godot_run.py picture <game> --played
+//   dotnet run --project SimTests -- --play=<file.json>   the stand-in plays a whole round and the beginning of the
+//                                                          next, and that is written down as a tape, outside of the game or in
+//                                                          its .studio, where no agent writes by hand. One line says how it went.
+//                                                          To see it: python tools/godot_run.py picture <game> --played
 //
 //   --tuning=<file> gives --smoke, --record-sample, --measure and --play a set of tuning values
 //   ({"<name>": 900}); absent means the game's defaults. A replayed tape carries its own.
@@ -242,7 +243,7 @@ namespace SimTests
             Rng chance = new Rng(seed ^ 0x57A4D); // as in Measured
             List<Command> batch = new List<Command>();
             List<string> ends = new List<string>();             // from which tick until which a round was over: "300-451"
-            bool over = false;
+            bool over = says != null && says(world.Sim);        // a game may begin in the state in which its rounds end, and that is no end of one
             for (int since = 0; world.Tick < most; since++)
             {
                 if (says != null && says(world.Sim) != over)
@@ -250,11 +251,11 @@ namespace SimTests
                     over = !over;
                     since = 0;
                     if (over) ends.Add(world.Tick + "-");
-                    else ends[ends.Count - 1] += world.Tick;
+                    else if (ends.Count > 0) ends[ends.Count - 1] += world.Tick;
                 }
                 if (asked == 0 && ends.Count > 0 && world.Tick >= Least && since >= (over ? GivesUp : Next)) break;
                 batch.Clear();
-                if (!over || since >= Looks) Measure.StandIn(world.Sim, world.Tick, chance, batch);
+                if (!over || ends.Count == 0 || since >= Looks) Measure.StandIn(world.Sim, world.Tick, chance, batch);
                 foreach (Command command in batch) tape.Add(world.Tick, command);
                 world.Step(batch);
                 string problem = world.Sim.Validate();

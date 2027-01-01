@@ -20,8 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import godot_run  # noqa: E402
 
 TEMPLATE = godot_run.TEMPLATE
-OVER = """        /// <summary>One point is a round, and the next one begins it again.</summary>
-        public static bool Over(ISimulation game) { PongGame pong = (PongGame)game; return (pong.Score1 + pong.Score2) % 2 == 1; }
+OVER = """        /// <summary>One point is a round, and the next one begins it again. Before the first hit it is the same as at an end.</summary>
+        public static bool Over(ISimulation game) { PongGame pong = (PongGame)game; int points = pong.Score1 + pong.Score2; return points + pong.Hits == 0 || points % 2 == 1; }
 
 """
 OLDER = """using System;
