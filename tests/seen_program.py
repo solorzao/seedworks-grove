@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Open the finished program of a game in its window, as whoever was given it does, press a key in it, take pictures of the screen and
 close it again. For GitHub's machines (.github/workflows/tests.yml): a real Windows and a real Mac. What the pictures show somebody has
-to look at; what this says by itself is that the program opens a window, draws something in it, is still there after the keys, and ends when
-its window is closed.
+to look at; what this says by itself is that the program opens a window, is still there after the keys, and on Windows ends well when its window
+is closed. On a Mac the pictures leave the window out (see mac_window), so there the size of it is all that is known.
 
 Usage: python tests/seen_program.py <folder for the pictures>     (after: python tools/program.py make templates/godot-game)
 On Linux it needs a screen: xvfb-run python tests/seen_program.py <folder>
 """
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +29,8 @@ WINDOWS_PICTURE = (
     "$seen = New-Object System.Drawing.Bitmap $all.Width, $all.Height; "
     "[System.Drawing.Graphics]::FromImage($seen).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size); "
     "$seen.Save($env:SEEN_TO)")
+MAC_WINDOWS = ("ObjC.import('CoreGraphics'); JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject("
+               "$.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0))))")
 
 
 def picture(to):
@@ -56,6 +59,18 @@ def its_window(pid):
         return 1
     user32.EnumWindows(each, None)
     return found[0] if found else None
+
+
+def mac_window(pid):
+    """A Mac: how big the window of this program on the screen is, or None. Whose windows there are and how big a Mac tells everybody. What is in
+    them it shows only to a program that has been allowed to see it, and leaves them out of a picture of the screen."""
+    told = subprocess.run(["osascript", "-l", "JavaScript", "-e", MAC_WINDOWS], capture_output=True, text=True, timeout=60)
+    try:
+        all_of_them = json.loads(told.stdout)
+    except ValueError:
+        raise SystemExit("The Mac did not say which windows there are: " + (told.stderr or told.stdout)[:600]) from None
+    sizes = [(one["kCGWindowBounds"]["Width"], one["kCGWindowBounds"]["Height"]) for one in all_of_them if one.get("kCGWindowOwnerPID") == pid]
+    return max(sizes, default=None)
 
 
 def hold_key(window, seconds):
@@ -87,15 +102,16 @@ def main(to):
         its = subprocess.Popen([str(found[0]), "--log-file", str(log)], cwd=str(found[0].parent), env=dict(os.environ, **dict.fromkeys(godot_run.PERSONS, str(home))))
         try:
             window = None
-            while os.name == "nt" and window is None and its.poll() is None and time.monotonic() - begun < OPENS:
+            look = its_window if os.name == "nt" else mac_window if program.HERE == "mac" else None
+            while look and window is None and its.poll() is None and time.monotonic() - begun < OPENS:
                 time.sleep(0.2)
-                window = its_window(its.pid)
+                window = look(its.pid)
             took = time.monotonic() - begun
             time.sleep(DRAWS)
-            if its.poll() is not None or os.name == "nt" and window is None:
+            if its.poll() is not None or look and window is None:
                 raise SystemExit(f"The program ended by itself, with {its.returncode}." if its.poll() is not None else "It showed no window.")
             if window:
-                print(f"Its window was there after {took:.1f} seconds.")
+                print(f"Its window was there after {took:.1f} seconds.", "" if os.name == "nt" else "%d x %d" % window)
             picture(to / "program-1.png")
             if os.name == "nt":
                 hold_key(window, 0.7)

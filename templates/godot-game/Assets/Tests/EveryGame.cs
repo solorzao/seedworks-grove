@@ -826,15 +826,20 @@ namespace Game.Tests
             for (; count > 0; count--)
             {
                 Check(!_runner.Paused && !_runner.Blocked, "the game stands still and makes no step");
-                int tick = _runner.World.Tick;
-                List<Command> commands = new List<Command>();
-                if (_recorded == null) InputSource.Poll(commands);
-                else commands.AddRange(_recorded.Entries.Where(entry => entry.Tick == tick).Select(entry => entry.Command));
-                foreach (Command command in commands) _runner.Tape.Add(tick, command);
-                _runner.Tape.Ticks = tick + 1;
-                _runner.World.Step(commands);
-                await Frames(1);
+                await OneTick();
             }
+        }
+
+        private async Task OneTick()
+        {
+            int tick = _runner.World.Tick;
+            List<Command> commands = new List<Command>();
+            if (_recorded == null) InputSource.Poll(commands);
+            else commands.AddRange(_recorded.Entries.Where(entry => entry.Tick == tick).Select(entry => entry.Command));
+            foreach (Command command in commands) _runner.Tape.Add(tick, command);
+            _runner.Tape.Ticks = tick + 1;
+            _runner.World.Step(commands);
+            await Frames(1);
         }
 
         /// <summary>The game again, with the seed and the numbers of this recording, at its beginning. Step and Until play it.</summary>
@@ -870,13 +875,20 @@ namespace Game.Tests
         /// A game that Step has stopped asks for no key by itself, so it makes a step for each of the two.</summary>
         protected async Task Tap(Key key, char text = '\0')
         {
-            bool held = _down.Contains(key);
+            bool held = _down.Contains(key), stood = Stands();
             Press(key, true, text);
-            if (Stands()) await Step();
+            if (stood) await StepIfItStands();
             if (!held) Press(key, false);
-            if (Stands()) await Step();
+            if (stood) await StepIfItStands();
             await Frames(4);
             if (text == '\0') await Seconds(0.03); // a letter is for a line of text, and that needs no step
+        }
+
+        /// <summary>A key that has just paused the game or opened a bug report gets its frame, and no step.</summary>
+        private async Task StepIfItStands()
+        {
+            await Frames(1);
+            if (Stands()) await OneTick();
         }
 
         /// <summary>Has Step stopped the game, and would another one ask for the keys? Not in a recorded one, nor beside an open bug report.</summary>
