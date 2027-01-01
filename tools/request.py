@@ -13,6 +13,7 @@ Principles: P1 Spec before code, P3 enforce don't ask, P6 humans decide.
   python tools/request.py refresh-facts --project-dir <game> R-0001
   python tools/request.py approve       --project-dir <game> R-0001 [--expect <fingerprint>]
   python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>] [--reason ' <why, or what instead>' | --answer <Q-id>]
+  python tools/request.py begin         --project-dir <game> R-0001
   python tools/request.py list          --project-dir <game>
   python tools/request.py tickets       --project-dir <game> R-0001   (run by approve; safe to repeat)
 
@@ -32,6 +33,12 @@ because nobody can tell an agent from the person there (factory_common.not_the_p
 request.rejected, and they become a wish (tools/wish.py), so that the studio hears what they want instead.
 `--answer` takes its place in a studio that works by itself: the question on the dashboard in whose answer they gave it up.
 With the request goes the plan of each experiment that was opened for it and has no yes yet.
+
+`begin` needs no second yes to the person's own words. It goes where they have decided that (running.py, `wishes`), in a studio that works by
+itself, and for a draft whose `ask` stands, sentence by sentence, in a wish of theirs, in what they clicked or wrote in one answer, or in their
+note at a gate (words_of). Everything else waits for the click: what the studio suggests itself, what takes the place of an earlier request,
+and words to which they have said no once. The log says `system` began it, and out of which words. Until its tickets are done the person can
+stop it with a no (`reject`): its open tickets are put aside then, and what is in the game stays.
 
 `--waits-for` names tickets that have to be in the game first. The draft remembers them (`waits_for`), and until they are done or given
 up tools/whats_next.py does not name it.
@@ -123,6 +130,8 @@ import map_schema  # noqa: E402
 import project_facts  # noqa: E402
 import records  # noqa: E402
 import request_schema  # noqa: E402
+import question  # noqa: E402
+import running  # noqa: E402
 import ticket  # noqa: E402
 import wish  # noqa: E402
 
@@ -161,9 +170,9 @@ def _is_game(project_dir, writes=False):
     return not wrong
 
 
-def _log(kind, summary, project_dir, data, status="info"):
+def _log(kind, summary, project_dir, data, status="info", actor=None):
     """Write one event. Returns "", or a line for the screen when it is not in the log: what was done stands."""
-    why = fc.not_written(fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(),
+    why = fc.not_written(fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=actor or fc.current_role(),
                                  status=status, data=data))
     return "%s: this counts, but it is not in the event log: %s\n" % (data["request"], why) if why else ""
 
@@ -426,8 +435,67 @@ def approve(project_dir, rid, expect=None):
         return _approve(project_dir, rid, path, req, raw)
 
 
-def _approve(project_dir, rid, path, req, raw):
-    """approve(), once the record is a draft and says what was read."""
+def _of_this_game(project_dir):
+    """The events of this game, without those of an older one that had its name."""
+    slug = ticket.slug_of(project_dir)
+    mine = [e for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug]
+    return mine[max((n for n, e in enumerate(mine) if e.get("type") == "project.created"), default=0):]
+
+
+def words_of(req, events):
+    """Where the person has said what this request asks for: the id of their wish or of the question they answered, or the gate of their note,
+    the newest first. "" when they have not, or when it is not for the studio to begin it: see `begin` above. events: those of its game."""
+    def said(text):
+        return " %s " % " ".join(re.findall(r"\w+", text.casefold()))
+    ask = [s for s in map(said, re.split(r"[.!?:;\n]+", req["ask"] if isinstance(req.get("ask"), str) else "")) if s.strip()]
+    if not ask or req.get("supersedes") is not None or "gives" in req:
+        return ""
+    found = [(w["made"], w["id"], [w["text"]]) for w in wish.read(events).values()]
+    for q in question.read(events).values():
+        offered = "%s suggestions" % q["project"] in map(records.one_line, q["about"])  # the studio's own ideas: a click there is no word of theirs
+        found.append((q["answered"], q["id"], [text for f in q["fields"] for one in [q["answers"].get(f["id"], {})] for text in [
+            one.get("words", ""), *(c.get(k, "") for c in f["choices"] if c["id"] == one.get("choice") and not offered for k in ("label", "means", "text"))]]))
+    for e in events:
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        if e.get("type") == "gate.decided" and e.get("actor") == "human" and isinstance(data.get("note"), str):
+            found.append((e.get("ts") or "", str(data.get("gate")), [data["note"]]))
+    no = {(e.get("data") or {}).get("words") for e in events if e.get("type") == "request.rejected"}
+    return next((i for _, i, texts in sorted(found, reverse=True) if i not in no and all(any(s in said(text) for text in texts) for s in ask)), "")
+
+
+def begun_by(rid, events):
+    """The words out of which the studio began this request by itself (words_of), "" when the person has said yes to it."""
+    last = next((e for e in reversed(events) if e.get("type") == "request.approved" and (e.get("data") or {}).get("request") == rid), {})
+    return (last.get("data") or {}).get("words") or ""
+
+
+def begin(project_dir, rid):
+    """approve() for what the person has asked for in their own words, when they have decided that the studio need not ask them again.
+    Returns 0, or 1 when refused: then it waits for their click as every other."""
+    if _builder(project_dir, "begin %s" % (rid,)):
+        return 1
+    role = fc.current_role()
+    if role != "human":
+        return _refuse(project_dir, rid, "only the conversation that runs the studio begins a request, and here the role %r asks" % role)
+    if not _is_game(project_dir, writes=True):
+        return 1
+    found = _open(project_dir, rid)
+    if found is None:
+        return 1
+    path, req, raw = found
+    if req.get("status") != "draft":
+        return _refuse(project_dir, rid, "%s cannot be begun: %s" % (rid, _not_a_draft(req.get("status"))), {"status": req.get("status")})
+    why = "the person has not decided that their own words need no second yes" if not running.wishes_at_once() else \
+        "the studio does not work by itself just now" if running.status()["state"] not in running.ON else ""
+    words = "" if why else words_of(req, _of_this_game(project_dir))
+    if not words:
+        return _refuse(project_dir, rid, "%s waits for the person's yes on the dashboard: %s" % (
+            rid, why or "what it asks for does not stand like that in what they have said, or they have said no to it once"))
+    return _approve(project_dir, rid, path, req, raw, words)
+
+
+def _approve(project_dir, rid, path, req, raw, words=None):
+    """approve(), once the record is a draft and says what was read. words: what stands in place of the click (words_of)."""
     problems, old = approval_problems(project_dir, rid, req)
     if problems:
         return _refuse(project_dir, rid, "%s cannot be approved: %s" % (rid, "; ".join(problems)),
@@ -455,8 +523,11 @@ def _approve(project_dir, rid, path, req, raw):
             "tickets": created, "supersedes": old[0].stem if old is not None else None}
     if candidate.get("part") is not None:  # an unlabelled request says nothing about a part
         data["part"] = candidate["part"]
-    unlogged = _log("request.approved", "%s approved: %s" % (rid, choice["technique"]), project_dir, data)
-    sys.stdout.write("%s: approved\n%s: created %s\n%s" % (rid, rid, ", ".join(created), unlogged))
+    if words:
+        data["words"] = words
+    unlogged = _log("request.approved", "%s %s: %s" % (rid, "begun at once, out of their own words" if words else "approved", choice["technique"]),
+                    project_dir, data, actor="system" if words else None)
+    sys.stdout.write("%s: %s\n%s: created %s\n%s" % (rid, "begun" if words else "approved", rid, ", ".join(created), unlogged))
     if old is not None:
         _retire(project_dir, old[0], old[1], rid)
     return 0
@@ -472,6 +543,26 @@ def _retire(project_dir, path, req, new_rid):
     """
     rid = path.stem
     reason = "%s was superseded by %s" % (rid, new_rid)
+    listed, blocked, over, left = _put_aside(project_dir, rid, req, reason)
+    if req.get("status") != "superseded":
+        try:
+            _replace(path, records.request_bytes(dict(req, status="superseded")))
+        except (OSError, ValueError, RecursionError) as e:
+            print("%s: superseded by %s, but its file cannot be written (%s); run `request.py tickets %s` when it can"
+                  % (rid, new_rid, e, new_rid))
+            return
+    unlogged = _log("request.superseded", "%s superseded by %s" % (rid, new_rid), project_dir,
+                    {"request": rid, "superseded_by": new_rid, "tickets": listed, "blocked": blocked,
+                     "not_blocked": dict({tid: "it was already %s" % stage for tid, stage in over.items()}, **left),
+                     "reason": reason})
+    print("%s: superseded by %s" % (rid, new_rid))
+    _say_aside(rid, blocked, over, left)
+    sys.stdout.write(unlogged)
+
+
+def _put_aside(project_dir, rid, req, reason):
+    """Block the unfinished tickets of a request that is not wanted any more. Returns (all its tickets, those that were blocked, {one that was
+    finished or blocked before: its stage}, {one that could not be moved: why})."""
     listed = req.get("tickets")
     listed = [t for t in listed if records.is_ticket_id(t)] if isinstance(listed, list) else []
     tickets = request_schema.read_tickets(project_dir)
@@ -499,25 +590,16 @@ def _retire(project_dir, path, req, new_rid):
                 left[tid] = why
             else:
                 blocked.append(tid)
-    if req.get("status") != "superseded":
-        try:
-            _replace(path, records.request_bytes(dict(req, status="superseded")))
-        except (OSError, ValueError, RecursionError) as e:
-            print("%s: superseded by %s, but its file cannot be written (%s); run `request.py tickets %s` when it can"
-                  % (rid, new_rid, e, new_rid))
-            return
-    unlogged = _log("request.superseded", "%s superseded by %s" % (rid, new_rid), project_dir,
-                    {"request": rid, "superseded_by": new_rid, "tickets": listed, "blocked": blocked,
-                     "not_blocked": dict({tid: "it was already %s" % stage for tid, stage in over.items()}, **left),
-                     "reason": reason})
-    print("%s: superseded by %s" % (rid, new_rid))
+    return listed, blocked, over, left
+
+
+def _say_aside(rid, blocked, over, left):
     if blocked:
         print("%s: blocked %s" % (rid, ", ".join(blocked)))
     for tid, stage in over.items():
         print("%s: %s was already %s" % (rid, tid, stage))
     for tid, why in left.items():
         print("%s: %s not blocked: %s" % (rid, tid, why))
-    sys.stdout.write(unlogged)
 
 
 def _by_hand(not_undone):
@@ -805,7 +887,7 @@ def refresh_facts(project_dir, rid):
 
 
 def reject(project_dir, rid, expect=None, answer=None, reason=None):
-    """Return 0 when rejected, 1 when refused. Only a draft can be rejected. `expect`: the --expect above. answer: the question on
+    """Return 0 when rejected, 1 when refused. Only a draft can be rejected, and one that the studio has begun by itself (`begin`). `expect`: the --expect above. answer: the question on
     the dashboard in whose answer the person has given it up. reason: what the person said with their no."""
     if _builder(project_dir, "reject %s" % (rid,)):
         return 1
@@ -815,7 +897,12 @@ def reject(project_dir, rid, expect=None, answer=None, reason=None):
     if found is None:
         return 1
     path, req, _ = found
-    refused = _draft_only(project_dir, rid, req, "be rejected", "rejected")
+    events = _of_this_game(project_dir)
+    words = begun_by(rid, events) if req.get("status") == "approved" else ""
+    begun = bool(words)
+    if begun and not request_schema.tickets_of(rid, request_schema.read_tickets(project_dir), unfinished=True):
+        return _refuse(project_dir, rid, "%s is built already, and stays. Say what shall be different, and the studio changes it" % rid)
+    refused = None if begun else _draft_only(project_dir, rid, req, "be rejected", "rejected")
     if refused is None:
         refused = _not_as_read(project_dir, rid, req, expect, "rejected")
     if refused is not None:
@@ -825,6 +912,8 @@ def reject(project_dir, rid, expect=None, answer=None, reason=None):
     if wrong:
         _stop("%s was not rejected: %s" % (rid, "; ".join(wrong)))
         return 1
+    words = words or words_of(req, events)
+    _, blocked, over, left = _put_aside(project_dir, rid, req, "they have stopped %s: it is not what they meant" % rid) if begun else ([], [], {}, {})
     req.pop("reject_reason", None)  # whoever wrote the draft may have put one there, and only the person says why
     try:
         _replace(path, records.request_bytes(dict(req, status="rejected", **({"reject_reason": reason} if reason else {}))))
@@ -832,8 +921,10 @@ def reject(project_dir, rid, expect=None, answer=None, reason=None):
         _stop("%s was not rejected: cannot write the request: %s" % (rid, e))
         return 1
     unlogged = _log("request.rejected", "%s rejected%s" % (rid, ": " + records.one_line(reason) if reason else ""), project_dir, {
-        "request": rid, **({"reason": reason} if reason else {}), **({"answer": answer} if answer else {})})
+        "request": rid, **({"reason": reason} if reason else {}), **({"answer": answer} if answer else {}),
+        **({"words": words} if words else {}), **({"stopped": blocked} if begun else {})})
     sys.stdout.write("%s: rejected\n%s" % (rid, unlogged))
+    _say_aside(rid, blocked, over, left)
     if reason:
         try:
             print("%s: what was said with it is the wish %s: %s" % (rid, wish.make(slug, reason, about=rid), _shown(reason)))
@@ -966,7 +1057,7 @@ def main(argv=None):
     n.add_argument("--ask", required=True)
     n.add_argument("--part", default=None, help="the game map part this request works on, for example core-loop")
     n.add_argument("--waits-for", nargs="+", default=[], metavar="T-0004", help="tickets that have to be in the game before it is written out")
-    for name in ("approve", "reject", "tickets", "refresh-facts"):
+    for name in ("approve", "reject", "begin", "tickets", "refresh-facts"):
         p = sub.add_parser(name)
         p.add_argument("--project-dir", required=True)
         p.add_argument("request")
@@ -991,7 +1082,7 @@ def main(argv=None):
         return check(a.project_dir, a.request, a.fingerprint)
     if a.cmd == "list":
         return list_requests(a.project_dir)
-    change = {"approve": approve, "reject": reject, "refresh-facts": refresh_facts, "tickets": make_tickets}[a.cmd]
+    change = {"approve": approve, "reject": reject, "begin": begin, "refresh-facts": refresh_facts, "tickets": make_tickets}[a.cmd]
     more = {"approve": [getattr(a, "expect", None)], "reject": [getattr(a, k, None) for k in ("expect", "answer", "reason")]}.get(a.cmd, [])
     try:
         with ticket.request_held(a.project_dir, a.request):

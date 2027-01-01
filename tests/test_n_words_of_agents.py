@@ -1256,6 +1256,7 @@ class RunTests(Words):
         """Two wishes came half a minute after the yes. They were asked about, the plan was changed by them, a second yes was asked for, and
         the first test of the game was begun thirteen minutes late."""
         self.assertIn("After the yes the building does not wait for it: each point is a draft", self.item("wish"))
+        self.assertIn("a yes that came since holds, and building begins without asking again", self.item("wish"), "nine seconds lay between the two")
         self.assertIn("Meanwhile `build` names the tests of its first ticket. After a yes without new words `build` that", self.item("plan"))
         self.assertIn("On plan=yes without words: T-0002 is in ready already", self.plan["then"])
 

@@ -130,7 +130,7 @@ tools/
   drafts.py                  the three pictures of how a game may look, and one of each further place: what may stand in one, which were chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
-  running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan (C19)
+  running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan, and to a wish (C19)
   newer.py                   whether there is a newer studio, what is new in it, and how the person's click brings it in (C19, C12)
   whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, with a look at what is built, what waits for the person, and the bell that wakes the run (C16)
   album.py                   one picture of each piece that went into a game, kept when it lands, for the dashboard
@@ -319,6 +319,7 @@ One JSON object per line:
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`), `text`, `title`, `about` |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
+| `wishes.set` | `tools/running.py` | the same for what they wish in their own words: whether it goes into work without a second yes | `at_once` (true or false) |
 | `studio.updated` | `tools/newer.py` | the person brought a newer studio in (C19) | `from`, `to` (the commits before and after it), `newest` (the one that came) |
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
@@ -365,7 +366,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
-| `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`) |
+| `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan, and to a wish in their own words: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`, `wishes-at-once`, `wishes-ask-first`) |
 | `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |
 | `POST /api/newer` | brings a newer studio in (C19, `tools/newer.py`): `seen`, the commit that the page told of. Then a new server takes the place of this one, when it has shown that it can work |
 | `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`). With `sketch` true that of its first sketch, out of its copy (`tools/sketch.py`) |

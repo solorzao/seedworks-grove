@@ -8,6 +8,7 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
   python tools/running.py end [--why "..."]     it does not any more. In a terminal of the person's own it ends the run of any conversation
   python tools/running.py pause | go-on         begin nothing new / go on: the person's, and on the dashboard a button
   python tools/running.py plans at-once | ask-first    whether it begins with the plan of a game before their yes: theirs too, for every game
+  python tools/running.py wishes at-once | ask-first   whether it builds what they wish in their own words without a second yes: the same
 
 One conversation of Claude Code runs the studio (the skill run-studio). It does what tools/whats_next.py names, puts every
 question on the dashboard, and rests when nothing is left that can go on without the person. A bell wakes it (whats_next.py --bell): a program in the
@@ -44,7 +45,8 @@ background that ends as soon as there is something new to do.
 .studio/paused is there while the person wants nothing new begun.
 
 Whether the studio waits for the person's yes to a plan stands in the kept log and in no file: `plans.set` with `at_once`, and the last one
-counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first.
+counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first. `wishes.set` says the
+same of what they wish in their own words (tools/request.py `begin`). Neither says anything about the other.
 
 Python stdlib only.
 """
@@ -63,6 +65,7 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 
 WORKING, RESTING, ASKING, FAILED, ENDED = "working", "resting", "asking", "failed", "ended"
+ON = (WORKING, RESTING, ASKING, FAILED, "silent")  # a run is on
 SIGN = 60           # seconds without a sign after which a bell that waited is gone
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
@@ -418,19 +421,37 @@ def go_on():
 def plans_at_once(events=None):
     """Has the person decided that a studio that works by itself begins with a plan before their yes to it? None when they never said anything.
     events: the log, for who has read it already."""
-    return next((e["data"]["at_once"] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == "plans.set"
+    return _said_last("plans.set", events)
+
+
+def wishes_at_once(events=None):
+    """The same for a wish in their own words: is it built without a second yes?"""
+    return _said_last("wishes.set", events)
+
+
+def _said_last(kind, events):
+    return next((e["data"]["at_once"] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
                  and e.get("actor") == "human" and isinstance(e.get("data"), dict) and isinstance(e["data"].get("at_once"), bool)), None)
 
 
 def set_plans(at_once):
     """Write down whether it does, for every game. Returns why not, or None."""
-    refused = fc.not_the_person("Whether the studio waits for the yes to a plan")
+    return _set("plans.set", "Whether the studio waits for the yes to a plan", plans_at_once, at_once,
+                "begins with each plan at once, without waiting for a yes" if at_once else "waits for the yes to each plan")
+
+
+def set_wishes(at_once):
+    """The same for what they wish in their own words."""
+    return _set("wishes.set", "Whether the studio waits for a second yes to the person's own words", wishes_at_once, at_once,
+                "builds what you wish in your own words at once" if at_once else "asks you once more before it builds a wish of yours")
+
+
+def _set(kind, what, now, at_once, words):
+    refused = fc.not_the_person(what)
     if refused:
         return refused
-    if bool(plans_at_once()) != at_once:
-        why = fc.not_written(fc.emit("plans.set", "From now on the studio %s" % (
-            "begins with each plan at once, without waiting for a yes" if at_once else "waits for the yes to each plan"),
-            actor="human", control="C19", data={"at_once": at_once}))
+    if bool(now()) != at_once:
+        why = fc.not_written(fc.emit(kind, "From now on the studio " + words, actor="human", control="C19", data={"at_once": at_once}))
         return why and "nothing was written down: %s" % why
 
 
@@ -498,7 +519,8 @@ def main(argv=None):
     for name in ("begin", "state", "pause", "go-on"):
         sub.add_parser(name)
     sub.add_parser("end").add_argument("--why", default="")
-    sub.add_parser("plans").add_argument("how", choices=["at-once", "ask-first"])
+    for name in ("plans", "wishes"):
+        sub.add_parser(name).add_argument("how", choices=["at-once", "ask-first"])
     args = ap.parse_args(argv)
     if args.cmd in ("begin", "end"):
         why = begin() if args.cmd == "begin" else end(args.why)
@@ -507,17 +529,20 @@ def main(argv=None):
             return 1
         print("This conversation runs the studio now. What there is to do: python tools/whats_next.py" if args.cmd == "begin"
               else "The studio does not work by itself any more.")
-    elif args.cmd in ("pause", "go-on", "plans"):
-        refused = pause() if args.cmd == "pause" else go_on() if args.cmd == "go-on" else set_plans(args.how == "at-once")
+    elif args.cmd in ("pause", "go-on", "plans", "wishes"):
+        refused = pause() if args.cmd == "pause" else go_on() if args.cmd == "go-on" else \
+            (set_plans if args.cmd == "plans" else set_wishes)(args.how == "at-once")
         if refused:
             print("BLOCKED [C19] %s" % refused, file=sys.stderr)
             return 1
         print("The studio begins nothing new until you let it go on." if args.cmd == "pause" else "The studio goes on." if args.cmd == "go-on" else
+              "When it works by itself, the studio builds what you wish in your own words at once, in every game." if args.cmd == "wishes" and args.how == "at-once" else
+              "The studio asks you once more before it builds a wish of yours. What is begun goes on." if args.cmd == "wishes" else
               "When it works by itself, the studio begins with each plan at once, in every game." if args.how == "at-once" else
               "The studio waits for the yes to each plan. What is begun goes on.")
     else:
         run = read()
-        print(json.dumps(dict(run, paused=paused(), mine=mine(run), plans_at_once=bool(plans_at_once())), indent=1, ensure_ascii=False) if run
+        print(json.dumps(dict(run, paused=paused(), mine=mine(run), plans_at_once=bool(plans_at_once()), wishes_at_once=bool(wishes_at_once())), indent=1, ensure_ascii=False) if run
               else "The studio does not work by itself on this computer.")
     return 0
 

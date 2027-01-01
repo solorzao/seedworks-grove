@@ -348,7 +348,7 @@ class PageTests(PageCase):
         self.assertIn("You can take this back here at any time", off[0])
         self.assertIn("begins with the plan of a game at once", on[0])
         for words, _ in (off, on):
-            for part in ("You still see each plan here", "some of the work was for nothing", "The four big decisions, new wishes and experiments still wait for your yes"):
+            for part in ("You still see each plan here", "some of the work was for nothing", "The four big decisions and experiments still wait for your yes"):
                 self.assertIn(part, words)
         self.assertEqual([off[1], on[1]], [["/api/run", {"do": "plans-at-once"}], ["/api/run", {"do": "plans-ask-first"}]])
         self.assertEqual(self.ask([self.studio()], "return drawn('plans');"), [None], "an older server knows nothing of it")
