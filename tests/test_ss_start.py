@@ -1,5 +1,7 @@
 """Tests for the way from an idea to its look: the drawings in several styles, what the sketch wears until the person has chosen, and what the studio's list says
 about it (tools/drafts.py, worktree.py, whats_next.py, sketch.py, the designer's page and its scene)."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -94,10 +96,59 @@ class WhatTheSketchWears(test_ss_hold.Stars):
                 self.assertEqual(drafts.font_of(drawing, name), style["letters"])
                 self.assertIn(style["letters"], letters.shelf())
 
+    def test_a_style_that_this_studio_does_not_know_dresses_nothing_and_stops_nothing(self):
+        self.ask()
+        known = {name: its for name, its in styles.styles().items() if name != "water"}
+        with mock.patch.object(styles, "styles", return_value=known):
+            self.assertEqual(drafts.style_of(self.game), ("", False))
+            drafts.dress(self.game, self.copy)
+        self.assertIsNone(self.worn())
+
+    def test_a_game_without_a_style_needs_no_catalog_of_them(self):
+        """Every copy of every ticket asks for the letters. For a catalog that cannot be read none got a copy any more."""
+        drawing = self.game / "docs/drafts/a.svg"
+        drawing.write_text(drawing.read_text(encoding="utf-8").replace("<svg ", '<svg font-family="storybook" ', 1), encoding="utf-8")
+        with mock.patch.object(styles, "styles", side_effect=OSError("it is not there")):
+            self.assertEqual(styles.chosen(self.game), "")
+            self.assertEqual(drafts.font_of(drawing, styles.chosen(self.game)), "storybook")
+
     def test_a_scene_is_a_picture_that_one_can_choose(self):
         test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE, "docs/direction.md": "## Look\nThe style: Toy world\nThe picture: docs/drafts/scene.cs\n"})
         self.assertEqual(drafts.chosen(self.game), self.game / "docs/drafts/scene.cs")
         self.assertIsNone(drafts.font_of(drafts.chosen(self.game)), "a scene names no letters, and nobody reads it for some")
+
+
+class TheBuilderAsksForThePicture(test_p_whats_next.PagesBase):
+    """tools/drafts.py chosen --wait, in the middle of the quarter of an hour that a sketch has."""
+    def setUp(self):
+        super().setUp()
+        test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE})
+
+    def drawn(self):
+        made = self.game / styles.MADE / "scene-toy-whole.webp"
+        made.parent.mkdir(parents=True, exist_ok=True)
+        made.write_bytes(b"x")
+        return made
+
+    def asked(self, wait):
+        said = io.StringIO()
+        with mock.patch.object(drafts.time, "sleep", side_effect=AssertionError("it waits")), contextlib.redirect_stdout(said):
+            return drafts.tell_chosen(self.game, wait), said.getvalue()
+
+    def test_a_scene_is_the_same_in_every_style_so_nobody_waits_for_the_click(self):
+        self.drawn()
+        code, said = self.asked(240)
+        self.assertEqual(code, 0)
+        self.assertIn("scene.cs", said)
+        self.assertIn("they are asked about next", said)
+
+    def test_a_scene_on_which_somebody_is_still_at_work_is_none_yet(self):
+        """The designer begins with the studio's example, and its valley would become their game."""
+        self.assertEqual(drafts.clicked(self.game), (None, None, False))
+        made = self.drawn()
+        os.utime(made, (1, 1))
+        self.assertEqual(drafts.clicked(self.game), (None, None, False))
+        self.assertEqual(self.asked(0)[0], 1)
 
 
 class ASceneIsNotTheGame(test_p_whats_next.PagesBase):

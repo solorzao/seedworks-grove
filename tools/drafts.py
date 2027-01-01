@@ -225,6 +225,14 @@ def scene_of(game_dir):
     return file if file.is_file() and not file.is_symlink() else None
 
 
+def _ready(game_dir):
+    """The scene as soon as it has been drawn as it stands, or None: until then somebody is still at work on it."""
+    import styles
+    scene = scene_of(game_dir)
+    since = scene and scene.stat().st_mtime
+    return scene if scene and any(one.stat().st_mtime >= since for one in (Path(game_dir) / styles.MADE).glob(SCENE + "-*.webp")) else None
+
+
 def _named(game_dir, line):
     """The file that a line "The picture: ..." names (a match of LINE), or None."""
     return file_of(game_dir, line[2]) if line[2] else scene_of(game_dir)
@@ -255,7 +263,7 @@ def clicked(game_dir):
     import question
     on_page, asked = chosen(game_dir), _asked(game_dir)
     if not asked:
-        return on_page, None, False
+        return on_page, _ready(game_dir), False  # there is one scene and no other, so nobody has to wait for the card
     q, field = asked[-1]
 
     def picture(choice):
@@ -287,13 +295,14 @@ def style_of(game_dir):
         return "", False  # also when they want none of these
     q, field = asked[-1]
     clicked_on = q["answers"].get(field["id"], {}).get("style") if q["state"] == question.ANSWERED else ""
-    return clicked_on or next(iter(question._chosen(field, {"choice": field["suggest"]}, "styles") or [""])), bool(clicked_on)
+    name = clicked_on or next(iter(question._chosen(field, {"choice": field["suggest"]}, "styles") or [""]))
+    return (name, bool(clicked_on)) if name and name in styles.styles() else ("", False)  # asked by a studio that had others: then it is drawn in none
 
 
 def font_of(picture, style=""):
     """The font of the shelf for a game with this picture in this style, or None."""
     import styles
-    own = styles.styles().get(style, {}).get("letters", "") if style else ""
+    own = styles.styles().get(style, {}).get("letters", "") if style else ""  # a game without one needs nothing of the catalog
     return own or (letters.named(sound(picture)[0]) if picture and picture.suffix == ".svg" else None)
 
 
@@ -333,7 +342,7 @@ def tell_chosen(game_dir, wait, given=None):
     until = time.monotonic() + wait
     while True:
         (picture, suggested, none), left = clicked(game_dir), until - time.monotonic()
-        if picture or left <= 0:
+        if picture or left <= 0 or suggested and suggested.suffix == ".cs" and not none:  # it stays the same scene, whatever style they take
             break
         time.sleep(min(LOOK_AGAIN, left))
     said = said_of_look(game_dir)
@@ -343,7 +352,8 @@ def tell_chosen(game_dir, wait, given=None):
     else:
         print("The person %s, and %s" % (
             "wants none of the pictures that they were shown" if none else "has not chosen a picture yet",
-            "this is the one that the studio suggested: %s" % factory_common.typed(suggested) if suggested else "none was suggested to them."))
+            "%s: %s" % ("this is the one that the studio suggested" if _asked(game_dir) else "this scene is what they are asked about next", factory_common.typed(suggested))
+            if suggested else "none was suggested to them."))
     if said:
         print("What they have said about the look counts more than %s:" % ("the picture" if picture or suggested else "anything else"))
         print("\n".join("| " + line for line in said.splitlines()))
