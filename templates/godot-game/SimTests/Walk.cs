@@ -344,9 +344,13 @@ namespace SimTests
         {
             const string Over = "`again each 50 until talk = 0`";
             if (Talking(_watch.State)) return ". Somebody talks now, so this comes first: " + Over;
-            World world = Copy();
-            world.Step(new[] { new Command(1, action, 1) });
-            return Talking(Watch.Of(world)) ? ". This key begins a talk, so these come first: `" + action + " 1` and then " + Over : "";
+            foreach (string key in new[] { action, "x", "y" })
+            {
+                World world = Copy();
+                world.Step(new[] { new Command(1, key, 1) });
+                if (Talking(Watch.Of(world))) return ". The first key begins a talk, so these come first: `" + key + " 1` and then " + Over;
+            }
+            return "";
         }
 
         private static bool Talking(List<KeyValuePair<string, string>> state) { return state.Any(one => one.Key == "talk" && one.Value != "0"); }

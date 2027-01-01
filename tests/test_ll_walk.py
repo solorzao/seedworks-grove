@@ -132,9 +132,10 @@ namespace Game.Sim
     {
         public static readonly Spots Wall = new Spots(900, new Spot(0, 0), new Spot(1000, 0), new Spot(2000, 0), new Spot(3000, 0), new Spot(-1000, 0), new Spot(-2000, 0), new Spot(-3000, 0), new Spot(8000, 8000));
         private static readonly int[] StarX = { 0, 4000, -4000 };
+        public bool Begun;
         public int X, Z, Caught, Px, Py, Hits, Floor;
         public readonly Talk Talk = new Talk();
-        public void Start(Rng rng) { X = 0; Z = 5000; Caught = Px = Py = Hits = Floor = 0; Talk.End(); }
+        public void Start(Rng rng) { X = 0; Z = 5000; Caught = Px = Py = Hits = Floor = 0; Begun = false; Talk.End(); }
         public void Step(IReadOnlyList<Command> commands, Rng rng)
         {
             int x = 0, z = 0; bool again = false;
@@ -149,6 +150,7 @@ namespace Game.Sim
                 if (command.Action == "click" && Px == 480 && Py == 270) Hits++;
             }
             if (Talk.Step(again)) return;
+            if (!Begun && Floor == 90 && (x != 0 || z != 0)) { Begun = true; Talk.Begin("Hello"); return; }
             X += x * 75;
             if (Wall.Gap(X, Z) < 0) X -= x * 75;
             Z += z * 75;
@@ -159,7 +161,7 @@ namespace Game.Sim
         public string Validate() { return null; }
         public void Write(StateWriter w)
         {
-            w.Int("x", X); w.Int("z", Z); w.Int("caught", Caught); w.Int("hits", Hits); w.Int("floor", Floor); w.Int("bell_x", 480000); w.Int("bell_y", 270000);
+            w.Bool("begun", Begun); w.Int("x", X); w.Int("z", Z); w.Int("caught", Caught); w.Int("hits", Hits); w.Int("floor", Floor); w.Int("bell_x", 480000); w.Int("bell_y", 270000);
             if (Caught < 3) { w.Int("star.x", StarX[Caught]); w.Int("star.z", -5000); }
             Talk.Write(w);
         }
@@ -208,6 +210,7 @@ class WalksInAYard(WalkCase):
         self.assertIn("`y` is the key that moves z", self.said)
         for lines, why in ((("wait 1", "x to z 2000"), "`x` does not move z, and `y` does: `y to z 2000`"), (("wait 1", "x to 90000 within 50"), "and not to 90000 within 50 ticks"),
                            (("again", "x to 3000"), "Somebody talks now, so this comes first: `again each 50 until talk = 0`"),
+                           (("lift 90", "z to 2000"), "The first key begins a talk, so these come first: `x 1` and then `again each 50 until talk = 0`"),
                            (("wait 1", "x to floor 9"), "neither `x 1` nor `x -1` moves floor, which is 0")):
             self.assertIn(why, self.walked(*lines)[1])
 
@@ -218,7 +221,7 @@ class WalksInAYard(WalkCase):
         self.assertLess(marks[0][0], 260, "10 m, and round a wall of 8: not along it and back again")
         self.assertLess(max(abs(self.number("x", "back") + 6000), abs(self.number("z", "back") - 4000)), 700)
         self.assertLess(self.walked("go to 8 8", "mark as near as one comes")[0][0][0], 200)
-        for line, why in (("go to moon", "the state has no moon.x with a moon.z. So say it in numbers, or with one of these: x, z, "),
+        for line, why in (("go to moon", "the state has no moon.x with a moon.z. So say it in numbers, or with one of these: begun, x, z, "),
                           ("go to -6 90 within 30", "is not reached: x is "), ("go to 1.5 2", "`1.5` is no whole number")):
             self.assertIn(why, self.walked("wait 1", line)[1])
 
