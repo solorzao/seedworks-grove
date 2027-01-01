@@ -495,6 +495,13 @@ public sealed partial class KeysTest : SceneTree
             for (int i = 0; i < 130; i++) { sounds.Sing(null); sounds.Step(); }
             await Frames(2);
             Look("and goes down when nobody wants it any more", sounds.GetChildCount() == 0);
+            Tune calm = new Tune(Mood.Calm, 1), sad = new Tune(Mood.Sad, 2);
+            for (int i = 0; i < 9000 && sounds.GetChildCount() == 0; i++) { sounds.Sing(calm); sounds.Step(); await Frames(1); }
+            bool sings = sounds.GetChildCount() == 1;
+            for (int i = 0; i < 9; i++) { sounds.Sing(sad); sounds.Step(); }
+            Look("the next tune is made while the one before goes down", sings && sounds.GetChildCount() == 1 && typeof(Tune).GetField("_made", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(sad) != null);
+            for (int i = 0; i < 130; i++) { sounds.Sing(null); sounds.Step(); }
+            await Frames(2);
             float[] hum = Waves.Hum();
             for (int i = 0; i < 60; i++) { sounds.Loop(hum, 0.5f); sounds.Step(); }
             AudioStreamPlayer loop = (AudioStreamPlayer)sounds.GetChild(0);

@@ -111,8 +111,8 @@ namespace Game.Runtime
             if (_rest > 0) _rest--;
             else if (_song?.Tune != _tune && _tune != null)
             {
-                _ = _tune.Theme?.Made; // before the next one begins, so that a moment comes at once
-                if (_song == null && _theme == null && _tune.Ready) { _song = _tune is Band band ? new Players(this, band) : new Singer(this, _tune); _tune.Forget(); }
+                _ = _tune.Theme?.Made; // before the next one begins, so that a moment comes at once. Ready comes first too: it is made while the one before goes down
+                if (_tune.Ready && _song == null && _theme == null) { _song = _tune is Band band ? new Players(this, band) : new Singer(this, _tune); _tune.Forget(); }
             }
             bool wanted = _song != null && _song.Tune == _tune;
             if (_song == null || _song.Step(wanted ? _loud : 0f, _lively, _theme != null) || wanted) return;
