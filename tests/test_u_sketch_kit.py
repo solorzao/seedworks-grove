@@ -488,6 +488,14 @@ public sealed partial class KeysTest : SceneTree
             for (int i = 0; i < 90; i++) { sits.Go(Vector3.Zero); sits.Sits = 0.45f; sits.Step(i); }
             float hem = sits.GetChild(0).GetChildren().OfType<MeshInstance3D>().Min(part => (part.GlobalTransform * part.Mesh.GetAabb()).Position.Y);
             Look("a skirt does not hang to the ground when she sits", hem > 0.25f);
+            string Paint(int number) // the colours of its walls and its roof
+            {
+                Color[] Of(string name) { return (Color[])typeof(Space).GetField(name, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null); }
+                Model made = new Model(); Space.HouseModel(made, number);
+                Color[] all = made.Mesh().SurfaceGetArrays(0)[(int)Mesh.ArrayType.Color].AsColorArray().Distinct().ToArray();
+                return string.Join(" ", Of("Walls").Concat(Of("Roofs").Select(tiles => tiles.Darkened(0.12f))).Where(one => all.Any(c => Mathf.Abs(c.R - one.R) + Mathf.Abs(c.G - one.G) + Mathf.Abs(c.B - one.B) < 0.01f)));
+            }
+            Look("no two of thirty houses in a row are painted the same", Paint(3).Split(' ').Length == 8 && Enumerable.Range(1, 30).Select(Paint).Distinct().Count() == 30);
             Model house = new Model(); Space.HouseModel(house, 3);
             Aabb room = house.Mesh().GetAabb(), other = space.House(Vector3.Zero, 0f, 4).GetChild<Node3D>(0) is MeshInstance3D smoke ? space.Boat(Vector3.Zero, 0f).Mesh.GetAabb() : default;
             Look("a house and a boat are one object each, with no corner that is nowhere", room.Size.Y > 3f && room.Size.Length() < 20f && other.Size.Y > 3f && other.Size.Length() < 20f);
