@@ -9,7 +9,7 @@ What the person wrote with their wish: "a frog that crosses a road, my kid shoul
  "title": "The Frog: what kind of game is it?",
  "text": "You want to make a game about a frog that crosses a road. Before anything is built, the studio needs to know what you have in mind. Each question has a suggestion. If you only want to go on, take them all with one click and send them. You can change everything later.\n\nWhere you know better, click something else, or write your own words into the box. What you answer is written into the pages of your game exactly as it stands here.\n\nSome things every new game has from its first minute: a quiet tune, a pause with settings, and keys that a gamepad has too. Everything else, such as levels, is asked about later.",
  "fields": [
-  {"id": "hook", "label": "This is your game, as you have said", "help": "Nothing to do here when it is right as it stands. Else write it anew, as you would say it to a friend who has ten seconds.",
+  {"id": "hook", "label": "This is your game, as you have said", "help": "When it is right as it stands, click your own words. Else write it anew, as you would say it to a friend who has ten seconds.",
    "into": "docs/concept.md#Hook", "suggest": "yours", "words": "may",
    "choices": [{"id": "yours", "label": "Your own words, as you sent them", "wish": "W-1a2b3c", "means": "They stand on the page of your game exactly like this", "decides": ["needed idea", "done idea"]},
                {"id": "longer", "label": "You are a small frog on a busy road. My kid can play it, and it is exciting but never mean.", "means": "Says also how it should feel", "decides": ["needed idea", "done idea"]}]},

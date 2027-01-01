@@ -90,7 +90,7 @@ DECIDED = dict(zip(map_schema.STAGES, ("the idea of your game", "the first short
 
 # What their words have answered is no question any more: one field reads it back, and is right as it stands for whoever only wants to go on
 AS_SAID = 'The first field is "These belong to your game, as you have said", for those that their pages and their words name: its help gives each by its title ' \
-    'with what they said of it, "Yes, as I have said" is suggested and has "needed <part>" for all of them, and "Not quite" is the other choice. Only the others get a field of their own'
+    'with what they said of it, "Yes, as I have said" is suggested and has "needed <part>" for all of them, and "Not quite" is the other choice. Only the others get a field of their own. When they name none, there is no such field'
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...

@@ -1491,6 +1491,7 @@ class RunTests(Words):
         """Three of twelve questions were about giving up, before there was anything, and the first one asked for what they had just written."""
         first, = [f for f in self.first["fields"][:1]]
         self.assertEqual((first["label"], first["suggest"]), ("This is your game, as you have said", "yours"))
+        self.assertNotIn("Nothing to do", first["help"], "the page takes no form in which it is not clicked")
         about = lambda part: [f["id"] for f in self.first["fields"] if any("done " + part in c.get("decides", ()) for c in f.get("choices", ()))]  # noqa: E731
         self.assertEqual((about("size-and-platform"), about("kill-criteria")), (["scope"], ["scope"]))
         self.assertNotIn("Who is it for", json.dumps(self.first), "their sentence says it: my kid should be able to play it")

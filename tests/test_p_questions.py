@@ -667,15 +667,27 @@ class AskAndAnswerTests(TalkBase):
 
     def test_no_choice_promises_that_nobody_will_ask(self):
         """"All four, one after the other, without asking in between", and each was asked about all the same."""
-        for label, means in (("All four, without asking in between", ""), ("All four", "They are built without your yes")):
+        for label, means in (("All four, without asking in between", ""), ("All four", "They are built without your yes"),
+                             ("All four, without waiting for my yes", ""), ("All four", "The studio goes on without waiting for you")):
             said = spec()
             said["fields"][0]["choices"][0].update(label=label, means=means)
             self.assertIn("is asked for all the same", " ".join(question.problems_of(said)))
 
+    def test_a_story_may_tell_of_somebody_who_does_not_ask(self):
+        """Such a choice goes onto the person's page and is about the game, not about what the studio may do."""
+        said = spec()
+        said["fields"][0]["into"] = "docs/design.md#Story"
+        said["fields"][0]["choices"][0].update(label="The lost dog", means="It follows the fox without being asked")
+        self.assertEqual(question.problems_of(said), [])
+
     def test_the_words_know_where_the_button_of_the_game_stands(self):
-        for text in ("The village is built, and you can play it below.", "Play the sketch below."):
+        for text in ("The village is built, and you can play it below.", "Play the sketch below.", "You can play the quick sketch below.", "It can be played below."):
             self.assertIn("stands above the text", " ".join(question.problems_of(spec(text=text, play="game"))))
-        for fine in (spec(text="You can play it below.") , spec(text="You can play it. Say below what bothers you.", play="game")):
+        asks = spec(play="game")
+        asks["fields"][0]["label"] = "Play the first version below. Is it good enough?"
+        self.assertIn("stands above the text", " ".join(question.problems_of(asks)))
+        for fine in (spec(text="You can play it below.") , spec(text="You can play it. Say below what bothers you.", play="game"),
+                     spec(text="Play the game and say below what bothers you.", play="game")):
             self.assertEqual(question.problems_of(fine), [])
 
     def test_a_log_that_cannot_be_read_is_not_taken_for_an_empty_one(self):

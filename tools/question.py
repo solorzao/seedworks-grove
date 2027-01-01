@@ -118,8 +118,8 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 import studio_events  # noqa: E402
 
-UNASKED = re.compile(r"\bwithout (?:being asked|asking|(?:my|your|a|any) yes)\b", re.I)
-PLAY_BELOW = re.compile(r"\bplay (?:it |them |the \w+ )?(?:here )?below\b", re.I)
+UNASKED = re.compile(r"\bwithout (?:being asked|asking|(?:waiting for )?(?:my|your|a|any) yes|waiting for (?:me|you))\b", re.I)
+PLAY_BELOW = re.compile(r"\bplay(?:ed)? (?:it |them |(?:the|its|your) (?:(?!(?:and|or|then|but)\b)\w+ ){1,5})?(?:here )?below\b", re.I)
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KINDS = ("question.asked", "question.answered", "question.left_out", "question.closed")
@@ -186,10 +186,11 @@ def text_of(value):
 def _misleads(spec):
     """What the words of a question promise and the studio or the page does not keep."""
     fields = [f for f in spec["fields"] if isinstance(f, dict)]
-    choices = [c for f in fields if isinstance(f.get("choices", []), list) for c in f.get("choices", []) if isinstance(c, dict)]
+    ours = [f for f in fields if not f.get("into")]  # what goes onto their page is about the game: there a dog may follow "without being asked"
+    choices = [c for f in ours if isinstance(f.get("choices", []), list) for c in f.get("choices", []) if isinstance(c, dict)]
     out = ["the choice %r offers something \"without asking\", and every yes that is theirs is asked for all the same. Say what it does to the game, and what "
            "they still decide then" % c.get("id") for c in choices if UNASKED.search("%s %s" % (c.get("label"), c.get("means")))]
-    if spec.get("play") and any(PLAY_BELOW.search(str(one)) for one in (spec.get("text"), *(f.get("help") for f in fields))):
+    if spec.get("play") and any(PLAY_BELOW.search(str(one)) for one in (spec.get("text"), *(f.get(k) for f in fields for k in ("label", "help")))):
         out.append("the button that opens the game stands above the text, and the words say \"below\"")
     return out
 
