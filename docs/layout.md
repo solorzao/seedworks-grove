@@ -163,11 +163,12 @@ These are made while the studio runs and are not in git:
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts. With `--program` also Godot's own part of a finished program, for each kind of computer that one was made for |
 | `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The name holds the version: the day, with a letter when the game has changed since the one before on that day. In the `.zip` lies `READ ME.txt`. The `.txt` beside it says whether it was started, what somebody might want to add, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
-| `.studio/play.json`, `program.json` | the game's window that the dashboard opened last, and the finished program that it began to make, for a server that is started after that (`dashboard/server.py`) |
+| `.studio/play.json`, `program.json`, `models.json` | the game's window that the dashboard opened last, and the finished program that it began to make, and the pictures of a game's models, for a server that is started after that (`dashboard/server.py`) |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |
 | `.studio/program-<letters>.log` | what `tools/program.py` printed when the dashboard started it last |
+| `.studio/models-<letters>.log` | what `tools/models.py show` printed when the dashboard started it last |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `verify` or `land` runs the checks on it (C12) |
@@ -401,10 +402,13 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` those of a piece that is being made. With `&moment=<id>` the picture of a moment of its story |
 | `GET /api/story` | with `?project=<slug>&draft=story-1a`: a way the story could go, in the shape of `games[].story` of `GET /api/studio`, and of each moment what is new in it (`mark`) |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
+| `GET /api/models` | with `?project=<slug>`: what the game is made of, its `.studio/models/models.json` (`tools/models.py`), and with each model the `version.json` of its versions |
+| `GET /api/model` | with `?project=<slug>&id=hanne&version=1a&what=turn`: one file of a model, the sheet with all its sides (`turn`), how it stands and moves (`poses`) or its `sound`. Without a `version` it is the one in the game |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
-| `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
+| `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB |
+| `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`) |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan, and to a wish in their own words, and whether it keeps the computer awake: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`, `wishes-at-once`, `wishes-ask-first`, `awake-on`, `awake-off`, `awake-on-battery`) |
 | `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |

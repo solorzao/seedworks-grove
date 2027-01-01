@@ -1065,6 +1065,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .heard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border: var(--line-calm); border-radius: var(--r-md); background: var(--quiet); font-size: var(--t-sm); }
 .heard .round { width: 52px; height: 52px; background: var(--yours); }
 .heard .wave { max-height: 64px; }
+.talk .typed > b { font-family: var(--body); font-weight: 400; font-size: var(--t-sm); }
 .talk { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .pins { display: grid; gap: 8px; }
 .pins li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
@@ -1078,9 +1079,11 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 }
 .seen-one { display: grid; gap: 12px; align-content: start; min-width: 0; }
 /* the same on the card that asks: each with its button below it */
-.choices.turning { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); gap: 14px 12px; }
-.choices.turning > .choice { grid-column: 1 / -1; }
+.choices.turning { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+@container (min-width: 560px) { .choices.turning { grid-template-columns: repeat(var(--beside, 2), minmax(0, 1fr)); } }
+.choices.turning > :not(.one) { grid-column: 1 / -1; }
 .choices.turning .one > b { padding: 2px; }
+.choices.turning .choice { padding-inline: 10px; }
 @media (forced-colors: active) { .pin, .wave, .chips button[aria-pressed="true"] { forced-color-adjust: none; color: var(--ink); } }
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 /* ==== the story as a line with branches ==== */
@@ -2944,7 +2947,7 @@ function figure(slug, m, version, turn, label, onSpot) {
   draw();
   return Object.assign(node, { spots });
 }
-const TURNS = 1;  // a drag to the right brings the side into view that was on the left
+const TURNS = -1;  // from one side to the next the front goes to the left, and a hand that goes to the right takes it along
 
 /* ---- sounds: what one hears has a face too, the loud and the quiet of it ---- */
 const waves = new Map(), BARS = 32;
@@ -2964,14 +2967,21 @@ function waveShape(address) {
   waveOf(address).then((all) => node.append(...(all || Array(BARS).fill(0)).map((high, n) => { const h = Math.max(4, high * 76); return shape("rect", { x: n * 6 + 1, y: 40 - h / 2, width: 4, height: h, rx: 2 }); })));
   return node;
 }
-const voice = new Audio();
-let voiceOf = null;
+let voice = null, voiceOf = null;  // one sound at a time
+const hush = () => voice && voice.pause();
+function speakWith(address) {
+  if (!voice) {
+    voice = new Audio();
+    for (const over of ["ended", "pause", "error"]) voice.addEventListener(over, () => voiceOf && voiceOf.over());
+  }
+  voice.pause();
+  voice.src = address;
+}
 function heard(slug, m, version, label) {
   const address = filePart(slug, m.id, version, "sound"), wave = waveShape(address), sign = el("span", "", icon("i-go", 22)), its = {};
   const length = m.sound.seconds, b = button("round", ["play", slug, m.id, version, label].join("/"), () => {
-    if (voiceOf === its) return voice.pause();
-    voice.pause();
-    voice.src = address;
+    if (voiceOf === its) return hush();
+    speakWith(address);
     voiceOf = its;
     voice.play().catch(() => its.over());
     its.say();
@@ -2987,11 +2997,10 @@ function heard(slug, m, version, label) {
   its.say();
   return el("div", "heard", b, wave, el("span", "num", length < 60 ? number(length, length < 10 ? 1 : 0) + " seconds" : Math.floor(length / 60) + ":" + String(Math.round(length % 60)).padStart(2, "0") + " minutes"));
 }
-for (const over of ["ended", "pause", "error"]) voice.addEventListener(over, () => voiceOf && voiceOf.over());
 
 /* The face of a model on the shelf: its front, small. One sheet after the other is opened for it, only when it comes into sight, and let go again. */
-let faces = Promise.resolve();
-const faceSeen = new IntersectionObserver((seen) => {
+let faces = Promise.resolve(), faceSeen = null;
+const seeFaces = () => faceSeen = faceSeen || new IntersectionObserver((seen) => {
   for (const { target, isIntersecting } of seen) if (isIntersecting) { faceSeen.unobserve(target); faces = faces.then(() => target.isConnected ? target.show() : faceSeen.observe(target)); }
 }, { rootMargin: "300px" });
 function faceOf(slug, m, making) {
@@ -3006,7 +3015,7 @@ function faceOf(slug, m, making) {
     on.drawImage(img, ...cell(sheet, 0), 0, 0, canvas.width, canvas.height);
     face.append(canvas);
   };
-  faceSeen.observe(face);
+  seeFaces().observe(face);
   return face;
 }
 
@@ -3016,7 +3025,7 @@ let bench = null;   // its box, which stays the node that it is while somebody w
 const viewOfModel = (slug, id) => { const g = roomOf(gameOf(slug)); return g && g.models.models.find((m) => m.id === id); };
 const asksAbout = (slug, id) => studio.waiting.find((w) => w.kind === "question" && w.game === slug && (questionOf(w.id) || { fields: [] }).fields.some((f) => f.choices.some((c) => c.model && c.model.split("/")[0] === id)));
 function takeInHand(slug, id) {
-  voice.pause();
+  hush();
   inHand = id && { slug, id };
   if (id && (roomGame() || {}).slug !== slug) goTo(slug);
   redraw("models");
@@ -3198,7 +3207,7 @@ section("models", () => {
   else if (!bench || bench.sign !== sign) bench = Object.assign(benchOf(d.slug, open, bench && bench.of === open.id ? bench.about : ""), { sign, of: open.id });
   if (bench) bench.say(now || {});
   const tile = (one) => {
-    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, v.making && m && !m.turn && !m.poses && !m.sound].join("/"), [cls, sign, word] = MARKS[one.state] || [];
+    const m = known.find((x) => x.id === one.id), key = [d.slug, one.id, m && m.print, v.making && m && !m.turn && !m.poses && !m.sound].join("/"), [cls, sign, word] = has(MARKS, one.state) ? MARKS[one.state] : [];
     if (!m) return null;
     const face = modelTiles[key] = modelTiles[key] || faceOf(d.slug, m, v.making), isOpen = m === open;
     const b = button("model", "model/" + m.id, () => takeInHand(d.slug, isOpen ? "" : m.id), face, el("b", "f clamp", m.name), word ? chip(cls, sign, word) : null);
@@ -3223,9 +3232,10 @@ function modelsOnCard(key, slug, choices, press) {
       const version = name.split("/")[1] || "", label = m.name + ", " + versionName(version), v = m.versions.find((x) => x.id === version), one = v ? { ...m, ...v, id } : m;
       return [name, version && !v ? el("p", "soft", "There is no picture of it.") : m.sound ? heard(slug, one, version, label) : m.turn || m.poses ? figure(slug, one, version, turn, label, null) : el("p", "soft", "There is no picture of it.")];
     })) : new Map() };
+    row.style.setProperty("--beside", named.length > 3 ? 3 : named.length + 1);
     row.replaceChildren(el("div", "one", its.seen.get(id), el("b", "", "In the game"), m ? button("link small", "closely/" + key, () => takeInHand(slug, id), "Look closely") : null),
       ...named.map((name) => el("div", "one", its.seen.get(name), press.filter(([, , , c]) => c.model === name).map(([, b]) => b))),
-      ...press.filter(([, , , c]) => !c.model).map(([, , shown]) => shown));
+      ...(m && m.turn && m.turn.steps > 1 ? [el("p", "soft small", "Drag one of them, and all of them turn.")] : []), ...press.filter(([, , , c]) => !c.model).map(([, , shown]) => shown));
     if (m && m.turn && !its.spun) { its.spun = true; sheetOf(filePart(slug, id, "", "turn")).then(turn.spin); }
   };
   partsOf(slug);
@@ -4477,7 +4487,7 @@ function apart(text) {
 }
 /* What a click in this form does with the map. What is hard to take back stands below its field (_with_deeds in tools/question.py). */
 const ONTO_MAP = " What you click here goes onto the list of what your game needs, and you can change it.";
-const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ (?:[TRE]-\d+|story-\d+[a-z])$/.test(one))));
+const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ [TRE]-\d+$|^take-/.test(one))));
 function questionCard({ w, shows }) {
   const q = questionOf(w.id);
   if (q.changed) return [
