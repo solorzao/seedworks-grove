@@ -45,10 +45,10 @@ namespace Game.Runtime
             /// <summary>The line of the file.</summary>
             public string Json()
             {
-                CultureInfo plain = CultureInfo.InvariantCulture;
-                return string.Create(plain, $"{{\"at\": {At}, \"tick\": {Tick}, \"fps\": {Fps:0.0}, \"slow\": {Slow:0.0}, \"cpu_ms\": {CpuMs:0.00}, \"gpu_ms\": {GpuMs:0.00}, ")
-                    + string.Create(plain, $"\"rules_ms\": {RulesMs:0.000}, \"cpu\": {Cpu:0.0}, \"gpu\": {(Gpu < 0 ? "null" : Gpu.ToString("0.0", plain))}, ")
-                    + string.Create(plain, $"\"memory\": {Memory}, \"graphics\": {Graphics}, \"draws\": {Draws}, \"triangles\": {Triangles}, \"nodes\": {Nodes}, \"garbage\": {Garbage}")
+                static string As(FormattableString words) { return words.ToString(CultureInfo.InvariantCulture); }
+                return As($"{{\"at\": {At}, \"tick\": {Tick}, \"fps\": {Fps:0.0}, \"slow\": {Slow:0.0}, \"cpu_ms\": {CpuMs:0.00}, \"gpu_ms\": {GpuMs:0.00}, ")
+                    + As($"\"rules_ms\": {RulesMs:0.000}, \"cpu\": {Cpu:0.0}, \"gpu\": ") + (Gpu < 0 ? "null" : As($"{Gpu:0.0}"))
+                    + As($", \"memory\": {Memory}, \"graphics\": {Graphics}, \"draws\": {Draws}, \"triangles\": {Triangles}, \"nodes\": {Nodes}, \"garbage\": {Garbage}")
                     + (string.IsNullOrEmpty(Where) ? "" : ", \"where\": " + MiniJson.Quote(Where)) + (Idle ? ", \"idle\": true" : "") + (Last ? ", \"last\": true" : "") + "}";
             }
         }
@@ -144,7 +144,8 @@ namespace Game.Runtime
             if (_count < Most)
             {
                 _frames[_count] = Milliseconds(now - _frame);
-                _cpu[_count] = Milliseconds(Math.Max(0L, _drawing - _frame)) + RenderingServer.ViewportGetMeasuredRenderTimeCpu(_window) + RenderingServer.GetFrameSetupTimeCpu();
+                _cpu[_count] = Milliseconds(Math.Max(0L, _drawing - _frame)) + RenderingServer.ViewportGetMeasuredRenderTimeCpu(_window)
+                    + RenderingServer.GetFrameSetupTimeCpu();
                 _gpu[_count++] = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_window);
             }
             _frame = now;
@@ -219,11 +220,12 @@ namespace Game.Runtime
             using (Process own = Process.GetCurrentProcess()) opened = Math.Max(0.0, (DateTime.Now - own.StartTime).TotalSeconds);
             Vector2I size = DisplayServer.WindowGetSize();
             float screen = DisplayServer.ScreenGetRefreshRate();
-            _meter.Tell(string.Create(CultureInfo.InvariantCulture, $"{{\"pulse\": 1, \"computer\": {MiniJson.Quote(OS.GetProcessorName())}, \"cores\": {System.Environment.ProcessorCount}, ")
-                + string.Create(CultureInfo.InvariantCulture, $"\"card\": {MiniJson.Quote(RenderingServer.GetVideoAdapterName())}, \"real_card\": {(RealCard ? "true" : "false")}, ")
-                + string.Create(CultureInfo.InvariantCulture, $"\"window\": [{size.X}, {size.Y}], \"screen\": {(screen > 0f ? screen.ToString("0", CultureInfo.InvariantCulture) : "null")}, ")
-                + string.Create(CultureInfo.InvariantCulture, $"\"sync\": {(DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Disabled ? "false" : "true")}, ")
-                + string.Create(CultureInfo.InvariantCulture, $"\"debug\": {(OS.IsDebugBuild() ? "true" : "false")}, \"opened\": {opened:0.0}}}"));
+            static string As(FormattableString words) { return words.ToString(CultureInfo.InvariantCulture); }
+            static string Is(bool so) { return so ? "true" : "false"; }
+            _meter.Tell(As($"{{\"pulse\": 1, \"computer\": {MiniJson.Quote(OS.GetProcessorName())}, \"cores\": {System.Environment.ProcessorCount}, ")
+                + As($"\"card\": {MiniJson.Quote(RenderingServer.GetVideoAdapterName())}, \"real_card\": {Is(RealCard)}, \"window\": [{size.X}, {size.Y}], ")
+                + "\"screen\": " + (screen > 0f ? As($"{screen:0}") : "null") + ", \"sync\": " + Is(DisplayServer.WindowGetVsyncMode() != DisplayServer.VSyncMode.Disabled)
+                + As($", \"debug\": {Is(OS.IsDebugBuild())}, \"opened\": {opened:0.0}") + "}");
         }
 
         /// <summary>The line about the computer and those of the last half minute, or "" when nothing was measured.</summary>
@@ -334,10 +336,11 @@ namespace Game.Runtime
 
         // ------------------------------------------------------------ the board
         private const float Wide = 228f, High = 138f, Edge = 12f, First = 68f, Row = 15f; // in units of 960 x 540
-        private const float Left = 12f, Top = 88f; // below the counters of most games and beside what is said. Whoever plays mostly stands lower, or in the middle
+        private const float Left = 12f, Top = 88f; // below the counters of most games, and above whoever walks along the ground
         private const double Hitch = 50.0; // milliseconds: a frame that long is seen as a jerk
         private const double Full = 1000.0 / 60.0; // and with more than this for each one it is not 60 a second
-        private static readonly Color Ground = new Color(0.07f, 0.09f, 0.14f, 0.86f), Ink = new Color("f6efdf"), Soft = new Color(0.965f, 0.937f, 0.875f, 0.62f), Warm = new Color("ffab5e");
+        private static readonly Color Ground = new Color(0.07f, 0.09f, 0.14f, 0.86f), Ink = new Color("f6efdf");
+        private static readonly Color Soft = new Color(0.965f, 0.937f, 0.875f, 0.62f), Warm = new Color("ffab5e");
         private static readonly Font Plain = ThemeDB.FallbackFont, Heavy = new FontVariation { BaseFont = Plain, VariationEmbolden = 0.8f };
 
         /// <summary>Is the board there?</summary>
@@ -400,10 +403,11 @@ namespace Game.Runtime
             Curve(new Rect2(Edge, 30f, Wide - 2f * Edge, 22f));
             if (still && known) Say("The game stands still", Edge, 62f, 8, Soft); else Say("The last half minute", Edge, 62f, 8, Soft);
 
-            Line(0, "Processor", !known ? "" : string.Create(plain, $"{_seen.Cpu:0} %"), !known ? "" : string.Create(plain, $"{_seen.CpuMs:0.0} ms"), RealCard && _seen.CpuMs > Full);
-            if (RealCard) Line(1, "Graphics card", !known ? "" : string.Create(plain, $"{_seen.Gpu:0} %"), !known ? "" : string.Create(plain, $"{_seen.GpuMs:0.0} ms"), _seen.GpuMs > Full);
+            string Much(double value, string form, string of) { return known ? value.ToString(form, plain) + of : ""; }
+            Line(0, "Processor", Much(_seen.Cpu, "0", " %"), Much(_seen.CpuMs, "0.0", " ms"), RealCard && _seen.CpuMs > Full);
+            if (RealCard) Line(1, "Graphics card", Much(_seen.Gpu, "0", " %"), Much(_seen.GpuMs, "0.0", " ms"), _seen.GpuMs > Full);
             else Line(1, "Graphics card", "", "none here, so it is slow", false);
-            Line(2, "Memory", "", !known ? "" : string.Create(plain, $"{_seen.Memory:0} MB"), false);
+            Line(2, "Memory", "", Much(_seen.Memory, "0", " MB"), false);
             Line(3, known ? "Drawn in " + Many(_seen.Draws) + " parts" : "Drawn", "", known ? Many(_seen.Triangles) + " triangles" : "", false);
         }
 
@@ -424,10 +428,10 @@ namespace Game.Runtime
         public static string Many(long count)
         {
             CultureInfo plain = CultureInfo.InvariantCulture;
-            return count >= 1000000 ? (count / 1000000.0).ToString("0.0", plain) + " million" : count >= 10000 ? (count / 1000 * 1000).ToString("#,0", plain) : count.ToString("#,0", plain);
+            return count >= 1000000 ? (count / 1000000.0).ToString("0.0", plain) + " million" : (count >= 10000 ? count / 1000 * 1000 : count).ToString("#,0", plain);
         }
 
-        /// <summary>The last half minute, the newest at the right. Where the game stood still there is a gap, and a dot where one frame took so long that it was seen.</summary>
+        /// <summary>The newest second at the right. Where the game stood still there is a gap, and where one frame took so long that it was seen a dot.</summary>
         private void Curve(Rect2 box)
         {
             lock (_meter)
