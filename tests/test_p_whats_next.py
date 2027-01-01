@@ -474,6 +474,16 @@ class DraftsTests(PagesBase):
         self.assertEqual(self.look(), [])
         self.assertNotIn("how the game looks now", self.one("build")["how"])
 
+    def test_who_has_chosen_one_gets_no_others_when_the_page_about_the_look_is_written_anew(self):
+        self.told()
+        self.slice()
+        self.draw("a", "b", "c")
+        self.say(self.show("a", "b", "c"), "b")
+        self.ticket("T-0001", "done")
+        page = self.game / "docs" / "direction.md"
+        page.write_text("# Direction\n\n## Look\nDark blue, with a bright frog.\n", encoding="utf-8")
+        self.assertEqual(self.look(), [], "they have wanted one of them")
+
     def test_a_plan_that_is_older_than_the_pictures_gets_the_look_that_they_choose(self):
         self.told()
         self.draw("a", "b", "c")
