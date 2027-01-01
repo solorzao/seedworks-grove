@@ -30,11 +30,17 @@ MOST = 800_000  # bytes of one file. One picture came to 35 KB, and a film with 
 _NAME = re.compile(r"(T-[0-9]+|before)(?:\.film-([1-9]\d{0,3})-([1-9]\d?)-([1-9]\d?))?\.(?:webp|png)")
 
 
+def _whole(file):
+    """Is this a picture to its last byte? The page would show the half of one for good."""
+    raw = file.read_bytes()
+    return raw.startswith(b"RIFF") and raw[8:12] == b"WEBP" and len(raw) >= 8 + int.from_bytes(raw[4:8], "little") or godot_run.whole(file)
+
+
 def _small(picture):
-    """The small copy of a picture, when it shows the same moment, or the picture itself. None when there is neither, or it is too large."""
+    """The small copy of a picture, when it shows the same moment, or the picture itself. None when there is no whole one, or it is too large."""
     made = picture.stat().st_mtime_ns
     for file in (picture.with_suffix(".webp"), picture):
-        if file.is_file() and not file.is_symlink() and file.stat().st_mtime_ns == made and file.stat().st_size <= MOST:
+        if file.is_file() and not file.is_symlink() and file.stat().st_mtime_ns == made and file.stat().st_size <= MOST and _whole(file):
             return file
     return None
 
@@ -48,9 +54,11 @@ def _lay(file, album, name):
 def keep(game_dir, tid, shown, before=False):
     """Put the picture of the game in the folder `shown`, and its film, into the album of `game_dir` as that of the ticket. Says whether one
     is there now. before: pieces went into the game already. When it has no album then, the picture that it has now comes in first."""
-    with contextlib.suppress(OSError):
+    with contextlib.suppress(OSError, RuntimeError):  # RuntimeError: links in a circle, in an older Python
         look, film = (Path(shown) / name for name in (godot_run.LOOK, godot_run.FILM))
-        album = Path(game_dir) / ALBUM
+        album = Path(game_dir).resolve() / ALBUM
+        if album.resolve() != album:  # a link: what lies there is not ours
+            return False
         if before and not album.exists():
             keep(game_dir, BEFORE, game_dir)
         picture = None if look.is_symlink() or not look.is_file() else _small(look)
@@ -80,3 +88,12 @@ def of(game_dir):
                 else:
                     found[name[1]] = {"file": file, "film": None, "moves": None}
     return {tid: {**one, **films.get(tid, {})} for tid, one in found.items()}
+
+
+def same(game_dir, tid):
+    """Does the picture that the game has now show the very same as that of this piece?"""
+    with contextlib.suppress(OSError, KeyError):
+        look = Path(game_dir) / godot_run.LOOK
+        now, its = None if look.is_symlink() else _small(look), of(game_dir)[tid]["file"]
+        return bool(now) and now.stat().st_size == its.stat().st_size and now.read_bytes() == its.read_bytes()
+    return False
