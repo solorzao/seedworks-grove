@@ -61,6 +61,12 @@ class TestWhatItIsCalled(test_qr_room.Case):
 
 
 class TestTheList(test_qr_room.Case):
+    def test_why_there_is_nothing_reaches_the_page(self):
+        self.made()
+        why = models.read(self.game)["why"]
+        self.assertTrue(why)
+        self.assertEqual(studio_view.models_of(self.game)["why"], why)
+
     def test_when_only_the_names_are_new_the_list_is_old_and_no_picture_is(self):
         hanne = {**test_qr_room.HANNE, "turn": test_qr_room.TURN, "print": "a"}
         self.made(hanne)
@@ -268,6 +274,18 @@ class TestTheRoom(PageCase):
         self.assertIn("About Windmill, which is not in the game any more:\ntaller\nred sails", body["text"])
         self.assertEqual(self.ask([self.studio()], "globalThis.document = any; " + code % "gone")[0], [[], []])
 
+    def test_a_picture_that_did_not_come_is_asked_for_once_more_by_a_click_and_then_it_takes_pins(self):
+        code = test_qx_models.TestAPictureThatIsNotThere.FIGURE + """const find_ = () => find([node], "again/demo/hanne/"), none = hold.kids.find((k) => k.tag === "p"), before = [asked, none.hidden, !!find_()];
+            const on = { clearRect() {}, drawImage() {}, getImageData: () => ({ data: [1, 1, 1, 255] }) }; hold.kids[0].kids[0].getContext = () => on; sheetOf = async () => { asked++; return {}; }; hold.focus = () => {};
+            await find_().on.click({}); await null; await null; await null; hold.on.keydown({ key: "Enter", target: hold, preventDefault() {} }); return [before, asked, none.hidden, spots.length];"""
+        before, asked, hidden, spots = self.ask([self.studio()], code)[0]
+        self.assertEqual((before, asked, hidden, spots), ([1, False, True], 2, True, 1))
+
+    def test_why_there_is_nothing_to_see_is_what_the_tool_said(self):
+        view = self.room([])
+        view["games"][0]["models"]["why"] = "It paints everything with plain shapes."
+        self.assertIn("It paints everything with plain shapes.", self.shelf(view)[1])
+
 
 class TestWhereTheyAreHeard(PageCase):
     def test_on_a_phone_the_way_to_tell_the_studio_something_is_there_whether_it_runs_or_not(self):
@@ -331,6 +349,11 @@ class TestWhoeverBuildsSeesIt(test_qx_pins.Pictures, RouteBase):
         self.assertNotIn("pointed", before)
         self.assertIn("pointed/%s.webp" % made["id"], evidence)
         self.assertNotIn("pointed", self.body(on_the_page(lambda: ticket.new_ticket(self.game, "Something else"))))
+
+    def test_builder_and_qa_are_told_to_open_it_and_qa_judges_each_number(self):
+        for page, its in (("builder", "before all else"), ("qa", "say for each number")):
+            said = next(line for line in (REPO / ".claude/agents" / (page + ".md")).read_text(encoding="utf-8").splitlines() if ".studio/pointed/" in line)
+            self.assertIn(its, said)
 
 
 if __name__ == "__main__":
