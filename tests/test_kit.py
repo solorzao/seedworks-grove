@@ -294,7 +294,7 @@ class ShownTests(unittest.TestCase):
         large = {name: (kit.SHEETS / (name + ".webp")).stat().st_size // 1024 for name in sheets}
         self.assertEqual({name: size for name, size in large.items() if size >= 250}, {}, "KB, and every studio carries them")
         self.assertLess(sum(large.values()), 3 * 1024)
-        for file, name in self.lacks(page[page.index("\n## "):]):
+        for file, name in self.lacks(page):  # what a town is built of stands at the top, where its name is explained
             self.fail("%s in %s has a line in tools/godot_show.cs, and its sheet was made before that: python tools/kit.py show <name of the sheet>" % (name, file))
 
     def test_a_line_can_be_taken_as_it_stands(self):
