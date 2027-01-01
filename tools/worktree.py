@@ -135,6 +135,7 @@ SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GIVEN = "What every new game has"  # tools/older.py
 GROWN = "The game as its sketch was"  # tools/grow.py
+LATER = "The numbers that the person has found in the sketch since then"  # tools/grow.py
 LETTERS = "The letters of the chosen picture"  # tools/letters.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
@@ -1764,6 +1765,24 @@ def lay_grown(place, sketch, copy):
     return commit_of(copy.folder, "HEAD")
 
 
+def lay_later(place, copy):
+    """Put the numbers into a copy that the person has found in the sketch since it was made (grow.later), and save that. Returns what to say."""
+    import grow
+    path, found = grow.later(place.game, copy.ticket, copy.game)
+    if not found:
+        return ""
+    said = "The person has found these numbers in the sketch since then, and they stand in the rules now: %s." % grow.each_number(found)
+    records.write_atomic(path, grow.begun_with(path.read_bytes(), found)[0])
+    wrong = [line for line in grow.record(copy.game) if not line.startswith(("red: ", "and "))]  # what is red is for the tests to follow
+    file = copy.game / "tickets" / (copy.ticket + ".md")
+    records.write_atomic(file, ticket_tool.fill_section(records.read_text(file), "Evidence", [said, *("- Then %s" % line for line in wrong)]).encode("utf-8"))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([LATER], copy.ticket, "system"))
+    fc.emit("ticket.saved", "%s: %s" % (copy.ticket, LATER), project=place.slug, ticket=copy.ticket, control="C12", data={
+        "commit": commit_of(copy.folder, "HEAD"), "role": "system", "files": [], "count": 2, "message": LATER})
+    return said
+
+
 def letters_of(place, copy):
     """Put the letters of the picture that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
     import drafts
@@ -1816,7 +1835,8 @@ def create(place, tid, from_main=False, after=None):
             tid, stage, "A ticket gets one when it is ready" if stage != "done" else "When there is more to do for it", place.shown, tid))
     copy = copy_for(place, tid)
     with one_at_a_time(place, "studio-copies", 60, "%s got no copy: another command is making or removing one." % tid):
-        _never_whole(place, copy)
+        cut = _never_whole(place, copy)
+        other = _of_an_older_sketch(place, copy)
         if copy.folder.is_dir() and any(copy.folder.iterdir()):
             open_copy(place, tid)  # says what is wrong when it is not in order
             there, tip = "%s has its copy already: %s" % (tid, as_typed(copy.game)), commit_of(copy.folder, "HEAD")
@@ -1846,8 +1866,10 @@ def create(place, tid, from_main=False, after=None):
         if (place.common / "shallow").is_file() and (old or saved_elsewhere(place, copy, head)):  # as in the cloud
             raise Stop("%s gets no copy yet: work on it was saved before, and git has only the newest part of the history here, so it cannot "
                        "tell that work from what is in %s already. This brings the rest:  %s" % (tid, place.branch, carrying(place, "fetch")))
-        own = own_commits(place, old, head) if old else []
-        saved = None if own else saved_elsewhere(place, copy, head)
+        own = own_commits(place, old, head) if old and not other else []
+        if cut and all(one.says == "system" for one in own):
+            own = []  # only the studio has laid something in, and nobody knows whether that was all of it
+        saved = None if own or other else saved_elsewhere(place, copy, head)
         if saved and not (from_main and place.role == "human"):
             last = str(data_of(saved).get("commit"))
             here = _ID.fullmatch(last) and commit_of(place.top, last) and not commit_of(place.top, "refs/remotes/origin/" + copy.branch)
@@ -1908,9 +1930,10 @@ def create(place, tid, from_main=False, after=None):
 
 
 def _never_whole(place, copy):
-    """Take away a copy whose making was cut off. It looks like a whole one, so somebody may have worked in it: that is kept aside."""
+    """Take away a copy whose making was cut off, and say whether there was one. It looks like a whole one, so somebody may have worked in it: that
+    is kept aside."""
     if not being_made(place, copy).exists():
-        return
+        return False
     if copy.folder.is_dir() and any(copy.folder.iterdir()):
         known_to_git(place, copy)
         written = [path for path, state in changes(copy.folder).items() if "D" not in state] + left_out(place, copy)
@@ -1918,6 +1941,21 @@ def _never_whole(place, copy):
         if kept:
             print("NOTE the making of this copy was cut off, so it is made anew. " + told_aside(place, "What was written in it", kept))
     _drop(place, copy)
+    return True
+
+
+def _of_an_older_sketch(place, copy):
+    """Take away the copy of a ticket that nobody builds yet, when its game grew out of a sketch and there is a newer one: that is another game.
+    What was written in it, its tests, is kept aside. Says whether that was so."""
+    import grow
+    another = grow.from_another(place.game, copy.ticket, copy.game) if stage_of(place, copy.ticket) == "ready" else None
+    if another:
+        open_copy(place, copy.ticket)
+        kept = kept_aside(place, copy, "It grew out of %s, which is not the newest sketch" % another[0], left_out(place, copy))
+        print("NOTE the copy of %s grew out of the sketch %s, and %s is newer, so it is made anew. %s" % (
+            copy.ticket, *another, told_aside(place, "What was written in it, its tests too,", kept)))
+        _drop(place, copy)
+    return bool(another)
 
 
 def _make(place, copy, head, old, go_on, lay=()):
@@ -2489,6 +2527,9 @@ def update(place, tid, back=False):
         return 0
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
     lands_here(place, copy)
+    later = lay_later(place, copy) if stage_of(place, tid) == "ready" else ""
+    if later:
+        print(later)
     tip, main, otherwise = commit_of(copy.folder, "HEAD"), main_tip(place), "%s was not brought into the copy of %s" % (place.branch, tid)
     not_behind(place, copy, tip, otherwise, soon=False)
     can, said = bring_before(place, copy, tip, main, otherwise)

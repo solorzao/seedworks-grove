@@ -13,6 +13,8 @@ with and the template has not:
 The numbers that decide how it feels come with the rules (Assets/Sim/Numbers.cs), and where the person has found better ones while they played
 the sketch and keeps them (sketch.numbers), those stand there in their place. A sketch of an older studio has no such numbers: then
 GameFactory.cs names none, and refuses each that is set.
+They go on playing the sketch while the tests of the first ticket are written. Until its building begins, `later` names the numbers that they have
+found since then, and tools/worktree.py update puts them in. When a newer sketch is there (`from_another`), create makes the copy anew.
 Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. No sketch has counters, so one test of every
 game is red until the first ticket brings them. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
 What does not build or is red then stands in the ticket (`for_ticket`), and stops nothing. When the computer was too busy for that:
@@ -70,15 +72,50 @@ def comes_from(game, fields):
     return there if there and (there["copy"] / RULES).is_file() and (there["copy"] / STAND_IN).is_file() else None
 
 
+def _value(rules, name):
+    """Where the value of this number stands in the rules (bytes), as a match. None when it is not there once, outside of the comments, and plain."""
+    found = list(re.finditer(rb'(?m)^(?:(?!//).)*?new Number\(\s*"%s"\s*,\s*([^,]*?)\s*,' % re.escape(name).encode("utf-8"), rules))
+    return found[0] if len(found) == 1 and re.fullmatch(rb"-?\d+", found[0][1]) else None
+
+
 def begun_with(rules, numbers):
     """The rules (bytes) with the numbers that the person has found in place of the first ones, and the names of those that do not stand there
     as one number of its own, for whoever builds."""
     left = []
     for one in numbers:
-        rules, there = re.subn(rb'(new Number\(\s*"%s"\s*,\s*)%d\b' % (re.escape(one["name"]).encode("utf-8"), one["was"]), rb"\g<1>%d" % one["now"], rules)
-        if there != 1:
+        at = _value(rules, one["name"])
+        if at and int(at[1]) == one["was"]:
+            rules = b"%s%d%s" % (rules[:at.start(1)], one["now"], rules[at.end(1):])
+        else:
             left.append(one["name"])
     return rules, left
+
+
+def grown_from(copy, tid):
+    """The sketch that the game in the copy of this ticket grew out of, by what its ticket says there, or ""."""
+    try:
+        said = re.search(r"(?m)^The game grows out of the sketch (T-\d+):", records.read_text(Path(copy) / "tickets" / (tid + ".md")))
+    except OSError:
+        return ""
+    return said[1] if said else ""
+
+
+def from_another(game, tid, copy):
+    """(the sketch that the copy of this ticket grew out of, the newest one) when that is another one by now, else None."""
+    import sketch
+    was, there = grown_from(copy, tid), sketch.of(game)
+    return (was, there["ticket"]) if was and there and there["ticket"] != was else None
+
+
+def later(game, tid, copy):
+    """(the file of the rules, the numbers that the person has found in the sketch and that do not stand in them). "was" is what stands there now."""
+    import sketch
+    import ticket
+    path, there = Path(copy) / ("Assets/Sim/%sGame.cs" % called(ticket.slug_of(game))), sketch.of(game)
+    if not there or grown_from(copy, tid) != there["ticket"] or not path.is_file():
+        return path, []
+    found = [(one, _value(path.read_bytes(), one["name"])) for one in sketch.numbers(there["copy"])]
+    return path, [dict(one, was=int(at[1])) for one, at in found if at and int(at[1]) != one["now"]]
 
 
 def lay(game, name, given, changed, base, numbers=()):
@@ -163,19 +200,21 @@ def record(game, limit=LIMIT):
         return ["it could not be tried: %s" % e]
 
 
+def each_number(some):
+    return ", ".join("%s %s (it was %s)" % (one["name"], one["now"], one["was"]) for one in some)
+
+
 def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=()):
     """The lines for the ticket's Evidence. found: the numbers that the person has found in the sketch. left: the names of those that are not in."""
-    def each(some):
-        return ", ".join("%s %s (it was %s)" % (one["name"], one["now"], one["was"]) for one in some)
     kept, open_ = ([one for one in found if (one["name"] in left) is out] for out in (False, True))
     return ["The game grows out of the sketch %s: its rules are `Assets/Sim/%sGame.cs` now, its view `Assets/Game/%sView.cs`, and its pictures, sounds and words are there "
             "(%d files). It plays as the sketch did, and nobody writes anew what is there." % (tid, name, name, len(came)),
             "- qa: `SimTests/StandIn.cs` is the sketch's stand-in, `SimTests/Measure.cs`, `SimTests/Tests.cs` and `Assets/Tests/BootTest.cs` know this game, and the sample tape is its own.",
             "- builder: what the spec has and the sketch has not, first %sthe counters, in the rules and in `Assets/Sim/GameFactory.cs`." % (
                 "" if has_numbers else "its numbers, a list as in the head of `Assets/Sim/Numbers.cs`, and "),
-            *(["- Its numbers stand in the `Numbers` of its rules%s." % (kept and ", and those among them that the person has found while they played the sketch: " + each(kept))]
+            *(["- Its numbers stand in the `Numbers` of its rules%s." % (kept and ", and those among them that the person has found while they played the sketch: " + each_number(kept))]
               if has_numbers else []),
-            *(["- builder: the person has found these numbers while they played the sketch, and the rules do not have them yet: %s." % each(open_)] if open_ else []),
+            *(["- builder: the person has found these numbers while they played the sketch, and the rules do not have them yet: %s." % each_number(open_)] if open_ else []),
             *("- `%s` of the sketch was not taken: it had changed the same lines as the newer one. Whoever needs its change brings it over." % path for path in own),
             *("- At the beginning %s" % line for line in wrong)]
 
