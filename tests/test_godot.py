@@ -3166,9 +3166,9 @@ func _initialize() -> void:
 	root.canvas_cull_mask = 0  # the flat game would hide it
 """
         script = script.replace(there, things + there)
-        self.assertIsNone(godot_run._made_before(GODOT, self.game, made))
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, made, tape=True))
         pictures = []
-        with mock.patch.object(godot_run, "_made_before", lambda godot, game, to: shutil.copytree(made, to) and None), \
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to, **_: shutil.copytree(made, to) and None), \
                 mock.patch.object(godot_run, "PICTURE_LIMIT", 450):  # the first draws every frame as on a graphics card
             for text in (script.replace(slow, "\t_slow = false and ("), script.replace(slow, "\t_slow = true or ("), script.replace(late, "_played < 13")):
                 file = self.tmp / "picture.gd"
