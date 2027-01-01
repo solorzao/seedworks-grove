@@ -499,10 +499,10 @@ class ThePageTests(PageCase):
         return self.studio(plans={"at_once": False, "begun": []}, photos=dict({"on": False, "fetches": False, "there": 0, "of": 19, "mb": 0, "about": 50, "why": "", "missing": []}, **its))
 
     def test_the_line_says_how_it_stands_and_its_buttons_do_what_they_say(self):
-        code = """letPhotos = { of: '' }; sent.length = 0; const d = drawn('plans'), line = find(d, 'photos/line').kids.map((k) => said([k])).join('|'), buttons = ['set', 'again', 'off'].filter((k) => find(d, 'photos/' + k));
+        code = """letPhotos = { of: '' }; sent.length = 0; const d = drawn('plans'), line = find(d, 'photos/line').kids.map((k) => said([k])).join('|'), buttons = ['set', 'again', 'off'].filter((k) => find(d, 'photos/' + k)), words = said(d);
             for (const k of ['set', 'again']) if (find(d, 'photos/' + k)) find(d, 'photos/' + k).on.click({ detail: 0 });
             if (find(d, 'photos/off')) { find(d, 'photos/off').on.click({ detail: 0 }); find(d, 'photos/sure').on.click({ detail: 0 }); }
-            return [line, said(d), buttons, sent.map(([, body]) => body.do)];"""
+            return [line, words, buttons, sent.map(([, body]) => body.do)];"""
         off, begins, half, whole, silent, rest, more = self.ask([self.view(), self.view(on=True, fetches=True), self.view(on=True, fetches=True, there=7, mb=20), self.view(on=True, there=19, mb=51),
             self.view(on=True, why="polyhaven.com does not answer."), self.view(on=True, there=7, mb=20, why="There is no room left on this computer."), self.view(on=True, there=18, mb=49)], code)
         for (line, _, buttons, does), (says, has, do) in zip((off, begins, half, whole, silent, rest, more), (
