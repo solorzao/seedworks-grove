@@ -21,6 +21,7 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "tools"), str(Path(__file__).resolve().parent)]
 import carry  # noqa: E402
 import factory_common  # noqa: E402
+import godot_run  # noqa: E402
 import sketch  # noqa: E402
 import studio_view  # noqa: E402
 import ticket  # noqa: E402

@@ -26,6 +26,7 @@ from studio_case import GODOT, REPO, Base, remove_tree
 import carry
 import factory_common as fc
 import experiment_schema
+import godot_run
 import records
 import ticket
 import worktree

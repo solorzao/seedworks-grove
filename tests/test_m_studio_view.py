@@ -291,7 +291,7 @@ class TestGames(ViewBase):
         copy = self.game.parent / ".worktrees" / ("demo-" + tid)
         (copy / ".studio").mkdir(parents=True)
         (copy / "game.json").write_text("{}")
-        (copy / godot_run.FILM).write_bytes(godot_run.as_film(b"RIFF\0\0\0\0WEBPVP8 \x04\0\0\0" + b"x" * 10, 9))
+        (copy / godot_run.FILM).write_bytes(godot_run.as_film(b"RIFF\0\0\0\0WEBPVP8 \x0a\0\0\0" + b"x" * 10, 9))
         (copy / ".studio" / "look.png").write_bytes(b"a picture")
         os.utime(copy / ".studio" / "look.png", (1767225600, 1767225600))
         path = self.game / "tickets" / (tid + ".md")
