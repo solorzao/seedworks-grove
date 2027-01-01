@@ -30,7 +30,9 @@ void fragment() {
   vec3 c = mix(grass, grass * vec3(1.28, 1.12, 0.62), smoothstep(0.45, 0.8, wide) * 0.75);
   c = mix(c, grass * vec3(0.62, 0.82, 0.86), smoothstep(0.52, 0.78, patch_) * 0.55);
   c = mix(c, sand, smoothstep(1.3, 0.95, level) * smoothstep(0.75, 0.95, up.y));
-  c = mix(c, rock * (0.86 + 0.28 * bumps(vec2(at.y * 1.1, (at.x + at.z) * 0.12))), smoothstep(0.84, 0.78, up.y + (patch_ - 0.5) * 0.08));
+  float ledge = bumps(vec2((at.x + at.z) * 0.35, at.y * 1.9)), crack = bumps(vec2((at.x - at.z) * 1.1, at.y * 0.7)); // layers, and cracks through them
+  vec3 stone = rock * (0.66 + 0.34 * smoothstep(0.3, 0.55, ledge) + 0.22 * smoothstep(0.6, 0.7, ledge) - 0.16 * smoothstep(0.68, 0.76, crack));
+  c = mix(c, stone, smoothstep(0.82, 0.79, up.y + (patch_ - 0.5) * 0.06 + (fine - 0.5) * 0.07));
   c = mix(c, path * (0.94 + 0.12 * patch_), smoothstep(0.35, -0.15, texture(map, at.xz * fit.x + fit.y).g + (fine - 0.5) * 0.9) * smoothstep(0.05, 0.3, at.y));
   c *= mix(0.68, 1.0, smoothstep(0.05, 0.4, at.y + (fine - 0.5) * 0.12)); // wet
   c *= 0.95 + 0.1 * fine;
@@ -268,7 +270,8 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
             }
             _up = Mathf.Lerp(_up, needs, needs > _up ? 0.12f : 0.03f);
             float near = Mathf.Min(1f, 1.6f * far / Mathf.Max(0.01f, _up)); // under a steep wall it comes nearer, too
-            Glide(head, back * far * near + Vector3.Up * _up, 0.14f);
+            Vector3 look = head - back * 3f + Vector3.Up * 0.5f; // a little ahead, where the world is
+            Glide(look, back * (far * near + 3f) + Vector3.Up * (_up - 0.5f), 0.14f);
             float lowest = Mathf.Max(0f, High(Camera.Position.X, Camera.Position.Z)) + 0.5f;
             if (Camera.Position.Y < lowest) Camera.LookAtFromPosition(new Vector3(Camera.Position.X, lowest, Camera.Position.Z), _look, Vector3.Up);
         }

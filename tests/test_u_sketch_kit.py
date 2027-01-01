@@ -418,6 +418,29 @@ public sealed partial class KeysTest : SceneTree
             sounds.Loop(hum, 0.5f); sounds.Step();
             Look("and begins again", loop.VolumeDb > -70f && sounds.GetChildCount() == 1);
 
+            Land land = new Land(200, 3, Land.Isle(0, 0, 150, 4), Land.Hill(0, 20, 60, 26));
+            Space isle = new Space(); Root.AddChild(isle);
+            isle.Hour(12f);
+            isle.Land(land, Colors.Green, Colors.Wheat, Colors.Gray); isle.Sea(Colors.Aqua, Colors.Blue); isle.Grass(Colors.Green, Colors.Red);
+            isle.Strew(land.Strew(1, 40, 0, 0, 120), new BoxMesh());
+            OmniLight3D lamp = isle.Lamp(new Vector3(0f, 30f, 20f), 9f, Colors.Orange);
+            await Frames(3);
+            Look("the land is drawn as high as the rules say", isle.GetChildren().OfType<MeshInstance3D>().Where(one => one.Mesh is ArrayMesh).SelectMany(one => one.Mesh.SurfaceGetArrays(0)[0].AsVector3Array())
+                .All(at => Mathf.Abs(at.Y - land.Height(Mathf.RoundToInt(at.X * 1000f), Mathf.RoundToInt(at.Z * 1000f)) / 1000f) < 0.01f));
+            bool lit = lamp.Visible; isle.Hour(0f);
+            Look("a lamp is lit by itself when it gets dark", !lit && isle.Dark == 1f && lamp.Visible && lamp.LightEnergy > 1f);
+            bool free = true;
+            for (int i = 0; i < 900; i++) // over the hill and down behind it: the camera comes after her, over the top
+            {
+                Vector3 her = isle.At(2000, 60000 - i * 120);
+                isle.Follow(her);
+                Vector3 eye = isle.Camera.Position;
+                free &= eye.Y > isle.High(eye.X, eye.Z) + 0.4f;
+                for (int k = 1; k < 10; k++) { Vector3 way = (her + Vector3.Up * 1.3f).Lerp(eye, k / 10f); free &= way.Y > isle.High(way.X, way.Z) - 0.3f; }
+            }
+            Look("the camera never goes into a hill and sees her all the time", free);
+            isle.Free();
+
             Space space = new Space(); Root.AddChild(space);
             space.Glide(Vector3.Zero, new Vector3(0f, 4f, 8f));
             Vector3 aside = new Vector3(5f, 0f, 0f);
