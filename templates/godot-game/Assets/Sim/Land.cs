@@ -5,8 +5,8 @@
 //   public static readonly Land Island = new Land(400, 7,          // so wide with its sea, and the number that its little bumps and bends come from
 //       Land.Isle(0, 0, 300, 4),                                   // rises out of the sea, 300 from shore to shore and 4 high inside. Wider than all: no sea
 //       Land.Hill(60, -70, 150, 28),                               // 150 from foot to foot, 28 higher than what is there
-//       Land.Bay(-30, 150, 90),                                    // the sea comes in, with a beach. Land.Cliff(...): the same, and the land falls into it
 //       Land.Flat(-30, 88, 50, 2),                                 // even ground 2 high, for a village
+//       Land.Bay(-30, 150, 90),                                    // the sea comes in, with a beach, also into the village. Land.Cliff(...): the same, and the land falls into it
 //       Land.Path(3, -30, 88, 0, 40, 60, -70));                    // 3 wide, from place to place in soft bends; it evens out what it crosses. Last
 //   public static readonly Places Wood = Island.Strew(5, 300, -80, -40, 120);     // about 300 trees around -80,-40. The same list stops the walker and is drawn
 //

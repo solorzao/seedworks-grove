@@ -32,7 +32,7 @@
 //   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
 //   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
 //   a world: Assets/Sim/Land.cs is hills, bays, paths and woods on a page that the rules walk on.   _space.Land(Isle.Island, grass, sand, rock)   Sea(shallow, deep)
-//     _space.Strew(Isle.Wood, mesh)   hundreds of one shape where the rules have them, and Tuft(grass) is one to strew.   At(g.X, g.Z): that place on the ground   High(x, z)
+//     Grass(grass, flowers)   Strew(Isle.Wood, mesh): hundreds of one shape where the rules have them   At(g.X, g.Z): that place of the rules on the ground   High(x, z)
 //     in Live: _space.Hour(17.5f)   sun, sky, clouds, mist, stars, the light of that hour. By itself lit at night: Lamp(at, far, color), Soft(color, 1f).   Dark: 0 to 1
 //     in Live: _space.Follow(her, g.Turn)   the camera behind and above somebody, never in a hill
 //   in Live: _space.Glide(look, from), _space.Fov for how much it sees; set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
