@@ -1961,7 +1961,7 @@ function sketch(slug, name, alt, at = "") {
 }
 
 /* The film of a game: many small moments in one PNG (FILM in tools/godot_run.py), drawn one after the other on top of the picture, which
-   is the last of them. It plays once by itself as soon as it can be seen, one film at a time, and never for somebody who has asked
+   shows the fullest moment. It plays once by itself as soon as it can be seen, one film at a time, and never for somebody who has asked
    their computer for less movement. While it rests nothing runs, and requestAnimationFrame waits while the page is hidden. */
 const inView = new Set(), shown = new Set();
 let running = null;

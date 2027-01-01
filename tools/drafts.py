@@ -17,8 +17,9 @@ leaves out otherwise is said too.
 
   python tools/drafts.py chosen <game> [--wait <seconds>]
 
-says which picture the person has clicked, also when nobody has written it on their page yet. With --wait it waits for that click, at most
-so long, and then says the one that the studio suggested, and that it is that. <game> can be a ticket's copy.
+says which picture the person has clicked, also when nobody has written it on their page yet, and what they have said about the look: their
+words count more than any picture. With --wait it waits for that click, at most so long, and then says the one that the studio suggested, and
+that it is that. <game> can be a ticket's copy.
 
 `problems(path)` says what is wrong with such a file, in sentences, [] when it is sound. It needs no Godot. The file is shown in the
 person's browser, so everything in it is drawn by itself: no program, nothing from elsewhere, no page inside the picture.
@@ -27,6 +28,7 @@ person's browser, so everything in it is drawn by itself: no program, nothing fr
 Python stdlib only.
 """
 import argparse
+import contextlib
 import re
 import sys
 import tempfile
@@ -163,15 +165,33 @@ def chosen(game_dir):
     return file_of(game_dir, lines[-1][2]) if lines else None
 
 
+def _asked(game_dir):
+    """[(question, its field with the pictures)] of this game, the oldest first."""
+    import question
+    slug = factory_common.game_slug(game_dir) or Path(game_dir).name
+    return sorted(((q, f) for q in question.everything().values() if q["project"] == slug for f in q["fields"] if question._has_pictures(f)),
+                  key=lambda one: one[0]["asked"])
+
+
+def said_of_look(game_dir):
+    """The person's own words about the look: what stands on their page, and what came with the last click, which perhaps nobody has written
+    down yet."""
+    import question
+    said = []
+    with contextlib.suppress(question.Refused, OSError):
+        said.append(question._apart(question._look_of(question._page(game_dir, "docs/direction.md")[1]))[0].strip())
+    said += [q["answers"].get(f["id"], {}).get("words", "").strip() for q, f in _asked(game_dir)[-1:]]
+    return "\n\n".join(one for n, one in enumerate(said) if one and not any(one in other for other in said[:n]))
+
+
 def clicked(game_dir):
     """(the picture that the person has chosen or None, the one that the studio suggests or None, whether they wanted none of those they saw).
     A click counts from the moment of the answer: on the page it stands only when somebody has acted on it."""
     import question
-    slug, on_page = factory_common.game_slug(game_dir) or Path(game_dir).name, chosen(game_dir)
-    asked = [(q, f) for q in question.everything().values() if q["project"] == slug for f in q["fields"] if question._has_pictures(f)]
+    on_page, asked = chosen(game_dir), _asked(game_dir)
     if not asked:
         return on_page, None, False
-    q, field = max(asked, key=lambda one: one[0]["asked"])
+    q, field = asked[-1]
 
     def picture(choice):
         found = LINE.fullmatch("The picture: %s" % question._chosen(field, {"choice": choice}, "picture"))
@@ -188,14 +208,17 @@ def tell_chosen(game_dir, wait):
         if picture or left <= 0:
             break
         time.sleep(min(LOOK_AGAIN, left))
+    said = said_of_look(game_dir)
     if picture:
         print("The person has chosen this picture: %s" % factory_common.typed(picture))
-        return 0
-    print("The person %s, and %s" % (
-        "wants none of the pictures that they were shown" if none else "has not chosen a picture yet",
-        "this is the one that the studio suggested: %s" % factory_common.typed(suggested) if suggested else
-        "none was suggested to them. What they have said about the look stands in docs/direction.md."))
-    return 0 if suggested else 1
+    else:
+        print("The person %s, and %s" % (
+            "wants none of the pictures that they were shown" if none else "has not chosen a picture yet",
+            "this is the one that the studio suggested: %s" % factory_common.typed(suggested) if suggested else "none was suggested to them."))
+    if said:
+        print("What they have said about the look counts more than %s:" % ("the picture" if picture or suggested else "anything else"))
+        print("\n".join("| " + line for line in said.splitlines()))
+    return 0 if picture or suggested else 1
 
 
 # ---------------------------------------------------------------- the sets, and how Godot draws them

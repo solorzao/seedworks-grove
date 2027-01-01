@@ -126,6 +126,23 @@ class ChosenTests(DraftsBase):
         on_the_page(lambda: question.answer(qid, {"look": {"choice": "none"}}))
         self.assertRegex(self.says()[1], r"wants none of the pictures.* suggested: .*b\.svg")
 
+    def test_their_own_words_about_the_look_come_along_and_count_more(self):
+        for name in "abc":
+            self.draw(name)
+        self.look("")
+        qid = self.ask()
+        self.assertNotIn("counts more", self.says()[1])
+        on_the_page(lambda: question.answer(qid, {"look": {"choice": "a", "words": "No rain.\nAnd a red boat"}}))
+        said = self.says()[1]  # before anybody has written it on the page
+        self.assertIn("a.svg\nWhat they have said about the look counts more than the picture:\n| No rain.\n| And a red boat\n", said)
+        with contextlib.redirect_stdout(io.StringIO()):
+            question.write(qid)
+        said = self.says()[1]  # and after it, once
+        self.assertIn("| Picture a\n", said)
+        self.assertEqual(1, said.count("And a red boat"), said)
+        self.look("Bright, and nothing that blinks")
+        self.assertEqual(1, self.says()[1].count("| Bright, and nothing that blinks\n"))
+
     def test_only_a_file_of_the_folder_for_them_has_a_name(self):
         a = self.draw("a")
         self.assertEqual(a, drafts.file_of(self.game, "a"))
