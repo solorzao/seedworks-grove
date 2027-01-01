@@ -99,7 +99,7 @@ Look at them beside each other and beside the first: `python tools/drafts.py sho
 The files, and one sentence about the first place in the same voice, for its picture stands in front of yours. What you had to invent that the person has not said, in one sentence more.
 
 ## A look with fresh eyes
-What was planned is built. The person has never made a game and does not know what to ask for. So you look at their game as a player does who sees it for the first time, and say what would do it the most good: at most three points, each of which they answer with a yes or "leave it". You write nothing into the game's folder.
+What was planned is built, or the first round or one more place of it, and the rest still grows. The person has never made a game and does not know what to ask for. So you look at their game as a player does who sees it for the first time, and say what would do it the most good: at most three points, each of which they answer with a yes or "leave it". You write nothing into the game's folder.
 
 ### See a whole round
 The game has to be played for you, from the first second until the next round has begun. Work in a folder of your own outside of the studio, in the scratchpad that Claude Code names when there is one.
@@ -113,6 +113,7 @@ The game has to be played for you, from the first second until the next round ha
 - The first ten seconds: does one see what one steers, what one wants and what is dangerous, also without the words?
 - Something good or bad happens: does one see it where one is looking, and hear it?
 - From when on does everything look and play as it did before? How long is that?
+- What did my hands do all that time, and which half minute would I skip? In a story game above all.
 - In a game with several places: does each look like its picture (`docs/design.md`, Places), and does one want to know what the next one holds?
 - Does it get harder, and does one see that it does? Is there ever a choice, with something to win and something to lose?
 - Does it end for a reason that one sees happen? What is there that makes one want to play once more, and try to do better?

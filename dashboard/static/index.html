@@ -946,6 +946,8 @@ dd { overflow-wrap: anywhere; }
 #playing { border: var(--line-bold); background: var(--yours-pale); }
 #news:not(.desk) { margin-top: 34px; }
 #news.desk .btn { margin-left: 14px; }
+#begun :is(.acts, .why) { margin-top: 8px; }
+#plans h3 { margin-top: 20px; }
 .words > .new { font-weight: 700; }
 .typed { display: grid; gap: 6px; }
 .typed > b { display: flex; justify-content: space-between; gap: 10px; font-family: var(--display); font-weight: 800; }
@@ -1080,6 +1082,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
   <section id="tried" class="desk" aria-labelledby="tried-h" hidden></section>
   <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
   <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
+  <section id="begun" class="desk" aria-labelledby="begun-h" hidden></section>
   <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
   <section id="newer" class="desk" aria-labelledby="newer-h" hidden></section>
   <nav id="games" aria-labelledby="games-h" hidden></nav>
@@ -1908,18 +1911,57 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
 });
 
-/* Whether the studio waits for the person's yes to the plan of a game: for every game, and theirs alone to say (tools/running.py, `plans`). */
-const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions, new wishes and experiments still wait for your yes.";
+/* What was begun out of the person's own words without a second yes (tools/request.py, `begin`), as long as something of it is still to be built.
+   Each line stays the node it is, for somebody may be writing in it. */
+const NOT_MEANT = "That is not what I meant", begunSaid = el("div", "answer"), begunLines = new Map();
+const inWork = (s, r) => s.tickets.list.filter((t) => r.tickets.includes(t.id) && t.kind !== "playtest" && !["done", "blocked"].includes(t.stage));
+function begunLine({ slug, id, ask, goal, seen, game }) {
+  const key = "begun/" + slug + "/" + id, acts = el("div", "acts"), why = el("div");
+  const ready = () => { why.replaceChildren(); acts.replaceChildren(writer("btn small", key, NOT_MEANT, () => {
+    const note = noteBox(key, drafts[key] || "");
+    note.addEventListener("input", () => keepNote(key, note.value));
+    askTwice(acts, "Stop this? What is in the game already stays.", writer("btn small stop", key + "/sure", "Yes, stop it", () => send("/api/request", { project: slug, request: id, decision: "reject", reason: note.value, seen },
+      { where: () => byId("begun"), lost: "Look here again when the page is connected.", done: () => { keepNote(key, ""); ready(); syncWrites(); } })),
+      button("link", key + "/back", () => { ready(); syncWrites(); focusOn(byKey(key), true); }, "No, go on with it"));
+    why.replaceChildren(el("label", "why", "What did you mean? A few words, if you like.", note));
+  })); };
+  ready();
+  const stands = el("small"), line = el("li", "", el("p", "f clamp", "\u201c", own(ask), "\u201d"), goal ? el("small", "f", "What you get: ", own(goal)) : null, stands, why, acts);
+  line.say = (on) => { stands.textContent = (game ? short(game) + ". " : "") + (on ? "It is being built." : "It comes next."); return line; };
+  return line;
+}
+section("begun", () => {
+  const all = studio.games.flatMap((g) => { const s = stateOf(g.slug); return !s || s.stopped ? [] : s.requests.list.filter((r) => r.begun && inWork(s, r).length).map((r) => (
+    { slug: g.slug, id: r.id, ask: r.ask, goal: r.goal, seen: r.seen, game: studio.games.length > 1 ? g.title : "", on: inWork(s, r).some((t) => BEGUN.includes(t.stage)) })); });
+  return all.length ? all : null;
+}, (all) => {
+  const keep = all.map(({ on, ...d }) => JSON.stringify(d));
+  for (const key of [...begunLines.keys()]) if (!keep.includes(key)) begunLines.delete(key);
+  return [heading("begun", "Built at once, as you said it"), el("p", "soft small", "The studio did not ask you again about these. You can stop each of them."),
+    el("ul", "", all.map((d, i) => { if (!begunLines.has(keep[i])) begunLines.set(keep[i], begunLine(d)); return begunLines.get(keep[i]).say(d.on); })), begunSaid];
+});
+
+/* Whether the studio waits for the person's yes to the plan of a game, and for a second one to their own words: for every game, and theirs alone to
+   say, each for itself (tools/running.py, `plans` and `wishes`). */
+const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions and experiments still wait for your yes.";
+const OWN_WORDS = "What the studio suggests by itself, what costs money and what gives something up is still asked first.";
 const plansSaid = el("div", "answer");
-let letBegin = null;
-section("plans", () => studio.plans || null, ({ at_once }) => {
+let letBegin = null, letWish = null;
+const setter = (key, label, now, off, on) => Object.assign(writer("btn small", key, label, () => send("/api/run", { do: now ? off : on },
+  { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} })), { now });
+section("plans", () => studio.plans || null, ({ at_once, wishes }) => {
   onPlanCard();
-  if (!letBegin || letBegin.at_once !== at_once) letBegin = Object.assign(writer("btn small", "plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", () => send("/api/run", { do: at_once ? "plans-ask-first" : "plans-at-once" },
-    { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} })), { at_once });
+  if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
+  if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
   return [heading("plans", "Your yes to a plan"),
     el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "Before the studio builds a game it shows you its plan: how the game works, and what is built first. It builds nothing of it before your yes."),
     el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time."),
-    el("div", "acts", letBegin), plansSaid];
+    el("div", "acts", letBegin),
+    wishes === undefined ? null : [el("h3", "", "Your yes to your own wishes"),
+      el("p", "", wishes ? "When the studio works by itself, it builds what you wish in your own words, or choose by a click, at once. The page shows what it is, and you can stop it there."
+        : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
+      el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS),
+      el("div", "acts", letWish)], plansSaid];
 });
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
@@ -2951,8 +2993,8 @@ function requestPanel(from, slug, id) {
 }
 /* [chip class, icon, words] for a request's status. A stopped game asks for no yes to one. */
 function requestWords(r, stopped) {
-  if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", r.waits_for.length ? "Draft, waits for " + r.waits_for.join(", ") : "Draft, not finished"];
-  if (r.status === "approved") return ["done", "i-check", "Approved, became " + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
+  if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.goes ? ["doing", "i-half", "In your own words, so the studio begins with it at once"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", r.waits_for.length ? "Draft, waits for " + r.waits_for.join(", ") : "Draft, not finished"];
+  if (r.status === "approved") return ["done", "i-check", (r.begun ? "Begun out of your own words, became " : "Approved, became ") + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
   if (r.status === "rejected") return ["skip", "i-cross", "Rejected"];
   if (r.status === "superseded") return ["skip", "i-chev", r.superseded_by ? "Replaced by " + r.superseded_by : "Replaced"];
   return ["bad", "i-cross", "Status: " + r.status];
@@ -3578,7 +3620,7 @@ function became({ key, slug, w, id = w && w.id, tickets, all }) {
   if (w && w.kind === "request") {
     const r = requestOf(slug, w.id);
     if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(w.id, (x) => [...x.requests.problems, ...x.problems]);  // without game.json no draft can be judged
-    return r.status === "approved" ? { did: "approved " + r.id, head: r.id + " was approved", ts: r.decided } : r.status === "rejected" ? { by: r.by, did: "rejected " + r.id, ts: r.decided, note: r.reason }
+    return r.status === "approved" ? { ...(r.begun ? {} : { did: "approved " + r.id }), head: r.id + (r.begun ? " is being built, as you said it" : " was approved"), ts: r.decided } : r.status === "rejected" ? { by: r.by, did: "rejected " + r.id, ts: r.decided, note: r.reason }
       : r.status === "superseded" ? { head: r.id + " was replaced by a newer request", over: true } : { head: r.id + " is not ready for your yes any more", text: "Still missing: " + missing(r).join(", ") + "." };
   }
   const x = experimentOf(slug, id);  // its plan, or its versions
@@ -4316,7 +4358,7 @@ const TELL = {
   "map.marked": (e, f) => partOf(e) && has(MARKED, f.needed) && partOf(e) + ": " + MARKED[f.needed] + (f.reason ? ", " + f.reason : ""),
   "map.done": (e, f) => partOf(e) && stageNumber(f.stage) && partOf(e) + ": done for stage " + stageNumber(f.stage),
   "map.reopened": (e) => partOf(e) && partOf(e) + ": open again",
-  "request.approved": (e) => e.summary.replace(/^(R-\d+ approved): .+$/, "$1"),  // the tool adds the choice by its id; the request itself says it in words
+  "request.approved": (e) => e.summary.replace(/^(R-\d+ (?:approved|begun at once, out of their own words)): .+$/, "$1").replace("their own", "your own"),  // the tool adds the choice by its id; the request itself says it in words
   "experiment.approved": (e, f) => f.experiment && "Approved the plan of " + f.experiment,
   "experiment.ran": (e, f) => f.experiment && f.experiment + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),

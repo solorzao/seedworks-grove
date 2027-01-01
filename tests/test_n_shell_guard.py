@@ -222,7 +222,7 @@ THROUGH = [
     # the person's own conversation
     ("person", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("person", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary 'yes'"),
-    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/running.py plans at-once; python tools/newer.py bring"),
+    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/running.py plans at-once; python tools/running.py wishes at-once; python tools/newer.py bring"),
     ("person", "studio", "curl -d '{{}}' http://127.0.0.1:8737/api/answer; echo '# more' >> games/pong/docs/concept.md"),
     ("person", "studio", "python tools/game_map.py mark --project-dir games/pong sound needed && python tools/experiment.py decide E-0001 a"),
     ("person", "studio", "git add -A && git commit -qm 'Ship it' && git push && git push --force-with-lease"),
@@ -540,7 +540,7 @@ BLOCKED = [
     ("C19", "helper", "studio", "cd games && python ../tools/wish.py say --project-dir pong 'a frog'"),
     ("C19", "helper", "studio", "python tools/newer.py bring"),
     ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/newer"),
-    *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "$X at-once")),
+    *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("C25", "qa", "studio", "echo one; python \"tools/request.py\" reject R-0001 --reason x"),

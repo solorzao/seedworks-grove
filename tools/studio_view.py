@@ -687,7 +687,9 @@ def _plain_names(req):
 
 
 def _requests(dir_, requests, problems, stage_of, events):
-    """Every request, newest first. `ready` is what `request.py check <id>` would say of a draft."""
+    """Every request, newest first. `ready` is what `request.py check <id>` would say of a draft. `goes`: a ready one that the studio begins
+    by itself, for it stands in the person's own words and they want no second question (request.py `begin`). `begun`: one that began so."""
+    at_once = running.wishes_at_once(sound_events()) and running.status()["state"] in running.ON and not running.paused()
     asked = _times(events, "request.created", "request")
     said = dict(_times(events, "request.approved", "request"), **_times(events, "request.rejected", "request"))
     who = _times(events, "request.rejected", "request", "actor")
@@ -711,6 +713,8 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
+            "goes": bool(at_once and status == "draft" and not not_ready and request_tool.words_of(req, events)),
+            "begun": bool(request_tool.begun_by(rid, events)) if status == "approved" else False,
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60),
             "reason": _text(req.get("reject_reason"), MAX_NOTE) if status == "rejected" else ""})
     # with the folder gone, each ticket that names a request of it would be called damaged, and the folder never
@@ -1037,7 +1041,7 @@ def _waiting(games, states, board, asked):
     states = {slug: state for slug, state in states.items() if not state["stopped"]}
     for slug, state in states.items():
         for r in state["requests"]["list"]:
-            if r["ready"]:
+            if r["ready"] and not r["goes"]:
                 add("request", slug, r["id"], r["goal"], r["asked"])  # two of them can come from the same words
     for slug, state in states.items():
         for e in state["experiments"]["list"]:

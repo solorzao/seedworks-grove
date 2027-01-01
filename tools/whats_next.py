@@ -33,9 +33,13 @@ When the person chooses another story or another look afterwards, those that no 
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
 is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it. While they read the plan, the tests of its
 first ticket are written in its copy, when the game grows out of the sketch (tools/grow.py): the ticket stays in ready, and nothing is built.
-When everything that is planned for a stage is built, somebody looks at the game who sees it for the first time (`look`), and the person is asked
-what of it they want: once, and again when something else has come into the game. The question about "<game> suggestions" says that there was a
-look, unless it was taken back, or a note in the log when nothing was found. No gate and no question waits for it.
+When the first round of a game is in it, when one of its further places is whole, and when everything that is planned for a stage is built, somebody
+looks at the game who sees it for the first time (`look`), and the person is asked what of it they want: once for each of these. The question about
+"<game> suggestions" says that there was a look, unless it was taken back, or a note in the log when nothing was found. No building and no question
+waits for it, only the card of a big decision, until its points are there: they stand on that card.
+While such a card waits, the `parts` of the stage behind it are asked about beside it, so that one visit is enough.
+What the person wishes in their own words goes into work without a second yes, once they have decided that (running.py, `wishes`): `request` names
+`request.py begin` then, and the page shows no card for it. What they said before their yes to the plan goes into the plan, and needs none either.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
 
@@ -162,7 +166,7 @@ def items(view):
     dirs = {g["slug"]: g["dir"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0])}
     if (studio.get("unsaved") or 0) > (studio.get("taken_out") or 0):  # what the log itself lacks, no commit can hold
         now.append(_item("save", "", "", [], "Save what you have decided",
-                         "git status --short, then commit log/events.jsonl and what the decision has changed" + "".join(_guarded(lambda: _outlived(view, dirs)))))
+                         "git status --short, then commit log/events.jsonl and what the decision has changed" + "".join(_guarded(lambda: _outlived(view, dirs)) + _guarded(lambda: _stopped(view)))))
     if not (view.get("run") or running.status()).get("paused"):
         if running.read().get("newer"):  # until the run has been told (_shown)
             now.append(_item("newer", "", "", [], "Read the rules of the newer studio",
@@ -219,8 +223,19 @@ def _wishes(view, titles):
     in_hand = _in_hand(view)
     said = {"new-game": lambda w: "Begin your new game%s" % (" " + _short(w["title"]) if w["title"] else ': "%s"' % _short(w["text"])),
             "played": lambda w: 'Take up what you said after playing: "%s"' % _short(w["text"])}
+    asked = _guarded(lambda: _asked(view))
+
+    def of_plan(w):
+        """Words that are older than the yes to the plan, in whose place nothing is built yet: they were to change that very plan."""
+        last = max((q for q in asked if q["answered"] and _shows_plan(q, w["project"])), key=lambda q: q["answered"], default=None)
+        tickets = view.get("game", {}).get(w["project"], {}).get("tickets", {}).get("list", [])
+        return bool(last) and is_yes(last, w["project"]) and w["made"] < last["answered"] and w["kind"] != "new-game" \
+            and not any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets)
     return [_item("wish", w["project"], titles.get(w["project"], ""), [w["id"]],
-                  said.get(w["kind"], lambda w: 'Take up what you said: "%s"' % _short(w["text"]))(w), "python tools/wish.py show %s" % w["id"])
+                  said.get(w["kind"], lambda w: 'Take up what you said: "%s"' % _short(w["text"]))(w), "python tools/wish.py show %s" % w["id"] + (
+                      ". They said it before their yes to the plan, so it belongs into the plan, and that yes holds for it: no request and no question. Before anything more of "
+                      "it is begun the tech-lead agent puts it into docs/spec.md and into the tickets that are not begun, and you commit. Only what a ticket in work would "
+                      "have to do differently becomes a draft" if of_plan(w) else ""))
             for w in sorted(view.get("wishes", []), key=lambda w: w["made"])
             if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand]
 
@@ -264,8 +279,9 @@ def _plan_in(q):
 
 
 def plans(view):
-    """For the page: whether the person lets the studio begin with a plan before their yes, and the open questions about one that it does not wait for."""
-    return {"at_once": bool(_switch()), "begun": _guarded(lambda: [q["id"] for q in _asked(view) if q["state"] == question.OPEN and _shows_plan(q, q["project"])
+    """For the page: whether the person lets the studio begin with a plan before their yes, whether it builds their own wishes without a second
+    one, and the open questions about a plan that it does not wait for."""
+    return {"at_once": bool(_switch()), "wishes": bool(running.wishes_at_once(studio_view.sound_events())), "begun": _guarded(lambda: [q["id"] for q in _asked(view) if q["state"] == question.OPEN and _shows_plan(q, q["project"])
                                                                    and may_begin(_asked(view), q["project"], [])] if _at_once(view) else [])}
 
 
@@ -483,7 +499,11 @@ def _of_game(view, asked, slug, title, state, folder):
             add("pick", [x["id"]], "Put the version that you picked into the game",
                 "The skill build with %s %s: the qa agent applies %s" % (place, x["ticket"], x["id"]))
     for r in requests["list"]:
-        if r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
+        if r["goes"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
+            add("request", [r["id"]], 'Begin at once with what you asked for: "%s"' % _short(r["ask"]), (
+                "python tools/request.py begin --project-dir %s %s, and commit what it names. They want no second question about their own words, and the page says what is "
+                "built of them. Not when it costs money or gives up something they have: then %s") % (place, r["id"], _ask(slug, [r["id"]])))
+        elif r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
             picks = ["%s in %s" % (x["decision"]["choice"], x["id"]) for x in experiments["list"]
                      if x["request_ref"] == r["id"] and x["status"] == "decided" and x["decision"]["choice"]]
             add("request", [r["id"]], ('See what is left of your wish "%s" after what you have picked' if picks else
@@ -531,28 +551,45 @@ def _of_game(view, asked, slug, title, state, folder):
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
         ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 
-    def look():
-        """Somebody sees the game for the first time, when nothing else is to be done about it but to play it and to decide."""
-        seen = [q for q in asked if "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
-        when = [q["asked"] for q in seen if q["answered"] or q["state"] != question.CLOSED] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
-                                             and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)]
+    def look(at_rest=True):
+        """Somebody sees the game for the first time: beside the building, once when the first round is in the game and once for each place that
+        is whole, and at rest, when nothing else is to be done about it but to play it and to decide. Returns whether one is due: the card of a
+        big decision waits for that, so that its points stand there, and nothing else does."""
         all_, drafts_ = tickets["list"], [x for x in requests["list"] + experiments["list"] if x["status"] in ("draft", "approved", "ran")]
-        if not planned or "designer" in roles or not free(IDEAS) or max(when, default="") > fresh or not (folder and studio_view._picture(folder)) \
-                or not any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in all_) \
-                or any(i["kind"] not in ("drafts", "finished", "play") for i in out) \
-                or any(t["stage"] in BEGUN and t["kind"] != "playtest" or t["stage"] in ("backlog", "ready") and t["kind"] not in NO_WORK
-                       or t["stage"] == "blocked" and not free(t["id"]) for t in all_) \
-                or any(not x.get("waits_for") and not x.get("changed") and not left(x["id"]) for x in drafts_ if x["id"][0] == "E" or x["status"] == "draft") \
-                or any(w["project"] == slug and w["state"] == wish.WAITS for w in view.get("wishes", [])) \
-                or any(q["project"] == slug and q["state"] == question.ANSWERED for q in view.get("questions", [])):
-            return
-        told = [q["id"] for q in seen if q["answered"]]
-        add("look", [IDEAS], "Look at your game with fresh eyes, for what would do it the most good", (
-            "The designer agent, in the background, with %s and its task \"A look with fresh eyes\"%s. Go on with the next item meanwhile. Its points become one question, "
-            "as in the last example: %s. When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note --actor designer --project %s "
-            "--summary \"%s: nothing that is worth their time\"") % (
-                place, ", and what they have said to earlier points: %s" % ", ".join("python tools/question.py show " + i for i in told) if told else "",
-                _ask(slug, [IDEAS]), slug, LOOKED))
+        landed = {e.get("ticket"): e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("type") == "ticket.moved"
+                  and (e.get("data") or {}).get("to") == "done"}
+        real = [t for t in all_ if t["kind"] not in NO_WORK]
+        done = {t["id"]: landed.get(t["id"], "") for t in real if t["stage"] == "done"}
+        if not planned or not free(IDEAS) or not done or not (folder and studio_view._picture(folder)):
+            return False
+        seen = [q for q in asked if "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
+        when = max([q["asked"] for q in seen if q["answered"] or q["state"] != question.CLOSED] + [e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug
+                                             and e.get("type") == "note" and str(e.get("summary")).startswith(LOOKED)], default="")
+        whole, by_place = [min(done.values())], {}
+        for t in real:
+            for n in _named_places(folder, [t]):
+                by_place.setdefault(n, []).append(t["id"])
+        whole += [max(done[i] for i in its) for its in by_place.values() if done.keys() >= set(its)]
+        nothing_open = at_rest and when <= fresh and not (
+            any(i["kind"] not in ("drafts", "finished", "play") for i in out)
+            or any(t["stage"] in BEGUN and t["kind"] != "playtest" or t["stage"] in ("backlog", "ready") and t["kind"] not in NO_WORK
+                   or t["stage"] == "blocked" and not free(t["id"]) for t in all_)
+            or any(not x.get("waits_for") and not x.get("changed") and not left(x["id"]) for x in drafts_ if x["id"][0] == "E" or x["status"] == "draft")
+            or any(w["project"] == slug and w["state"] == wish.WAITS for w in view.get("wishes", []))
+            or any(q["project"] == slug and q["state"] == question.ANSWERED for q in view.get("questions", [])))
+        grows = when < max(whole)
+        if not grows and not nothing_open:
+            return False
+        if "designer" not in roles:
+            told = [q["id"] for q in seen if q["answered"]]
+            add("look", [IDEAS], "Look at your game with fresh eyes, for what would do it the most good", (
+                "The designer agent, in the background, with %s and its task \"A look with fresh eyes\"%s%s. Go on with the next item meanwhile. Its points become one question, "
+                "as in the last example: %s. When it has none, or you see none of them in its pictures: python tools/studio_events.py emit --type note --actor designer --project %s "
+                "--summary \"%s: nothing that is worth their time\"") % (
+                    place, ", and what they have said to earlier points: %s" % ", ".join("python tools/question.py show " + i for i in told) if told else "",
+                    "" if nothing_open else ". The game still grows, and no building waits for this: what docs/spec.md and the open tickets bring anyway is no point",
+                    _ask(slug, [IDEAS]), slug, LOOKED))
+        return True
 
     # ---- the stage and its map. Where a ticket, a request or the history cannot be read, a part may be further than it seems
     stage, map_ = state["stage_now"], state["map"]
@@ -571,7 +608,21 @@ def _of_game(view, asked, slug, title, state, folder):
 
     def parts(*states):
         return [r for r in mine if r["state"] in states]
+    def there(rows):
+        """What every new game has: the form says it, and one click takes it where nothing has to be built."""
+        whole = [r["id"] for r in rows if r["whole"] and not r["open"]]
+        return (". In the game already is a part of %s: say so in the form, as show <part> does, and ask only for what it still asks" % _listed(
+            [r["id"] for r in rows if r["has"]]) if any(r["has"] for r in rows) else "") + (
+            ". Nothing has to be built for %s: each begins with the choice \"What is there is enough\", suggested, with \"decides\": [\"needed <part>\", \"done <part>\"]; "
+            "\"play\": \"game\" lets them try it" % _listed(whole) if whole else "")
+
+    later_on = map_schema.STAGES[len(before) + 1:len(before) + 2]  # the stage behind this one
     if gate["state"] == "waiting":
+        ahead = [r for r in map_["rows"] if r["stage"] in later_on and r["state"] == map_schema.DECIDE_LATER]
+        if ahead and planned and before and free(later_on[0]) and not said(later_on[0]):  # both cards at one visit. The yes to this stage needs none of it
+            add("parts", list(later_on), "Ask you which parts your game needs after that", (
+                "The decision about %s stands on its card, and this beside it: the text says that it is about what comes after a yes there, and that nothing of it is "
+                "built before. %s. Undecided: %s. Then %s") % (DECIDED[stage], show, ", ".join(r["id"] for r in ahead), _ask(slug, list(later_on))) + there(ahead))
         look()
         return out
     if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(view, asked, slug, stage, gate["ts"])):
@@ -645,14 +696,8 @@ def _of_game(view, asked, slug, title, state, folder):
                         "what": ", with what is different in the plan since its tests were written" if old else ""})
         return out
 
-    def there(rows):
-        """What every new game has: the form says it, and one click takes it where nothing has to be built."""
-        whole = [r["id"] for r in rows if r["whole"] and not r["open"]]
-        return (". In the game already is a part of %s: say so in the form, as show <part> does, and ask only for what it still asks" % _listed(
-            [r["id"] for r in rows if r["has"]]) if any(r["has"] for r in rows) else "") + (
-            ". Nothing has to be built for %s: each begins with the choice \"What is there is enough\", suggested, with \"decides\": [\"needed <part>\", \"done <part>\"]; "
-            "\"play\": \"game\" lets them try it" % _listed(whole) if whole else "")
-    began = max((g["ts"] for g in state["gates"]["stages"].values() if g["state"] == "approved"), default="")
+    # What they have said while the card of the stage before still waited counts as well
+    began = max((state["gates"]["stages"][s]["ts"] for s in before[:-1]), default="")
     undecided = [] if said(stage) > began else parts(map_schema.DECIDE_LATER)
     if undecided and free(stage):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
@@ -682,10 +727,11 @@ def _of_game(view, asked, slug, title, state, folder):
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),
             "%s. Then %s" % (show, _ask(slug, [r["id"] for r in done])))
-    if not undecided and not parts(map_schema.NOT_STARTED):
-        look()
-    if free(stage) and "producer" not in roles and ends and not _as_it_was(slug, stage, gate, fresh):
+    first_look = look(not undecided and not parts(map_schema.NOT_STARTED))
+    if free(stage) and "producer" not in roles and ends and not first_look and not _as_it_was(slug, stage, gate, fresh):
+        points = [q["id"] for q in asked if q["state"] == question.OPEN and "%s %s" % (slug, IDEAS) in map(records.one_line, q["about"])]
         add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
+            ". The brief also names the points of the look with fresh eyes, in a sentence each: python tools/question.py show %s" % points[0] if points else "") + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
 
@@ -885,6 +931,13 @@ def _sketch(slug, place, t, copy):
         ("%(id)s was cut off. " + ("What is in its copy counts (python tools/worktree.py list --project-dir %(place)s). Now " if copy else
                                    "Its copy is not here: python tools/worktree.py create --project-dir %(place)s %(id)s. Then ")) % it + agent +
         ", to finish what is there and not to begin anew. Go on with the next item meanwhile")
+
+
+def _stopped(view):
+    """What to say of the agents that are at work on a ticket whose request the person has just stopped."""
+    return [". They have stopped what %s is for: end the %s agent that is at work on it" % (t["id"], a["role"]) for slug, state in view.get("game", {}).items()
+            for t in state["tickets"]["list"] if t["stage"] == "blocked" and {t["request_ref"]} & studio_view.over(state)
+            for a in view.get("working", []) if a["project"] == slug and a["ticket"] == t["id"] and not a["quiet"]]
 
 
 def _outlived(view, dirs):

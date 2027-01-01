@@ -116,7 +116,8 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 which parts it needs, what costs money: the studio never decides that. It asks you on the page, waits with this one thing and
 goes on with the rest. Your silence is no yes. When nothing is left that can go on without you, it rests, and your next click wakes it.
 If you would rather not wait, let it begin with the plan of a game at once, for all your games: on the page under "Your yes to a plan", or
-tell Claude. You still see each plan and can change it, but if you do not like one, some of the work was for nothing.
+tell Claude. You still see each plan and can change it, but if you do not like one, some of the work was for nothing. There you also
+say whether it builds what you wish in your own words at once. Then the page shows what it is, and you can stop it there.
 
 **What it needs from you:** the computer on and awake, so do not let it go to sleep by itself, and the window of Claude Code
 open. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you

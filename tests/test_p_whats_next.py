@@ -1815,9 +1815,44 @@ class LookTests(NextBase):
         question.close(qid, "a yes becomes a request")
         return qid
 
+    def test_it_comes_with_the_first_round_while_much_is_still_open_and_once(self):
+        self.built()
+        self.ticket("T-0002", "ready")
+        self.ticket("T-0003", "building")
+        self.assertEqual(self.now(), ["carry-on demo T-0003", "build demo T-0002", self.LOOK])
+        self.assertIn("no building waits for this", self.one("look")["how"])
+        self.suggest()
+        self.ticket("T-0003", "done")
+        self.landed("T-0003")
+        self.assertEqual(self.now(), ["build demo T-0002"], "a piece is no place")
+
+    def test_it_comes_once_more_for_each_place_that_is_whole(self):
+        self.built()
+        self.suggest()
+        for tid in ("T-0002", "T-0003", "T-0004"):
+            self.ticket(tid, "ready")
+        for tid in ("T-0002", "T-0003"):  # two pieces of one place
+            with open(self.game / "tickets" / (tid + ".md"), "a", encoding="utf-8") as f:
+                f.write("Its picture: docs/drafts/place-2.svg\n")
+        file = self.game / "tickets" / "T-0002.md"
+        file.write_text(file.read_text(encoding="utf-8").replace("stage: ready", "stage: done"), encoding="utf-8")
+        self.landed("T-0002")
+        self.assertNotIn(self.LOOK, self.now(), "half of it is there")
+        file = self.game / "tickets" / "T-0003.md"
+        file.write_text(file.read_text(encoding="utf-8").replace("stage: ready", "stage: done"), encoding="utf-8")
+        self.landed("T-0003")
+        self.assertIn(self.LOOK, self.now())
+
+    def test_its_points_stand_on_the_card_of_the_decision(self):
+        self.built()
+        self.assertEqual(self.now(), [self.LOOK], "the card waits for it")
+        qid = self.ask("demo suggestions", title="What would do your game good?")
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.assertIn("The brief also names the points of the look with fresh eyes, in a sentence each: python tools/question.py show " + qid, self.one("gate")["how"])
+
     def test_it_comes_once_for_each_state_of_the_game_and_before_the_gate(self):
         self.built()
-        self.assertEqual(self.now(), [self.LOOK, "gate demo slice"])
+        self.assertEqual(self.now(), [self.LOOK])
         self.assertIn("in the background", self.one("look")["how"])
         self.assertIn('"about": ["demo suggestions"]', self.one("look")["how"])
         qid = self.suggest()

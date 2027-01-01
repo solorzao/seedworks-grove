@@ -42,7 +42,7 @@ Routes:
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
-  POST /api/run       {do: "pause", "go-on", "plans-at-once" or "plans-ask-first"} -> tools/running.py
+  POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once" or "wishes-ask-first"} -> tools/running.py
   POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
   POST /api/newer     {seen} -> brings a newer studio in (tools/newer.py), and then a new server takes the place of this one
@@ -901,8 +901,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run(self, body):
         do = body.get("do")
-        if do in ("plans-at-once", "plans-ask-first"):
-            refused = running.set_plans(do == "plans-at-once")
+        if do in ("plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first"):
+            refused = (running.set_plans if do.startswith("plans") else running.set_wishes)(do.endswith("at-once"))
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
