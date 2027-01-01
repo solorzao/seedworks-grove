@@ -95,6 +95,11 @@ class WhatThePageTakes(test_qr_shelf.Room, test_qr_shelf.RouteBase):
             self.assertEqual(self.ask("POST", "/api/models" + more, {})[0], 404)
         self.assertEqual(self.ask("POST", "/api/story", {"x": 1})[0], 400)
 
+    def test_a_pin_that_lies_far_outside_is_no_pin(self):
+        self.lay()
+        said = {"project": "demo", "kind": "model", "about": "model hanne", "text": "x", "pins": [dict(test_qr_shelf.PIN, x=10 ** 400)]}
+        self.assertEqual(self.ask("POST", "/api/wish", said)[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()

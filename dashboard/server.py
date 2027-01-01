@@ -71,7 +71,6 @@ import datetime
 import http.client
 import io
 import json
-import math
 import mimetypes
 import os
 import re
@@ -585,7 +584,7 @@ def _pins(value):
         if not isinstance(pin, dict) or not _is_text(pin.get("says")) or not pin["says"].strip() or len(pin["says"]) > MOST_PIN:
             return None
         x, y, step, pose = pin.get("x"), pin.get("y"), pin.get("step", 0), pin.get("pose", "")
-        if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and 0 <= n <= 1 for n in (x, y)):
+        if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n <= 1 for n in (x, y)):
             return None
         if not isinstance(step, int) or isinstance(step, bool) or not 0 <= step < 1000 or not _is_text(pose) or len(pose) > 60:
             return None
