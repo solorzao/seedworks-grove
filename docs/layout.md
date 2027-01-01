@@ -118,7 +118,7 @@ tools/
   drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
-  running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended (C19)
+  running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended; whether it waits for the yes to a plan (C19)
   newer.py                   whether there is a newer studio, what is new in it, and how the person's click brings it in (C19, C12)
   whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, with a look at what is built, what waits for the person, and the bell that wakes the run (C16)
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
@@ -286,6 +286,7 @@ One JSON object per line:
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome` |
 | `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`), `text`, `title`, `about` |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it | `wish`, `answer` |
+| `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
 | `studio.updated` | `tools/newer.py` | the person brought a newer studio in (C19) | `from`, `to` (the commits before and after it), `newest` (the one that came) |
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
@@ -322,17 +323,17 @@ both: the log says when something happened, and the files whether it still is so
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
-| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), and since when this server runs (`started`) |
+| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), whether the studio waits for the yes to a plan, and which questions about one it does not wait for (`plans`), and since when this server runs (`started`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.png`. With `&sketch=1` those of its first sketch, out of its copy |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
-| `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen` |
+| `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
-| `POST /api/run` | holds the studio or lets it go on: `do` (`pause`, `go-on`) |
+| `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`) |
 | `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |
 | `POST /api/newer` | brings a newer studio in (C19, `tools/newer.py`): `seen`, the commit that the page told of. Then a new server takes the place of this one |
 | `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`). With `sketch` true that of its first sketch, out of its copy (`tools/sketch.py`) |

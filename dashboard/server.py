@@ -26,7 +26,8 @@ Routes:
   GET  /api/studio    everything the page shows (tools/studio_view.py; read only), whether this server is
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
-                      whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), and since when this server runs (started)
+                      whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
+                      (plans), and since when this server runs (started)
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
                       with &sketch=1 those of its first sketch (tools/sketch.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
@@ -35,9 +36,10 @@ Routes:
                       or `reject` and passes on what the tool says
   POST /api/experiment {project, experiment, decision, choice, reason, seen} -> the same with
                       `tools/experiment.py approve`, `decide` or `abandon`
-  POST /api/answer    {question, answers, seen} -> tools/question.py `answer`
+  POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
+                      the studio begins with each plan from then on without waiting (tools/running.py)
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
-  POST /api/run       {do: "pause" or "go-on"} -> tools/running.py
+  POST /api/run       {do: "pause", "go-on", "plans-at-once" or "plans-ask-first"} -> tools/running.py
   POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
   POST /api/newer     {seen} -> brings a newer studio in (tools/newer.py), and then a new server takes the place of this one
@@ -500,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
         """The answer to a GET: what _send takes."""
         if parts.path == "/api/studio":
             view = studio_view.build()
-            return 200, _as_json({**view, "next": _next(view), "playing": playing(), "program": program(), "screen": screen(),
+            return 200, _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "playing": playing(), "program": program(), "screen": screen(),
                                   "current": _current(), "newer": _newer, "started": STARTED,
                                   "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
         if parts.path == "/api/state":
@@ -710,7 +712,12 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid answers"}
         if not records.is_fingerprint(seen):
             return 400, {"error": "invalid seen"}
-        question.answer(qid, answers, seen)
+        if not isinstance(body.get("at_once", False), bool):
+            return 400, {"error": "invalid at_once"}
+        said = question.answer(qid, answers, seen)
+        if body.get("at_once") and whats_next.is_yes(question.everything()[qid], said["project"]):
+            refused = running.set_plans(True)
+            return 200, {"ok": True, **({"not_set": refused} if refused else {"at_once": True})}
         return 200, {"ok": True}
 
     def _wish(self, body):
@@ -729,6 +736,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run(self, body):
         do = body.get("do")
+        if do in ("plans-at-once", "plans-ask-first"):
+            refused = running.set_plans(do == "plans-at-once")
+            return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
         refused = running.pause() if do == "pause" else running.go_on()
