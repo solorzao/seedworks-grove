@@ -57,6 +57,7 @@ namespace Game.Tests
             Test("no sound has a fault that somebody would hear", t => t.SoundsAreSound()),
             Test("sounds can be turned down, switched off and held", t => t.SoundsObey()),
             Test("a tune is played round and round", t => t.TuneIsPlayed()),
+            Test("the tune makes room for a great moment", t => t.TuneMakesRoom()),
         };
 
         private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).Concat(Framed).ToArray();
@@ -700,8 +701,45 @@ namespace Game.Tests
             sounds.Sing(tune, 0.5f, 1f);
             for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Step(); await Seconds(0.01); }
             Check(sounds.GetChildCount() == 1 && ((AudioStreamPlayer)sounds.GetChild(0)).Playing && Sounds.Heard(tune) == 1, "the tune does not begin");
-            for (int i = 0; i < 1000 && (i < 200 || sounds.GetChildCount() != 1); i++) { sounds.Sing(other); sounds.Step(); await Seconds(0.001); }
-            Check(sounds.GetChildCount() == 1 && Sounds.Heard(other) == 1, "another tune does not come in the place of the first");
+            AudioStreamPlayer first = (AudioStreamPlayer)sounds.GetChild(0);
+            for (int i = 0; i < 80; i++) { if (i >= 60) sounds.Sing(other); sounds.Step(); }
+            for (int i = 0; i < 200; i++) { sounds.Sing(tune, 0.5f, 1f); sounds.Step(); }
+            Check(sounds.GetChild(0) == first && first.VolumeDb > -15f, "who turns round at once does not hear the first tune go on");
+            for (int i = 0; i < 1000 && (first != null || sounds.GetChildCount() == 0); i++)
+            {
+                sounds.Sing(other); sounds.Step(); await Seconds(0.01);
+                if (!IsInstanceValid(first)) first = null;
+                Check(sounds.GetChildCount() <= 1, "two tunes are played at once");
+            }
+            Check(sounds.GetChildCount() == 1 && first == null && Sounds.Heard(other) == 2, "another tune does not come in the place of the first");
+            sounds.Free();
+        }
+
+        private async Task TuneMakesRoom()
+        {
+            Stop();
+            Sounds sounds = new Sounds();
+            Root.AddChild(sounds);
+            Melody theme = new Melody(4);
+            Tune tune = new Tune(Mood.Sad, 3, theme: theme), next = new Tune(Mood.Merry, 3, theme: theme);
+            for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Sing(tune); sounds.Step(); await Seconds(0.01); }
+            for (int i = 0; i < 60; i++) sounds.Step();
+            AudioStreamPlayer under = (AudioStreamPlayer)sounds.GetChild(0);
+            Check(under.VolumeDb > -15f, "the tune is not there");
+            sounds.Moment(theme);
+            for (int i = 0; i < 1000 && sounds.GetChildCount() == 1; i++) { sounds.Step(); await Seconds(0.01); }
+            for (int i = 0; i < 60; i++) sounds.Step();
+            AudioStreamPlayer moment = (AudioStreamPlayer)sounds.GetChild(1);
+            Check(moment.VolumeDb > -12f && under.VolumeDb < -70f, "the theme is at " + moment.VolumeDb + " dB, and the tune under it at " + under.VolumeDb);
+            sounds.Moment(theme);
+            for (int i = 0; i < (int)(theme.Seconds * 60f) + 60; i++) sounds.Step();
+            await Frames(2);
+            Check(Sounds.Heard(theme) == 1 && sounds.GetChildCount() == 1 && under.VolumeDb > -15f, "after the moment the tune is not back");
+            sounds.Moment(theme);
+            for (int i = 0; i < 400; i++) { sounds.Sing(next); sounds.Step(); await Seconds(0.001); }
+            Check(sounds.GetChildCount() == 1 && !IsInstanceValid(under), "a new tune does not wait until the moment is over");
+            for (int i = 0; i < 1500 && (i < (int)(theme.Seconds * 60f) || sounds.GetChildCount() == 0); i++) { sounds.Step(); await Seconds(0.001); }
+            Check(sounds.GetChildCount() == 1 && Sounds.Heard(next) == 1, "the new tune does not begin after the moment");
             sounds.Free();
         }
 

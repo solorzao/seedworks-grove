@@ -94,7 +94,15 @@ private static readonly float[] Pick = Waves.Chime(880f);
 private static readonly Tune Night = new Tune(Mood.Calm, 7);   // in Begin: Sounds.Sing(Night);
 ```
 
-Nobody who builds here can hear, so this lists every sound, draws it, and says what somebody would hear as a fault, such as a click:
+A game with a story has a melody of its own, which comes back in each place in another mood, with another instrument:
+
+```csharp
+private static readonly Melody Fox = new Melody(4);             // or written out: new Melody("1:2 5:2 4 3 4:2 | ...")
+private static readonly Tune Lake = new Tune(Mood.Sad, 2, theme: Fox);
+Sounds.Moment(Fox);                                            // once, whole and bright: a lamp burns again, the end
+```
+
+Nobody who builds here can hear, so this lists every sound, draws it (in a tune the theme is gold), and says what somebody would hear as a fault, such as a click:
 
 ```powershell
 python tools/godot_run.py sounds <this game dir>

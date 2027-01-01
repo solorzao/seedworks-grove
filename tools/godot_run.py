@@ -2099,7 +2099,7 @@ def sounds(game_dir, waves=None, report=_say):
             return
         (game / HEARD).parent.mkdir(exist_ok=True)
         shutil.copyfile(work / "sounds.png", game / HEARD)
-        report(f"Saved: {game / HEARD} (of each sound on the left how loud it is from its beginning to its end, on the right how high: the two marks are 100 and 1000 Hz)")
+        report(f"Saved: {game / HEARD} (of each sound on the left how loud it is from its beginning to its end, on the right how high: the two marks are 100 and 1000 Hz. Of a tune its notes are on the left: gold is the theme, light blue the song, dark the chords, and a line begins each bar)")
         if waves:
             Path(waves).mkdir(parents=True, exist_ok=True)
             for file in sorted((work / "waves").iterdir()):
