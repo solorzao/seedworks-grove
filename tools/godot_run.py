@@ -2227,7 +2227,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
         import running
         before, opened = bundles(), time.monotonic()
         with running.plays(), _measured(game, not variant) as also, _in_front():
-            ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen, also=also)
+            ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen,
+                      also=also)
     seconds = ran.seconds - ((values.since or opened) - opened)
     report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")
     for name in sorted(bundles() - before):
