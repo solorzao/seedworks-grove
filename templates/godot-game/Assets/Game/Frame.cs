@@ -276,7 +276,7 @@ namespace Game.Runtime
         private void PaintKey((string Key, string Does) key, float x, int row, Color ink, Color soft)
         {
             float y = Under + 28f + row * Line;
-            int size = Fits(key.Key + "  " + key.Does, KeySize, Half, Art.Heavy); // smaller only where a single word is too long
+            int size = Fits(key.Key + "  " + key.Does, KeySize, Half, Art.Heavy); // smaller only where a key or a single word is too long
             if (key.Key != "") x = _art.Write(key.Key, new Vector2(x, y), size, ink, font: Art.Heavy).End.X + 8f;
             _art.Write(key.Does, new Vector2(x, y), size, soft, font: Plain);
         }
@@ -290,7 +290,7 @@ namespace Game.Runtime
                 string begins = key, row = "";
                 foreach (string word in does.Split(' '))
                 {
-                    if (row != "" && Fits(begins + "  " + row + " " + word, KeySize, Half, Art.Heavy) < KeySize)
+                    if ((begins != "" || row != "") && Fits(begins + "  " + row + " " + word, KeySize, Half, Art.Heavy) < KeySize)
                     {
                         rows.Add((begins, row));
                         begins = row = "";
