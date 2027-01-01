@@ -253,7 +253,7 @@ def _where_it_grows(one):
 def mend(game_dir):
     """Write the ticket for what is too heavy, ready to be built, and return its id. Raises Refused."""
     import ticket
-    found = due(game_dir)
+    found = due(game_dir)[:ticket.MOST_PROMISES - 2]  # the cause and the pictures are promises too (C1). What is left gets a ticket of its own
     if not found:
         raise Refused("nothing of this game is too heavy that has no ticket yet")
     may, place = limits()["for"][kind_of(game_dir)]["name"], next((one["where"] for one in found if one["where"]), "")
