@@ -4454,7 +4454,7 @@ function form(key, fields, waiting, slug) {
         edited();
         if (fields.length === 1) sendIt();
       });
-      b.say = () => { const [style, set] = now(); b.firstChild.textContent = one.choice === set.id && one.style === style.id && fields.length > 1 ? "It will look like this" : "Make it look like this"; };
+      b.say = () => { const [style, set] = now(); nowSays(b, one.choice === set.id && one.style === style.id && fields.length > 1 ? "It will look like this" : "Make it look like this"); };
       all.add(b);
       return b;
     });
@@ -4660,8 +4660,10 @@ function settledLine(p) {
     about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
 }
 // ==== styles: how the whole game is drawn ====
+/* Other words on a button: they stand in a box of their own, which stays. */
+const nowSays = (b, words) => { (b.querySelector(".w") || b).textContent = words; };
 /* Puts a picture there that the server has named, and only when it is another one: a picture that is set anew flickers. */
-const onShow = (img, address, says) => { if (img.getAttribute("src") !== address) img.src = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; };
+const onShow = (img, address, says) => { if (img.shows !== address) img.src = img.shows = address; if (says !== undefined || !img.alt) img.alt = says || ""; return img; };
 /* One moment in several styles. One of them is large. Whoever goes on to another one looks at the same place in it: only so one sees what is different.
    sets: [{id, name, styles: [{id, name, says, hint, views: {whole, evening, near: an address}}]}], a set for each picture that was drawn.
    s: where one is, {set, at, view, other}: `other` is the one beside it, or -1. It is the same on the card and in the large window.
@@ -4682,7 +4684,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const pick = (i) => { if (s.other >= 0 && i === s.other) s.other = s.at; s.at = i; draw(); };
   const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i === s.other && n > 1); pick(i); };
   const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : (s.at + 1) % styles().length; if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
-  const word = both.firstChild, bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
+  const bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
   const pics = sets.length < 2 ? [] : sets.map((set, i) => button("", key + (isLargeNow ? "/large" : "") + "/set-" + set.id, () => { const id = styles()[s.at].id; s.set = i; s.at = Math.max(0, styles().findIndex((one) => one.id === id)); s.other = -1; draw(); }, el("span", "f", set.name)));
   function draw() {
     const list = styles(), set = sets[s.set], two = s.other >= 0 && list.length > 1;
@@ -4705,7 +4707,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address) onShow(b.img, address); pressed(b, views[i][0] === s.view); });
     pics.forEach((b, i) => pressed(b, i === s.set));
     both.hidden = list.length < 2;
-    word.textContent = two ? "Show one" : "Compare two";
+    nowSays(both, two ? "Show one" : "Compare two");
     said.textContent = [list[s.at].name, views.find(([view]) => view === s.view)[1]].join(", ");
     if (isLargeNow) for (const b of small) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
@@ -4752,7 +4754,7 @@ function galleryBox() {
     const tell = () => tiles.forEach((b, i) => { const yes = drafts[LIKED] === list[i].id; b.setAttribute("aria-pressed", String(yes)); b.setAttribute("aria-label", list[i].name + ". " + list[i].says + (yes ? " You like this one." : "") + " See it large"); });
     const likes = new Set(), like = (now) => {
       const b = button("btn small first", "gallery/like", () => { const [one] = now(); keepNote(LIKED, drafts[LIKED] === one.id ? "" : one.id); tell(); for (const other of likes) other.say(); }, "I like this one");
-      b.say = () => { b.firstChild.textContent = drafts[LIKED] === now()[0].id ? "You like this one. Take it back" : "I like this one"; };
+      b.say = () => { nowSays(b, drafts[LIKED] === now()[0].id ? "You like this one. Take it back" : "I like this one"); };
       likes.add(b);
       return b;
     };
@@ -4765,7 +4767,7 @@ function galleryBox() {
 }
 
 /* The north star of a game: what the person has taken. It stands below the game as it is now, and a click lays both beside each other. */
-const starSaid = el("div", "answer"), MOMENTS = [["1", "As it is now"], ["2", "Another moment"], ["3", "And another"]];
+const starSaid = el("div", "answer"), MOMENTS = [["1", "Early on"], ["2", "Later"], ["3", "Near the end"]];
 function starBox(g) {
   const { star, styles } = g;
   if (!star && !styles) return null;

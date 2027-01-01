@@ -1440,7 +1440,10 @@ def _pages_with(question):
         same = _stands(here) == _stands(asked)  # an older question has the comment below them in it too
         if _has_pictures(f):
             picture, same = _chosen(f, one, "picture"), records.fingerprint(here) == question["texts"].get(LOOK)
-            chosen, line = (chosen, ("The style: %s\n" % _style_of(one) if one.get("style") else "") + "The picture: " + picture) if picture else ("", "")  # "None of these" is no look
+            # "None of these" is no look. The style is the one that the game has: what they have clicked now, `_act` takes after this, or they took another one since
+            has = styles.chosen(home)
+            chosen = chosen if picture else ""
+            line = "\n".join((["The style: " + styles.styles()[has]["name"]] if has else []) + (["The picture: " + picture] if picture else []))
         elif f["into"] == LOOK:
             before, line = _apart(here)
             same = _stands(before) == _stands(asked)
