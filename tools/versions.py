@@ -95,6 +95,14 @@ def newest(one):
     return sorted((v for v in one["versions"] if int(v["version"][:-1]) == one["round"]), key=lambda v: v["version"])
 
 
+def in_the_game(game, one):
+    """The version that the game has, since the ticket of the one that was taken last is done, else ""."""
+    with contextlib.suppress(OSError):
+        meta = records.split_front_matter(records.read_text(Path(game) / "tickets" / ("%s.md" % one["ticket"])))[0] if one and one["ticket"] and one["taken"] else {}
+        return one["taken"] if meta and meta.get("stage") == "done" and not ticket_tool.given_up(meta) else ""
+    return ""
+
+
 def taken_by(slug, qid):
     """The versions that were taken with the answer to this question."""
     return {"%s/%s" % (wt.data_of(e).get("model"), wt.data_of(e).get("version")) for e in _about(slug) if e["type"] == "model.taken" and wt.data_of(e).get("answer") == qid}
@@ -393,20 +401,24 @@ def ask(game, model, some=()):
     """Show versions to the person: those of the newest round, or these. Returns the question's id. Raises wt.Stop or question.Refused."""
     place = wt.find_place(game)
     one, name = of(place.slug).get(model), name_of(game, model)
-    shown = [v for v in one["versions"] if v["version"] in some] if one and some else newest(one) if one else []
+    there = in_the_game(place.game, one)
+    shown = [v for v in one["versions"] if v["version"] in some] if one and some else [v for v in newest(one) if v["version"] != there] if one else []
+    if there and (there in some or not shown):
+        raise Refused("%s/%s is in the game already, so nobody has to choose it" % (model, there))
     if not shown or len(shown) < len(set(some)):
         raise Refused("there is no such version of %s yet" % model)
     goes_on = _open(place.game, one)
     if goes_on in wt.MAY_LAND:
         raise Refused("%s is on its way into the game with the one that they took" % one["ticket"])
-    choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The new one", "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
+    new = "new " if goes_on else ""  # one that was made earlier is none
+    choices = [{"id": "v" + v["version"], "label": "The %s" % ORDER[n] if len(shown) > 1 else "The %sone" % (new or "other "), "means": v["says"][:1].upper() + v["says"][1:], "model": "%s/%s" % (model, v["version"]),
                 "decides": ["take-model %s/%s" % (model, v["version"])], "outcome": "%s goes into your game like this, as soon as it is checked." % name} for n, v in enumerate(shown[:5])]
-    leaves = {"id": STAYS, "label": "Leave %s as it is now" % name, "outcome": "%s stays as it is. The new versions are kept, and you can take one later." % name}
+    leaves = {"id": STAYS, "label": "Leave it as it is now", "outcome": "%s stays as before. The new versions are kept, and you can take one later." % name}
     if goes_on:
         leaves["decides"] = ["give-up " + one["ticket"]]
     return question.ask(place.slug, {
         "title": "Which one shall it be: %s" % name, "about": ["%s %s" % (place.slug, one["ticket"])] if goes_on else [],
-        "text": "%s from what you said. Nothing of it is in your game yet." % ("Here is a new version, made" if len(shown) == 1 else "Here are %s new versions, made" % {2: "two", 3: "three"}.get(len(shown), len(shown))),
+        "text": "%s from what you said. Nothing of it is in your game yet." % ("Here is a %sversion, made" % new if len(shown) == 1 else "Here are %s %sversions, made" % ({2: "two", 3: "three"}.get(len(shown), len(shown)), new)),
         "fields": [{"id": "version", "label": "Which one do you like best?", "choices": [*choices, leaves], "words": "may",
                     "help": "Shall something still be different? Click the one that comes closest and write what. Then there are newer versions of it first, and nothing goes into your game yet."}],
         "then": "They wrote something, so nothing was taken. What they want to be different is the next round, from the version that they clicked:  python tools/models.py begin %s %s "

@@ -117,6 +117,20 @@ class TestWhatTheCardSays(test_qr_rounds.Rounds):
         self.assertNotIn("gives up", json.dumps(field))
         self.assertIn("The new versions are kept, and you can take one later.", field["choices"][-1]["outcome"])
 
+    def test_what_is_in_the_game_is_offered_to_nobody_and_an_older_one_is_not_called_new(self):
+        """After 1b had landed the card showed it beside the game, which looked the same, and said that nothing of it was in there yet."""
+        self.two()
+        self.click(self.asked(), "v1b")
+        self.move("T-0003", "qa")
+        self.yes("verify", "T-0003", role="qa")
+        self.yes("land", "T-0003")
+        self.refuses("ask", self.game, "hanne", "1b", says="hanne/1b is in the game already")
+        qid = self.asked()
+        asked = question.everything()[qid]
+        self.assertEqual([c["model"] for c in asked["fields"][0]["choices"]], ["hanne/1a", ""])
+        self.assertIn("Here is a version, made from what you said.", asked["text"])
+        self.assertEqual(asked["fields"][0]["choices"][0]["label"], "The other one")
+
 
 if __name__ == "__main__":
     unittest.main()
