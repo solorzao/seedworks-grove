@@ -833,6 +833,18 @@ class CheckRunTests(unittest.TestCase):
         self.assertNotIn("99 tests", p.stdout)
         self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok; not started in Godot")
 
+    def test_a_test_that_presses_what_the_game_does_not_know_says_at_once_what_there_is(self):
+        """The rules pass over such a name without a word, and QA has looked for its own slip of the finger for minutes."""
+        path = self.game / "SimTests" / "Tests.cs"
+        text = path.read_text(encoding="utf-8")
+        mark = 'T("Counters: add up", CountersAddUp),'
+        self.assertEqual(text.count(mark), 1)
+        press = 'T("Pong: %s", () => { World w = GameFactory.CreateWorld(1); Press(w, "%s"); Equal(1, w.Tick, "ticks"); }),\n            '
+        path.write_text(text.replace(mark, press % ("right", "move") + press % ("wrong", "mvoe") + mark), encoding="utf-8")
+        p = subprocess.run(["dotnet", "run", "--project", str(self.game / "SimTests")], env=self.env, capture_output=True, text=True, timeout=900)
+        self.assertIn("PASS  Pong: right", p.stdout, p.stdout + p.stderr)
+        self.assertRegex(p.stdout, r'FAIL  Pong: wrong\r?\n +CheckFailed: no action is called "mvoe". There are: move\.')
+
     def test_a_build_left_by_hand_is_not_taken_for_the_code_as_it_is(self):
         """MSBuild compiles again only what is newer than the last build, and that one may have let warnings through."""
         (self.game / "Assets" / "Sim" / "Odd.cs").write_text(

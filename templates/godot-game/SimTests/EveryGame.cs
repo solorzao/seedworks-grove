@@ -4,6 +4,8 @@
 // Those tests use what stands under "helpers" below:
 //   Check(ok, "what is wrong otherwise"), Equal(expected, actual, "what it is")
 //   Scripted(seed, ticks): a tape of Measure.Script. StepThrough(world, tape, () => after each step), HashOf(tape), GameOnlyHash(world)
+//   Press(world, "name", 1): one step with this command of player 1. It fails at once for an action that Measure.Script never presses,
+//   and says which there are: the rules pass over a name that they do not know, and nobody sees why nothing happened
 //   ArgumentRefusal(tuning): why the game refuses these numbers, or null. Program.Measured(seed, ticks, tuning): counters of the stand-in
 //
 // Rule: tests are plain methods in a list; a failed Check throws. There is no
@@ -144,6 +146,21 @@ namespace SimTests
                 if (afterStep != null) afterStep();
             }
         }
+
+        /// <summary>One step of the world with this command of player 1. What the rules are to pass over goes through world.Step.</summary>
+        public static void Press(World world, string action, int value = 1)
+        {
+            if (_actions == null)
+            {
+                _actions = new SortedSet<string>(StringComparer.Ordinal);
+                for (int seed = 1; seed <= 3; seed++) foreach (Tape.Entry entry in Scripted(seed, 3600).Entries) _actions.Add(entry.Command.Action);
+            }
+            Check(_actions.Contains(action), "no action is called \"" + action + "\". There are: " + string.Join(", ", _actions)
+                + ". (Measure.Script presses these; a new one belongs there first)");
+            world.Step(new[] { new Command(1, action, value) });
+        }
+
+        private static SortedSet<string> _actions; // all that Measure.Script presses
 
         /// <summary>Hash of the game's own state only: no seed, no rng, no tuning lines.</summary>
         public static string GameOnlyHash(World world)
