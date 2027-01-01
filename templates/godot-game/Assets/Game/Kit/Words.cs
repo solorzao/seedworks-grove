@@ -98,9 +98,10 @@ namespace Game.Runtime
         }
 
         /// <summary>What somebody says: a board with their name, the line letter by letter, a sign when it goes on, and their picture, which Assets/Art
-        /// has as talk-badger.svg for "Badger" (left out, the words have its room). It goes away by itself when `says` is "". The board is as high as its rows,
-        /// or as the picture. y: where its top is with three rows; in the lower half it stands on its foot, whole above the lower edge.</summary>
-        public void Talk(string who, string says, int letters, float y = 24f)
+        /// has as talk-badger.svg for "Badger" (left out, the words have its room). how: as it is said, and then talk-badger-sad.svg comes first. It goes away by
+        /// itself when `says` is "". The board is as high as its rows, or as the picture. y: where its top is with three rows; in the lower half it stands on its
+        /// foot, whole above the lower edge.</summary>
+        public void Talk(string who, string says, int letters, float y = 24f, string how = "")
         {
             if (says == "") { _quiet = Tick; _high = 0f; return; }
             using Art.Aloud stays = new Art.Aloud(Screen);
@@ -109,7 +110,8 @@ namespace Game.Runtime
             if (Tick - _told > 8) _high = 0f; // a view may call it only while somebody speaks
             _told = Tick;
             if (says != _says || _high == 0f) { _says = says; _rows = Rows(says); _was = _high; _since = Tick; }
-            bool seen = Screen.Has(Face(who));
+            string face = Face(who, how);
+            bool seen = face != "";
             float high = seen ? 156f : 60f + 32f * _rows.Count;
             _high = _was == 0f ? high : Mathf.Lerp(_was, high, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, (Tick - _since) / 12f)));
             if (y < Stage.H * 0.5f) _leaves = Mathf.Min(_leaves, Tick); // the name of the game makes room
@@ -120,7 +122,7 @@ namespace Game.Runtime
             Board.A = 1f; // what lies behind would make the words hard to read
             Rounded(new Rect2(84f, y, 792f, _high), 26f, show);
             Board = board;
-            if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
+            if (seen) Screen.DrawInto(face, new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
             Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
             for (int i = 0, at = 0; i < _rows.Count; at += _rows[i].Length, i++)
             {
@@ -136,8 +138,12 @@ namespace Game.Runtime
             _on.DrawPolyline(new[] { new Vector2(832f, low - 5f), new Vector2(840f, low + 3f), new Vector2(848f, low - 5f) }, new Color(Gold, show), 4f, true);
         }
 
-        /// <summary>The name of the picture of who speaks: talk-old-badger.</summary>
-        private static string Face(string who) { return "talk-" + who.Trim().ToLowerInvariant().Replace(' ', '-'); }
+        /// <summary>The picture of who speaks: talk-old-badger-looks-away when there is one, else talk-old-badger, else "".</summary>
+        internal string Face(string who, string how)
+        {
+            string plain = "talk-" + who.Trim().ToLowerInvariant().Replace(' ', '-'), own = plain + "-" + how.Replace(' ', '-');
+            return Screen.Has(own) ? own : Screen.Has(plain) ? plain : "";
+        }
 
         /// <summary>A line as the board of Talk breaks it. It has room for three rows of 590 units, and this holds for a line with a picture beside it.
         /// What has no space and is longer than a row, as a sentence in Japanese, is broken between two signs.</summary>

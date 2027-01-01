@@ -4,6 +4,10 @@
 //   _girl.Talks = true;   while her words stand there      _girl.Take();   once: she bends down      _girl.Sits = 0.45f;   on something so high; 0: she stands
 //   _girl.Reach();        once: she holds out her hand, to knock, to ring, to stroke what is as high as her belt. What lies on the ground: Take()
 //   _man.Wants = true;    a mark above his head            _space.Put(model, at, 0f, _girl.Hand);   anything into her hand
+//   _man.Says(g.Talk, "Jory");   in each Live: while it is his line he talks, and his body shows how, as Assets/Talk.txt has it: Jory (looks away): ...
+//   _man.Feels = "sad";   the same without words, for as long as it is so: glad, sad, angry, startled, looks away, whispers, points, waves. "": nothing
+//   _man.PointsAt = place;   where points points to      _man.Gives(thing, _girl);   once: what lies in his hand goes into hers
+// Who has nothing to do breathes, shifts their weight and looks around, and up at whoever comes near.
 // The same number is always the same person; what you name yourself is as you say. Who never gets a Go stands where Go has put them last.
 
 using System;
@@ -32,6 +36,11 @@ namespace Game.Runtime
         /// <summary>A mark above it: it wants to talk.</summary>
         public bool Wants { get { return _mark != null && _mark.Visible; } set { if (value && _mark == null) AddChild(_mark = new Mark { Position = new Vector3(0f, Top, 0f) }); if (_mark != null) _mark.Visible = value; } }
 
+        /// <summary>All who are there, from Space: whoever stands about looks up at who comes near.</summary>
+        internal System.Collections.Generic.List<Walker> Others;
+        private protected Vector3? Near; // that one's face, for a while
+        private Walker _who;
+        private int _seen;
         private Mark _mark;
         private Vector3 _to, _way = Vector3.Back;
         private Vector3? _face;
@@ -55,6 +64,8 @@ namespace Game.Runtime
 
         public void Step(int tick)
         {
+            if (!_there) { _to = Position; Yaw = Rotation.Y; Settle(); _there = false; } // nobody gives it a Go: it stands where it was put
+            if (Others != null && (tick + Number * 7) % 15 == 0) LookUp();
             Vector3 moved = new Vector3(_to.X - Position.X, 0f, _to.Z - Position.Z);
             float far = moved.Length();
             if (far > 1.5f) { Settle(); far = 0f; } // it was put somewhere else
@@ -67,6 +78,25 @@ namespace Game.Runtime
             Walk(moved, far);
             Live(tick);
             _mark?.Step(tick);
+        }
+
+        /// <summary>Who goes by within three metres, and not behind its back, is looked at, and for two seconds more when they stand there.</summary>
+        private void LookUp()
+        {
+            float near = Speed < 0.01f ? 3f : 0f; // who walks looks where they go
+            Walker who = null;
+            for (int i = Others.Count - 1; i >= 0; i--)
+            {
+                Walker other = Others[i];
+                if (!IsInstanceValid(other)) { Others.RemoveAt(i); continue; }
+                if (other == this || other.Speed < 0.004f && other != _who) continue;
+                Vector3 way = other._to - _to;
+                if (way.Length() >= near || Mathf.Abs(Mathf.AngleDifference(Yaw, Mathf.Atan2(way.X, way.Z))) > 2f) continue;
+                near = way.Length(); who = other;
+            }
+            _seen = who == null || who.Speed > 0.004f ? 0 : _seen + 1;
+            _who = _seen > 8 ? null : who;
+            Near = _who == null ? null : who.Position + Vector3.Up * (who.Top - 0.4f);
         }
 
         private void Walk(Vector3 moved, float far)
@@ -151,7 +181,7 @@ namespace Game.Runtime
         /// <summary>How far the head is turned to what Eyes looks at: to the side and down.</summary>
         private protected Vector2 Glance(float high)
         {
-            if (!(Eyes is Vector3 there)) return Vector2.Zero;
+            if (!((Eyes ?? Near) is Vector3 there)) return Vector2.Zero;
             Vector3 way = there - Position;
             return new Vector2(Mathf.Clamp(Mathf.AngleDifference(Yaw, Mathf.Atan2(way.X, way.Z)), -1.1f, 1.1f), Mathf.Clamp(Mathf.Atan2(high - way.Y, Flat(way)), -0.5f, 0.6f));
         }
@@ -170,14 +200,35 @@ namespace Game.Runtime
         public bool Talks;
         /// <summary>How high the seat is on which it sits; 0: it stands.</summary>
         public float Sits;
+        /// <summary>What its body shows: one of Talk.Ways, or "". Its feet stay where they stand.</summary>
+        public string Feels
+        {
+            get { return _feels; }
+            set
+            {
+                if (value != "" && !System.Linq.Enumerable.Contains(Sim.Talk.Ways, value)) throw new ArgumentException("nobody can feel \"" + value + "\": the ways are " + string.Join(", ", Sim.Talk.Ways));
+                _feels = value;
+            }
+        }
+        /// <summary>Where it points, while it points. null: to its side.</summary>
+        public Vector3? PointsAt;
         /// <summary>The right hand: what is put under it, it holds.</summary>
         public readonly Node3D Hand = new Node3D();
         /// <summary>Where its face is, for Eyes of somebody else.</summary>
         public Vector3 Head { get { return Position + Vector3.Up * (Top - 0.4f); } }
 
-        private readonly Node3D _body = new Node3D(), _neck = new Node3D();
+        private readonly Node3D _body = new Node3D(), _neck = new Node3D(), _left = new Node3D();
         private readonly Node3D[] _thigh = new Node3D[2], _shin = new Node3D[2], _shoe = new Node3D[2], _arm = new Node3D[2], _elbow = new Node3D[2];
         private readonly Vector2[] _bends = new Vector2[2];
+        private string _feels = "", _shows = ""; // _shows: what the body does now. It comes back to rest before it does the next
+        private float _does, _own, _idle, _aside = 1f;
+        private Vector4 _stance;
+        private Vector3 _nod;
+        private int _since, _given = Hands;
+        private bool _upright; // does its hand hold level what lies in it?
+        private Node3D _thing;
+        private Figure _other; // with whom it is giving or taking
+        private const int Hands = 76; // ticks for giving something
         private readonly MeshInstance3D _eyes, _mouth;
         private readonly float _torso, _wide, _stoop, _size, _hip, _high, _flat;
         private readonly Holds _holds;
@@ -192,6 +243,26 @@ namespace Game.Runtime
 
         /// <summary>Once: it holds its hand out to what it looks at, moves it there a little, and takes it back. It is there after 12 ticks.</summary>
         public void Reach() { _reach = 1f; }
+
+        /// <summary>In each Live: while this one's line is on, it talks, and shows how the line is said.</summary>
+        public void Says(Sim.Talk talk, string name) { Talks = talk.Who == name; Feels = Talks ? talk.How : ""; }
+
+        /// <summary>Once: this thing, which lies in its hand, goes into the hand of the other, who stands before it. After 38 ticks the other one has it.</summary>
+        public void Gives(Node3D thing, Figure to)
+        {
+            if (_given < Hands && _thing != null) Over(); // the last one was not there yet
+            _lies = thing.GetParent() == Palm ? thing.Transform : Transform3D.Identity;
+            _thing = thing; _other = to; to._other = this; to._thing = null;
+            _given = to._given = 0;
+            thing.Reparent(Palm, true);
+        }
+
+        private void Over() { _thing.Reparent(_other.Palm, true); _other._carries = _thing; _other._lies = _lies; _thing = null; }
+
+        /// <summary>The hand that holds nothing of its own.</summary>
+        private Node3D Palm { get { return _holds == Holds.Nothing ? Hand : _left; } }
+        private Node3D _carries; // what somebody has given to it
+        private Transform3D _lies = Transform3D.Identity; // and how that lies in the hand
 
         public Figure(Build build, int number, Color? coat, Color? trousers, Color? skin, Color? hairs, Hair? hair, Hat hat, Color? hats, Color? scarf, bool beard, Color? skirt, Holds holds)
         {
@@ -249,8 +320,8 @@ namespace Game.Runtime
                 _body.AddChild(_arm[i] = new MeshInstance3D { Mesh = meshes[3], Position = new Vector3(side * _wide * 0.86f, _torso * 0.84f, 0f) });
                 _arm[i].AddChild(_elbow[i] = new MeshInstance3D { Mesh = meshes[4], Position = Vector3.Down * arm * 0.46f });
             }
-            _elbow[1].AddChild(Hand);
-            Hand.Position = Vector3.Down * arm * 0.54f;
+            _elbow[1].AddChild(Hand); _elbow[0].AddChild(_left);
+            Hand.Position = _left.Position = Vector3.Down * arm * 0.54f;
             if (holds != Holds.Nothing) Part(Held(holds), Vector3.Zero, Hand);
         }
 
@@ -351,42 +422,57 @@ namespace Game.Runtime
             _talk = Ease.To(_talk, Talks ? 1f : 0f, 0.12f);
             _sit = Ease.To(_sit, Sits > 0f ? 1f : 0f, 0.1f);
             for (int i = 0; i < 2; i++) Feet[i].Home.Z = Sits > 0f ? Legs * 0.52f : 0f;
+            Shows(own);
+            _idle = Ease.To(_idle, _shows == "" && !Talks && _take <= 0f ? still : 0f, 0.04f);
+            float rests = Mathf.Clamp(3f * Mathf.Sin(own * (0.009f + 0.005f * Model.Part(Number, 60))), -1f, 1f) * _idle * (1f - 0.7f * _sit); // on which leg: 1 is the left one
 
             float spread = 0f, deep = 0f, leg = Legs * 0.905f;
             foreach (Foot foot in Feet) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
             _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.5f);
-            float hips = Legs * 0.97f - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still;
+            float hips = Legs * (0.97f - _stance.W) - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still - 0.02f * Legs * Mathf.Abs(rests);
             foreach (Foot foot in Feet) // no standing foot may be further away than a leg is long, as the lower one on a slope is soon
                 if (foot.Part >= 1f) deep = Mathf.Max(deep, hips - (foot.At.Y - Position.Y + Legs * 0.1f + Mathf.Sqrt(Mathf.Max(0f, leg * leg - Mathf.Pow(Flat(foot.At - HomeOf(foot)), 2f)))));
             _deep = Mathf.Max(deep, Ease.To(_deep, deep, 0.2f));
             hips -= Mathf.Min(_deep, Legs * 0.5f);
             _lean = Ease.To(_lean, _stoop + 0.16f * fast + 0.3f * Mathf.Clamp(Rise(0.4f) / 0.4f, -0.6f, 0.8f) * (1f - still), 0.1f);
             float step = (Feet[0].Ahead - Feet[1].Ahead) / Legs * (1f - _sit);
-            _body.Position = new Vector3(0.012f * Mathf.Sin(own * 0.021f) * still, Mathf.Lerp(hips, Sits + 0.1f, _sit), -down * 0.1f - _stoop * 0.1f);
-            _body.Rotation = new Vector3(_lean * (1f - 0.4f * _sit) + down * 0.95f, -0.16f * step, 0f);
+            _body.Position = new Vector3(0.45f * _hip * rests, Mathf.Lerp(hips, Sits + 0.1f, _sit), -down * 0.1f - _stoop * 0.1f);
+            _body.Rotation = new Vector3(_lean * (1f - 0.4f * _sit) + down * 0.95f + _stance.X, _stance.Y + 0.25f * _turned.X * _idle - 0.16f * step, 0.07f * rests);
             _body.Scale = new Vector3(1f, 1f + 0.008f * Mathf.Sin(own * 0.05f), 1f);
+            if (_skirt != null) // it hangs straight down, opens with a step, and lies on her knees when she sits
+            {
+                _skirt.Rotation = new Vector3(-0.85f * _body.Rotation.X, 0f, 0f);
+                _skirt.Scale = new Vector3(1f, 1f - 0.65f * _sit, 1f + 0.8f * _spread / Legs * (1f - _sit));
+            }
 
-            _turned = _turned.Lerp(Glance(_high - 0.4f) + (Eyes == null ? new Vector2(0.35f * (Model.Part(Number, 50 + own / 190) - 0.5f) * 2f * still, 0f) : Vector2.Zero), 0.1f);
-            float word = Mathf.Sin(tick * 0.31f + Number) * Mathf.Sin(tick * 0.117f);
-            _neck.Rotation = new Vector3(_turned.Y - _body.Rotation.X * 0.85f + down * 0.35f + 0.06f * word * _talk, _turned.X + 0.16f * step, 0.05f * Mathf.Sin(tick * 0.06f) * _talk);
+            float around = 2f * Model.Part(Number, 50 + own / 190) - 1f;
+            Vector2 looks = (Eyes ?? Near) != null ? Glance(_high - 0.4f) : new Vector2(0.9f * around * Mathf.Abs(around), 0.1f * around) * still;
+            _turned = _turned.Lerp(looks, 0.1f);
+            float word = Mathf.Sin(tick * 0.31f + Number) * Mathf.Sin(tick * 0.117f), free = 1f - _own;
+            _neck.Rotation = new Vector3(_turned.Y * free - _body.Rotation.X * 0.85f + down * 0.35f + 0.06f * word * _talk + _nod.X, _turned.X * (free - 0.25f * _idle) + 0.16f * step + _nod.Y, 0.05f * Mathf.Sin(tick * 0.06f) * _talk - 0.05f * rests + _nod.Z);
             _eyes.Scale = new Vector3(1f, own % 223 < 6 || own % 611 < 5 ? 0.12f : 1f, 1f);
             _mouth.Visible = _talk > 0.3f;
             _mouth.Scale = new Vector3(1f - 0.3f * Mathf.Abs(word), 0.25f + 0.9f * Mathf.Abs(word) * _talk, 1f);
 
+            bool carries = _carries != null && IsInstanceValid(_carries) && _carries.GetParent() == Palm;
             for (int i = 0; i < 2; i++)
             {
                 Foot foot = Feet[i];
                 float side = i == 0 ? 1f : -1f, swing = Feet[1 - i].Ahead / Legs * (1f - _sit);
-                Vector2 arm = new Vector2(-0.85f * swing, -0.18f - 0.75f * fast * Mathf.Min(1f, Speed / 0.06f) - 0.25f * Mathf.Max(0f, swing));
-                if (i == 1 && _holds != Holds.Nothing) arm = new Vector2(-0.3f * swing - 0.25f, _holds == Holds.Stick ? -0.75f : -0.9f);
-                float says = i == 1 && _holds == Holds.Nothing || i == 0 && _holds != Holds.Nothing ? _talk : 0.25f * _talk;
+                Vector2 arm = new Vector2(-0.85f * swing + 0.04f * Mathf.Sin(own * 0.05f) * _idle, -0.18f - 0.75f * fast * Mathf.Min(1f, Speed / 0.06f) - 0.25f * Mathf.Max(0f, swing));
+                bool holds = i == 1 && _holds != Holds.Nothing || i == Empty && carries;
+                if (holds) arm = new Vector2(-0.3f * swing - 0.25f, _holds == Holds.Stick && i == 1 ? -0.75f : -0.9f);
+                float says = i == Empty && !carries ? _talk : 0.25f * _talk;
                 arm = arm.Lerp(new Vector2(-0.45f - 0.22f * Mathf.Sin(tick * 0.09f + Number), -1.35f - 0.35f * Mathf.Sin(tick * 0.14f)), says);
                 arm = arm.Lerp(new Vector2(-0.55f, -0.75f), _sit * (1f - says));
                 arm = arm.Lerp(new Vector2(-1.25f, -0.15f), i == 1 ? down : 0.3f * down);
                 if (i == 1) arm = arm.Lerp(new Vector2(-1.35f + 0.16f * Mathf.Sin(tick * 0.28f), -0.25f), held);
                 _bends[i] = _bends[i].Lerp(arm, 0.3f);
-                _arm[i].Rotation = new Vector3(_bends[i].X - (_lean - _stoop) * 0.5f - _stoop * 0.8f, 0f, side * 0.13f);
-                _elbow[i].Rotation = new Vector3(_bends[i].Y, 0f, 0f);
+                Vector3 upper = new Vector3(_bends[i].X - (_lean - _stoop) * 0.5f - _stoop * 0.8f, 0f, side * 0.13f), fore = new Vector3(_bends[i].Y, 0f, 0f);
+                if (_does > 0.01f && (!holds || _shows == "gives") && Gesture(i, side) is (Vector3, Vector3) shown) { upper = upper.Lerp(shown.Upper, _does); fore = fore.Lerp(shown.Fore, _does); }
+                _arm[i].Rotation = upper;
+                _arm[i].Position = new Vector3(_arm[i].Position.X, _torso * (0.84f + _stance.Z), 0f);
+                _elbow[i].Rotation = fore;
 
                 Vector3 sole = Transform.AffineInverse() * foot.At, ankle = sole + new Vector3(0f, Legs * 0.1f, 0f);
                 float heel = foot.Part < 1f ? 0.9f * Mathf.Clamp(1f - 1.7f * foot.Part, -0.35f, 1f) * (0.35f + 0.65f * fast) : 0f;
@@ -396,6 +482,92 @@ namespace Game.Runtime
             }
             if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
+            bool upright = carries || _given < Hands;
+            if (_upright && !upright) Palm.Basis = Basis.Identity;
+            _upright = upright;
+            if (!upright) return;
+            Palm.Basis = (_body.Basis * _arm[Empty].Basis * _elbow[Empty].Basis).Orthonormalized().Inverse(); // nothing is spilled
+            Node3D thing = _thing ?? (carries ? _carries : null);
+            if (thing != null) thing.Transform = thing.Transform.InterpolateWith(_lies, 0.2f);
+        }
+
+        /// <summary>What the body does with what it feels: how it stands and where the head goes. The arms do the rest (Gesture).</summary>
+        private void Shows(int own)
+        {
+            if (_given < Hands && ++_given == Hands / 2 && _thing != null) Over();
+            string now = _given < Hands ? "gives" : _take > 0f ? "" : _feels;
+            bool other = now != _shows;
+            _does = Ease.To(_does, other || now == "" ? 0f : 1f, other ? _shows == "gives" ? 0.12f : 0.25f : now == "startled" ? 0.35f : 0.12f);
+            if (other && _does < 0.05f)
+            {
+                float there = Glance(_high - 0.4f).X;
+                _aside = Mathf.Abs(there) > 0.1f ? -Mathf.Sign(there) : Number % 2 == 0 ? 1f : -1f; // away from whom it looks at
+                _shows = now; _since = 0;
+            }
+            _since++;
+            Vector4 stance = Vector4.Zero; // how far it leans forward and turns, how high the shoulders are, and how low it stands
+            Vector3 nod = Vector3.Zero;
+            float owns = 0f; // how much of the head's turning is the feeling's own, and not for what Eyes looks at
+            switch (other ? "" : _shows)
+            {
+                case "glad": stance = new Vector4(-0.1f, 0f, 0.05f, 0.05f + 0.05f * Mathf.Sin(_since * 0.24f)); nod = new Vector3(-0.16f, 0f, 0.1f * Mathf.Sin(_since * 0.12f)); break;
+                case "sad": stance = new Vector4(0.26f, 0f, -0.08f, 0.02f); nod = new Vector3(0.6f, 0f, 0.03f * Mathf.Sin(own * 0.03f)); owns = 0.7f; break;
+                case "angry": stance = new Vector4(0.2f, 0f, 0.06f, 0.02f); nod = new Vector3(0.05f, 0.13f * Mathf.Sin(_since * 0.26f) * (_since % 150 < 72 ? 1f : 0f), 0f); break;
+                case "startled": stance = new Vector4(-0.3f, 0f, 0.12f, 0.08f) * (_since < 45 ? 1f : 0.6f); nod = new Vector3(-0.1f, 0f, 0f); break;
+                case "looks away": // and now and then a quick look back, whether it was believed
+                    bool back = _since % 210 > 170;
+                    stance = new Vector4(-0.05f, _aside * 0.4f, 0.07f, 0f); nod = back ? new Vector3(0.12f, -_aside * 0.25f, 0f) : new Vector3(0.3f, _aside * 0.95f, 0f); owns = back ? 0f : 1f; break;
+                case "whispers": stance = new Vector4(0.36f, 0.4f * _turned.X, 0.08f, 0.05f); nod = new Vector3(0.05f, 0f, -0.1f); break;
+                case "waves": stance = new Vector4(-0.05f, 0f, 0f, 0f); nod = new Vector3(-0.1f, 0f, 0.05f * Mathf.Sin(_since * 0.2f)); break;
+                case "points":
+                case "gives":
+                    Vector3 way = Aim();
+                    float to = Mathf.Atan2(way.X, way.Z);
+                    stance = new Vector4(_shows == "gives" ? 0.16f : 0.04f, Mathf.Clamp(0.35f * to, -0.6f, 0.6f), 0.02f, 0f);
+                    if (_since % 200 > 120) break; // it looks there, and then again at whom it speaks to
+                    nod = new Vector3(0f, Mathf.Clamp(0.65f * to, -1f, 1f), 0f); owns = 1f; break;
+            }
+            stance.X *= 1f - _stoop;
+            float by = _shows == "startled" ? 0.35f : 0.13f;
+            _stance = _stance.Lerp(stance, by);
+            _nod = _nod.Lerp(nod, by);
+            _own = Ease.To(_own, owns, by);
+        }
+
+        /// <summary>The arm and the forearm of this side, when the feeling has something for them: 0 is the left one.</summary>
+        private (Vector3 Upper, Vector3 Fore)? Gesture(int i, float side)
+        {
+            bool mine = i == Empty; // the hand that is free
+            float bent = _body.Rotation.X;
+            (Vector3, Vector3) Arm(float forward, float aside, float elbow, float inward = 0f) { return (new Vector3(-forward, 0f, side * aside), new Vector3(-elbow, 0f, -side * inward)); }
+            switch (_shows)
+            {
+                case "glad": return Arm(0.75f, 0.75f, 1.75f + 0.2f * Mathf.Sin(_since * 0.24f));
+                case "sad": return Arm(bent + 0.05f, 0.02f, 0.12f);
+                case "angry": return Arm(-0.35f, 0.85f, 0.25f, 1.65f); // the hands on the hips
+                case "startled": return _since < 45 ? Arm(0.35f, 1.25f, 0.5f) : Arm(1.15f, 0f, 2.1f, 0.15f); // flung out, and then before the mouth
+                case "looks away": return mine ? Arm(1.9f, 0.45f, 2.35f) : null; // the hand at the back of the neck
+                case "whispers": return mine ? Arm(0.95f, 0.1f, 2.25f) : null; // beside the mouth
+                case "waves": return mine ? Arm(0.15f, 2.5f + 0.38f * Mathf.Sin(_since * 0.24f), 0.1f) : null;
+                case "points":
+                case "gives":
+                    if (_shows == "gives" ? !mine : i != Pointing) return null;
+                    Vector3 way = (_body.Basis.Inverse() * Aim()).Normalized();
+                    return (new Vector3(-Mathf.Pi / 2f - Mathf.Asin(way.Y), Mathf.Atan2(way.X, way.Z), 0f), new Vector3(_shows == "gives" ? -0.25f : 0f, 0f, 0f));
+                default: return null;
+            }
+        }
+
+        private int Empty { get { return _holds == Holds.Nothing ? 1 : 0; } }
+        /// <summary>It points with the arm on that side, if that hand is free.</summary>
+        private int Pointing { get { return _holds != Holds.Nothing || PointsAt is Vector3 there && (Transform.AffineInverse() * there).X > 0f ? 0 : 1; } }
+
+        /// <summary>From its shoulder to where it points, or to the middle between it and the one whom it gives something.</summary>
+        private Vector3 Aim()
+        {
+            Vector3 shoulder = Vector3.Up * (Sits > 0f ? Sits + 0.1f + _torso * 0.84f : Legs + _torso * 0.84f);
+            if (_shows == "gives") return Transform.AffineInverse() * ((Position + _other.Position) * 0.5f + Vector3.Up * 0.3f * (_high + _other._high)) - shoulder;
+            return PointsAt is Vector3 there ? Transform.AffineInverse() * there - shoulder : new Vector3(Empty == 0 ? 1f : -1f, 0.25f, 0.2f);
         }
 
         /// <summary>The skirt begins at the waist, hangs straight down from there, never into the ground, and lies on her knees when she sits. To the front and to the back it is as wide as her legs are.</summary>
@@ -585,11 +757,14 @@ namespace Game.Runtime
 
     public sealed partial class Space
     {
+        private readonly System.Collections.Generic.List<Walker> _folk = new System.Collections.Generic.List<Walker>();
+
         /// <summary>A person. The number chooses what you do not say; whoever is to be known again gets their own coat and hat.</summary>
         public Figure Figure(Build build, int number, Color? coat = null, Color? trousers = null, Color? skin = null, Color? hairs = null, Hair? hair = null,
             Hat hat = Hat.None, Color? hats = null, Color? scarf = null, bool beard = false, Color? skirt = null, Holds holds = Holds.Nothing)
         {
-            Figure made = new Figure(build, number, coat, trousers, skin, hairs, hair, hat, hats, scarf, beard, skirt, holds) { Ground = High };
+            Figure made = new Figure(build, number, coat, trousers, skin, hairs, hair, hat, hats, scarf, beard, skirt, holds) { Ground = High, Others = _folk };
+            _folk.Add(made);
             AddChild(made);
             return Alive(made);
         }
@@ -597,7 +772,8 @@ namespace Game.Runtime
         /// <summary>A dog, a fox, a cat. In each Live: _dog.Go(place).</summary>
         public Animal Animal(Beast kind, Color? color = null, int number = 1)
         {
-            Animal made = new Animal(kind, color ?? new Color(kind == Beast.Fox ? "d9702f" : kind == Beast.Cat ? "8a8794" : "c08a55"), number) { Ground = High };
+            Animal made = new Animal(kind, color ?? new Color(kind == Beast.Fox ? "d9702f" : kind == Beast.Cat ? "8a8794" : "c08a55"), number) { Ground = High, Others = _folk };
+            _folk.Add(made);
             AddChild(made);
             return Alive(made);
         }

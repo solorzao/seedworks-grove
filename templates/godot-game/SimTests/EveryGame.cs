@@ -882,8 +882,13 @@ namespace SimTests
             Check(faults.Count == 0 && read.Count == 2 && read[0].Name == "At the gate" && read[0].Yet && !read[1].Yet, "the moments are not read as they stand there: " + string.Join("; ", faults));
             Equal("Old badger|Look: snow.", read[0].Lines[0].Who + "|" + read[0].Lines[0].Says, "the first line");
             Check(TwoNames(read) != null, "\"Old badger\" and \"old Badger\" are taken for two");
+            read = Talk.Read("## A\nOld badger (looks away): The wind (did) it.\nOld badger ( Sad ) : Hm.\nOld badger: Yes (no).", out faults);
+            Equal("looks away|sad|", read[0].Lines[0].How + "|" + read[0].Lines[1].How + "|" + read[0].Lines[2].How, "how it is said");
+            Check(faults.Count == 0 && read[0].Lines.TrueForAll(line => line.Who == "Old badger") && read[0].Lines[0].Says == "The wind (did) it.", "how it is said belongs to the name or to the words");
+            Talk.Read("## A\nFox (cross): No.", out faults);
+            Check(faults.Count == 1 && new List<string>(Talk.Ways).TrueForAll(faults[0].Contains), "a way that nobody knows is no fault, or the sentence does not name the ways there are");
             Check(TwoNames(Talk.Read("## A\nFox: Yes.\n**Fox**: No.", out _)) != null && TwoNames(Talk.Read("## A\n???: Yes.\n...: No.\n狐: No.\n熊: No.", out _)) == null, "a sign beside a name hides that it is the same one, or two names are taken for one");
-            foreach (string wrong in new[] { "## A\nno colon", "## A\nFox:", "## A\n: nobody", "## A\n## B\nFox: Yes.", "## A\nFox: Yes.\n## A\nFox: No.", "Fox: Yes.", "##A\nFox: Yes.\n## B\nFox: No.", "## A\nFox: Yes.\n##" })
+            foreach (string wrong in new[] { "## A\nno colon", "## A\nFox:", "## A\n: nobody", "## A\n## B\nFox: Yes.", "## A\nFox: Yes.\n## A\nFox: No.", "Fox: Yes.", "## A\nFox (sad: Yes.", "## A\n(sad): Yes.", "## A\nFox (sad) here: Yes.", "## A\nFox (): Yes.", "##A\nFox: Yes.\n## B\nFox: No.", "## A\nFox: Yes.\n##" })
             {
                 Talk.Read(wrong, out faults);
                 Check(faults.Count > 0, "no fault is found in " + wrong.Replace("\n", " / "));
@@ -962,14 +967,15 @@ namespace SimTests
         private static void TalkIsTurned()
         {
             Talk talk = new Talk();
-            Check(!talk.On && talk.Who == "" && talk.Says == "" && talk.Letters == 0 && !talk.Step(true), "somebody talks before anything was begun");
+            Check(!talk.On && talk.Who == "" && talk.Says == "" && talk.How == "" && talk.Letters == 0 && !talk.Step(true), "somebody talks before anything was begun");
             foreach (Talk.Moment one in Talk.Moments)
             {
                 if (one.Lines.Count == 0) continue;
                 talk.Begin(one.Name);
-                foreach ((string who, string says) in one.Lines)
+                foreach (Talk.Line line in one.Lines)
                 {
-                    Equal(who + ": " + says, talk.Who + ": " + talk.Says, "the line that is on");
+                    string says = line.Says;
+                    Equal(line.Who + " (" + line.How + "): " + says, talk.Who + " (" + talk.How + "): " + talk.Says, "the line that is on");
                     Equal(one.Name, talk.Now, "the moment that is on");
                     for (int t = 0; t < 4; t++) Check(talk.Step(true) && talk.Says == says && talk.Letters < 4, "a key that is held down turns the page");
                     talk.Step(false);
