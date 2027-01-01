@@ -76,7 +76,8 @@ python tools/request.py check --project-dir games/feel-test R-0001 --fingerprint
 
 ```
 R-0001: ready to approve
-R-0001: fingerprint 6ae513261d78cfbbe4d542d95fbb2e3c1c3cd0a0aee6544bb9803868a9dad848
+R-0001: fingerprint 83e773f47d4661c615e3043762b32f657c0b00b4a7ea70f7dcaeb5544379136a
+R-0001: their words do not name: ball. The page tells them so beside the yes
 ```
 
 **Skill:** Here is what I recommend.
@@ -125,7 +126,7 @@ You can change either number. **Approve, change or reject?**
 **Person:** approve
 
 ```
-python tools/request.py approve --project-dir games/feel-test R-0001 --expect 6ae513261d78cfbbe4d542d95fbb2e3c1c3cd0a0aee6544bb9803868a9dad848
+python tools/request.py approve --project-dir games/feel-test R-0001 --expect 83e773f47d4661c615e3043762b32f657c0b00b4a7ea70f7dcaeb5544379136a
 ```
 
 ```
@@ -181,6 +182,7 @@ have fewer questions next time. That file is yours; I won't write it.
     "reason": "The ask says it looks flat, which points to missing shadows, and the person wants a lamp over the table in a dark room. The level is created by code when the game starts (has_scene_objects is false), so lighting must be worked out as the game runs. The game's view is a Node2D, so only lights for 2D reach it. The table is almost black, where light hardly shows, so it gets a lighter colour with this. Two lights at most, because the weakest machine is an older laptop.",
     "cost": "medium"
   },
+  "needs_yes": "nothing",
   "ruled_out": [
     {"technique": "baked-gi", "reason": "Needs a level that is laid out and saved; this level is created by code, so there is nothing to bake."},
     {"technique": "light-probes", "reason": "Only stores baked light, and this project cannot have baked lighting."},
@@ -251,6 +253,7 @@ PROBLEM R-0001: 'goal' must be a non-empty string
 PROBLEM R-0001: 'topic' must be a non-empty string
 PROBLEM R-0001: 'answers' must list at least one {question, answer}
 PROBLEM R-0001: 'choice' must be {technique, engine_name, reason, cost: none|low|medium|high}
+PROBLEM R-0001: 'needs_yes' must say in one plain sentence what of it costs money, takes something away that is there, changes what the game is, or stores or sends something outside of the game. When it does none of that: "nothing"
 PROBLEM R-0001: 'done_when' must be a non-empty list
 ```
 

@@ -336,6 +336,7 @@ def ask(game, again=False):
         "choice": {"technique": GIVES, "engine_name": "the same as in every new game", "cost": "none",
                    "reason": "Every new game begins with these. The studio puts them into yours and fits them to its colours and keys. It costs you nothing but the time "
                              "that the studio works on it, and you can play on meanwhile"},
+        "needs_yes": "nothing",
         "ruled_out": [{"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
                       {"technique": "a second pause, or a second file for the best score", "reason": "what the game has of its own becomes one with this"}],
         "done_when": [{"outcome": "; ".join(some), "check": "godot-test", "evidence": "the boot tests of every game and of this one, and a picture"}

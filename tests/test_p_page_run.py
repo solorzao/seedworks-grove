@@ -641,6 +641,15 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(head, "4 things wait for you")
         self.assertIn("3 requests", line)
 
+    def test_what_it_costs_and_what_the_studio_has_put_in_is_seen_without_unfolding(self):
+        code = "return reqs.map((r) => said(wishWords('demo', r)));"
+        more = {"r1": {"needs_yes": "it takes the old map out of the game", "added": ["dragon", "mountain"]}, "r2": {"needs_yes": "", "added": []}}
+        first, second, third = self.look(self.wishes(3, **more), code)
+        self.assertIn("Before you say yes: It takes the old map out of the game.", first)
+        self.assertIn("Not in your words, and added by the studio: dragon, mountain.", first)
+        for quiet in (second, third):  # the third one comes from a server that does not know of this yet
+            self.assertNotRegex(quiet, "Before you say yes|added by the studio")
+
     def test_one_alone_is_folded_as_several_are(self):
         code = """reqs[0].choice = { ...reqs[0].choice, technique: "x", reason: "GodotSharp.xml: CanvasItem._Draw" };
             const all = requestCard({ w: waits("request", "demo", "R-0001"), shows: [] }), seen = [], go = (n) => { if (Array.isArray(n)) return n.forEach(go);

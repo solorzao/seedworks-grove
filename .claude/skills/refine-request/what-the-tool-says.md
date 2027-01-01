@@ -4,7 +4,7 @@ The lines of the tool, what each means and what to do. `SKILL.md` beside this fi
 
 | Tool output | Meaning | Do |
 |---|---|---|
-| `PROBLEM R-0001: 'goal' must be a non-empty string` (also `'topic'`) / `'answers' must list at least one {question, answer}` / `'choice' must be {...}` / `'done_when' must be a non-empty list` | the draft is not filled in yet | normal straight after `new`; fill the field |
+| `PROBLEM R-0001: 'goal' must be a non-empty string` (also `'topic'`) / `'answers' must list at least one {question, answer}` / `'choice' must be {...}` / `'needs_yes' must say ...` / `'done_when' must be a non-empty list` | the draft is not filled in yet | normal straight after `new`; fill the field |
 | `DRAFT R-0001: not ready to approve (5 things missing); run check R-0001 for details` / `DRAFT R-0001: ready to approve` | `check` without an id, describing a draft | for your own draft, run `check <id>`; for another, leave it |
 | `... 'choice.cost' must be 'medium', the cost the catalog gives technique 'realtime-lights'` | `cost` differs from the catalog | copy the catalog's `cost.level` |
 | `... technique 'baked-gi' does not fit this project: needs has_scene_objects to be one of [true], but it is false` | the facts rule that technique out | choose another technique; never edit `facts` |

@@ -517,7 +517,7 @@ def _of_game(view, asked, slug, title, state, folder):
         if r["goes"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
             add("request", [r["id"]], 'Begin at once with what you asked for: "%s"' % _short(r["ask"]), (
                 "python tools/request.py begin --project-dir %s %s, and commit what it names. They want no second question about their own words, and the page says what is "
-                "built of them. Not when it costs money or gives up something they have: then %s") % (place, r["id"], _ask(slug, [r["id"]])))
+                "built of them. When its `needs_yes` says \"nothing\" and that is not so, write there what is: then the page asks them") % (place, r["id"]))
         elif r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]) and not left(r["id"]):
             picks = ["%s in %s" % (x["decision"]["choice"], x["id"]) for x in experiments["list"]
                      if x["request_ref"] == r["id"] and x["status"] == "decided" and x["decision"]["choice"]]

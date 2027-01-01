@@ -32,6 +32,11 @@ by check C28. A draft may carry `waits_for`, the tickets that have to be in the 
 is written out: until then the studio leaves it alone (tools/studio_view.py). It says nothing
 about what was approved, and no check goes by it.
 
+`needs_yes` says in one plain sentence what of it costs money, takes something away that is there,
+changes what the game is, or stores or sends something outside of the game, and "nothing" when it
+does none of that. `request.py new` writes it empty, and a draft is not ready before it is filled in.
+One from before there was this field may lack it. `request.py begin` begins only what says "nothing".
+
 Request records are written by a person or an agent, so nothing here raises on a wrong
 shape: the validators return problems and the loaders return a safe value. A file that is
 there and cannot be used is reported once, and nothing is said about what points at it.
@@ -52,6 +57,9 @@ UNCATALOGUED = "uncatalogued"
 # What a person says yes to: all that a record says but its state (status, tickets) and its label for the map (part).
 APPROVED_FIELDS = ("id", "ask", "goal", "topic", "engine", "facts", "answers", "choice", "ruled_out", "done_when",
                    "supersedes")
+# What the studio never begins by itself, also where the person's own words need no second yes: the record says it in `needs_yes`.
+NEEDS_YES = "costs money, takes something away that is there, changes what the game is, or stores or sends something outside of the game"
+_OUTSIDE = re.compile(r"\b(costs? money|subscription|an account|licen[cs]e|online|internet|server|uploads?|downloads?|e-?mails?)\b", re.I)
 NOT_PLAIN = "must be plain text: it holds a character that cannot be shown"
 # Lines that git writes into a file when it cannot put two versions of it together.
 _MERGE_MARK = re.compile(r"^(?:<{7}|>{7}) ", re.M)
@@ -122,6 +130,8 @@ def validate(req, approving=False):
         problems.append("'ruled_out' must be a list of {technique, reason}")
     elif any(holds_controls(r["technique"]) or holds_controls(r["reason"]) for r in req["ruled_out"]):
         problems.append("'ruled_out' " + NOT_PLAIN)
+    if "needs_yes" in req and (not _text(req["needs_yes"]) or holds_controls(req["needs_yes"]) or len(req["needs_yes"].strip().splitlines()) != 1):
+        problems.append("'needs_yes' must say in one plain sentence what of it %s. When it does none of that: \"nothing\"" % NEEDS_YES)
     done = req.get("done_when")
     done_problems = catalog_schema.validate_checks(done, "done_when")
     problems += ["'done_when' " + p[len("done_when "):] if p.startswith("done_when ") else p for p in done_problems]
@@ -138,10 +148,68 @@ def content_digest(req):
     `request.py approve` stores it as `approved_content`. How the record is laid out in its file does not change it.
     """
     try:
-        return records.fingerprint({field: req.get(field) for field in APPROVED_FIELDS})
+        kept = {"needs_yes": req["needs_yes"]} if "needs_yes" in req else {}  # one that was approved before there was this field keeps its yes
+        return records.fingerprint(dict({field: req.get(field) for field in APPROVED_FIELDS}, **kept))
     except (TypeError, ValueError, RecursionError):
         return None
 
+
+def needs_yes(req):
+    """What of a request needs the person's own yes, whatever they have decided about their own words: a sentence, or "" when nothing does."""
+    said = req.get("needs_yes")
+    if not _text(said):
+        return "nobody has written down whether it %s" % NEEDS_YES
+    if said.strip(" .!").casefold() != "nothing":
+        return records.one_line(said)
+    parts = [req.get("ask"), req.get("goal"), *(req["choice"].values() if isinstance(req.get("choice"), dict) else ()),
+             *(one.get("outcome") for one in req.get("done_when") or [] if isinstance(one, dict))]
+    named = next((found[1] for found in (_OUTSIDE.search(one) for one in parts if isinstance(one, str)) if found), "")
+    return 'its text speaks of "%s", so it may cost something or reach outside of the game' % named if named else ""
+
+
+# Words that lead to no thing, and things that every game and every test of one has.
+_SMALL = """a an the and or but nor so if then than that this these those there here it its itself they them their he him his she her hers we us our you your i me my one
+    ones two three four five six seven eight nine ten is are was were be been being am do does did done has have had having can could will would shall should may might must
+    of in on at by to from into onto out off over under up down with without within for as about after before between through during until till while when where which who
+    whom whose what why how no not never only also too very more most less least much many few some any every each all both other another same such own else again once twice
+    still yet already soon now always often first second third last next new old"""
+_IN_EVERY_GAME = """game round screen picture minute player start begin end pause number key button gamepad way side top part place moment version test replay file time row
+    sound music tune light colour color look feel window middle bottom left right back front edge head instant distance thing kind rest something nothing somebody everything
+    whole half line text word step life goal check tick metre meter centimetre pixel percent degree thousandth computer person people state size speed point pair length
+    height width shape list turn change press run name area corner small large big little short high low dark bright loud quiet soft good bad lit
+    long call hide grow keep"""
+_THING = re.compile(r"\b(an?|the|each|every|another|its|their|his|her|two|three|four|five|six)\s+((?:[a-z]+(?:-[a-z]+)?\s+){0,2}?[a-z]+(?:-[a-z]+)?)"
+                    r"(?=\s+(?:%s)\b|[.,;:!?()]|$)" % "|".join(_SMALL.split()), re.I)
+MOST_ADDED = 8
+
+
+def _stem(word):
+    word = word.lower()
+    return next((word[:-len(end)] for end in ("ing", "ies", "es", "ed", "ly", "er", "s", "e") if word.endswith(end) and len(word) - len(end) >= 3), word)
+
+
+def added(req, pages=""):
+    """The things in the goal and the outcomes, which become the tickets, that stand neither in the person's words (`ask`, and what they have
+    answered) nor in `pages`, what is written of the game already. It reads English, and goes by where a word stands: what follows an article.
+    So it may miss one, and it refuses nothing: the card, `check` and the log say it, for only the person knows whether they meant it."""
+    done, answers = ([one for one in req.get(key) or [] if isinstance(one, dict)] if isinstance(req.get(key), list) else [] for key in ("done_when", "answers"))
+    theirs = " ".join(str(one) for one in (req.get("ask"), *(one.get("answer") for one in answers), pages, _IN_EVERY_GAME, _SMALL))
+    known, named, found = {_stem(word) for word in re.findall(r"[a-z]+", theirs.lower())}, [], {}
+    for text in (req.get("goal"), *(one.get("outcome") for one in done)):
+        for one in _THING.finditer(text if isinstance(text, str) else ""):
+            words = one[2].lower().split()
+            if len(words) > 1 and one[1].lower() in ("a", "an", "each", "every", "another") and words[-1].endswith("s") and not words[-1].endswith("ss"):
+                words.pop()  # "a dragon sleeps": what it does, and no thing
+            while len(words) > 1 and one[1].lower() in ("two", "three", "four", "five", "six") and not words[-1].endswith("s") and any(w.endswith("s") for w in words):
+                words.pop()  # "two lights burn"
+            named.append(words)
+    sure = known | {_stem(words[-1]) for words in named if not words[-1].endswith("s")}
+    for words in named:
+        if len(words) > 1 and words[-1].endswith("s") and _stem(words[-2]) in sure:  # "the dragon wakes"
+            words.pop()
+        if not {_stem(words[-1]), *map(_stem, words[-1].split("-"))} & known:
+            found.setdefault(_stem(words[-1]), words[-1])
+    return list(found.values())[:MOST_ADDED]
 
 def approval_fault(req):
     """Why nobody's yes stands behind a request that says it is approved, or None when one does.

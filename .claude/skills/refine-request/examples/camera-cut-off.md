@@ -61,7 +61,7 @@ python tools/request.py check --project-dir games/feel-test R-0002 --fingerprint
 
 ```
 R-0002: ready to approve
-R-0002: fingerprint 6452b67d238df8a56076226e5600b0bfb4f4ff181a66d194dd50150ce2ae3fa1
+R-0002: fingerprint 26016ff30e709b7fcbe9028a47cf31a2d24ec2474544d0deb962d7964b10cc41
 ```
 
 **Skill:** Here is what I recommend.
@@ -101,7 +101,7 @@ How we will know it worked:
 **Person:** approve
 
 ```
-python tools/request.py approve --project-dir games/feel-test R-0002 --expect 6452b67d238df8a56076226e5600b0bfb4f4ff181a66d194dd50150ce2ae3fa1
+python tools/request.py approve --project-dir games/feel-test R-0002 --expect 26016ff30e709b7fcbe9028a47cf31a2d24ec2474544d0deb962d7964b10cc41
 ```
 
 ```
@@ -151,6 +151,7 @@ The tech lead reviews both before work starts.
     "reason": "The ask says things are cut off at the edges, and the whole court should be seen in any window. It fits on one screen. The game is drawn in 2D, and its view draws the court at one fixed size, so nothing fits it into the window yet. ContentScaleSize has to be the size of the court plus the margin; with a smaller one the ends stay cut off. docs/direction.md asks for a flat look with no depth.",
     "cost": "none"
   },
+  "needs_yes": "nothing",
   "ruled_out": [
     {"technique": "fixed-framing", "reason": "It would show the whole court too, but its zoom has to be worked out again for every window size; the settings of the window do that by themselves."},
     {"technique": "projection-choice", "reason": "Only a game made of 3D objects has this choice. This one is drawn in 2D, and the direction notes already settle the flat look."},

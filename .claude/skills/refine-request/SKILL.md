@@ -145,13 +145,15 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    | `choice` | `{"technique": "<catalog id>", "engine_name": "<catalog engine_name>", "reason": "...", "cost": "<catalog cost.level>"}`. Copy the technique's level exactly. Put whatever settled a question without asking (a fact, a direction note, their ask) in `reason`. It begins with what the person will see and what it brings with it, in plain words. Then it names each rule of `docs/spec.md` that it changes or adds, by what the rule says: the yes to the request is then the yes to that as well, and nobody asks them twice. Sources and what you could not confirm come last. |
    | `ruled_out` | `[{"technique": "<catalog id>", "reason": "<one plain sentence>"}]`, every other technique in the topic. Each becomes a "Do not use ..." line in every ticket, so the reason must make sense on its own. |
    | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. The `sim-test` and `godot-test` outcomes are built together as one ticket, up to three of them; more are shared out over two or more. Its title is the `goal`, or the outcome when there is only one, so write both as one short statement of what the person gets. Each outcome is one line, worded differently from the others, and gets a test of its own. |
+   | `needs_yes` | one plain sentence, for the card, on what of it costs money, takes something away that is there, changes what the game is, or stores or sends something outside of the game: "The old map of the valley goes out of the game." When it does none of that, `nothing`: then the studio may begin it without a second yes, where they have decided that. |
    | `supersedes` | only when this replaces an approved request: that request's id; otherwise leave the field out |
    | `part` | written by `new --part`; leave it as the tool wrote it. Change it in a draft only after the person has said which part is right, and use the part's id from `catalog/game-map.json`. A request that fits no part has no `part` field. |
 
 2. `python tools/request.py check --project-dir <game> <id> --fingerprint`. It tests your
    draft the way `approve` will. `R-0001: ready to approve` means it is ready to show, and the
    line after it (`R-0001: fingerprint ...`) names exactly this version of the record: step 4
-   needs it. Otherwise each line says what is wrong: `PROBLEM R-0001: <what is wrong>`. Fix
+   needs it. `their words do not name: ...` names what you have put in yourself: take out what
+   nobody asked for. What stays the card shows them beside the yes. Otherwise each line says what is wrong: `PROBLEM R-0001: <what is wrong>`. Fix
    them (see "What the tool says") and run it again.
    Without an id, `check` reports on the whole game. A line with another id is not part of
    this request: leave that file alone, and tell the person at the end that `R-000n` is

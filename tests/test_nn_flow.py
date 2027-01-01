@@ -77,6 +77,53 @@ class WishTests(OwnWords):
         self.assertEqual(self.cli("check", "--project-dir", str(self.game))[0], 0)
         self.assertIsNone(running.plans_at_once(), "and the plans go as before")
 
+    def test_what_costs_or_gives_up_something_waits_for_them_in_plain_words(self):
+        """The switch is about a second question to the same words, and not about money, or about what is there already."""
+        self.switch()
+        self.wish()
+        rid = self.draft()
+        for said, why in (("It takes the small island out of the game.", "It takes the small island out of the game."), ("", "nobody has written down"), (None, "nobody has written down")):
+            req = self.fill(rid, needs_yes=said)
+            if said is None:  # a draft from before there was this field
+                del req["needs_yes"]
+                self.put(rid, req)
+            with a_run():
+                self.assertEqual(self.status(rid)["goes"], False)
+                code, _, err = self.begin(rid)
+                self.assertEqual((code, why in err, self.status(rid)["status"]), (1, True, "draft"), err)
+        self.fill(rid, needs_yes="It takes the small island out of the game.")
+        with a_run():
+            self.assertEqual((self.waits(), self.status(rid)["needs_yes"]), ([rid], "It takes the small island out of the game."))
+        self.fill(rid, goal="Everybody sends their island to others over the internet", needs_yes="nothing")
+        with a_run():
+            self.assertIn('speaks of "internet"', self.begin(rid)[2])
+        self.fill(rid, needs_yes="Nothing.")
+        with a_run():
+            self.assertEqual(self.begin(rid)[0], 0)
+        req = self.read(rid)
+        self.assertIsNone(request.request_schema.approval_fault(req))
+        self.assertIsNotNone(request.request_schema.approval_fault(dict(req, needs_yes="It costs money")), "it is part of what they have said yes to")
+
+    def test_a_new_draft_is_not_ready_before_somebody_has_answered_what_it_costs(self):
+        rid = self.draft()
+        self.assertTrue(self.status(rid)["ready"])
+        self.fill(rid, needs_yes="")
+        self.assertIn("'needs_yes' must say in one plain sentence what of it costs money", " ".join(self.status(rid)["not_ready"]))
+
+    def test_what_the_studio_has_put_in_itself_is_said_and_refused_by_nobody(self):
+        self.switch()
+        self.wish()
+        rid = self.draft()
+        self.fill(rid, goal="The island is bigger, and a dragon sleeps on the mountain", done_when=[
+            {"outcome": "The dragon wakes when somebody comes near", "check": "sim-test", "evidence": "a test"},
+            {"outcome": "From the jetty one sees the mountain", "check": "godot-test", "evidence": "a picture"}])
+        (self.game / "docs" / "spec.md").write_text("The boat lands at the jetty.\n", encoding="utf-8")
+        self.assertEqual(self.status(rid)["added"], ["dragon", "mountain"])
+        self.assertIn("their words do not name: dragon, mountain", self.cli("check", "--project-dir", str(self.game), rid)[1])
+        with a_run():
+            self.assertEqual(self.begin(rid)[0], 0)
+        self.assertEqual([e["data"]["added"] for e in studio_view.sound_events() if e["type"] == "request.approved"], [["dragon", "mountain"]])
+
     def test_what_they_chose_with_a_click_and_what_they_wrote_beside_it_are_their_words(self):
         self.switch()
         qid = question.ask("demo", {"title": "How shall it look?", "about": ["demo real-look"], "then": "x", "fields": [{"id": "look", "label": "Which one?", "words": "may", "choices": [
