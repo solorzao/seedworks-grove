@@ -3037,13 +3037,13 @@ class WhoseWorkTests(Repos):
         for at, picture, there, says in ((1000, png, png, ""), (2000, played, played, ""), (3000, png, played, "The person's page keeps its picture"),
                                          (4000, played + b"new", played + b"new", "")):
             (copy / "look.png").write_bytes(picture)
-            (copy / "film.png").write_bytes(b"film %d" % at)
+            (copy / "film.webp").write_bytes(b"film %d" % at)
             os.utime(copy / "look.png", (at, at))
             said = io.StringIO()
             with contextlib.redirect_stdout(said):
                 worktree.keep_look(*place)
             self.assertEqual((its / "look.png").read_bytes(), there, at)
-            self.assertEqual((its / "film.png").read_bytes(), b"film %d" % (2000 if says else at))
+            self.assertEqual((its / "film.webp").read_bytes(), b"film %d" % (2000 if says else at))
             self.assertEqual(said.getvalue()[:len(says)] if says else said.getvalue(), says)
 
     def test_the_film_comes_along_although_a_virus_scanner_looks_at_it(self):

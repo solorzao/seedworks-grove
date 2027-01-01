@@ -2215,12 +2215,14 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         missing = [int(n) for found in _MISSING.findall(ran.out) for n in found.split(",")]
         came, ticks = max(ticks), [tick for tick in ticks if tick not in missing]
-        there = (work / "picture.png").is_file()
+        there, late_film = (work / "picture.png").is_file(), ""
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
+            if walk and film and not whole(work / "film.webp"):
+                alone, film, late_film = None, [], ", and the film, so the page stays as it is"  # these marks are not what it is to show
             stays = not film and bool(of) and b" " + of.encode() in _says(film_of(game))  # a film of the very same game
-            shown = work / ("fullest.png" if alone else "picture.png")
             if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
+                shown = work / ("fullest.png" if alone else "picture.png")
                 shown.write_bytes(_played(shown.read_bytes()))
             if (alone or file == game / LOOK) and not stays:
                 for old in (FILM, OLD_FILM):
@@ -2246,7 +2248,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
     if missing:
         less = f"this took too long, and the picture of tick {' and '.join(map(str, missing))} is missing" + (
-            ", and the end of the film" if film and there else "") + (". What was there by then is saved" if there else "")
+            ", and the end of the film" if film and there else late_film) + (". What was there by then is saved" if there else "")
         problem = f"{problem}; {less}" if problem else less
     problem = f"{problem}; {late}" if late else problem
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem

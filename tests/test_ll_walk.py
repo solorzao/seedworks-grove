@@ -292,15 +292,15 @@ class WhatIsShown(WalkCase):
         self.assertTrue(str(problem).startswith("the walk stopped in line 3"), problem)
 
     def test_the_mark_film_begins_the_film_of_the_page_and_the_fullest_mark_in_it_is_its_picture(self):
-        engine, png = self.tmp / "godot", b"\x89PNG\r\n\x1a\n" + b"x" * 60
-        webp = b"RIFF\x1a\0\0\0WEBPVP8 \x0e\0\0\0\0\0\0\x9d\x01\x2a\x00\x19\x10\x0eheld"  # 6400 x 3600
+        engine, png = self.tmp / "godot", b"\x89PNG\r\n\x1a\n" + b"x" * 60 + b"IEND\xaeB`\x82"
         engine.write_text("", encoding="utf-8")
         look, film = (self.game / name for name in (godot_run.LOOK, godot_run.FILM))
         self.addCleanup(shutil.rmtree, look.parent, True)
         for marks, stopped, first, ended in (([(20, "at Bruno"), (800, "film"), (1000, "the lamp burns"), (1900, "the end")], None, 800, "20,800,1900"),
                                              ([(20, "at Bruno"), (1700, "Film")], None, 1406, "20"),
                                              ([(20, "at Bruno"), (800, "film"), (900, "it stopped here")], "the walk stopped", None, None),
-                                             ([(20, "at Bruno"), (800, "a film")], None, None, None)):
+                                             ([(20, "at Bruno"), (800, "a film")], None, None, None),
+                                             ([(20, "at Bruno"), (1000, "film")], None, None, "20")):  # and there was no time left for the film
             def walked(game, work, walk, to, report):
                 to.parent.mkdir(exist_ok=True)
                 to.write_text('{"seed": 1, "ticks": 2000, "commands": [[40, 1, "move", 1]]}', encoding="utf-8")
@@ -310,8 +310,8 @@ class WhatIsShown(WalkCase):
                 self.given = dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
                 watch("tape: seed 1, 2000 ticks")
                 for name in ("picture", "fullest", "film"):
-                    if name in self.given:
-                        Path(self.given[name]).write_bytes(webp if name == "film" else png)
+                    if name in self.given and not (name == "film" and self.given["film-ticks"].startswith("1000,")):
+                        Path(self.given[name]).write_bytes(png)
                 return godot_run.Ran(0, "Godot Engine v4.8.stable.mono.official.ab\n@ fullest 1000\n", "", 1)
             shutil.rmtree(look.parent, True)
             with mock.patch.object(godot_run, "binary", return_value=engine), mock.patch.object(godot_run, "_walked", walked), \
