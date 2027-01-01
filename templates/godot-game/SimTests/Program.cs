@@ -241,7 +241,7 @@ namespace SimTests
             World world = GameFactory.CreateWorld(seed, tuning);
             Rng chance = new Rng(seed ^ 0x57A4D); // as in Measured
             List<Command> batch = new List<Command>();
-            int rounds = 0;
+            List<string> ends = new List<string>();             // from which tick until which a round was over: "300-451"
             bool over = false;
             for (int since = 0; world.Tick < most; since++)
             {
@@ -249,9 +249,10 @@ namespace SimTests
                 {
                     over = !over;
                     since = 0;
-                    if (over) rounds++;
+                    if (over) ends.Add(world.Tick + "-");
+                    else ends[ends.Count - 1] += world.Tick;
                 }
-                if (asked == 0 && rounds > 0 && world.Tick >= Least && since >= (over ? GivesUp : Next)) break;
+                if (asked == 0 && ends.Count > 0 && world.Tick >= Least && since >= (over ? GivesUp : Next)) break;
                 batch.Clear();
                 if (!over || since >= Looks) Measure.StandIn(world.Sim, world.Tick, chance, batch);
                 foreach (Command command in batch) tape.Add(world.Tick, command);
@@ -265,7 +266,9 @@ namespace SimTests
                 throw new InvalidOperationException("the round, played again from its recording, goes another way: something changes the game besides the commands");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             tape.Save(path);
-            StringBuilder line = new StringBuilder("PLAYED seed=" + seed + " ticks=" + tape.Ticks + " rounds=" + (says == null ? "-" : rounds.ToString()) + " hash=" + hash);
+            StringBuilder line = new StringBuilder("PLAYED seed=" + seed + " ticks=" + tape.Ticks + " rounds=" + (says == null ? "-" : ends.Count.ToString()));
+            if (ends.Count > 0) line.Append(" over=").Append(string.Join(",", ends));
+            line.Append(" hash=").Append(hash);
             foreach (KeyValuePair<string, long> kv in Measure.Counters(world.Sim)) line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
             Console.WriteLine(line);
             return 0;

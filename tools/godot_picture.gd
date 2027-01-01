@@ -4,11 +4,11 @@
 # Run by `tools/godot_run.py picture`, only ever in a copy of a game. With --fixed-fps 60 each frame is one tick of the game,
 # however long it takes. It says once a second how far it has come.
 #
-#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>]
+#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--fullest=<file.png>] [--ended=<number>,<number>...]
 #         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>] [--seconds=<number>]
 #
 # Several moments come into one picture, in the order asked, and --fullest names a file for the one alone on which most is to be
-# seen. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
+# seen, and of --ended, moments at which a round was over, only when there is no other. When STUDIO_TAPE names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may
 # wait before it begins.
 # --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
 # After --seconds it saves the moments that it has, and says which are missing.
@@ -23,6 +23,7 @@ const COARSE := 0.5  # of the window's width and height: so large the three dime
 
 var _file := ""
 var _fullest := ""
+var _ended: Array[int] = []
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
 var _film := ""
@@ -49,6 +50,9 @@ func _initialize() -> void:
 			_file = word.trim_prefix("--picture=")
 		elif word.begins_with("--fullest="):
 			_fullest = word.trim_prefix("--fullest=")
+		elif word.begins_with("--ended="):
+			for tick in word.trim_prefix("--ended=").split(",", false):
+				_ended.append(tick.to_int())
 		elif word.begins_with("--film="):
 			_film = word.trim_prefix("--film=")
 		elif word.begins_with("--film-across="):
@@ -195,7 +199,8 @@ func _small(picture: Image) -> Image:
 func _save_fullest() -> Error:
 	var found := 0
 	var most := 0
-	for tick in _ticks:
+	var goes_on := _ticks.filter(func(tick: int) -> bool: return not _ended.has(tick))
+	for tick: int in (goes_on if goes_on else _ticks):
 		var size := _small(_taken[tick].duplicate()).save_png_to_buffer().size()
 		if size >= most:
 			most = size

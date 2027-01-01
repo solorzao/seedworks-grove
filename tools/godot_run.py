@@ -35,7 +35,7 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/godot_run.py picture <game_dir> [<file.png>] --played [--seed 2] [--ticks 120,300,480]
                                                  The same of a real round: the game's own stand-in (SimTests/Measure.cs) plays
                                                  it from the beginning to the end and into the next, or for two minutes when
-                                                 the game does not say when a round is over. It is kept in .studio/round.json.
+                                                 the game does not say when a round is over. .studio/round.json in the game keeps it.
                                                  The same seed is the same round, so a moment of it can be asked for again.
                                                  When the stand-in cannot play, or nothing comes of it, it says so and shows
                                                  tests/tapes/sample.json.
@@ -210,7 +210,7 @@ _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
-_PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+) hash=\w+(.*)$", re.M)  # what SimTests -- --play says
+_PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
 _ROUND_BY_ITSELF = re.compile(r"\bvoid StandIn\s*\(\s*ISimulation\b"), re.compile(r"\bRun\s*\(\s*int \w+,\s*int \w+,\s*Tuning \w+\s*\)")  # now, and in older games
 _FILMED = re.compile(r"^@ film (\d+)\n", re.M)  # and how many lie in the film
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
@@ -1720,7 +1720,8 @@ def _player(game, home):
 
 def _round(game, work, seed, last, report):
     """Let the game's stand-in play a round, into ROUND, and say how it went. `last`: the last moment that is asked for. Without a seed it is the
-    first of three rounds in which something is counted. Returns the file with the recording, or that of SAMPLE, which was all there was before."""
+    first of three rounds in which something is counted. Returns the file with the recording, or that of SAMPLE, which was all there was before, and the
+    stretches of ticks in which a round was over."""
     its, tape, shipped = game / ROUND, work / "round.json", game / "Assets/tuning.json"
     its.parent.mkdir(exist_ok=True)
     records._past_a_meeting(lambda: its.unlink(missing_ok=True))  # an older one would show another game
@@ -1736,11 +1737,11 @@ def _round(game, work, seed, last, report):
             return said
         for one in (1, 2, 3) if seed is None else (seed,):
             said = go(one)
-            if re.search(r"=(?!0\b)", said[4]):
+            if re.search(r"=(?!0\b)", said[5]):
                 break
         else:
             if seed is None:
-                raise Problem("nothing came of it in three rounds: " + said[4].strip())
+                raise Problem("nothing came of it in three rounds: " + said[5].strip())
         if last > int(said[2]):
             said = go(one, f"--ticks={last}")
         if not json.loads(tape.read_text(encoding="utf-8"))["commands"]:
@@ -1749,11 +1750,11 @@ def _round(game, work, seed, last, report):
         if not (game / SAMPLE).is_file():
             raise Problem(f"no round was played: {e}. There is no {SAMPLE} either") from e
         report(f"No round was played, so this is {SAMPLE}: {e}")
-        return game / SAMPLE
+        return game / SAMPLE, []
     shutil.copyfile(tape, its)
-    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[4].split()), {
+    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()), {
         "-": "The game does not say when a round is over (Over in SimTests/Measure.cs). ", "0": "No round came to its end. "}.get(said[3], ""), its))
-    return its
+    return its, [range(int(since), int(until or said[2]) + 1) for since, until in re.findall(r"(\d+)-(\d*)", said[4] or "")]
 
 
 def _with_tape(game):
@@ -1949,13 +1950,14 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     game, godot = _game(game_dir), _godot()
     if played and (tape or tuning or variant) or seed is not None and not played:
         raise Problem("--played makes a recording of its own, so it goes without --tape and --variant. --seed is for --played alone")
+    ends = []
     if played:
         if (game / "Assets/Sim/Sketch.cs").is_file():
             raise Problem(f"this is a quick sketch. `python tools/sketch.py try` lets its stand-ins play, and then --tape {ROUND} in it shows a round")
         _its_own_copy(game)
         _with_tape(game)
         with _Work() as work:
-            tape = _round(game, work, seed, max(ticks if isinstance(ticks, list) else [ticks or 1]), report)
+            tape, ends = _round(game, work, seed, max(ticks if isinstance(ticks, list) else [ticks or 1]), report)
     if tape and (tuning or variant):
         raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
     values = _Recorded(tape, report) if tape else _Values(tuning, variant, report)
@@ -1993,6 +1995,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                f"--seconds={limit - PICTURE_SAVING}",
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
+               *([f"--ended={','.join(str(n) for n in ticks if any(n in end for end in ends))}"] if alone and ends else []),
                *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
                *values.given]
         also = values.put_into(work / "game", work / "home") if tape else _apart(work / "home")
