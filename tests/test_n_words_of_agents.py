@@ -171,7 +171,7 @@ MADE = {
     "log": ("tools/factory_common.py", '"events.jsonl"'),
     ".godot": ("tools/godot_run.py", '".godot"'),
     "bugs": (LAYER, '"tape.json"'),
-    **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
+    **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "pulse.jsonl", "screenshot.png")},
     "docs/gates": ("tools/studio_view.py", '"gates"'),
     "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
     "docs/drafts": ("tools/drafts.py", 'FOLDER = "docs/drafts"'),
