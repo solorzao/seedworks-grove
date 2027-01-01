@@ -2275,11 +2275,12 @@ class MainFolderTests(Repos):
         def waited(*words, **how):
             real(*words, **how)
             if "This waits for it" in words[0] and not ended:
-                ended.append(turn.__exit__(None, None, None))
+                turn.__exit__(None, None, None)
+                ended.append("the other one")
         real, ended = print, []
         with mock.patch.object(worktree, "SAYS_AFTER", 0.05), mock.patch.object(worktree, "print", waited, create=True):
             self.yes("land", "T-0001")
-        self.assertEqual(ended, [None])
+        self.assertEqual(ended, ["the other one"])
         self.assertFalse((self.root / ".git" / "studio-landing").exists())
 
     def test_the_turn_of_a_landing_that_was_killed_is_free_at_once(self):
