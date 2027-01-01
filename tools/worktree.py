@@ -658,7 +658,7 @@ def one_at_a_time(place, name, wait, otherwise, waits=None):
                 stack.enter_context(records.locked(place.common / name, wait - SAYS_AFTER))
         except records.Busy as e:
             what, others, _ = otherwise.partition(": ")
-            raise Stop("%s (%s)" % ("%sits lock cannot be opened, and waiting does not help: something else lies in its place, or nobody may write "
+            raise Stop("%s (%s)" % ("%sthe lock cannot be opened, and waiting does not help: something else lies in its place, or nobody may write "
                                     "there." % (what + others if others else "") if no_lock(e) else otherwise, e))
         yield
 

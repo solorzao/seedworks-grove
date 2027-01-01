@@ -935,7 +935,8 @@ class _Part:
 
     def crashed(self):
         """Did Godot crash by itself? Then it is noted how and where."""
-        itself = (self.ran.code in CRASHED or self.ran.code in _HANDLED and _crashed(self.ran.code, self.ran.err)) and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
+        known = self.ran.code in CRASHED or self.ran.code in _HANDLED and _crashed(self.ran.code, self.ran.err)
+        itself = known and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
         if itself:
             self.crashes.append((self.ran, self.where()))
         return itself

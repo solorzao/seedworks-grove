@@ -2469,7 +2469,7 @@ class MainFolderTests(Repos):
             lock = self.root / ".git" / ("studio-%s.lock" % name)
             lock.mkdir()
             with self.subTest(name), mock.patch.object(worktree, "SAYS_AFTER", 0.1), mock.patch.object(records, "_OPEN_GRACE", 0.1):
-                said = self.no(*words, role=role, says=("its lock cannot be opened, and waiting does not help", lock.name))
+                said = self.no(*words, role=role, says=("the lock cannot be opened, and waiting does not help", lock.name))
                 self.assertNotRegex(said, r"(?i)another (?:ticket|command)|run this again")
             lock.rmdir()
         self.yes("land", "T-0001")
