@@ -7,6 +7,8 @@
 //   await Ticks(10, "what is wrong if they do not come"), await Until(() => game.Lives == 0, "the same"), await Seconds(0.2), await Frames(2)
 //   await Step(20): exactly 20 ticks, one in each frame, and then the game stands still, so that no slow computer changes what is seen
 //   await Replay(Recorded("sample.json")): it stands at the beginning of a recorded game, and Step, Until and Ticks play it, keys or not
+//   await Skip(Recorded("sample.json"), 5400): it stands at this tick of a recorded game, and nearly nothing of the way there was drawn. That is for
+//   a long way: the rules and the view live through every tick of it, in a fraction of the time. Step, Until and Ticks go on from there
 //   Press(Key.W, true) and false; await Tap(Key.W): down and up at once, which a game that only looks at held keys does not see.
 //   Once Step has stopped the game, a Tap is two ticks of it: one with the key down, and one with it up again
 //   Press(place, true) and false for the mouse; await Click(control), await Type("text"), await Heard(): Play(true) until the rules know
@@ -94,6 +96,7 @@ namespace Game.Tests
         protected string _dir; // for what a test writes
         protected SimRunner _runner;
         private Tape _recorded; // what Step plays, or null
+        private ILookup<int, Command> _pressed; // its commands, by their tick
         protected DebugOverlay _overlay;
         protected BugReporter _reporter;
 
@@ -239,6 +242,9 @@ namespace Game.Tests
             await Until(() => _runner.World.Tick == tape.Ticks, "the end of the tape does not come");
             Check(_runner.World.StateHash() == hash, "the tape ends in another state when the window plays it");
             await Ticks(2, "after Step or Replay the game stands still, and Ticks waits for nothing");
+            await Replay(tape);
+            await Skip(tape, tape.Ticks);
+            Check(_runner.World.StateHash() == hash && _runner.Tape.Replay().StateHash() == hash, "the tape ends in another state when its way is not drawn");
 
             // A step that fails is the last one, and it is on the tape: so the replay fails at the same place. Its frames are
             // made by hand here, because Godot would print the error, and that counts as a fault of the game.
@@ -889,14 +895,34 @@ namespace Game.Tests
 
         private async Task OneTick()
         {
+            OnlyItsRules();
+            await Frames(1);
+        }
+
+        private void OnlyItsRules()
+        {
             int tick = _runner.World.Tick;
             List<Command> commands = new List<Command>();
             if (_recorded == null) InputSource.Poll(commands);
-            else commands.AddRange(_recorded.Entries.Where(entry => entry.Tick == tick).Select(entry => entry.Command));
+            else commands.AddRange(_pressed[tick]);
             foreach (Command command in commands) _runner.Tape.Add(tick, command);
             _runner.Tape.Ticks = tick + 1;
             _runner.World.Step(commands);
-            await Frames(1);
+        }
+
+        /// <summary>To this tick of a recorded game, which begins anew unless it is at work already. The view lives through each tick and plays its
+        /// sounds, as in a game that is taken up again (SimRunner.Take), and one in sixty is drawn. To draw each takes minutes on a busy computer.</summary>
+        protected async Task Skip(Tape tape, int tick)
+        {
+            if (_recorded != tape) await Replay(tape);
+            Check(_runner.World.Tick <= tick && tick <= tape.Ticks, "the recorded game is at tick " + _runner.World.Tick + " of " + tape.Ticks + " and cannot go to " + tick);
+            while (_runner.World.Tick < tick)
+            {
+                OnlyItsRules();
+                _runner.Seen?.Invoke();
+                if (_runner.World.Tick % 60 == 0) await Frames(1);
+            }
+            await Frames(2);
         }
 
         /// <summary>The game again, with the seed and the numbers of this recording, at its beginning. Step and Until play it.</summary>
@@ -907,6 +933,7 @@ namespace Game.Tests
             _runner.SetProcess(false);
             _runner.Restart(tape.Seed);
             _recorded = tape;
+            _pressed = tape.Entries.ToLookup(entry => entry.Tick, entry => entry.Command);
         }
 
         /// <summary>A recorded game of tests/tapes.</summary>
