@@ -100,7 +100,7 @@ class ViewsTests(unittest.TestCase):
         self.assertIn("storybook.ttf", styles.jobs(own, "book", ["whole"], str)[0]["words"]["font"])
 
 
-def here(words, said):
+def here(words, said, waited_for=False):
     """Instead of a program of its own (factory_common.on_its_own): the same, here and now, and whoever asked reads what it said."""
     with open(said, "w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         styles.main([str(one) for one in words[1:]])

@@ -125,6 +125,42 @@ def says(style, data=None):
     return "pixel\npalette: %s\npoints: %d\n" % (palette.palette(seen, keep=FLAMES), palette.points(views_of(data)[1][2]))
 
 
+# ---------------------------------------------------------------- a style in the person's own words
+
+# What names a style wherever it stands, and what does so only in a part of a sentence that is about what one sees (SEEN): "realistic weather" is no look.
+NAMED = {
+    "book": (r"(?:picture|story|children'?s) ?books? (?:look|style)", r"(?:picture|story|children'?s) ?books?"),
+    "water": (r"water ?colou?r|aquarell", ""),
+    "paper": (r"paper ?cut|papercraft|cut ?outs? (?:of|from|in) paper", r"paper|cardboard|cut ?outs?"),
+    "pixel": (r"pixel ?(?:art|look|style|kunst|graphi[ck])|(?:8|16) ?bit", r"pixels?|old console|game ?boy"),
+    "comic": (r"comic ?(?:books?|strips?)? ?(?:art|look|style)|cel ?shad", r"comics?"),
+    "wood": (r"(?:wood|lino) ?cut|holzschnitt", r"engraving"),
+    "toy": (r"toy world", r"toys?|toy ?box"),
+    "facets": (r"low ?poly", ""),
+    "neon": (r"neon (?:lines|look|style)|synthwave", r"neon|glowing lines"),
+    "model": (r"tilt ?shift|diorama|miniature (?:world|look|style)", r"miniatures?|model landscape"),
+    "real": (r"(?:photo|ultra|hyper) ?real|as real as|life ?like|real looking|looks? (?:\w+ )?real$|look(?:s|ing)? (?:\w+ ){0,3}(?:film|movie|photo)\b|fotoreal|so echt wie"
+             r"|(?:it|game|everything) (?:\w+ ){0,3}realistic$", r"r[eé]alis(?:t\w*|m\w*)"),
+}
+SEEN = r"\b(?:looks?(?! (?:for|after|at|into|out|up|back|down|around)\b)|looking|styled?|graphics?|visuals?|drawn|painted|aussehen|grafik)\b"
+NOT_IT = r"\b(?:(?:any|every)thing but|no|not|never|nothing|none|neither|nor|without|less|than|instead|avoid|unlike|kein\w*|nicht)\b|n't\b"
+
+
+def named(text, before=""):
+    """The style that somebody asks for in their own words, by its short name: "it should look as real as it gets" is real. before: what they had asked for until now. That stays
+    when they say nothing of it, and is over when they do not want it. Two styles in one breath are none: then they choose when they see them. It is a wish and no choice."""
+    wanted, refused, there = set(), set(), styles()
+    for part in re.split(r"[.!?;:,()]|(?<!thing )\b(?:but|and|und|aber)\b", re.sub(r"[ \t_-]+", " ", text.lower().replace("\u2019", "'")).replace("\n", ".")):
+        for name, ways in NAMED.items():
+            for way, enough in zip(ways, (True, bool(re.search(SEEN, part)))):
+                found = re.search(r"(?<!\w)(?:%s)" % way, part.strip()) if way and name in there else None
+                if found and re.search(NOT_IT, part.strip()[:found.start()]):
+                    refused.add(name)
+                elif found and enough:
+                    wanted.add(name)
+    return wanted.pop() if len(wanted) == 1 else "" if wanted or before in refused else before
+
+
 # ---------------------------------------------------------------- what a drawing says of its views
 
 def _numbers(text):
@@ -276,7 +312,8 @@ def draw(wanted, scene=None, tell=None, runs=None):
             left.difference_update([name or line.partition("@ cannot ")[2]])
             return None if left else CLOSES + ear.lasts
         for some in starts.values():
-            file.write_text(json.dumps(some + speed.jobs(some)), encoding="utf-8")
+            some.sort(key=lambda one: "timed" in one)  # what somebody waits for comes first
+            file.write_text(json.dumps(some + speed.jobs(some, ear.longest)), encoding="utf-8")
             left.update([one["to"] for one in some if one in pictures] or [None])  # None: it is only timed, and that has to come to its end
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
@@ -527,7 +564,7 @@ def begin(game_dir, pairs, only=False):
         its["never"] = {name: why for name, why in its["never"].items() if name not in again and name.partition("-")[0] not in anew}
     left, ready = bool(_starts(game)), _askable(game, pairs) == set(names)
     if left and not at_work(game):
-        factory_common.on_its_own([Path(__file__).resolve(), "go-on", game], game / SAID)
+        factory_common.on_its_own([Path(__file__).resolve(), "go-on", game], game / SAID, waited_for=True)
     return left, ready
 
 
@@ -568,7 +605,7 @@ def samples(only=()):
             return SAMPLES / ("%s-%s.webp" % (style, view))
         if style in fits(False):
             flat += jobs(data, style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
-            deep += [speed.job(one) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
+            deep += [speed.job(one, speed.PATIENT) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
         else:
             deep += scene_jobs(style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
     wrong = draw(flat, runs=runs[0]) if flat else []

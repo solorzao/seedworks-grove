@@ -2,6 +2,8 @@
 
 Controls: C9 (determinism). .NET lets a small town live, without Godot. Left out where there is no .NET.
 """
+import contextlib
+import io
 import re
 import shutil
 import subprocess
@@ -9,9 +11,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from studio_case import REPO
+from studio_case import REPO  # it also puts tools/ on the path
+from test_u_sketch_kit import lay
+import kit  # noqa: E402
+import sketch  # noqa: E402
 
 SIM = REPO / "templates/godot-game/Assets/Sim"
+WHOLE = REPO / "templates/town/Assets"  # a small town that is there to be copied
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>9.0</LangVersion><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
   <ItemGroup><EmbeddedResource Include="Talk.txt" LogicalName="Text/Talk" /></ItemGroup>
@@ -403,6 +409,55 @@ HOUSES = BEGIN + """
 }
 """
 
+PLAYED = BEGIN + """
+    static string State(ISimulation one) { StateWriter w = new StateWriter(); one.Write(w); return w.Canonical; }
+
+    static void Main()
+    {
+        foreach (string fault in ((Sketch)GameFactory.CreateWorld(1).Sim).Lives.Faults()) Say("fault", fault);
+        string[] ends = new string[3];
+        for (int hand = 0; hand < 3; hand++)
+        {
+            World world = GameFactory.CreateWorld(1); Sketch g = (Sketch)world.Sim; Rng chance = new Rng(3);
+            List<Command> doing = new List<Command>(); List<string> met = new List<string>();
+            string wrong = null; int tick = 0;
+            void Saw(string what) { if (met.Count == 0 || met[met.Count - 1] != what) met.Add(what); }
+            for (; tick < 20000 && !StandIn.Over(g); tick++)
+            {
+                doing.Clear(); StandIn.Play(g, tick, hand, chance, doing); world.Step(doing.ToArray());
+                wrong ??= g.Validate();
+                if (g.Talk.On) Saw(g.Talk.Now); else if (g.Houses.Holds) Saw("holds the clock"); else if (g.In.Here != null) Saw("is in " + g.In.Here.Name);
+            }
+            ends[hand] = world.StateHash();
+            Say("a round", hand, StandIn.Over(g), wrong == null, tick > 600 && tick < 60 * 150);
+            Say("seconds", tick / 60);
+            if (hand == 2) Say("what one meets", string.Join("; ", met));
+            Say("the book", g.Journal.All.Count(one => one.Chapter == Chapter.Wants && one.Done), g.Journal.All.Count(one => one.Chapter == Chapter.Met));
+            for (int i = 0; i < 50; i++) world.Step();
+            world.Step(new[] { new Command(1, "again", 1) });
+            string first = State(GameFactory.CreateWorld(1).Sim), second = State(g);
+            Say("once more", first == second ? "as the first time" : string.Join("; ", second.Split('\\n').Except(first.Split('\\n')).Take(5)) + " in place of " + string.Join("; ", first.Split('\\n').Except(second.Split('\\n')).Take(5)));
+        }
+        Sketch day = (Sketch)GameFactory.CreateWorld(1).Sim;
+        Dictionary<string, List<string>> where = new Dictionary<string, List<string>>();
+        string amiss = null; int longest = 0;
+        for (int i = 0; i < 24 * 60 * day.Lives.Pace; i++)
+        {
+            day.Lives.Step(1000000000, 1000000000); amiss ??= day.Lives.Validate();
+            foreach (Person one in day.Lives.All)
+            {
+                longest = Math.Max(longest, one.Waiting);
+                if (!where.TryGetValue(one.Name, out List<string> all)) where[one.Name] = all = new List<string>();
+                string now = day.Lives.Where(one.Name);
+                if (!now.StartsWith("on the way") && (all.Count == 0 || all[all.Count - 1] != now)) all.Add(now);
+            }
+        }
+        Say("a day", amiss == null, longest < 1200);
+        foreach (KeyValuePair<string, List<string>> one in where) Say(one.Key, string.Join(", ", one.Value));
+    }
+}
+"""
+
 
 class Tried(unittest.TestCase):
     """What a small program says that stands on some files of Assets/Sim: a name, a colon, what was found."""
@@ -413,7 +468,7 @@ class Tried(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
         for name in cls.FILES:
-            shutil.copyfile(SIM / name, folder / name)
+            shutil.copyfile(SIM / name, folder / Path(name).name)
         for name, text in (("Try.csproj", PROJECT), ("Talk.txt", cls.WORDS), ("Program.cs", cls.PROGRAM)):
             (folder / name).write_text(text, encoding="utf-8", newline="\n")
         for words in (["build", "Try.csproj", "-o", "out", "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false"], ["out/Try.dll"]):
@@ -576,3 +631,59 @@ class HouseTests(Tried):
         self.assertEqual(self.said["out again"], "True True")
         self.assertEqual(self.said["the other one"], "True True mends")
         self.assertEqual(self.said["begun anew"], "False False 60 False")
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
+class WorkedTests(Tried):
+    """templates/town is laid over a sketch and is a game at once, so each of its parts is tried here as it is there."""
+    FILES = [path.name for path in SIM.glob("*.cs") if path.name != "GameFactory.cs"] + [REPO / "templates/sketch/Assets/Sim/GameFactory.cs", *WHOLE.glob("Sim/*.cs")]
+    PROGRAM, WORDS = PLAYED, (WHOLE / "Talk.txt").read_text(encoding="utf-8") if WHOLE.is_dir() else ""
+
+    def test_all_that_is_said_can_be_heard_and_everybody_finds_their_way(self):
+        self.assertEqual(self.all("fault"), [])
+        self.assertEqual(self.said["a day"], "True True")
+        self.assertEqual(self.said["Nils"], "at the quay, in the bakery, at the market, at home, at the quay")
+
+    def test_three_hands_play_it_to_its_end(self):
+        self.assertEqual(self.all("a round"), ["0 True True True", "1 True True True", "2 True True True"])
+        self.assertEqual(self.all("the book"), ["2 2"] * 3, "both wishes are done, and it knows whom one has talked to")
+        self.assertEqual(self.all("once more"), ["as the first time"] * 3)
+
+
+class LaidTests(unittest.TestCase):
+    """`sketch.py town` begins a sketch with it, and takes nothing that somebody has written."""
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.game = lay(folder / "game")
+
+    def town(self, game=None):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            return sketch.main(["town", str(game or self.game)]), out.getvalue(), err.getvalue()
+
+    def test_a_sketch_begins_with_a_whole_town_and_may_be_given_it_twice(self):
+        view = self.game / "Assets/Game/SketchView.cs"
+        view.write_bytes(view.read_bytes().replace(b"\n", b"\r\n"))  # as git lays it down on Windows
+        for _ in range(2):
+            self.assertEqual(self.town()[0], 0)
+            for path in (path for path in WHOLE.rglob("*") if path.is_file()):
+                self.assertEqual((self.game / "Assets" / path.relative_to(WHOLE)).read_bytes(), path.read_bytes(), path.name)
+
+    def test_what_somebody_has_written_stays(self):
+        rules = self.game / "Assets/Sim/Sketch.cs"
+        rules.write_text(rules.read_text(encoding="utf-8") + "// mine\n", encoding="utf-8")
+        code, _, said = self.town()
+        self.assertEqual(code, 1)
+        self.assertIn("somebody has written in Assets/Sim/Sketch.cs already", said)
+        self.assertIn("// mine", rules.read_text(encoding="utf-8"))
+        self.assertFalse((self.game / "Assets/Sim/Bakery.cs").exists())
+        self.assertEqual(self.town(self.game / "Assets")[0], 1)
+
+    def test_the_kit_prints_it_whole(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(kit.main(["example"]), 0)
+        for path in (path for path in WHOLE.rglob("*") if path.is_file()):
+            self.assertIn(path.read_text(encoding="utf-8").rstrip(), out.getvalue(), path.name)
+        self.assertLess(len(out.getvalue()), kit.ROOM)

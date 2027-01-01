@@ -127,9 +127,9 @@ class ARealGame(unittest.TestCase):
         if wrong:
             raise AssertionError(wrong)
 
-        def run(name, more):
+        def run(name, more, rate="20", frames="90"):
             began = time.monotonic()
-            subprocess.run([str(godot), "--headless", "--path", str(made), "--max-fps", "20", "--quit-after", "90"], capture_output=True, timeout=600,
+            subprocess.run([str(godot), "--headless", "--path", str(made), "--max-fps", rate, "--quit-after", frames], capture_output=True, timeout=600,
                            env={**os.environ, **godot_run._apart(folder / name), **more})
             return time.monotonic() - began
         cls.file = folder / "how it runs.jsonl"
@@ -140,6 +140,9 @@ class ARealGame(unittest.TestCase):
         cls.tape = json.loads((folder / "how it runs.tape.json").read_text(encoding="utf-8"))
         cls.raw = cls.file.read_bytes()
         cls.first, *cls.lines = [json.loads(line) for line in cls.raw.decode("utf-8").splitlines()]
+        slow = folder / "one picture a second.jsonl"
+        run("three", {"STUDIO_PULSE": str(slow)}, "1", "9")
+        cls.slow = [json.loads(line) for line in slow.read_text(encoding="utf-8").splitlines()][1:]
 
     def test_the_first_line_says_where_it_ran(self):
         self.assertEqual(list(self.first), ["pulse", "computer", "cores", "card", "real_card", "window", "screen", "sync", "debug", "opened"])
@@ -153,6 +156,12 @@ class ARealGame(unittest.TestCase):
         seconds = [one["at"] for one in self.lines]
         self.assertEqual(seconds, sorted(seconds))
         self.assertEqual([bool(one.get("last")) for one in self.lines], [False] * (len(self.lines) - 1) + [True])
+
+    def test_a_game_that_closes_just_when_a_second_is_over_has_its_last_line_too(self):
+        """Each picture ends a second of its own there, so nothing is left to be counted when the window closes."""
+        self.assertGreater(len(self.slow), 2, self.slow)
+        self.assertEqual([bool(one.get("last")) for one in self.slow], [False] * (len(self.slow) - 1) + [True])
+        self.assertTrue(self.slow[-1]["idle"], self.slow[-1])
 
     def test_frames_are_told_by_the_clock_and_not_by_what_godot_calls_a_frame(self):
         for one in self.lines[1:-1]:

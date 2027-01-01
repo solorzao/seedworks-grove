@@ -37,6 +37,9 @@ namespace Game.Sim
         public int X { get; internal set; }
         public int Z { get; internal set; }
         public int Turn { get; internal set; }
+        /// <summary>Where they go, or where they are when they have come there. It stays the same while they walk, so whoever wants to meet them asks Land.Way for the way to it.</summary>
+        public int ToX { get { return At?.X ?? X; } }
+        public int ToZ { get { return At?.Z ?? Z; } }
         public bool Goes { get; internal set; }
         public bool In { get; internal set; }
         public string Does { get; internal set; } = "";

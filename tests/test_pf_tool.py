@@ -1,10 +1,13 @@
 """How a game runs, as the studio measures it: tools/pulse.py. What starts Godot stands in a class of its own."""
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -158,8 +161,52 @@ class TestTheRecord(Base):
         self.assertEqual(pulse._others((100.0, 1000.0), (160.0, 1100.0), 20), 40)
         self.assertEqual(pulse._others((100.0, 1000.0), (110.0, 1100.0), 20), 0)
         self.assertIsNone(pulse._others(None, (1.0, 2.0), 20))
-        one, other = pulse._clock(), pulse._clock()
-        self.assertTrue(one is None or 0 <= one[0] <= one[1] <= other[1])
+
+    def test_the_clock_of_this_computer_sees_that_somebody_works(self):
+        began = time.monotonic()
+        one, worked = pulse._clock(os.getpid()), time.process_time()
+        while time.process_time() < worked + 0.4:  # a busy computer takes longer for it
+            pass
+        took, worked = time.monotonic() - began, time.process_time() - worked
+        other = pulse._clock(os.getpid())
+        share = (other[2] - one[2]) / (other[1] - one[1])
+        self.assertAlmostEqual(worked, share * os.cpu_count() * took, delta=0.15, msg="%s of %s processors in %s seconds" % (share, os.cpu_count(), took))
+        self.assertAlmostEqual(pulse._others(one, other, 0) - 100 * share, pulse._others(one, other), delta=3)
+        if isinstance(one[0], dict):
+            self.assertRegex(pulse.busiest(one, other), "(?i)python", "a Mac says who it was")
+
+    def test_a_program_that_is_gone_or_that_nobody_named_took_nobody_knows_what(self):
+        def gone():  # Windows knows it for as long as somebody here still does
+            with subprocess.Popen([sys.executable, "-c", ""]) as ran:
+                return ran.pid
+        for of in (None, gone()):
+            self.assertIsNone(pulse._clock(of)[2])
+        for one, other in (((1.0, 2.0, None), (2.0, 4.0, 3.0)), ((1.0, 2.0), (2.0, 4.0)), ((1.0, 2.0, 1.0), (2.0, 4.0, None))):
+            self.assertEqual({"others": None}, pulse.beside(one, other))
+
+    def test_what_others_do_for_the_game_on_a_mac_is_no_work_of_others(self):
+        """There a program of the system makes ready what the card draws with, and the system itself works for the card."""
+        def clock(said, all_, seconds):
+            return {**pulse._programs(said), pulse.ALL: all_}, seconds
+        one = clock("""    1   0:05.93 /sbin/launchd
+  143  12:05.93 /System/Library/Frameworks/CoreServices.framework/Support/mds_stores
+ 2210   1:10.00 /Users/x/My games/Godot_mono.app/Contents/MacOS/Godot
+ 2213   0:31,20 /System/Library/Frameworks/Metal.framework/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService
+ 2300 1:00:01.00 /usr/local/bin/dotnet
+ PID TIME
+""", 5000.0, 9000.0)
+        other = clock("""    1   0:05.93 /sbin/launchd
+  143  12:06.03 /System/Library/Frameworks/CoreServices.framework/Support/mds_stores
+ 2210   1:11.20 /Users/x/My games/Godot_mono.app/Contents/MacOS/Godot
+ 2213   0:32,20 /System/Library/Frameworks/Metal.framework/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService
+ 2400   0:00.20 /bin/ps
+""", 5002.9, 9003.0)  # another program has come, and one has gone: what that one worked before was not in these three seconds
+        self.assertEqual({"others": 10}, pulse.beside(one, other, [40.0], brief=True))
+        self.assertEqual({"others": 23}, pulse.beside(one, other, [40.0]), "in a longer time what nobody stands for can be the work of one that has gone")
+        self.assertEqual({"others": 27, "busy": True}, pulse.beside(one, other, [36.0]))
+        self.assertEqual("Godot 40 %, MTLCompilerService 33 %, the system itself 13 %, ps 7 %, mds_stores 3 %", pulse.busiest(one, other))
+        for one, other in (((1.0, 2.0), (2.0, 4.0)), (None, None), (None, other), (one, one)):
+            self.assertEqual("", pulse.busiest(one, other))
 
 
 class TestOneAfterTheOther(Base):

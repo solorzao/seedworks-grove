@@ -100,14 +100,13 @@ class TheClick(Drawn, TalkBase):
         self.assertIn("docs/star/whole.webp", studio_view.seen_on(self.game, "draft", ""))
 
     def test_words_alone_take_nothing(self):
-        for answer in ({"words": "Like an old map."}, {"choice": "none", "words": "Like an old map."}):
-            with self.subTest(answer):
-                qid = self.asked()
-                question.answer(qid, {"look": answer})
-                self.assertEqual((styles.chosen(self.game), styles.star(self.game)), ("", []))
-                question.write(qid)
-                self.assertEqual(self.page(), "Like an old map.")
-                question.close(qid, "Others are drawn.")
+        qid = self.asked()
+        with self.assertRaises(question.Refused):  # for nobody could say which one they mean
+            question.answer(qid, {"look": {"words": "Like an old map."}})
+        question.answer(qid, {"look": {"choice": "none", "words": "Like an old map."}})
+        self.assertEqual((styles.chosen(self.game), styles.star(self.game)), ("", []))
+        question.write(qid)
+        self.assertEqual(self.page(), "Like an old map.")
 
     def test_a_picture_is_never_taken_without_its_style_nor_in_one_that_was_not_shown(self):
         qid = self.asked()
@@ -231,7 +230,7 @@ class TheRoutes(Drawn, RouteBase):
         code, _, raw = self.ask("POST", "/api/wish", {"project": "demo", "kind": "wish", "text": "As real as it gets.", "title": "", "about": wish.REAL})
         self.assertEqual((code, real()), (200, "asked"))
         shown = {"project": "demo", "state": question.OPEN, "asked": "2999", "texts": {question.SCENE: "1"}}
-        self.assertEqual(studio_view._with_real({}, self.game, "demo", [shown], [])["real"], "", "the scene waits for their word")
+        self.assertEqual(studio_view._with_real({}, self.game, "demo", [], [shown], [])["real"], "", "the scene waits for their word")
         view.write_text("_space = new Space();", encoding="utf-8")
         self.assertEqual(real(), "", "it can be drawn in that look itself")
         view.unlink()

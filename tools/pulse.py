@@ -358,36 +358,93 @@ def card(game_dir):
         "computer": {"name": newest.get("computer", ""), "card": newest.get("card", ""), "real_card": newest.get("real_card") is True} if newest else None}
 
 
-def _clock():
-    """(seconds that the processors of this computer have worked, seconds that there were) since it was started, or None where nobody can say it."""
-    with contextlib.suppress(OSError, ValueError, AttributeError, IndexError):
+PROGRAMS = ["/bin/ps", "-A", "-ww", "-o", "pid=", "-o", "time=", "-o", "comm="]  # a Mac's, and what it says: "  143  12:05.93 /usr/libexec/logd"
+ALL, NOBODY = (0, ""), (0, "the system itself")  # the second: what no program there stands for, the system's own work and that of programs that have gone meanwhile
+SHADERS = "MTLCompilerService"  # a Mac has this program make ready what somebody else's pictures are drawn with
+
+
+def _clock(of=None):
+    """(what the processors of this computer have worked, what time there was for it, what the program with the number `of` has worked of it) since it was started, in
+    seconds or parts of them, or None where nobody can say it. On a Mac the first is {program: its seconds}, for some work there for the one that is timed (`_others`)."""
+    with contextlib.suppress(OSError, ValueError, AttributeError, IndexError, subprocess.SubprocessError):
         import ctypes
         if os.name == "nt":
             idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
             if not ctypes.WinDLL("kernel32").GetSystemTimes(*map(ctypes.byref, (idle, kernel, user))):
                 return None
-            return kernel.value + user.value - idle.value, kernel.value + user.value  # the kernel's has the idle one in it
+            return kernel.value + user.value - idle.value, kernel.value + user.value, _worked_on_windows(of)  # the kernel's has the idle one in it
         if sys.platform == "darwin":
             system, ticks, count = ctypes.CDLL("/usr/lib/libSystem.dylib"), (ctypes.c_uint * 4)(), ctypes.c_uint(4)  # user, system, idle, nice
             if system.host_statistics(system.mach_host_self(), 3, ticks, ctypes.byref(count)):
                 return None
-            return sum(ticks) - ticks[2], sum(ticks)
-        ticks = [int(one) for one in Path("/proc/stat").read_text(encoding="ascii").split("\n", 1)[0].split()[1:9]]
-        return sum(ticks) - ticks[3] - ticks[4], sum(ticks)
+            programs = _programs(subprocess.run(PROGRAMS, capture_output=True, text=True, errors="replace", timeout=20, check=True).stdout)
+            return {**programs, ALL: (sum(ticks) - ticks[2]) / 100}, sum(ticks) / 100, next((seconds for (number, _), seconds in programs.items() if number == of), None)
+        ticks, own = [int(one) for one in Path("/proc/stat").read_text(encoding="ascii").split("\n", 1)[0].split()[1:9]], None
+        with contextlib.suppress(OSError):  # one that is gone
+            own = sum(map(int, Path("/proc/%s/stat" % of).read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[11:13])) if of else None
+        return sum(ticks) - ticks[3] - ticks[4], sum(ticks), own
 
 
-def _others(one, other, own):
-    """Percent of the processor that others took between these two, when the game took `own` of it. None when nobody can say it."""
-    if not one or not other or other[1] <= one[1] or own is None:
+def _worked_on_windows(of):
+    """What the program with this number has worked, in the parts of a second in which Windows says all of it, or None when it is gone."""
+    import ctypes
+    kernel32, times = ctypes.WinDLL("kernel32"), [ctypes.c_ulonglong() for _ in range(4)]  # when it began and ended, the system's work for it, its own
+    kernel32.OpenProcess.restype, kernel32.OpenProcess.argtypes = ctypes.c_void_p, (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+    kernel32.GetProcessTimes.argtypes, kernel32.CloseHandle.argtypes = (ctypes.c_void_p, *[ctypes.c_void_p] * 4), (ctypes.c_void_p,)
+    program = kernel32.OpenProcess(0x1000, False, of) if of else None  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not program:
         return None
-    return round(max(0.0, 100.0 * (other[0] - one[0]) / (other[1] - one[1]) - own))
+    try:
+        return times[2].value + times[3].value if kernel32.GetProcessTimes(program, *map(ctypes.byref, times)) else None
+    finally:
+        kernel32.CloseHandle(program)
 
 
-def beside(one, other, own):
+def _programs(said):
+    """{(its number, its name): the seconds that it has worked}, out of what PROGRAMS says."""
+    found = {}
+    for number, time_, name in (line.split(None, 2) for line in said.splitlines() if len(line.split(None, 2)) == 3):
+        seconds = 0.0
+        for part in time_.replace(",", ".").split(":"):
+            seconds = 60 * seconds + float(part)
+        found[int(number), name.strip().rpartition("/")[2]] = seconds
+    return found
+
+
+def _worked(one, other):
+    """{program: the seconds that it worked between these two clocks}. Where nobody tells them apart, it is ALL of them."""
+    if not isinstance(one[0], dict):
+        return {ALL: other[0] - one[0]}
+    each = {program: max(0.0, seconds - one[0].get(program, 0.0)) for program, seconds in other[0].items() if program != ALL}
+    return {**each, NOBODY: max(0.0, other[0][ALL] - one[0][ALL] - sum(each.values()))}
+
+
+def _others(one, other, own=None, brief=False):
+    """Percent of the processor that others took between these two, when the game took `own` of it, or as much as both clocks say of it. None when nobody can say it."""
+    if not one or not other or other[1] <= one[1]:
+        return None
+    if own is None and None not in (*one[2:3], *other[2:3]) and len(one) == len(other) == 3:
+        own = 100.0 * (other[2] - one[2]) / (other[1] - one[1])
+    if own is None:
+        return None
+    took = sum(seconds for program, seconds in _worked(one, other).items() if program[1] != SHADERS and not (brief and program == NOBODY))
+    return round(max(0.0, 100.0 * took / (other[1] - one[1]) - own))
+
+
+def beside(one, other, own=(), brief=False):
     """What a line says of the other programs: what they took between these two clocks, and whether that was so much that its times do not count.
-    own: what the game took in each second."""
-    others = _others(one, other, statistics.fmean(own) if own else None)
+    own: what the game took in each second, if the clocks do not say it. brief: there was only a second between them, in which hardly a program comes and goes. What a
+    Mac's system did itself was its work for the card then, and that is the game's."""
+    others = _others(one, other, statistics.fmean(own) if own else None, brief)
     return {"others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
+
+
+def busiest(one, other, most=5):
+    """Who worked most between these two clocks, "mds_stores 41 %, Godot 20 %", or "" where nobody tells them apart."""
+    of_each = {}
+    for (_, name), seconds in (_worked(one, other) if one and other and other[1] > one[1] else {}).items():
+        of_each[name] = of_each.get(name, 0) + 100.0 * seconds / (other[1] - one[1])
+    return ", ".join("%s %d %%" % (name, round(of_each[name])) for name in sorted(of_each, key=of_each.get, reverse=True)[:most] if name and of_each[name] >= 0.5)
 
 
 def _step_back():
@@ -458,9 +515,9 @@ def _over_and_over(godot, work, values, also, report):
     rounds, ran = max(ROUNDS, math.ceil(GOES_ON * 3600 / values.ticks)), None
     while not ran:
         _wait_for_them(report)
-        ran = _undisturbed(_godot_line(godot, work, "--fixed-fps", "60", [f"--rounds={rounds}", f"--until={values.ticks}", f"--seconds={AT_MOST}"]), work, AT_MOST + 120, values.listen, also)
+        ran = _undisturbed(_godot_line(godot, work, "--fixed-fps", "60", [f"--rounds={rounds}", f"--until={values.ticks}", f"--seconds={AT_MOST}"]), work, AT_MOST + 300, values.listen, also)
     problem = values.verdict(ran)
-    made = None if problem else growth.of_rounds(ran.out, *_least())
+    made = None if problem else growth.of_rounds(ran.out, values.ticks, *_least())
     report("Whether it needs more with every minute one plays, nobody can say: %s" % (problem or "this computer was too slow for it") if not made else
            "Played it over and over, %s times, %s minutes of play. %s" % (made["rounds"], made["minutes"], growth.in_words(made)))
     return made or {"memory": None}
@@ -622,7 +679,7 @@ def told(game_dir):
     lines.append("Memory: %s, and %s on the graphics card. The code throws away %s a second" % (many(line.get("memory"), " MB"), many(line.get("graphics"), " MB"), many(line.get("garbage"), " KB")))
     grows = _growth(all_of(game_dir), its["for"])[0]
     if grows:
-        lines.append("%s, %s: %s" % ("The same recording %s times over" % grows["grows"]["rounds"] if grows["by"] == "studio" else "While somebody played",
+        lines.append("%s, %s: %s" % ("The same recording %s times over" % grows["grows"].get("rounds") if grows["by"] == "studio" else "While somebody played",
                                      "%s minutes of play" % weight.number(grows["grows"]["minutes"]), growth.in_words(grows["grows"])))
     disk = its["disk"]
     lines.append("On the disk: %s MB (%s). Beside it %s MB that the studio works with%s" % (

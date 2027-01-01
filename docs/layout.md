@@ -92,6 +92,8 @@ templates/
   sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
                              place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
                              with a stand-in that plays it (Assets/Sim). It stands on the kit of the game
+  town/                      a small town, whole and to be played: streets, people who live by the hour, a house with a room that is a file of its own, a clock to set, a book with a map.
+                             `tools/sketch.py town` lays it over the copy of a sketch, and `tools/kit.py example` prints it for whoever builds a town in a game
   scene/                     one moment of a game in three dimensions, in the kit's own calls: what the `designer` begins with, and in `sample/` what the
                              studio's own examples of the styles are made from
   grown/                     what a game that grows out of its sketch has in place of Pong's tests, and speaks of no game yet
@@ -106,7 +108,7 @@ tools/
   older.py                   what every new game has, for a game that began earlier: asks the person once, and lays it into the copy of its ticket (C25, C12)
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
-  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, and what there is to go by while nobody has answered the first form (C1, C12)
+  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, which one is there, a small town to begin one with, and what there is to go by while nobody has answered the first form (C1, C12)
   grow.py                    lays what the sketch has into the copy of the first ticket that builds something, under the game's own names (C12, C5)
   breaks.py                  breaks one place of a game's rules at a time and says which of them its tests do not see. (C5)
   breaks.cs                  the switch at each of these places, and the program that plays the tests with it
@@ -115,7 +117,7 @@ tools/
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   mixture.py                 which files two tickets have both changed, and which helpers of the one the other calls: what `worktree.py land` lets a reviewer read (C6)
   goes_on.py                 lets a check that an agent has started go on in the background before its shell ends the command, and shows the same one to whoever asks again
-  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files. `show` makes docs/kit
+  kit.py                     what the kit of a game can do and what stands in the game's own files, a line each, and any one thing of them alone, so that no agent reads whole files. `example` prints a small town whole, and `show` makes docs/kit
   models.py                  what a game is made of, found while it runs: people, animals, buildings, things, drawings, sounds, each with the line that makes it, and its pictures
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
@@ -307,7 +309,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/pointed/<W-id>.webp` | the dashboard (`POST /api/wish`, `kind`: `picture`) | the picture of the game at which the person pointed, with their numbers on it, for the agents who take up that wish (`tools/wish.py show` names it). Also `.jpg`, where the browser writes no WebP. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/styles/<picture>-<style>-<view>.webp` | `tools/styles.py` (`show`, `again`) | what the person chooses the look of their game from: a drawing of `<game>/docs/drafts`, or `scene`, in each style, as `whole`, `evening` and `near`; `now-<style>-1.webp` to `3` are moments of the game itself. Not in git |
-| `<game>/.studio/styles/speed.json` | `tools/styles.py` (`show`), through `tools/speed.py` | how quickly each look runs on this computer, by picture and style: pictures a second, the window, the card, when, and how much other programs took meanwhile. Only where a graphics card draws. Not in git |
+| `<game>/.studio/styles/speed.json` | `tools/styles.py` (`show`, `again`), through `tools/speed.py` | how quickly each look runs on this computer, by picture and style (`now` is the game itself): pictures a second, the window, the card, when, how many seconds it needed until it was ready (`after`), and how much other programs took meanwhile. `busy` and `early` say that it does not count: others took too much, or the card was not ready in time. Only where a graphics card draws. Not in git |
 | `<game>/.studio/styles/drawing.json`, `drawing.txt` | `tools/styles.py` (`show`, `go-on`, `take`) | what was asked for last for the person to choose from: `asked`, each picture with its style, in the order in which they are drawn, and `never`, what could not be drawn. And what the program said that draws them. It holds `drawing.lock` for as long as it is at work, so whoever asks the person knows what is still to come. When the dashboard starts and nobody is at work, it has the rest for an open card drawn on. Not in git |
 | `<game>/.studio/styles.png`, `<game>/.studio/beside.png` | `tools/styles.py` (`show`; `beside`) | the last of these beside each other, for the agent who drew them; and the star above the newest pictures of the game, for whoever builds or checks a piece. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
@@ -463,7 +465,7 @@ both: the log says when something happened, and the files whether it still is so
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
-| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), whether the studio waits for the yes to a plan, and which questions about one it does not wait for (`plans`), whether this computer is kept awake, and when it slept (`awake`), the last call to somebody who is not at the page (`call`), the games for which the studio has nothing left to do while nothing waits for the person (`idle`), since when this server runs (`started`), and how the newer one stands that is to take its place (`new_page`). Of each game in `games` also its look: the star (`star`), its own moments in other styles and whether the person can wish to see it as real as it gets (`styles`), and how a game that began before there were styles gets them (`to_styles`) |
+| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), whether the studio waits for the yes to a plan, and which questions about one it does not wait for (`plans`), whether this computer is kept awake, and when it slept (`awake`), the last call to somebody who is not at the page (`call`), the games for which the studio has nothing left to do while nothing waits for the person (`idle`), since when this server runs (`started`), and how the newer one stands that is to take its place (`new_page`). Of each game in `games` also its look: the star (`star`), its own moments in other styles and whether the person can wish to see it as real as it gets (`styles`), and how a game that began before there were styles gets them (`to_styles`). Of each open question beside it, so that its card stays the one that it is: which of its pictures are still to come (`coming[<question>]`), and how quickly its looks run on this computer (`speeds[<question>]`, from `tools/speed.py`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.webp`. With `&sketch=1` those of its first sketch, out of its copy, and with `&making=T-0001` the newest picture in the copy of a piece that is being made or has stopped on the way (`seen_in` of `tools/studio_view.py`: its `look.png`, or one of `.studio/walk/` or `.studio/moments/`). With `&moment=<id>` the picture of a moment of its story. With `&style=<picture>-<style>-<view>` a picture of it in a style, and with `&star=whole` its star (`tools/styles.py`). With `&slow=1` the slowest moment of the measuring that the card tells of, drawn from its recording when somebody asks for it first: until it is there the answer is 202 |
@@ -555,7 +557,8 @@ at. Then T-0002 is built, reviewed and looked at. It gets no yes and does not la
 into it, which then names the files that a reviewer has to read again. Three tickets at most stand in such a line.
 
 A `sketch` is something to play before there is a plan. `create` lays `templates/sketch/` over the game in its copy, and takes out what
-`AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
+`AWAY.txt` there names. Before anything is written there `python tools/sketch.py town <the game in the copy>` puts a small town in the place of its dot and stars (`templates/town/`).
+`python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
 builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
 saved, or no picture of it lies there; its film may come later. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
 copy of one that is done, and its branch stays. The real game grows out of it: into the copy of the first ticket that builds something `create`
@@ -592,7 +595,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_PULSE` | `tools/godot_run.py` (`play`), `tools/pulse.py` | the file into which the game writes each second how it runs (`Assets/Game/Pulse.cs`), and beside it, when its window is closed, `<the same name>.tape.json`, the recording with the slowest moment |
 | `STUDIO_BOARD` | the dashboard, for a game that it starts | `1`: the board that F1 shows is there from the beginning |
 | `STUDIO_STYLE` | `tools/styles.py` (`again`), for the pictures in which the person compares | the style in which the game draws itself this once (`Assets/Game/Kit/Style.cs`), in place of the one in its `Assets/STYLE.txt` |
-| `STUDIO_CARD` | tests | the name of a graphics card that is pretended, so that `tools/godot_styles.cs` times the looks also where the processor draws. What it says then means nothing |
+| `STUDIO_CARD` | tests | the name of a graphics card that is pretended, so that `tools/godot_styles.cs` and `tools/godot_picture.gd` time the looks also where the processor draws. What they say then means nothing |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_PID` | Claude Code | its process: what waits in the background for a conversation ends when that is gone |

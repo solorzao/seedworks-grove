@@ -11,6 +11,7 @@
 //   public static readonly Land Island = new Land(400, 7, Land.Isle(0, 0, 300, 4), Land.Hill(0, -60, 200, 24), Land.Town(Harbour), Land.Path(3, 42, -26, 80, -40));
 //
 // Streets that begin, end or cross on one another or on a square belong together; where one ends outside one walks on over the land, and a Path may go on.
+// Each house comes from where it stands: one more name changes the front of that one house, and one more street only what is beside it.
 // Walk and Way know the town by themselves, steps and walls too: nothing has to be handed to them. Height is the step that one stands on.
 // Harbour.Houses.Before("the bakery", out x, out z) is in front of its door, Harbour.Houses.By(X, Z) says at whose door somebody stands. _space.Town(Isle.Harbour) draws it.
 
@@ -405,42 +406,79 @@ namespace Game.Sim
 
         private int Any(int what, int many) { return (int)(new Rng(_number * 7919 + what * 104729).NextInt(many)); }
 
+        /// <summary>Each row of houses comes from where its street lies and from nothing else: one more shop changes the front of one house, and one more street only what stands at it.</summary>
         private void Settle(Land land)
         {
-            foreach (Part one in _parts)
-            {
-                if (one.Kind != "shop" && one.Kind != "home" && one.Kind != "tower") continue;
-                Front front = one.Kind == "shop" ? Front.Shop : one.Kind == "home" ? Front.Home : Front.Tower;
-                List<(long Far, Edge Edge, int At)> near = new List<(long, Edge, int)>();
-                foreach (Edge edge in _edges)
-                    for (int i = 0; i < edge.X.Count; i++)
-                        if (!edge.Falls) { long dx = edge.X[i] - one.X, dz = edge.Z[i] - one.Z, far = dx * dx + dz * dz; if (far < 225L * M * M) near.Add((far, edge, i)); }
-                near.Sort((a, b) => a.Far.CompareTo(b.Far));
-                bool stands = false;
-                foreach ((long _, Edge edge, int at) in near)
-                    if (stands = edge.X.Count > 9 && Stand(edge, edge.X[at], edge.Z[at], edge.OutX[at], edge.OutZ[at], front == Front.Tower ? 5000 : 5200, front == Front.Tower ? 5000 : 5400, one.Name, front)) break;
-                if (!stands) throw new InvalidOperationException("there is no room for " + one.Name + " at a street or a square near " + one.X / M + ", " + one.Z / M + ": name a place beside one of them, farther from what has a name already");
-            }
-            foreach (Edge edge in _edges)
-            {
-                if (edge.Falls || edge.X.Count < 10) continue;
-                int many = edge.X.Count - 1;
-                long all = Long(edge.X[many] - edge.X[0], edge.Z[many] - edge.Z[0]), dx = edge.X[many] - edge.X[0], dz = edge.Z[many] - edge.Z[0];
-                for (long at = 0; at < all;)
-                {
-                    int wide = 3900 + Any(_built.Count * 3, 18) * 100, deep = 4800 + Any(_built.Count * 3 + 1, 12) * 100, took = 0;
-                    foreach ((int w, int d) in new[] { (wide, deep), (wide, 3900), (3500, deep), (3500, 3600) })
-                    {
-                        long middle = at + w / 2;
-                        if (middle + w / 2 > all + 900) continue; // it may stand out a little at the corner of a bend
-                        if (!Stand(edge, edge.X[0] + (int)(dx * middle / all), edge.Z[0] + (int)(dz * middle / all), edge.OutX[0], edge.OutZ[0], w, d, null,
-                            edge.Of.Square && Any(_built.Count * 3 + 2, 100) < 60 || Any(_built.Count * 3 + 2, 100) < 12 ? Front.Shop : Front.Home)) continue;
-                        took = w; break;
-                    }
-                    at += took > 0 ? took : 200;
-                }
-            }
+            foreach (Part one in _parts) if (one.Kind == "tower") Rises(one);
+            foreach (Edge edge in _edges) Row(edge, true);
+            foreach (Edge edge in _edges) Row(edge, false); // and what fits into the gaps
+            foreach (Part one in _parts) if (one.Kind == "shop" || one.Kind == "home") Moves(one);
             _houses = new Spots(0, _built.ToArray());
+        }
+
+        private void Row(Edge edge, bool first)
+        {
+            if (edge.Falls || edge.X.Count < 10) return;
+            long dx = edge.X[^1] - edge.X[0], dz = edge.Z[^1] - edge.Z[0], all = Long(dx, dz);
+            for (long at = 0; at < all;)
+            {
+                int number = _number + (Math.Abs(edge.X[0] / M) * 37 + Math.Abs(edge.Z[0] / M) * 61) % 1000 + (int)(at / 3500); // two that stand side by side never have the same
+                int wide = 3900 + Any(number * 3, 18) * 100, deep = 4800 + Any(number * 3 + 1, 12) * 100, took = first ? wide : 200;
+                Front front = Any(number * 3 + 2, 100) < (edge.Of.Square ? 60 : 12) ? Front.Shop : Front.Home;
+                foreach ((int w, int d) in first ? new[] { (wide, deep), (wide, 3900) } : new[] { (wide, deep), (wide, 3900), (3500, deep), (3500, 3600) })
+                {
+                    long middle = at + w / 2;
+                    if (middle + w / 2 > all + 900) continue; // it may stand out a little at the corner of a bend
+                    if (!Stand(edge, edge.X[0] + (int)(dx * middle / all), edge.Z[0] + (int)(dz * middle / all), edge.OutX[0], edge.OutZ[0], w, d, null, front, number)) continue;
+                    took = w; break;
+                }
+                at += took;
+            }
+        }
+
+        private static InvalidOperationException Nowhere(Part one)
+        {
+            return new InvalidOperationException("there is no room for " + one.Name + " at a street or a square near " + one.X / M + ", " + one.Z / M + ": name a place beside one of them, farther from what has a name already");
+        }
+
+        /// <summary>A tower stands at the edge that is nearest to its place.</summary>
+        private void Rises(Part one)
+        {
+            List<(long Far, Edge Edge, int At)> near = new List<(long, Edge, int)>();
+            foreach (Edge edge in _edges)
+                for (int i = 0; i < edge.X.Count; i++)
+                    if (!edge.Falls) { long dx = edge.X[i] - one.X, dz = edge.Z[i] - one.Z, far = dx * dx + dz * dz; if (far < 225L * M * M) near.Add((far, edge, i)); }
+            near.Sort((a, b) => a.Far.CompareTo(b.Far));
+            foreach ((long _, Edge edge, int at) in near)
+                if (edge.X.Count > 9 && Stand(edge, edge.X[at], edge.Z[at], edge.OutX[at], edge.OutZ[at], 5000, 5000, one.Name, Front.Tower, _number)) return;
+            throw Nowhere(one);
+        }
+
+        /// <summary>Who has a name lives in the house that stands nearest to there. Only its front becomes another one, and a hut is taken where there is nothing else.</summary>
+        private void Moves(Part one)
+        {
+            int best = -1; long least = 225L * M * M;
+            for (int huts = 0; huts < 2 && best < 0; huts++)
+                for (int i = 0; i < _built.Count; i++)
+                {
+                    if (_built[i].Name != null || huts == 0 && (_built[i].Wide < 3900 || _built[i].Deep < 4500)) continue;
+                    _built[i].Beside(0, _built[i].Deep / 2, out int x, out int z);
+                    long dx = x - one.X, dz = z - one.Z;
+                    if (dx * dx + dz * dz < least) (best, least) = (i, dx * dx + dz * dz);
+                }
+            if (best < 0) throw Nowhere(one);
+            Spot was = _built[best]; Front front = one.Kind == "shop" ? Front.Shop : Front.Home; int door = Door(front, was.Wide, was.Number);
+            foreach (int at in new[] { door, -door, was.Door })
+            {
+                was.Beside(at, was.Deep / 2 + 700, out int x, out int z); // one has to get to its door
+                door = at; if (Off(x, z, 0, out _, out _, out _) <= -500) break;
+            }
+            _built[best] = Spot.Standing(Built.House, one.Name, was.X, was.Z, was.Turn, was.Wide, was.Deep, was.Number, was.Floors, door); Fronts[best] = front;
+        }
+
+        private int Door(Front front, int wide, int number)
+        {
+            return front == Front.Tower ? 0 : front == Front.Shop ? (Any(number + 7, 2) == 0 ? -1 : 1) * (wide / 2 - 850) : (Any(number, 51) - 25) * (wide - 1900) / 50;
         }
 
         private static int Turned(long dx, long dz)
@@ -450,11 +488,10 @@ namespace Game.Sim
             return best;
         }
 
-        private bool Stand(Edge edge, int x, int z, int ox, int oz, int wide, int deep, string name, Front front)
+        private bool Stand(Edge edge, int x, int z, int ox, int oz, int wide, int deep, string name, Front front, int number)
         {
-            int out_ = deep / 2 + 20, number = _built.Count + _number, turn = Turned(-ox, -oz);
+            int out_ = deep / 2 + 20, turn = Turned(-ox, -oz), door = Door(front, wide, number);
             int floors = front == Front.Tower ? 5 : edge.Of.Square ? 3 + Any(number, 2) : 2 + Any(number, 5) / 2;
-            int door = front == Front.Tower ? 0 : front == Front.Shop ? (Any(number + 7, 2) == 0 ? -1 : 1) * (wide / 2 - 850) : (Any(number, 51) - 25) * (wide - 1900) / 50;
             Spot made = Spot.Standing(Built.House, name, x + (int)((long)ox * out_ / M), z + (int)((long)oz * out_ / M), turn, wide, deep, number, floors, door);
             for (int a = -wide / 2 + 120; ; a = Math.Min(wide / 2 - 120, a + 700))
             {
@@ -569,11 +606,11 @@ namespace Game.Sim
                 int right = one.Door > 0 ? -one.Wide / 2 + 600 : one.Wide / 2 - 600;
                 one.Beside(one.Door, one.Deep / 2 + 600, out int dx, out int dz);
                 Off(dx, dz, 0, out Way way, out _, out _);
-                if (way == null || way.Wide < 4 * M || Fronts[i] != Front.Home || Any(i + 500, 100) > 45) continue;
-                for (int k = 0; k < 1 + Any(i + 600, 2); k++)
+                if (way == null || way.Wide < 4 * M || Fronts[i] != Front.Home || Any(one.Number + 500, 100) > 45) continue;
+                for (int k = 0; k < 1 + Any(one.Number + 600, 2); k++)
                 {
                     one.Beside(right + (one.Door > 0 ? 1 : -1) * k * 720, one.Deep / 2 + 380, out int px, out int pz);
-                    if (Free(px, pz, 450) && Off(px, pz, 0, out _, out _, out _) < -250) pots.Add(new Spot(px, pz, Any(i + 700, 360), 100));
+                    if (Free(px, pz, 450) && Off(px, pz, 0, out _, out _, out _) < -250) pots.Add(new Spot(px, pz, Any(one.Number + 700, 360), 100));
                 }
             }
             Pots = new Spots(330, pots.ToArray());
