@@ -1786,7 +1786,7 @@ class TestQuestionsAndWishes(ViewBase):
         running.note(session="s1", since=now, at=now, state="asking", asked=[{"agent": "", "why": "May I run this? " + "x" * 9000}])
         running.pause()
         run = self.build()["run"]
-        self.assertEqual(sorted(run), ["at", "gone", "paused", "said", "since", "state", "stuck", "until", "why"])
+        self.assertEqual(sorted(run), ["at", "gone", "kind", "paused", "said", "since", "state", "stuck", "tool", "until", "why"])
         self.assertEqual((run["state"], run["since"], bool(run["paused"]), run["why"][:15], len(run["why"]) < 4100),
                          ("asking", now, True, "May I run this?", True))
 

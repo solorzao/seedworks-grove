@@ -2136,7 +2136,7 @@ function runStands() {
     if (kind === "limit") return { first: true, head: "Your plan is used up for now", line: [paused ? "" : ["The studio goes on by itself", tries || " when your plan allows it again", ". You need not do anything. Only leave the window of Claude Code open, and this computer on."], over, more] };
     if (kind === "login" || kind === "pay") return { first: true, type: !paused, head: "The studio needs you for a moment", line: [kind === "login" ? "Claude Code is signed out. Type /login in its window, and sign in." : "Your account with Claude has nothing left to spend. See to it in the settings there.", said, over || " Then type this in that window:", more && [more]] };
     if (kind === "error") return { first: true, type: !paused, head: "The studio stands still for now", line: [paused ? "" : ["It tries again by itself", tries || " in a moment", "."], said, more, over || " If this goes on for hours," + open] };
-    return { first: true, type: !paused, head: "The studio has stopped", line: ["Nothing wakes it by itself.", more, paused ? " You hold it too." : " To let it go on," + open] };
+    return { first: true, type: true, head: "The studio has stopped", line: ["Nothing wakes it by itself.", more, paused ? " You hold it too. When you want it to go on, press \u201cLet it go on\u201d, then" + open : " To let it go on," + open] };
   }
   if (gone) return { first: true, type: true, head: "The studio has stopped", line: ["Claude Code was closed", since ? ", or this computer went off. The last sign came " + since : "", ".", more, paused ? " You hold it too. When you want it to go on, press \u201cLet it go on\u201d, then" + open : " To let the studio go on, open Claude Code in its folder and type this:"] };
   if (state === "silent") return { first: true, type: true, head: "Nothing is heard of the studio", line: [since ? "Its last sign came " + since + ". " : "", "Perhaps Claude Code was closed, or this computer slept.", more, (paused ? " You hold it too: nothing new begins until you let it go on." : "") + " If it stays like this," + open] };
@@ -2458,7 +2458,7 @@ let letQuiet = null;
 function callSwitch({ wants, may, phone, quiet, heard }) {
   const on = wants && heard && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, or once more when the studio stands, and only while this page is open in a tab.";
   if (!letQuiet || letQuiet.now !== quiet) letQuiet = Object.assign(writer("btn small", "calls/quiet", quiet ? "At any hour again" : "Not between 10 pm and 8 am", () => setCalls(quiet ? "quiet-off" : "quiet-on")), { now: quiet });
-  return [el("h3", "", "Tell me when there is something to play or to answer, or when the studio stands"),
+  return [el("h3", "", "Tell me when there is something to play or to answer"),
     el("p", "", may === "never" ? "This browser cannot show messages of this page."
       : on ? "This browser shows you a message when there is something new to play, when everything waits for your answer, or when the studio stands still. " + always
       : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page and allow \u201cnotifications\u201d there, or look for that word in the settings of the browser. Then load the page again."
