@@ -859,6 +859,36 @@ class LineTests(Repos):
         self.code_of("T-0002", "Wider wide paddle, mended")
         self.assertNotIn("since it was reviewed", self.yes("update", "T-0002"), "all of it is reviewed anew")
 
+    def test_a_yes_waits_until_what_has_landed_before_it_is_in_the_copy(self):
+        """qa looks at T-0002 while T-0001 is mended and lands. What lands then nobody would have seen together."""
+        self.line()
+        self.code_of("T-0002", "Wider wide paddle")
+        self.move("T-0002", "qa")
+        self.move("T-0001", "building")
+        self.code_of("T-0001", "red ball, mended")
+        self.lands("T-0001")
+        for role in ("qa", "human"):
+            said = self.no("verify", "T-0002", role=role, says="T-0001, which it was begun on, has landed since, and its copy does not have that yet")
+        self.assertIn("The log has no review of T-0002 as it is now, so a reviewer reads all of it.", self.typed(re.search(r"python tools/worktree.py update .*", said)[0]))
+        self.lands("T-0002")
+
+    def test_a_file_of_the_project_that_both_have_changed_is_read_again_too(self):
+        def sets(tid, old, new):
+            self.change(self.copy_of(tid), "project.godot", old, new)
+        self.commit_in_game({"project.godot": "first=1\n" + "\n" * 8 + "last=1\n"})
+        self.with_tests("T-0001", "red ball")
+        self.code_of("T-0001", "red ball")
+        self.with_tests("T-0002", "wide paddle", after="T-0001")
+        self.yes("update", "T-0002")
+        sets("T-0002", "last=1", "last=2")
+        self.code_of("T-0002", "wide paddle")
+        self.reviewed("T-0002")
+        self.move("T-0001", "building")
+        sets("T-0001", "first=1", "first=2")
+        self.code_of("T-0001", "red ball, mended")
+        self.lands("T-0001")
+        self.assertRegex(self.yes("update", "T-0002"), r"A reviewer reads it again:  git diff .* -- games/pong/project\.godot")
+
     def test_a_line_ends_with_the_third(self):
         self.line()
         self.no("create", "T-0004", "--after", "T-0003", says="T-0001, T-0002, T-0003 stand in one line already, and it ends there. When T-0001 has landed")

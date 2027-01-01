@@ -2434,15 +2434,18 @@ def bring_before(place, copy, tip, main, otherwise):
 def to_read_again(place, copy, tip, main):
     """What has come into the game of a ticket since a reviewer has read it, and which files of it nobody has read as they are now: those that the
     ticket has changed too. The rest was read with the ticket that brought it. Whether both still go together is for the checks and for qa's look:
-    no list of files can say that. "" when there is no such review, when a builder has saved after it, or when nothing came."""
+    no list of files can say that. "" before it is handed over, and when nothing came."""
     tid, saved = copy.ticket, saves(place)
+    if stage_of(place, tid) not in MAY_LAND:
+        return ""
     read = ([str(data_of(e).get("commit")) for e in kept_events(place) if e.get("ticket") == tid and e.get("actor") == "reviewer" and data_of(e).get(
         "commit") and str(e.get("summary")).startswith("review verdict")] or [""])[-1]
     read = commit_of(place.top, read) if re.fullmatch("[0-9a-f]{7,64}", read) else None
-    if stage_of(place, tid) not in MAY_LAND or not read or not holds(place.top, tip, read) or any(
+    if not read or not holds(place.top, tip, read) or any(
             commit.id in saved and role_for(commit, saved) == "builder" and ticket_for(commit, saved) == tid for commit in own_commits(place, tip, main, read)):
-        return ""
-    came = [change.path for change in between(place.top, read, tip) if re.match("Assets/(?!Tests/)", in_game(place, change.path)) and not change.path.endswith(BESIDE)]
+        return "The log has no review of %s as it is now, so a reviewer reads all of it." % tid
+    came = [change.path for change in between(place.top, read, tip) if re.match(r"Assets/(?!Tests/)|[^/]+\.(godot|csproj)$", in_game(place, change.path))
+            and not change.path.endswith(BESIDE)]
     if not came:
         return ""
     waits = [commit_of(place.top, "refs/heads/" + copy_for(place, one).branch) for one in waits_for(place, tid)[:1]]
@@ -2652,6 +2655,12 @@ def _to_say_yes_to(place, tid, otherwise):
         raise Stop("in the copy of %s nothing is saved that %s does not have, so there is nothing to say yes to."
                    % (tid, place.branch))
     nothing_outside(place, tid, otherwise)
+    after, landed = begun_after(kept_events(place)).get(tid, ("", False))
+    came = [str(data_of(e).get("commit")) for e in kept_events(place) if landed and e.get("type") == "ticket.landed" and e.get("ticket") == after]
+    there = commit_of(place.top, came[-1]) if came else None
+    if there and holds(place.top, main, there) and not holds(place.top, tip, there):  # it may have landed while qa looked at an older one in this copy
+        raise Stop("%s, for %s, which it was begun on, has landed since, and its copy does not have that yet. Bring it in, and look "
+                   "again:  %s" % (otherwise, after, command(place, "update", tid)))
     if not asks_the_same(place, tid, tip, main):
         raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
                    "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))

@@ -416,8 +416,8 @@ def _of_game(view, asked, slug, title, state, folder):
         whole = next((t for t in sound if folder and t["request_ref"] and t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready", *BEGUN)
                       and free(t["id"]) and older.comes_with(folder, t)), None)
         alone = bool(whole) and whole["stage"] not in BEGUN
-        if alone:  # what is begun already ends first
-            busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) for t in sound)
+        if alone:  # what is begun already ends first, but for what waits itself: that may be for this one
+            busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
         add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
                     "The skill build with %(place)s %(ids)s" + "".join(
