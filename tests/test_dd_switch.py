@@ -344,6 +344,8 @@ class PageTests(PageCase):
         code = "const d = drawn('plans'); find(d, 'plans/set').on.click({ detail: 0 }); return [said(d), sent.pop()];"
         off, on = self.ask([self.studio(None, plans={"at_once": at_once, "begun": []}) for at_once in (False, True)], code)
         self.assertIn("builds nothing of it before your yes", off[0])
+        self.assertIn("its plan: how the game works, and what is built first", off[0])
+        self.assertIn("You can take this back here at any time", off[0])
         self.assertIn("begins with the plan of a game at once", on[0])
         for words, _ in (off, on):
             for part in ("You still see each plan here", "some of the work was for nothing", "The four big decisions, new wishes and experiments still wait for your yes"):
