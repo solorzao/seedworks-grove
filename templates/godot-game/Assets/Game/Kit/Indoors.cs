@@ -40,7 +40,7 @@ namespace Game.Runtime
         private DirectionalLight3D _ray, _fill;
         private (Godot.Environment.BGMode Mode, Color Color, bool Fog) _open;
         private ShaderMaterial _view, _flames;
-        private float _lit, _heads;
+        private float _lit;
         private int _inside = -9;
 
         // ---- what is called
