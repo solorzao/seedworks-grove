@@ -154,8 +154,8 @@ there.
 **How it runs.** Each game has a card with five numbers: how many pictures a second it shows, how much of the processor and of the graphics card it
 takes, how much memory, and how much room on the disk. The studio measures with every piece that comes into the game, and the game measures itself while you
 play it. There you can watch the numbers move while you play. You say whether a game shall run on a small laptop, an ordinary
-computer or a computer for games. When it takes more than such a computer has, the studio finds out why and makes it lighter, and asks you only when the game
-would lose something that you wanted. How fast it is, only a computer with a graphics card can say: on another one the card says "not measured here".
+computer or a computer for games. When it takes more than such a computer has, or more and more of it the longer one plays, the studio finds out why and makes
+it lighter, and asks you only when the game would lose something that you wanted. How fast it is, only a computer with a graphics card can say: on another one the card says "not measured here".
 
 **While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning. When all that is left
 waits for you, the computer may fall asleep after an hour, and goes on when you come back.

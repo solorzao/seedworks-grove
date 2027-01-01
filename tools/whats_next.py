@@ -575,7 +575,9 @@ def _of_game(view, asked, slug, title, state, folder):
                 "None stays in the backlog: ready, or blocked with what is in the way")
     heavy = _guarded(lambda: weight.due(folder)) if folder and planned else []
     if heavy:  # no click is needed for it, as for a red check
-        add("heavy", sorted(one["what"] for one in heavy), "Find out why your game takes so much of the computer, and make it lighter",
+        more = all(one["what"] in weight.GROWTH for one in heavy)
+        add("heavy", sorted(one["what"] for one in heavy), "Find out why your game needs more and more the longer one plays, and mend it" if more else
+            "Find out why your game takes so much of the computer, and make it lighter",
             "python tools/weight.py mend %s writes the ticket, with what was measured, where, and since which piece. Commit it with log/events.jsonl, and `build` names it. "
             "What is being built goes on beside it" % place)
     uncut = _uncut(folder, tickets["list"], old) if planned and state["gates"]["stages"][map_schema.STAGES[1]]["state"] == "approved" and free(PLACES) else {}
