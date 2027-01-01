@@ -416,7 +416,7 @@ public sealed partial class KeysTest : SceneTree
             Mouse(Vector2.Zero); await Frames(2);
             await Offers(() => Tap(Key.Key2), "choose", 2);
             await Offers(() => Tap(Key.Kp1), "choose", 1);
-            await Offers(() => Mouse(new Vector2(480, 370) / 960f * window.X), "over", 2);
+            await Offers(() => Mouse(window * 0.5f + new Vector2(0, 100) * Mathf.Min(window.X / 960f, window.Y / 540f)), "over", 2);
             await Offers(() => { Button(true); Button(false); }, "choose", 2);
             await Offers(() => Tap(Key.J), "journal", 1);
             await Offers(() => { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.LeftShoulder, Pressed = down }); }, "journal", 1);
@@ -738,7 +738,7 @@ public sealed partial class KeysTest : SceneTree
             ends[past] = string.Join(" ", all.Select(at => $"{at.X:0.00},{at.Y:0.00},{at.Z:0.00}").Append("holds " + girl.Hand.GetChildCount()));
             space.Free();
         }
-        if (ends[0] != ends[1]) GD.Print(ends[0], "\n", ends[1]);
+        if (ends[0] != ends[1]) GD.Print(ends[0], " but ", ends[1]);
         return ends[0] == ends[1] && ends[0].EndsWith("holds 1");
     }
 

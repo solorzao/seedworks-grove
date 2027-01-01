@@ -258,7 +258,7 @@ namespace Game.Runtime
         /// <summary>Words on the map, with a little paper around each letter.</summary>
         private static void Name(Ink ink, string words, float x, float y, float size)
         {
-            for (int i = 0; i < 8; i++) ink.Say(words, x + 1.5f * Mathf.Cos(i * 0.785f), y + 1.5f * Mathf.Sin(i * 0.785f), size, new Color(ink.Paper.Lightened(0.2f), 0.55f), 0.5f);
+            ink.Halo(words, x, y, size, new Color(ink.Paper.Lightened(0.2f), 0.85f), 0.5f);
             ink.Say(words, x, y, size, ink.Dark, 0.5f);
         }
 
