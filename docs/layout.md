@@ -50,7 +50,8 @@ studio.json                  the versions of the studio and of Godot, the budget
 catalog/
   game-map.json              the parts a small game needs, by stage, the same for every game (C28)
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
-  fonts.json                 the fonts that a game can have, and the mood of each. Those and their licences lie in fonts/ (tools/letters.py)
+  fonts.json                 the fonts that a game can have, and the mood of each (tools/letters.py)
+  fonts/                     these fonts, each as its makers gave it out, with its licence
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
