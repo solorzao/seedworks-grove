@@ -388,16 +388,16 @@ def go_on():
 def plans_at_once(events=None):
     """Has the person decided that a studio that works by itself begins with a plan before their yes to it? None when they never said anything.
     events: the log, for who has read it already."""
-    return _said_last("plans.set", "at_once", lambda value: isinstance(value, bool), events)
+    return _said_last("plans.set", events)
 
 
 def awake(events=None):
     """Whether this computer is kept awake while the studio works, as the person has said: one of AWAKE. "on" when they never said anything, for
     whoever starts the studio and goes to bed expects it."""
-    return _said_last("awake.set", "how", lambda value: isinstance(value, str) and value in AWAKE, events) or "on"
+    return _said_last("awake.set", events, "how", lambda value: isinstance(value, str) and value in AWAKE) or "on"
 
 
-def _said_last(kind, key, sound, events):
+def _said_last(kind, events, key="at_once", sound=lambda value: isinstance(value, bool)):
     """What the person has said last in an event of this kind, None when they never did."""
     return next((e["data"][key] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
                  and e.get("actor") == "human" and isinstance(e.get("data"), dict) and sound(e["data"].get(key))), None)

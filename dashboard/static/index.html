@@ -1918,11 +1918,7 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
 });
 
-/* Whether the studio waits for the person's yes to the plan of a game: for every game, and theirs alone to say (tools/running.py, `plans`). */
-const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions, new wishes and experiments still wait for your yes.";
-const plansSaid = el("div", "answer");
-let letBegin = null;
-/* And whether this computer is kept awake meanwhile (`awake`). One more button says whether also on battery, where that matters. */
+/* Whether this computer is kept awake while the studio works (tools/running.py, `awake`): it stands beside the switch for plans. One more button says whether also on battery, where that matters. */
 let letSleep = { of: "" };
 const sleepSet = (key, how, label) => writer("btn small", key, label, () => send("/api/run", { do: "awake-" + how }, { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} }));
 function awakeSwitch({ how, state }) {
@@ -1935,6 +1931,11 @@ function awakeSwitch({ how, state }) {
     off || state === "cannot" ? null : el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour."),
     el("div", "acts", letSleep.acts)];
 }
+
+/* Whether the studio waits for the person's yes to the plan of a game: for every game, and theirs alone to say (tools/running.py, `plans`). */
+const STILL_ASKED = "You still see each plan here, and can change it at any time. If you do not like one, some of the work was for nothing. The four big decisions, new wishes and experiments still wait for your yes.";
+const plansSaid = el("div", "answer");
+let letBegin = null;
 section("plans", () => studio.plans ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, awake }) => {
   onPlanCard();
   if (!letBegin || letBegin.at_once !== at_once) letBegin = Object.assign(writer("btn small", "plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", () => send("/api/run", { do: at_once ? "plans-ask-first" : "plans-at-once" },

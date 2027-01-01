@@ -473,7 +473,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `AI_AGENT` | Claude Code | its version, which `tools/setup_computer.py` looks at |
 | what other makers' agents set | those agents | `OTHER_AGENTS` in `tools/factory_common.py`: the guards do not run for them, so the tools refuse them what they refuse a session without guards |
-| `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, and whether there is a screen on Linux |
+| `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, whether there is a screen on Linux, and who keeps it awake there |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 
 An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
