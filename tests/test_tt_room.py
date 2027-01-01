@@ -305,6 +305,13 @@ class TestTheRoom(PageCase):
         before, asked, hidden, spots = self.ask([self.studio()], code)[0]
         self.assertEqual((before, asked, hidden, spots), ([1, False, True], 2, True, 1))
 
+    def test_a_pin_comes_with_the_click_so_no_finger_presses_what_moves_under_it(self):
+        code = test_qx_models.TestAPictureThatIsNotThere.FIGURE + """const none = hold.kids.find((k) => k.tag === "p"), at = (x) => ({ button: 0, pointerId: 1, clientX: x, clientY: 50, target: hold }); none.hidden = true; none.contains = () => false;
+            hold.setPointerCapture = () => {}; find([node], "again/demo/hanne/").contains = () => false; hold.kids[0].kids[0].getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }); hold.clientWidth = 100;
+            const { pointerdown, pointermove, pointerup, click } = hold.on; pointerdown(at(50)); pointerup(at(50)); const before = spots.length; click(at(50)); const after = spots.slice();
+            pointerdown(at(50)); pointermove(at(90)); pointerup(at(90)); click(at(90)); return [before, after, spots.length];"""
+        self.assertEqual(self.ask([self.studio()], code)[0], [0, [[.5, .5]], 1], "the end of a turn is no click")
+
     def test_why_there_is_nothing_to_see_is_what_the_tool_said(self):
         view = self.room([])
         view["games"][0]["models"]["why"] = "It paints everything with plain shapes."

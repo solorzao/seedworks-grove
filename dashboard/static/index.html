@@ -3005,7 +3005,7 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
   hold.classList.toggle("still", turn.steps < 2);
   for (const [k, v] of Object.entries({ role: "slider", "aria-label": label + ". Turn it with the arrow keys." + (onSpot ? " Enter sets a pin." : ""), "aria-valuemin": 0, "aria-valuemax": Math.max(1, turn.steps - 1), "aria-valuenow": 0 })) hold.setAttribute(k, v);
-  let from = null;
+  let from = null, still = false;
   hold.addEventListener("pointerdown", (e) => {
     if (e.button || again.contains(e.target)) return;
     turn.stop();
@@ -3020,10 +3020,11 @@ function figure(slug, m, version, turn, label, onSpot) {
     const to = from.at + TURNS * Math.round(by / hold.clientWidth * turn.steps * 0.8);
     if (turn.steps > 1 && (turn.pose || ((to % turn.steps) + turn.steps) % turn.steps !== turn.at)) turn.to(to);
   });
-  hold.addEventListener("pointerup", (e) => {
-    const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
-    from = null;
-    if (was && !was.moved && onSpot && here(x, y)) onSpot(x, y);
+  hold.addEventListener("pointerup", () => { still = !!from && !from.moved; from = null; });
+  hold.addEventListener("click", (e) => {  // not before: a pin brings its field into view, and the click of a finger would fall on what has moved under it
+    const box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+    if (still && onSpot && here(x, y)) onSpot(x, y);
+    still = false;
   });
   hold.addEventListener("pointercancel", () => { from = null; });
   hold.addEventListener("keydown", (e) => {
