@@ -464,7 +464,7 @@ public sealed partial class KeysTest : SceneTree
             GD.Print("a standing foot moved by ", slid, " at most, a stepping one by ", most);
             Look("who walks has always one foot that stands still on the ground", slid < 0.015f && most > 0.06f && sunk >= 0f);
             float off = 0f, drag = 0f, even = 0f;
-            foreach (float pace in new[] { 1f, 1.0125f }) // with the second one she turns around just when one leg is far behind
+            foreach (float pace in new[] { 1f, 1.0125f, 0.8134f }) // with the last two she turns around just when one leg is far behind
             {
                 Figure climber = space.Figure(Build.Child, 4); climber.Ground = (x, z) => 0.5f * z + 0.1f * Mathf.Sin(x);
                 for (int i = 0; i < 700; i++) // up a hill, down again, across it, and then along a jetty above it
@@ -479,7 +479,7 @@ public sealed partial class KeysTest : SceneTree
                 }
             }
             GD.Print("on a slope a standing foot moved by ", drag, " at most and was ", off, " off the ground, on a jetty ", even);
-            Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.02f && off < 0.035f && even < 0.035f);
+            Look("who climbs a hill stands on it with each foot, and on a jetty stands even", drag < 0.005f && off < 0.005f && even < 0.035f);
             string Wears(int number, int parts) // the colours of the coat, and with 2 also those of the head
             {
                 Figure one = space.Figure(Build.Grown, number);

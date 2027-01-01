@@ -124,7 +124,7 @@ namespace Game.Runtime
         private protected static Vector3 Bend(Node3D upper, Node3D lower, Vector3 hip, Vector3 ankle, float a, float b, float knee)
         {
             Vector3 way = ankle - hip;
-            float far = Mathf.Clamp(way.Length(), Mathf.Abs(a - b) + 0.01f, (a + b) * 1.4f), more = Mathf.Max(1f, far / ((a + b) * 0.998f));
+            float far = Mathf.Clamp(way.Length(), Mathf.Abs(a - b) + 0.01f, (a + b) * 2.5f), more = Mathf.Max(1f, far / ((a + b) * 0.998f));
             a *= more; b *= more;
             way = way.Normalized();
             Vector3 front = (Vector3.Back - way * way.Z).Normalized() * knee;
