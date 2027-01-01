@@ -54,6 +54,8 @@ void fragment() {
         /// <summary>0 by day, 1 at night, for everything that is to be seen or heard only then.</summary>
         public float Dark { get; private set; }
 
+        internal float Now { get { return _hour < 0f ? 10.15f : _hour; } } // for a clock
+
         private const int MostOnWater = 12;
         private readonly List<ShaderMaterial> _goes = new List<ShaderMaterial>(); // what moves with the ticks and takes the light of the hour
         private readonly List<(OmniLight3D Lamp, float Strong)> _lamps = new List<(OmniLight3D, float)>();

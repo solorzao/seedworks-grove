@@ -14,7 +14,7 @@
 //       Spot.Bench("the bench", 4000, 18000), Spot.Post("the lamp", 1500, 20000));
 //   public static readonly Spots Lights = Island.Beside(3, 3, 0, 0, 120, 20, Wood, Village);     // 3 places off the path to find something at, 20 apart
 //
-// Rivers, lakes, fords, bridges and fields in even rows are parts of the same page: Valley.cs shows them.
+// Rivers, lakes, fords, bridges and fields in even rows are parts of the same page: Valley.cs shows them. A town with streets and squares too: Streets.cs.
 // The rules ask in thousandths of a metre: Island.Height(X, Z), and Island.Walk(ref X, ref Z, dx, dz, Wood, Village) goes that step, or slides along.
 // Village.Before("Hanne", out x, out z) is in front of her door, and Village.By(X, Z) says at whose door somebody stands.
 // Island.Way(X, Z, toX, toZ, 2500, 75, out int dx, out int dz, Wood, Houses) is the next step to a place, round all of that; then hand it to Walk.
@@ -68,6 +68,7 @@ namespace Game.Sim
                     int x = At(i), z = At(j), much = Math.Min(Math.Abs(_high[n]) + 200, 4 * M) * (One - _calm[n]) / One;
                     _high[n] += much * (Rough(x, z, 23 * M, 1) * 2 + Rough(x, z, 9 * M, 2)) / (12 * M);
                 }
+            foreach (Streets town in Towns) Beds(town); // a path that leads to it has moved the ground again
         }
 
         private void Make(Part part)
@@ -75,8 +76,8 @@ namespace Game.Sim
             if (part.Digs != null) part.Digs(this); else if (part.Kind == "path") Pave(part); else if (part.Kind == "lake") Fill(part); else if (part.Kind == "river") Dig(part); else if (part.Kind == "ford") Shallow(part); else Lay(part);
         }
 
-        /// <summary>How high one stands there, in thousandths of a metre: on the ground or on a bridge. Below 0 is the sea; over a river ask Dry or Water, too.</summary>
-        public int Height(int x, int z) { return OnBridge(x, z, out int high, out _) ? high : Bed(x, z); }
+        /// <summary>How high one stands there, in thousandths of a metre: on the ground, a street or a bridge. Below 0 is the sea; over a river ask Dry or Water, too.</summary>
+        public int Height(int x, int z) { return OnStreet(x, z, out int paved) ? paved : OnBridge(x, z, out int high, out _) ? high : Bed(x, z); }
 
         /// <summary>The ground itself, also below a bridge and below the water.</summary>
         public int Bed(int x, int z) { return On(_high, x, z); }
@@ -138,7 +139,7 @@ namespace Game.Sim
                 if (from > half || Rough(px, pz, 17 * M, number) < from * 1000 / half - 900) continue; // thinner towards the edge
                 if (Height(px, pz) < low * M || Damp(px, pz) || Steep(px, pz) > 60 || FromPath(px, pz) < 600 + thick) continue;
                 if (thick > 0 && Near(_calm, px, pz) > One / 2 && FromPath(px, pz) > 8 * M) continue; // what was made even is for something else
-                bool free = true;
+                bool free = !Towns.Exists(town => town.Near(px, pz));
                 foreach (Spots other in not) free &= other.Gap(px, pz, 5 * M) > M + thick;
                 int cx = (px + Wide) / small, cz = (pz + Wide) / small;
                 for (int b = -2; apart > 0 && b <= 2; b++)
@@ -567,6 +568,7 @@ namespace Game.Sim
             if (!sails && OnBridge(x, z, out _, out int rail)) much = rail;
             else if (!sails && over > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
             if (!sails) much = Math.Max(much, Math.Max(Math.Abs(x), Math.Abs(z)) - Wide / 2 + 2 * M); // nobody walks over the end
+            foreach (Streets town in Towns) { bool paved = false; int by = sails ? 0 : town.Stops(x, z, out paved); much = paved ? by : Math.Max(much, by); }
             foreach (Spots all in standing) if (all.Solid) much = Math.Max(much, -all.Gap(x, z, 0));
             return much;
         }
@@ -606,7 +608,7 @@ namespace Game.Sim
     }
 
     /// <summary>What the view builds by itself: _space.Build(Isle.Village). Any is everything else.</summary>
-    public enum Built { Any, House, Post, Bench, Boat }
+    public enum Built { Any, House, Post, Bench, Boat, Stall, Well }
 
     /// <summary>One of many: where it stands in thousandths of a metre, which way it looks in degrees, how large it is in hundredths. Or one thing that is
     /// built, with a name, as wide and deep as it is, in thousandths too: then Turn 0 looks to the one who looks (south) and 90 to the right.</summary>
@@ -634,6 +636,11 @@ namespace Game.Sim
         /// <summary>One that lies there. Its bow looks to the right at 0.</summary>
         public static Spot Boat(string name, int x, int z, int turn = 0) { return new Spot(Built.Boat, name, x, z, turn, 4200, 1600); }
 
+        /// <summary>A stall with an awning, its open side to the one who looks at 0. And a fountain.</summary>
+        public static Spot Stall(string name, int x, int z, int turn = 0, int number = 1) { return new Spot(Built.Stall, name, x, z, turn, 2600, 1400, number); }
+        public static Spot Well(string name, int x, int z, int number = 1) { return new Spot(Built.Well, name, x, z, 0, 3600, 3600, number); }
+        internal static Spot Standing(Built one, string name, int x, int z, int turn, int wide, int deep, int number = 0, int floors = 0, int door = 0) { return new Spot(one, name, x, z, turn, wide, deep, number, floors, door); }
+
         internal int Far(int x, int z) { long dx = X - x, dz = Z - z; return (int)Land.Root(dx * dx + dz * dz); }
 
         /// <summary>A place seen from it: so far to its right, as one looks at its front, and so far before its middle.</summary>
@@ -650,6 +657,9 @@ namespace Game.Sim
             Seen(x - X, z - Z, out long right, out long before);
             return Box(Math.Abs(right) - Wide / 2, Math.Abs(before) - Deep / 2);
         }
+
+        /// <summary>For the view: how far it is from there to its wall.</summary>
+        public int From(int x, int z) { return Off(x, z, 0); }
 
         /// <summary>Is there the stone before its door? One steps on it, and the view lifts who stands there.</summary>
         public bool OnStep(int x, int z)

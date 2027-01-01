@@ -192,9 +192,10 @@ namespace Game.Runtime
         }
 
         /// <summary>A bench to sit on: 0.45 high, as Sits takes it.</summary>
-        public MeshInstance3D Bench(Vector3 at, float turn = 0f)
+        public MeshInstance3D Bench(Vector3 at, float turn = 0f) { Model m = new Model(); BenchModel(m); return Put(m, at, turn); }
+
+        private static void BenchModel(Model m)
         {
-            Model m = new Model();
             for (int i = 0; i < 3; i++) m.Block(Wood.Lightened(0.06f * i), new Vector3(0f, 0.39f, 0.19f - 0.17f * i), new Vector3(1.7f, 0.06f, 0.15f), 0.02f);
             for (int i = 0; i < 2; i++) m.Block(Wood.Lightened(0.05f * i), new Vector3(0f, 0.6f + 0.17f * i, -0.27f - 0.03f * i), new Vector3(1.7f, 0.13f, 0.05f), 0.02f);
             for (int side = -1; side <= 1; side += 2)
@@ -202,7 +203,6 @@ namespace Game.Runtime
                 m.Block(Stone, new Vector3(side * 0.65f, -0.2f, 0f), new Vector3(0.14f, 0.59f, 0.46f), 0.03f);
                 m.Tube(Wood, 0.035f, 0.03f, new Vector3(side * 0.65f, 0.35f, -0.23f), new Vector3(side * 0.65f, 0.9f, -0.33f));
             }
-            return Put(m, at, turn);
         }
 
         /// <summary>Along these points, never quite straight.</summary>
@@ -283,15 +283,19 @@ namespace Game.Runtime
         public Node3D Post(Vector3 at, float turn = 0f)
         {
             Model m = new Model();
-            Color iron = new Color("3a3f4a");
-            m.Turned(iron, Vector3.Zero, 0.03f, new Vector2(0.17f, -0.2f), new Vector2(0.15f, 0.14f), new Vector2(0.06f, 0.24f), new Vector2(0.045f, 2.35f));
-            Lit(m, new Vector3(0f, 2.3f, 0f), 1.25f);
+            PostModel(m);
             Node3D made = Put(m, at, turn);
             Lamplight shine = new Lamplight { Of = this, Position = new Vector3(0f, 2.5f, 0f), OmniRange = 7f, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
             made.AddChild(shine);
             _lamps.Add((shine, 1.7f)); // so it lies on the water, too
             Alive(shine);
             return made;
+        }
+
+        private static void PostModel(Model m)
+        {
+            m.Turned(new Color("3a3f4a"), Vector3.Zero, 0.03f, new Vector2(0.17f, -0.2f), new Vector2(0.15f, 0.14f), new Vector2(0.06f, 0.24f), new Vector2(0.045f, 2.35f));
+            Lit(m, new Vector3(0f, 2.3f, 0f), 1.25f);
         }
 
         private Mesh _smoke;
