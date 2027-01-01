@@ -1,5 +1,7 @@
 """Tests for the way from an idea to its look: the drawings in several styles, what the sketch wears until the person has chosen, and what the studio's list says
 about it (tools/drafts.py, worktree.py, whats_next.py, sketch.py, the designer's page and its scene)."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -114,6 +116,39 @@ class WhatTheSketchWears(test_ss_hold.Stars):
         test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE, "docs/direction.md": "## Look\nThe style: Toy world\nThe picture: docs/drafts/scene.cs\n"})
         self.assertEqual(drafts.chosen(self.game), self.game / "docs/drafts/scene.cs")
         self.assertIsNone(drafts.font_of(drafts.chosen(self.game)), "a scene names no letters, and nobody reads it for some")
+
+
+class TheBuilderAsksForThePicture(test_p_whats_next.PagesBase):
+    """tools/drafts.py chosen --wait, in the middle of the quarter of an hour that a sketch has."""
+    def setUp(self):
+        super().setUp()
+        test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE})
+
+    def drawn(self):
+        made = self.game / styles.MADE / "scene-toy-whole.webp"
+        made.parent.mkdir(parents=True, exist_ok=True)
+        made.write_bytes(b"x")
+        return made
+
+    def asked(self, wait):
+        said = io.StringIO()
+        with mock.patch.object(drafts.time, "sleep", side_effect=AssertionError("it waits")), contextlib.redirect_stdout(said):
+            return drafts.tell_chosen(self.game, wait), said.getvalue()
+
+    def test_a_scene_is_the_same_in_every_style_so_nobody_waits_for_the_click(self):
+        self.drawn()
+        code, said = self.asked(240)
+        self.assertEqual(code, 0)
+        self.assertIn("scene.cs", said)
+        self.assertIn("they are asked about next", said)
+
+    def test_a_scene_on_which_somebody_is_still_at_work_is_none_yet(self):
+        """The designer begins with the studio's example, and its valley would become their game."""
+        self.assertEqual(drafts.clicked(self.game), (None, None, False))
+        made = self.drawn()
+        os.utime(made, (1, 1))
+        self.assertEqual(drafts.clicked(self.game), (None, None, False))
+        self.assertEqual(self.asked(0)[0], 1)
 
 
 class ASceneIsNotTheGame(test_p_whats_next.PagesBase):
