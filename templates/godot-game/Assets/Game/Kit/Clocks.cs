@@ -317,7 +317,7 @@ namespace Game.Runtime
         {
             if (Drawn[street ? 1 : 0].Item1 != null) return Drawn[street ? 1 : 0];
             Color paper = new Color("fbf3df"), ink = new Color("29222e");
-            Model m = new Model { Glow = street ? 0.7f : -0.25f };
+            Model m = new Model { Glow = street ? 0.7f : -0.25f, Is = Made.Paint }; // painted, and never rusty: the hour is to be read
             Round(m, paper, Vector3.Zero, 0f, new Vector2(1f, -0.03f), new Vector2(1f, 0f));
             m.Glow = 0f;
             void Flat(float a, float b, float c, float d, float foot, float top) { m.Face(ink, Vector3.Back, new Vector3(a, foot, 0.012f), new Vector3(b, foot, 0.012f), new Vector3(c, top, 0.012f), new Vector3(d, top, 0.012f)); }
@@ -351,7 +351,7 @@ namespace Game.Runtime
                 }
                 foreach (float y in new[] { Foot, Top - 0.013f }) Flat(-0.5f * wide, 0.5f * wide, 0.5f * wide, -0.5f * wide, y, y + 0.013f);
             }
-            Model brief = new Model(), far2 = new Model();
+            Model brief = new Model { Is = Made.Paint }, far2 = new Model { Is = Made.Paint };
             brief.Cut(ink, new Vector3(0f, 0f, 0.045f), 0.022f, 0.005f, new Vector2(-0.034f, -0.17f), new Vector2(0.034f, -0.17f), new Vector2(0.03f, 0.25f), new Vector2(0.105f, 0.335f), new Vector2(0.022f, 0.47f), new Vector2(0f, 0.57f), new Vector2(-0.022f, 0.47f), new Vector2(-0.105f, 0.335f), new Vector2(-0.03f, 0.25f));
             far2.Cut(ink, new Vector3(0f, 0f, 0.075f), 0.02f, 0.005f, new Vector2(-0.032f, -0.22f), new Vector2(0.032f, -0.22f), new Vector2(0.026f, 0f), new Vector2(0.012f, 0.9f), new Vector2(-0.012f, 0.9f), new Vector2(-0.026f, 0f));
             Round(far2, new Color("d9a441"), new Vector3(0f, 0f, 0.03f), 0.01f, new Vector2(0.075f, 0f), new Vector2(0.075f, 0.065f), new Vector2(0.045f, 0.085f));
@@ -379,7 +379,7 @@ namespace Game.Runtime
             Model swings = new Model();
             void Glass(float foot, float wide, float high, float z) // behind it the pendulum goes
             {
-                m.Block(dark, new Vector3(0f, foot, z - 0.01f), new Vector3(wide, high, 0.02f), 0.004f);
+                m.Is = Made.Wood; m.Block(dark, new Vector3(0f, foot, z - 0.01f), new Vector3(wide, high, 0.02f), 0.004f); m.Is = Made.Guessed;
                 for (int side = -1; side <= 1; side += 2) m.Block(Brass, new Vector3(side * 0.5f * wide, foot - 0.008f, z + 0.012f), new Vector3(0.012f, high + 0.016f, 0.026f), 0.003f);
                 foreach (float y in new[] { foot - 0.008f, foot + high - 0.004f }) m.Block(Brass, new Vector3(0f, y, z + 0.012f), new Vector3(wide, 0.012f, 0.026f), 0.003f);
             }
