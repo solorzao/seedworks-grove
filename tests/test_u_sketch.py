@@ -552,7 +552,7 @@ class TryTests(Base):
         write(self.tmp / "best", {
             "Best.cs": (REPO / "templates/godot-game/Assets/Game/Best.cs").read_text(encoding="utf-8"),
             "Best.csproj": '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>%s</PropertyGroup></Project>' % frame,
-            "Main.cs": """namespace Game.Runtime { class SketchView { } static class Settings { public static string Folder = "the person's";
+            "Main.cs": """namespace Game.Runtime { class SketchView { } static class Sounds { public static bool Silent = false; } static class Settings { public static string Folder = "the person's";
     public static string Read(string name) { return ""; }
     public static void Write(string name, string text) { System.Console.Write(name + " " + text.Trim()); } }
     static class Program { static void Main() { Best.Take(900); } } }"""})
