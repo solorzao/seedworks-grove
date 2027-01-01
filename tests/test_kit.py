@@ -215,6 +215,17 @@ class KitTests(unittest.TestCase):
         self.assertIn("lines 15-15\n        private int _seen; // ticks\n", said(self.game, "boottest._seen")[1])
         self.assertIn("public static T Hang<T>(Vector3 at", said(self.game, "lantern.Hang")[1], "of the kit's files, too")
 
+    def test_what_a_class_has_in_another_file_is_found_by_the_name_of_the_class_too(self):
+        """A ticket names a test, and a view calls a method: neither says in which file of the class it stands."""
+        path = self.game / "Assets/Tests/BootTest.cs"
+        path.parent.mkdir(parents=True)
+        path.write_text(OWN, encoding="utf-8")
+        (path.parent / "ForestTest.cs").write_text(OWN.replace("KeysMove", "ForestDeer").replace("keys move the owl", "the deer comes"), encoding="utf-8")
+        for words in "boottest.ForestDeer", "boottest.the deer":
+            code, out, _ = said(self.game, words)
+            self.assertEqual((code, out.splitlines()[:1]), (0, ['== Assets/Tests/ForestTest.cs, lines 16-18, the test "the deer comes"']), words)
+        self.assertEqual(said(self.game, "owlview.ForestDeer")[0], 1, "another class has not got it")
+
     def test_who_reads_a_long_file_hears_where_new_things_belong(self):
         text = "// A view\nclass OwlView\n{\n%s}\n" % ("    int a;\n" * 700)
         self.assertIn("704 lines. What is new belongs into a file of its own beside it.", kit.page("Assets/Game/OwlView.cs", text, self.game))

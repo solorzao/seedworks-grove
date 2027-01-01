@@ -2,14 +2,17 @@
 // This game's own tests. What holds for every game is tested in EveryGame.cs, with the helpers that the tests here use:
 // no ticket has to touch or read it. Add a test = one line in All, and one method.
 // What a place or a part of the game brings is tested in a file of its own, such as ForestTests.cs, which nobody lists:
-//   using static SimTests.EveryGame;   and   using static SimTests.Tests;   for what stands here as `internal static`
-//   public static class ForestTests
+//   using static SimTests.EveryGame;
+//   public static partial class Tests // so it has all that stands here, private or not
 //   {
-//       public static readonly KeyValuePair<string, Action>[] All =
+//       private static class ForestTests // and its own names clash with those of no other file
 //       {
-//           T("Forest: the deer comes when one calls", DeerComes),
-//       };
-//       private static void DeerComes() { ... }
+//           private static readonly KeyValuePair<string, Action>[] All =
+//           {
+//               T("Forest: the deer comes when one calls", DeerComes),
+//           };
+//           private static void DeerComes() { ... }
+//       }
 //   }
 //
 // Protected by control C5: the builder role may not edit this file.
@@ -22,7 +25,7 @@ using static SimTests.EveryGame;
 
 namespace SimTests
 {
-    public static class Tests
+    public static partial class Tests
     {
         public static readonly KeyValuePair<string, Action>[] All =
         {

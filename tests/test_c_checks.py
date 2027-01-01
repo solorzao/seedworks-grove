@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -432,7 +433,7 @@ class C8WiringTests(unittest.TestCase):
         """A place has its tests in a file of its own, which is found by itself. Where it is not, all would be green."""
         (self.tmp / "SimTests").mkdir()
         (self.tmp / "SimTests/Tests.cs").write_text('            T("a test of an older game", Old),\n', encoding="utf-8")
-        (self.tmp / "SimTests/ForestTests.cs").write_text('            T("the deer comes", DeerComes),\n            // T("not yet", No),\n', encoding="utf-8")
+        (self.tmp / "SimTests/ForestTests.cs").write_text('            T("the deer comes", DeerComes),\n            // T("not yet", No),\n            T("Deer: " + Name, Put),\n', encoding="utf-8")
         status, detail = self.c8()[0]
         self.assertEqual(status, "fail")
         self.assertRegex(detail, "^unit tests: 1 tests were never run, such as 'the deer comes' in ForestTests.cs: ")
@@ -852,10 +853,12 @@ class CheckRunTests(unittest.TestCase):
         self.assertEqual(text.count(mark), 1)
         press = 'T("Pong: %s", () => { World w = GameFactory.CreateWorld(1); Press(w, "%s"); Equal(1, w.Tick, "ticks"); }),\n            '
         path.write_text(text.replace(mark, press % ("wrong", "mvoe") + mark), encoding="utf-8")
+        head = re.search(r"(?m)^//   (public static partial class Tests.*\n(?://.*\n)*?//   \})$", text).group(1).replace("\n//   ", "\n")
+        place = head.replace('T("Forest: the deer comes when one calls", DeerComes),', (press % ("right", "move")).rstrip()).replace("{ ... }", "{ LargestTuning(); }")
+        self.assertIn("private static Tuning LargestTuning()", text, "what all tests share, and no ticket has to open it for its own file")
         (self.game / "SimTests" / "ForestTests.cs").write_text(
             "using System;\nusing System.Collections.Generic;\nusing Game.Sim;\nusing static SimTests.EveryGame;\n\nnamespace SimTests\n{\n"
-            "    public static class ForestTests\n    {\n        public static readonly KeyValuePair<string, Action>[] All =\n        {\n            "
-            + (press % ("right", "move")).rstrip() + "\n        };\n    }\n}\n", encoding="utf-8")
+            + place + "\n}\n", encoding="utf-8")
         p = subprocess.run(["dotnet", "run", "--project", str(self.game / "SimTests")], env=self.env, capture_output=True, text=True, timeout=900)
         self.assertIn("PASS  Pong: right", p.stdout, p.stdout + p.stderr)
         self.assertRegex(p.stdout, r'FAIL  Pong: wrong\r?\n +CheckFailed: no action is called "mvoe". There are: move\.')
