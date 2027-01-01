@@ -10,7 +10,8 @@ never breaks anything: exit 0, but where it wakes the conversation. What it want
   too, for it comes as if the person had typed it. Its last words are for the person, and nobody looks into its window: they are noted for
   the page (running.says). Those with which it only sets its bell say nothing.
 - StopFailure: its turn ended with an error, such as the usage limit. This one runs in the background ("asyncRewake") and waits: SOON,
-  then longer each time, up to LATE. It ends with 2 then, and that wakes the conversation. When that fails as well, the next one waits.
+  then longer each time, up to LATE. It ends with 2 then, and that wakes the conversation. When that fails as well, the next one waits. Meanwhile
+  it keeps the computer awake (tools/awake.py): the dashboard's server may end in that time, and nobody starts it again before the next turn.
 - SessionEnd: it was closed.
 - PermissionRequest: Claude Code asks in its own window, and the question stands there while this one waits. When nobody has answered
   after WAIT, it says no, never yes: whoever asked does without, the run goes on, and the log says what was left undone (`asks`, `left_undone`).
@@ -91,6 +92,21 @@ def wait(running, who, at, failing):
             return AGAIN
         time.sleep(LOOK)
     return None
+
+
+@contextlib.contextmanager
+def awake(running):
+    """In here the computer does not fall asleep, as far as the person wants that. Without it the wait goes on all the same."""
+    keeper = None
+    with contextlib.suppress(Exception):
+        import awake
+        keeper = awake.Keeper(lambda: awake.goes_on(running.read(), running.status(), lambda: False))
+        keeper.start()
+    try:
+        yield
+    finally:
+        if keeper:
+            keeper.end()
 
 
 def what_of(call):
@@ -180,7 +196,8 @@ def main():
         run = running.read()
         failing = run.get("failing") if 0 <= running.age(run.get("at")) < SOON else ""  # a turn that lasted longer got somewhere
         running.note(only=who, state=running.FAILED, at=now, why=said, failing=failing or now)
-        return wait(running, who, now, failing or now)
+        with awake(running):
+            return wait(running, who, now, failing or now)
     elif event == "SessionEnd":
         running.note(only=who, state=running.ENDED, at=now, why="The conversation was closed.")
     return None

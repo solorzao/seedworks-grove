@@ -9,6 +9,7 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
   python tools/running.py pause | go-on         begin nothing new / go on: the person's, and on the dashboard a button
   python tools/running.py plans at-once | ask-first    whether it begins with the plan of a game before their yes: theirs too, for every game
   python tools/running.py wishes at-once | ask-first   whether it builds what they wish in their own words without a second yes: the same
+  python tools/running.py awake on | off | on-battery  whether this computer is kept awake while the studio works, or also on battery: the same
 
 One conversation of Claude Code runs the studio (the skill run-studio). It does what tools/whats_next.py names, puts every
 question on the dashboard, and rests when nothing is left that can go on without the person. A bell wakes it (whats_next.py --bell): a program in the
@@ -42,11 +43,13 @@ background that ends as soon as there is something new to do.
   failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
   said       the last words of its last turns for the person, the newest last: [{"at", "text"}]. The page shows them (hooks/keep_going.py)
+  asleep     {"from", "to"}: when this computer slept last while the studio would have gone on (tools/awake.py)
 .studio/paused is there while the person wants nothing new begun.
 
 Whether the studio waits for the person's yes to a plan stands in the kept log and in no file: `plans.set` with `at_once`, and the last one
 counts. So it goes wherever their repository goes, and no newer studio changes it. Without one the studio asks first. `wishes.set` says the
 same of what they wish in their own words (tools/request.py `begin`). Neither says anything about the other.
+Whether the computer is kept awake stands there as `awake.set` with `how`, and without one it is (tools/awake.py).
 
 Python stdlib only.
 """
@@ -74,6 +77,8 @@ MOST_SAID, LONGEST_SAID = 10, 320  # turns whose words are kept, and characters 
 _LINK, _ADDRESS = re.compile(r"\[([^\]]*)\]\([^)]*\)"), re.compile(r"(?:\s*:|\s+at)?\s*[(<]?\bhttps?://[^\s,;)>]*[^\s,;)>.:!?][)>]?")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _NOT_FOR_THEM = re.compile(r"`|\b[TRQEW]-[0-9a-f]{4,}\b|\bpython3? |\b[\w-]+\.(?:py|md|cs|jsonl?|html|tscn)\b|(?<![\w/])/[a-z]+(?:-[a-z]+)*\b")  # an id, a command, a file
+AWAKE = {"on": "this computer does not fall asleep while the studio works, unless it runs on battery",
+         "off": "this computer may fall asleep while the studio works", "on-battery": "this computer does not fall asleep while the studio works, also on battery"}
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
@@ -421,17 +426,24 @@ def go_on():
 def plans_at_once(events=None):
     """Has the person decided that a studio that works by itself begins with a plan before their yes to it? None when they never said anything.
     events: the log, for who has read it already."""
-    return _said_last("plans.set", events)
+    return _said_last("plans.set", "at_once", lambda value: isinstance(value, bool), events)
 
 
 def wishes_at_once(events=None):
     """The same for a wish in their own words: is it built without a second yes?"""
-    return _said_last("wishes.set", events)
+    return _said_last("wishes.set", "at_once", lambda value: isinstance(value, bool), events)
 
 
-def _said_last(kind, events):
-    return next((e["data"]["at_once"] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
-                 and e.get("actor") == "human" and isinstance(e.get("data"), dict) and isinstance(e["data"].get("at_once"), bool)), None)
+def awake(events=None):
+    """Whether this computer is kept awake while the studio works, as the person has said: one of AWAKE. "on" when they never said anything, for
+    whoever starts the studio and goes to bed expects it."""
+    return _said_last("awake.set", "how", lambda value: isinstance(value, str) and value in AWAKE, events) or "on"
+
+
+def _said_last(kind, key, sound, events):
+    """What the person has said last in an event of this kind, None when they never did."""
+    return next((e["data"][key] for e in reversed(fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events) if e.get("type") == kind
+                 and e.get("actor") == "human" and isinstance(e.get("data"), dict) and sound(e["data"].get(key))), None)
 
 
 def set_plans(at_once):
@@ -452,6 +464,16 @@ def _set(kind, what, now, at_once, words):
         return refused
     if bool(now()) != at_once:
         why = fc.not_written(fc.emit(kind, "From now on the studio " + words, actor="human", control="C19", data={"at_once": at_once}))
+        return why and "nothing was written down: %s" % why
+
+
+def set_awake(how):
+    """Write down whether this computer is kept awake. Returns why not, or None."""
+    refused = fc.not_the_person("Whether the studio keeps this computer awake")
+    if refused:
+        return refused
+    if awake() != how:
+        why = fc.not_written(fc.emit("awake.set", "From now on " + AWAKE[how], actor="human", control="C19", data={"how": how}))
         return why and "nothing was written down: %s" % why
 
 
@@ -521,6 +543,7 @@ def main(argv=None):
     sub.add_parser("end").add_argument("--why", default="")
     for name in ("plans", "wishes"):
         sub.add_parser(name).add_argument("how", choices=["at-once", "ask-first"])
+    sub.add_parser("awake").add_argument("how", choices=list(AWAKE))
     args = ap.parse_args(argv)
     if args.cmd in ("begin", "end"):
         why = begin() if args.cmd == "begin" else end(args.why)
@@ -540,6 +563,12 @@ def main(argv=None):
               "The studio asks you once more before it builds a wish of yours. What is begun goes on." if args.cmd == "wishes" else
               "When it works by itself, the studio begins with each plan at once, in every game." if args.how == "at-once" else
               "The studio waits for the yes to each plan. What is begun goes on.")
+    elif args.cmd == "awake":
+        refused = set_awake(args.how)
+        if refused:
+            print("BLOCKED [C19] %s" % refused, file=sys.stderr)
+            return 1
+        print("From now on %s." % AWAKE[args.how])
     else:
         run = read()
         print(json.dumps(dict(run, paused=paused(), mine=mine(run), plans_at_once=bool(plans_at_once()), wishes_at_once=bool(wishes_at_once())), indent=1, ensure_ascii=False) if run

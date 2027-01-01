@@ -9,7 +9,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. In the cloud (`CLAUDE_CODE_REMOTE` is `true`) nobody can open the page. Run `python tools/carry.py fetch` and say so. Then do what `python tools/whats_next.py` names, ask here, and leave out the rest of this file.
 2. `python tools/running.py begin`. When it refuses, say why, and stop.
 3. The page: `python dashboard/server.py --open` in the background (`run_in_background`, `timeout: 7200000`). When one runs already, it takes over when that ends. When another program has the port: `python dashboard/server.py --port 8789 --open`. When it ends later: `python dashboard/server.py`, on the page's port.
-4. Say that all comes on the page, an idea by "Start a new game", that this window stays open and the computer awake.
+4. Say: all comes on the page, an idea by "Start a new game"; this window stays open, and a laptop plugged in, to stay awake.
 
 ## The round
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (times are UTC).

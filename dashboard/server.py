@@ -28,7 +28,7 @@ Routes:
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
-                      (plans), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
+                      (plans), whether this computer is kept awake (awake, tools/awake.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
                       with &making=T-0003 those in the copy of a piece that is being made now
@@ -43,7 +43,8 @@ Routes:
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
-  POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once" or "wishes-ask-first"} -> tools/running.py
+  POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
+                      "awake-on", "awake-off" or "awake-on-battery"} -> tools/running.py
   POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
   POST /api/newer     {seen} -> brings a newer studio in (tools/newer.py), and then a new server takes the place of this one
@@ -114,6 +115,7 @@ DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inlin
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
 import album  # noqa: E402
+import awake  # noqa: E402
 import drafts  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
@@ -540,6 +542,22 @@ def _look_for_newer(over, srv):
             return
 
 
+def _goes_on():
+    """Can the studio go on by itself? Then this computer stays awake (tools/awake.py)."""
+    def more():
+        view = studio_view.build()
+        return bool(_next(view)) or any(not agent["quiet"] for agent in view["working"])
+    return awake.goes_on(running.read(), running.status(), more)
+
+
+_keeper = None  # the thread that sees to it, while the page is served
+
+
+def _awake():
+    """For the page: what the person wants, how it stands (awake.Keeper), and when this computer slept although the studio would have gone on."""
+    return {"how": running.awake(studio_view.sound_events()), "state": _keeper.state if _keeper else "", "asleep": awake.last_sleep(running.read())}
+
+
 def _next(view):
     """What the studio does next, for the page."""
     try:
@@ -551,7 +569,7 @@ def _next(view):
 def _studio():
     """Everything the page shows, as JSON."""
     view = studio_view.build()
-    return _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "playing": playing(), "program": program(), "screen": screen(),
+    return _as_json({**view, "next": _next(view), "plans": whats_next.plans(view), "awake": _awake(), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
 
@@ -907,6 +925,11 @@ class Handler(BaseHTTPRequestHandler):
         if do in ("plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first"):
             refused = (running.set_plans if do.startswith("plans") else running.set_wishes)(do.endswith("at-once"))
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
+        if do in ("awake-on", "awake-off", "awake-on-battery"):
+            refused = running.set_awake(do[len("awake-"):])
+            if _keeper:
+                _keeper.again.set()
+            return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
         refused = running.pause() if do == "pause" else running.go_on()
@@ -1049,7 +1072,7 @@ def _the_new_one(host, port):
 
 
 def main(argv=None):
-    global _new_page, _tried, _try_at
+    global _new_page, _tried, _try_at, _keeper
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8788)
     ap.add_argument("--host", default="127.0.0.1")
@@ -1109,12 +1132,15 @@ def main(argv=None):
     while True:
         over = threading.Event()
         threading.Thread(target=_look_for_newer, args=(over, srv), daemon=True).start()
+        _keeper = awake.Keeper(_goes_on, lambda: running.awake(studio_view.sound_events()))
+        _keeper.start()
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
             over.set()
+            _keeper.end()
             srv.server_close()
         if srv.newer is not True:
             return
