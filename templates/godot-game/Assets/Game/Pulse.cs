@@ -2,7 +2,7 @@
 // What a game measures of itself, once a second: how many pictures it shows, what the processor, the graphics card and the memory have to do with it,
 // and how much is drawn. The names of the numbers and what each means stand in the studio's docs/plans/2027-01-01-how-a-game-runs.md.
 //
-//   F1                    shows and hides the board at the lower left, in a finished program too. STUDIO_BOARD=1: it is there from the beginning
+//   F1                    shows and hides the board at the left, in a finished program too. STUDIO_BOARD=1: it is there from the beginning
 //   STUDIO_PULSE=<file>   one line of JSON for each second goes there, and a last one when the window closes, and beside it the recording of the round
 //                         with the slowest second, for its picture: how.tape.json beside how.jsonl. A finished program writes nothing
 //   F9                    a bug report takes the last half minute along (Lately)
@@ -333,7 +333,8 @@ namespace Game.Runtime
         public static double Percent(double worked, double seconds, int cores) { return Math.Clamp(100.0 * worked / seconds / cores, 0.0, 100.0); }
 
         // ------------------------------------------------------------ the board
-        private const float Wide = 252f, High = 158f, Edge = 14f, Away = 12f, First = 78f, Row = 17f; // in units of 960 x 540
+        private const float Wide = 228f, High = 138f, Edge = 12f, First = 68f, Row = 15f; // in units of 960 x 540
+        private const float Left = 12f, Top = 88f; // below the counters of most games and beside what is said. Whoever plays mostly stands lower, or in the middle
         private const double Hitch = 50.0; // milliseconds: a frame that long is seen as a jerk
         private const double Full = 1000.0 / 60.0; // and with more than this for each one it is not 60 a second
         private static readonly Color Ground = new Color(0.07f, 0.09f, 0.14f, 0.86f), Ink = new Color("f6efdf"), Soft = new Color(0.965f, 0.937f, 0.875f, 0.62f), Warm = new Color("ffab5e");
@@ -362,7 +363,7 @@ namespace Game.Runtime
         /// <summary>It is drawn anew once a second. Between two seconds Godot shows what it has.</summary>
         private void PaintBoard()
         {
-            bool now = Shown && !(Runner?.Reporting ?? false) && !InputSource.Pressed(GameKey.BugReport); // the picture of a bug report shows the game
+            bool now = Shown && _told && !(Runner?.Reporting ?? false) && !InputSource.Pressed(GameKey.BugReport); // the picture of a bug report shows the game
             if (now != _sheet.Visible) _sheet.Visible = now;
             if (!now) return;
             Vector2 size = _sheet.GetViewportRect().Size;
@@ -377,8 +378,8 @@ namespace Game.Runtime
         private void Paint()
         {
             Vector2 window = _sheet.GetViewportRect().Size;
-            float scale = Mathf.Clamp(Mathf.Min(window.X / 960f, window.Y / 540f), 0.9f, 3f);
-            _art.Begin(new Vector2(Away * scale, window.Y - (High + Away) * scale), scale);
+            float scale = Mathf.Clamp(Mathf.Min(window.X / 960f, window.Y / 540f), 1.1f, 3f);
+            _art.Begin(new Vector2(Left * scale, Mathf.Min(Top * scale, Mathf.Max(0f, window.Y - High * scale))), scale);
             _sheet.DrawStyleBox(_box, new Rect2(0f, 0f, Wide, High));
             bool still = true, any = false;
             lock (_meter)
@@ -391,13 +392,13 @@ namespace Game.Runtime
             bool known = any || _seen.Fps > 0.0;
             CultureInfo plain = CultureInfo.InvariantCulture;
 
-            Say("Pictures a second", Edge, 21f, 11, Soft);
+            Say("Pictures a second", Edge, 20f, 10, Soft);
             string frames = known ? Math.Round(_seen.Fps).ToString("0", plain) : "";
             bool slow = known && RealCard && _seen.Fps < 50.0;
-            _art.Write(frames, new Vector2(Wide - Edge - 22f, 24f), 20, slow ? Warm : Ink, HorizontalAlignment.Right, Heavy);
-            if (known) Say("fps", Wide - Edge, 24f, 11, Soft, HorizontalAlignment.Right);
-            Curve(new Rect2(Edge, 33f, Wide - 2f * Edge, 26f));
-            if (still && known) Say("The game stands still", Edge, 72f, 9, Soft); else Say("the last half minute", Edge, 72f, 9, Soft);
+            _art.Write(frames, new Vector2(Wide - Edge - 21f, 22f), 18, slow ? Warm : Ink, HorizontalAlignment.Right, Heavy);
+            if (known) Say("fps", Wide - Edge, 22f, 10, Soft, HorizontalAlignment.Right);
+            Curve(new Rect2(Edge, 30f, Wide - 2f * Edge, 22f));
+            if (still && known) Say("The game stands still", Edge, 62f, 8, Soft); else Say("The last half minute", Edge, 62f, 8, Soft);
 
             Line(0, "Processor", !known ? "" : string.Create(plain, $"{_seen.Cpu:0} %"), !known ? "" : string.Create(plain, $"{_seen.CpuMs:0.0} ms"), RealCard && _seen.CpuMs > Full);
             if (RealCard) Line(1, "Graphics card", !known ? "" : string.Create(plain, $"{_seen.Gpu:0} %"), !known ? "" : string.Create(plain, $"{_seen.GpuMs:0.0} ms"), _seen.GpuMs > Full);
@@ -408,10 +409,10 @@ namespace Game.Runtime
 
         private void Line(int row, string what, string first, string second, bool bad)
         {
-            float y = First + 13f + row * Row;
-            Say(what, Edge, y, 11, Soft);
-            Say(first, 156f, y, 11, bad ? Warm : Ink, HorizontalAlignment.Right);
-            Say(second, Wide - Edge, y, 11, bad ? Warm : Ink, HorizontalAlignment.Right);
+            float y = First + 11f + row * Row;
+            Say(what, Edge, y, 10, Soft);
+            Say(first, 142f, y, 10, bad ? Warm : Ink, HorizontalAlignment.Right);
+            Say(second, Wide - Edge, y, 10, bad ? Warm : Ink, HorizontalAlignment.Right);
         }
 
         private void Say(string words, float x, float y, int size, Color color, HorizontalAlignment lies = HorizontalAlignment.Left)
