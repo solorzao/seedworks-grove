@@ -19,7 +19,7 @@ KIT = REPO / "templates/godot-game/Assets/Game/Kit"
 SHADER = re.compile(r'@"(.*?)"(?=;| \+| ?\))', re.S)
 
 # A wall, and every eight ticks something else: the wall alone in the light of a lamp, a box of its colour before it, a man before it at night.
-# With FLAT it has two dimensions: a card of the colour of the ground, mist and a field that goes on, a man of two such cards, and a circle that is no drawing
+# With FLAT it has two dimensions: a card of the colour of the ground, mist and a field that goes on, a man of three such cards, two of them, and a circle that is no drawing
 SCENE = '''using Game.Sim;
 using Godot;
 namespace Game.Runtime
@@ -51,10 +51,17 @@ namespace Game.Runtime
             DrawRect(Art.Window, Wall);
             if (Tick < 8) Art.Draw("card", new Vector2(480f, 270f));
             else if (Tick < 16) { Art.Draw("mist", new Vector2(300f, 270f)); Art.Draw("field", new Vector2(380f, 400f)); Art.Draw("field", new Vector2(580f, 400f)); }
-            else if (Tick < 24) { Art.Draw("man-body", new Vector2(480f, 270f)); Art.Draw("man-leg", new Vector2(480f, 285f)); }
+            else if (Tick < 24) Man(480f);
+            else if (Tick < 32) { Man(480f); Man(520f); }
             else DrawCircle(new Vector2(480f, 270f), 90f, new Color("c8502a"), antialiased: true);
         }
         protected override void Write() { }
+        private void Man(float x)
+        {
+            Art.Draw("man-leg", new Vector2(x - 15f, 285f));
+            Art.Draw("man-leg", new Vector2(x + 15f, 285f));
+            Art.Draw("man-body", new Vector2(x, 270f));
+        }
     }
 }
 '''
@@ -124,13 +131,13 @@ class DrawnTests(unittest.TestCase):
             to.mkdir()
             ran = godot_run.run([*godot_run._screen(), GODOT, "--path", cls.folder / "made", "--resolution", "640x360", "--audio-driver", "Dummy", "--fixed-fps", "60",
                                  "--rendering-method", way, "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to),
-                                 "--ticks=6,14,22,30"], cls.folder, 400, also={**godot_run._apart(cls.folder / "home"), "STUDIO_STYLE": style, "FLAT": flat})
+                                 "--ticks=6,14,22,30,38"], cls.folder, 400, also={**godot_run._apart(cls.folder / "home"), "STUDIO_STYLE": style, "FLAT": flat})
             wrong = godot_run.verdict(ran, name)
             if way == "forward_plus" and "Forward+" not in ran.out:
                 raise unittest.SkipTest("Godot draws in its simpler way here, which has no lines from depth")
             if wrong:
                 raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
-            cls.seen[name] = [palette.counted(to / (str(tick) + ".png"), 1) for tick in (6, 14, 22, 30)]
+            cls.seen[name] = [palette.counted(to / (str(tick) + ".png"), 1) for tick in (6, 14, 22, 30, 38)]
 
     def dark(self, style, moment, under):
         return sum(many for colour, many in self.seen[style][moment].items() if max(colour) < under)
@@ -147,11 +154,15 @@ class DrawnTests(unittest.TestCase):
         self.assertEqual(self.dark("flat", 1, 45), 0, "neither mist nor what goes on beyond its picture has one")
 
     def test_a_figure_of_several_drawings_has_one_line_around_all_of_them(self):
-        """The body alone has a line of 240 units. The leg makes that 300, and if one saw where it is put on, 350."""
-        self.assertTrue(1.1 < self.dark("flat", 2, 45) / self.dark("flat", 0, 45) < 1.4, (self.dark("flat", 2, 45), self.dark("flat", 0, 45)))
+        """The body alone has a line of 240 units. Two legs that do not touch each other make that 360, and if one saw where they are put on, 400."""
+        self.assertTrue(1.4 < self.dark("flat", 2, 45) / self.dark("flat", 0, 45) < 1.58, (self.dark("flat", 2, 45), self.dark("flat", 0, 45)))
+
+    def test_of_two_figures_of_one_kind_each_has_its_own_line(self):
+        """A third of the one lies behind the other. Around both together it would be 500 units, and with the line between them 590."""
+        self.assertGreater(self.dark("flat", 3, 45) / self.dark("flat", 0, 45), 2.27)
 
     def test_both_renderers_draw_the_same_line(self):
-        new, old = self.dark("flat", 3, 45), self.dark("older", 3, 45)
+        new, old = self.dark("flat", 4, 45), self.dark("older", 4, 45)
         self.assertGreater(new, 300)
         self.assertTrue(0.7 < new / old < 1.4, (new, old))
 

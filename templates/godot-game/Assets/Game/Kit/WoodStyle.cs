@@ -46,8 +46,9 @@ void fragment() {
     float cross_ = (0.5 - abs(fract((w.x - w.y * 0.45 + form * 20.0) / (gap * 1.3)) - 0.5)) * 2.0;
     ink = max(ink, smoothstep(-soft, soft, (dark - 0.66) * 1.6 - cross_) * smoothstep(0.66, 0.7, dark));
     ink = max(ink, 1.0 - smoothstep(0.06, 0.16, luma(m) / (0.02 + around))); // the line of a drawing has no gaps
+    float thin = (max(min(luma(e), luma(f)), min(luma(g), luma(h))) - here) / (0.2 + form); // a mouth: small, but with light on both sides of it
     float tiny = smoothstep(0.3, 0.9, than); // a flake of snow or a star: paper, without a rim
-    ink = max(ink * (1.0 - tiny), smoothstep(0.24, 0.5, edge) * max(smoothstep(0.12, 0.26, wide), smoothstep(0.1, 0.35, -than)));
+    ink = max(ink * (1.0 - tiny), smoothstep(0.24, 0.5, edge) * max(smoothstep(0.12, 0.26, wide), smoothstep(0.1, 0.35, thin)));
     m = mix(print_(at(SCREEN_UV + px * vec2(1.4, 0.9), fine)), black, ink);
     m = mix(m, sheet, tiny * (1.0 - ink));
   }

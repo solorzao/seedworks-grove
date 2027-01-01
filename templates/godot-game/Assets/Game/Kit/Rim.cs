@@ -31,16 +31,41 @@ namespace Game.Runtime
         private readonly List<Part> _lines = new List<Part>();
         private int _read;
 
-        /// <summary>First in each frame: finds out what belonged together in the last one. The first word of both names is the same, and the place
-        /// that one of them turns around lies on the other, or is the same. Two of one name, as two legs, belong together only by a third.</summary>
+        /// <summary>First in each frame: finds out what belonged together in the last one.</summary>
         internal void Begin()
         {
             (_now, _before) = (_before, _now);
             _now.Clear();
             _read = 0;
             Span<Part> all = CollectionsMarshal.AsSpan(_before);
-            for (int i = 1; i < all.Length; i++)
-                for (int k = i - 1; k >= Math.Max(0, i - Ahead) && Alike(all[k], all[i]); k--)
+            for (int from = 0, to; from < all.Length; from = to)
+            {
+                for (to = from + 1; to < all.Length && Alike(all[from], all[to]);) to++;
+                int one = Again(all[from..to]);
+                for (int at = from; at < to; at += one) Join(all, at, at + one);
+            }
+        }
+
+        /// <summary>So many drawings are one figure, when the next one of its kind comes after it: leg, leg, body, leg, leg, body.</summary>
+        private static int Again(ReadOnlySpan<Part> row)
+        {
+            for (int many = 2; many <= row.Length / 2; many++)
+            {
+                bool again = row.Length % many == 0, mixed = false;
+                for (int i = 1; i < row.Length && again; i++)
+                    if (i < many) mixed |= row[i].Name != row[0].Name;
+                    else again = row[i].Name == row[i - many].Name;
+                if (again && mixed) return many;
+            }
+            return row.Length;
+        }
+
+        /// <summary>Two drawings belong together when the place that one of them turns around lies on the other, or is the same. Two of one name, as
+        /// two legs or two firs, do so only by a third.</summary>
+        private static void Join(Span<Part> all, int from, int to)
+        {
+            for (int i = from + 1; i < to; i++)
+                for (int k = i - 1; k >= Math.Max(from, i - Ahead); k--)
                 {
                     Vector2 one = all[k].At.Origin, other = all[i].At.Origin;
                     if (all[k].Name == all[i].Name || all[k].First == all[i].First) continue;
