@@ -22,6 +22,7 @@ import carry  # noqa: E402
 import factory_common  # noqa: E402
 import sketch  # noqa: E402
 import studio_view  # noqa: E402
+import ticket  # noqa: E402
 import worktree  # noqa: E402
 from studio_case import REPO  # noqa: E402
 from test_a_worktree import GAME, TICKET, Repos, remove_tree, write  # noqa: E402
@@ -1423,7 +1424,9 @@ class SketchTests(Carrying):
         self.git("push", "-q", "origin", "HEAD:main")
 
     def looks(self, at, word=b"one"):
-        """Its picture and film, as they were made at this time."""
+        """Its picture and film, as they were made at this time of a game that is a little older: else it is not done (tools/ticket.py)."""
+        for file in (self.copy_of("T-0003") / "Assets").rglob("*.*"):
+            os.utime(file, (at - 1, at - 1))
         folder = self.copy_of("T-0003") / ".studio"
         folder.mkdir(exist_ok=True)
         for name, now in (("look.png", word), ("looks.png", word * 3), ("film.png", self.FILM + word)):
@@ -1446,14 +1449,14 @@ class SketchTests(Carrying):
 
     def test_what_was_made_on_one_computer_can_be_played_on_the_other(self):
         self.sketched()
-        made = studio_view._sketch(self.game)
+        made = studio_view._sketch(self.game, [])
         self.carried("push")
         self.git("-c", "core.autocrlf=true", "clone", "-q", "-c", "core.autocrlf=true", "--depth", "1", self.hub.as_uri(), self.tmp / "a cloud", at=self.tmp)
         self.cloud("a cloud")
         said = self.carried("fetch")
         self.assertIn("T-0003 is the sketch of pong. Its copy is here now: games/.worktrees/pong-T-0003/games/pong\n", said)
         self.assertNotIn("NOTE", said)
-        self.assertEqual((sketch.of(self.game)["copy"], studio_view._sketch(self.game)), (self.copy_of("T-0003"), made))
+        self.assertEqual((sketch.of(self.game)["copy"], studio_view._sketch(self.game, [])), (self.copy_of("T-0003"), made))
         self.assertEqual((made["at"][:10], made["film"]["moments"]), ("2023-11-14", 42))
         copy = self.copy_of("T-0003")
         self.assertEqual((copy / ".studio" / "film.png").read_bytes(), self.FILM + b"one")
@@ -1477,7 +1480,7 @@ class SketchTests(Carrying):
         self.looks(1_700_000_050, b"older")
         self.carried("push")
         self.carried("fetch")
-        self.assertEqual((self.its_look(), studio_view._sketch(self.game)["film"]), (b"two", None))
+        self.assertEqual((self.its_look(), studio_view._sketch(self.game, [])["film"]), (b"two", None))
         self.looks(1_700_000_200, b"three")
         self.carried("fetch")
         self.assertEqual(self.its_look(), b"three")
@@ -1506,6 +1509,10 @@ class SketchTests(Carrying):
         self.cloud("another")  # somebody has to look at it there, and then it is done
         self.carried("fetch")
         self.assertEqual((sketch.making(self.game)["stage"], self.its_look()), ("review", b"one"))
+        with contextlib.redirect_stderr(io.StringIO()) as said:  # git has written its files just now, so nobody knows whether the picture shows them
+            self.assertEqual(1, ticket.move_ticket(self.game, "T-0003", "done"))
+        self.assertIn("was changed after its picture was made", said.getvalue())
+        self.looks(1_700_000_200)
         self.move("T-0003", "done")
         self.assertEqual(sketch.of(self.game)["ticket"], "T-0003")
 
