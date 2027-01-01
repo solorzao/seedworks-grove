@@ -3188,13 +3188,16 @@ def finish(place, copy, commit, yes, checks, godot):
 def keep_look(place, copy):
     """The picture that qa has made of the copy (tools/godot_run.py picture) is how the game looks now, and the dashboard shows it. It keeps its
     own time, so one that is older than the game's stays behind. The film of the same moment goes along, and an old one never stays beside a
-    new picture. One of the tests' recording never takes the place of one of somebody who plays. A landing never fails for it."""
+    new picture. One of somebody who plays always goes before one of the tests' recording, whichever is newer. A landing never fails for it."""
     import godot_run
     made, its = (game / ".studio" / "look.png" for game in (copy.game, place.game))
     with contextlib.suppress(OSError):
-        if made.is_symlink() or not made.is_file() or its.exists() and its.stat().st_mtime >= made.stat().st_mtime:
+        if made.is_symlink() or not made.is_file():
             return
-        if godot_run.shows_play(its) and not godot_run.shows_play(made):
+        plays, kept = godot_run.shows_play(made), godot_run.shows_play(its)
+        if its.exists() and its.stat().st_mtime >= made.stat().st_mtime and (kept or not plays):
+            return
+        if kept and not plays:
             print("The person's page keeps its picture and its film of the game: they show somebody who plays, and nobody does in those of this copy.")
             return
         its.parent.mkdir(exist_ok=True)
