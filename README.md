@@ -96,7 +96,8 @@ quarter of an hour a first sketch that you can play. Everything else comes on th
 You type `/run-studio` into Claude Code once, in the mode "Auto". On the page that opens, the dashboard, you
 
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
-- see what it is doing, what it does next and how your games stand
+- see your game itself, large, as it looks now, and how it has grown since its first picture
+- see what the studio is doing, what it does next and how your games stand
 - choose how your game is to look, from three pictures
 - play a quick sketch of it before anything is planned, and say what should be different
 - say what you want of the few things that it suggests itself when it has looked at your game
@@ -192,8 +193,8 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 
 **Every new game has some things from its first minute**, so you need not ask for them: small sounds and a quiet tune, a pause with the key Escape,
 where one sets how loud both are and lets the game fill the whole screen, and a gamepad that works like the keys. As soon as your game counts points,
-it can keep the best score for the next day, too. The agents give all that the colours and the mood of your game. Nobody has listened to the sounds
-yet: programs have only measured them.
+it can keep the best score for the next day, too, and one that takes longer than a few minutes goes on where you closed it. The agents give all that
+the colours and the mood of your game. Nobody has listened to the sounds yet: programs have only measured them.
 
 **When your idea holds a secret**, such as "a fox finds out why it got dark", nobody in the studio decides what it is. The page tells you two or
 three short stories, and you click one, mix them or write your own. What the figures say in the game stands on the page too, and you can change any line.
