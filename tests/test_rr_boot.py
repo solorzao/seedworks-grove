@@ -125,7 +125,7 @@ class LongWayTests(Folder):
             return godot_run.run([sys.executable, "-c", f"NAMED = {named!r}\n" + PLAYS, given["results"], given["run"]], self.tmp, timeout, watch, quiet,
                                  {**also, "NAMES": json.dumps(NAMES)}, stop)
         made, work = self.game(), self.tmp / "work"
-        work.mkdir()
+        work.mkdir(exist_ok=True)
         godot_run._divisible(made)
         with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "BOOT_LIMIT", limit), \
                 mock.patch.object(godot_run, "BOOT_SLOW", 0), mock.patch.object(godot_run, "BOOT_LONG", longest, create=True), \
@@ -134,6 +134,15 @@ class LongWayTests(Folder):
 
     def test_a_test_whose_game_goes_on_is_not_cut_off(self):
         self.assertEqual(self.play(2, way=(6, True)), (True, "3/3"))
+
+    def test_a_test_that_was_asked_for_and_stands_in_no_list_that_is_played_is_not_called_passed(self):
+        file = self.game() / "Assets/Tests/ForestTest.cs"
+        file.write_text('            Test("deer", x => x.X()),\n', encoding="utf-8")
+        self.assertEqual(self.play(20), (True, "3/3"))  # nobody has asked for that one
+        file.write_text('            Test("the deer", x => x.X()),\n', encoding="utf-8")
+        ok, text = self.play(20)
+        self.assertFalse(ok)
+        self.assertRegex(text, "^the boot test: 1 tests were never run, such as 'the deer' in ForestTest.cs: its list has to be a static field")
 
     def test_a_game_that_stands_still_is_still_stopped_and_the_line_says_where(self):
         ok, text = self.play(2, fox=(25, False))

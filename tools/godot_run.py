@@ -1235,9 +1235,13 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         for line in part.others:
             watch(line)
     names = next((part.names for part in parts if part.names), None)
-    if only and names == [""]:
-        return False, _none_has(only.split("\n"), project_dir)
     tests = [test for part in parts for test in part.tests]
+
+    def never(ran):
+        asked = only.lower().split("\n")
+        return not_run(_by_part(project_dir), "Test", ran | {name for name in _named(project_dir) if not any(words in name.lower() for words in asked)})
+    if only and names == [""]:
+        return False, never(set()) or _none_has(only.split("\n"), project_dir)
     count = len(names) if names else len(tests)
     failed = _failed_tests(sorted(tests, key=lambda test: names.index(test[0]) if names and test[0] in names else 0), count)
     said, known, notes, twice = [f"the boot test: {failed}"] if failed else [], set(), [], [part for part in parts if len(part.crashes) > 1]
@@ -1272,7 +1276,7 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
     if not said and (len(tests) != count or any(part.names != names for part in parts)):
         said.append(f"the boot test: {len(tests)} tests ran, and its list has {count}")
-    lost = "" if only or said else not_run(_by_part(project_dir), "Test", {name for name, _, _ in tests})
+    lost = "" if said else never({name for name, _, _ in tests})
     if lost:
         said.append(f"the boot test: {lost}")
     return not said, "; ".join(dict.fromkeys([*(said or [f"{count}/{count}"]), *notes]))
