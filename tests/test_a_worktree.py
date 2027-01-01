@@ -2082,6 +2082,11 @@ class LandTests(Repos):
 
     def test_settings_that_would_change_what_a_merge_finds(self):
         """`renames` is held by nothing here: git 2.43 does not read it for this."""
+        def read_and_land(ticket):
+            self.no("land", ticket, says="nobody has read both together")  # both have changed them
+            fc.emit("note", "review verdict: approve", project="pong", actor="reviewer", ticket=ticket, control="C6", data={
+                "commit": self.git("rev-parse", "HEAD", at=self.copy_of(ticket))})
+            self.yes("land", ticket)
         lines = "".join("line %d\n" % n for n in range(9))
         for name, value in (("merge.renameLimit", "1"), ("diff.renameLimit", "1"), ("merge.renormalize", "true")):
             self.git("config", name, value)
@@ -2093,10 +2098,7 @@ class LandTests(Repos):
             self.git("mv", "games/pong/Assets/Game/%s.cs" % name, "games/pong/Assets/Look/New%s.cs" % name)
             write(self.game, {"Assets/Look/New%s.cs" % name: text + "more\n"})
         self.git("commit", "-q", "-am", "Another place for two files")
-        self.no("land", "T-0001", says="nobody has read both together")  # both have changed them
-        fc.emit("note", "review verdict: approve", project="pong", actor="reviewer", ticket="T-0001", control="C6", data={
-            "commit": self.git("rev-parse", "HEAD", at=self.copy_of("T-0001"))})
-        self.yes("land", "T-0001")
+        read_and_land("T-0001")
         for name, text in texts.items():
             self.assertEqual((self.game / "Assets" / "Look" / ("New%s.cs" % name)).read_text(encoding="utf-8"), text.replace(" 1\n", " one\n") + "more\n")
         # both give the two the same new names, and main puts others under the old ones, which must not be gone after that
@@ -2106,7 +2108,7 @@ class LandTests(Repos):
             (self.copy_of("T-0002") / "Assets" / "Look" / ("New%s.cs" % name)).unlink()
         self.built("T-0002", now)
         self.commit_in_game({**now, **{"Assets/Look/New%s.cs" % name: "class %s { }\n" % name for name in texts}})
-        self.yes("land", "T-0002")
+        read_and_land("T-0002")
         self.assertEqual({path.name for path in (self.game / "Assets" / "Look").glob("*.cs")}, {"A.cs", "B.cs", "NewA.cs", "NewB.cs"})
 
         write(self.root, {".gitattributes": "* text=auto eol=lf\n"})
