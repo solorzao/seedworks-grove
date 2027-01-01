@@ -15,7 +15,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (times are UTC).
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its line says where to begin, "The items" the rest. What `git status --short` shows at first is of one that was cut off: make nothing twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then again from 2.
-4. Nothing left: end the turn with one or two plain sentences, which the page shows to the person: what was found or made, what comes next, no ids, files or commands. A hook refuses it without a bell. When all waits for the person and they were not told yet, first send one PushNotification: the game, and what they can do now. Never for progress.
+4. Nothing left: end the turn with one or two plain sentences, which the page shows them: what was found or made, what comes next, no ids, files, commands. A hook refuses it without a bell. When all waits for the person and they were not told yet, first send one PushNotification: the game, and what they can do now. Never for progress.
 
 An item is over when its work is committed, agents are at work on it, or an open question names it in `about`.
 
