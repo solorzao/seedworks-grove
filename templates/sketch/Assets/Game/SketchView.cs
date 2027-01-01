@@ -10,8 +10,9 @@ namespace Game.Runtime
     public sealed partial class SketchView : Stage
     {
         private static readonly float[] Pick = Waves.Chime(784f), Go = Waves.Tone(330f, 520f), Wind = Waves.Rush();
-        private static readonly float[] Win = Waves.Tune(0.13f, 523f, 659f, 784f, 1047f), Lose = Waves.Tune(0.2f, 440f, 392f, 330f);
-        private static readonly Tune Night = new Tune(Mood.Mysterious, 1); // another number is another tune
+        private static readonly float[] Lose = Waves.Tune(0.2f, 440f, 392f, 330f);
+        private static readonly Melody Theme = new Melody(3); // the game's own: another number is another melody
+        private static readonly Tune Song = new Tune(Mood.Mysterious, 1, theme: Theme);
         private static readonly Color Gold = new Color("ffd45c");
 
         private Sketch _game;
@@ -26,7 +27,7 @@ namespace Game.Runtime
         {
             Words.Shade = new Color("2a2150"); Words.Board = new Color(0.17f, 0.15f, 0.36f, 0.88f);
             Frame.Wear(new Color("2a2150"), new Color("f4ead6"), Gold); // the pause: its board, its words, what shines
-            Sounds.Sing(Night);
+            Sounds.Sing(Song);
         }
 
         protected override void Live()
@@ -51,8 +52,8 @@ namespace Game.Runtime
                 {
                     bool had = Best.Score > 0;
                     _best = Best.Take(g.Points) && had; // kept from one day to the next (Best.cs)
-                    Sounds.Play(g.Won ? Win : Lose);
-                    if (!g.Won) Shake(7f);
+                    if (g.Won) Sounds.Moment(Theme); // the melody once, whole and bright
+                    else { Sounds.Play(Lose); Shake(7f); }
                 }
             }
             _found = g.Found; _phase = g.Phase;
@@ -69,7 +70,10 @@ namespace Game.Runtime
         protected override void Paint()
         {
             if (_game == null) return;
+            Night(new Color("5a62b8"), 0.45f); // painted as by day, and this makes it dark; a lamp gives its colours back
+            Lamp(_dot, 190f, Gold, 0.75f);
             Art.Fill("sky");
+            Art.Bright = true; Art.Draw("moon", new Vector2(690f, 330f)); Art.Bright = false; // what shines by itself: the night leaves it as it is
             Rect2 all = Art.Window;
             DrawRect(new Rect2(all.Position.X, 850f, all.Size.X, Mathf.Max(0f, all.End.Y - 850f)), new Color("353f78")); // the ground below, in a high window
             foreach (float side in new[] { -799f, 2719f }) Art.Draw("hills", new Vector2(side, 0f), 0f, new Vector2(-1f, 1f)); // mirrored, in a wide one
@@ -86,6 +90,7 @@ namespace Game.Runtime
             {
                 if (_game.Taken[i]) continue;
                 if (next < 0) next = i;
+                Lamp(Star(i), 70f, Gold, 0.5f);
                 Art.Draw("star", Star(i), 0.12f * Mathf.Sin(Time * 1.7f + i), Vector2.One * (1f + 0.06f * Mathf.Sin(Time * 3f + i)));
             }
             if (next >= 0 && _game.Phase == Phase.Waiting) Dots.Arrow(Star(next) - new Vector2(0f, 30f));

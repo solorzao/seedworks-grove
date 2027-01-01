@@ -142,6 +142,11 @@ class TestCards(unittest.TestCase):
         self.assertTrue(told.startswith("You answered. It is written down, and your game begins. "), told)
         self.assertNotIn("begins", self.run_page(begin + """press(c, "answer/idea/pond"); press(c, "answer/begin/no"); press(c, "answer/send"); say(told);""")[0])
 
+    def test_a_click_that_marks_a_part_says_nothing_of_a_game_that_begins(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "part", suggest: "yes", choices: [{ id: "yes", label: "Good enough", decides: ["done controls"] }, { id: "no", label: "Not yet", decides: "" }] }] });
+            const c = draw(questionStop(studio.waiting[0])); say(find(c, "answer/take").up.textContent); press(c, "answer/take"); performance.now = () => 1e9; press(c, "answer/send"); say(told.includes("your game begins"));"""),
+                         ["Take what is suggestedYou can still change each one.", False])
+
     def test_a_title_that_begins_with_the_name_of_the_game_does_not_say_it_a_second_time(self):
         self.assertEqual(self.run_page("""for (const title of ["Frog Pond: what is it about?", "Frog Pond", "Your pond: how deep?"]) { ask({ title }); say(questionStop(studio.waiting[0]).title); }
             ask({ title: "Frog Pond: what is it about?", state: "answered", answered: "11:00" }); remember(); say(settledLine(past[0]).head);"""),

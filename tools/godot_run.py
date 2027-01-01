@@ -39,6 +39,19 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  The same seed is the same round, so a moment of it can be asked for again.
                                                  When the stand-in cannot play, or nothing comes of it, it says so and shows
                                                  tests/tapes/sample.json.
+  python tools/godot_run.py picture <game_dir> [<file.png>] --along [3]
+                                                 One whole place that is wider than the window, from its left end to its right one, without
+                                                 the words: does the same house stand there seven times? 3 is the place with that number,
+                                                 in a game with several (Assets/Sim/Places.cs). .studio/along.png, or along-3.png. A long
+                                                 one goes on below, as writing does.
+  python tools/godot_run.py picture <game_dir> [<file.png>] --walk <file.txt>
+                                                 The same of somebody who does what stands in that file, in a few lines such as
+                                                 `x to 560000`, `again each 50 until talk = 0` and `mark the lamp burns`
+                                                 (templates/godot-game/SimTests/Walk.cs says all of them). The game's own rules walk it, so
+                                                 no number of theirs has to be known. It says what each mark finds in the state, and shows
+                                                 every mark: together in .studio/walk.png and each alone and large in .studio/walk/. When
+                                                 a line cannot be done it says why, what the state was then, and shows that moment as well.
+                                                 The recording lies in .studio/walk.json, or beside <file.png> outside of the game.
   python tools/godot_run.py sounds <game_dir> [--waves <folder>]
                                                  For somebody who cannot hear: every sound of the game with its name in the code,
                                                  how long, how loud and how high it is, and what would be heard as a fault, such
@@ -127,6 +140,7 @@ import records  # noqa: E402
 
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
+TALK = "Assets/Talk.txt"  # what is said in the game: its rules read it (Assets/Sim/Talk.cs)
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
 BOOT_LIMIT = 120  # seconds without a new line, after which the boot test, or a part of it, is thought to hang: it names each test
@@ -160,6 +174,8 @@ SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
+ALONG_SCRIPT = Path(__file__).resolve().parent / "godot_along.gd"
+ALONG_TICKS, ALONG_LIMIT = 90, 180  # so long a place is there before it is looked at, and seconds for all of it
 LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard shows
 LOOKS = ".studio/looks.png"  # and where several moments lie together
 FILM = ".studio/film.png"  # and the moments that the dashboard shows one after the other: it shows the same game as the look.png beside it, or is not there
@@ -173,10 +189,11 @@ HEARD = ".studio/sounds.png"  # where the picture of a game's sounds lies
 SOUNDS_LIMIT = 120  # seconds, which takes about 3
 PLAY = Path(__file__).resolve().parent / "godot_play.cs"  # lets the stand-in of an older game play
 ROUND = ".studio/round.json"  # what the stand-in did, of --played. It is no tape of the game's: nobody has recorded it
+WALK, WALKED = "SimTests/Walk.cs", ".studio/walk.png"  # what plays a walk, of the template, and where its pictures lie
 SAMPLE = "tests/tapes/sample.json"
 PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "played", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "walked", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
@@ -214,12 +231,16 @@ SIGNALS = {4: "SIGILL", 5: "SIGTRAP", 6: "SIGABRT", getattr(signal, "SIGBUS", 7)
 CRASHED = {**{code: name for number, name in SIGNALS.items() for code in (-number, 128 + number)},
            0xC0000005: "access violation", 0xC000001D: "illegal instruction", 0xC0000094: "division by zero", 0xC00000FD: "stack overflow",
            0xC0000374: "heap corruption", 0xC0000409: "abort"}
+# On Windows a program ends with one of these, once Godot's crash handler has spoken. Without its words they are ordinary codes
+_HANDLED, _HANDLER = (1, 3), re.compile(r"^CrashHandlerException: Program crashed", re.M)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
 _PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
+_WHEN = re.compile(r"^WHEN (.*)$", re.M)  # and then when something changed in the state
+_MARK = re.compile(r"^MARK (\d+) (.*?) \| ?(.*)$", re.M)  # what Walk.cs says of each mark: its tick, its name, and what has changed
 _ROUND_BY_ITSELF = re.compile(r"\bvoid StandIn\s*\(\s*ISimulation\b"), re.compile(r"\bRun\s*\(\s*int \w+,\s*int \w+,\s*Tuning \w+\s*\)")  # now, and in older games
 _FILMED = re.compile(r"^@ film (\d+)\n", re.M)  # and how many lie in the film
 _SOUND = re.compile(r"^@ (sound|wrong) (.*)", re.M)  # godot_sounds.cs says one of a sound, and the other of what is wrong with it
@@ -447,7 +468,7 @@ def errors(ran):
     stream, except warnings. Lines that belong to the one above them are indented and are left out. What this computer
     lacks is no fault of the game when Godot goes on without it. Of a Godot that crashed, what its crash handler prints is no complaint."""
     found = []
-    for text, all_of_it in (ran.out, False), (_TRACE.sub("", ran.err) if _crashed(ran.code) else ran.err, True):
+    for text, all_of_it in (ran.out, False), (_TRACE.sub("", ran.err) if _crashed(ran.code, ran.err) else ran.err, True):
         lines, lacks = text.split("\n"), []
         for line, below in zip(lines, [*lines[1:], ""]):
             if _ANOTHER_WAY.match(line):
@@ -473,20 +494,20 @@ def _shortened(text, most=60, longest=400):
     return "\n".join([*lines[:most // 2], f"... {len(lines) - most} more lines ...", *lines[-(most // 2):]])
 
 
-def _crashed(code):
-    """A crash is a signal on Linux and Mac, and a code from 0xC0000000 on Windows."""
-    return code is not None and (code < 0 or code in CRASHED or code >= 0xC0000000)
+def _crashed(code, err=""):
+    """A crash is a signal on Linux and Mac, and on Windows a code from 0xC0000000, or what Godot's crash handler has said there."""
+    return code is not None and (code < 0 or code in CRASHED or code >= 0xC0000000 or code in _HANDLED and bool(_HANDLER.search(err)))
 
 
-def _ended(code):
+def _ended(ran):
     """How it ended, in words."""
-    return f"crashed (exit code {code})" if _crashed(code) else f"exited {code}"
+    return f"crashed (exit code {ran.code})" if _crashed(ran.code, ran.err) else f"exited {ran.code}"
 
 
 def _signal(ran):
     """Why a Godot crashed, in a word, and its exit code. Its crash handler ends with SIGABRT, whatever signal it was called for."""
     said = _TRACE.search(ran.err)
-    return f"{SIGNALS.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED[ran.code]}, exit code {ran.code}"
+    return f"{SIGNALS.get(int(said[1]), 'signal ' + said[1]) if said and said[1] else CRASHED.get(ran.code, 'a crash')}, exit code {ran.code}"
 
 
 def verdict(ran, what):
@@ -500,10 +521,10 @@ def verdict(ran, what):
     complaints = errors(ran)
     if complaints:
         more = f" (+{len(complaints) - 1} more)" if len(complaints) > 1 else ""
-        crashed = "" if _ended(ran.code).startswith("exited") else f" {_ended(ran.code)} and"
+        crashed = "" if _ended(ran).startswith("exited") else f" {_ended(ran)} and"
         return f"{what}{crashed} printed errors: {complaints[0][:300]}{more}"
     if ran.code != 0:
-        return f"{what} {_ended(ran.code)}"
+        return f"{what} {_ended(ran)}"
     if not HEADER.search(ran.out):  # nothing came through, so no error could have either
         return f"{what}: nothing of what Godot prints could be read, so nothing is proven (on Windows it has to be the Godot that ends in _console.exe)"
     return None
@@ -932,7 +953,8 @@ class _Part:
 
     def crashed(self):
         """Did Godot crash by itself? Then it is noted how and where."""
-        itself = self.ran.code in CRASHED and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
+        known = self.ran.code in CRASHED or self.ran.code in _HANDLED and _crashed(self.ran.code, self.ran.err)
+        itself = known and not self.red and all(passed for _, passed, _ in self.tests) and not errors(self.ran)
         if itself:
             self.crashes.append((self.ran, self.where()))
         return itself
@@ -1014,7 +1036,7 @@ def _keep_trace(game, part, ends):
     file = folder / part.trace
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        file.write_text("\n".join(f"Godot {_ended(ran.code)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
+        file.write_text("\n".join(f"Godot {_ended(ran)} {where}\n\n{_shortened(ran.err, 2000, 2000)}\n\nWhat it had printed before:\n"
                                   f"{_shortened(ran.out, 2000, 2000)}\n" for ran, where in ends), encoding="utf-8")
         kept = sorted(folder.glob("*.txt"))
     except OSError:  # a check says the same without it
@@ -1070,10 +1092,10 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         if part.ran.code is None:
             said.append(part.problem + part.stood())
             continue
-        trace = _keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code) and not again else ""
+        trace = _keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code, part.ran.err) and not again else ""
         if part.lost:
             said.append(f"the boot test: {part.lost}{part.stood()}" + (
-                f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code)) and not again else ""))
+                f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code, part.ran.err)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
             said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}") + trace)
     if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
@@ -1697,27 +1719,45 @@ class _Recorded(_Values):
         return {"STUDIO_TAPE": str(self.path), **_apart(home)}
 
 
+def _walker(game, home):
+    """Build the program that walks through the game, as _player does. It needs nothing but the rules, so it does for a sketch and for an older game, too."""
+    main = ("namespace SimTests { static class Program { static int Main(string[] given) { "
+            "System.Console.SetOut(Utf8(System.Console.OpenStandardOutput())); System.Console.SetError(Utf8(System.Console.OpenStandardError())); "
+            "try { return Walk.Play(given[0], given[1], 1, given.Length > 2 ? Game.Sim.Tuning.Load(given[2]) : Game.Sim.Tuning.Default); } "
+            "catch (System.Exception ex) { System.Console.Error.WriteLine(ex.GetType().Name + \": \" + ex.Message); return 2; } } "
+            "static System.IO.TextWriter Utf8(System.IO.Stream to) { return new System.IO.StreamWriter(to, new System.Text.UTF8Encoding(false)) { AutoFlush = true }; } } }")
+    return _rules_with(game, home, (TEMPLATE / WALK,), {"Program.cs": main}, "walked", "what walks through the game")
+
+
 def _player(game, home):
     """Build the program that lets the game's own stand-in play, in the folder `home`, or take it from the last time. Returns its file. The
     game's tests stay out of it, and its own Program.cs, too: an older one cannot do it."""
-    its = [path for path in sorted((game / "SimTests").glob("*.cs")) if path.name not in ("Program.cs", "Tests.cs", "EveryGame.cs")]
+    its = [path for path in sorted((game / "SimTests").glob("*.cs")) if path.name not in ("Program.cs", "Tests.cs", "EveryGame.cs", "Walk.cs")]
     text = "\n".join(path.read_text(encoding="utf-8-sig") for path in its)
     asked, whole = (shape.search(text) for shape in _ROUND_BY_ITSELF)
     if not asked and not whole:
         raise Problem("SimTests/Measure.cs holds no stand-in that could play")
+    if asked:  # without the tests, which that program would begin when it is asked for nothing
+        return _rules_with(game, home, (*its, TEMPLATE / "SimTests/Program.cs", TEMPLATE / WALK), {
+            "EveryGame.cs": "namespace SimTests { static class EveryGame { public static int RunAll() { return 1; } } }"}, "played", "its stand-in")
+    step = TAPE_PLACES["Assets/Sim/World.cs"][0]
+    text = (game / "Assets/Sim/World.cs").read_text(encoding="utf-8-sig")
+    if text.count(step) != 1:
+        raise Problem(f"nobody can see what its stand-in does: `{step}` has to stand in Assets/Sim/World.cs exactly once")
+    return _rules_with(game, home, (*its, PLAY, TEMPLATE / WALK), {"../Assets/Sim/World.cs": text.replace(
+        step, step + " { SimTests.StudioPlay.Saw(this, commands); StudioStep(commands); } private void StudioStep(IReadOnlyList<Command> commands)")}, "played", "its stand-in")
+
+
+def _rules_with(game, home, files, texts, slot, what):
+    """Build the game's rules with these files and texts beside them, in the folder `home`, or take it from the slot of the shelf. Returns the program."""
     (home / "SimTests").mkdir(parents=True)
     shutil.copytree(game / "Assets/Sim", home / "Assets/Sim")
-    for path in (*its, TEMPLATE / "SimTests/SimTests.csproj", TEMPLATE / "SimTests/Program.cs" if asked else PLAY):
+    if (game / TALK).is_file():
+        shutil.copyfile(game / TALK, home / TALK)
+    for path in (*files, TEMPLATE / "SimTests/SimTests.csproj"):
         shutil.copyfile(path, home / "SimTests" / path.name)
-    if asked:  # without the tests, which that program would begin when it is asked for nothing
-        (home / "SimTests/EveryGame.cs").write_text("namespace SimTests { static class EveryGame { public static int RunAll() { return 1; } } }", encoding="utf-8")
-    else:
-        step, world = TAPE_PLACES["Assets/Sim/World.cs"][0], home / "Assets/Sim/World.cs"
-        text = world.read_text(encoding="utf-8-sig")
-        if text.count(step) != 1:
-            raise Problem(f"nobody can see what its stand-in does: `{step}` has to stand in Assets/Sim/World.cs exactly once")
-        world.write_text(text.replace(step, step + " { SimTests.StudioPlay.Saw(this, commands); StudioStep(commands); } private void StudioStep("
-                                      "IReadOnlyList<Command> commands)"), encoding="utf-8")
+    for name, text in texts.items():
+        (home / "SimTests" / name).write_text(text, encoding="utf-8")
     dotnet = shutil.which("dotnet")
     if dotnet is None:
         raise Problem("dotnet was not found")
@@ -1727,10 +1767,10 @@ def _player(game, home):
                    "--artifacts-path", home / "made", *factory_common.DOTNET_BUILD_ALONE], home, PLAY_BUILD_LIMIT)
         shutil.rmtree(home / "made/obj", ignore_errors=True)
         if ran.code is None:
-            return f"its stand-in was not built within {PLAY_BUILD_LIMIT} seconds"
-        return "its stand-in does not build: " + (build_errors(ran.out + "\n" + ran.err, home) or (ran.out + ran.err).strip()[-300:]) if ran.code else None
+            return f"{what} was not built within {PLAY_BUILD_LIMIT} seconds"
+        return f"{what} does not build: " + (build_errors(ran.out + "\n" + ran.err, home) or (ran.out + ran.err).strip()[-300:]) if ran.code else None
     try:
-        _must(_once(game / SHELF, "played", lambda: sum_of(dotnet_here(home), _prints(home, everything(home))), home, make))
+        _must(_once(game / SHELF, slot, lambda: sum_of(dotnet_here(home), _prints(home, everything(home))), home, make))
     except OSError:  # a program holds a file of the shelf
         _must(make())
     return home / "made/bin/SimTests/debug/SimTests.dll"
@@ -1753,16 +1793,16 @@ def _round(game, work, seed, last, report):
             if ran.code != 0 or not said:
                 raise Problem("its stand-in stopped: " + (f"it was not done within {PLAY_LIMIT} seconds" if ran.code is None else
                                                           (ran.err or ran.out).strip()[-300:] or "it ended the program without a word"))
-            return said
+            return ran, said
         for one in (1, 2, 3) if seed is None else (seed,):
-            said = go(one)
-            if re.search(r"=(?!0\b)", said[5]):
+            ran, said = go(one)
+            if re.search(r"=(?!0\b)", said[5]) or not said[5].strip() and said[3] not in ("-", "0"):  # one that grows out of its sketch counts nothing yet
                 break
         else:
             if seed is None:
                 raise Problem("nothing came of it in three rounds: " + said[5].strip())
         if last > int(said[2]):
-            said = go(one, f"--ticks={last}")
+            ran, said = go(one, f"--ticks={last}")
         if not json.loads(tape.read_text(encoding="utf-8"))["commands"]:
             raise Problem("its stand-in did nothing")
     except (Problem, OSError, UnicodeError) as e:
@@ -1771,9 +1811,34 @@ def _round(game, work, seed, last, report):
         report(f"No round was played, so this is {SAMPLE}: {e}")
         return game / SAMPLE, []
     shutil.copyfile(tape, its)
-    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()), {
+    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()) or "nothing is counted", {
         "-": "The game does not say when a round is over (Over in SimTests/Measure.cs). ", "0": "No round came to its end. "}.get(said[3], ""), its))
+    when = _WHEN.findall(ran.out)
+    if when:
+        report("What changed in the state, and after which tick: " + "; ".join(when))
     return its, [range(int(since), int(until or said[2]) + 1) for since, until in re.findall(r"(\d+)-(\d*)", said[4] or "")]
+
+
+def _walked(game, work, walk, to, report):
+    """Let the game's rules do what stands in `walk`, and say what each mark found. Writes the recording to `to`. Returns the marks as (tick, name), and
+    what kept it from its end, or None: then the last mark is the moment at which it stopped."""
+    if not Path(walk).is_file():
+        raise Problem(f"{walk} is not there. A walk is a text with lines such as `x to 560000`, `again`, `wait 20`, `mark the lamp burns`. {WALK} of a new game says all of them")
+    tape, shipped = work / "walk.json", game / "Assets/tuning.json"
+    program = _walker(game, work / "walk")
+    ran = run([shutil.which("dotnet"), program, str(Path(walk).resolve()), str(tape), *([str(shipped)] if shipped.is_file() else [])], work, PLAY_LIMIT)
+    marks = [(max(1, int(tick)), name) for tick, name, _ in _MARK.findall(ran.out)]
+    for n, (tick, name, state) in enumerate(_MARK.findall(ran.out), 1):
+        report(f"{n} {name}: tick {tick}" + (f", {state}" if state else ""))
+    for line in re.findall(r"^NOTE (.*)$", ran.out, re.M):
+        report(line)
+    problem = (f"the walk was not done within {PLAY_LIMIT} seconds" if ran.code is None else
+               re.sub(r"^ERROR: ", "the walk stopped in ", (ran.err or ran.out).strip()[-3000:]) if ran.code else None)
+    if not tape.is_file():
+        raise Problem(problem or "the walk left no recording")
+    to.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(tape, to)
+    return marks, problem
 
 
 def _with_tape(game):
@@ -1841,7 +1906,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
     Returns a Problem when something was wrong meanwhile, or None."""
     game, godot = _game(game_dir), _godot()
     values, bugs = _Values(tuning, variant, report), game / "bugs"
-    given = [f"--bugs={bugs}", f"--commit={_commit(game)}", *values.given]
+    given = [f"--bugs={bugs}", f"--commit={_commit(game)}", *values.given,
+             *([] if variant else [f"--tried={game / '.studio/tried.json'}"])]  # other numbers that the person wants to keep: see numbers_found in experiment.py
 
     def bundles():
         return {path.name for path in bugs.iterdir() if path.is_dir()} if bugs.is_dir() else set()
@@ -1971,22 +2037,41 @@ def _lay(raw, file, began):
     records._past_a_meeting(lambda: new.replace(file))
 
 
+def _lay_both(made, file, began, small=True):
+    """A picture or a film that the dashboard shows, and before it its small copy for the album, which counts while it is as old (tools/album.py)."""
+    if small and made.with_suffix(".webp").is_file():
+        _lay(made.with_suffix(".webp").read_bytes(), file.with_suffix(".webp"), began)
+    _lay(made.read_bytes(), file, began)
+
+
 def _is_film_of(path, of):
     with contextlib.suppress(OSError), open(path, "rb") as f:
         return bool(of) and b" " + of.encode() in f.read(100)
     return False
 
 
-def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say, played=False, seed=None):
+def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say, played=False, seed=None, walk=None):
     """Play a copy of the game for so many ticks, with nobody at the keys or as it was recorded in `tape`, and save what its window
     shows then. `ticks` is one number or a list of them. On Windows and on a Mac the window opens for a moment. Returns a Problem
     when something was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong. When the drawing
     crashes without a graphics card, it is tried once more. When the time is nearly up, the moments that are there are saved.
-    With `played` the tape is a round that the game's own stand-in plays first."""
+    With `played` the tape is a round that the game's own stand-in plays first, and with `walk` what that file says, and its marks are the moments."""
     game, godot = _game(game_dir), _godot()
     if played and (tape or tuning or variant) or seed is not None and not played:
         raise Problem("--played makes a recording of its own, so it goes without --tape and --variant. --seed is for --played alone")
-    ends, spent = [], 0
+    if walk and (played or tape or tuning or variant or ticks):
+        raise Problem("--walk makes a recording of its own and shows its marks, so it goes without --tape, --played, --ticks and --variant")
+    ends, spent, marks, stopped = [], 0, [], None
+    if walk:
+        _its_own_copy(game)
+        _with_tape(game)
+        file = Path(file or game / WALKED).resolve()
+        tape, before = game / WALKED if file.is_relative_to(game) else file, time.monotonic()
+        tape = tape.with_suffix(".json")
+        _its_own_copy(tape.parent)
+        with _Work() as work:
+            marks, stopped = _walked(game, work, walk, tape, report)
+        ticks, spent = sorted({tick for tick, _ in marks}), round(time.monotonic() - before)
     if played:
         if (game / "Assets/Sim/Sketch.cs").is_file():
             raise Problem(f"this is a quick sketch. `python tools/sketch.py try` lets its stand-ins play, and then --tape {ROUND} in it shows a round")
@@ -2023,6 +2108,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     screen, limit = _screen(), min(_time_for(max(ticks)), PICTURE_MOST - spent)  # both together end before the agent's shell does
     began = time.time()
     with _Work() as work:
+        (work / "each").mkdir()
         of = ""
         with contextlib.suppress(OSError):
             of = _print_of(godot, game)
@@ -2033,6 +2119,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                f"--seconds={limit - PICTURE_SAVING}",
                *([f"--fullest={work / 'fullest.png'}"] if alone else []),
+               *([f"--each={work / 'each'}"] if marks else []),
                *([f"--ended={','.join(str(n) for n in ticks if any(n in end for end in ends))}"] if alone and ends else []),
                *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
                *values.given]
@@ -2050,18 +2137,23 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             file.parent.mkdir(parents=True, exist_ok=True)
             if (alone or file == game / LOOK) and (film or not _is_film_of(game / FILM, of)):  # one of the very same game stays
                 records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
-            _lay((work / "picture.png").read_bytes(), file, began)
+            _lay_both(work / "picture.png", file, began, small=file == game / LOOK)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
             report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
+            if marks:
+                report("Each mark alone and large: " + ", ".join(_each_mark(work / "each", marks, file.with_suffix(""))))
             if alone:
-                _lay((work / "fullest.png").read_bytes(), alone, began)
+                _lay_both(work / "fullest.png", alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
-                _lay(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
+                (work / "film.png").write_bytes(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of))
+                _lay_both(work / "film.png", game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, came) if ran.code is None or missing else None
+    if late and marks:  # fewer ticks would be another walk
+        late = f"the walk itself is there: `--tape {factory_common.typed(Path(tape))} --ticks {','.join(map(str, (missing or ticks)[:3]))}` shows a few of its moments"
     for line in (_CAME_TO, _ACROSS, _FULLEST, _MISSING, _FILMED):
         ran.out = line.sub("", ran.out)
     problem = values.verdict(ran) or (None if there or missing else "the game ended before the picture was taken")
@@ -2070,7 +2162,53 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             ", and the end of the film" if film and there else "") + (". What was there by then is saved" if there else "")
         problem = f"{problem}; {less}" if problem else less
     problem = f"{problem}; {late}" if late else problem
+    problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem
     return Problem(problem, _said(ran)) if problem else None
+
+
+def along(game_dir, file=None, place=0, report=_say):
+    """One picture of a whole place that is wider than the window. place: its number in a game with several, 0: where the game begins."""
+    game, godot = _game(game_dir), _godot()
+    file = Path(file or game / (f".studio/along-{place}.png" if place else ".studio/along.png")).resolve()
+    if file.suffix != ".png":
+        raise Problem(f"{file.name} does not end in .png, and nothing else is written")
+    _its_own_copy(file.parent)
+    _with_tape(game)
+    with _Work() as work:
+        tape = work / "place.json"
+        tape.write_text(json.dumps({"seed": 1, "ticks": ALONG_TICKS, "commands": [[0, 1, "place", place]] if place else []}), encoding="utf-8")
+        values = _Recorded(tape, report)
+        _must(prepare(godot, game, work / "game", keep=True, tape=True))
+        ran = run([*_screen(), godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
+                   "--resolution", "960x540", "--fixed-fps", "60", "--script", str(ALONG_SCRIPT), "--", f"--picture={work / 'along.png'}", f"--ticks={ALONG_TICKS}"],
+                  work / "game", ALONG_LIMIT, values.listen, also=values.put_into(work / "game", work / "home"))
+        wide, rows = (int((re.findall(rf"^@ {word} (\d+)$", ran.out, re.M) or [0])[0]) for word in ("wide", "rows"))
+        ran.out = re.sub(r"^@ (?:wide|rows) .*\n", "", ran.out, flags=re.M)
+        problem = values.verdict(ran)
+        if problem:
+            raise Problem(problem, _said(ran))
+        if wide <= 960:
+            raise Problem("there is nothing to go along here: " + ("the place is as wide as the window, so one picture shows all of it" if wide else
+                          "the view of this game does not say how wide its world is, as one on Kit/Stage.cs does (Wide)")
+                          + f". To see the game:  python tools/godot_run.py picture {factory_common.typed(Path(game_dir))} --played")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(work / "along.png", file)
+    more = f", in {rows} rows: each goes on in the one below it" if rows > 1 else ""
+    report(f"Saved: {file} ({wide} units from the left end to the right one{more}). A moon goes along with whoever walks, so there can be several.")
+
+
+def _each_mark(drawn, marks, folder):
+    """Lay the picture of each mark into `folder`, in place of those of the last walk. Returns their names."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("[0-9][0-9]-*.png"):
+        records._past_a_meeting(old.unlink)
+    names = {}
+    for n, (tick, name) in enumerate(marks, 1):
+        if (drawn / f"{tick}.png").is_file():
+            to = folder / f"{n:02}-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:40] or 'mark'}.png"
+            shutil.copyfile(drawn / f"{tick}.png", to)
+            names[n] = to.name if names else str(to)
+    return names.values()
 
 
 def sounds(game_dir, waves=None, report=_say):
@@ -2096,7 +2234,7 @@ def sounds(game_dir, waves=None, report=_say):
             return
         (game / HEARD).parent.mkdir(exist_ok=True)
         shutil.copyfile(work / "sounds.png", game / HEARD)
-        report(f"Saved: {game / HEARD} (of each sound on the left how loud it is from its beginning to its end, on the right how high: the two marks are 100 and 1000 Hz)")
+        report(f"Saved: {game / HEARD} (of each sound on the left how loud it is from its beginning to its end, on the right how high: the two marks are 100 and 1000 Hz. Of a tune its notes are on the left: gold is the theme, light blue the song, dark the chords, and a line begins each bar)")
         if waves:
             Path(waves).mkdir(parents=True, exist_ok=True)
             for file in sorted((work / "waves").iterdir()):
@@ -2139,7 +2277,10 @@ def main(argv=None):
                            "120,300,480, come into one picture")
             p.add_argument("--played", action="store_true", help="let the game's own stand-in play a round first, and show that")
             p.add_argument("--seed", type=int, help="with --played: another round")
+            p.add_argument("--along", type=int, nargs="?", const=0, metavar="NUMBER", help="one picture of a whole place that is wider than the window; "
+                           "in a game with several the number of the place")
             p.add_argument("--tape", help=f"a recorded game to play, such as one of tests/tapes/ (without --ticks: {MOMENTS} moments of it)")
+            p.add_argument("--walk", help="a text that says what somebody does, in lines such as `x to 560000` and `mark the lamp burns`: shows each mark")
         if name == "sounds":
             p.add_argument("--waves", help="a folder outside the game for each sound as a .wav file")
         if name in ("play", "picture"):
@@ -2164,8 +2305,12 @@ def main(argv=None):
             print(f"The boot test: {count} passed" + (", and the others were not played: C8 plays them all" if args.only else "") + crashed + note)
         elif args.command == "sounds":
             sounds(args.game_dir, args.waves)
+        elif args.along is not None:
+            if args.ticks or args.tape or args.played or args.seed is not None or args.variant:
+                raise Problem("--along goes alone: it shows a place as it is when one comes there")
+            along(args.game_dir, args.file, args.along)
         else:
-            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape, *([_say, args.played, args.seed] if args.played or args.seed is not None else [])))
+            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape, *([_say, args.played, args.seed] if args.played or args.seed is not None else []), **({"walk": args.walk} if args.walk else {})))
         return 0
     except (Problem, OSError) as e:
         if getattr(e, "said", ""):

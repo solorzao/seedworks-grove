@@ -40,6 +40,7 @@ namespace Game.Tests
             Test("the game starts and ticks at its own pace", t => t.StartsAndTicks()),
             Test("the picture is drawn", t => t.IsDrawn()),
             Test("every picture in Assets/Art can be drawn", t => t.PicturesCanBeDrawn()),
+            Test("the board has room for every line that somebody says", t => t.TalkHasRoom()),
             Test("the recorded tape ends in the same state", t => t.TapeReplays()),
             Test("F3 shows the debug line and hides it again", t => t.F3ShowsTheLine()),
             Test("F4 is slow motion", t => t.F4IsSlowMotion()),
@@ -56,6 +57,7 @@ namespace Game.Tests
             Test("no sound has a fault that somebody would hear", t => t.SoundsAreSound()),
             Test("sounds can be turned down, switched off and held", t => t.SoundsObey()),
             Test("a tune is played round and round", t => t.TuneIsPlayed()),
+            Test("the tune makes room for a great moment", t => t.TuneMakesRoom()),
         };
 
         private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).Concat(Framed).ToArray();
@@ -80,11 +82,11 @@ namespace Game.Tests
         private static readonly StringName NoSuchSetting = "no/such/setting";
 
         private readonly HashSet<Key> _down = new HashSet<Key>();
-        private string _dir;
+        protected string _dir; // for what a test writes
         protected SimRunner _runner;
         private Tape _recorded; // what Step plays, or null
-        private DebugOverlay _overlay;
-        private BugReporter _reporter;
+        protected DebugOverlay _overlay;
+        protected BugReporter _reporter;
 
         public override void _Initialize()
         {
@@ -351,7 +353,7 @@ namespace Game.Tests
         {
             await Restart("--tuning=" + NewFile("good.json", Good), "--variant=E-0001/a");
             Plays(Tuning.FromJson(Good), "E-0001/a");
-            Printed("tuning: E-0001/a " + Good);
+            Printed("tuning: E-0001/a " + (Tuning.FromJson(Good).Equals(Tuning.Default) ? "(defaults)" : Good)); // a game may have no such number at all
             await Ticks(5, "the game does not tick");
             Shows(OverlayDraw.TagOnly, "with a variant");
             await Tap(Key.F3);
@@ -699,8 +701,48 @@ namespace Game.Tests
             sounds.Sing(tune, 0.5f, 1f);
             for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Step(); await Seconds(0.01); }
             Check(sounds.GetChildCount() == 1 && ((AudioStreamPlayer)sounds.GetChild(0)).Playing && Sounds.Heard(tune) == 1, "the tune does not begin");
-            for (int i = 0; i < 1000 && (i < 200 || sounds.GetChildCount() != 1); i++) { sounds.Sing(other); sounds.Step(); await Seconds(0.001); }
-            Check(sounds.GetChildCount() == 1 && Sounds.Heard(other) == 1, "another tune does not come in the place of the first");
+            AudioStreamPlayer first = (AudioStreamPlayer)sounds.GetChild(0);
+            AudioStreamWav loop = (AudioStreamWav)((AudioStreamSynchronized)first.Stream).GetSyncStream(0);
+            byte[] data = loop.Data;
+            Check(data.Length / 2 == loop.LoopEnd + 1 && data[^2] == data[0] && data[^1] == data[1], "after the end of a loop its beginning has to follow once more, for Godot looks ahead: else it cracks there");
+            for (int i = 0; i < 80; i++) { if (i >= 60) sounds.Sing(other); sounds.Step(); }
+            for (int i = 0; i < 200; i++) { sounds.Sing(tune, 0.5f, 1f); sounds.Step(); }
+            Check(sounds.GetChild(0) == first && first.VolumeDb > -15f, "who turns round at once does not hear the first tune go on");
+            for (int i = 0; i < 1000 && (first != null || sounds.GetChildCount() == 0); i++)
+            {
+                sounds.Sing(other); sounds.Step(); await Seconds(0.01);
+                if (!IsInstanceValid(first)) first = null;
+                Check(sounds.GetChildCount() <= 1, "two tunes are played at once");
+            }
+            Check(sounds.GetChildCount() == 1 && first == null && Sounds.Heard(other) == 2, "another tune does not come in the place of the first");
+            sounds.Free();
+        }
+
+        private async Task TuneMakesRoom()
+        {
+            Stop();
+            Sounds sounds = new Sounds();
+            Root.AddChild(sounds);
+            Melody theme = new Melody(4);
+            Tune tune = new Tune(Mood.Sad, 3, theme: theme), next = new Tune(Mood.Merry, 3, theme: theme);
+            for (int i = 0; i < 1000 && sounds.GetChildCount() == 0; i++) { sounds.Sing(tune); sounds.Step(); await Seconds(0.01); }
+            for (int i = 0; i < 60; i++) sounds.Step();
+            AudioStreamPlayer under = (AudioStreamPlayer)sounds.GetChild(0);
+            Check(under.VolumeDb > -15f, "the tune is not there");
+            sounds.Moment(theme);
+            for (int i = 0; i < 1000 && sounds.GetChildCount() == 1; i++) { sounds.Step(); await Seconds(0.01); }
+            for (int i = 0; i < 60; i++) sounds.Step();
+            AudioStreamPlayer moment = (AudioStreamPlayer)sounds.GetChild(1);
+            Check(moment.VolumeDb > -12f && under.VolumeDb < -70f, "the theme is at " + moment.VolumeDb + " dB, and the tune under it at " + under.VolumeDb);
+            for (int i = 0; i < (int)(theme.Seconds * 60f) + 60; i++) { sounds.Moment(theme); sounds.Step(); } // somebody asks in every tick
+            await Frames(2);
+            Check(Sounds.Heard(theme) == 1 && sounds.GetChildCount() == 1 && under.VolumeDb > -15f, "after the moment the tune is not back, or the moment came twice");
+            sounds.Step(); sounds.Step();
+            sounds.Moment(theme);
+            for (int i = 0; i < 400; i++) { sounds.Sing(next); sounds.Step(); await Seconds(0.001); }
+            Check(sounds.GetChildCount() == 1 && !IsInstanceValid(under), "a new tune does not wait until the moment is over");
+            for (int i = 0; i < 1500 && (i < (int)(theme.Seconds * 60f) || sounds.GetChildCount() == 0); i++) { sounds.Step(); await Seconds(0.001); }
+            Check(sounds.GetChildCount() == 1 && Sounds.Heard(next) == 1, "the new tune does not begin after the moment");
             sounds.Free();
         }
 
@@ -744,6 +786,7 @@ namespace Game.Tests
         {
             foreach (Key key in _down.ToArray()) Press(key, false); // a test that failed may have left one down
             if (CurrentScene != null) CurrentScene.Free();
+            InputSource.Anew(); // a click that no tick has asked for, or a mouse that has moved, is not the next test's
             _runner = null;
             _recorded = null;
             _overlay = null;
@@ -1014,6 +1057,7 @@ namespace Game.Tests
             Test("a gamepad is as good as the keys", t => t.GamepadPlays()),
             Test("a bug report in the middle of the pause leaves it open", t => t.ReportsFromThePause()),
             Test("the pause knows the keys and the maker of the game", t => t.KnowsTheGame()),
+            Test("other numbers can be tried out and kept, and only where the studio has opened the game", t => t.TriesOtherNumbers()),
         };
 
         /// <summary>With the key, or as a game does it that needs the key itself.</summary>
@@ -1335,6 +1379,60 @@ namespace Game.Tests
             Settings.Load(null);
         }
 
+        private async Task TriesOtherNumbers()
+        {
+            await Tap(Key.F2);
+            Frame.Now.TryOthers();
+            Check(!Frame.Now.Tries && !Frame.Now.Open, "numbers can be tried out although the studio has not opened the game");
+            IReadOnlyList<KeyValuePair<string, int>> numbers = GameFactory.TuningDefaults();
+            if (numbers.Count == 0) return;
+            string first = numbers is Numbers all ? all.InOrder.First().Name : numbers[0].Key, folder = NewFolder("tried"), file = Path.Combine(folder, "new", "tried.json");
+            Settings.Load(folder);
+            Tuning own = _runner.Tape.Tuning;
+            Frame.Now.Offer(file);
+            await Pause();
+            async Task Click(Rect2 place, float across = 0.5f)
+            {
+                Check(Root.GetVisibleRect().Encloses(place), "a line of the panel does not lie in the window");
+                foreach (bool pressed in new[] { true, false }) Press(place.Position + place.Size * new Vector2(across, 0.5f), pressed);
+                await Frames(3);
+            }
+            await Click(Frame.Now.Place(-1));
+            Check(Frame.Now.Tries && _runner.Paused, "the line of the pause does not open the panel");
+
+            World before = _runner.World;
+            await Tap(Key.Right); // for the first number, wherever the mouse has clicked
+            if (_runner.World == before) await Tap(Key.Left);
+            await Frames(2);
+            Check(_runner.World != before && _runner.World.Tick == 1 && _runner.Tape.Tuning.IsSet(first) && !_runner.Tape.Tuning.Equals(own), "the key moves nothing, or no new round begins with it");
+            Check(Settings.Folder == null, "a best score would be kept that was reached with other numbers");
+            foreach (float across in new[] { 0f, 1f }) // as far as the rules let it go, and never further
+            {
+                await Click(Frame.Now.PlaceOf(first), across);
+                Check(Frame.Now.Tries && _runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "at an end of the slider there is no game");
+            }
+            await Tap(Key.Space);
+            Check(!Frame.Now.Tries && !_runner.Paused, "Space does not go on with the game");
+            await Ticks(5, "the game does not go on with the other numbers");
+            Play(true);
+            await Ticks(30, "the game does not go on with the other numbers");
+            Play(false);
+            Check(Tape.FromJson(_runner.Tape.ToJson()).Replay().StateHash() == _runner.World.StateHash(), "a bug report from a game with other numbers ends in another state");
+
+            await Tap(Key.F2);
+            Check(Frame.Now.Tries, "F2 does not open the panel again");
+            int now = _runner.Tape.Tuning.Get(first, int.MinValue);
+            await Click(Frame.Now.PlaceOf("Keep these for my game"));
+            Dictionary<string, object> kept = (Dictionary<string, object>)MiniJson.Parse(File.ReadAllText(file));
+            Dictionary<string, object> row = (Dictionary<string, object>)((List<object>)kept["numbers"]).Single();
+            Check((string)row["name"] == first && Convert.ToInt32(row["now"]) == now && Convert.ToInt32(row["was"]) != now && ((string)row["words"]).Length > 0, "what was kept is not what was set");
+            await Click(Frame.Now.PlaceOf("As it was"));
+            Check(_runner.Tape.Tuning.Equals(own) && Settings.Folder == folder, "As it was does not put everything back");
+            await Tap(Key.Escape);
+            await Ticks(5, "the game does not go on after the panel");
+            Settings.Load(null);
+        }
+
         private async Task GamepadPlays()
         {
             _runner.SetProcess(false); // what the rules would be told is looked at here
@@ -1346,10 +1444,13 @@ namespace Game.Tests
                 await AsGoodAs(key, axis + " " + far, down => Stick(0, axis, down ? far : 0.1f));
             await AsGoodAs(Key.Space, "the lower button", down => Button(JoyButton.A, down));
             foreach (float far in new[] { 1f, -1f }) Stick(0, JoyAxis.LeftX, far); // all the way over, with nothing in between
-            await Frames(2);
-            Told();
-            Check(Told().Any(command => command.Action == "x" && command.Value == -1), "a stick thrown from the right to the left does not steer to the left");
+            string thrown = await StillTold();
             Stick(0, JoyAxis.LeftX, 0f);
+            await StillTold();
+            Press(Key.Left, true);
+            Check(thrown == await StillTold(), "a stick thrown from the right to the left does not steer to the left: " + thrown);
+            Press(Key.Left, false);
+            await StillTold();
             if (!Frame.Escape) return;
             Button(JoyButton.Start, true);
             Button(JoyButton.Start, false);
@@ -1359,6 +1460,14 @@ namespace Game.Tests
             await Frames(2);
             Check(!Frame.Now.Open && Told().Length == 0, "the lower button does not go on, or the rules hear of it");
             Button(JoyButton.A, false);
+        }
+
+        /// <summary>What the rules are told in every tick by what is held, when all that came once has been told.</summary>
+        private async Task<string> StillTold()
+        {
+            await Frames(2);
+            for (int tick = 0; tick < 5; tick++) Told();
+            return string.Join(", ", Told());
         }
 
         /// <summary>The rules are told the same when this is held and when the key is.</summary>
@@ -1414,6 +1523,26 @@ namespace Game.Tests
                 "Assets/ABOUT.txt still tells of Pong, and the pause shows its keys: say there what this game is, and its keys");
             foreach ((string key, string does) in About.Game.Keys)
                 Check(Frame.Own.All(own => own.Key != key) || key == "Escape" && !Frame.Escape || key == "M" && !Frame.M, "Assets/ABOUT.txt names " + key + ", which the pause says by itself: " + does);
+            await Frames(1);
+        }
+
+        /// <summary>Assets/Talk.txt against the board of Words.Talk. What cannot be reached yet has to fit, too.</summary>
+        private async Task TalkHasRoom()
+        {
+            foreach (Talk.Moment one in Talk.Moments)
+            {
+                foreach ((string who, string says) in one.Lines)
+                {
+                    List<string> rows = Words.Rows(says);
+                    Check(rows.Count <= 3 && rows.All(row => Words.Wide(row, 25f) <= 590f) && Words.Wide(who, 20f) <= 590f,
+                        "the board has no room for this line: make two of it, each below the other. \"" + one.Name + "\", " + who + ": " + says);
+                }
+            }
+            Check(Words.Rows("One two").Count == 1 && Words.Rows(string.Concat(Enumerable.Repeat("seven words are in this long sentence ", 9))).Count > 3, "a long line is not broken into rows");
+            string whole = string.Concat(Enumerable.Repeat("雪の谷はとても暗いです。", 4)); // no space in it
+            List<string> two = Words.Rows(whole);
+            Check(two.Count == 2 || two.Count == 3, "a sentence without spaces is not broken into rows: " + two.Count);
+            Check(string.Concat(two) == whole && two.All(row => Words.Wide(row, 25f) <= 590f), "a sign gets lost where a row is broken, or a row is too long");
             await Frames(1);
         }
 

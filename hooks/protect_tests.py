@@ -56,7 +56,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   write in it with a single command: where no game is above a file in such a place, the names of the
   folders say nothing to it, and those of the files still do.
 - C12: for the builder, deny writes to anything under a .git folder and to a file of that name: a
-  hook or a setting in there runs for whoever uses git next.
+  hook or a setting in there runs for whoever uses git next. Git's settings (.git/config, ~/.gitconfig) are written by no agent at
+  all, and by nobody while the studio works by itself: one line sends the next fetch to another place.
 - C5/C3: for the builder, deny writes inside a game's tests/, SimTests/, Assets/Tests/ or docs/
   directory, and to the directory itself.
 - C5: for the builder, deny writes to any file that says how the tests are built, in any folder:
@@ -144,6 +145,7 @@ KEPT_LOG = ("log", "events.jsonl")  # below the studio's folder
 CLAUDE_DIR = ".claude"
 CLAUDE_FILES = ("claude.md", "claude.local.md", "agents.md", ".mcp.json")  # any folder: read by every agent that works there
 GIT_DIR = ".git"  # a folder, or in a copy a file that says where the folder is
+GIT_SETTINGS = ("config", "config.worktree", ".gitconfig")  # the last one in the home folder, where .config/git/config is another
 WORKTREES_DIR = "worktrees"  # .claude/worktrees/<name> holding a game is a place to work
 ENGINE_TESTS = ("assets", "tests")  # the tests that Godot runs
 COPY = re.compile(r".+-(t-[0-9]{4,})")  # the folder of a ticket's copy, below COPIES_DIR
@@ -540,6 +542,13 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
         return ("C16", "C16 event log (P5, P3): nobody edits the event log or anything under .studio/ (%s). It holds what "
                 "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit)." % p.name)
 
+    if name in GIT_SETTINGS and (GIT_DIR in parts[:-1] or name == GIT_SETTINGS[2] or parts[-3:-1] == [".config", "git"]) and (
+            role != "human" or alone(session)):
+        return ("C12", "C12 worktree isolation (P4, P3): %s writes git's settings (%s). One line in them can send the next fetch or push to "
+                "another place, or start a program. If one is missing or wrong, %s" % (
+                    ("while the studio works by itself, nobody", p.name, "ask the person: `python tools/question.py ask`.") if role == "human" else
+                    ("no agent", p.name, "say so in your answer: the person decides.")))
+
     page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games)
     theirs = games and (page or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
     if role == "human" and guards_the_studio(parts, guarded, games, ("hooks", "tools", "dashboard")) and alone(session):
@@ -555,7 +564,7 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     if role == "human" and not page:
         return ("C28" if name == MAP_FILE else "C27", "%s (P6, P3): nobody writes %s by hand while the studio works by itself. It holds what the "
                 "person decided, and %s." % (("C28 map contract", p.name, "only their answer on the dashboard changes it: `python "
-                                              "tools/game_map.py ... --answer <Q-id>`") if name == MAP_FILE else (
+                                              "tools/question.py ask`, with `decides` in the choices") if name == MAP_FILE else (
                     "C27 experiment contract", p.name, "only their pick changes it: `python tools/experiment.py apply`")))
     if role == "human":
         return ("C3", "C3 spec change control (P1, P6): nobody writes docs/%s by hand while the studio works by itself. This page holds the "

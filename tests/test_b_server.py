@@ -32,6 +32,7 @@ import running  # noqa: E402
 import studio_events as se  # noqa: E402
 import server  # noqa: E402
 import studio_view  # noqa: E402
+import ticket  # noqa: E402
 import whats_next  # noqa: E402
 import wish  # noqa: E402
 
@@ -358,6 +359,17 @@ class TestAnswerAndWish(TellBase):
         self.assertEqual(self.tell("answer", body)[0], 409)
         self.assertEqual([(e["type"], e["actor"]) for e in self.log()[-2:]], [("gate.decided", "human"), ("question.answered", "human")])
         self.assertEqual(self.studio()["game"]["demo"]["stage_now"], "slice")
+
+    def test_a_click_that_did_all_there_was_to_do_brings_back_what_became_of_it(self):
+        tid = ticket.new_ticket(self.game, "Play it", kind="playtest", acceptance=["- it is clear"], out_of_scope=["- the rest"])
+        qid = question.ask("demo", {"title": "Is it clear?", "then": "Nothing.", "fields": [{"id": "ok", "label": "Is it clear?", "choices": [
+            {"id": "yes", "label": "Yes", "decides": ["done " + tid], "outcome": "It is done."}, {"id": "no", "label": "Not yet"}]}]}, self.game)
+        seen = next(q["seen"] for q in self.studio()["questions"] if q["id"] == qid)
+        body = {"question": qid, "answers": {"ok": {"choice": "yes", "words": ""}}, "seen": seen}
+        self.assertEqual(self.tell("answer", body, Origin=None)[0], 403)
+        self.assertEqual(self.events_of("ticket.moved"), [])
+        self.assertEqual(self.tell("answer", body), (200, {"ok": True, "outcome": "It is done."}))
+        self.assertEqual([e["actor"] for e in self.events_of("ticket.moved")], ["human"])
 
     def test_an_answer_counts_only_for_the_question_as_it_was_read(self):
         qid, seen = self.asked()
@@ -880,7 +892,9 @@ class TestWhatThePageGets(TellBase):
         status, headers, raw = self.ask("GET", "/api/draft?project=demo&name=a&at=1")
         self.assertEqual((status, headers["Content-Type"], raw), (200, "image/svg+xml; charset=utf-8", sound))
         self.assertEqual((headers["Content-Security-Policy"], headers["X-Content-Type-Options"]),
-                         ("default-src 'none'; style-src 'unsafe-inline'; sandbox", "nosniff"))
+                         ("default-src 'none'; style-src 'unsafe-inline'; font-src data:; sandbox", "nosniff"))
+        (folder / "d.svg").write_bytes(sound.replace(b"<svg ", b'<svg font-family="round" ', 1))
+        self.assertIn(b"@font-face", self.ask("GET", "/api/draft?project=demo&name=d")[2])  # the letters come along with the picture
         for query in ("", "?project=demo", "?project=demo&name=b", "?project=demo&name=c", "?project=demo&name=../c", "?project=demo&name=a.svg",
                       "?project=demo&name=a%00", "?project=other&name=a", "?project=../demo&name=a"):
             self.assertEqual(self.ask("GET", "/api/draft" + query)[0], 404, query)
@@ -910,7 +924,20 @@ class TestWhatThePageGets(TellBase):
             (copy / ".studio" / (name + ".png")).write_bytes(b"\x89PNG\r\n\x1a\nsketch " + name.encode())
         with mock.patch.object(server.sketch, "of", return_value={"ticket": "T-0001", "copy": copy, "done": ""}):
             self.assertEqual([self.ask("GET", "/api/picture?project=demo&sketch=1" + more)[2][8:] for more in ("", "&film=1")], [b"sketch look", b"sketch film"])
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0001&film=1")[2][8:], b"sketch film")  # it is in the album, and still lies in its copy
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0002")[0], 404)
             self.assertEqual(self.ask("GET", "/api/picture?project=other&sketch=1")[0], 404)
+        pages = self.game / ".studio" / "album"
+        pages.mkdir()
+        (pages / "T-0002.webp").write_bytes(b"RIFF\0\0\0\0WEBPone")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=T-0002&film=1")[0], 404)
+        (pages / "T-0002.film-34-10-10.webp").write_bytes(b"RIFF\0\0\0\0WEBPreel")
+        for more, held in (("", b"one"), ("&film=1", b"reel")):  # a piece of its album
+            status, headers, raw = self.ask("GET", "/api/picture?project=demo&piece=T-0002" + more)
+            self.assertEqual((status, headers["Content-Type"], raw[12:]), (200, "image/webp", held))
+        for piece in ("T-0003", "../look", "T-0002.webp", "%2e%2e/look.png", "before"):
+            self.assertEqual(self.ask("GET", "/api/picture?project=demo&piece=%s" % piece)[0], 404, piece)
+        self.assertEqual(self.ask("GET", "/api/picture?project=other&piece=T-0002")[0], 404)
         look.write_bytes(b"<svg>no picture of ours</svg>")
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.unlink()

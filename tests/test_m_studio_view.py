@@ -206,7 +206,7 @@ class TestGames(ViewBase):
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
                                          "stage_now": "concept", "stopped": False, "unsure": False, "built": True, "picture": "", "film": None, "chosen": None,
-                                         "sketch": None, "to_come": None, "waiting": 0}])
+                                         "sketch": None, "tried": {"numbers": [], "at": "", "seen": ""}, "talk": "", "album": [], "to_come": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -287,7 +287,7 @@ class TestGames(ViewBase):
         self.assertIsNone(self.build()["games"][0]["sketch"])  # nobody has begun with it
         since = self.log()[-1]["ts"]
         self.call(ticket.move_ticket, self.game, tid, "building")
-        self.assertEqual(self.build()["games"][0]["sketch"], {"ticket": tid, "state": "making", "since": since, "at": "", "film": None, "alone": False, "assumed": []})
+        self.assertEqual(self.build()["games"][0]["sketch"], {"ticket": tid, "state": "making", "since": since, "at": "", "film": None, "alone": False, "assumed": [], "numbers": []})
         copy = self.game.parent / ".worktrees" / ("demo-" + tid)
         (copy / ".studio").mkdir(parents=True)
         (copy / "game.json").write_text("{}")

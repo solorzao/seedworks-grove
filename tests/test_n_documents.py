@@ -610,7 +610,7 @@ class PromiseTests(studio_case.Base, Case):
         guard = importlib.import_module("shell_guard")
         which = {"request": "R-0001", "experiment": "E-0001", "game_map": "core-loop"}
         more = {"decide": ["a", "--reason", "x"], "abandon": ["--reason", "x"], "mark": ["needed"]}
-        asked = [(control, tool, [verb, "--project-dir", str(self.game), which[tool], *more.get(verb, [])])
+        asked = [(control, tool, [verb, "--project-dir", str(self.game), "yes" if verb == "tried" else which[tool], *more.get(verb, [])])
                  for tool, (verbs, control, _) in guard.PERSONS.items() if tool in which for verb in verbs]
         asked += [("C19", "question", ["answer", "Q-000000", str(self.game / "game.json")]), ("C19", "wish", ["say", " x"]),
                   ("C19", "running", ["pause"]), ("C19", "running", ["go-on"]), ("C19", "running", ["plans", "at-once"])]

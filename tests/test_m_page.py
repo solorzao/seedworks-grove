@@ -50,11 +50,51 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
-        # The pictures of a game, from this server: how it looks, its film, and how it may look. What the server says stands in the address only as a value
-        self.assertEqual(self.page.count('el("img")'), 3)
+        # The pictures of a game, from this server: how it looks, those of its album, its film, and how it may look. The others show one of these that is on the page already.
+        # What the server says stands in the address only as a value
+        self.assertEqual(self.page.count('el("img")'), 6)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
+                                                                   '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : "&piece=" + encodeURIComponent(one.id))',
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
-                                                                   'img.src + "&film=1"', 'byKey(keyFor("answer")).querySelector("img").src'])
+                                                                   'img.src + "&film=1"', 'from.src', 'byKey(keyFor("answer")).querySelector("img").src',
+                                                                   'places[at].img().src; h.textContent = places[at].label; means.textContent = places[at].means; }'])
+
+    def test_the_game_stands_large_before_all_that_was_settled(self):
+        """Nothing waited, and the wide side of the page was empty but for a bench, while the picture of the game stood far down, as wide as a hand."""
+        show = self.page.split('\nsection("show", ')[1].split("\n});\n")[0]
+        self.assertIn("first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(),", show)  # what waits for the person comes before it
+        self.assertIn("path.insertBefore(box, d.first ? path.firstElementChild : null);", show)
+        self.assertIn("d.album.filter((one) => one !== big)", show)  # and no picture is there twice: not among the small ones, and not in the grove
+        self.assertIn("large: isLarge(selected),", self.page)
+        self.assertIn("at ? [d.large ? null : lookOf(g), sketchBox(g, d.above),", self.page)
+
+    def test_a_picture_that_cannot_be_seen_gives_its_place_to_the_next_one(self):
+        """The name of the game stood there large above nothing, and "How it has grown" above an empty row."""
+        part = self.page.split("\nconst MOST_SHOTS")[1].split("\nconst nameOfShot")[0]
+        self.assertEqual(self.page.split("\nfunction largeOf(")[1].split('\nsection("show"')[0].count('img.addEventListener("error", () => without(g, one));'), 2)
+        if shutil.which("node"):
+            said = subprocess.run(["node", "-e", "let drawn = []; const redraw = (id) => drawn.push(id);\n" + "const MOST_SHOTS" + part + """
+const now = { id: "now", at: "3", ts: "3" }, wings = { id: "T-0002", at: "2", ts: "2" };
+const owl = { slug: "owl", album: [now, wings] }, fox = { slug: "fox", album: [{ id: "draft", at: "1", ts: "1" }] }, studio = { games: [fox, owl] };
+const say = () => console.log(largeGame().slug, albumOf(largeGame()).map((one) => one.id).join());
+say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.join());"""], capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual((said.stdout.splitlines(), said.stderr), (["owl now,T-0002", "owl T-0002", "fox draft", "show,games,show,games"], ""))
+
+    def test_an_older_picture_stands_large_only_until_the_next_piece_is_there(self):
+        """Somebody looks at an old one in the evening, leaves the page open, and looks in the next morning."""
+        self.assertIn("older = { slug: g.slug, id: one.id, last: lastOf(g) };", self.page)
+        self.assertIn("older.slug === g.slug && older.last === lastOf(g) && album.find(", self.page)
+
+    def test_how_long_a_piece_takes_is_what_was_measured_here(self):
+        """The page said 10 to 30 minutes, whatever this computer had taken for the last five of them."""
+        self.assertIn("const TOLD = 3;\n", self.page)
+        if shutil.which("node"):
+            script = self.page.split("\nconst TOLD")[1].split("\nsection(")[0]
+            said = subprocess.run(["node", "-e", 'const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");\nconst TOLD' + script
+                                   + "\nfor (const took of [[], [5, 9], [14, 36, 15], [7, 7, 7]]) console.log(howLong(took));"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+            usual = "A piece of a game usually takes 10 to 30 minutes."
+            self.assertEqual((said.stdout.splitlines(), said.stderr), ([usual, usual, "On this computer the last 3 pieces took 14 to 36 minutes each.",
+                                                                        "On this computer the last 3 pieces took 7 minutes each."], ""))
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
@@ -288,7 +328,8 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(buttons, [
             ("writer", "gate/approve", "Approve", "approve"), ("writer", "gate/reject", "Reject", "reject"),
             ("writer", "gate/sure", "Yes, stop the game", "kill"),
-            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/sure", "Yes, close it", "reject")])
+            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/later", "Not now", "reject"),
+            ("writer", "request/sure", "Yes, close it", "reject")])
         self.assertEqual(self.page.count('decide("'), len(buttons))
         self.assertIn('b.disabled = sending || (!live && "write" in b.dataset);', self.page)  # not while the server does not answer
         self.assertIn("good: status === 200 && !!answer.ok }", self.page)  # and only a yes of the server is a yes
@@ -1070,7 +1111,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("const SLUG = /%s$/;" % re.search(r'^SLUG_RE = re\.compile\(r"(.+)\\Z"\)', rule, re.M).group(1), self.page)
         card = self.made("gateCard")
         self.assertIn('listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name ', card)
-        self.assertIn('SLUG.test(slug) ? el("div", "note", label, note) : null', card)
+        self.assertIn('SLUG.test(slug) ? el("div", "note", named, label, note) : null', card)
         self.assertIn("foot(SLUG.test(slug) ? row : null, ", card)  # no button that is always refused
 
     def test_a_brief_is_read_without_the_signs_it_is_written_with(self):
@@ -1371,7 +1412,7 @@ class TestPageFile(unittest.TestCase):
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "plans", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity", "newer"]))
+                                                "requests", "experiments", "health", "activity", "newer", "show", "tried"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])

@@ -32,7 +32,8 @@ namespace Game.Runtime
         public static readonly string Name = Best.Name.Replace("best", "played");
 
         /// <summary>The longer game that lies in the file while a new one is still young: how many ticks it has, or 0.</summary>
-        public static int Before { get; private set; }
+        public static int Before { get { return Settings.Folder == null ? 0 : _before; } private set { _before = value; } }
+        private static int _before;
 
         private static bool _on;
         private static string _news = "";
@@ -114,7 +115,7 @@ namespace Game.Runtime
         /// <summary>Writes down where the game is, on another thread. wait: until it lies there.</summary>
         public static void Keep(SimRunner runner, bool wait = false)
         {
-            if (_on && Changed(runner)) Hand(runner);
+            if (_on && Settings.Folder != null && Changed(runner)) Hand(runner); // other numbers are being tried out (Trying.cs)
             if (wait) _writing.Wait(5000);
         }
 

@@ -39,7 +39,8 @@ update  brings the main branch into the copy. Into one that was begun with --aft
         (`told_red`). Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved. In the two lists of tests (LISTS below) whole tests that one side has added stay
-        beside what the other one has added or changed at the same place. Then there is nothing to solve there.
+        beside what the other one has added or changed at the same place, and so do whole moments in what is said in the game, and how the
+        recorded games end that each has added. Then there is nothing to solve there.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
@@ -124,13 +125,17 @@ GAME_OWN = ("tests", "SimTests", "Assets")
 DRAFTS = "docs/drafts/"  # how the game may look (tools/drafts.py): nothing waits for these pictures
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
-LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs")  # things that stand side by side: what two tickets add at one place can both stay
+HASHES, TALK = "tests/expected.json", "Assets/Talk.txt"
+LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs", HASHES, TALK)  # things that stand side by side: what two tickets add at one place can both stay
 APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json")  # what `experiment.py apply` writes of these
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
 BUILT = "SimTests/obj/Debug/net10.0/SimTests.GeneratedMSBuildEditorConfig.editorconfig"  # what .NET writes below a game has no longer path than this
 SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
+GIVEN = "What every new game has"  # tools/older.py
+GROWN = "The game as its sketch was"  # tools/grow.py
+LETTERS = "The letters of the chosen picture"  # tools/letters.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -149,6 +154,7 @@ _PLACE = re.compile(r"^<{7} [^\n]*\n(.*?)^\|{7}[^\n]*\n(.*?)^={7}\r?\n(.*?)^>{7}
 _NAMES = re.compile(r"""^[ \t]*(?:T(?:est)?\([ \t]*("(?:[^"\\\n]|\\.)*")|"""
                     r"""(?:(?:public|private|protected|internal|static)[ \t]+)+[^=(;{\n]*?(\w+)[ \t]*(?:[=(;{\r\n]|$)|"""
                     r"""using[ \t]+([\w.]+)[ \t]*;)""", re.M)
+_MOMENTS = re.compile(r"^## .*$", re.M)  # and what Talk.txt calls by one: a heading, and below it what is said
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -644,17 +650,21 @@ def settled_copy(place, tid, so):
 def one_at_a_time(place, name, wait, otherwise, waits=None):
     """Only one command of this kind is at work in the repository. While another one is, Stop with `otherwise`. waits: says what is waited
     for, for a wait that is longer than SAYS_AFTER. The turn is the system's own lock: that of a command that was killed is free at once."""
+    def no_lock(e):
+        return str(e).startswith("cannot lock")  # records.locked: the file could not be opened at all, so nobody holds it
     with contextlib.ExitStack() as stack:
         try:
             try:
                 stack.enter_context(records.locked(place.common / name, min(wait, SAYS_AFTER) if waits else wait))
-            except records.Busy:
-                if not waits or wait <= SAYS_AFTER:
+            except records.Busy as e:
+                if not waits or wait <= SAYS_AFTER or no_lock(e):
                     raise
                 print("%s This waits for it, %d seconds at most." % (waits(), wait), flush=True)
                 stack.enter_context(records.locked(place.common / name, wait - SAYS_AFTER))
         except records.Busy as e:
-            raise Stop("%s (%s)" % (otherwise, e))
+            what, others, _ = otherwise.partition(": ")
+            raise Stop("%s (%s)" % ("%sthe lock cannot be opened, and waiting does not help: something else lies in its place, or nobody may write "
+                                    "there." % (what + others if others else "") if no_lock(e) else otherwise, e))
         yield
 
 
@@ -907,7 +917,8 @@ def _by_themselves(folder, begun, ours, theirs, lists=()):
         shown = git(folder, "merge-tree", "--write-tree", "--no-messages", *ids[1:], fine=(0, 1), marks="diff3").out.split("\n")[0]
     for path in clashed:
         if set(found[path]) == {"1", "2", "3"} and len({side[path][0] for side in sides if path in side}) == 1:  # no other name, no other mode
-            both = _both_stay(*[git(folder, "cat-file", "blob", one).out for one in (shown + ":" + path, *[side[path][1] for side in sides[1:]])])
+            marked, *texts = [git(folder, "cat-file", "blob", one).out for one in (shown + ":" + path, *[side[path][1] for side in sides])]
+            both = _both_hashes(*texts) if path.endswith("/" + HASHES) or path == HASHES else _both_stay(marked, *texts[1:])
             if both is not None:
                 made = {**made, path: (made[path][0], git(folder, "hash-object", "-w", "--stdin", given=both).out.strip())}
                 del found[path]
@@ -918,6 +929,25 @@ def _lists(place):
     return tuple(place.prefix + path for path in LISTS)
 
 
+def _both_hashes(begun, ours, theirs):
+    """tests/expected.json with what both sides have added, or None when they say something else of the same recorded game: two places of a
+    game that are built at the same time each bring a recorded game of their own, and git sees two changes of the last line."""
+    try:
+        begun, ours, theirs = sides = [json.loads(one) for one in (begun, ours, theirs)]
+    except ValueError:
+        return None
+    if not all(isinstance(one, dict) for one in sides):
+        return None
+    both = {}
+    for name in sorted({*ours, *theirs}.union(begun)):
+        was, here, there = (one.get(name) for one in sides)
+        if here != there and was not in (here, there):
+            return None
+        now = there if here == was else here
+        both.update({} if now is None else {name: now})
+    return json.dumps(both, indent=2, ensure_ascii=False) + "\n"
+
+
 def _both_stay(shown, ours, theirs):
     """The text of a file with what both sides have written at the same place, the one after the other, or None when somebody has to decide:
     at one place that cannot be (_side_by_side), or both have added the same name. shown: the file with git's marks (diff3)."""
@@ -925,7 +955,7 @@ def _both_stay(shown, ours, theirs):
     if not kept or None in kept:
         return None
     text = _PLACE.sub(lambda _, left=iter(kept): next(left), shown)
-    names, *before = [collections.Counter(_NAMES.findall(one)) for one in (text, ours, theirs)]
+    names, *before = [collections.Counter(_NAMES.findall(one) + _MOMENTS.findall(one)) for one in (text, ours, theirs)]
     twice = any(count > max(one[name] for one in before) for name, count in names.items())
     return None if _MARKS.search(text) or twice else text
 
@@ -948,6 +978,8 @@ def _stands_alone(block):
     """Whether these lines are whole entries or declarations, each with a name (_NAMES). Lines inside a test do not stand side by side: of two
     that set the same thing only the second would count. And a comment at the end belongs to what comes behind it."""
     lines = [line for line in block.splitlines() if line.strip()]
+    if lines and _MOMENTS.match(lines[0]):
+        return not _MOMENTS.match(lines[-1]) and block.endswith("\n")
     code = [line for line in lines if not line.lstrip().startswith("//") and line.strip(" \t{}();,")]
     outer = min((len(line) - len(line.lstrip()) for line in code), default=0)
     return bool(code) and not lines[-1].lstrip().startswith("//") and all(_NAMES.match(line) for line in code if not line[:outer + 1].isspace())
@@ -1633,6 +1665,20 @@ def no_sketch(place, *tids):
                            " When somebody has looked at it:  python tools/ticket.py move --project-dir %s %s done" % (place.shown, tid)))
 
 
+def _give_talk(game, given):
+    """What a game that began before there was talk lacks for it: the reader of Assets/Talk.txt, and the line that puts that into the program."""
+    reader, project = "Assets/Sim/Talk.cs", game / "Game.csproj"
+    if not (game / reader).exists():
+        for name in (reader, reader + ".uid"):
+            shutil.copy2(given / name, game / name)
+    text = project.read_bytes().decode("utf-8", "surrogateescape")
+    if "Text/Talk" not in text:
+        line = re.search(r"[^\n]*Text/Talk[^\n]*\n", (given / "Game.csproj").read_text(encoding="utf-8"))[0]
+        before, last, behind = text.rpartition("</Project>")
+        new = ("  <ItemGroup>\n%s  </ItemGroup>\n\n" % line).replace("\n", "\r\n" if "\r\n" in text else "\n")
+        project.write_bytes((before + new + last + behind).encode("utf-8", "surrogateescape"))
+
+
 def lay_sketch(copy):
     """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
     goes first, with what Godot has written beside it. All that the template has in Assets/Game comes as it is now, also over what the game
@@ -1662,10 +1708,77 @@ def lay_sketch(copy):
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True, copy_function=lambda a, b: _patiently(lambda: shutil.copy2(a, b)))
         if (copy.game / new_game.godot_run.PROJECT).is_file():
             new_game.give_art(copy.game, given)
+            _give_talk(copy.game, given)
     except (OSError, shutil.Error, SystemExit) as e:
         raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
     _all_taken(copy)
     git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([LAID], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
+def lay_what_all_have(place, copy):
+    """Put into a new copy what every new game has (tools/older.py), say in its ticket what is left to do, and save that. Returns the commit."""
+    import older
+    asked = not older.is_pong(copy.game)
+    try:
+        told = older.lay(copy.game)
+        if not letters_of(place, copy) and not any(told.values()):
+            return None
+        whose = lambda name: "qa" if _by_name(place, place.prefix + name, "builder") else "builder"  # noqa: E731
+        file = copy.game / "tickets" / (copy.ticket + ".md")
+        text = ticket_tool.fill_section(records.read_text(file), "Evidence", older.for_ticket(told, asked, whose, commit_of(copy.folder, "HEAD")))
+        records.write_atomic(file, text.encode("utf-8"))
+    except OSError as e:
+        raise Stop("%s got no copy: what every new game has could not be laid into it. %s" % (copy.ticket, e))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GIVEN], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
+def lay_grown(place, sketch, copy):
+    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns the commit."""
+    import grow
+    import sketch as sketch_tool
+    name, its = grow.called(place.slug), copy_for(place, sketch["ticket"])
+    try:
+        tip, deep = commit_of(its.folder, "HEAD"), place.prefix + "Assets"
+        begun = git(its.folder, "log", "--format=%H", "-1", "--fixed-strings", "--grep=" + LAID, tip).out.strip()
+        if not begun:
+            raise OSError("nobody can say what its builder has made")
+        given = {in_game(place, path): (its.folder / path).read_bytes() for path in files_of(its.folder, tip, deep) if (its.folder / path).is_file()}
+        changed = {in_game(place, change.path) for change in between(its.folder, begun, tip)}
+        found = sketch_tool.numbers(its.game)
+        came, own, left = grow.lay(copy.game, name, given, changed, lambda path: (git(
+            its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode("utf-8", "surrogateescape"), found)
+        wrong = grow.record(copy.game)
+        file = copy.game / "tickets" / (copy.ticket + ".md")
+        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(
+            name, sketch["ticket"], came, own, wrong, b"new Numbers(" in given[grow.RULES], found, left))
+        records.write_atomic(file, text.encode("utf-8"))
+    except OSError as e:
+        raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GROWN], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
+def letters_of(place, copy):
+    """Put the letters of the picture that the person has chosen into a copy (tools/letters.py). Returns whether that was anything new."""
+    import drafts
+    import letters
+    name = drafts.font_of(drafts.chosen(place.game))
+    return bool(name) and letters.lay(copy.game, name)
+
+
+def lay_letters(place, copy):
+    """The same for the copy of any piece of the game, and save that. Returns the commit, when there is one."""
+    try:
+        if not letters_of(place, copy):
+            return None
+    except OSError as e:
+        raise Stop("%s got no copy: the letters of the chosen picture could not be laid into it. %s" % (copy.ticket, e))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([LETTERS], copy.ticket, "system"))
     return commit_of(copy.folder, "HEAD")
 
 
@@ -1743,17 +1856,29 @@ def create(place, tid, from_main=False, after=None):
                        "the person can say that this work is gone, or not wanted any more. Then:  %s" % (
                            tid, "" if here else " on another computer", str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"),
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
+        import grow  # here, as the next one: they need the requests, and those need this module
+        import older
+        fields = read_ticket(place, tid)[0]
+        given, grown = older.comes_with(place.game, fields), grow.comes_from(place.game, fields)
+        if given and after:
+            raise Stop("%s gets no copy from %s: what every new game has is laid into the whole game. Wait until %s has landed, and then:  %s" % (
+                tid, after, after, command(place, "create", tid)))
         start = _handed_over(place, tid, after, head) if after and not own else head
         on = {"after": after} if after and not own else {}
-        laid = _make(place, copy, start, old, bool(own), is_sketch(place, tid))
+        lay = [(lay_sketch, LAID)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
+            (functools.partial(lay_grown, place, grown), GROWN)] * bool(grown) + [
+            (functools.partial(lay_letters, place), LETTERS)] * (fields.get("kind") not in older.NO_PIECE)
+        laid = _make(place, copy, start, old, bool(own), lay)
     if saved:
         _given_up(place, copy, saved)
     event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else start,
                  branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own), **on)
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
-    if laid:
-        fc.emit("ticket.saved", "%s: %s" % (tid, LAID), project=place.slug, ticket=tid, control="C12", data={
-            "commit": laid, "role": "system", "files": [], "count": len(between(copy.folder, start, laid)), "message": LAID})
+    since = start
+    for commit, what in laid:
+        fc.emit("ticket.saved", "%s: %s" % (tid, what), project=place.slug, ticket=tid, control="C12", data={
+            "commit": commit, "role": "system", "files": [], "count": len(between(copy.folder, since, commit)), "message": what})
+        since = commit
     if own:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
               % (tid, named(own)))
@@ -1763,6 +1888,12 @@ def create(place, tid, from_main=False, after=None):
               "%s is handed over, and before the code is written:  %s" % (tid, after, start[:7], after, command(place, "update", tid)))
     else:
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
+    if GIVEN in dict(map(reversed, laid)):
+        print("What every new game has is laid into it and saved. Its ticket says there, under Evidence, what is left to do and for whom.")
+    if grown and laid:
+        print("The game as its sketch %s was is laid into it and saved, under its own names. Its ticket says there, under Evidence, what is where%s" % (
+            grown["ticket"], "." if not any("At the beginning" in line for line in records.read_text(copy.game / "tickets" / (tid + ".md")).splitlines()) else
+            ", and what was not as it should be."))
     print("The game in the copy:  %s" % as_typed(copy.game))
     longest = max(len(str(copy.folder / path)) for path in (*paths, place.prefix + BUILT))
     if LONG_PATHS and longest > LONGEST:
@@ -1787,9 +1918,10 @@ def _never_whole(place, copy):
     _drop(place, copy)
 
 
-def _make(place, copy, head, old, go_on, a_sketch):
-    """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. Returns the commit
-    with what a sketch begins with, when it has made one.
+def _make(place, copy, head, old, go_on, lay=()):
+    """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. lay: [(what puts into
+    a new one what it begins with (lay_sketch, lay_what_all_have, lay_grown, lay_letters) and saves that, if there is anything, its name)].
+    Returns [(this commit, its name)].
 
     A part of a repository has .gitattributes of the whole beside it, for it says how the event log is merged. As long as the
     making has not ended a file says so (`being_made`): a computer that goes off leaves a half behind that looks like a copy.
@@ -1807,7 +1939,7 @@ def _make(place, copy, head, old, go_on, a_sketch):
         git(place.top, "branch", "-q", "--set-upstream-to=refs/heads/" + place.branch, copy.branch)  # what it lands on
         if not (copy.game / "game.json").is_file():
             raise Stop("%s got no copy: git made one, and the game was not in it." % copy.ticket)
-        laid = lay_sketch(copy) if a_sketch and not go_on else None
+        laid = [(commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)
@@ -1827,7 +1959,7 @@ def copy_of_sketch(place, tid):
         if copy.folder.is_dir() and any(copy.folder.iterdir()):
             return None
         _drop(place, copy)
-        _make(place, copy, None, commit_of(place.top, "refs/heads/" + copy.branch), True, True)
+        _make(place, copy, None, commit_of(place.top, "refs/heads/" + copy.branch), True)
     return copy
 
 
@@ -2698,7 +2830,9 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
 
     The copy may hold more than was saved, such as a file that .gitignore names. So the commit's files are written once more,
     into a folder of the copy that git passes over and where no agent may write (C16).
+    The checks end with this program, also when it is killed (godot_run.run).
     """
+    import godot_run
     home = copy.folder / ".studio"
     folder, index = home / "landing", home / "landing.index"
     if not _deleted(folder):
@@ -2712,19 +2846,18 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
             given="".join(path + "\0" for path in files_of(copy.folder, commit, place.prefix)))
         _stages_then(place, copy, folder / place.prefix, not holds(place.top, commit, main_tip(place)))
         rest = ["--controls", "C25,C27,C28"] if before else []
-        ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix), "--from-nothing"] + rest + (["--godot"] if godot else []),
-                             cwd=str(fc.studio_root()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        ran = godot_run.run([sys.executable, CHECKS, folder / place.prefix, "--from-nothing"] + rest + (["--godot"] if godot else []),
+                            fc.studio_root(), None, also={"PYTHONIOENCODING": "utf-8"})
     finally:
         _deleted(folder)
         with contextlib.suppress(OSError):
             index.unlink()
-    text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
+    text = (ran.err + ran.out).strip()
     print(text, flush=True)
     if text.split("\n")[-1].startswith("RESULT: INCOMPLETE"):  # nothing is red, so to send the ticket back would lead in a circle
         raise Stop("%s: not all checks pass, for some did not run. The lines above say what this computer lacks. No builder can mend "
                    "that. Leave the ticket in its stage, and put these lines into your answer." % otherwise)
-    if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
+    if ran.code != 0 or text.split("\n")[-1] != "RESULT: PASS":
         raise Stop(otherwise + red)
     return dict(before or {}, **{m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)})
 
@@ -2897,6 +3030,8 @@ def finish(place, copy, commit, yes, checks, godot):
     if not there and landed and not news:
         print("%s has landed already." % tid)
         return 0
+    import album  # here, as godot_run above
+    album.keep(place.game, tid, copy.game, before=any(e.get("type") == "ticket.landed" and e.get("ticket") != tid for e in kept_events(place)))
     keep_look(place, copy)
     try:
         _take_away(place, copy)
@@ -3004,6 +3139,9 @@ def remove(place, tid, force=False):
     with checks_of(place, tid, "the copy of %s is still there" % tid, REMOVE_WAIT), one_at_a_time(place, "studio-copies", 60, busy):
         if not (copy.folder.is_dir() or copy.folder in known_folders(place) or commit_of(place.top, "refs/heads/" + copy.branch)):
             raise Stop("%s has no copy." % tid)
+        if is_sketch(place, tid) and stage_of(place, tid) == "done":
+            import album  # here, as in land
+            album.keep(place.game, tid, copy.game)  # the first picture of the game, and the only one of it
         own = _take_away(place, copy, force)
     event = note(place, tid, "note", "its copy is taken away", path=seen_from_studio(copy.game), branch=copy.branch,
                  commits=[commit.id for commit in own][-SHOWN:])  # the last one holds all of them

@@ -142,6 +142,8 @@
       "PowerShell(python tools/worktree.py * --f*)"
     ],
     "allow": [
+      "Bash(python tools/breaks.py *)",
+      "Bash(python tools/grow.py *)",
       "Bash(python tools/checks.py *)",
       "Bash(python tools/drafts.py *)",
       "Bash(python tools/experiment.py *)",
@@ -150,6 +152,7 @@
       "Bash(python tools/godot_run.py *)",
       "Bash(python tools/new_game.py *)",
       "Bash(python tools/newer.py)",
+      "Bash(python tools/older.py *)",
       "Bash(python tools/program.py *)",
       "Bash(python tools/project_facts.py *)",
       "Bash(python tools/question.py *)",
@@ -170,6 +173,8 @@
       "Bash(git ls-tree *)",
       "Bash(git add *)",
       "Bash(git commit *)",
+      "PowerShell(python tools/breaks.py *)",
+      "PowerShell(python tools/grow.py *)",
       "PowerShell(python tools/checks.py *)",
       "PowerShell(python tools/drafts.py *)",
       "PowerShell(python tools/experiment.py *)",
@@ -178,6 +183,7 @@
       "PowerShell(python tools/godot_run.py *)",
       "PowerShell(python tools/new_game.py *)",
       "PowerShell(python tools/newer.py)",
+      "PowerShell(python tools/older.py *)",
       "PowerShell(python tools/program.py *)",
       "PowerShell(python tools/project_facts.py *)",
       "PowerShell(python tools/question.py *)",

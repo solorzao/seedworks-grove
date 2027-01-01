@@ -1,6 +1,6 @@
 // Controls: C9 (determinism).
 // Rule: this is the ONLY place that names the concrete game. It is that of the template, but that a sketch
-// has neither adjustable numbers nor counters.
+// has no counters.
 
 using System.Collections.Generic;
 
@@ -15,7 +15,7 @@ namespace Game.Sim
 
         public static ISimulation CreateSimulation(Tuning tuning)
         {
-            return new Sketch();
+            return new Sketch(tuning);
         }
 
         public static World CreateWorld(int seed)
@@ -30,10 +30,10 @@ namespace Game.Sim
             return new World(seed, CreateSimulation(tuning), tuning);
         }
 
-        /// <summary>The game's tunable names with their default values, sorted by name. A fresh copy every call.</summary>
+        /// <summary>The game's tunable names with their default values, sorted by name. Nobody can change it.</summary>
         public static IReadOnlyList<KeyValuePair<string, int>> TuningDefaults()
         {
-            return new KeyValuePair<string, int>[0];
+            return Sketch.Numbers;
         }
 
         /// <summary>The names of the run counters the game reports for experiments, sorted by name.</summary>

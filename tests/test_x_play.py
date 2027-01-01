@@ -140,7 +140,8 @@ class WhatIsShown(RoundCase):
         if given["seed"] == "9":
             return ran(1, err="ERROR: InvalidOperationException: tick 7: the ball is gone")
         Path(given["play"]).write_text(json.dumps({"seed": int(given["seed"]), "ticks": 900, "commands": [[1, 1, "move", 1]] * (given["seed"] != "8")}), encoding="utf-8")
-        return ran(out=f"PLAYED seed={given['seed']} ticks={given.get('ticks', 900)} rounds=1 over=300-451,800- hash=ab stars={self.counted.get(int(given['seed']), 0)} falls=0\n")
+        return ran(out=f"PLAYED seed={given['seed']} ticks={given.get('ticks', 900)} rounds=1 over=300-451,800- hash=ab"
+                       + ("" if self.counted is None else f" stars={self.counted.get(int(given['seed']), 0)} falls=0") + "\n")
 
     def test_the_first_round_in_which_something_is_counted_is_shown_and_an_old_one_is_not_taken_for_it(self):
         old = self.game / godot_run.ROUND
@@ -154,6 +155,11 @@ class WhatIsShown(RoundCase):
         self.asked.clear()
         self.round(last=2000)
         self.assertEqual(self.asked, [(1, None), (2, None), (2, "2000")], "the same round as without --ticks")
+
+    def test_a_game_that_has_just_grown_out_of_its_sketch_counts_nothing_yet_and_its_round_is_shown(self):
+        self.counted = None
+        self.assertEqual(self.round(), self.game / godot_run.ROUND)
+        self.assertIn("seed 1, 900 ticks. At the end: nothing is counted. The recording", self.said[0])
 
     def test_when_nothing_comes_of_it_the_sample_is_shown_and_it_is_said(self):
         sample = self.game / godot_run.SAMPLE

@@ -30,13 +30,15 @@ Routes:
                       whether this computer can show one (screen), what a newer studio has (newer, tools/newer.py), whether it waits for the yes to a plan
                       (plans), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
-                      with &sketch=1 those of its first sketch (tools/sketch.py)
+                      with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
-  POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
+  POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided; before a yes `tools/game_map.py done` with the
+                      parts that the card names (`parts` of what waits)
   POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
   POST /api/experiment {project, experiment, decision, choice, reason, seen} -> the same with
-                      `tools/experiment.py approve`, `decide` or `abandon`
+                      `tools/experiment.py approve`, `decide` or `abandon`. With {project, decision: keep|leave, seen} `tried yes|no`:
+                      what becomes of the numbers that the person found with the sliders in the game's window
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`; with at_once: true, and only with the yes to a plan,
                       the studio begins with each plan from then on without waiting (tools/running.py)
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
@@ -107,14 +109,16 @@ def _in_order():
 if __name__ == "__main__":
     _in_order()
 STATIC = HERE / "static"
-DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
+DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src data:; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
+import album  # noqa: E402
 import drafts  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
+import letters  # noqa: E402
 import newer  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -131,6 +135,7 @@ SLUG_RE = studio_view.SLUG_RE
 MAX_BODY = 64 * 1024  # bytes: the longest note fits, also when JSON writes each of its characters as twelve (\ud83d\udc38)
 REQUEST_DECISIONS = ("approve", "reject")
 EXPERIMENT_DECISIONS = ("approve", "decide", "abandon")
+TRIED_DECISIONS = {"keep": "yes", "leave": "no"}  # the numbers that the person found while playing: no experiment yet
 VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/" + experiment_schema.VARIANT_ID.pattern)
 PORTS = 10  # so many ports are tried when an old dashboard of this studio is in the way
 TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
@@ -394,6 +399,12 @@ def decide_experiment(game_dir, eid, decision, choice, reason, seen):
     return code, dict(answer, ok=False, reason=STILL_ASKED) if code == 504 else answer
 
 
+def decide_tried(game_dir, said, seen):
+    """Run `experiment.py tried yes|no` as the person. For a yes the game is built and played with what they have found."""
+    code, answer = _decide("experiment.py", "tried", "--project-dir", str(game_dir), said, "--expect", seen)
+    return code, dict(answer, ok=False, reason=STILL_ASKED) if code == 504 else answer
+
+
 # ---------------------------------------------------------------- the game's window
 
 NO_SCREEN = "This computer has no screen that could show the game. Play it on a computer of your own."
@@ -649,9 +660,14 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
-            if game_dir and asked.get("sketch") == ["1"]:
+            piece = asked.get("piece", [""])[0]
+            one = album.of(game_dir).get(piece) if game_dir and piece else None  # the album says which files it has: nothing from outside leads to one
+            if one:
+                file = one["film" if asked.get("film") == ["1"] else "file"]
+                return self._picture(game_dir if file else None, file)
+            if game_dir and (piece or asked.get("sketch") == ["1"]):
                 there = sketch.of(game_dir)
-                game_dir = there and there["copy"]
+                game_dir = there and piece in ("", there["ticket"]) and there["copy"]  # whose picture comes into the album only when its copy goes
             return self._picture(game_dir, godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
         if parts.path == "/api/draft":
             asked = parse_qs(parts.query)
@@ -663,17 +679,19 @@ class Handler(BaseHTTPRequestHandler):
         game_dir = studio_view.game_dir(project)
         file = drafts.file_of(game_dir, name) if game_dir else None
         raw, wrong = drafts.sound(file) if file else (b"", True)
-        return (404, _as_json({"error": "no picture"})) if wrong else (200, raw, "image/svg+xml; charset=utf-8", True, DRAWN)
+        return (404, _as_json({"error": "no picture"})) if wrong else (200, letters.dressed(raw), "image/svg+xml; charset=utf-8", True, DRAWN)
 
     def _picture(self, game_dir, name):
         """The one picture of a listed game, or of its sketch, or its film, and no other file: a link that lies in its place is not followed, and what
-        is no PNG stays here."""
+        is no picture stays here."""
         try:
             file = (game_dir / name).resolve() if game_dir else None
             if file and file == game_dir.resolve() / name:
                 raw = file.read_bytes()
                 if raw.startswith(b"\x89PNG\r\n\x1a\n"):
                     return 200, raw, "image/png"
+                if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+                    return 200, raw, "image/webp"
         except (OSError, RuntimeError):  # RuntimeError: links in a circle, in an older Python
             pass
         return 404, _as_json({"error": "no picture"})
@@ -807,12 +825,22 @@ class Handler(BaseHTTPRequestHandler):
         if note.strip():
             summary += " (%s)" % note.strip()
         with _one_gate_at_a_time():
-            now = [w["seen"] for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
-            if now != [seen]:
+            def waits():
+                return [w for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
+            now = waits()
+            if [w["seen"] for w in now] != [seen]:
                 return 409, {"ok": False, "reason": GATE_CHANGED if now else GATE_GONE}
+            # The parts that this yes calls good enough, as the card said. Before the yes: when something stops in between, the card still waits
+            if decision == "approve" and now[0]["parts"]:
+                code, answer = _decide("game_map.py", "done", "--project-dir", str(studio_view.game_dir(project)), *(p["id"] for p in now[0]["parts"]))
+                if code == 409 and [w["seen"] for w in waits()] != [seen]:  # it changed in this very moment: in plain words, as above
+                    return 409, {"ok": False, "reason": GATE_CHANGED}
+                if code != 200:
+                    return code, answer
             ev = studio_events.emit(
                 "gate.decided", summary, project=project, actor="human", control="C19",
-                status="info", data={"gate": gate, "decision": decision, "note": note})
+                status="info", data=dict({"gate": gate, "decision": decision, "note": note},
+                                         **({"parts": [p["id"] for p in now[0]["parts"]]} if decision == "approve" and now[0]["parts"] else {})))
         return 200, {"ok": True, "event": ev}
 
     def _experiment(self, body):
@@ -820,6 +848,11 @@ class Handler(BaseHTTPRequestHandler):
         choice, reason = body.get("choice", ""), body.get("reason", "")
         if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
             return 400, {"error": "invalid project"}
+        if isinstance(decision, str) and decision in TRIED_DECISIONS:
+            game_dir = studio_view.game_dir(project)
+            if not records.is_fingerprint(seen):
+                return 400, {"error": "invalid seen"}
+            return (404, {"error": "no such game"}) if game_dir is None else decide_tried(game_dir, TRIED_DECISIONS[decision], seen)
         if not records.is_experiment_id(eid):
             return 400, {"error": "invalid experiment"}
         if not isinstance(decision, str) or decision not in EXPERIMENT_DECISIONS:
@@ -846,11 +879,11 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid seen"}
         if not isinstance(body.get("at_once", False), bool):
             return 400, {"error": "invalid at_once"}
-        said = question.answer(qid, answers, seen)
-        if body.get("at_once") and whats_next.is_yes(question.everything()[qid], said["project"]):
+        said, now = question.answer(qid, answers, seen), question.everything()[qid]
+        if body.get("at_once") and whats_next.is_yes(now, said["project"]):
             refused = running.set_plans(True)
             return 200, {"ok": True, **({"not_set": refused} if refused else {"at_once": True})}
-        return 200, {"ok": True}
+        return 200, {"ok": True, **({"outcome": now["outcome"]} if now["state"] == question.CLOSED else {})}  # the click has done all there was to do
 
     def _wish(self, body):
         project, text, kind = body.get("project", ""), body.get("text"), body.get("kind", "wish")

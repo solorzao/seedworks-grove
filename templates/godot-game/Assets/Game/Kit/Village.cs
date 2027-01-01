@@ -1,0 +1,388 @@
+// What stands there, each in one line in Begin. at is the middle of the foot, the front looks towards +z (to the camera), turn is in degrees.
+//   _space.House(new Vector3(4f, 0f, -6f), 15f, 3);   the same number is always the same house. Say more only when it has to be so: wide, floors, wall, roof
+//   _space.Tree(at, Trees.Fir, 5);      _space.Fence(5, a, b, c);      _space.Jetty(from, to);      _boat = _space.Boat(at, turn, sail);      _space.Post(at);
+//   _space.Glint(at)  something that can be taken: Visible = false when it is      _space.Mark(at)  here is something to do      _space.Night = 0 to 1: windows and lanterns
+// They are recipes out of the shapes of Shapes.cs. A chapel, a well, a windmill is written in the same way: look at House, and keep to soft edges,
+// few colours and a little difference by Model.Part(number, what).
+
+using System;
+using Godot;
+
+namespace Game.Runtime
+{
+    public enum Trees { Round, Fir, Birch }
+
+    public sealed partial class Space
+    {
+        private static readonly Color[] Walls = { new Color("f3e7d3"), new Color("e9d2ae"), new Color("f0d9cf"), new Color("cfdde0"), new Color("dfe3c8"), new Color("e7b98f") };
+        private static readonly Color[] Roofs = { new Color("b5553f"), new Color("8a4a44"), new Color("5b6b80"), new Color("a86a3d"), new Color("6a5a68") };
+        private static readonly Color[] Shutters = { new Color("3f7a86"), new Color("7a9a5b"), new Color("b04a42"), new Color("47598a"), new Color("d29a3a") };
+        private static readonly Color Stone = new Color("a9a398"), Wood = new Color("8a6244"), Cream = new Color("fbf4e4"), Pane = new Color("7f9fb5"), Green = new Color("6f9a4e");
+
+        /// <summary>A house with a door, windows that shine at night, and smoke. The model itself is made by HouseModel: more of them can be put into one.</summary>
+        public Node3D House(Vector3 at, float turn, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null)
+        {
+            Model m = new Model();
+            Vector3 chimney = HouseModel(m, number, wide, floors, wall, roof);
+            MeshInstance3D made = Put(m, at, turn);
+            Smoke(chimney, made);
+            return made;
+        }
+
+        /// <summary>Gathers a house into m, around 0,0,0. Gives back where its smoke comes out.</summary>
+        public static Vector3 HouseModel(Model m, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null)
+        {
+            float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number, what)); }
+            Color Of(Color[] all, int what) { return all[(int)(Model.Part(number, what) * all.Length)]; }
+            if (wide <= 0f) wide = Any(1, 3.6f, 5.4f);
+            if (floors <= 0) floors = Model.Part(number, 2) < 0.55f ? 1 : 2;
+            bool front = Model.Part(number, 3) < 0.45f; // does the gable look to the front?
+            float deep = Any(4, 3.4f, 4.4f), high = 0.35f + 2.15f * floors, across = front ? wide : deep, along = front ? deep : wide, steep = Any(5, 0.85f, 1.25f), over = 0.3f;
+            float top = high + 0.5f * across * steep;
+            Color walls = wall ?? Of(Walls, 6), tiles = roof ?? Of(Roofs, 7), shutter = Of(Shutters, 8);
+
+            m.Raised(Stone, new Vector3(0f, -0.6f, 0f), 0.95f, 0.05f, Model.Rect(wide + 0.16f, deep + 0.16f)); // it goes on below the ground, for a slope
+            Transform3D stands = m.Place, ridge = front ? stands : stands * Model.Turn(Vector3.Zero, 90f);
+            m.Place = ridge;
+            m.Cut(walls, new Vector3(0f, 0.3f, 0f), along, 0.06f, new Vector2(-0.5f * across, 0f), new Vector2(0.5f * across, 0f), new Vector2(0.5f * across, high - 0.3f), new Vector2(0f, top - 0.3f), new Vector2(-0.5f * across, high - 0.3f));
+            float slope = new Vector2(0.5f * across, top - high).Length() + over, angle = Mathf.Atan(steep);
+            int rows = Mathf.RoundToInt(slope / 0.5f);
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i < rows; i++) // rows of tiles, each a little over the one below it
+                {
+                    float down = slope * (i + 0.5f) / rows;
+                    m.Place = ridge * new Transform3D(new Basis(Vector3.Back, -side * (angle + 0.07f)), new Vector3(side * down * Mathf.Cos(angle), top + 0.03f - down * Mathf.Sin(angle), 0f));
+                    m.Block(tiles.Lightened(0.1f * Model.Part(number, 20 + i * 2 + side)), Vector3.Zero, new Vector3(slope / rows + 0.1f, 0.11f, along + 2f * over), 0.035f);
+                }
+            m.Place = ridge;
+            m.Tube(tiles.Darkened(0.12f), 0.1f, 0.1f, new Vector3(0f, top + 0.1f, -0.5f * along - over), new Vector3(0f, top + 0.1f, 0.5f * along + over));
+            float from = Any(9, 0.2f, 0.33f) * along * (Model.Part(number, 10) < 0.5f ? -1f : 1f), right = across * 0.2f, stack = top + 0.45f;
+            m.Block(Stone.Darkened(0.12f), new Vector3(right, top - right * steep - 0.4f, from), new Vector3(0.5f, stack - top + right * steep + 0.4f, 0.5f), 0.04f);
+            m.Block(Stone, new Vector3(right, stack, from), new Vector3(0.64f, 0.14f, 0.64f), 0.04f);
+            Vector3 smokes = stands.AffineInverse() * (ridge * new Vector3(right, stack + 0.2f, from));
+            m.Place = stands;
+
+            float face = 0.5f * deep, door = Any(11, -0.25f, 0.25f) * (wide - 1.6f), lies = wide / Mathf.Max(2, Mathf.RoundToInt(wide / 1.55f));
+            Door(m, new Vector3(door, 0.3f, face), shutter, Model.Part(number, 12) < 0.5f ? tiles : (Color?)null, walls);
+            for (int floor = 0; floor < floors; floor++)
+                for (float x = -0.5f * wide + 0.5f * lies; x < 0.5f * wide; x += lies)
+                    for (int back = 0; back < 2; back++)
+                    {
+                        if (back == 0 && floor == 0 && Mathf.Abs(x - door) < 1.02f) continue;
+                        m.Place = stands * Model.Turn(Vector3.Zero, 180f * back);
+                        Window(m, new Vector3(x, 1.0f + 2.15f * floor, face), shutter, number * 31 + (int)(x * 10f) + floor * 7 + back);
+                    }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Place = stands * Model.Turn(Vector3.Zero, 90f * side);
+                for (int floor = 0; floor < floors; floor++) Window(m, new Vector3(Any(13 + side, -0.15f, 0.15f) * deep, 1.0f + 2.15f * floor, 0.5f * wide), shutter, number * 17 + floor * 3 + side);
+            }
+            m.Place = ridge; // a small one under the roof on each gable
+            foreach (float turn in new[] { 0f, 180f })
+            {
+                m.Place = ridge * Model.Turn(Vector3.Zero, turn);
+                m.Glow = Model.Part(number, 15) < 0.6f ? 1f : 0f;
+                m.Pebble(Pane, new Vector3(0f, high + 0.2f * across * steep, 0.5f * along), new Vector3(0.21f, 0.21f, 0.03f)); m.Glow = 0f;
+                Vector3[] round = new Vector3[9];
+                for (int i = 0; i < 9; i++) round[i] = new Vector3(0.22f * Mathf.Sin(Mathf.Tau * i / 8f), high + 0.2f * across * steep + 0.22f * Mathf.Cos(Mathf.Tau * i / 8f), 0.5f * along + 0.01f);
+                m.Tube(Cream, 0.035f, 0.035f, round);
+            }
+            m.Place = stands;
+            if (Model.Part(number, 16) < 0.6f) // a bush beside the wall
+                for (int i = 0; i < 3; i++) m.Pebble(Green.Darkened(0.1f * i), new Vector3(-Mathf.Sign(door + 0.01f) * (0.5f * wide - 0.25f - 0.4f * i), 0.25f, face + 0.25f), new Vector3(0.36f, 0.36f - 0.05f * i, 0.3f), 0.12f, number + i);
+            return smokes;
+        }
+
+        private static void Door(Model m, Vector3 at, Color color, Color? roof, Color wall)
+        {
+            m.Cut(Cream, at, 0.14f, 0.03f, Model.Arch(1.12f, 2.0f));
+            m.Cut(color, at + new Vector3(0f, 0f, 0.05f), 0.1f, 0.02f, Model.Arch(0.88f, 1.86f));
+            for (int i = -1; i <= 1; i += 2) m.Block(color.Darkened(0.2f), at + new Vector3(i * 0.15f, 0.1f, 0.1f), new Vector3(0.02f, 1.4f, 0.02f), 0.005f);
+            m.Pebble(new Color("e9bd55"), at + new Vector3(0.3f, 0.9f, 0.13f), Vector3.One * 0.045f, 0f, 0, 1);
+            m.Block(Stone.Lightened(0.15f), at + new Vector3(0f, -0.35f, 0.35f), new Vector3(1.3f, 0.3f, 0.6f), 0.05f);
+            if (roof is Color tiles)
+            {
+                Transform3D stands = m.Place;
+                m.Place = stands * Model.Turn(at + new Vector3(0f, 2.15f, 0.3f), 0f, 24f);
+                m.Block(tiles, Vector3.Zero, new Vector3(1.5f, 0.09f, 0.8f));
+                m.Place = stands;
+                for (int i = -1; i <= 1; i += 2) m.Tube(Wood, 0.035f, 0.035f, at + new Vector3(i * 0.6f, 1.7f, 0f), at + new Vector3(i * 0.6f, 2.02f, 0.5f));
+            }
+            Lit(m, at + new Vector3(0.78f, 1.45f, 0.14f), 0.55f);
+        }
+
+        private static void Window(Model m, Vector3 at, Color shutter, int number)
+        {
+            const float Wide = 0.62f, High = 0.82f;
+            m.Block(Cream, at + new Vector3(0f, -0.06f, 0f), new Vector3(Wide + 0.16f, High + 0.14f, 0.1f), 0.025f);
+            m.Glow = Model.Part(number, 1) < 0.72f ? 1f : 0f;
+            m.Block(Pane, at + new Vector3(0f, 0.01f, 0.035f), new Vector3(Wide, High, 0.05f), 0.01f); m.Glow = 0f;
+            m.Block(Cream, at + new Vector3(0f, 0.01f, 0.055f), new Vector3(0.045f, High, 0.04f), 0.01f);
+            m.Block(Cream, at + new Vector3(0f, 0.5f * High, 0.055f), new Vector3(Wide, 0.045f, 0.04f), 0.01f);
+            for (int side = -1; side <= 1; side += 2) m.Block(shutter, at + new Vector3(side * (Wide * 0.5f + 0.24f), -0.04f, 0.02f), new Vector3(0.28f, High + 0.1f, 0.07f), 0.02f);
+            if (Model.Part(number, 2) > 0.4f) { m.Block(Cream.Darkened(0.1f), at + new Vector3(0f, -0.13f, 0.08f), new Vector3(Wide + 0.3f, 0.07f, 0.2f), 0.02f); return; }
+            m.Block(Wood, at + new Vector3(0f, -0.24f, 0.14f), new Vector3(Wide + 0.2f, 0.18f, 0.22f), 0.03f); // flowers
+            Color flowers = new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number & 1];
+            for (int i = 0; i < 5; i++) m.Pebble(i % 2 == 0 ? flowers : Green, at + new Vector3(0.15f * (i - 2), -0.04f, 0.16f), new Vector3(0.1f, 0.09f, 0.09f), 0.1f, i, 1);
+        }
+
+        /// <summary>A small lantern into a Model, its foot there: it shines at night.</summary>
+        public static void Lit(Model m, Vector3 at, float size = 1f)
+        {
+            Color iron = new Color("3a3f4a");
+            m.Turned(iron, at, 0.01f, new Vector2(0.12f, 0f) * size, new Vector2(0.14f, 0.05f) * size, new Vector2(0.05f, 0.07f) * size);
+            m.Glow = 1.1f; m.Turned(new Color("f6e3b0"), at, 0.03f * size, new Vector2(0.09f, 0.06f) * size, new Vector2(0.12f, 0.3f) * size); m.Glow = 0f;
+            m.Turned(iron, at, 0.02f * size, new Vector2(0.17f, 0.3f) * size, new Vector2(0.06f, 0.42f) * size, new Vector2(0.03f, 0.48f) * size);
+            for (int i = 0; i < 4; i++) { float x = i < 2 ? 0.1f : -0.1f, z = i % 2 == 0 ? 0.1f : -0.1f; m.Tube(iron, 0.012f * size, 0.012f * size, at + new Vector3(x, 0.05f, z) * size, at + new Vector3(x, 0.31f, z) * size); }
+        }
+
+        /// <summary>A tree that moves in the wind. The number: which one of its kind, how large, how turned.</summary>
+        public MeshInstance3D Tree(Vector3 at, Trees kind, int number)
+        {
+            MeshInstance3D made = Put(TreeMesh(kind, number % 4), null, at);
+            made.RotationDegrees = new Vector3(0f, 360f * Model.Part(number, 41), 0f);
+            made.Scale = Vector3.One * Mathf.Lerp(0.8f, 1.25f, Model.Part(number, 42));
+            return made;
+        }
+
+        private readonly System.Collections.Generic.Dictionary<(Trees, int), Mesh> _trees = new System.Collections.Generic.Dictionary<(Trees, int), Mesh>();
+
+        /// <summary>The same as a mesh, its foot at 0,0,0 and about 4 high: for a wood of hundreds in one MultiMesh.</summary>
+        public Mesh TreeMesh(Trees kind, int number)
+        {
+            if (_trees.TryGetValue((kind, number), out Mesh there)) return there;
+            Model m = new Model();
+            Color bark = new Color("7a5a44"), leaves = new[] { new Color("7ba650"), new Color("8fb356"), new Color("5f9455"), new Color("a3b457") }[number & 3];
+            float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number * 7 + (int)kind, what)); }
+            if (kind == Trees.Fir)
+            {
+                Color green = new[] { new Color("3f7357"), new Color("4a7f5a"), new Color("37695a"), new Color("557f52") }[number & 3];
+                m.Turned(bark, Vector3.Zero, 0.03f, new Vector2(0.2f, -0.3f), new Vector2(0.13f, 0.9f));
+                int floors = 4 + (number & 1);
+                for (int i = 0; i < floors; i++)
+                {
+                    float up = i / (float)floors, r = Mathf.Lerp(1.15f, 0.42f, up), y = 0.65f + 3.1f * up;
+                    m.Sway = 0.015f + 0.05f * up;
+                    m.Place = Model.Turn(new Vector3(Any(i, -0.04f, 0.04f), y, 0f), 50f * i, Any(i + 9, -5f, 5f));
+                    m.Turned(green.Lightened(0.07f * i), Vector3.Zero, 0.1f, new Vector2(r * 0.55f, 0.1f), new Vector2(r, 0f), new Vector2(r * 0.55f, 0.55f), new Vector2(0.05f, 1.35f));
+                }
+            }
+            else if (kind == Trees.Birch)
+            {
+                Color white = new Color("eee9df");
+                m.Tube(white, 0.11f, 0.05f, new Vector3(0f, -0.3f, 0f), new Vector3(0.05f, 1.2f, 0f), new Vector3(Any(1, -0.15f, 0.15f), 3.2f, 0.05f));
+                for (int i = 0; i < 5; i++) m.Pebble(bark.Darkened(0.4f), new Vector3(0.03f, 0.3f + 0.42f * i, 0.085f - 0.008f * i), new Vector3(0.06f, 0.025f, 0.02f), 0f, 0, 1);
+                m.Sway = 0.06f;
+                for (int i = 0; i < 5; i++) m.Pebble(leaves.Lerp(new Color("d9c45a"), 0.3f).Lightened(0.05f * i), new Vector3(Any(i, -0.35f, 0.35f), 2.0f + 0.5f * i, Any(i + 9, -0.3f, 0.3f)), new Vector3(0.72f, 0.58f, 0.66f) * (1f - 0.11f * i), 0.14f, number + i, 2);
+            }
+            else
+            {
+                m.Turned(bark, Vector3.Zero, 0.2f, new Vector2(0.34f, -0.3f), new Vector2(0.17f, 0.35f), new Vector2(0.14f, 1.9f));
+                m.Tube(bark, 0.09f, 0.05f, new Vector3(0f, 1.2f, 0f), new Vector3(0.45f, 1.7f, 0.1f), new Vector3(0.7f, 2.2f, 0.1f));
+                m.Sway = 0.035f;
+                m.Pebble(leaves, new Vector3(0f, 2.75f, 0f), new Vector3(1.2f, 1.0f, 1.15f), 0.13f, number, 3);
+                for (int i = 0; i < 4; i++)
+                {
+                    float turn = Mathf.Tau * (i / 4f + Model.Part(number, 1));
+                    m.Pebble(i == 0 ? leaves.Lightened(0.1f) : leaves.Darkened(0.06f * i), new Vector3(Mathf.Sin(turn) * 0.75f, Any(i + 3, 2.2f, 3.1f), Mathf.Cos(turn) * 0.75f), Vector3.One * Any(i + 8, 0.55f, 0.8f), 0.14f, number * 5 + i, 2);
+                }
+            }
+            return _trees[(kind, number)] = m.Mesh();
+        }
+
+        /// <summary>Along these points, never quite straight.</summary>
+        public MeshInstance3D Fence(int number, params Vector3[] line)
+        {
+            Model m = new Model();
+            Color wood = new Color("b79a78");
+            int post = 0;
+            for (int i = 0; i + 1 < line.Length; i++)
+            {
+                Vector3 way = line[i + 1] - line[i], flat = new Vector3(way.X, 0f, way.Z);
+                int parts = Mathf.Max(1, Mathf.RoundToInt(way.Length() / 1.3f));
+                Basis turned = new Basis(Vector3.Up, Mathf.Atan2(flat.X, flat.Z));
+                for (int k = 0; k <= parts; k++, post++)
+                {
+                    Vector3 at = line[i].Lerp(line[i + 1], k / (float)parts);
+                    if (k < parts || i + 2 == line.Length)
+                    {
+                        m.Place = new Transform3D(turned * new Basis(Vector3.Back, 0.1f * (Model.Part(number, post) - 0.5f)), at);
+                        m.Block(wood.Darkened(0.12f * Model.Part(number, post + 99)), new Vector3(0f, -0.2f, 0f), new Vector3(0.12f, 1.05f + 0.1f * Model.Part(number, post + 50), 0.12f), 0.03f);
+                    }
+                    m.Place = Transform3D.Identity;
+                    if (k == parts) continue;
+                    Vector3 next = line[i].Lerp(line[i + 1], (k + 1) / (float)parts);
+                    foreach (float y in new[] { 0.32f, 0.64f }) m.Tube(wood.Lightened(0.08f), 0.035f, 0.035f, at + Vector3.Up * (y + 0.05f * Model.Part(number, post + 7)), next + Vector3.Up * (y + 0.05f * Model.Part(number, post + 8)));
+                }
+            }
+            return Put(m, Vector3.Zero);
+        }
+
+        /// <summary>Planks on posts, from the land out into the water. The y of both is the height of the planks.</summary>
+        public MeshInstance3D Jetty(Vector3 from, Vector3 to, float wide = 1.8f, int number = 1)
+        {
+            Model m = new Model();
+            Color wood = new Color("a98a68");
+            Vector3 way = to - from;
+            m.Place = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z)), from);
+            float far = way.Length();
+            int planks = Mathf.RoundToInt(far / 0.34f), posts = Mathf.Max(1, Mathf.RoundToInt(far / 2.4f));
+            for (int i = 0; i < planks; i++)
+                m.Block(wood.Darkened(0.16f * Model.Part(number, i)), new Vector3(0.06f * (Model.Part(number, i + 200) - 0.5f), -0.09f, far * (i + 0.5f) / planks), new Vector3(wide, 0.09f, far / planks - 0.035f), 0.02f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Block(wood.Darkened(0.3f), new Vector3(side * wide * 0.36f, -0.25f, far * 0.5f), new Vector3(0.14f, 0.16f, far), 0.02f);
+                for (int i = 0; i <= posts; i++)
+                {
+                    float tall = 0.35f + 0.25f * Model.Part(number, i * 2 + side + 60), z = far * i / posts;
+                    m.Turned(wood.Darkened(0.35f), new Vector3(side * (wide * 0.5f + 0.06f), 0f, z), 0.03f, new Vector2(0.11f, -1.8f), new Vector2(0.1f, tall));
+                    m.Turned(new Color("d9cdb0"), new Vector3(side * (wide * 0.5f + 0.06f), tall - 0.16f, z), 0.01f, new Vector2(0.125f, 0f), new Vector2(0.125f, 0.06f));
+                }
+            }
+            return Put(m, Vector3.Zero);
+        }
+
+        /// <summary>A boat with a sail that rocks on the water. Its foot is the water; its bow looks to the right. To sail it set its Place and Heading.</summary>
+        public Boat Boat(Vector3 at, float turn, Color? sail = null, Color? hull = null)
+        {
+            Model m = new Model();
+            Color side = hull ?? new Color("3f7a86"), wood = new Color("b98d5e"), cloth = sail ?? new Color("f4e6cb");
+            Vector2[] line = Model.Hull(4.2f, 1.6f);
+            m.Raised(side, new Vector3(0f, -0.3f, 0f), 0.78f, 0.06f, line, 0.72f);
+            Vector3[] rim = new Vector3[line.Length + 1];
+            for (int i = 0; i < rim.Length; i++) { Vector2 p = line[i % line.Length]; rim[i] = new Vector3(p.X, 0.53f + 0.28f * Mathf.Pow(Mathf.Max(0f, p.X / 2.1f), 2f), p.Y); }
+            m.Tube(Cream, 0.07f, 0.07f, rim);
+            m.Raised(wood.Darkened(0.25f), new Vector3(0f, 0.4f, 0f), 0.1f, 0.01f, Model.Hull(3.8f, 1.36f));
+            foreach (float x in new[] { -1.2f, -0.1f }) m.Block(wood, new Vector3(x, 0.5f, 0f), new Vector3(0.34f, 0.1f, 1.3f));
+            m.Tube(wood, 0.07f, 0.04f, new Vector3(0.55f, 0.3f, 0f), new Vector3(0.55f, 4.3f, 0f));
+            m.Tube(wood, 0.045f, 0.035f, new Vector3(0.5f, 1.05f, 0f), new Vector3(-1.75f, 1.0f, 0f));
+            m.Cloth(cloth, 0.28f, new Vector3(-1.7f, 1.12f, 0f), new Vector3(0.47f, 1.15f, 0f), new Vector3(0.5f, 4.15f, 0f), new Vector3(0.38f, 4.15f, 0f));
+            m.Cloth(cloth.Darkened(0.06f), 0.18f, new Vector3(0.7f, 1.1f, 0f), new Vector3(2.05f, 0.85f, 0f), new Vector3(0.64f, 3.75f, 0f), new Vector3(0.62f, 3.75f, 0f));
+            m.Cloth(side.Lerp(new Color("d9533f"), 0.8f), 0.05f, new Vector3(0.55f, 4.12f, 0f), new Vector3(0.05f, 4.22f, 0f), new Vector3(0.05f, 4.28f, 0f), new Vector3(0.55f, 4.38f, 0f));
+            Boat made = new Boat { Mesh = m.Mesh(), Place = at, Heading = turn };
+            AddChild(made);
+            return Alive(made);
+        }
+
+        /// <summary>A lantern on a post. It lights the ground around it when Night comes.</summary>
+        public Node3D Post(Vector3 at, float turn = 0f)
+        {
+            Model m = new Model();
+            Color iron = new Color("3a3f4a");
+            m.Turned(iron, Vector3.Zero, 0.03f, new Vector2(0.17f, -0.2f), new Vector2(0.15f, 0.14f), new Vector2(0.06f, 0.24f), new Vector2(0.045f, 2.35f));
+            Lit(m, new Vector3(0f, 2.3f, 0f), 1.25f);
+            Node3D made = Put(m, at, turn);
+            Lamplight shine = new Lamplight { Of = this, Position = new Vector3(0f, 2.5f, 0f), OmniRange = 7f, LightColor = new Color("ffb45e"), DistanceFadeEnabled = true, DistanceFadeBegin = 45f, DistanceFadeLength = 10f };
+            made.AddChild(shine);
+            _lamps.Add((shine, 1.7f)); // so it lies on the water, too
+            Alive(shine);
+            return made;
+        }
+
+        private Mesh _smoke;
+
+        /// <summary>It rises there from now on: above a chimney, a fire, a pot.</summary>
+        public MeshInstance3D Smoke(Vector3 at, Node3D under = null)
+        {
+            if (_smoke == null)
+            {
+                Model m = new Model();
+                for (int i = 0; i < 8; i++) { m.Sway = i / 8f; m.Pebble(new Color("f2efea"), Vector3.Zero, new Vector3(1f, 0.85f, 1f), 0.1f, i, 1); }
+                _smoke = m.Mesh();
+            }
+            MeshInstance3D made = Put(_smoke, Smokes, at, under, false);
+            made.ExtraCullMargin = 4f;
+            return made;
+        }
+
+        /// <summary>Here is something to do: a golden mark that turns and dances. Visible = false when it is done. For a figure: _man.Wants = true.</summary>
+        public Mark Mark(Vector3 at) { Mark made = new Mark { Position = at }; AddChild(made); return Alive(made); }
+
+        /// <summary>Something that can be taken glints there. Visible = false when it is taken.</summary>
+        public MeshInstance3D Glint(Vector3 at, Node3D under = null)
+        {
+            MeshInstance3D made = Put(Star, Glints, at, under, false);
+            made.ExtraCullMargin = 1f;
+            return made;
+        }
+
+        private static readonly Mesh Star = new QuadMesh { Size = Vector2.One };
+
+        // Eight puffs in one mesh: each rises, grows, drifts and shrinks, and its own time is in UV.y.
+        private static readonly ShaderMaterial Smokes = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled, shadows_disabled;
+uniform float now = 0.0;
+void vertex() {
+  vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float t = fract(now * 0.1 + UV.y + at.x * 0.37), size = (0.1 + 0.36 * smoothstep(0.0, 0.6, t)) * (1.0 - smoothstep(0.6, 1.0, t));
+  VERTEX = VERTEX * size + vec3(1.1 * t * t + 0.1 * sin(now + 7.0 * UV.y), 1.9 * t, 0.15 * sin(4.0 * t + at.z));
+}
+void fragment() { ALBEDO = vec3(0.86, 0.85, 0.84); ROUGHNESS = 1.0; }" } };
+
+        // A star of four rays that always looks at the camera and flares now and then.
+        private static readonly ShaderMaterial Glints = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
+uniform float now = 0.0;
+varying float flare;
+void vertex() {
+  vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  flare = 0.55 + 0.45 * pow(max(0.0, sin(now * 2.6 + at.x * 3.0 + at.z * 5.0)), 3.0);
+  VERTEX *= 0.4 + 0.5 * flare;
+  MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+  vec2 p = abs(UV - 0.5) * 2.0;
+  float rays = max(0.0, 1.0 - (sqrt(p.x) + sqrt(p.y))), middle = pow(max(0.0, 1.0 - length(p)), 3.0);
+  ALBEDO = (vec3(1.0, 0.9, 0.55) * rays * 2.6 + vec3(1.0, 0.72, 0.3) * middle * 0.9) * flare;
+}" } };
+    }
+
+    /// <summary>Made with _space.Boat(...). Where it is (Place) and where its bow looks (Heading, in degrees) may be set in each Live; it rocks by itself.</summary>
+    public sealed partial class Boat : MeshInstance3D, ILive
+    {
+        public Vector3 Place;
+        public float Heading;
+
+        public void Step(int tick)
+        {
+            float t = tick / 60f + Place.X * 0.3f;
+            Position = Place + Vector3.Up * 0.05f * Mathf.Sin(t * 1.3f);
+            Rotation = new Vector3(0.05f * Mathf.Sin(t * 0.9f), Mathf.DegToRad(Heading), 0.03f * Mathf.Sin(t * 1.3f + 1f));
+        }
+    }
+
+    /// <summary>The light of a lantern: on when it is dark.</summary>
+    public sealed partial class Lamplight : OmniLight3D, ILive
+    {
+        public Space Of;
+        public void Step(int tick) { Visible = Of.Night > 0.02f; LightEnergy = Of.Night * (1.7f + 0.08f * Mathf.Sin(tick * 0.11f + Position.X)); }
+    }
+
+    /// <summary>The mark above whoever has something to say. Made with _space.Mark(...) or _man.Wants = true.</summary>
+    public sealed partial class Mark : MeshInstance3D, ILive
+    {
+        private static Mesh _shape;
+        private Vector3? _at;
+
+        public Mark()
+        {
+            if (_shape == null)
+            {
+                Model m = new Model { Glow = -0.45f };
+                Color gold = new Color("ffcf4a");
+                m.Turned(gold, Vector3.Zero, 9f, new Vector2(0.02f, 0.17f), new Vector2(0.05f, 0.2f), new Vector2(0.1f, 0.46f), new Vector2(0.06f, 0.54f), new Vector2(0.01f, 0.55f));
+                m.Pebble(gold, new Vector3(0f, 0.07f, 0f), Vector3.One * 0.065f);
+                _shape = m.Mesh();
+            }
+            Mesh = _shape;
+            CastShadow = ShadowCastingSetting.Off;
+        }
+
+        public void Step(int tick)
+        {
+            _at ??= Position;
+            float hop = Mathf.Abs(Mathf.Sin(tick * 0.055f));
+            Position = _at.Value + Vector3.Up * 0.12f * hop;
+            Scale = new Vector3(1f + 0.12f * (1f - hop), 0.9f + 0.1f * hop, 1f + 0.12f * (1f - hop));
+            Rotation = new Vector3(0f, tick * 0.03f, 0f);
+        }
+    }
+}

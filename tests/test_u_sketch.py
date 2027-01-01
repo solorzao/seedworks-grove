@@ -343,7 +343,7 @@ class CopyTests(Repos):
     def test_a_game_that_began_before_there_were_pictures_can_draw_them_in_its_sketch(self):
         project = "<Project Sdk=\"Godot.NET.Sdk/4.8.0\">\n</Project>\n"
         write(self.root / "templates" / "godot-game", {name: (REPO / "templates/godot-game" / name).read_text(encoding="utf-8") for name in (
-            "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid")})
+            "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid", "Assets/Sim/Talk.cs", "Assets/Sim/Talk.cs.uid")})
         write(self.root / "templates" / "godot-game", {"Assets/Game/View.cs": "goes away\n", "Assets/Game/Boot.cs": "of the template\n",
                                                        "Assets/Game/Kit/Words.cs": "of the template\n", "Assets/Game/Kit/Words.cs.uid": "uid://a\n"})
         write(self.game, {"Game.csproj": project, "Assets/Game/Boot.cs": "an older one\n", "Assets/Game/Kit/Words.cs": "an older one\n",
@@ -352,7 +352,9 @@ class CopyTests(Repos):
         self.yes("create", "T-0003")
         copy = self.copy_of("T-0003")
         self.assertTrue((copy / "Assets/Game/Art.cs").is_file(), "the helpers of a sketch draw with it")
-        self.assertIn("Assets/Art/*.svg", (copy / "Game.csproj").read_text(encoding="utf-8"))
+        its = (copy / "Game.csproj").read_text(encoding="utf-8")
+        self.assertIn("Assets/Art/*.svg", its)
+        self.assertTrue((copy / "Assets/Sim/Talk.cs").is_file() and its.count('LogicalName="Text/Talk"') == 1 and its.rstrip().endswith("</Project>"), its)
         its = {name: (copy / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("Boot.cs", "Kit/Words.cs", "Kit/Words.cs.uid", "Mine.cs")}
         self.assertEqual({"Boot.cs": "of the template\n", "Kit/Words.cs": "of the template\n", "Kit/Words.cs.uid": "uid://a\n", "Mine.cs": "its own\n"}, its)
         self.assertEqual("an older one\n", (self.game / "Assets/Game/Boot.cs").read_text(encoding="utf-8"), "the game itself stays as it is")
@@ -422,6 +424,10 @@ class CopyTests(Repos):
         self.assertEqual(("T-0003", copy), (there["ticket"], there["copy"]))
         self.assertTrue(there["done"])
         self.assertIn("T-0003 is there to be played: ", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+        self.assertEqual([], studio_view._sketch(self.game, [])["numbers"])
+        write(copy, {".studio/tried.json": '{"numbers": [{"name": "speed", "words": "How fast the dot runs", "was": 5200, "now": 6000}]}'})
+        self.assertIn("- speed: 6000, and not 5200 (How fast the dot runs)", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+        self.assertEqual([6000], [n["now"] for n in studio_view._sketch(self.game, [])["numbers"]])
 
     def test_a_picture_or_a_film_that_was_cut_off_in_the_middle_never_counts(self):
         copy = self.made()
@@ -461,6 +467,7 @@ class CopyTests(Repos):
         self.assertFalse(copy.exists())
         self.assertIn("ticket/pong-T-0003", self.git("branch", "--list", "ticket/*"))
         self.assertIsNone(sketch.of(self.game))
+        self.assertTrue((self.game / ".studio/album/T-0003.png").is_file(), "its picture stays, the first one of the game")
 
     def test_a_copy_that_is_made_again_goes_on_from_its_branch_and_nothing_is_laid_over_it(self):
         copy = self.made()
@@ -506,7 +513,7 @@ class TryTests(Base):
     def test_the_stand_ins_play_a_round_is_recorded_and_what_is_wrong_is_said(self):
         """One test, for the build takes seconds."""
         game = self.tmp / "own games; 100% (1)" / ".worktrees" / "dot-T-0001" / "dot"  # each of these signs means something to the one who builds
-        write(game, {"game.json": '{"slug": "dot"}', **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
+        write(game, {"game.json": '{"slug": "dot"}', sketch.ASSUMED: "It is night.\n", **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
         code, said = said_by(sketch.main, "try", game)
         self.assertEqual(0, code, said)
         self.assertEqual([["clumsy", "20/20", "3.3", "3.3", "3.3", "0/20"], ["fair", "20/20", "2.0", "2.0", "2.0", "20/20"], ["good", "20/20", "1.0", "1.0", "1.0", "20/20"]],
@@ -519,8 +526,10 @@ class TryTests(Base):
         self.assertEqual((1, 1), (tape["seed"], len(again)))
         self.assertTrue(119 + 100 < again[0] < tape["ticks"] - 60, (again, tape["ticks"]))
 
+        (game / sketch.ASSUMED).unlink()
         with mock.patch.object(sketch, "BUILD_LIMIT", 0):  # nothing is built when no rule has changed
-            self.assertEqual(0, said_by(sketch.main, "try", game)[0])
+            code, said = said_by(sketch.main, "try", game)
+            self.assertEqual((0, True), (code, "Assets/ASSUMED.txt is not there yet" in said), "the plan that is begun now would have to guess")
             with mock.patch.dict(os.environ, DOT_STOPS="1"):
                 code, said = said_by(sketch.main, "try", game)
         self.assertRegex(said, r"clumsy stand-in \(round 1, tick 7\): Exception: no way\n  Assets/Sim/StandIn.cs line 5")

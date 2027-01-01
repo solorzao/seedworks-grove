@@ -606,6 +606,36 @@ class SketchTests(PagesBase):
             self.emit("ticket.tried", ticket="T-0001", actor="builder")
             self.assertIn("newer than the plan", self.one("plan")["how"], "its rules were changed after that")
 
+    def test_while_they_read_the_plan_the_tests_of_its_first_ticket_are_written_and_nothing_is_built(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.copied()
+        self.moved("done")
+        self.ticket("T-0002", "ready")
+        self.ticket("T-0003", "backlog")
+        with mock.patch("grow.comes_from", lambda game, fields: {"ticket": "T-0001"} if fields["id"] == "T-0002" else None):
+            self.assertNotIn("build demo T-0002", self.now(), "the plan stands on the page first")
+            qid = self.ask("demo plan", "demo T-0002", "demo T-0003")
+            self.assertEqual(self.now(), ["drafts demo look", "build demo T-0002"])
+            item = self.one("build")
+            self.assertEqual("Write the tests of the first piece while you read the plan", item["text"])
+            for piece in ("worktree.py create", "qa agent in the background", "no stage building, and no builder"):
+                self.assertIn(piece, item["how"])
+            self.copied("T-0002")
+            self.assertNotIn("worktree.py create", self.one("build")["how"])
+            self.emit("ticket.saved", ticket="T-0002", actor="qa")
+            self.assertEqual(self.now(), ["drafts demo look"], "they are there")
+            with mock.patch.object(whats_next, "_other_by_now", lambda folder, tid: True):
+                how = self.one("build")["how"]
+                self.assertIn("worktree.py update", how)
+                self.assertIn("what is different in the plan", how)
+            self.answer(qid)
+            question.close(qid, "done")
+            self.assertIn("The tests of T-0002 are written already: to building, and then step 4", self.one("build")["how"])
+            with mock.patch.object(whats_next, "_other_by_now", lambda folder, tid: True):
+                self.assertIn("the plan has changed since, so first python tools/worktree.py update", self.one("build")["how"])
+
     def test_one_that_was_cut_off_goes_on_and_is_no_work_on_the_game(self):
         self.told()
         self.mark("concept")
@@ -1009,6 +1039,8 @@ class TicketTests(NextBase):
         self.mark("slice", done=False, only=["controls", "one-round"])
         self.ticket("T-0001", "done", part="controls")
         self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
+        self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])  # in the second stage the card of the gate asks that
+        self.gate("slice", "approve")
         self.assertIn('"about": ["demo T-0002", "demo controls"]', self.one("play")["how"])
         self.ticket("T-0003", "ready", part="controls", request="R-0009")
         self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
@@ -1019,6 +1051,17 @@ class TicketTests(NextBase):
         self.ticket("T-0001", "done", part=later)
         self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part=later)
         self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
+
+    def test_a_game_with_a_real_piece_is_offered_what_every_new_game_has(self):
+        key = "request demo what-new-games-have"
+        with mock.patch.object(whats_next.older, "to_offer", return_value=[whats_next.older.OFFERS[0]]):
+            self.ticket("T-0001", "done", kind="sketch")
+            self.ticket("T-0002", "building")
+            self.assertNotIn(key, self.now(), "it gets this with its first piece")
+            self.ticket("T-0002", "done")
+            self.assertIn(key, self.now())
+            self.assertIn("a pause with settings", self.one("request")["text"])
+        self.assertNotIn(key, self.now(), "it has all, or they were asked")
 
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):
         rid = self.new()
@@ -1219,7 +1262,7 @@ class TicketTests(NextBase):
         self.assertEqual([i["key"] for i in named()], ["pick demo E-0002", "try demo E-0001", "experiment demo E-0003"])
         for i in named():
             self.assertTrue(i["text"].startswith("Ask you what becomes of the experiment") and "question.py ask" in i["how"], i)
-            self.assertRegex(i["how"], r"python tools/experiment\.py abandon --project-dir \S+ %s --reason ' <their words>' --answer <Q-id>" % i["ids"][0])
+            self.assertRegex(i["how"], r'The choice to give it up has "decides": \["give-up %s"\]' % i["ids"][0])
         self.assertIn('"about": ["demo E-0002", "demo T-0001"]', named()[0]["how"])
         self.settle("demo E-0001", "demo E-0002", "demo E-0003")
         self.assertEqual(named(), [])
@@ -1573,7 +1616,7 @@ class StageTests(NextBase):
         self.assertEqual(self.now(), ["carry-on demo T-0001", "start demo one-round"])
         self.ticket("T-0001", "done", part="controls")
         self.mark("slice", only=["one-round"])
-        self.assertEqual(self.now(), ["finished demo controls"])
+        self.assertEqual(self.now(), ["gate demo slice"])  # its card asks whether the controls are good enough
         self.settle("demo controls")
         self.assertEqual(self.now(), ["next demo next"])  # "not yet": the same question does not come back before something new is there
         self.mark("slice", only=["controls"])
@@ -1603,6 +1646,38 @@ class StageTests(NextBase):
         rid = self.new()
         question.close(qid, "a request")
         self.assertEqual(self.now(), ["request demo " + rid])
+
+    def test_after_a_no_the_same_gate_comes_only_when_something_has_changed(self):
+        """Every part was still marked done, so the same decision would have been asked for at once."""
+        self.slice()
+        self.mark("slice")
+        self.gate("slice", "reject", note="too fast")
+        self.settle("demo slice")
+        self.assertEqual(self.now(), ["next demo next"], "they have said something about it, and nothing was made of that")
+        self.assertIn('They have sent this stage back with the words "too fast", and nothing in the game has changed since', self.one("next")["how"])
+        rid = self.new()
+        self.fill(rid)
+        self.assertEqual(self.now(), [], "a draft waits for them")
+        self.cli("reject", "--project-dir", str(self.game), rid)
+        self.assertEqual(self.now(), ["next demo next"])
+        self.settle("demo next")
+        self.assertEqual(self.now(), [], "asked once")
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertEqual(self.now(), ["gate demo slice"])
+        self.gate("slice", "reject")
+        self.settle("demo slice")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.emit("map.done", "sound: done for the slice stage", actor="human", data={"part": "sound"})
+        self.assertEqual(self.now(), ["gate demo slice"], "their own word about a part")
+
+    def test_after_a_no_to_the_idea_their_answer_is_the_change(self):
+        """Nothing is built in the first stage: what they say goes onto their pages."""
+        self.mark("concept")
+        self.gate("concept", "reject", note="more rivers")
+        self.assertEqual(self.now(), ["sent-back demo concept"])
+        self.settle("demo concept")
+        self.assertEqual(self.now(), ["gate demo concept"])
 
     def test_what_was_made_of_a_wish_does_not_answer_the_note_at_the_gate(self):
         """A wish and a bug are taken up first. The note would be forgotten if what comes of them counted."""
