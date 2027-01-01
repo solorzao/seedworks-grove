@@ -180,7 +180,7 @@ namespace Game.Tests
         /// <summary>Those that the game shows later or seldom, too. Drawn small and then larger at once, turned, and drawn out.</summary>
         private async Task PicturesCanBeDrawn()
         {
-            string[] names = typeof(Art).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("Art/", StringComparison.Ordinal)).Select(name => name.Substring(4)).ToArray();
+            string[] names = typeof(Art).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("Art/", StringComparison.Ordinal) && name != "Art/words.ttf").Select(name => name.Substring(4)).ToArray(); // those are its letters
             Stop(); // a game that runs makes more objects meanwhile, such as the picture of a ship that comes into sight only now
             await Frames(3);
             double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);

@@ -1,6 +1,7 @@
 """Tests for the letters of a game: the shelf of fonts, and how one gets into a picture, a sketch and a game (tools/letters.py; C3, C7)."""
 import contextlib
 import io
+import re
 import struct
 import sys
 import unittest
@@ -137,6 +138,14 @@ class GameTests(Sketches, DraftsBase):
         self.assertEqual(said[1], "Assets/Art: drawn by the studio for this game")
         (game / letters.FONT).write_bytes(b"a font that somebody has brought")
         self.assertFalse(letters.lay(game, "round"))
+
+    def test_what_lies_beside_the_pictures_and_is_none_is_not_drawn_by_the_test_of_every_game(self):
+        """The boot test called the letters of the fox's game a broken picture, and a finished piece of it stood still for that."""
+        held = (REPO / "templates/godot-game/Assets/Tests/EveryGame.cs").read_text(encoding="utf-8")
+        others = re.findall(r'LogicalName="(Art/[^"%]+)"', (REPO / "templates/godot-game/Game.csproj").read_text(encoding="utf-8"))
+        self.assertIn("Art/words.ttf", others)
+        for name in others:
+            self.assertIn(f'name != "{name}"', held)
 
     def test_an_older_game_gets_the_line_in_its_project_and_one_that_could_not_read_it_gets_nothing(self):
         game = self.a_game(self.game, "<Project>\r\n</Project>\r\n")
