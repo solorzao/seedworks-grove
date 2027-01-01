@@ -1,0 +1,6 @@
+The baker of a small harbour lives by a clock that is five hours slow. Somebody has to set it.
+
+Keys
+Arrow keys: walk
+Space: go in, talk, take hold of a clock and let it go
+J: the book

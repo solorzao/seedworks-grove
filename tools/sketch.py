@@ -4,12 +4,16 @@ Controls: C1 (its ticket says what is wanted), C12 (it is made in a copy of its 
 Principles: P4 (small steps), P5 (evidence: it is seen and measured before anybody plays it), P6 (the person decides with it in their hands).
 
   python tools/sketch.py new  --project-dir <game>     writes its ticket, in stage ready, with what is wanted. Commit it, then worktree.py create
+  python tools/sketch.py town <the game in its copy>   in place of the dot and the stars a small town to go on from, before anything is written
   python tools/sketch.py try  <the game in its copy>   lets three stand-ins play the rules, and records a round
   python tools/sketch.py show --project-dir <game>     says which sketch is there to be played, and which one is being made
   python tools/sketch.py idea --project-dir <game>     says what there is to go by while nobody has answered the first form about the game
 
 A sketch is a small game that is whole from its beginning to its end and looks like the picture that the person has clicked. It only
 shows what the game is to be: it has no tests, and never lands. The real game grows out of it (tools/grow.py).
+
+`town` lays templates/town over the copy: streets, people who live by the hour, a house with a room that one goes into, a clock to set, a book with
+a map. It is a whole game that runs. It is refused once one of the files that it would write over has been changed.
 
 `new` is refused while the person's pages do not say yet what the game is, while a sketch is being made, and once a ticket of another kind
 was begun: then the game itself is there to be played.
@@ -56,6 +60,7 @@ WANTED = ("- [ ] One can begin, win or lose, and begin again", "- [ ] It looks l
           "- [ ] In a story: the great moment is its finest picture, with " + records.GREAT + " (Show, Sounds.Moment)")
 NOT_WANTED = ("- Tests, saving and menus", "- More to see and to do than one round needs")
 RUNNER = Path(__file__).resolve().parent / "sketch_runner"
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 ROUND = ".studio/round.json"  # in the copy
 HANDS = ("clumsy", "fair", "good")
 BUILD_LIMIT, PLAY_LIMIT = 180, 60  # seconds, on a computer that is busy. They take about ten and two, and an agent's command ends after 120
@@ -324,6 +329,29 @@ def _in_game(file, rules):
         return file
 
 
+def town(game_dir):
+    """Lay the small town over a sketch that nobody has written in yet. Returns the exit code."""
+    game, ours = Path(game_dir).resolve(), TEMPLATES / "town" / "Assets"
+    if not (game / "game.json").is_file() or not (game / "Assets" / "Sim").is_dir():
+        sys.stderr.write("STOP %s is no game: give the folder that worktree.py create has named.\n" % game)
+        return 1
+    files = sorted(path.relative_to(ours) for path in ours.rglob("*") if path.is_file())
+
+    def text(folder, name):  # git may have given it the line ends of this computer
+        return (folder / name).read_bytes().replace(b"\r\n", b"\n") if (folder / name).is_file() else None
+    first = [TEMPLATES / "sketch" / "Assets", TEMPLATES / "godot-game" / "Assets", ours]  # as it was there before anybody wrote in it
+    written = [name.as_posix() for name in files if text(game / "Assets", name) not in (None, *(text(one, name) for one in first))]
+    if written:
+        sys.stderr.write("STOP somebody has written in Assets/%s already, and the town would take its place. Nothing was changed. Read the town instead: python tools/kit.py example\n" % ", Assets/".join(written))
+        return 1
+    for name in files:
+        (game / "Assets" / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ours / name, game / "Assets" / name)
+    print("A small town lies in %s, a whole game already: %s. Put the person's own town, people, words and errands in the place of these." % (
+        fc.typed(game), ", ".join("Assets/" + name.as_posix() for name in files)))
+    return 0
+
+
 def try_out(game_dir):
     """Let the stand-ins play. Returns the exit code."""
     game = Path(game_dir).resolve()
@@ -429,10 +457,11 @@ def main(argv=None):
     for name, about in (("new", "write its ticket"), ("show", "say which one is there, and which one is being made"),
                         ("idea", "say what there is to go by while nobody has answered what the game is")):
         sub.add_parser(name, help=about).add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
-    sub.add_parser("try", help="let three stand-ins play its rules, and record a round").add_argument("game_dir", metavar="copy", help="the game in the ticket's copy")
+    for name, about in (("try", "let three stand-ins play its rules, and record a round"), ("town", "begin with a small town in place of the dot and the stars")):
+        sub.add_parser(name, help=about).add_argument("game_dir", metavar="copy", help="the game in the ticket's copy")
     a = ap.parse_args(argv)
-    if a.cmd == "try":
-        return try_out(a.game_dir)
+    if a.cmd in ("try", "town"):
+        return {"try": try_out, "town": town}[a.cmd](a.game_dir)
     wrong = ticket_tool.folder_problem(a.project_dir)
     if wrong:
         sys.stderr.write("STOP %s\n" % wrong)
