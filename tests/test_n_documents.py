@@ -784,15 +784,17 @@ class ReadmeTests(Case):
         self.assertEqual(set(shown), {rel(p) for p in (ROOT / "docs" / "pictures").iterdir() if p.name[0] != "."})  # a Mac puts a hidden one there
         self.assertIn("a program pressed the key", section(read(README), "## A sentence goes in, a small game comes out"))  # nobody has played it
         for name, words in shown.items():
-            data, at, kinds = (ROOT / name).read_bytes(), 8, set()
+            data, film = (ROOT / name).read_bytes(), name.endswith(".webp")
+            at, kinds = 12 if film else 8, set()
             while at < len(data):
-                kinds.add(data[at + 4:at + 8])
-                at += 12 + int.from_bytes(data[at:at + 4], "big")
+                kinds.add(data[at:at + 4] if film else data[at + 4:at + 8])
+                size = int.from_bytes(data[at + 4:at + 8], "little") if film else int.from_bytes(data[at:at + 4], "big")
+                at += 8 + size + size % 2 if film else 12 + size
             with self.subTest(name):
                 self.assertGreater(len(words), 40, "somebody who cannot see it is told too little")
                 self.assertLess(len(data), 300_000)
-                self.assertLessEqual(int.from_bytes(data[16:20], "big"), 1600)
-                self.assertLessEqual(kinds, {b"IHDR", b"PLTE", b"IDAT", b"IEND"})
+                self.assertLessEqual(int.from_bytes(data[24:27], "little") + 1 if film else int.from_bytes(data[16:20], "big"), 1600)
+                self.assertLessEqual(kinds, {b"VP8X", b"ANIM", b"ANMF"} if film else {b"IHDR", b"PLTE", b"IDAT", b"IEND"})
 
 
 class LayoutTests(Case):

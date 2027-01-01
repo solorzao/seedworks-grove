@@ -13,7 +13,7 @@ before it installs one.
 
 ## A sentence goes in, a small game comes out
 
-All this comes from trials on 2026-12-31. A program took the person's place in them. It typed the sentence and answered on the page, but it
+All this comes from trials on 2026-12-31 and in the night after it. A program took the person's place in them. It typed the sentence and answered on the page, but it
 never really played, so nobody knows yet whether the games are fun. The pictures of the games are as the games draw them. For them too
 a program pressed the keys.
 
@@ -29,6 +29,14 @@ chosen. The page had asked three times until then. The first time it was a form 
 studio suggests.
 
 ![Three moments of the game in the bright kitchen: 7 pancakes on the plate, 20 with the next one in the air, and 36 that lean far to one side, with red lines of warning](docs/pictures/pancake-sketch.png)
+
+**It can be in three dimensions too.** "A little toy car on a big breakfast table, in 3D. I drive around cups, bowls and cereal boxes and collect
+sugar cubes before the time runs out." Twenty-five minutes later this was its sketch, on a computer without a graphics card, where pictures take longest:
+
+![A short film: a yellow toy car drives over a green checked tablecloth, around a bowl of cereal rings and boxes with smiling faces, slides through the curves and collects white sugar cubes. Above stand the number of cubes and the time that is left](docs/pictures/breakfast-racer.webp)
+
+You need not sit there for it. Whoever types a sentence and goes away finds three pictures and a sketch of it later: when nobody has answered
+the first questions after five minutes, the studio makes them from the sentence alone.
 
 You play it, say what should be different, and say yes to the plan that comes with it. Then the real game is built, piece by piece, with tests
 and a review of each, and it is to look and feel like the sketch. That takes longer: in the trials before there were sketches, a first round was built
