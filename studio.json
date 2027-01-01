@@ -5,6 +5,8 @@
   "godot_version": "4.8.0",
   "budgets": {
     "tool_calls_per_ticket": 150,
+    "minutes_until_told": 45,
+    "minutes_until_stopped": 90,
     "experiment_variants": 6,
     "experiment_shortlist": 3
   },

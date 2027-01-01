@@ -71,7 +71,7 @@ hooks/                       started by Claude Code at every tool call (.claude/
                              and notes how the run stands; wakes it again after an error, such as the usage limit;
                              keeps it from asking in its own window, and says no there when Claude Code asks and nobody answers
   shell_words.py             reads a shell command for it: which files it writes, which tools it starts
-  budget_guard.py            before both: the limit of tool calls for a ticket (C14)
+  budget_guard.py            before both: the limit of tool calls for a ticket, and of the time of an agent (C14)
   emit_event.py              after every call, and when an agent starts or ends: a line in the trace (C16)
 log/
   events.jsonl               what was decided and done. In git (C16)

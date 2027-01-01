@@ -1,17 +1,18 @@
-"""Hook: per-ticket tool-call budget (circuit breaker).
+"""Hook: a limit for the tool calls of a ticket, and one for the time of an agent (circuit breaker).
 
 Control: C14 Budgets / circuit breakers.  Principles: P4 small reversible steps,
 P3 enforce don't ask.
 
-PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell|Monitor. Counts the `tool.used` events that builders left in
-the trace for the ticket of the builder that asks; tools/factory_common.py `asker` knows who that is. If the count
-has reached studio.json budgets.tool_calls_per_ticket, emit control.blocked and block (exit 2). A count that cannot be
-read lets everything go on (exit 0). When this file itself is broken, every edit and every command is stopped until it is
-mended, whoever asks: .claude/settings.json says `onFailure: block`, as for every guard.
+PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell|Monitor. At a limit it emits control.blocked and blocks (exit 2).
+What cannot be read lets everything go on (exit 0). When this file itself is broken, every edit and every command is stopped
+until it is mended, whoever asks: .claude/settings.json says `onFailure: block`, as for every guard.
+
+The calls. Counts the `tool.used` events that builders left in the trace for the ticket of the builder that asks;
+tools/factory_common.py `asker` knows who that is. The limit is budgets.tool_calls_per_ticket in studio.json.
 
 - All builders of a ticket count together, in every session on this machine. The trace is not in git: on another
   machine the count begins at 0.
-- QA, the reviewer and the person are not stopped: the ticket can still be looked at, landed or taken back.
+- QA, the reviewer and the person are not stopped by it: the ticket can still be looked at, landed or taken back.
 - Nothing from before the game's last project.created counts: a new game can have the name of an old one.
 - LAST_CALLS more go through when their command names `worktree.py ... save` or `ticket.py ... blocked`, or the work
   would be lost.
@@ -22,7 +23,15 @@ which counts every event of the ticket, and events logged under "studio" count f
 the ticket in any game. To continue after a block, a human raises the budget in
 studio.json or splits the ticket (P4). What is done after the block counts as well,
 so the new number has to be above the one in the last message, not in the first.
+
+The clock. Every agent of the studio, and never the conversation with the person. After budgets.minutes_until_told of work
+each call goes through with a word beside it that says how long it has been and that it is time to end. After
+budgets.minutes_until_stopped only the commands that END_IN_TIME names go through, LAST_CALLS of them.
+- The time is the agent's own, from its first line in the trace to now. Between two lines LONGEST_TOOL counts at most: behind
+  a longer gap the computer slept, or Claude Code waited for the limit of the account or for the person.
+- No time passes while the trace holds lines from a clock that was ahead: whatever is written then stands close behind them.
 """
+import datetime
 import json
 import re
 import sys
@@ -31,21 +40,25 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 DEFAULT_BUDGET = 150
-LAST_CALLS = 10  # after the cap, for the commands with which a builder ends
+# Minutes. Of 337 agents, most of them on a computer with ten times too much to do, half were done after 4 and the longest good one after 43
+UNTIL_TOLD, UNTIL_STOPPED = 45, 90
+LONGEST_TOOL = 10 * 60  # seconds: Claude Code gives no command more
+LAST_CALLS = 10  # after a limit, for the commands with which an agent ends
 ENDS = re.compile(r"\bworktree\.py\b.*\bsave\b|\bticket\.py\b.*\bblocked\b", re.S)
+END_IN_TIME = re.compile(r"\bworktree\.py\b.*\b(save|verify)\b|\bticket\.py\b.*\bmove\b|\bstudio_events\.py\b.*\bemit\b", re.S)
 
 
-def budget_cap(studio):
-    """budgets.tool_calls_per_ticket as an int. A cap that is missing or cannot be read as a
+def budget_cap(studio, name="tool_calls_per_ticket", default=DEFAULT_BUDGET):
+    """A number of `budgets` as an int. A cap that is missing or cannot be read as a
     whole number is the default cap, never "no cap": a broken studio.json must not lift it."""
     budgets = studio.get("budgets")
-    cap = budgets.get("tool_calls_per_ticket") if isinstance(budgets, dict) else None
+    cap = budgets.get(name) if isinstance(budgets, dict) else None
     if isinstance(cap, bool):
-        return DEFAULT_BUDGET
+        return default
     try:
         return int(cap)
     except (TypeError, ValueError, OverflowError):  # None or a list; a word or NaN; infinity
-        return DEFAULT_BUDGET
+        return default
 
 
 def events_about(path, *words):
@@ -81,6 +94,62 @@ def calls_used(ticket, project):
     return used
 
 
+def at_work(agent_id, cap):
+    """(the seconds that this agent has been at work, the calls that it has made since they were `cap`)."""
+    import factory_common as fc
+    worked, late, before = 0, 0, None
+    own = [(fc._time_of(event), event.get("type")) for event in events_about(fc.trace_path(), agent_id)
+           if isinstance(event.get("data"), dict) and event["data"].get("agent_id") == agent_id]
+    for when, type in [*sorted(own, key=lambda one: one[0]), (fc._now()[:-1], None)]:
+        try:
+            when = datetime.datetime.fromisoformat(when)
+        except ValueError:  # no time, or no day of any calendar
+            continue
+        worked += min(max((when - (before or when)).total_seconds(), 0), LONGEST_TOOL)
+        before = when
+        late += type == "tool.used" and worked >= cap
+    return worked, late
+
+
+def over_the_calls(who, studio, command):
+    """None, or (what is the case, what to do, the numbers) for a builder whose ticket has no calls left."""
+    cap, used = budget_cap(studio), calls_used(who.ticket, who.project)
+    if used < cap or used < cap + LAST_CALLS and ENDS.search(command):
+        return None
+    return "C14 budget (P4): ticket %s has used %d tool calls (cap %d)" % (who.ticket, used, cap), (
+        "Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and `python tools/ticket.py move` to "
+        "`blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
+        "budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has to be well above this one."
+    ) if used < cap + LAST_CALLS else (
+        "No command and no edit of yours goes through any more. End your work: say what is open and what is not saved. The conversation "
+        "with the human moves the ticket to `blocked`, and the human splits it or raises budgets.tool_calls_per_ticket in studio.json "
+        "well above this number."), {"used": used, "cap": cap}
+
+
+def over_the_time(who, studio, command):
+    """The same for an agent that has been at work for too long. One that soon will be is told so, and its call goes through."""
+    told = budget_cap(studio, "minutes_until_told", UNTIL_TOLD)
+    cap = budget_cap(studio, "minutes_until_stopped", UNTIL_STOPPED)
+    worked, late = at_work(who.agent_id, cap * 60)
+    minutes = int(worked // 60)
+    if minutes < cap:
+        if minutes >= told:
+            sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": (
+                "C14: you have been at work for %d minutes, and after %d you are stopped. Come to an end now: save what is good, and answer "
+                "what is known and what is not, with your yes or no where your checks say it, else with \"I could not find out\"."
+                % (minutes, cap))}}))
+        return None
+    if late < LAST_CALLS and END_IN_TIME.search(command):
+        return None
+    return "C14 clock (P4): this %s agent has been at work for %d minutes (limit %d)" % (who.role, minutes, cap), (
+        "Stop here. What ends your work still goes through, each in a call of its own: `python tools/worktree.py save`, its `verify` when "
+        "only your yes is missing, `python tools/ticket.py move`, and `python tools/studio_events.py emit`. Then answer: what is known, what "
+        "is not, and what is not saved. A fresh agent goes on from there."
+    ) if late < LAST_CALLS else (
+        "No command and no edit of yours goes through any more. Answer now: what is known, what is not, and what is not saved. A fresh agent "
+        "goes on from there."), {"minutes": minutes, "cap": cap}
+
+
 def main():
     import factory_common as fc
     raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")  # as text, Windows would read it in its own code page
@@ -89,26 +158,21 @@ def main():
     if not who.ticket and who.role in ("builder", "system"):  # nothing but its command can say what it is at work on
         from emit_event import with_writes
         who = fc.asker(with_writes(payload))
-    if who.role != "builder" or not who.ticket:
+    if who.role in ("human", "system"):
         return 0
-    cap, used = budget_cap(fc.load_studio_json()), calls_used(who.ticket, who.project)
-    if used < cap or used < cap + LAST_CALLS and ENDS.search(str((payload.get("tool_input") or {}).get("command"))[:2000]):
+    studio, command = fc.load_studio_json(), str((payload.get("tool_input") or {}).get("command"))[:2000]
+    stop = over_the_calls(who, studio, command) if who.role == "builder" and who.ticket else None
+    if not stop and who.agent_id:
+        stop = over_the_time(who, studio, command)
+    if not stop:
         return 0
-    fact = "C14 budget (P4): ticket %s has used %d tool calls (cap %d)" % (who.ticket, used, cap)
+    fact, advice, data = stop
     # The block is decided. Nothing below may undo it.
     try:
-        sys.stderr.write("BLOCKED [C14] %s. %s\n" % (fact, (
-            "Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and `python tools/ticket.py move` to "
-            "`blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
-            "budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has to be well above this one."
-        ) if used < cap + LAST_CALLS else (
-            "No command and no edit of yours goes through any more. End your work: say what is open and what is not saved. The conversation "
-            "with the human moves the ticket to `blocked`, and the human splits it or raises budgets.tool_calls_per_ticket in studio.json "
-            "well above this number.")))
+        sys.stderr.write("BLOCKED [C14] %s. %s\n" % (fact, advice))
     except Exception:
         pass
     try:
-        data = {"used": used, "cap": cap}
         data.update((k, v) for k, v in (("agent_id", who.agent_id), ("agent_type", who.agent_type)) if v)
         fc.emit("control.blocked", fact, project=who.project, actor=who.role, ticket=who.ticket, control="C14", status="blocked", data=data)
     except BaseException:

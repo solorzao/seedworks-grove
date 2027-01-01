@@ -1,4 +1,5 @@
 """Tests for hooks/budget_guard.py: C14."""
+import datetime
 import io
 import json
 import os
@@ -227,6 +228,132 @@ class AfterTheCapTests(AgentBase):
         begun = time.monotonic()
         self.assertEqual(self.ask(command="worktree.py " * 20000).returncode, 2)
         self.assertLess(time.monotonic() - begun, 10)
+
+
+class ClockTests(AgentBase):
+    """An agent is told after 45 minutes of its own, and stopped after 90. One has compared for 70 minutes how often Godot crashes."""
+
+    ROLES = ("qa", "builder", "reviewer", "tech-lead", "designer", "producer")
+    ENDS = ('python tools/worktree.py save --project-dir games/pong T-0001 -m "as it is"', "python tools/worktree.py --as qa/T-0001 verify T-0001",
+            "python tools/ticket.py move --project-dir games/pong T-0001 building", "python tools/studio_events.py emit --type bug.reproduced")
+
+    def lines(self, *ago, agent="a1", actor="qa", type="tool.used"):
+        """One line of the agent's for each of these, so many minutes ago."""
+        now = datetime.datetime.now(datetime.timezone.utc)
+        with open(self.events, "a", encoding="utf-8") as fh:
+            for minutes in ago:
+                when = (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+                fh.write(json.dumps({"ts": when, "project": "pong", "actor": actor, "type": type, "ticket": "T-0002",
+                                     "data": {"agent_id": agent, "agent_type": actor}}) + "\n")
+
+    def told(self, r):
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        if not r.stdout:
+            return None
+        said = json.loads(r.stdout)["hookSpecificOutput"]
+        self.assertEqual(set(said), {"hookEventName", "additionalContext"})  # nothing that would also say yes to the call
+        self.assertEqual(said["hookEventName"], "PreToolUse")
+        return said["additionalContext"]
+
+    def test_it_is_told_in_time_and_its_call_goes_through(self):
+        for role in self.ROLES:
+            with self.subTest(role):
+                self.lines(*range(44, 0, -4), agent=role + "1", actor=role)
+                self.assertIsNone(self.told(self.ask(role, agent=role + "1", cwd=self.root)))
+                self.lines(*range(46, 0, -5), agent=role + "2", actor=role)
+                for tool, given in (("Bash", {"command": "ls"}), ("Write", {"file_path": str(self.root / "a.txt")})):
+                    said = self.told(self.ask(role, tool=tool, agent=role + "2", cwd=self.root, **given))
+                    for part in ("at work for 46 minutes, and after 90 you are stopped", "what is known and what is not", "I could not find out"):
+                        self.assertIn(part, said)
+        self.assertNotIn("control.blocked", {e["type"] for e in self.log()})
+
+    def test_it_is_stopped_when_it_goes_on_and_can_still_end(self):
+        for role in self.ROLES:
+            with self.subTest(role):
+                self.lines(*range(91, 0, -9), agent=role, actor=role)
+                r = self.ask(role, agent=role, cwd=self.root)
+                self.assertEqual((r.returncode, r.stdout), (2, ""))
+                self.assertTrue(r.stderr.startswith("BLOCKED [C14] C14 clock (P4): this %s agent has been at work for 91 minutes (limit 90)." % role),
+                                r.stderr)
+                stop = self.log()[-1]
+                self.assertEqual((stop["type"], stop["control"], stop["status"], stop["actor"]), ("control.blocked", "C14", "blocked", role))
+                self.assertEqual(stop["data"], {"minutes": 91, "cap": 90, "agent_id": role, "agent_type": role})
+        for command in self.ENDS:
+            self.assertEqual(self.ask("qa", agent="qa", command=command).returncode, 0, command)
+        for command in ("python tools/worktree.py list", "python tools/ticket.py list", "python tools/godot_run.py boot games/pong"):
+            self.assertEqual(self.ask("qa", agent="qa", command=command).returncode, 2, command)
+        self.assertEqual(self.ask("qa", "Write", agent="qa", file_path=str(self.copy / "a.txt")).returncode, 2)
+
+    def test_the_commands_with_which_it_ends_are_no_way_to_go_on_for_ever(self):
+        self.lines(97, *range(88, 0, -8), *[1] * (budget_guard.LAST_CALLS - 1))
+        self.assertEqual(self.ask("qa", command=self.ENDS[1]).returncode, 0)
+        self.lines(1)
+        r = self.ask("qa", command=self.ENDS[1])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("No command and no edit of yours goes through any more", r.stderr)
+
+    def test_a_night_in_which_nothing_went_on_counts_as_ten_minutes(self):
+        self.lines(620, 615, 5)  # 5 + 10 + 5: the computer slept, or Claude Code waited
+        self.assertIsNone(self.told(self.ask("qa")))
+        self.lines(600, 595, 590, 585, 580, agent="a2")  # 20 before the night and 10 of it, and no more however late it asks
+        self.assertIsNone(self.told(self.ask("qa", agent="a2")))
+
+    def test_its_time_begins_with_its_start_and_is_its_own(self):
+        self.lines(50, type="agent.started")
+        self.lines(*range(42, 0, -8))
+        self.assertIn("for 50 minutes", self.told(self.ask("qa")))
+        self.assertIsNone(self.told(self.ask("qa", agent="a2")))  # a fresh one of the same ticket
+        self.assertIsNone(self.told(self.ask("qa", agent="a")))
+
+    def test_the_time_goes_on_while_it_is_stopped(self):
+        """Its refused calls leave no `tool.used`, and its stops are lines of its own: no limit comes down again."""
+        self.lines(*range(100, 10, -9))
+        for _ in range(3):
+            self.assertEqual(self.ask("qa").returncode, 2)
+
+    def test_the_conversation_and_the_person_have_no_clock(self):
+        self.lines(*range(300, 0, -5), agent=None, actor="human")
+        self.lines(*range(300, 0, -5), agent=None, actor="qa")
+        self.assertIsNone(self.told(self.ask(None)))
+        self.assertIsNone(self.told(self.ask(None, env={"STUDIO_ROLE": "qa"})))
+
+    def test_the_builder_of_a_sketch_and_one_whose_ticket_is_not_known_have_it_too(self):
+        self.lines(*range(95, 0, -5), actor="builder")
+        self.assertIn("C14 clock", self.ask(cwd=self.root).stderr)
+        self.assertIn("C14 clock", self.ask().stderr)
+
+    def test_the_numbers_stand_in_studio_json_and_a_bad_one_is_the_default(self):
+        shipped = json.loads((REPO / "studio.json").read_text(encoding="utf-8"))["budgets"]
+        self.assertEqual((shipped["minutes_until_told"], shipped["minutes_until_stopped"]), (budget_guard.UNTIL_TOLD, budget_guard.UNTIL_STOPPED))
+        self.lines(*range(30, 0, -5))
+        self.lines(*range(95, 0, -5), agent="a2")
+        for told, stopped, answers in ((20, 60, (True, 2)), (20, 25, (None, 2)), (200, 300, (False, 0)), ("soon", None, (False, 2)),
+                                       (True, 1e400, (False, 2))):
+            with self.subTest(told=told, stopped=stopped):
+                (self.root / "studio.json").write_text(json.dumps({"budgets": {"minutes_until_told": told, "minutes_until_stopped": stopped}}),
+                                                       encoding="utf-8")
+                young = self.ask("qa")
+                self.assertEqual((bool(young.stdout) if young.returncode == 0 else None, self.ask("qa", agent="a2").returncode), answers)
+        (self.root / "studio.json").write_text("{ torn", encoding="utf-8")
+        self.assertEqual(self.ask("qa", agent="a2").returncode, 2)
+
+    def test_qa_and_build_say_what_comes_of_it(self):
+        self.assertIn("When you are told how long you have been at work (C14), end", (REPO / ".claude/agents/qa.md").read_text(encoding="utf-8"))
+        self.assertRegex((REPO / ".claude/skills/build/SKILL.md").read_text(encoding="utf-8").partition("## At a no")[2],
+                         r"The clock has stopped an agent, .*\(C14\): a fresh one .* is one of the three rounds\.")
+
+    def test_lines_that_cannot_be_read_stop_nobody(self):
+        self.lines(10)
+        with open(self.events, "a", encoding="utf-8") as fh:
+            for ts in (None, "2026-02-31T00:00:00.000000Z", "yesterday"):
+                fh.write(json.dumps({"ts": ts, "type": "tool.used", "data": {"agent_id": "a1"}}) + "\n")
+            fh.write('{"type": "tool.used", "data": "a1"}\n{"type": "tool.used", "data": {"agent_id": "a1"\n')
+        self.assertIsNone(self.told(self.ask("qa")))
+
+    def test_a_clock_that_was_ahead_stops_nobody(self):
+        with mock.patch.object(fc, "_now", lambda: "2199-01-01T00:00:00.000000Z"):
+            self.used(3, actor="qa")
+        self.assertIsNone(self.told(self.ask("qa")))
 
 
 class FaultTests(AgentBase):
