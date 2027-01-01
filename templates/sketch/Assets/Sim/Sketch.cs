@@ -19,7 +19,7 @@ namespace Game.Sim
         public readonly bool[] Taken = new bool[Things];
 
         public Phase Phase;
-        public int PhaseTicks, Played, Points, Best, Rounds; // since the phase began, since the first key; Rounds: those that are over
+        public int PhaseTicks, Played, Points; // since the phase began, since the first key. The best so far is kept by Best.cs, and no rule knows it
         public bool Won { get { return Found == Things; } }
         public int Left { get { return RoundTicks - Played; } }
 
@@ -63,7 +63,7 @@ namespace Game.Sim
                 if (!Taken[i] && dx * dx + dy * dy < Reach * Reach) { Taken[i] = true; Found++; Points += 100; }
             }
             if (Won) Points += Left / 6; // the time that is left counts, too
-            if (Won || Left == 0) { Best = Math.Max(Best, Points); Rounds++; Enter(Phase.Over); }
+            if (Won || Left == 0) Enter(Phase.Over);
         }
 
         private void Enter(Phase phase) { Phase = phase; PhaseTicks = 0; }
@@ -71,7 +71,7 @@ namespace Game.Sim
         public void Write(StateWriter w)
         {
             w.Int("phase", (int)Phase); w.Int("phase_ticks", PhaseTicks); w.Int("played", Played);
-            w.Int("points", Points); w.Int("best", Best); w.Int("rounds", Rounds);
+            w.Int("points", Points);
             w.Int("x", X); w.Int("y", Y); w.Int("vx", Vx); w.Int("vy", Vy); w.Int("found", Found);
             for (int i = 0; i < Things; i++) { w.Int("thing_x" + i, ThingX[i]); w.Int("thing_y" + i, ThingY[i]); w.Bool("taken" + i, Taken[i]); }
         }
