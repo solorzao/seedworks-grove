@@ -879,5 +879,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(goes_on.run(main, "checks.py", lambda: goes_on.files(*filter(os.path.isdir, sys.argv[1:]), *map(
+    sys.exit(goes_on.run(main, "checks.py", lambda: goes_on.files(*goes_on.named(), *map(
         factory_common.TOOLS_DIR.parent.joinpath, ("tools", "catalog")))))

@@ -423,4 +423,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(goes_on.run(main, "program.py", lambda: goes_on.files(*filter(os.path.isdir, sys.argv[1:]), fc.TOOLS_DIR)))
+    sys.exit(goes_on.run(main, "program.py", lambda: goes_on.files(*goes_on.named(), fc.TOOLS_DIR)))

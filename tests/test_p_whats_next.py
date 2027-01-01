@@ -665,6 +665,8 @@ class SketchTests(PagesBase):
             self.emit("agent.stopped", actor="tech-lead", data=dict(lead, agent_id="a3"))
             self.emit("ticket.tried", ticket="T-0001", actor="builder")
             self.assertNotIn("build demo T-0002", self.now(), "the sketch is newer than the plan")
+            self.emit("agent.stopped", actor="tech-lead", project="other", data=dict(lead, agent_id="a5"))
+            self.assertNotIn("build demo T-0002", self.now(), "that was the plan of another game")
             self.emit("agent.stopped", actor="tech-lead", data=dict(lead, agent_id="a4"))
             qid = self.ask("demo plan", "demo T-0002", "demo T-0003")
             self.assertIn("while you read the plan", self.one("build")["text"])
