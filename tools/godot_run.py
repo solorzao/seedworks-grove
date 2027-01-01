@@ -36,8 +36,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
 All of them work on a fresh copy of the game in a temporary folder. `boot` and `picture` import and build again only
 what has changed. `setup`, `edit` and `sync` put the files that Godot wrote back into the game, all of them or none, and
 only when every step went well. One of them at a time works on a game; another one waits. They take the Godot that
-game.json names and no other. The builder can use them only in
-the copy of its ticket, and that is where its pictures go as well (C12).
+game.json names and no other. The builder can use them only in the copy of its ticket, and that is where its pictures
+go as well (C12).
 
 A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the game:
 
