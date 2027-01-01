@@ -240,7 +240,8 @@ def _lay(line, x):
 
 def _down(line, by):
     for one in every(line):
-        one["y"] += by
+        if "y" in one:  # what lies beside the way is laid last, below all the others
+            one["y"] += by
 
 
 def _beside(line):
@@ -598,13 +599,18 @@ def notices(story):
             todo += new
         return there
 
-    def missed(begin, them, way=()):
+    def missed(begin, them):
         """Can one play from here to the end and come by none of them?"""
-        if begin in them or begin in way:  # round in a circle is no end
-            return False
-        goes = [one for one in leads.get(begin, []) if one["kind"] != BESIDE]
-        ends = [missed(one["to"], them, (*way, begin)) for one in goes]
-        return not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+        known = dict.fromkeys(them, False)
+
+        def can(one):
+            if one not in known:  # each moment is looked at once: with twenty choices in a row there are a million ways
+                known[one] = False  # round in a circle is no end
+                goes = [line for line in leads.get(one, []) if line["kind"] != BESIDE]
+                ends = [can(line["to"]) for line in goes]
+                known[one] = not ends or (all(ends) if goes[0]["kind"] == ALL else any(ends))
+            return known[one]
+        return can(begin)
 
     first = story["moments"][0]["id"]
     there = after(first) | {first}
