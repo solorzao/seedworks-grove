@@ -760,7 +760,7 @@ public sealed partial class KeysTest : SceneTree
             Visit visit = new Visit { Runner = clock }; Root.AddChild(visit);
             while (visit.Ticks < 260) await Frames(1);
             Look("nothing of a room is there before one goes in, and nothing of the land while one is inside", visit.Before && visit.Inside && visit.After);
-            Look("the whole room is in the picture, wherever she stands in it", visit.Whole);
+            Look("the whole room is in the picture, wherever she stands in it", visit.Seen > 0);
             Look("who talks in there is seen from the front, below the board and in the picture", visit.Faces[0].Y > 180f && visit.Faces[1].Y > 180f && visit.Faces.All(at => at.X > 60f && at.X < 900f && at.Y < 500f));
             Look("the wind outside is muffled as long as one is in there", visit.Muffled && AudioServer.GetBusEffectCount(AudioServer.GetBusIndex("Outside")) == 1 && !AudioServer.IsBusEffectEnabled(AudioServer.GetBusIndex("Outside"), 0));
             Look("each piece of furniture is drawn inside of its room, and no larger than it is in the rules", visit.Fits == "");
@@ -1042,7 +1042,8 @@ public sealed partial class KeysTest : SceneTree
         private Space _space;
         private Figure _girl, _man;
         private int _x, _z, _turn;
-        public bool Before, Inside, After, Whole = true, Muffled;
+        public bool Before, Inside, After, Muffled;
+        public int Seen;
         public Vector2[] Faces = new Vector2[2];
         public string Fits = "";
         public int Ticks { get { return Tick; } }
@@ -1084,7 +1085,7 @@ public sealed partial class KeysTest : SceneTree
             if (Tick > 54 && Tick < 59 || Tick > 103 && Tick < 110)
                 foreach (float side in new[] { -3.4f, 3.4f })
                     foreach (Vector3 corner in new[] { new Vector3(side, 0f, 2.3f), new Vector3(side, 2.6f, 2.3f), new Vector3(side, 2.6f, -2.3f) })
-                        Whole &= new Rect2(0f, 0f, 960f, 540f).HasPoint(_space.On(corner));
+                        if (new Rect2(0f, 0f, 960f, 540f).HasPoint(_space.On(corner))) Seen++; else Seen = -9999;
             if (Tick > 168 && Tick < 179) (Faces[0], Faces[1]) = (_space.On(_girl.Head), _space.On(_man.Head));
         }
 
