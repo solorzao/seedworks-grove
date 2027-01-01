@@ -72,6 +72,14 @@ When the Evidence of your ticket in the copy says that the game grows out of its
 - `Validate`, which says what can never be, and every field of the rules in `Write`.
 - the picture: when the person has chosen another one than the sketch was made from, the game looks like theirs.
 
+## New versions of a model
+A ticket of the kind `look` has no tests and changes no rule: only what one model looks or sounds like, in `Assets/Game` and `Assets/Art`. A save with more is refused. The ticket holds the person's words, newest round first, and where the code of the model stands. You have minutes and not hours, so read only what you need.
+1. See what they saw: the picture with their pins, when the ticket names one, and `.studio/models/<id>/turn.webp` and `poses.webp` of `<game>`, or of the version that they went on from, `.studio/models/<id>/1b/`. Open them with Read. In a later round the copy holds that version already.
+2. Make two versions, or three when their words leave much open. Each is a whole answer to all that they said, and they differ from each other in something that one sees at a glance, such as another cut of the coat, and not in a shade. What they did not speak of stays as it is.
+3. Before you keep one, look at it from all sides: `python tools/models.py show <copy> <id>` draws it in `<copy>/.studio/models/<id>/`. Does it answer each of their points at the size in which one sees it in the game? Does nothing poke through, when it walks too? Mend that first.
+4. `python tools/models.py keep <copy> <id> a --says "a skirt down to the knees, and a smile"`, the next one with `b`. What `--says` holds the person reads: what one sees, in plain words. The copy is then again as the round began, so write the next one anew, or begin it at this one with `--from 1a`.
+Change no other model: what the kit draws for everybody gets a new value with a default that leaves all others as they are. Run no checks, save nothing else and leave the stage alone, for the person chooses first. Answer with one line for each version. When they took one and it did not fit onto the game any more, make that one once more, run the checks, save, and hand it over as every ticket.
+
 ## Failing tests
 The tests of the game lie in `Assets/Tests/` and `SimTests/`, those of a place or part in files of their own, and they grow with each ticket. Read those of your ticket, which you are told by name, and another one only when it fails: `python tools/kit.py <copy> "boottest.held keys walk the fox"` prints the one with these words in its name, and what it calls.
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning. When the stand-in (`SimTests/Measure.cs`) stands still where a person gets on, do not move your things until it fits: that file is QA's, and its fault goes back to QA.

@@ -277,6 +277,14 @@ def _lay(place, copy, model, version):
     return True
 
 
+def _seen_already(models, copy_game, model):
+    """What `show` has made of this model in the copy, when nothing that could make it look different was written since. Else None."""
+    said = models.read(copy_game)
+    made = [path.stat().st_mtime for path in (Path(copy_game) / FOLDER / model).glob("*.*") if path.suffix in (".webp", ".wav")]
+    written = [path.stat().st_mtime for one in ticket_tool.LOOKS for path in (Path(copy_game) / one).rglob("*") if path.is_file()]
+    return said if said and made and min(made) > max(written, default=0) and said.get("of") == models.print_of(Path(copy_game)) else None
+
+
 def _pictures(copy_game, model, into):
     """The pictures of a model as it is in this copy, into a folder. Returns (what models.json says of them, a sentence when there are none). Raises wt.Stop
     when the game does not begin with it: nobody is shown a version that does not run."""
@@ -289,7 +297,11 @@ def _pictures(copy_game, model, into):
         return {}, "There are no pictures of it: %s." % ("there is no Godot on this computer" if models else "this studio cannot make them yet")
     with tempfile.TemporaryDirectory() as folder:
         try:
-            said = models.make(copy_game, [model], folder, report=lambda line: None)
+            said = _seen_already(models, copy_game, model)
+            if said:  # the builder has looked at it as it is now, and nothing is drawn twice
+                folder = Path(copy_game) / FOLDER
+            else:
+                said = models.make(copy_game, [model], folder, report=lambda line: None)
         except godot_run.Problem as e:
             raise Refused("the game does not begin with it, so it was not kept: %s\n%s" % (e, getattr(e, "said", "")[-2000:]))
         one = next((m for m in said["models"] if m["id"] == model), None)
