@@ -29,7 +29,8 @@ from studio_case import GODOT  # noqa: E402
 
 TEMPLATE = ROOT / "templates" / "godot-game"
 NAMES = ["the lamp is lit", "the fox sings", "the long way home"]
-LIST = ("        protected SimRunner _runner;\n        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =\n        {\n%s        };\n"
+LIST = ("        protected SimRunner _runner;\n"
+        "        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =\n        {\n%s        };\n"
         "            foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)\n")
 
 
@@ -122,8 +123,8 @@ class LongWayTests(Folder):
 
         def windowless(godot, made, *args, timeout, log, watch, quiet, also, stop):
             given = dict(a[2:].split("=", 1) for a in args if "=" in a)
-            return godot_run.run([sys.executable, "-c", f"NAMED = {named!r}\n" + PLAYS, given["results"], given["run"]], self.tmp, timeout, watch, quiet,
-                                 {**also, "NAMES": json.dumps(NAMES)}, stop)
+            program = [sys.executable, "-c", f"NAMED = {named!r}\n" + PLAYS, given["results"], given["run"]]
+            return godot_run.run(program, self.tmp, timeout, watch, quiet, {**also, "NAMES": json.dumps(NAMES)}, stop)
         made, work = self.game(), self.tmp / "work"
         work.mkdir(exist_ok=True)
         godot_run._divisible(made)
@@ -155,7 +156,8 @@ class LongWayTests(Folder):
         ok, text = self.play(2, longest=3, fox=(25, True))
         self.assertFalse(ok)
         self.assertLess(time.monotonic() - began, 20)
-        self.assertRegex(text, r"\(it stood at: the fox sings, and its game was at tick \d+ and went on: one test has \d+ minutes\. Skip in EveryGame\.cs")
+        self.assertRegex(text, r"\(it stood at: the fox sings, and its game was at tick \d+ and went on: "
+                               r"one test has \d+ minutes\. Skip in EveryGame\.cs")
 
 
 class AllAtOnceTests(Folder):
@@ -202,7 +204,8 @@ class OnlyItsTestTests(copies.Repos):
     def checked(self, **other):
         for one in checks.DEFAULT:
             status, summary = other.get(one, ("pass", "godot 4.8.0: 4/4 boot tests"))
-            fc.emit("check.run", "%s: %s" % (one, summary), project="pong", control=one, status=status, data={"game_dir": str(self.copy), "run": str(other), "controls": []})
+            fc.emit("check.run", "%s: %s" % (one, summary), project="pong", control=one, status=status,
+                    data={"game_dir": str(self.copy), "run": str(other), "controls": []})
 
     def test_it_goes_to_review_at_once_when_the_checks_are_green_on_it(self):
         self.mend()
@@ -262,7 +265,8 @@ class OnlyItsTestTests(copies.Repos):
     def test_a_sketch_has_no_tests_and_is_not_asked_for_them(self):
         file = self.game / "tickets/T-0001.md"
         text = file.read_text(encoding="utf-8")
-        file.write_text(re.sub(r"(?m)^kind: .*$", "kind: sketch", text) if "\nkind: " in text else text.replace("\nstage:", "\nkind: sketch\nstage:", 1), encoding="utf-8")
+        text = re.sub(r"(?m)^kind: .*\n", "", text).replace("\nstage:", "\nkind: sketch\nstage:", 1)
+        file.write_text(text, encoding="utf-8")
         self.assertEqual(self.move("review")[0], 0)
 
     def test_the_checks_that_count_are_all_that_there_are(self):
@@ -277,7 +281,8 @@ class FirstCopyTests(test_grow.Grown):
             said = self.yes("create", "T-0001")
         self.assertIn("WARNING: the copy is there, and the sketch T-0003 is not laid into it", said)
         evidence = self.read("tickets/T-0001.md")
-        self.assertIn("The sketch T-0003 could not be laid in, and the copy is as if there were none. Why: TypeError: expected str, got None", evidence)
+        self.assertIn("The sketch T-0003 could not be laid in, and the copy is as if there were none. "
+                      "Why: TypeError: expected str, got None", evidence)
         self.assertIn(worktree.seen_from_studio(self.sketch), evidence)
         self.assertIn(worktree.NOT_GROWN + "\n", self.git("log", "-1", "--format=%B", at=self.copy_of("T-0001")))
         self.assertEqual("", self.git("status", "--porcelain", at=self.copy_of("T-0001")))
@@ -358,7 +363,8 @@ namespace Game.Tests
             await Step(150);
             Check(_runner.World.StateHash() == there, "it is in another state than after each step");
             await Skip(tape, tape.Ticks);
-            Check(_runner.World.Tick == tape.Ticks && _runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "its own recording has lost something");
+            bool whole = _runner.World.Tick == tape.Ticks && _runner.Tape.Replay().StateHash() == _runner.World.StateHash();
+            Check(whole, "its own recording has lost something");
         }
     }
 }
@@ -368,7 +374,8 @@ namespace Game.Tests
         game, said = self.tmp / "game", []
         shutil.copytree(TEMPLATE, game, ignore=godot_run.LEFT_OUT)
         (game / "Assets/Tests/WayTest.cs").write_text(self.TESTS, encoding="utf-8")
-        with mock.patch.object(godot_run, "BOOT_LIMIT", 8), mock.patch.object(godot_run, "BOOT_SLOW", 0), mock.patch.dict(os.environ, {"GODOT_BIN": str(GODOT or "")}):
+        with mock.patch.object(godot_run, "BOOT_LIMIT", 8), mock.patch.object(godot_run, "BOOT_SLOW", 0), \
+                mock.patch.dict(os.environ, {"GODOT_BIN": str(GODOT or "")}):
             self.assertEqual(godot_run.boot(game, said.append, ["way is played", "way is SKIPPED"]), "2/2")
         self.assertEqual(said, ["  PASS  a long way is played", "  PASS  a long way is skipped"])
 

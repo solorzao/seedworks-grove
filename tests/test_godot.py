@@ -2586,7 +2586,8 @@ class GodotTierTests(TempFolder):
     def test_what_went_wrong_is_passed_on(self):
         self.assertEqual(self.tier(prepared="the import crashed (exit code 139)"), (False, "godot: the import crashed (exit code 139)"))
         self.boot.assert_not_called()
-        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"), (False, "godot: a.cs.uid is missing: run it; and nothing else: all of the boot test passed, 4/4"))
+        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"),
+                         (False, "godot: a.cs.uid is missing: run it; and nothing else: all of the boot test passed, 4/4"))
         self.assertEqual(self.tier(boot=(False, "the boot test: 0 tests ran")), (False, "godot: the boot test: 0 tests ran"))
 
     def c8(self, godot_bin, tier=(True, "godot 4.8.0: 4/4 boot tests")):

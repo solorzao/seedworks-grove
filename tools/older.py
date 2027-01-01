@@ -149,7 +149,7 @@ def _once(pieces):
 
 
 def _merged(mine, base, new, union=False):
-    """What git makes of the three, and whether it found a place that both have changed. What is no text stays as the game has it, and counts as one."""
+    """What git makes of the three, and whether it found a place that both have changed. What is no text stays the game's, and counts as one."""
     if mine == new or any(b"\0" in one for one in (mine, base, new)):
         return mine, mine != new
     with tempfile.TemporaryDirectory() as folder:

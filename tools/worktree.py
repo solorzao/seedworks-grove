@@ -1772,8 +1772,8 @@ def lay_what_all_have(place, copy):
 
 
 def lay_grown(place, sketch, copy):
-    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns (the commit, what it says). It is a
-    help and no condition: when something in it goes wrong, the copy is there without it, and the ticket says what is missing and where it lies."""
+    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns (the commit, what it says). It is
+    a help and no condition: when something in it goes wrong, the copy is there without it, and the ticket says what is missing and where it lies."""
     import grow
     import sketch as sketch_tool
     name, its, file = grow.called(place.slug), copy_for(place, sketch["ticket"]), copy.game / "tickets" / (copy.ticket + ".md")
@@ -1957,7 +1957,8 @@ def create(place, tid, from_main=False, after=None):
     if GIVEN in dict(map(reversed, laid)):
         print("What every new game has is laid into it and saved. Its ticket says there, under Evidence, what is left to do and for whom.")
     if NOT_GROWN in dict(map(reversed, laid)):
-        print("WARNING: the copy is there, and the sketch %s is not laid into it. Its ticket says under Evidence why, and where the sketch lies." % grown["ticket"])
+        print("WARNING: the copy is there, and the sketch %s is not laid into it. Its ticket says under Evidence why, and where the sketch lies."
+              % grown["ticket"])
     elif grown and laid:
         print("The game as its sketch %s was is laid into it and saved, under its own names. Its ticket says there, under Evidence, what is where%s" % (
             grown["ticket"], "." if not any("At the beginning" in line for line in records.read_text(copy.game / "tickets" / (tid + ".md")).splitlines()) else

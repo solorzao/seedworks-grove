@@ -131,7 +131,8 @@ ITS_CHECKS = ("C7", "C8", "C9", "C25", "C27", "C28")  # all that tools/checks.py
 LOOK_KIND = "look"  # changes how a model looks and nothing else (tools/versions.py)
 LOOKS = ("Assets/Game/", "Assets/Art/")  # and so it changes nothing outside of these
 DRAWN = (".cs", ".svg")  # what a sketch is made of. Godot writes files of its own beside them
-QAS = ("tests/", "SimTests/", "Assets/Tests/", "tickets/")  # what may have changed when a ticket goes to review without the builder that stopped over a test
+# What may have changed when a ticket goes to review without the builder that had stopped over a test.
+QAS = ("tests/", "SimTests/", "Assets/Tests/", "tickets/")
 NOT_BUILT = ("playtest", EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND)  # these begin before the person's yes to the plan, and are no sign of one
 CLI_KINDS = tuple(kind for kind in KINDS if kind not in (EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND))  # what `new --kind` offers
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")
@@ -633,7 +634,8 @@ def _only_its_test(project_dir, slug, tid):
         return str(e)
     other = [path for path in since if not path.startswith(QAS)]
     if other:
-        return "%s, and not only a test is another one since its last save, but also %s. A fresh builder goes on with it." % (otherwise, ", ".join(other[:3]))
+        return "%s, and not only a test is another one since its last save, but also %s. A fresh builder goes on with it." % (
+            otherwise, ", ".join(other[:3]))
     last = next((run for run in reversed(runs.values()) if Path(str(run[0]["data"].get("game_dir"))) == copy.game.resolve()), [])
     green = {e.get("control") for e in last if e.get("status") == "pass" and (e.get("control") != "C8" or " boot tests" in str(e.get("summary")))}
     again = "  python tools/checks.py %s --godot" % fc.typed(copy.game)

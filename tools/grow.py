@@ -334,8 +334,8 @@ def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=(),
 def not_laid(tid, where, why):
     """The same when nothing of it could be laid in."""
     return ["The sketch %s could not be laid in, and the copy is as if there were none. Why: %s" % (tid, why),
-            "- It lies in `%s`. Before anything else its rules (`%s`), its view, its pictures, sounds and words are brought over from there by hand: the person has played "
-            "it, and it is what they said yes to. qa: its stand-in (`%s`) belongs into `SimTests/StandIn.cs`." % (where, RULES, STAND_IN)]
+            "- It lies in `%s`. Before anything else its rules (`%s`), its view, its pictures, sounds and words are brought over from there by hand: "
+            "the person has played it, and it is what they said yes to. qa: its stand-in (`%s`) belongs into `SimTests/StandIn.cs`." % (where, RULES, STAND_IN)]
 
 
 def main(argv=None):

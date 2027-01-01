@@ -161,7 +161,7 @@ TALK = "Assets/Talk.txt"  # what is said in the game: its rules read it (Assets/
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
 BUILD_LIMIT = 1800  # seconds for a build, which takes about ten and says nothing on its way. On a very busy computer 600 were too few
-BOOT_LIMIT = 120  # seconds in which no test of the boot test ends and no game makes a tick, in none of its Godots: then those that are still at work stand still
+BOOT_LIMIT = 120  # seconds in which no test of the boot test ends and no game makes a tick, in none of its Godots: then those still at work stand still
 BOOT_LONG = 900  # seconds for one test whose game goes on. So one that waits for what never comes has an end, too
 BOOT_SLOW = 4  # or so many times as long as a test has taken until now, when that is more: on a busy computer all of them are slow
 BOOT_MOST = 3600  # seconds for all of it, whatever it says. That of a new game takes about 12. As long as its tests end or its game ticks, it goes on
@@ -299,18 +299,20 @@ _ALL_OF_IT = re.compile(r"\bforeach \(.* in All\)")
 # The loop, and twice the length for the results. One more, and a test looks at the list itself: then it has to see all of it.
 _USES = re.compile(r"\bin All\b|(?<![\w.])(?:BootTest\.)?All\s*[.\[]|[(,=]\s*(?:BootTest\.)?All\s*[,;)]")
 _ITS_LIST = "StudioListOfTests"
-# Once a second the copy writes down at what tick its game is, so that a long test is not taken for one that hangs. An older game may have another name for it
+# Once a second the copy writes down at what tick its game is, so that a long test is not taken for one that hangs. An older game may have another
+# name for its runner, and goes without.
 _RUNNER = re.compile(r"^[ \t]*(?:protected|private) SimRunner _runner;", re.M)
-_STUDIO_TICKS = (r'if (!global::System.IO.File.Exists(part[2] + ".tick")) { global::System.IO.File.WriteAllText(part[2] + ".tick", ""); ulong next = 0; '
-                 r"BootTest its = (BootTest)global::Godot.Engine.GetMainLoop(); its.ProcessFrame += () => { ulong now = global::Godot.Time.GetTicksMsec(); "
-                 r"if (now < next || its._runner?.World == null) return; next = now + 1000; "
+_STUDIO_TICKS = (r'if (!global::System.IO.File.Exists(part[2] + ".tick")) { global::System.IO.File.WriteAllText(part[2] + ".tick", ""); '
+                 r"ulong next = 0; BootTest its = (BootTest)global::Godot.Engine.GetMainLoop(); its.ProcessFrame += () => { "
+                 r"ulong now = global::Godot.Time.GetTicksMsec(); if (now < next || its._runner?.World == null) return; next = now + 1000; "
                  r'try { global::System.IO.File.WriteAllText(part[2] + ".tick", its._runner.World.Tick.ToString()); } '
                  r"catch (global::System.IO.IOException) { /* somebody reads it */ } }; } ")
 _STUDIO_PART = (r"\1\2 StudioPart(\2 all) { "
                 r'string told = global::System.Environment.GetEnvironmentVariable("STUDIO_BOOT_PART"); if (string.IsNullOrEmpty(told)) return all; '
                 r"string[] part = told.Split('\\n', 4); int at = int.Parse(part[0]), of = int.Parse(part[1]); "
                 r"all = global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, test => "
-                r"global::System.Linq.Enumerable.Any(part[3].Split('\\n'), words => test.Key.Contains(words, global::System.StringComparison.OrdinalIgnoreCase)))); "
+                r"global::System.Linq.Enumerable.Any(part[3].Split('\\n'), words => "
+                r"test.Key.Contains(words, global::System.StringComparison.OrdinalIgnoreCase)))); "
                 "STUDIO_TICKS"
                 r"global::System.IO.File.WriteAllText(part[2], string.Join('\\0', global::System.Linq.Enumerable.Select(all, test => test.Key))); "
                 r"return global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, (test, n) => n % of == at)); }")
@@ -1239,7 +1241,8 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
 
     def never(ran):
         asked = only.lower().split("\n")
-        return not_run(_by_part(project_dir), "Test", ran | {name for name in _named(project_dir) if not any(words in name.lower() for words in asked)})
+        others = {name for name in _named(project_dir) if not any(words in name.lower() for words in asked)}
+        return not_run(_by_part(project_dir), "Test", ran | others)
     if only and names == [""]:
         return False, never(set()) or _none_has(only.split("\n"), project_dir)
     count = len(names) if names else len(tests)
@@ -2667,9 +2670,9 @@ After every C# file, picture or sound that was added, renamed or removed. Nothin
 Opens a window, so it is for a person. Whoever has none looks with `picture`.""",
     "boot": f"""  python tools/godot_run.py boot <copy> --only "the lamp" "the forest"
 plays the tests with one of these in their names, in any case. Without --only all of them: several Godots share them, so no test may count on
-one before it. It ends when for {BOOT_LIMIT} seconds no test has come to its end and no game has made a tick. One test has {BOOT_LONG // 60} minutes as long as its
-game goes on, and all together have {BOOT_MOST // 60}. A new game takes about 12 seconds, a large one a minute or two, and a busy computer longer, so give it
-ten minutes. A test that only a slow computer makes red waits for a time, and not for the rules.""",
+one before it. It ends when for {BOOT_LIMIT} seconds no test has come to its end and no game has made a tick. One test has {BOOT_LONG // 60} minutes as
+long as its game goes on, and all together have {BOOT_MOST // 60}. A new game takes about 12 seconds, a large one a minute or two, and a busy
+computer longer, so give it ten minutes. A test that only a slow computer makes red waits for a time, and not for the rules.""",
     "picture": f"""  python tools/godot_run.py picture <copy> --ticks 300
       with nobody at the keys: {LOOK}
   python tools/godot_run.py picture <copy> --played
@@ -2712,7 +2715,8 @@ def main(argv=None):
         if name == "edit":
             p.add_argument("script", help=f"a .gd file in the game's {EDITS}/")
         if name == "boot":
-            p.add_argument("--only", nargs="+", action="extend", default=[], metavar="WORDS", help="play just the tests with these words in their names, or with the next ones")
+            p.add_argument("--only", nargs="+", action="extend", default=[], metavar="WORDS",
+                           help="play just the tests with these words in their names, or with the next ones")
         if name == "picture":
             p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {LOOK}, and {LOOKS} for several moments)")
             p.add_argument("--ticks", type=_moments, help="how long the game plays before that; 60 are a second (default 60). Several, such as "
