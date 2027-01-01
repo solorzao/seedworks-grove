@@ -39,6 +39,7 @@ var _draws := true  # as Godot begins
 var _seconds := 0
 var _slow := false  # no graphics card: the processor draws
 var _grows := false  # is there a light that takes several frames until it is right?
+var _leap := 1  # so many ticks a recorded game went on in one frame, at most
 var _fine := []  # what the game has set, while its three dimensions are drawn coarser
 
 
@@ -96,6 +97,8 @@ func _before() -> int:
 	var world := root.find_world_3d()
 	var air := world.environment
 	var eye := root.get_camera_3d()
+	if eye != null and eye.environment != null:
+		air = eye.environment  # it counts in place of that of the world
 	var grows := (_grows or root.use_taa or root.scaling_3d_mode > Viewport.SCALING_3D_MODE_FSR
 			or air != null and (air.sdfgi_enabled or air.volumetric_fog_enabled or air.ssr_enabled or air.ssil_enabled)
 			or [world.camera_attributes, eye.attributes if eye != null else null].any(
@@ -136,15 +139,17 @@ func _process(_delta: float) -> bool:
 			amiss = "the game began anew by itself after tick %d, and the recorded game goes on there" % _played
 		elif _waited > PATIENCE:
 			amiss = "the recorded game stands still after tick %d. The game waits for something that no recording holds, such as a key in a menu" % now
-		elif now > _played + DRAWN or _ticks.any(func(tick: int) -> bool: return _played < tick and tick < now):
+		elif now > _played + DRAWN or _ticks.any(func(tick: int) -> bool: return _played < tick and (tick < now or tick == now and not _draws)):
 			amiss = "the game went from tick %d to tick %d in one frame, so no picture shows the ticks between them" % [_played, now]
 		if amiss:
 			printerr("ERROR: ", amiss)
 			quit(1)
 			return true
+		_leap = maxi(_leap, now - _played)
 		_played = now
 	var soon := false
-	var before := _before()
+	var grown := _before()
+	var before := maxi(grown, _leap)
 	for tick in _ticks:
 		if tick <= _played and not _taken.has(tick):
 			_taken[tick] = root.get_texture().get_image()
@@ -152,9 +157,9 @@ func _process(_delta: float) -> bool:
 	while _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] <= _played:
 		_shot.append(_small(root.get_texture().get_image()))
 	# One is enough here: the film came out the same as with DRAWN of them.
-	var drawn := _all or soon or _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] - _played <= 1
+	var drawn := _all or soon or _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] - _played <= _leap
 	if drawn:
-		_coarse(_slow and not soon and root.get_camera_3d() != null)
+		_coarse(_slow and not soon and grown < DRAWN and root.get_camera_3d() != null)  # another size would let such a light begin anew
 	_draw(drawn)
 	if Time.get_ticks_msec() >= _said + 1000:
 		_said = Time.get_ticks_msec()

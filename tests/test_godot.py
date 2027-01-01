@@ -3181,6 +3181,47 @@ func _initialize() -> void:
         self.assertIn("the picture of tick 16 and 18 and 21 and 24 is missing, and the end of the film. What was there by then is saved", str(problem))
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_without_a_graphics_card_nothing_is_missed_by_drawing_less(self):
+        """A game went two ticks in a frame, and its picture was of a tick long before. A camera had a light of its own that grows, and it began anew."""
+        made, script, pictures = self.tmp / "small", godot_run.PICTURE.read_text(encoding="utf-8"), []
+        made.mkdir()
+        (made / "project.godot").write_text('config_version=5\n[application]\nrun/main_scene="res://main.tscn"\n[display]\n'
+                                            'window/size/viewport_width=160\nwindow/size/viewport_height=90\n', encoding="utf-8")
+        (made / "main.tscn").write_text('[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n'
+                                        '[node name="Main" type="Node3D"]\nscript = ExtResource("1")\n', encoding="utf-8")
+        (made / "main.gd").write_text("""extends Node3D
+var bar := ColorRect.new()
+var tick := 0
+func _ready() -> void:
+	add_child(bar)
+	if OS.get_environment("STUDIO_TAPE"):
+		return
+	var eye := Camera3D.new()
+	eye.environment = Environment.new()
+	eye.environment.volumetric_fog_enabled = true
+	add_child(eye)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 0, -4)
+	add_child(lamp)
+func _process(_delta: float) -> void:
+	tick += 2
+	bar.size = Vector2(tick, 9)
+	Engine.set_meta(&"studio_tick", tick)
+""", encoding="utf-8")
+        slow = "\t_slow = ("
+        self.assertEqual(script.count(slow), 1)
+        for tape, more in (("x", []), ("", [f"--film={self.tmp / 'film.png'}", "--film-ticks=6,12"])):
+            for how in ("false and ", "true or "):  # as with a graphics card, and without one
+                file, out = self.tmp / "picture.gd", self.tmp / "a.png"
+                file.write_text(script.replace(slow, f"\t_slow = {how}("), encoding="utf-8", newline="\n")
+                ran = godot_run.run([*godot_run._screen(), GODOT, "--path", made, "--audio-driver", "Dummy", "--fixed-fps", "60", "--script", file, "--",
+                                     f"--picture={out}", "--ticks=20", *more], made, 450, also={**godot_run._apart(self.tmp / "home"), "STUDIO_TAPE": tape})
+                self.assertEqual(ran.code, 0, ran.out + ran.err)
+                pictures.append([out.read_bytes(), more and (self.tmp / "film.png").read_bytes()])
+        self.assertEqual(pictures[0], pictures[1], "the picture is of another tick")
+        self.assertEqual(pictures[2], pictures[3], "the light is another one")
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_the_template_passes_in_a_window_too(self):
         """checks.py has no window, and so it never sees the picture that belongs to a bug report."""
         made, results = self.tmp / "made", self.tmp / "results.json"

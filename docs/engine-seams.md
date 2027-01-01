@@ -128,6 +128,7 @@ was written and tested for C# 9.
   (MSAA) are 0.3 of it. So without a graphics card `picture` draws one frame before each moment and not 5, unless a light needs several
   until it is right, and the three dimensions of the film at half the width and height and without MSAA. The moments were the same to the
   byte in two games. In the film thin lines are a little broken, and a frame of it takes 0.2 to 0.25 seconds.
+  Another size lets a light that grows, such as fog or automatic exposure, begin anew, so with one the film stays fine.
 - A sky that lights the scene (`AmbientSource.Sky`) takes the processor 38 seconds in the first frame that is drawn. A colour takes none.
 - An import and a build take longer than the boot test or the picture itself. So while an agent works (`checks.py` in a ticket's copy,
   `boot`, `picture`) what they made stays in the game's `.studio/prepared/`, and each is taken again as long as nothing that it goes by has
