@@ -64,6 +64,7 @@ import sketch  # noqa: E402
 import story  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
+import versions  # noqa: E402
 import wish  # noqa: E402
 
 SLUG_RE = studio_events.SLUG_RE  # what a route accepts as a game
@@ -1294,6 +1295,75 @@ def _making(dir_, slug, events, state):
     return sorted(out, key=lambda one: (one["since"], one["id"]))
 
 
+# ------------------------------------------------------------- what the game is made of
+MODEL_ID, VERSION_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,59}"), re.compile(r"([0-9]{1,3})([a-z])")
+MODEL_KINDS = ("people", "animals", "buildings", "things", "drawings", "sounds", "music")
+MODEL_FILES = {"turn": "turn.webp", "poses": "poses.webp", "sound": "sound.wav"}
+
+
+def _sheet(value, *more):
+    """A picture with many sides in it, as tools/models.py describes it: whole numbers that somebody can divide by, or None."""
+    value = _dict(value)
+    numbers = {k: value.get(k) for k in ("across", "wide", "high", *more)}
+    return numbers if all(isinstance(n, int) and not isinstance(n, bool) and 0 < n <= 4096 for n in numbers.values()) else None
+
+
+def _parts_of_model(one):
+    poses, sound = _sheet(one.get("poses")), _dict(one.get("sound")).get("seconds")
+    names = [_text(n, 60) for n in _list(_dict(one.get("poses")).get("names")) if isinstance(n, str)]
+    return {"turn": _sheet(one.get("turn"), "steps"), "poses": dict(poses, names=names) if poses and names else None,
+            "sound": {"seconds": sound} if isinstance(sound, (int, float)) and not isinstance(sound, bool) and 0 <= sound < 36000 else None}
+
+
+def models_of(dir_):
+    """`.studio/models/models.json` of a game (tools/models.py), each model with what its versions say, the first round first. {"made": "", "models": []} while there is none."""
+    top = dir_ / ".studio" / "models"
+    try:
+        whole = _dict(json.loads(records.read_text(top / "models.json")))
+    except (OSError, ValueError):
+        return {"made": "", "models": []}
+    out = {}
+    for one in _list(whole.get("models")):
+        mid = _dict(one).get("id")
+        if not isinstance(mid, str) or not MODEL_ID.fullmatch(mid) or one.get("kind") not in MODEL_KINDS:
+            continue
+        its, versions = _parts_of_model(one), []
+        folders = [f.name for f in (top / mid).glob("*") if VERSION_ID.fullmatch(f.name)] if (top / mid).is_dir() else []
+        for name in sorted(folders, key=lambda n: (int(n[:-1]), n[-1])):
+            try:
+                about = _dict(json.loads(records.read_text(top / mid / name / "version.json")))
+            except (OSError, ValueError):  # it is being made
+                continue
+            own = {k: v for k, v in _parts_of_model(about).items() if v}
+            versions.append(dict({**its, **own}, id=name, **{k: _text(about.get(k), 600) for k in ("says", "from", "ticket")}))
+        out[mid] = dict(its, id=mid, name=_text(one.get("name"), 120) or mid, kind=one["kind"], size=_text(one.get("size"), 60), print=_text(one.get("print"), 60),
+                        count=one["count"] if isinstance(one.get("count"), int) else 1, versions=versions, **{"from": _text(one.get("from"), 300)})
+    return {"made": _text(whole.get("made"), 60), "models": list(out.values())}
+
+
+def model_file(mid, version, what):
+    """The name of one file of a model inside the game, or None for what is no name of one."""
+    if not MODEL_ID.fullmatch(mid) or version and not VERSION_ID.fullmatch(version) or what not in MODEL_FILES:
+        return None
+    return Path(".studio", "models", mid, version, MODEL_FILES[what])
+
+
+def _models(dir_, slug, asked, told, events, tickets):
+    """For the shelf on the page: what the game is made of, and how each stands. `state`: "choose" while new versions wait for the person, "asked" from
+    their words until the studio has taken them up, "making" while it is at them, also at the one that they took. `taken`: that one."""
+    whole, begun = models_of(dir_), versions.of(slug, events)
+    stages = {t["id"]: t["stage"] for t in tickets if not t["given_up"]}
+    shown = {c.get("model", "").partition("/")[0] for q in asked if q["project"] == slug and q["state"] == question.OPEN for f in q["fields"] for c in f["choices"]}
+    said = {w["about"].partition(" ")[2].partition("/")[0] for w in told if w["project"] == slug and w["kind"] == "model" and w["state"] == wish.WAITS}
+    out = []
+    for one in whole["models"]:
+        mid, its = one["id"], begun.get(one["id"], {})
+        out.append({"id": mid, "name": one["name"], "kind": one["kind"], "count": one["count"], "print": one["print"], "versions": [v["id"] for v in one["versions"]],
+                    "taken": _text(its.get("taken"), 10),
+                    "state": "choose" if mid in shown else "asked" if mid in said else "making" if stages.get(its.get("ticket"), "done") not in ("done", "backlog") else ""})
+    return {"made": whole["made"], "making": False, "models": out}
+
+
 PIECES = 5  # so many of the last ones say how long one takes
 
 
@@ -1366,6 +1436,7 @@ def build():
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
+                   "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
