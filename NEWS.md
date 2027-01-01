@@ -10,6 +10,9 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - The studio asks you only about your game. When something in the studio itself does not work, it goes on with something else, and your page says in one line what waits for a newer studio.
 - Your page shows each new piece while it is still being made, and the game as it is now. It names what comes next, and says when there should be something new to play.
 - Point at anything you see in your game: on its large picture, an older one or a moment of its film, set numbered pins, say a few words to each, and the studio sees exactly what you mean.
+- Your game gets its pieces sooner: a slip of the studio's own in checking a piece no longer sends finished work round again, and a long way through the game is checked without being cut off.
+- Your page shows what your game is made of: every person, animal, building, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
+- The story of your game stands on its page as a line with branches: where it parts, how strong each moment feels, what is in the game already. A click opens a moment, and there you change it or ask for other ways it could go.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.
 - See what your game is made of: every person, animal, house, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - A game that was begun earlier goes on under the newest studio: its first piece begins although its picture has letters of its own, and films of a played round work again.
