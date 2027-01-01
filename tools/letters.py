@@ -4,7 +4,8 @@ Controls: C3 (the letters come with the picture that the person has chosen), C7 
 
 The shelf: catalog/fonts.json says what each is called and its mood, catalog/fonts/<name>.ttf is the font as its makers gave it out, <name>.txt
 its licence with their names, the SIL Open Font License. "middle": it has the letters of Central Europe too. "even": its numbers all have the
-same width, so what counts up does not jump. For letters that a font has not, the game takes those of Godot's own.
+same width, so what counts up does not jump. For letters that a font has not, the game takes those of Godot's own. Only "pixels" is changed, which its
+licence allows: it was so small that F9 read like F8, so its file says that its letters are measured by 1080 and not by 1350 (unitsPerEm).
 
 A picture of how the game may look names one in its first line: <svg ... font-family="storybook">. All its words are written with it then, in
 the browser (`dressed`) and when Godot draws the picture (`drawn`, for tools/godot_drafts.gd).

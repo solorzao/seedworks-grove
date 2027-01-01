@@ -4,9 +4,9 @@
   "storybook": {"font": "Fraunces SemiBold", "mood": "a picture book with serifs, warm, for a tale", "where": "https://github.com/undercasetype/Fraunces", "middle": true, "even": false},
   "handwritten": {"font": "Mali SemiBold", "mood": "written by a child's hand", "where": "https://github.com/cadsondemak/Mali", "middle": true, "even": false},
   "comic": {"font": "Bangers", "mood": "loud as a comic, in capitals only", "where": "https://github.com/googlefonts/bangers", "middle": true, "even": false},
-  "pixels": {"font": "Jersey 15", "mood": "made of pixels, like an old console", "where": "https://github.com/scfried/soft-type-jersey", "middle": true, "even": true},
+  "pixels": {"font": "Jersey 15, here a quarter larger than its makers made it", "mood": "made of pixels, like an old console", "where": "https://github.com/scfried/soft-type-jersey", "middle": true, "even": true},
   "space": {"font": "Oxanium SemiBold", "mood": "technical and wide, for space and machines", "where": "https://github.com/sevmeyer/oxanium", "middle": true, "even": true},
-  "adventure": {"font": "Almendra Bold", "mood": "an old pen, for knights, pirates and ruins", "where": "https://fonts.google.com/specimen/Almendra", "middle": false, "even": false},
+  "adventure": {"font": "Almendra Bold", "mood": "an old pen, for knights, pirates and ruins; its 1 looks like an I", "where": "https://fonts.google.com/specimen/Almendra", "middle": false, "even": false},
   "noble": {"font": "Marcellus", "mood": "noble and thin, as carved in stone; not over a restless picture", "where": "https://fonts.google.com/specimen/Marcellus", "middle": true, "even": false},
   "plain": {"font": "Nunito Bold", "mood": "plain and clear, for a puzzle with many numbers", "where": "https://github.com/googlefonts/nunito", "middle": true, "even": true}
 }
