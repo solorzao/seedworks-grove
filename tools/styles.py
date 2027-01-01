@@ -372,7 +372,8 @@ def beside(game_dir):
 
 
 def again(game_dir, only=()):
-    """Three moments of the game itself in other styles, out of its newest recording. Returns ([the files], what is wrong, in sentences)."""
+    """Three moments of the game itself in other styles, out of its newest recording, and how quickly it runs in each of them. Returns ([the files], what is
+    wrong, in sentences)."""
     import godot_run
     import models
     game = Path(game_dir).resolve()
@@ -388,7 +389,8 @@ def again(game_dir, only=()):
         its, made, wrong = chosen(game) or ("toy" if deep else "book"), [], []
         for style in only or [name for name in fits(deep) if name != its]:
             files = {tick: game / MADE / ("now-%s-%d.webp" % (style, n)) for n, tick in enumerate(at, 1)}
-            wrong += ["%s: %s" % (styles()[style]["name"], one) for one in godot_run.stills(game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST)]
+            wrong += ["%s: %s" % (styles()[style]["name"], one) for one in godot_run.stills(
+                game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST, hears=speed.Ear().hear)]
             made += [path for path in files.values() if path.is_file()]
     return made, wrong
 
@@ -477,6 +479,7 @@ def main(argv=None):
             made = [file] if file else []
         elif args.command == "again":
             made, wrong = again(game, only)
+            told = speed.of_looks(game, [speed.of(file) for file in made])
         else:
             made, wrong = show(game, args.names, only, views or VIEWS)
             if made:

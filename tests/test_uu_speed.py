@@ -202,6 +202,30 @@ class ShowTests(GameCase):
         self.assertFalse((self.game / speed.FILE).exists())
 
 
+class AgainTests(GameCase):
+    """The moments of the game itself in other styles."""
+    def test_the_game_itself_is_timed_in_each_style_and_judged_as_a_game(self):
+        kit, tape = self.game / "Assets/Game/Kit", self.game / "tape.json"
+        kit.mkdir(parents=True, exist_ok=True)
+        (kit / "Style.cs").write_text("", encoding="utf-8")
+        tape.write_text('{"ticks": 1000}', encoding="utf-8")
+
+        def stills(game, wanted, also, wide, most, hears):
+            files = wanted[0][1]
+            for file in files.values():
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"webp")
+            for line in ["@ times 1", *timed(files[300], {"pixel": 60.0, "water": 25.0}[also["STUDIO_STYLE"]])]:
+                hears(line)
+            return []
+        with mock.patch.object(godot_run, "stills", stills), mock.patch("models._recording", return_value=tape), clocks(3):
+            code, out, err = said("again", self.game, "--in", "pixel,water")
+        self.assertEqual((0, ""), (code, err))
+        self.assertEqual({"now": {"pixel": 60.0, "water": 25.0}}, {picture: {style: one["fps"] for style, one in some.items()} for picture, some in speed.read(self.game).items()})
+        self.assertRegex(out, r"  pixel +60\.0 pictures a second  Runs smoothly on this computer")  # of a scene it would say that it may stutter
+        self.assertRegex(out, r"  water +25\.0 pictures a second  Too much for this computer")
+
+
 class DrawTests(unittest.TestCase):
     """styles.draw: a look that is timed is no picture that somebody waits for."""
     def draw(self, **how):
