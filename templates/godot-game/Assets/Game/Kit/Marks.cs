@@ -245,7 +245,7 @@ namespace Game.Runtime
             bool still = there && one.Tick == Tick && one.Wanted == wanted;
             one.Wanted = wanted;
             if (!still) one.To = Free(one);
-            one.Off = there ? one.To + (one.Off - one.To) * Mathf.Pow(0.88f, Tick - one.Tick) : one.To;
+            one.Off = there ? one.To + (one.Off - one.To) * Mathf.Pow(rank == 3 ? 0.8f : 0.88f, Tick - one.Tick) : one.To;
             if ((one.Off - one.To).LengthSquared() < 0.01f) one.Off = one.To;
             one.Tick = Tick;
             return one.Off;

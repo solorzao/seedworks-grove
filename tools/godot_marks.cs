@@ -17,7 +17,7 @@ namespace Game.Runtime
     public static class StudioMarks
     {
         private struct One { public string Words; public Rect2 Box; public Color Color; public float Size; public int Order; public bool Screen; }
-        private const float Least = 13f, Large = 24f, Plain = 4.5f, Less = 3f; // units of 960 x 540; what words need, and what large ones and bars need
+        private const float Least = 13f, Large = 18.5f, Plain = 4.5f, Less = 3f; // units of 960 x 540, where letters as heavy as these count as large; what words need, and what large ones and bars need
         private static readonly StringName Meta = "studio_marks";
         private static List<One> _now = new List<One>(), _last = new List<One>();
         private static List<(Rect2 Box, bool Face)> _free = new List<(Rect2, bool)>();
