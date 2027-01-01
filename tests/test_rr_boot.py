@@ -358,12 +358,13 @@ namespace Game.Tests
 """
 
     def test_the_tick_of_the_game_keeps_a_long_test_alive_and_a_way_can_be_skipped(self):
-        game, said = self.tmp / "game", []
+        game, said, went, its = self.tmp / "game", [], [], godot_run._Part.goes_on
         shutil.copytree(TEMPLATE, game, ignore=godot_run.LEFT_OUT)
         (game / "Assets/Tests/WayTest.cs").write_text(self.TESTS, encoding="utf-8")
-        with mock.patch.object(godot_run, "BOOT_LIMIT", 8), mock.patch.object(godot_run, "BOOT_SLOW", 0), \
+        with mock.patch.object(godot_run._Part, "goes_on", lambda part: went.append(its(part)) or went[-1]), \
                 mock.patch.dict(os.environ, {"GODOT_BIN": str(GODOT or "")}):
             self.assertEqual(godot_run.boot(game, said.append, ["way is played", "way is SKIPPED"]), "2/2")
+        self.assertGreater(went.count(True), 3)  # the copy writes the tick down while the long way is played
         self.assertEqual(said, ["  PASS  a long way is played", "  PASS  a long way is skipped"])
 
 
