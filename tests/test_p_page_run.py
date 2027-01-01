@@ -983,6 +983,16 @@ class TestPlaying(PageCase):
         self.assertIn("There is no button to play it, because there is no screen here", cloud["words"])
         self.assertIn("You can see your game for the first time.", sky)
 
+    def test_a_picture_from_before_the_last_change_of_the_sketch_says_so(self):
+        """It can be played before there is a new one: without a graphics card that takes minutes (tools/ticket.py)."""
+        code = self.SKETCH + """const one = { id: "T-0001", what: "", sketch: true, ts: at, at, film: null }, words = () => [lookOf(g), largeOf(g, one)].map((look) => said([look.kids.at(-1).kids[0]]));
+          g.sketch = { ...there }; const usual = words(); g.sketch.older = one.older = true; return [usual, words()];"""
+        (small, large), older = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertEqual(small, "The first sketch")
+        self.assertNotIn("changed", large)
+        self.assertRegex(older[0], r"^The first sketch, as it looked .*\d\d:\d\d.*\. It was changed after that\.$")
+        self.assertRegex(older[1], r"^The first sketch This is how it looked .*\d\d:\d\d.*, and it was changed after that\.$")
+
     def test_what_somebody_writes_about_the_sketch_stays_and_can_be_sent_when_the_sketch_goes(self):
         code = self.SKETCH + """g.sketch = there; const room = () => find(drawn("games"), "sketch/demo/words"), box = room(), same = []; box.value = "Less rain"; box.on.input();
           g.sketch = { ...there, ticket: "T-0002" }; same.push(room() === box); g.picture = at; same.push(room() === box); g.picture = ""; g.sketch = { ...there, state: "making" }; same.push(room() === box); g.sketch = null; same.push(room() === box); const gone = see().words;

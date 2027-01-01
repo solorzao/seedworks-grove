@@ -91,6 +91,17 @@ def read(events):
     return found
 
 
+REAL = "style real"  # what the button on the page of a flat game says: they want to see it as real as it gets
+
+
+def for_real(slug, wishes, questions, took=""):
+    """The newest wish to see a game that is there as real as it gets, {} when there is none, or when it is over: a scene was shown to them since (docs/drafts/scene.cs), or they
+    have taken a look after the studio had taken it up. took: when they have taken a look the last time."""
+    its = max((w for w in wishes if w["project"] == slug and w["about"] == REAL and w["kind"] != "new-game"), key=lambda w: w["made"], default={})
+    shown = any(q["project"] == slug and q["asked"] > its["made"] and "docs/drafts/scene.cs" in q["texts"] for q in questions) if its else False
+    return {} if shown or its and its["taken"] and took > its["taken"] else its
+
+
 def seen_by_them(game, one):
     """The picture with their numbers on it that came with a wish about this game, or None."""
     mid = one["about"].partition(" ")[2].partition("/")[0] if one["kind"] == "model" else ""
@@ -161,11 +172,26 @@ def tell(wish):
     lines += ["name of the game: " + wish["title"]] if wish["title"] else []
     lines += ["said with their no to %s, which is closed for good. If it says what they want instead, that is a new draft for the same part of the map. "
               "If it only says why, or not now, your answer is enough" % wish["about"] if wish["about"].startswith("R-")
-              else "they liked this style among the studio's own examples: %s. That is a wish, and they choose when they see their own idea" % wish["about"].partition(" ")[2] if wish["about"].startswith("style ")
+              else "they liked this style among the studio's own examples: %s. That is a wish, and they choose when they see their own idea" % wish["about"].partition(" ")[2]
+              if wish["about"].startswith("style ") and wish["kind"] == "new-game" else "they want to see their game in this style: %s" % wish["about"].partition(" ")[2] if wish["about"].startswith("style ")
               else ("about the %s %s" % tuple(wish["about"].split(" "))) if " " in wish["about"] else "played: " + wish["about"]] if wish["about"] else []
     lines += ["| " + line for line in wish["text"].splitlines()]
-    lines += _pointed(wish) if wish["kind"] == "picture" else []
+    lines += _pointed(wish) if wish["kind"] == "picture" else _another_look(wish) if wish["kind"] in ("wish", "played") else []
     return "\n".join(lines + (["What became of it: " + wish["answer"]] if wish["answer"] else []))
+
+
+def _another_look(wish):
+    """Whoever reads "I want my game as pixel art" would write a request for it, and nothing said that the studio has that already, for a click of theirs."""
+    import studio_view  # here: it needs this file
+    game = studio_view.game_dir(wish["project"])
+    if not game or wish["about"].startswith("R-"):
+        return []
+    where = fc.typed(game, fc.studio_root())
+    if wish["about"] == REAL:
+        return ["They clicked that on the page of their game, which is drawn flat. python tools/whats_next.py has the scene that is built for them, and then how they are asked about it. "
+                "Your answer to this is a sentence: that one scene of their game is being built, and that they choose when they see it"]
+    return ["When they want another look for the whole game, such as pixel art or as real as it gets, that is a click of theirs and no request: python tools/styles.py way %s says how they "
+            "get there" % where]
 
 
 def _pointed(wish):

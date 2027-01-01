@@ -20,8 +20,11 @@ sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import Base, a_run, on_the_page  # noqa: E402
 from test_a_worktree import Repos, write  # noqa: E402
+from test_rr_now import BLACK, LOOK_ANEW, painted  # noqa: E402
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
+import godot_names  # noqa: E402
+import godot_run  # noqa: E402
 import letters  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -310,10 +313,10 @@ class CopyTests(Repos):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "x")
 
-    def made(self):
+    def made(self, more=()):
         self.yes("create", "T-0003")
         copy = self.copy_of("T-0003")
-        write(copy, {"Assets/Game/SketchView.cs": "class SketchView { }\n"})
+        write(copy, {"Assets/Game/SketchView.cs": "class SketchView { }\n", **dict(more)})
         self.move("T-0003", "building")
         self.yes("save", "T-0003", "-m", "The view", role="builder")
         self.move("T-0003", "review")
@@ -419,7 +422,7 @@ class CopyTests(Repos):
         os.utime(copy / "Assets/Game/New.cs", (later, later))
         code, said = self.done()
         self.assertEqual((1, True, True), (code, "Assets/Game/New.cs was changed after its picture" in said, "sketch.py try" in said), said)
-        os.utime(copy / ".studio/look.png", (later, later))
+        os.utime(copy / ".studio/look.png", (later, later))  # whoever has seen it as it is needs no other proof
         with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
             self.assertIn("BLOCKED [C12]", self.done()[1])
         self.assertIsNone(sketch.of(self.game))
@@ -432,6 +435,85 @@ class CopyTests(Repos):
         write(copy, {".studio/tried.json": '{"numbers": [{"name": "speed", "words": "How fast the dot runs", "was": 5200, "now": 6000}]}'})
         self.assertIn("- speed: 6000, and not 5200 (How fast the dot runs)", said_by(sketch.main, "show", "--project-dir", self.game)[1])
         self.assertEqual([6000], [n["now"] for n in studio_view._sketch(self.game, [])["numbers"]])
+
+    def stands(self, copy, name, later):
+        """This file of the copy was written so many seconds after its picture."""
+        at = (copy / ".studio/look.png").stat().st_mtime + later
+        (copy / name).parent.mkdir(parents=True, exist_ok=True)
+        (copy / name).touch()
+        os.utime(copy / name, (at, at))
+
+    def test_one_that_was_changed_after_its_picture_is_played_at_once_and_a_new_one_is_made_behind_it(self):
+        """Without a graphics card the new picture of one that had been mended took ten minutes, and the person could not play it meanwhile. That it builds and can
+        be played to its end is known without one."""
+        copy = self.made({"Assets/Game/Words.cs": "class Words { }\n"})  # that one stays as it is
+        pictures(copy, look=painted(), film=WHOLE)
+
+        def asked():
+            code, said = self.done()
+            self.assertEqual((1, True), (code, "was changed after its picture" in said), said)
+            worktree.look_anew.assert_not_called()
+            return ["dotnet build" in said, "sketch.py try" in said]
+        self.stands(copy, "Assets/Game/SketchView.cs", 60)
+        self.stands(copy, "Assets/Sim/World.cs", 50)
+        self.assertEqual([True, True], asked(), "nobody knows whether it builds, or whether one comes to its end")
+        self.stands(copy, godot_names.BUILT, 40)
+        self.assertEqual([True, True], asked(), "that was built before the last change")
+        self.stands(copy, godot_names.BUILT, 61)
+        self.assertEqual([False, True], asked())
+        self.stands(copy, sketch.ROUND, 49)
+        self.assertEqual([False, True], asked(), "they have played other rules")
+        self.stands(copy, sketch.ROUND, 51)
+        code, said = self.done()
+        self.assertEqual((0, True, True), (code, "from before its last change" in said, "nobody waits for it" in said), said)
+        worktree.look_anew.assert_called_once_with(copy)
+        its = studio_view._sketch(self.game, [])
+        self.assertEqual((True, True), (its["older"], its["at"] < its["since"]), "the page says from when its picture is")
+        soon = time.time() + 60
+        os.utime(copy / ".studio/look.png", (soon, soon))
+        self.assertNotIn("older", studio_view._sketch(self.game, []), "the new one is there")
+
+    def test_no_new_picture_is_promised_on_a_computer_without_godot(self):
+        copy = self.made()
+        pictures(copy, look=painted())
+        for name, later in (("Assets/Game/SketchView.cs", 60), (godot_names.BUILT, 61), (sketch.ROUND, 61)):
+            self.stands(copy, name, later)
+        with mock.patch.dict(os.environ, GODOT_BIN="none"):
+            code, said = self.done()
+        self.assertEqual((0, True, False), (code, "from before its last change" in said, "nobody waits for it" in said), said)
+        worktree.look_anew.assert_not_called()
+
+    def test_a_copy_that_was_laid_out_later_than_its_picture_was_not_changed_by_that(self):
+        """On a second computer all files are as new as their way there (tools/carry.py), and the picture keeps its time."""
+        copy = self.made()
+        pictures(copy, look=painted())
+        for path in (copy / "Assets").rglob("*"):
+            self.stands(copy, path.relative_to(copy), 60) if path.is_file() else None
+        code, said = self.done()
+        self.assertEqual((1, False, True), (code, "was changed after its picture" in said, "dotnet build" in said), said)
+        for name in (godot_names.BUILT, sketch.ROUND):
+            self.stands(copy, name, 61)
+        self.assertEqual(0, self.done()[0])
+        self.assertNotIn("older", studio_view._sketch(self.game, []))
+        worktree.look_anew.assert_called_once_with(copy)
+
+    def test_one_moment_of_a_picture_that_never_came_to_its_end_is_enough_and_an_empty_picture_is_none(self):
+        copy = self.made()
+        pictures(copy, look=BLACK)
+        code, said = self.done()
+        self.assertEqual((1, True), (code, "there is nothing to see on" in said), said)
+        write(copy / godot_run.KEPT / "abc", {"1.png": ""})
+        (copy / godot_run.KEPT / "abc/400.png").write_bytes(painted())
+        self.assertEqual(0, self.done()[0])
+        self.assertEqual(painted(), (copy / ".studio/look.png").read_bytes(), "the page shows that one")
+        worktree.look_anew.assert_called_once_with(copy)
+
+    def test_the_new_picture_of_a_sketch_shows_the_round_that_its_stand_in_has_played(self):
+        copy = self.made()
+        write(copy, {"Assets/Sim/Sketch.cs": "class Sketch { }\n"})
+        with mock.patch.object(fc, "on_its_own") as begun:
+            LOOK_ANEW(copy)
+        self.assertEqual(["picture", str(copy), "--tape", str(copy / sketch.ROUND)], [str(word) for word in begun.call_args[0][0][1:]])
 
     def test_a_picture_or_a_film_that_was_cut_off_in_the_middle_never_counts(self):
         copy = self.made()

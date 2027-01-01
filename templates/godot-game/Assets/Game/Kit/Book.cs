@@ -17,6 +17,8 @@ namespace Game.Runtime
         /// <summary>What stands above the pages, and below the book.</summary>
         public string[] Titles = { "What I want to do", "What I know", "Whom I have met", "What I have said", "Where I have been" };
         public string Hint = "Left and right: turn the page        J: close", Nothing = "Nothing yet", When = "Day {0}, {1}";
+        /// <summary>In a town where everybody has a day of their own (Journal.Finds): where whom one has met is now, and who waits for something.</summary>
+        public string Now = "Now {0}", Waits = "{0} is {1}";
         /// <summary>Where the small book lies.</summary>
         public Vector2 Corner = new Vector2(918f, 42f);
 
@@ -331,9 +333,11 @@ namespace Game.Runtime
                 while (all.Count > most && size > 11f) all = Words.Rows(words, --size, room);
                 foreach (string row in all) rows.Add((row, size, color));
             }
+            string where = one.Done || one.Chapter != Chapter.Met && one.Chapter != Chapter.Wants || one.Who == "" ? null : _journal.Finds?.Invoke(one.Who)?.Where;
             if (one.Asked != "") Rows(one.Who + ": " + one.Asked, 15f, new Color(_ink.Dark, 0.66f), 3);
             if (one.Chapter == Chapter.Met) Rows(one.Who, 20f, ink, 1);
-            if (one.Words != "") Rows(one.Words, one.Chapter == Chapter.Met ? 16f : 18f, one.Chapter == Chapter.Met ? new Color(ink, ink.A * 0.85f) : ink, one.Asked == "" ? 3 : 2);
+            if (one.Words != "") Rows(one.Words, one.Chapter == Chapter.Met ? 16f : 18f, one.Chapter == Chapter.Met ? new Color(ink, ink.A * 0.85f) : ink, one.Asked == "" && where == null ? 3 : 2);
+            if (where != null) Rows(one.Chapter == Chapter.Met ? string.Format(Now, where) : string.Format(Waits, one.Who, where), 14f, new Color(Ink.Blue.Darkened(0.35f), 0.95f), 1);
             string when = one.Minute < 0 ? "" : string.Format(When, one.Day, one.Minute / 60 + ":" + (one.Minute % 60).ToString("00"));
             if (when != "") rows.Add((when, 13f, new Color(_ink.Dark, 0.5f)));
             float all2 = 0f;

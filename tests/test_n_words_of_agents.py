@@ -211,7 +211,7 @@ SECTIONS = {
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--says": "versions", "--from": "versions", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
-           "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events", "--deep": "styles",
+           "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events", "--deep": "styles", "--grows": "pulse",
            "--star": "worktree"}
 # Words that come with a file of another part.
 COMES_WITH = {"findings": ".claude/agents/reviewer.md", "stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
@@ -1412,6 +1412,16 @@ class RunTests(Words):
         way = TEXTS["/build"].split("\n## A sketch\n")[1].split("\n## ")[0]
         for piece in ("no `qa`, no `reviewer` and no landing", "and not a second time", "T-0001 done`"):
             self.assertIn(piece, way)
+        # One could be played after 18 minutes and was handed over after an hour: three goes for a picture of a late moment, and a second builder for a market stall
+        for text, pieces in ((way, ("One that is there is enough", "One from before its last change does, too", "What one can play to the end and read is theirs at once", "Only what keeps somebody from playing it to the end or from reading it",
+                                    "what is not beautiful yet")),
+                             (order, ("what cannot be played to the end or read", "only not beautiful yet", "the studio makes a new one itself")),
+                             (TEXTS["tech-lead"], ("what is not beautiful yet",))):
+            for piece in pieces:
+                self.assertIn(piece, text)
+        for text in (way, order):
+            self.assertIn("longer than three minutes", text, "no second go for a picture")
+        self.assertNotIn("like it", way)
         self.assertIn('"A sketch" in `/build`', self.item("sketch"))
         self.assertIn("a second sketch", self.item("wish"))
         self.assertIn('"A sketch" in `/build`', TEXTS["/new-game"])

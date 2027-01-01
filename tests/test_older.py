@@ -17,6 +17,7 @@ import older  # noqa: E402
 import request  # noqa: E402
 import request_schema  # noqa: E402
 import studio_view  # noqa: E402
+import styles  # noqa: E402
 import ticket  # noqa: E402
 
 KIT = "templates/godot-game/"
@@ -171,6 +172,49 @@ class LayTests(Older):
         self.assertIn("        private FrogView _view => Only<FrogView>(CurrentScene);\n", now)
         self.assertNotIn("LoadTheScene", now)
 
+    def test_the_project_gets_the_two_lines_without_which_a_game_wears_no_look_and_builds_a_drafted_scene_into_itself(self):
+        now = (REPO / older.TEMPLATE / "Game.csproj").read_text(encoding="utf-8")
+        new = [line for line in now.splitlines(True) if "docs/**" in line or "STYLE" in line]
+        self.assertEqual(2, len(new), "the scene in docs/ and the look that was chosen")
+        before, its = now, "    <NoWarn>CS0649</NoWarn>\n  </PropertyGroup>\n"
+        for line in new:
+            before = before.replace(line, "")
+        write(self.root / KIT, {"Game.csproj": before})
+        self.keep("Before there were looks")
+        write(self.root / KIT, {"Game.csproj": now})
+        self.keep("With looks")
+        for what, had in (("as the studio had it", before), ("with a line of its own", before.replace("  </PropertyGroup>\n", its, 1))):
+            write(self.game, {"Game.csproj": had})
+            told = older.lay(self.game)
+            self.assertNotIn("Game.csproj", told["marks"] + told["own"], what)
+            self.assertEqual([], [line for line in new if line not in self.read("Game.csproj")], what)
+            self.assertTrue(styles._leaves_it_out(self.game), what)
+        self.assertIn(its, self.read("Game.csproj"))
+
+    KITS = {name: "// %s\n" % word for name, word, *_ in older.ONCE}
+    SAYS = text("FrogView", member("Live", "_space.Follow(her, _turn, far, Mathf.Max(2.4f, OverTheCrest(her, far)));", "_space.Follow(her, _turn);"),
+                member("Dark", "using Godot.Collections.Array arrays = model.Mesh().SurfaceGetArrays(0);", "made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);"))
+    TALKS = text("Tests", member("SameHash", "List<(string Who, string Says)> lines = Talk.Moments[0].Lines;", kind="private static void %s()"))
+
+    def test_what_the_game_says_to_the_kit_as_it_was_once_is_named_line_by_line_for_the_one_who_changes_it(self):
+        write(self.root / KIT, self.KITS)
+        write(self.game, {"Assets/Game/FrogView.cs": self.SAYS, "SimTests/Frogs.cs": self.TALKS})
+        told = older.lay(self.game)
+        self.assertEqual(["`Assets/Game/FrogView.cs`, line 9", "`Assets/Game/FrogView.cs`, line 16", "`SimTests/Frogs.cs`, line 9"], [one.partition(":")[0] for one in told["once"]])
+        for word, one in zip(("Follow", "SurfaceGetFormat(0)", "Talk.Line"), told["once"]):
+            self.assertIn(word, one)
+        said = older.for_ticket(told, True, lambda name: "qa" if name.startswith("SimTests/") else "builder", "0" * 40)
+        self.assertEqual(["builder", "builder", "qa"], [line.split("The ")[-1].split(" ")[0] for line in said if line.startswith("- `") and "line " in line])
+
+    def test_a_game_whose_kit_has_it_since_long_is_told_nothing_of_it(self):
+        write(self.root / KIT, self.KITS)
+        write(self.game, {**self.KITS, "Assets/Game/FrogView.cs": self.SAYS, "SimTests/Frogs.cs": self.TALKS})
+        self.assertEqual([], older.lay(self.game)["once"])
+
+    def test_every_word_by_which_the_newest_kit_is_known_stands_in_it(self):
+        for name, word, *_ in older.ONCE:
+            self.assertIn(word, (REPO / older.TEMPLATE / name).read_text(encoding="utf-8"), name)
+
     def test_what_the_game_has_thrown_away_stays_away(self):
         write(self.game, {"Assets/Game/Best.cs": "// the best\n"})
         self.keep("It had this once")
@@ -221,6 +265,17 @@ class AskTests(Older):
         self.assertNotRegex(json.dumps([req[key] for key in ("ask", "goal", "answers", "choice", "ruled_out", "done_when")]), r"\w/\w|\.(?:cs|json|txt|py)\b|hash")
         self.assertIn("costs you nothing", req["choice"]["reason"])
         self.assertIn("a long game that goes on where you closed it", req["ask"])
+
+    def test_a_game_that_has_all_but_the_looks_is_offered_these_and_reads_that_its_own_look_stays_until_another_one_is_chosen(self):
+        write(self.root / KIT, {older.LOOKS: "// every look\n"})
+        write(self.game, {name: NEW[name] for name in ("Assets/Game/Frame.cs", "Assets/Game/InputSource.cs", "Assets/Game/Kit/Tune.cs", "Assets/Game/Best.cs")})
+        rid = self.ask()
+        req = request_schema.load_all(self.game)[0][rid]
+        self.assertEqual("The Frog began before every game had these things: a look of your choice (from pixel art to as real as it gets). "
+                         "Shall it get them? Its rules stay, and its look until you choose another.", req["ask"])
+        self.assertEqual([older.LOOKS], req["gives"])
+        self.assertIn("waits for your choice", req["ruled_out"][0]["reason"])
+        self.assertEqual([], request.approval_problems(self.game, rid, req)[0])
 
     def test_a_yes_makes_one_ticket(self):
         rid = self.ask()

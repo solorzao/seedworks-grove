@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """How a game runs: how fast, how much of the computer it takes, and how much room on the disk. Measured, and never guessed.
 
-  python tools/pulse.py take <game> [--seconds 20] [--piece T-0012]   lets its walk or its stand-in play, and measures where it has most to do
+  python tools/pulse.py take <game> [--seconds 20] [--piece T-0012] [--grows]
+                                                                      lets its walk or its stand-in play, and measures where it has most to do
   python tools/pulse.py show <game>                                   the newest numbers, and what has become heavier since when
   python tools/pulse.py ready <game> --into <folder>                  the first step of `take`, which calls it. Nobody needs it by hand
 
@@ -18,6 +19,8 @@ Controls: none of its own. Principles: P5 (everything leaves evidence). docs/pla
   trend     {"fps", "cpu", "gpu", "memory", "draws", "triangles", "disk"}: each [{"piece", "name", "at", "value"}], a point for each piece, oldest first
   heavier   [{"number", "was", "now", "piece", "name", "at"}]: with which piece something became much heavier, the newest first
   beyond    [{"number", "now", "may"}]: what is more than the game may take
+  grows     what it needs more of with every minute one plays (tools/growth.py), or null while nobody can say it: {"memory": MB, "piles": nodes that stay and
+            nobody needs, "minutes" of play, "by", "much": is it more than it may be, "sure": is that so beyond doubt, so that the studio mends it}
   worst     the slowest moment of the measuring in `from`: {"tick", "fps", "where", "draws"}, or null
   for       what the person wants it to run well on: "laptop", "computer" or "gaming" (tools/weight.py)
   disk      {"game", "pictures", "sounds", "words", "code", "rest", "work", "program"} in megabytes. computer: {"name", "card", "real_card"}
@@ -28,6 +31,9 @@ A measuring goes in two steps. The first builds the game, lets its rules play th
 that recording quickly to find where most is drawn. It steps back behind all else on the computer. The second plays the recording in real time there, as
 somebody would see it and without waiting for the screen. That one steps back behind nothing, or it would measure the others. It waits while a person plays
 a game, and gives way when one begins to. The recording lies in .studio/pulse/studio.json, and the `tick` of its slowest moment is one of it.
+
+With --grows, and now and then after a landing (`time_to_look`), the first step also plays the whole recording over and over, as somebody does who begins anew each
+time. Nothing is drawn meanwhile, so many minutes of play take few. What the game has more of from round to round it never lets go of: tools/growth.py.
 
 Python stdlib only.
 """
@@ -47,6 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
+import growth  # noqa: E402
 import records  # noqa: E402
 import weight  # noqa: E402
 
@@ -60,6 +67,9 @@ LOOKING = 600  # seconds at most for that. A graphics card needs a few, and the 
 BEFORE = 8  # seconds that go before the heaviest moment
 WAITS = 3 * 3600  # seconds at most until it is its turn, and until nobody plays any more
 KEPT = 200  # measurings
+ROUNDS, GOES_ON = 12, 12  # the recording is played over and over at least so often, and for so many minutes of play
+AT_MOST = 300  # seconds by the clock for that. A small game needs half a minute
+PIECES = 5  # so many of them come into a game until it is time for that again
 BUSY = 25  # percent of the processor that others took meanwhile. From there on times are kept and not compared
 MIDDLE = ("cpu_ms", "gpu_ms", "rules_ms", "cpu", "gpu", "garbage")  # of these the middle second counts
 MOST = ("memory", "graphics", "draws", "triangles", "nodes")  # and of these the most there was for two seconds on end
@@ -129,7 +139,21 @@ def read(file, since=None):
     made["opened"] = _round(_number(first.get("opened")))
     worst = min(rows, key=lambda row: (row["fps"], -(_number(row.get("slow")) or 0)))
     made["worst"] = {name: worst[name] for name in ("tick", "fps", "where", "draws") if worst.get(name) is not None}
-    return made
+    grows = growth.of_seconds(rows, made["real_card"], *_least())
+    return {**made, **({"grows": grows} if grows else {})}
+
+
+def _least():
+    """So many MB and so many nodes at least have to come on top before anybody says that a game grows."""
+    matters = weight.limits()["matters"]
+    return [matters[what] for what in weight.GROWTH]
+
+
+def time_to_look(lines, kind):
+    """Is it time to play the recording over and over? It costs minutes. So: when nobody has done it yet, when it grew too much the last time or while
+    somebody played since, and when PIECES have come into the game since."""
+    last = next((n for n in reversed(range(len(lines))) if lines[n]["by"] == "studio" and isinstance(lines[n].get("grows"), dict)), None)
+    return last is None or any(weight.grows(line, kind) for line in lines[last:]) or len({line.get("piece") for line in lines[last + 1:] if line["by"] == "studio"}) >= PIECES - 1
 
 
 def weigh(game_dir):
@@ -187,7 +211,7 @@ def keep(game_dir, measured, by, piece=None):
         kept = [*_lines(file), line][-KEPT:]
         records.write_atomic(file, "".join(json.dumps(one, ensure_ascii=False) + "\n" for one in kept).encode("utf-8"))
     fc.emit("pulse.measured", "measured how the game runs, " + ("while somebody played" if by == "play" else "by the studio"), project=fc.game_slug(game), ticket=line["piece"],
-            data={name: line[name] for name in ("by", "fps", "low", "cpu", "gpu", "memory", "draws", "triangles", "real_card", "busy") if name in line} | {"disk": line["disk"]["game"]})
+            data={name: line[name] for name in ("by", "fps", "low", "cpu", "gpu", "memory", "draws", "triangles", "real_card", "busy", "grows") if name in line} | {"disk": line["disk"]["game"]})
     if by == "studio":
         weight.look(game)
     return line
@@ -246,6 +270,18 @@ def beyond(game_dir, lines):
     return [{"number": one["what"], "now": one["now"], "may": one["may"]} for one in weight.too_heavy(lines, weight.kind_of(game_dir))]
 
 
+def _growth(lines, kind):
+    """(the measuring that says whether the game needs more with every minute, what the card says of that), (None, None) while nobody can say it.
+    What makes it too heavy goes before what was measured last."""
+    found = next((one["grows"] for one in weight.too_heavy(lines, kind) if one["what"] in weight.GROWTH), None)
+    line = next((line for line in reversed(lines) if weight.grows(line, kind) is not None and (not found or line["grows"] == found)), None)
+    if not line:
+        return None, None
+    its = line["grows"]
+    return line, {"memory": its["memory"], "piles": growth.piled(its) if line["by"] == "studio" else None, "minutes": its.get("minutes"), "by": line["by"],
+                  "much": weight.grows(line, kind), "sure": bool(found)}
+
+
 # number: (up to here it is good, and up to here fair), and the word for each
 # Memory and disk are good only as long as the game may take so much.
 WORDS = {"cpu": ((35, 70), ("little", "a good part", "nearly all")), "gpu": ((60, 90), ("little", "a good part", "nearly all")),
@@ -271,8 +307,9 @@ def _sentence(line, newest, too_much):
     """(what it comes to, its tone). line: the measuring that says how fast it is, or None. newest: the last one at all."""
     if not newest:
         return "Nobody has measured this game yet. The studio does it when the next piece comes into the game.", ""
+    beyond = "it needs more and more the longer one plays" if all(one["number"] in weight.GROWTH for one in too_much) else "it takes more than it should"
     if not line and too_much:  # that is the same on every computer
-        return "It takes more than it should. Nobody can say here how fast it runs, for this computer " + (
+        return beyond.capitalize() + ". Nobody can say here how fast it runs, for this computer " + (
             "was busy with other work when it was measured." if newest.get("real_card") is True else "has no graphics card of its own."), "fair"
     if not line:
         if newest.get("real_card") is True:
@@ -285,7 +322,7 @@ def _sentence(line, newest, too_much):
     if fps < 55:
         return "A little slow on this computer." + place, "fair"
     if too_much:
-        return "Runs smoothly on this computer, but it takes more than it should.", "fair"
+        return "Runs smoothly on this computer, but %s." % beyond, "fair"
     if low < 30:
         return "Runs smoothly on this computer, but it stutters now and then." + place, "fair"
     spare = max(line.get("cpu_ms") or 0, line.get("gpu_ms") or 0) <= 1000 / SCREEN / 2
@@ -306,15 +343,18 @@ def card(game_dir):
     sentence, tone = _sentence(line, newest, too_much)
     disk = newest and newest["disk"]
     memory = _number((line or newest or {}).get("memory"))
-    its = _by_piece(lines)
+    its, grows = _by_piece(lines), _growth(lines, kind)[1]
+    takes = _said("memory", memory, kind)
+    if grows and grows["memory"] > weight.limits()["for"][kind]["takes"]["grows"]:  # little now, and much after an evening
+        takes.update(word="more and more", tone="fair" if takes["tone"] == "good" else takes["tone"])
     return {
         "sentence": sentence, "tone": tone, "from": line["by"] if line else "", "play": play, "studio": studio,
-        "numbers": {**{name: _said(name, _number(line.get(name)) if line else None) for name in ("fps", "cpu", "gpu")}, "memory": _said("memory", memory, kind),
+        "numbers": {**{name: _said(name, _number(line.get(name)) if line else None) for name in ("fps", "cpu", "gpu")}, "memory": takes,
                     "disk": _said("disk", _number((disk or {}).get("program", (disk or {}).get("game"))), kind)},
         "piece": {"id": studio["piece"], "name": names.get(studio["piece"], "")} if studio and studio.get("piece") else None,
         "trend": {number: [{"piece": one.get("piece"), "name": names.get(one.get("piece"), ""), "at": one.get("at", ""), "value": _value(one, number)}
                            for one in its if _value(one, number) is not None] for number in TREND},
-        "heavier": grown(lines, names), "beyond": too_much, "for": kind, "worst": (line or {}).get("worst") or None, "disk": disk,
+        "heavier": grown(lines, names), "beyond": too_much, "grows": grows, "for": kind, "worst": (line or {}).get("worst") or None, "disk": disk,
         "computer": {"name": newest.get("computer", ""), "card": newest.get("card", ""), "real_card": newest.get("real_card") is True} if newest else None}
 
 
@@ -412,10 +452,24 @@ def what_is_sure(game, draws, triangles, whole):
     return {name: seen if whole or seen > may[name] else None for name, seen in (("draws", draws), ("triangles", triangles))}
 
 
-def ready(game, into, report=print):
+def _over_and_over(godot, work, values, also, report):
+    """Play the recording again and again, and see whether the game has more and more (tools/growth.py). Nothing is drawn, and so a minute of play is over in a few seconds.
+    Returns what comes of it. Where nobody could see it, as in a game that no one can begin anew, that is {"memory": None}: nothing is wrong with the game for it."""
+    rounds, ran = max(ROUNDS, math.ceil(GOES_ON * 3600 / values.ticks)), None
+    while not ran:
+        _wait_for_them(report)
+        ran = _undisturbed(_godot_line(godot, work, "--fixed-fps", "60", [f"--rounds={rounds}", f"--until={values.ticks}", f"--seconds={AT_MOST}"]), work, AT_MOST + 300, values.listen, also)
+    problem = values.verdict(ran)
+    made = None if problem else growth.of_rounds(ran.out, values.ticks, *_least())
+    report("Whether it needs more with every minute one plays, nobody can say: %s" % (problem or "this computer was too slow for it") if not made else
+           "Played it over and over, %s times, %s minutes of play. %s" % (made["rounds"], made["minutes"], growth.in_words(made)))
+    return made or {"memory": None}
+
+
+def ready(game, into, report=print, grows=False):
     """The first step: everything that can be done before the clock counts. Lays the recording into `into`, and returns where most is drawn:
     {"tick", "most": the most there is of draws and of triangles at any moment, "by": who plays, "ticks"}. Every computer finds the same most. One that is too slow
-    to come to the end of the recording knows none (what_is_sure)."""
+    to come to the end of the recording knows none (what_is_sure). grows: play it over and over as well, and say in "grows" what came of it."""
     import godot_run
     godot = godot_run._godot()
     with godot_run._Work() as work:
@@ -454,7 +508,8 @@ def ready(game, into, report=print):
         most = [max(1, max(one[n] for one in found)) for n in (1, 2)]
         tick, draws, triangles = max(found, key=lambda one: one[1] / most[0] + one[2] / most[1])
         report("Looked through %s, %d of %d ticks, at %d moments. Most is drawn at tick %d: %d draws, %d triangles" % (by, min(found[-1][0], values.ticks), values.ticks, len(found), tick, draws, triangles))
-        return {"tick": tick, "most": what_is_sure(game, *most, whole=found[-1][0] >= values.ticks), "by": by, "ticks": values.ticks}
+        return {"tick": tick, "most": what_is_sure(game, *most, whole=found[-1][0] >= values.ticks), "by": by, "ticks": values.ticks,
+                **({"grows": _over_and_over(godot, work, values, also, report)} if grows else {})}
 
 
 def _timed(game, work, its, seconds, report):
@@ -484,9 +539,10 @@ def _timed(game, work, its, seconds, report):
     return {**made, **its["most"], "played": its["by"], **beside(*clocks[:2], own)}
 
 
-def take(game_dir, seconds=20, piece=None, report=print):
+def take(game_dir, seconds=20, piece=None, report=print, grows=False):
     """Measure a game, and add it to its record. Returns the line, or None when another piece has come into the game since `piece` did: then the numbers
-    would stand at the wrong one, and the newer one has a measuring of its own. Raises Problem when it cannot be measured."""
+    would stand at the wrong one, and the newer one has a measuring of its own. grows: see also whether it needs more with every minute. With a piece it does
+    that by itself when it is time. Raises Problem when it cannot be measured."""
     import godot_run
     import running
     game = godot_run._game(game_dir, True)
@@ -498,7 +554,8 @@ def take(game_dir, seconds=20, piece=None, report=print):
             if piece and _last_piece(game) not in (None, piece):
                 report("Another piece has come into the game since %s, and it has a measuring of its own" % piece)
                 return None
-            ran = godot_run.run([sys.executable, str(Path(__file__).resolve()), "ready", str(game), "--into", str(work)], str(fc.studio_root()), 3600, also={"PYTHONIOENCODING": "utf-8"})
+            ran = godot_run.run([sys.executable, str(Path(__file__).resolve()), "ready", str(game), "--into", str(work), *(["--grows"] if grows or piece and time_to_look(all_of(game), weight.kind_of(game)) else [])],
+                                str(fc.studio_root()), 3600, also={"PYTHONIOENCODING": "utf-8"})
             if ran.code != 0 or not (work / "ready.json").is_file():
                 raise godot_run.Problem((ran.err or ran.out).strip().removeprefix("PROBLEM: ")[-1500:] or "it ended without a word")
             report(ran.out.strip())
@@ -513,7 +570,7 @@ def take(game_dir, seconds=20, piece=None, report=print):
             shutil.copyfile(work / "tape.json", game / TAPE)
     except records.Busy as e:
         raise godot_run.Problem("other work of the studio took too long: %s" % e)
-    return keep(game, made, "studio", piece)
+    return keep(game, {**made, **{name: its[name] for name in ("grows",) if name in its}}, "studio", piece)
 
 
 def after(game_dir, piece):
@@ -563,6 +620,10 @@ def told(game_dir):
     if worst:
         lines.append("The slowest second ended at tick %s%s, with %s draws. The recording: %s" % (worst.get("tick"), " in " + worst["where"] if worst.get("where") else "", many(worst.get("draws")), TAPE))
     lines.append("Memory: %s, and %s on the graphics card. The code throws away %s a second" % (many(line.get("memory"), " MB"), many(line.get("graphics"), " MB"), many(line.get("garbage"), " KB")))
+    grows = _growth(all_of(game_dir), its["for"])[0]
+    if grows:
+        lines.append("%s, %s: %s" % ("The same recording %s times over" % grows["grows"].get("rounds") if grows["by"] == "studio" else "While somebody played",
+                                     "%s minutes of play" % weight.number(grows["grows"]["minutes"]), growth.in_words(grows["grows"])))
     disk = its["disk"]
     lines.append("On the disk: %s MB (%s). Beside it %s MB that the studio works with%s" % (
         disk.get("game"), ", ".join("%s %s" % (kind, disk.get(kind)) for kind in (*KINDS, "rest")), disk.get("work"), ", and the finished program has %s MB" % disk["program"] if disk.get("program") else ""))
@@ -572,7 +633,7 @@ def told(game_dir):
     for one in its["heavier"]:
         lines.append("Heavier since %s \"%s\": %s %s, and %s before" % (one["piece"], one["name"], many(one["now"]), SAYS[one["number"]], many(one["was"])))
     for one in its["beyond"]:
-        lines.append("TOO HEAVY: %s, and the limit is %s" % (weight.SAYS[one["number"]] % many(one["now"]), many(one["may"])))
+        lines.append("TOO HEAVY: %s, and the limit is %s" % (weight.SAYS[one["number"]] % weight.number(one["now"]), weight.number(one["may"])))
     return lines
 
 
@@ -584,21 +645,23 @@ def main(argv=None):
     one.add_argument("game_dir")
     one.add_argument("--seconds", type=int, default=20)
     one.add_argument("--piece", help="the ticket that came into the game with it (default: the last one)")
+    one.add_argument("--grows", action="store_true", help="play its recording over and over as well, and see whether it needs more with every minute. After a landing that is done by itself now and then")
     one = sub.add_parser("show", help="the newest numbers, and what has become heavier since when")
     one.add_argument("game_dir")
     one = sub.add_parser("ready")  # the first step of take
     one.add_argument("game_dir")
     one.add_argument("--into", required=True)
+    one.add_argument("--grows", action="store_true")
     args = ap.parse_args(argv)
     try:
         game = godot_run._game(args.game_dir)
         if args.command == "ready":
             _step_back()
-            its = ready(game, Path(args.into) / "tape.json")
+            its = ready(game, Path(args.into) / "tape.json", grows=args.grows)
             records.write_atomic(Path(args.into) / "ready.json", json.dumps(its).encode("utf-8"))
             return 0
         if args.command == "take":
-            take(game, max(3, args.seconds), args.piece, godot_run._say)
+            take(game, max(3, args.seconds), args.piece, godot_run._say, args.grows)
         print("\n".join(told(game)))
         return 0
     except (godot_run.Problem, OSError) as e:
