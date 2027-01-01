@@ -480,7 +480,12 @@ class DraftsTests(PagesBase):
         self.assertNotIn("The plan was written before", self.one("drafts")["how"], "there is none")
         spec = self.game / "docs" / "spec.md"
         spec.write_text("# Spec\n\n## 1. A round\nThe frog hops.\n", encoding="utf-8")
-        self.assertIn("The plan was written before there were pictures", self.one("drafts")["how"])
+        how = self.one("drafts")["how"]
+        self.assertIn("The plan was written before there were pictures", how)
+        self.assertLess(how.index("the tech-lead agent gives"), how.index("question.py ask"), "else they are asked about the plan twice")
+        self.emit("agent.started", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
+        self.assertNotIn("The plan was written before", self.one("drafts")["how"], "it is at work on it, or writes the first plan just now")
+        self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
         spec.write_text("# Spec\n\n## 1. A round\nThe frog hops.\n\n### 1.1 The look\nA night.\n", encoding="utf-8")
         self.assertNotIn("The plan was written before", self.one("drafts")["how"])
 

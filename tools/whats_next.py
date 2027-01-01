@@ -248,13 +248,13 @@ def _of_game(view, asked, slug, title, state, folder):
             "the form counts as answered, and the form stays open") % place
     look = _drafts(folder, place, answers_about("look"), tickets["list"], form, nobody) if free("look") and "designer" not in roles else None
     if look:
-        older = ". The plan was written before there were pictures, and no ticket asks for this look. So `then` says too: when they have chosen, the tech-lead agent " \
-            "puts the look into the spec, and into the tickets that draw something and are not begun" if _no_look_planned(folder) else ""
-        if any(t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]):  # they wanted none of those that were there before it
-            older += ". The game is there in part. So `then` says too: when they have chosen, the tech-lead agent writes a ticket that gives " \
-                "what is there this look"
+        first = "The plan was written before there were pictures, and no ticket asks for a look. So first take back a question about the plan that is open, and the " \
+            "tech-lead agent gives the spec its section \"The look\", for whichever they choose, and the look to the tickets that draw something and are not begun. " \
+            "Commit that, before you ask about the plan. " if "tech-lead" not in roles and _no_look_planned(folder) else ""
+        late = ". The game is there in part. So `then` says too: when they have chosen, the tech-lead agent writes a ticket that gives what is there this look" if any(
+            t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]) else ""  # they wanted none of those that were there before it
         add("drafts", ["look"], look[0], look[1] + (". " + by % "they are drawn" + idea if form else "") if look[1] else
-            "The three are there: python tools/drafts.py show %s. Commit them. Then %s%s" % (place, _ask(slug, ["look"]), older) + (
+            "The three are there: python tools/drafts.py show %s. Commit them. %sThen %s%s" % (place, first, _ask(slug, ["look"]), late) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
                 if sketch.alone(asked, slug, _drawn(folder)) else ""))
 
