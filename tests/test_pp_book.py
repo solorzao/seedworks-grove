@@ -112,7 +112,7 @@ class WhatOneSaysTests(unittest.TestCase):
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, folder, True)
-        for name in [*(path.name for path in SIM.glob("Land*.cs")), "Valley.cs", "Track.cs", "Rng.cs", "StateWriter.cs", "Command.cs", "Talk.cs", "Journal.cs", "Places.cs", "ISimulation.cs"]:
+        for name in [*(path.name for path in SIM.glob("Land*.cs")), "Valley.cs", "Streets.cs", "Track.cs", "Rng.cs", "StateWriter.cs", "Command.cs", "Talk.cs", "Journal.cs", "Places.cs", "ISimulation.cs"]:
             shutil.copy(SIM / name, folder)
         (folder / "Talk.txt").write_text(TALK, encoding="utf-8")
         (folder / "book.csproj").write_text(PROJECT.replace("</Project>", '  <ItemGroup><EmbeddedResource Include="Talk.txt" LogicalName="Text/Talk" /></ItemGroup>\n</Project>'), encoding="utf-8")
