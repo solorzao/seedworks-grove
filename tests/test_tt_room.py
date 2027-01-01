@@ -165,6 +165,19 @@ class TestANameOfTheirOwn(test_qr_rounds.Rounds):
         on_the_page(lambda: versions.name_it(self.game, "hanne", ""))
         self.assertEqual(versions.name_of(self.game, "hanne"), old)
 
+    def test_the_ticket_of_one_of_five_houses_says_which_one_and_that_the_others_stay(self):
+        folder = self.game / ".studio/models"
+        houses = [dict(test_qr_shelf.model("house" + ("-%d" % n if n > 1 else "")), like="house" if n > 1 else "", kinds=5 if n == 1 else 1) for n in range(1, 6)]
+        (folder / "models.json").write_text(json.dumps({"made": "x", "models": [test_qr_shelf.model("hanne"), *houses]}), encoding="utf-8")
+        (folder / "house-3").mkdir()
+        (folder / "house-3/turn.webp").write_bytes(b"x")
+        self.does("begin", self.game, "house-3", "--wish", self.says(about="model house-3"))
+        text = records.read_text(self.game / "tickets/T-0003.md")
+        self.assertIn("makes 5 different ones, and this is number 3 of them", text)
+        self.assertIn(".studio/models/house-3/turn.webp` shows it. Only this one changes", text)
+        self.does("begin", self.game, "hanne", "--wish", self.says())
+        self.assertNotIn("different ones", records.read_text(self.game / "tickets/T-0004.md"))
+
     def test_no_agent_gives_a_name_and_none_is_given_to_what_is_not_there(self):
         for role in ("builder", "designer"):
             with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}), self.assertRaises(wt.Blocked):
