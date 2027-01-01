@@ -111,3 +111,7 @@ A game in three dimensions is not drawn but built, in a few lines of the kit: `d
 dimensions, and `tools/styles.py show` says so.
 
 A game that was begun earlier has no star. Its page offers "See your game in other styles", when its files know styles. Otherwise `tools/older.py` brings them first.
+
+No style makes the pictures of a flat game real. So there `real` stands among the others with the studio's own example, which says that it is one, and "Show me my game like this"
+is a wish about `style real`. It takes nothing: the designer builds `docs/drafts/scene.cs` of a moment of the game as it is now, and they are asked. After their yes a ticket gives the
+game its view in three dimensions, and its rules stay. When they want none of it, the game keeps the look that it has.

@@ -5,12 +5,14 @@ import io
 import json
 import os
 import re
+import shutil
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import test_a_worktree
+import test_p_page_run
 import test_p_whats_next
 import test_ss_hold
 import test_ss_show
@@ -343,6 +345,64 @@ class AGameThatIsThere(Listed):
         wish.take(wid, "One scene of it is being built.")
         self.assertEqual(len(self.drafts()), 1, "the answer to the wish is not the scene")
 
+    def see(self, choice, words=""):
+        """They are shown the scene that was built for them, and say this. Each time it is another scene. Gives back what the list said before they were asked."""
+        test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE + "// %s\n" % words})
+        self.drawn("real", "toy")
+        its = self.one("drafts")
+        qid = question.ask("demo", {"title": "Shall it look like this?", "about": ["demo look"], "then": "Write it down.", "fields": [
+            {"id": "look", "label": "Like this?", "into": "docs/direction.md#Look", "words": "may", "suggest": "scene", "choices": [
+                {"id": "scene", "label": "The hill", "picture": "docs/drafts/scene.cs", "styles": ["real", "toy"]}, {"id": "none", "label": "No"}]}]}, self.game)
+        self.assertEqual(self.drafts(), [])
+        if choice == "none":
+            self.say(qid, choice, words)
+        else:  # a look that they take is written at once
+            on_the_page(lambda: question.answer(qid, {"look": {"choice": choice, "style": "real"}}))
+            question.close(qid, "done")
+        return its
+
+    def test_who_wants_none_of_the_scene_keeps_the_game_as_it_is_and_can_ask_again(self):
+        """Their no wiped the picture that they had chosen long ago, and the studio went on to build one scene after another."""
+        page = self.game / "docs/direction.md"
+        before = page.read_text(encoding="utf-8")
+        self.assertIn("The picture: docs/drafts/b.svg", before)
+        self.clicked()
+        self.see("none")
+        self.assertEqual((self.drafts(), styles.chosen(self.game), page.read_text(encoding="utf-8")), ([], "", before))
+        self.clicked()
+        its = self.one("drafts")
+        self.assertIn("as real as it gets", its["text"])
+        self.assertIn("another one in its place", its["how"])
+        self.see("none", "The water may be wilder.")
+        self.assertEqual(self.drafts(), [])
+        self.assertIn("## Look\nLook b\n\nThe water may be wilder.\n\nThe picture: docs/drafts/b.svg\n", page.read_text(encoding="utf-8"))
+
+    def test_a_game_that_never_chose_a_look_gets_no_others_either_when_they_want_none_of_it(self):
+        shutil.copy(REPO / "templates/docs/direction.md", self.game / "docs/direction.md")
+        self.assertIsNone(drafts.chosen(self.game))
+        self.clicked()
+        self.see("none")
+        self.assertEqual(self.drafts(), [])
+        self.assertNotIn("get others", self.one("build")["how"])
+
+    def test_their_no_to_older_drawings_does_not_answer_it(self):
+        self.draw("d", "e", "f")
+        earlier = self.show("d", "e", "f")
+        self.clicked()
+        self.say(earlier, "none")
+        self.assertIn("as real as it gets", self.one("drafts")["text"])
+
+    def test_the_way_to_the_scene_speaks_of_nothing_that_the_game_has_already(self):
+        """It is no new game: nobody is asked about its story, and no drawings take the place of a scene that cannot be drawn."""
+        self.clicked()
+        how = self.one("drafts")["how"]
+        for words in ("story", "three pictures"):
+            self.assertNotIn(words, how)
+        how = self.see("scene")["how"]
+        for words in ("story", "three pictures"):
+            self.assertNotIn(words, how)
+        self.assertEqual((self.drafts(), styles.chosen(self.game)), ([], "real"))
+
     def test_they_are_asked_about_the_scene_once_with_real_first_and_their_yes_gives_the_game_three_dimensions(self):
         self.clicked()
         self.scene("real", "toy")
@@ -355,7 +415,7 @@ class AGameThatIsThere(Listed):
                 {"id": "scene", "label": "The hill", "picture": "docs/drafts/scene.cs", "styles": ["real", "toy"]}, {"id": "none", "label": "No"}]}]}, self.game)
         self.assertEqual(self.drafts(), [])
         self.say(qid, "none")
-        self.assertEqual([item for item in self.drafts() if "as real as it gets" in item["text"]], [], "their no is an answer")
+        self.assertEqual(self.drafts(), [], "their no is an answer")
 
     def test_a_scene_that_was_built_for_them_is_shown_also_without_a_click_on_the_page(self):
         """They have said it in words of their own, and the designer was sent."""
@@ -437,6 +497,77 @@ class TheWay(test_p_whats_next.PagesBase):
         self.assertRegex(self.way(), r"there are: [a-z, ]*\breal\b")
         test_a_worktree.write(self.game, {styles.STYLE: "pixel\n"})
         self.assertTrue(self.way().startswith("They have taken a look for it: %s. " % styles.styles()["pixel"]["name"]))
+
+
+class AmongTheOthers(test_p_page_run.PageCase):
+    """"Where is the realistic option?" is asked first by somebody who has a game, and looks at it in other styles. No dress makes a flat game real: the studio's own example stands there."""
+    PIXEL, COMIC = ({"id": name, "views": {n: "/%s%s" % (name, n) for n in "123"}} for name in ("pixel", "comic"))
+    MARK, SAME = "An example of the studio\u2019s, not your game yet", "Its rules stay, and all that you see is built anew."
+    WORDS = """const makes = el; el = (...of) => { const n = makes(...of); n.attrs = {}; n.setAttribute = (name, value) => { n.attrs[name] = value; }; return n; };
+        const g = studio.games[0], node = otherStyles(g), at = (key) => find([node], "now/" + key), wait = () => new Promise((done) => setTimeout(done, 5)), words = () => said([node]);
+        const seen = () => { const out = [], go = (n) => [n].flat(9).forEach((one) => { if (one && one.tag === "img" && !one.hidden) out.push(one.shows); if (one && one.kids) go(one.kids); }); go(node); return out; };
+        const press = async (key) => { at(key).on.click({}); await wait(); };"""
+
+    def view(self, real, *shown):
+        view = self.studio()
+        view["styles"].update(real={"name": "As real as it gets", "says": "True stone.", "views": ["/r1", "/r2", "/r3"]})
+        view["games"][0].update(star=None, styles={"shown": list(shown), "making": False, "trouble": "", "real": real})
+        return view
+
+    def shown(self, code, real="ask"):
+        return self.ask([self.view(real, self.PIXEL, self.COMIC)], self.WORDS + code)[0]
+
+    def test_it_is_the_second_one_with_an_example_that_is_plainly_not_their_game(self):
+        first, order, after, pictures = self.shown("""const first = words(), order = ["pixel", "real", "comic"].map((one) => at("style-" + one)).map((b) => [said([b]), b.attrs["aria-label"]]); await press("style-real");
+            return [first, order, words(), seen()];""")
+        self.assertNotIn(self.MARK, first, "their own game is what stands large")
+        self.assertEqual([["An example" in one for one in both] for both in order], [[False, False], [True, True], [False, False]])
+        self.assertLess(first.index("As real as it gets"), first.index(styles.styles()["comic"]["name"]))
+        for one in (self.MARK, "True stone.", self.SAME, "Show me my game like this", "You decide when you see it.", "In the evening", "From close by"):
+            self.assertIn(one, after)
+        for one in ("Take this one", "Early on", "Near the end"):
+            self.assertNotIn(one, after)
+        self.assertTrue({"/r1", "/r2", "/r3"} <= set(pictures))
+
+    def test_their_own_moments_come_back_with_their_own_names(self):
+        whole, close, words, pictures = self.shown("""await press("view-3"); await press("style-real"); const whole = seen(); await press("view-3"); const close = seen(); await press("style-pixel"); return [whole, close, words(), seen()];""")
+        self.assertEqual([[one.count("/r" + n) for n in "123"] for one in (whole, close)], [[3, 1, 1], [1, 1, 3]], "large, under its name, and among the three to look at")
+        for one in ("Early on", "Later", "Near the end", "Take this one"):
+            self.assertIn(one, words)
+        for one in (self.MARK, "From close by", "Show me my game like this"):
+            self.assertNotIn(one, words)
+        self.assertEqual(pictures.count("/pixel3"), 3, "they are at the same moment of their game as before")
+
+    def test_two_beside_each_other_are_two_of_their_own_game_unless_they_press_the_example(self):
+        """Another place and other people beside one's own game say nothing about a style."""
+        own, example = self.shown("""const large = () => seen().slice(0, 2); await press("two"); const own = large(); await press("two"); await press("style-real"); await press("two"); return [own, large()];""")
+        self.assertEqual(own, ["/pixel1", "/comic1"])
+        self.assertEqual(sorted(example), ["/comic1", "/r1"])
+
+    def test_their_click_asks_for_it_once_and_takes_nothing(self):
+        sent = self.shown("""await press("style-real"); find([node], "styles/like-this").on.click({}); await wait(); return sent;""")
+        self.assertEqual([[route, {k: v for k, v in body.items() if k != "text"}] for route, body in sent], [["/api/wish", {"project": "demo", "kind": "wish", "title": "", "about": wish.REAL}]])
+        words, button = self.shown("""await press("style-real"); return [words(), find([node], "styles/like-this")];""", real="asked")
+        self.assertIn(self.SAME + " The studio builds one scene of your game like that and shows it to you. Nothing is decided before you see it.", words)
+        self.assertIsNone(button)
+
+    def test_when_the_page_has_heard_it_they_are_still_at_the_picture_that_they_pressed(self):
+        words, same = self.shown("""await press("style-real"); g.styles = { ...g.styles, real: "asked" }; const next = otherStyles(g); return [said([next]), next === node];""")
+        self.assertFalse(same)
+        self.assertIn("The studio builds one scene of your game like that", words)
+
+    def test_a_game_that_is_built_in_three_dimensions_has_no_example_among_its_own(self):
+        self.assertNotIn("As real as it gets", self.shown("return words();", real=""))
+
+    def test_it_is_found_also_while_the_row_of_styles_is_closed_and_never_stands_there_twice(self):
+        """The line below the closed row goes as soon as the row is open, for it is among the others then. Without others it stays."""
+        code = """const box = starBox(studio.games[0]), of = find([box], "styles/real"); return [/\\bas-real\\b/.test(box.kids.flat(9).find((one) => one && one.kids && find([one], "styles/real")).cls), said([box])];"""
+        (goes, words), (stays, alone) = self.ask([self.view("ask", self.PIXEL, self.COMIC), self.view("ask")], code)
+        self.assertEqual((goes, stays), (True, False))
+        self.assertIn(".star-box details[open] ~ .as-real { display: none; }", self.page)
+        for said in (words, alone):
+            self.assertIn("See it as real as it gets", said)
+            self.assertIn(self.SAME, said)
 
 
 class WhatThePagesSay(unittest.TestCase):

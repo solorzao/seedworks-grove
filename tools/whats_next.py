@@ -448,8 +448,10 @@ def _of_game(view, asked, slug, title, state, folder):
     events = studio_view.sound_events()
     of_look, (took, in_which) = answers_about("look"), studio_view.look_taken(events, slug)
     newer = took if took and not (of_look and (in_which == of_look[-1]["id"] or took <= of_look[-1]["answered"])) else ""  # a click on the page of their game since they were asked
-    like, real, wished = sketch.liked(asked, slug), not newer and question.wants_real(of_look), wish.still_for_real(slug, events, asked, took)
-    look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished) if free("look") and "designer" not in roles else None
+    wished, for_it = wish.still_for_real(slug, events, asked, took), wish.for_real(slug, events)
+    had = bool(for_it and not wished and of_look and question.SCENE in of_look[-1]["texts"] and of_look[-1]["asked"] > for_it["made"])  # they have seen it, and said this to it
+    like, real = "" if wished else sketch.liked(asked, slug), not newer and question.wants_real(of_look)
+    look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished, had) if free("look") and "designer" not in roles else None
     if look:
         first = "The plan was written before there were pictures, and no ticket asks for a look. So first take back a question about the plan that is open, and the " \
             "tech-lead agent gives the spec its section \"The look\", for whichever they choose, and the look to the tickets that draw something and are not begun. " \
@@ -460,9 +462,9 @@ def _of_game(view, asked, slug, title, state, folder):
                 or late and drafts.scene_of(folder) and not styles.is_deep(folder):
             late = ". What there is of the game is flat. So `then` says too: after their yes to the scene the tech-lead agent writes the ticket that gives the game its view in " \
                 "three dimensions. The rules stay as they are"
-        story = "" if any("%s story" % slug in map(records.one_line, q["about"]) for q in asked) else STORY % _ask(slug, ["story"])
+        story = "" if wished or any("%s story" % slug in map(records.one_line, q["about"]) for q in asked) else STORY % _ask(slug, ["story"])
         add("drafts", ["look"], look[0], look[1] + (". " + sketch.liked_in_words(like) if like else "") + (". " + by % "they are drawn" + idea if form else "") + story if look[1] else
-            "%s%s%sThen %s%s" % (_in_styles(folder, place, real or bool(wished) or like == question.REAL), ("%s. " % sketch.liked_in_words(like)) if like else "", first, _ask(slug, ["look"]), late) + (
+            "%s%s%sThen %s%s" % (_in_styles(folder, place, real or bool(wished) or like == question.REAL, bool(wished)), ("%s. " % sketch.liked_in_words(like)) if like else "", first, _ask(slug, ["look"]), late) + (
                 '. They were drawn before the first form had its answers, so its text says: "%s" And in one sentence what the designer has assumed' % sketch.ALONE
                 if sketch.alone(asked, slug, _drawn(folder)) else "") + story)  # the conversation that had them drawn may have ended before the stories were told
 
@@ -553,7 +555,7 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved and t["id"] not in follows]  # which of them waits for which, only their own words say
-        unsaid = _not_chosen(folder, view, slug, tickets["list"], of_look) if not newer else ""
+        unsaid = _not_chosen(folder, view, slug, tickets["list"], of_look) if not newer and not had else ""
         # What every new game has goes into all of a game at once, so it is built alone. Behind a large ticket it held up eight others
         whole = next((t for t in sound if folder and t["request_ref"] and t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready", *BEGUN)
                       and free(t["id"]) and older.comes_with(folder, t)), None)
@@ -1292,9 +1294,10 @@ def _drawn(folder):
         return ""
 
 
-def _in_styles(folder, place, real=False):
+def _in_styles(folder, place, real=False, has_look=False):
     """What is there of the pictures that wait to be shown, in which styles each is seen whole, and in which it is still being drawn. A picture that was changed since has
-    to be drawn in them again. real: they have asked for that style. A scene is shown in it each time."""
+    to be drawn in them again. real: they have asked for that style. A scene is shown in it each time. has_look: it is one of a game that looks like something already, so
+    no drawings take its place."""
     names = [drafts.SCENE] if drafts.scene_of(folder) else drafts.newest(folder)[1]
     there, comes, lacks = {}, {}, []
     for name in names:
@@ -1311,7 +1314,7 @@ def _in_styles(folder, place, real=False):
         begins += "First python tools/styles.py show %s %s --in %s. Only when Godot cannot do that %s. " % (
             place, " ".join(lacks), ",".join(there[lacks[0]] + comes[lacks[0]]) if comes[lacks[0]] else question.REAL if any(there.values()) and names == [drafts.SCENE] else
             "<those that the designer has named>, or four to six that fit: %s" % ", ".join(styles.fits(names == [drafts.SCENE])),
-            "the designer draws three pictures and takes scene.cs away" if names == [drafts.SCENE] else "they are shown without styles")
+            "the designer mends the scene" if has_look else "the designer draws three pictures and takes scene.cs away" if names == [drafts.SCENE] else "they are shown without styles")
     runs = [said for said in (speed.in_words(folder, name, some) for name, some in there.items()) if said]
     return begins + "".join("%s is drawn in %s%s. " % (name, ", ".join(some), ", and right now in %s: that comes onto the card by itself, so name it too" % ", ".join(comes[name]) if comes[name] else "")
                             for name, some in there.items() if some) + ("%s. One that runs smoothly comes first, unless they have asked for another. " % "; ".join(dict.fromkeys(runs)) if runs else "") + (
@@ -1320,26 +1323,28 @@ def _in_styles(folder, place, real=False):
             question.REAL, ", here as the first, for that is what they want" if real else ". First stands the one that the designer suggests"))
 
 
-def _drafts(folder, place, told, tickets, form=None, nobody=False, like="", newer="", wished=None):
+def _drafts(folder, place, told, tickets, form=None, nobody=False, like="", newer="", wished=None, had=False):
     """(text, how) of what is to be done about the three pictures of how the game may look, None when there is nothing. `how` is "" when they
     have only to be shown. told: the questions about the look that the person has answered. A game that is further along is not asked by
     itself, for something of it is seen already, unless they have seen pictures and wanted none of them. Neither is one that was being built before
     there were such pictures. form: the first questions, when they have stood open for so long that the idea has to do (sketch.waits). nobody: none
     of them was answered. like: the style that they liked when they sent the idea. One that is made for three dimensions only gets a scene from the start, and so
     does whoever clicks `real` beside the drawings. newer: they have taken a look on the page of their game since they were asked. wished: their wish to see a game that is
-    there as real as it gets. It is built for them also when the game is further along, and a scene that they have not seen is shown to them."""
+    there as real as it gets. It is built for them also when the game is further along, and a scene that they have not seen is shown to them. had: they have seen it, and wanted
+    it or not. When not, the game stays as it is, and nobody builds another one unasked."""
     stages = {t["stage"] for t in tickets if t["kind"] not in NO_WORK}
     seen = {c.get("picture") for q in told for f in q["fields"] for c in f["choices"]} - {None, ""}
     if folder is None:
         return None
     scene, chosen = drafts.scene_of(folder), drafts.chosen(folder)
     unseen = scene and scene != chosen and question._print_of(folder, question.SCENE) not in {q["texts"].get(question.SCENE) for q in told}
-    if "done" in stages and not _wanted_none(told) or chosen or newer:
+    if wished or had or "done" in stages and not _wanted_none(told) or chosen or newer:
         if wished and not unseen and styles._leaves_it_out(folder):
             return "Build one scene of your game, as real as it gets", (
-                "The designer agent, in the background, for %s: one scene in three dimensions, docs/drafts/scene.cs, and real comes first among its styles. It shows a moment that is "
+                "The designer agent, in the background, for %s: one scene in three dimensions, docs/drafts/scene.cs%s, and real comes first among its styles. It shows a moment that is "
                 "in the game already, with its own place and people: %s/.studio/look.png. Go on with the next item meanwhile. When it is drawn they are asked about it. The game is "
-                "drawn flat, and that cannot become what they want. python tools/wish.py show %s has their words, and it gets them" % (place, place, wished["id"]))
+                "drawn flat, and that cannot become what they want. python tools/wish.py show %s has their words, and it gets them" % (
+                    place, ", another one in its place" if scene else "", place, wished["id"]))
         return ("Ask you in which style your game is to be drawn", "") if unseen else None
     number, there = drafts.newest(folder)
     if not there and stages & set(BEGUN) or not form and not _says_what(folder):
