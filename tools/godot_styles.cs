@@ -22,7 +22,7 @@ namespace Game.Runtime
 {
     public sealed partial class StudioStyles : SceneTree
     {
-        private const int Frames = 3, Settles = 40, Deep = 6; // for a drawing; and for a scene the ticks until all stands still, and then its frames
+        private const int Frames = 3, Settles = 40, Grows = 16; // for a picture; the ticks until all in a scene stands still; and frames for a light that gets right in many
 
         /// <summary>Which view of a scene is asked for: whole, evening or near.</summary>
         public static string View { get; private set; } = "whole";
@@ -95,7 +95,7 @@ namespace Game.Runtime
             _scene.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
             for (int i = 0; i < Settles; i++) await ToSignal(this, SceneTree.SignalName.ProcessFrame);
             _scene.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
-            await Drawn(Deep);
+            await Drawn(_scene.FindWorld3D().Environment is { } air && (air.SdfgiEnabled || air.VolumetricFogEnabled || air.SsrEnabled || air.SsilEnabled) ? Grows : Frames);
             using Image image = _scene.GetTexture().GetImage();
             Save(image, wide, job.GetProperty("most").GetInt32(), job.GetProperty("to").GetString());
         }
