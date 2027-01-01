@@ -193,7 +193,7 @@ def _named(text, names, others):
 
 
 def twins(game, name, given, began):
-    """{a type of the sketch's own: its new name} for each that the game has too by now. began: {path: the text that the sketch began with}, of those
+    """{a type of the sketch's own: its new name} for each that the game has too by now, or that Sketch or SketchView is called there. began: {path: the text that the sketch began with}, of those
     files that the game has as well. And the types of the game."""
     theirs, mine = set(), set()
     for path in (Path(game) / "Assets").rglob("*.cs"):
@@ -203,8 +203,8 @@ def twins(game, name, given, began):
             mine |= types(data.decode("utf-8", "replace"))
     for text in began.values():
         mine -= types(text)
-    taken = theirs | {re.sub(r"^Sketch(?=[A-Z])", name, one) for one in mine}
-    return {one: name + one if name + one not in taken else name + "Own" + one for one in sorted(mine & theirs)}, theirs
+    aims = {name + "Game", *(name + one[6:] for one in mine | {"SketchView"} if re.match("Sketch[A-Z]", one))}
+    return {one: name + one if name + one not in mine | theirs | aims else name + "Own" + one for one in sorted(mine & (theirs | aims))}, theirs
 
 
 def lay(game, name, given, changed, base, numbers=()):
@@ -232,6 +232,11 @@ def lay(game, name, given, changed, base, numbers=()):
              if path.endswith(".cs") and (game / path).is_file()}
     other, theirs = twins(game, name, given, began)
 
+    def its_path(path):
+        """Where a file of the sketch lies in the game."""
+        return {RULES: "Assets/Sim/%sGame.cs" % name, STAND_IN: "SimTests/StandIn.cs"}.get(path, re.sub(r"(?<=/)Sketch(?=\w*\.cs$)", name, path))
+    aims = {its_path(path) for path in given if its_path(path) != path}
+
     def told_apart(path, data):
         """A file that the studio has too keeps every line that is not of the sketch."""
         text, its = data.decode("utf-8", "surrogateescape"), set(began.get(path, "").split("\n"))
@@ -243,7 +248,7 @@ def lay(game, name, given, changed, base, numbers=()):
         its, code = game / path, path.endswith(".cs")
         if code and other:
             data = told_apart(path, data)
-        own_file = code and path in began and not began[path]  # the studio has another one of this name by now
+        own_file = code and (path in began and not began[path] or path in aims)  # the studio has another one of this name by now, or Sketch.cs gets it
         if its.is_file() and path != FACTORY and not own_file:  # a file of every game
             if path not in changed:
                 continue
@@ -255,11 +260,8 @@ def lay(game, name, given, changed, base, numbers=()):
                     continue
         if path == FACTORY:
             data = data.replace(PLAYS.encode(), REFUSES.encode())
-        where = "SimTests/StandIn.cs" if path == STAND_IN else re.sub(r"(?<=/)Sketch(?=\w*\.cs$)", name, path)
-        if own_file:
-            where = re.sub(r"(\w+\.cs)$", name + r"\1", path)
+        where = re.sub(r"(\w+\.cs)$", name + r"\1", path) if own_file else its_path(path)
         if path == RULES:
-            where = "Assets/Sim/%sGame.cs" % name
             data, left = begun_with(data, numbers)
         put(where, renamed(data) if code else data)
         came.append(where)
@@ -317,10 +319,10 @@ def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=(),
             "- qa: `SimTests/StandIn.cs` is the sketch's stand-in, `SimTests/Measure.cs`, `SimTests/Tests.cs` and `Assets/Tests/BootTest.cs` know this game, and the sample tape is its own.",
             "- builder: what the spec has and the sketch has not, first %sthe counters, in the rules and in `Assets/Sim/GameFactory.cs`." % (
                 "" if has_numbers else "its numbers, a list as in the head of `Assets/Sim/Numbers.cs`, and "),
-            *(["- Its numbers stand in the `Numbers` of its rules%s." % (kept and ", and those among them that the person has found while they played the sketch: " + each_number(kept))]
+            *(["- Its numbers stand in the `Numbers` of its rules%s." % (", and those among them that the person has found while they played the sketch: " + each_number(kept) if kept else "")]
               if has_numbers else []),
             *(["- builder: the person has found these numbers while they played the sketch, and the rules do not have them yet: %s." % each_number(open_)] if open_ else []),
-            *("- `%s` of the sketch is called `%s` here, for every game has a `%s` of the studio by now. It does what it did." % (one, new, one) for one, new in (other or {}).items()),
+            *("- `%s` of the sketch is called `%s` here, for the game has another `%s`. It does what it did." % (one, new, one) for one, new in (other or {}).items()),
             *("- `%s` of the sketch was not taken: it had changed the same lines as the newer one. Whoever needs its change brings it over." % path for path in own),
             *("- At the beginning %s" % line for line in wrong)]
 

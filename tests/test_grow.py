@@ -113,6 +113,7 @@ class LaidTests(Grown):
         self.assertIn("what was not as it should be", self.yes("create", "T-0001"))
         copy = self.copy_of("T-0001")
         self.assertEqual("", self.git("status", "--porcelain", at=copy))
+        self.assertIn("in the `Numbers` of its rules.\n", self.read("tickets/T-0001.md"))
         self.assertIn("The game as its sketch was\n\nStudio-Ticket: T-0001\nStudio-Role: system", self.git("log", "-1", "--format=%B", at=copy))
         evidence = records.section_text(self.read("tickets/T-0001.md"), "Evidence")
         for words in ("grows out of the sketch T-0003", "`Assets/Sim/PongGame.cs`", "At the beginning red: a round has no end"):
@@ -135,6 +136,18 @@ class LaidTests(Grown):
         rules = b'// new Number("speed", 5200, 1, 2, "x")\nnew Number("speed", 5200, 1500, 12000, "How fast"), new Number("half", 60 * 5, 1, 900, "How long")'
         one = [{"name": "speed", "was": 5200, "now": 7000}, {"name": "half", "was": 60, "now": 70}]
         self.assertEqual((rules.replace(b"5200, 1500", b"7000, 1500"), ["half"]), grow.begun_with(rules, one))
+
+    def test_a_place_that_is_called_as_the_game_keeps_its_rules_and_its_view(self):
+        self.stage("T-0003", "building")
+        write(self.sketch, {"Assets/Sim/PongGame.cs": "namespace Game.Sim { public sealed class PongGame { } }\n",
+                            "Assets/Game/PongView.cs": "namespace Game.Runtime { public sealed class PongView { PongGame Of; } }\n"})
+        self.yes("save", "T-0003", "-m", "a place", role="builder")
+        self.stage("T-0003", "done")
+        self.yes("create", "T-0001")
+        self.assertIn('"reach", 97,', self.read("Assets/Sim/PongGame.cs"))
+        self.assertIn("class PongView : Stage", self.read("Assets/Game/PongView.cs"))
+        self.assertIn("class PongPongView { PongPongGame Of; }", self.read("Assets/Game/PongPongView.cs"))
+        self.assertIn("class PongPongGame", self.read("Assets/Sim/PongPongGame.cs"))
 
     def test_a_copy_that_was_cut_off_between_two_steps_still_gets_the_sketch(self):
         """The other step is what a game that began earlier gets. Its save alone looked like work to go on from, and the game stayed Pong."""
