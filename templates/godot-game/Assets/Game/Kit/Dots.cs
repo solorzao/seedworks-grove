@@ -75,13 +75,15 @@ namespace Game.Runtime
                 new Vector2(0f, 0f), new Vector2(-20f, -22f), new Vector2(-8.5f, -22f), new Vector2(-8.5f, -44f),
                 new Vector2(8.5f, -44f), new Vector2(8.5f, -22f), new Vector2(20f, -22f), new Vector2(0f, 0f),
             };
+            bool was = _art.Bright;
+            _art.Bright = true;
             Vector2 nod = new Vector2(0f, -7f - 6f * Mathf.Sin(_tick * 0.11f)).Rotated(turn);
             _art.Place(at + nod + new Vector2(1.5f, 4f), turn);
             _on.DrawColoredPolygon(shape[..7], new Color(0.05f, 0.13f, 0.22f, 0.28f));
             _art.Place(at + nod, turn);
             _on.DrawColoredPolygon(shape[..7], color ?? Colors.White);
             _on.DrawPolyline(shape, color ?? Colors.White, 2f, true); // smooth edges
-            _art.Place(Vector2.Zero);
+            _art.Bright = was;
         }
 
         public void Clear() { _all.Clear(); }

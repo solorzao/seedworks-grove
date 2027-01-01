@@ -94,6 +94,14 @@ void fragment() {
             return (Camera.UnprojectPosition(place) - (window - picture * scale) * 0.5f) / scale;
         }
 
+        /// <summary>A lamp in the scene, that shines so far. Set its Position and its LightEnergy in Live; Sun.LightEnergy and Air.AmbientLightEnergy make it dark around it.</summary>
+        public OmniLight3D Lamp(Vector3 at, float far, Color color, float strong = 2f, Node3D under = null)
+        {
+            OmniLight3D made = new OmniLight3D { Position = at, OmniRange = far, LightColor = color, LightEnergy = strong };
+            (under ?? this).AddChild(made);
+            return made;
+        }
+
         /// <summary>A soft material in this colour, lighter towards the sun and darker below. glow (0 to 1) makes it shine by itself.</summary>
         public Material Soft(Color color, float glow = 0f)
         {
