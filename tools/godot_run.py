@@ -916,12 +916,13 @@ def boot_test(godot, project_dir, work, watch=None, only="", game=None):
         known.update(complaints[:1])
         if part.ran.code is None:
             said.append(part.problem + part.stood())
-        elif part.lost:
+            continue
+        trace = _keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code) and not again else ""
+        if part.lost:
             said.append(f"the boot test: {part.lost}{part.stood()}" + (
-                f"; {part.problem}" + (_keep_trace(game, part, [*part.crashes, (part.ran, part.where())]) if _crashed(part.ran.code) else "")
-                if (complaints or _crashed(part.ran.code)) and not again else ""))
+                f"; {part.problem}{trace}" if (complaints or _crashed(part.ran.code)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
-            said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}"))
+            said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}") + trace)
     if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
         said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
     if not said and (len(tests) != count or any(part.names != names for part in parts)):

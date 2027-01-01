@@ -510,6 +510,7 @@ class PartsTests(TempFolder):
             if "code" in how:
                 return ran(how["code"], err=how.get("err", ""))
             err += how.get("err", "")
+            code = how.get("at_the_end", code)
             if "left out" in how:
                 continue
             ok = "why" not in how
@@ -646,6 +647,17 @@ class PartsTests(TempFolder):
         self.assertEqual(len(kept), godot_run.CRASHES_KEPT)
         self.assertIn("handle_crash", kept[-1].read_text(encoding="utf-8"))
         self.assertFalse((self.game / ".studio").exists())
+
+    def test_a_crash_after_an_error_names_what_was_printed_also_when_the_results_are_there(self):
+        """Godot crashed at its end, when every test was done."""
+        self.game = self.tmp / "its home"
+        for how in (dict(code=-11, err="ERROR: x\n" + TRACE), dict(at_the_end=-11, err="ERROR: x\n" + TRACE)):
+            ok, text = self.boot(c=how)
+            self.assertFalse(ok)
+            self.assertEqual(len(self.told), 6)
+            self.assertRegex(text, r"crashed \(exit code -11\) and printed errors: ERROR: x.*\. Its trace: ")
+            self.assertIn("handle_crash", next((self.game / godot_run.CRASHES).iterdir()).read_text(encoding="utf-8"))
+            shutil.rmtree(self.game)
 
     def test_a_trace_that_could_not_be_written_is_not_named_as_if_it_lay_there(self):
         write = Path.write_text
