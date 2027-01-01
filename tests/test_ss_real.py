@@ -41,7 +41,7 @@ namespace Game.Runtime
                 foreach (Hair hair in System.Enum.GetValues<Hair>())
                 {
                     int i = _all.Count;
-                    Figure one = _space.Figure(build, i, hair: hair, hat: (Hat)(i % 4), scarf: i % 3 == 0 ? Colors.Red : null, beard: i % 5 == 0, skirt: i % 2 == 0 ? Colors.Navy : null, holds: (Holds)(i % 4));
+                    Figure one = _space.Figure(build, i, hair: hair, hat: (Hat)(i % 4), scarf: i % 3 == 0 ? Colors.Red : null, beard: i % 5 == 0, skirt: i % 2 == 0 ? Colors.NavyBlue : null, holds: (Holds)(i % 4));
                     one.Go(_space.At(-8000 + 800 * i, 6000)); _all.Add(one);
                 }
             // Godot reads a shader only when somebody asks for it, and not every one is needed here
@@ -52,8 +52,8 @@ namespace Game.Runtime
         {
             _space.Hour(Tick < 20 ? 15f : 22f);
             _man.Go(_space.At(0, 4000));
-            string[] ways = Talk.Ways;
-            for (int i = 0; i < _all.Count; i++) { _all[i].Feels = Tick < 8 ? "" : ways[i % ways.Length]; _all[i].Talks = Tick > 30; if (Tick == 7) Tells(i, _all[i]); }
+            var ways = Talk.Ways;
+            for (int i = 0; i < _all.Count; i++) { _all[i].Feels = Tick < 8 ? "" : ways[i % ways.Count]; _all[i].Talks = Tick > 30; if (Tick == 7) Tells(i, _all[i]); }
             _space.Camera.LookAtFromPosition(new Vector3(-2f, 8f, 17f), new Vector3(-1f, 4f, -2f), Vector3.Up);
         }
         /// <summary>Where its hand and its face are, and how many points it is made of: none may be nowhere, or far away from it.</summary>

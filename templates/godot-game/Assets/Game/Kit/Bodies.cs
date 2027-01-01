@@ -378,7 +378,7 @@ namespace Game.Runtime
         private Mesh[][] Born(Build build, Color skin, Color hair, Hair style, Hat hat, Color hats, bool beard, Color coat, Color leg, Color? scarf, Color? skirt)
         {
             if (skin.V > 0.8f) skin = skin.Lerp(new Color("c58a68"), 0.35f); // nobody is as pale as a drawing
-            bool child = build == Build.Child;
+            bool hers = skirt != null || style != Hair.Short && style != Hair.Bald; // a finer face
             float t = _torso, h = _size, girth = _wide / 0.2f, arm = t * 0.98f, big = t / 0.54f, soft = skirt != null ? 0.9f : 1f;
             Part(Coat(build, coat, leg, scarf, skirt), Vector3.Zero, _body);
             _body.AddChild(_neck);
@@ -386,10 +386,10 @@ namespace Game.Runtime
             if (skirt != null) _shoulder = 0.79f;
             for (int i = 0; i < 2; i++)
             {
-                MeshInstance3D head = Part(Skulled(build, skin, hair, style, hat, hats, beard, coat, skirt != null || style != Hair.Short && style != Hair.Bald, i == 1), Vector3.Up * _lift, _neck);
+                MeshInstance3D head = Part(Skulled(build, skin, hair, style, hat, hats, beard, coat, hers, i == 1), Vector3.Up * _lift, _neck);
                 if (i == 0) head.VisibilityRangeEnd = 12f; else head.VisibilityRangeBegin = 12f;
             }
-            Skull s = new Skull(build, Number, skirt != null);
+            Skull s = new Skull(build, Number, hers);
             _eyes = Part(Balls(s, h), new Vector3(0f, _lift + s.Eye * h, 0f), _neck);
             Model mouth = new Model { Is = Made.Skin };
             mouth.Pebble(new Color("4a1f1c"), Vector3.Zero, new Vector3(0.13f, 0.06f, 0.035f) * h, 0f, 0, 2);
