@@ -33,11 +33,10 @@ const STRIDE := 300  # ticks at most in one frame where nobody looks. Between tw
 const STILL := 60000  # bytes at most of a picture in the story, and 640 points wide
 const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
 const PROCESSORS := ["llvmpipe", "softpipe", "swiftshader", "basic render"]  # programs that draw in place of a card, as in the kit's Pulse.cs
-const WARMS := 0  # the three parts of timing a game: until the window is at home in its size,
-const COUNTS := 1  # the second that counts when the card is ready, else once more,
-const RESTS := 2  # and until whoever listens has looked at the clock
-const LASTS := [0.4, 1.0, 0.15]  # seconds of each
-const FEW := [1, 4, 1]  # and frames at least
+const WARMS := 0.4  # seconds of a game that is timed: until the window is at home in its size
+const COUNTS := 1.0  # and those that count, when the card is ready. Else once more
+const FEW := 4  # frames at least of these
+const STAYS := 200  # milliseconds after them, until whoever listens has seen what this program has worked
 const LONGEST := 6  # seconds for all of it, as in tools/speed.py
 const MADE := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
 	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
@@ -75,12 +74,10 @@ var _times := ""  # the name under which it is said how quickly the game runs
 var _card := ""  # the graphics card that draws, or nothing
 var _began := 0  # microseconds: when the timing began
 var _since := 0  # and the frame that is timed
-var _part := WARMS
-var _frames: Array[float] = []  # seconds that each of this part took
+var _frames: Array[float] = []  # seconds that each of them took since it was warm, or since the last second that could have counted
 var _took := 0.0  # and all of them
-var _after := 0.0  # when this part began: seconds from the beginning, what was made ready until then, and seconds that the game had used the processor
-var _made := 0
-var _worked := 0.0
+var _after := 0.0  # seconds from the beginning until that began, and 0 as long as it gets warm
+var _made := 0  # and what had been made ready by then
 
 
 func _initialize() -> void:
@@ -274,26 +271,20 @@ func _timed() -> bool:
 	_took += _frames[-1]
 	_since = now
 	var all := (now - _began) / 1e6
-	if all + _frames[-1] <= LONGEST and (_took + _took / _frames.size() <= LASTS[_part] or _frames.size() < FEW[_part]):
+	var counts := _after > 0.0
+	var fits := _took + _took / _frames.size() <= (COUNTS if counts else WARMS) or counts and _frames.size() < FEW
+	if fits and all + _frames[-1] <= LONGEST:
 		return false  # one more belongs to it
-	if _part == RESTS:
-		return true
-	var worked: float = (Engine.get_meta(&"studio_worked") as Callable).call() if Engine.has_meta(&"studio_worked") else 0.0  # godot_marks.cs
 	var made: int = MADE.reduce(func(sum: int, one: int) -> int: return sum + RenderingServer.get_rendering_info(one), 0)
-	var ready := _part == COUNTS and made == _made and _even()
-	if ready or _part == COUNTS and all + LASTS[COUNTS] >= LONGEST:
-		var its := {"to": _times, "fps": snappedf(_frames.size() / _took, 0.1), "frames": _frames.size(), "ready": ready, "after": snappedf(_after, 0.1),
-			"window": [root.size.x, root.size.y], "card": _card, "computer": OS.get_processor_name()}
-		if worked > 0.0:
-			its["cpu"] = snappedf(100.0 * (worked - _worked) / _took / OS.get_processor_count(), 0.1)
-		print("@ timed ", JSON.stringify(its))
-		_part = RESTS
-	else:
-		print("@ begins")
-		_part = COUNTS
-		_after = all
-		_made = made
-		_worked = worked
+	var ready := counts and made == _made and _even()
+	if ready or counts and all + COUNTS >= LONGEST:
+		print("@ timed ", JSON.stringify({"to": _times, "fps": snappedf(_frames.size() / _took, 0.1), "frames": _frames.size(), "ready": ready, "after": snappedf(_after, 0.1),
+			"window": [root.size.x, root.size.y], "card": _card, "computer": OS.get_processor_name()}))
+		OS.delay_msec(STAYS)
+		return true
+	print("@ begins ", OS.get_process_id())
+	_after = all
+	_made = made
 	_frames.clear()
 	_took = 0.0
 	return false
