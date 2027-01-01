@@ -74,7 +74,6 @@ namespace Game.Runtime
             if (tune != null && now == null)
             {
                 _songs.Add(now = new Singer { Tune = tune });
-                _ = tune.Made;
                 Count(tune);
             }
             foreach (Singer one in _songs) one.Loud = 0f;
@@ -112,6 +111,7 @@ namespace Game.Runtime
             public Tune Tune;
             public float Loud, Lively;
             private float _loud, _lively;
+            private int _waited;
             private AudioStreamPlayer _voice;
             private AudioStreamSynchronized _both;
             private AudioStreamWav _song, _drive;
@@ -120,7 +120,7 @@ namespace Game.Runtime
             {
                 if (_voice == null)
                 {
-                    if (!Tune.Made.IsCompleted) return true;
+                    if (_waited++ < 20 || !Tune.Made.IsCompleted) return true; // it is made when the game has begun, which so begins no later
                     _song = Wav(Tune.Made.Result.Song, true); _drive = Wav(Tune.Made.Result.Drive, true);
                     _both = new AudioStreamSynchronized { StreamCount = 2 };
                     _both.SetSyncStream(0, _song); _both.SetSyncStream(1, _drive);
