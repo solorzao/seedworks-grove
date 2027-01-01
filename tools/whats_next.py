@@ -448,8 +448,10 @@ def _of_game(view, asked, slug, title, state, folder):
     events = studio_view.sound_events()
     of_look, (took, in_which) = answers_about("look"), studio_view.look_taken(events, slug)
     newer = took if took and not (of_look and (in_which == of_look[-1]["id"] or took <= of_look[-1]["answered"])) else ""  # a click on the page of their game since they were asked
-    wished, for_it = wish.still_for_real(slug, events, asked, took), wish.for_real(slug, events)
-    had = bool(for_it and not wished and of_look and question.SCENE in of_look[-1]["texts"] and of_look[-1]["asked"] > for_it["made"])  # they have seen it, and said this to it
+    wishes = wish.read(events).values()
+    wished = wish.for_real(slug, wishes, asked, took)
+    had = not wished and bool(of_look) and question.SCENE in of_look[-1]["texts"] and bool(
+        wish.for_real(slug, [w for w in wishes if w["made"] < of_look[-1]["asked"]], ()))  # the last that they have said about the look was to the scene that they had wished for
     like, real = "" if wished else sketch.liked(asked, slug), not newer and question.wants_real(of_look)
     look = _drafts(folder, place, of_look, tickets["list"], form, nobody, like, newer, wished, had) if free("look") and "designer" not in roles else None
     if look:
@@ -460,8 +462,8 @@ def _of_game(view, asked, slug, title, state, folder):
             t["stage"] == "done" and t["kind"] not in NO_WORK for t in tickets["list"]) else ""  # they wanted none of those that were there before it
         if real and any(t["stage"] in (*BEGUN, "done") and (t["kind"] == SKETCH or t["kind"] not in NO_WORK) for t in [*sketches, *tickets["list"]]) \
                 or late and drafts.scene_of(folder) and not styles.is_deep(folder):
-            late = ". What there is of the game is flat. So `then` says too: after their yes to the scene the tech-lead agent writes the ticket that gives the game its view in " \
-                "three dimensions. The rules stay as they are"
+            late = ". What there is of the game is flat. So its text says what that means: \"The rules of your game stay, and all that you see is built anew.\" And `then` says too: after " \
+                "their yes to the scene the tech-lead agent writes the ticket that gives the game its view in three dimensions. The rules stay as they are"
         story = "" if wished or any("%s story" % slug in map(records.one_line, q["about"]) for q in asked) else STORY % _ask(slug, ["story"])
         add("drafts", ["look"], look[0], look[1] + (". " + sketch.liked_in_words(like) if like else "") + (". " + by % "they are drawn" + idea if form else "") + story if look[1] else
             "%s%s%sThen %s%s" % (_in_styles(folder, place, real or bool(wished) or like == question.REAL, bool(wished)), ("%s. " % sketch.liked_in_words(like)) if like else "", first, _ask(slug, ["look"]), late) + (

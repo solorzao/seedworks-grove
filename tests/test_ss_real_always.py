@@ -401,6 +401,7 @@ class AGameThatIsThere(Listed):
         how = self.see("scene")["how"]
         for words in ("story", "three pictures"):
             self.assertNotIn(words, how)
+        self.assertIn('its text says what that means: "The rules of your game stay, and all that you see is built anew."', how)
         self.assertEqual((self.drafts(), styles.chosen(self.game)), ([], "real"))
 
     def test_they_are_asked_about_the_scene_once_with_real_first_and_their_yes_gives_the_game_three_dimensions(self):
