@@ -208,7 +208,7 @@ class TestThePins(PageCase):
 
     def test_take_it_all_away_takes_the_pins_the_words_and_the_picture_of_then(self):
         code = """const made = el; el = (...of) => { const node = made(...of); if (of[0] === "canvas") Object.assign(node, { getContext: () => any, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }); return node; };
-            let shown = []; openPanel = (from, title, sub, ...nodes) => { shown = nodes; }; asPicture = () => "data:picture"; 
+            let shown = []; openPanel = (from, title, sub, ...nodes) => { shown = nodes; }; asPicture = () => "data:picture";
             localStorage.removeItem = function (k) { delete this.kept[k]; };
             const key = pointKey("demo", "now"), stored = () => Object.keys(localStorage.kept).filter((k) => k.startsWith(PINNED));
             await pointAt(el("button"), "demo", { which: "now", at: "a", name: "The game", seen: () => ({ node: { naturalWidth: 10, naturalHeight: 10 } }) });

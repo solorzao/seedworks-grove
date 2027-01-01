@@ -58,6 +58,8 @@ Whoever comes after you reads what you write. Read no file of the game whole for
 What is new gets a file of its own, in the rules and in the view: a place, also the first one, its `PlaceView`; a lamp with its light, a figure with its moves, what is written on the screen a class of its own, or a part of the view's partial class in a file that says what it holds, VillageView.Bruno.cs. The view itself says only what comes after what. Move nothing that is there only to make a file smaller: another ticket may be at work in it.
 
 ## How it looks
+When the ticket names a picture on which the person has pointed (`.studio/pointed/`), open it with Read before all else: each number stands beside the spot that its words mean. Look at the same moment in the copy, as the ticket says, before and after your change.
+
 When the ticket names a picture, such as `docs/drafts/a.svg`, or `docs/drafts/place-2.svg` for one place, the game is to look like it there:
 1. See it: `python tools/drafts.py show <copy> a` makes one that you can open with Read. Read the head of `Assets/Game/Art.cs` too: it draws such pictures, and says what each needs.
 2. Cut out of the draft's own text, with the colours they use, the things that move, come again or get longer, each into a file in `Assets/Art/`. A script does it. What stands still stays one picture. A figure needs a second pose, at rest, in the same style. What often stands there and means nothing to the rules, such as a house or a tree, comes in three kinds with different outlines, and no two neighbours are the same. What they tell apart, such as the pieces of a puzzle, looks the same each time. Godot itself sees nothing in there, so no `sync`.
