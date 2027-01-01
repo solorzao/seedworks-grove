@@ -321,7 +321,7 @@ void fragment() {
   float t = 0.5 + 0.5 * dot(normalize(n), sun);
   vec3 c = COLOR.rgb, dark = mix(c * 0.7, vec3(0.227, 0.353, 0.549), 0.18), light = mix(mix(c, vec3(1.0), 0.22), vec3(1.0, 0.94, 0.72), 0.12);
   ALBEDO = linear(t < 0.7 ? mix(dark, c, t / 0.7) : mix(c, light, (t - 0.7) / 0.3));
-  EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.56, 0.17) * 1.15 * UV.x * night;
+  EMISSION = UV.x < 0.0 ? ALBEDO * -UV.x : vec3(1.0, 0.47, 0.12) * 1.15 * UV.x * night;
   ROUGHNESS = 1.0; }" };
         private static readonly StringName NightName = "night", NowPart = "now";
 

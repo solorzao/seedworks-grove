@@ -238,7 +238,7 @@ namespace Game.Runtime
         {
             Model m = new Model { Place = new Transform3D(Basis.FromScale(new Vector3(1f, 1f, build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f)), Vector3.Zero) };
             float t = _torso, w = _wide, hem = skirt != null ? 0.02f : Legs * (build == Build.Child ? 0.42f : 0.3f), belly = build == Build.Stout ? 1.1f : 0.93f;
-            m.Turned(coat, Vector3.Zero, 0.06f, new Vector2(w * 1.02f, -hem), new Vector2(w * (build == Build.Child ? 1.34f : 1.16f), -hem), new Vector2(w * belly, t * 0.3f),
+            m.Turned(coat, Vector3.Zero, 0.06f, new Vector2(w * 0.9f, -hem), new Vector2(w * (skirt != null ? 0.95f : build == Build.Child ? 1.34f : 1.16f), -hem), new Vector2(w * belly, t * 0.3f),
                 new Vector2(w * 0.97f, t * 0.72f), new Vector2(w * 0.72f, t * 0.95f), new Vector2(w * 0.3f, t * 1.04f));
             if (skirt is Color cloth)
                 m.Turned(cloth, Vector3.Zero, 0.05f, new Vector2(w * 1.5f, -Legs * 0.66f), new Vector2(w * 1.66f, -Legs * 0.66f), new Vector2(w * 1.25f, -Legs * 0.12f), new Vector2(w * belly * 1.03f, t * 0.3f));
