@@ -116,7 +116,7 @@ class TheKey(unittest.TestCase):
 
 @unittest.skipUnless(godot_run.binary() and shutil.which("dotnet"), "there is no Godot here")
 class ARealGame(unittest.TestCase):
-    """It runs by the clock here, twenty frames a second at most, while Godot tells it that each is a sixtieth."""
+    """Twenty frames a second at most. With --fixed-fps Godot would not hold them back, and all ninety would be over in one second."""
     @classmethod
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
@@ -128,7 +128,7 @@ class ARealGame(unittest.TestCase):
 
         def run(name, more):
             began = time.monotonic()
-            subprocess.run([str(godot), "--headless", "--path", str(made), "--fixed-fps", "60", "--max-fps", "20", "--quit-after", "90"], capture_output=True, timeout=600,
+            subprocess.run([str(godot), "--headless", "--path", str(made), "--max-fps", "20", "--quit-after", "90"], capture_output=True, timeout=600,
                            env={**os.environ, **godot_run._apart(folder / name), **more})
             return time.monotonic() - began
         cls.file = folder / "how it runs.jsonl"
