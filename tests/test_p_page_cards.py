@@ -28,12 +28,13 @@ class El {
   matches() { return false; }
   closest() { return this; }
   scrollIntoView() {}
+  getBoundingClientRect() { return { top: 0 }; }
   get classList() { return { toggle: (name, yes) => { this.className = this.className.split(" ").filter((c) => c !== name).concat(yes ? name : []).join(" "); } }; }
   all(test) { return this.children.flatMap((k) => [...(test(k) ? [k] : []), ...k.all(test)]); }
   querySelector(what) { return this.querySelectorAll(what)[0]; }
   querySelectorAll(what) { return this.all((k) => what[0] === "." ? k.className.split(" ").includes(what.slice(1)) : k.tag === what); }
 }
-const document = { createElement: (tag) => new El(tag) };
+const document = { createElement: (tag) => new El(tag) }, scrollBy = () => {};
 const el = (tag, cls, ...kids) => { const e = new El(tag, cls); e.append(...kids); return e; };
 const button = (cls, key, run, ...kids) => { const b = el("button", cls, ...kids); b.dataset.key = key; b.press = run; return b; };
 const writer = (cls, key, label, run) => button(cls, key, run, label);
@@ -135,6 +136,23 @@ class TestCards(unittest.TestCase):
         self.assertEqual(self.run_page("""for (const title of ["Frog Pond: what is it about?", "Frog Pond", "Your pond: how deep?"]) { ask({ title }); say(questionStop(studio.waiting[0]).title); }
             ask({ title: "Frog Pond: what is it about?", state: "answered", answered: "11:00" }); remember(); say(settledLine(past[0]).head);"""),
                          ["What is it about?", "Frog Pond", "Your pond: how deep?", "You answered: What is it about?"])
+
+    def test_beside_a_choice_it_is_said_once_what_becomes_of_own_words(self):
+        """Two of five strangers wrote "one minute" beside a choice, and were asked whether that was meant in its place."""
+        got = self.run_page("""const more = { ...FIELDS[0], id: "size", label: "How big?", choices: [{ id: "small", label: "Small", means: "" }], suggest: "small" }; ask({ fields: [...FIELDS, more] });
+            const c = draw(questionStop(studio.waiting[0])), where = () => c.all((k) => k.className.split(" ").includes("ask")).map((row) => row.all((k) => k.textContent === ADDED && !k.children.length).length);
+            say(where()); press(c, "answer/look/flat"); type(c, "I hop", "loop"); say(where()); press(c, "answer/idea/pond"); say(where()); press(c, "answer/size/small"); say(where());
+            c.all((k) => k.name === "idea")[0].on.focus({}); say(where()); press(c, "answer/idea/pond"); say(where()); press(c, "answer/size/small"); say(where()); say(ADDED);""")
+        self.assertEqual([[bool(n) for n in one] for one in got[:-1]], [[False] * 4, [False] * 4, [True, False, False, False], [False, False, False, True],
+                                                                     [True, False, False, False], [False, False, False, True], [False] * 4])
+        self.assertEqual(got[-1], "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.")
+
+    def test_the_button_that_takes_what_is_suggested_stands_above_all_there_is_to_read(self):
+        """At the end of a long text the foot with Send lay over it when the card opened."""
+        body, = self.run_page("""ask({ fields: FIELDS.map((f) => ({ ...f, now: "", suggest: (f.choices[0] || { id: "" }).id })) }); const c = draw(questionStop(studio.waiting[0]));
+            say(c.all((k) => k.className === "now-body")[0].children.map((k) => k.textContent));""")
+        self.assertTrue(body[0].startswith("Take what is suggested"), body)
+        self.assertIn("Three questions.", body[1])
 
     def test_what_is_missing_is_said_beside_its_field_and_nothing_is_sent(self):
         lack, sent, focus, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send");

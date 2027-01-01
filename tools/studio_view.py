@@ -1110,6 +1110,36 @@ def _picture(dir_):
         return ""
 
 
+IS_PONG = ("Assets/Sim/GameFactory.cs", "Assets/Sim/Pong/PongGame.cs", "Assets/Game/PongView.cs")
+
+
+def _built(dir_, state):
+    """Is there something of the game itself in its folder? Every new game begins as the small Pong of the template, and that is nothing to show
+    or to play under its name. A game can also have been made without tickets: then these files are not those of the template."""
+    if any(t["stage"] == "done" and t["kind"] != ticket.SKETCH_KIND for t in state["tickets"]["list"]):
+        return True
+    try:
+        return any(records.read_text(dir_ / name) != records.read_text(fc.studio_root() / "templates" / "godot-game" / name) for name in IS_PONG)
+    except (OSError, ValueError):
+        return True
+
+
+def _to_come(dir_, slug, state, asked, its_sketch):
+    """What somebody who has answered the first form sees next of their game (tools/whats_next.py, _drafts and the sketch): {"since": when they
+    answered, "pictures", "sketch": does it still come?}, or None."""
+    since = max((q["answered"] for q in sketch._forms(asked, slug)), default="")
+    of_sketch = [t["stage"] for t in state["tickets"]["list"] if t["kind"] == ticket.SKETCH_KIND]
+    others = [t["stage"] for t in state["tickets"]["list"] if t["kind"] not in (ticket.SKETCH_KIND, "playtest", "tuning")]
+    if not since or state["stopped"] or {"done", *sketch.BEGUN} & {*others}:
+        return None
+
+    def asked_about(what):
+        return any("%s %s" % (slug, what) in q["about"] for q in asked)
+    pictures = not asked_about("look") and not drafts.chosen(dir_)
+    plays = its_sketch["state"] == "making" if its_sketch else not of_sketch and not others and not asked_about("sketch")
+    return {"since": since, "pictures": pictures, "sketch": plays} if pictures or plays else None
+
+
 _SOUND = {}  # a chosen picture -> its time and size when nothing was wrong with it: the page asks every few seconds
 
 
@@ -1170,6 +1200,7 @@ def build():
         if studio_map else [{"id": s, "title": s.capitalize(), "leaves_out": ""} for s in map_schema.STAGES]
     agents = _crew(events)
     sketches = {g["slug"]: _sketch(g["dir"], asked) for g in games if g["dir"] and not g["problem"]}
+    shows = {g["slug"]: bool(g["dir"]) and not g["problem"] and _built(g["dir"], states[g["slug"]]) for g in games}
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
@@ -1182,10 +1213,12 @@ def build():
                    "problem": g["problem"], "stage_now": _dict(states.get(g["slug"])).get("stage_now"),
                    "stopped": _dict(states.get(g["slug"])).get("stopped", False),
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
-                   "picture": _picture(g["dir"]) if g["dir"] and not g["problem"] else "",
-                   "film": godot_run.film_in(g["dir"] / godot_run.FILM) if g["dir"] and not g["problem"] else None,
+                   "built": shows[g["slug"]],  # without it there is a picture of Pong at most
+                   "picture": _picture(g["dir"]) if shows[g["slug"]] else "",
+                   "film": godot_run.film_in(g["dir"] / godot_run.FILM) if shows[g["slug"]] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "sketch": sketches.get(g["slug"]),
+                   "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),

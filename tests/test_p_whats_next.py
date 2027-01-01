@@ -306,11 +306,28 @@ class DraftsTests(PagesBase):
         self.say(qid, "none", "More like a night by the sea.")
         self.assertEqual(self.look(), self.AGAIN)
         self.assertIn("d.svg, e.svg and f.svg in docs/drafts", self.one("drafts")["how"])
+        self.assertIn("None of the last three was right", self.one("drafts")["how"])
         self.assertIn("python tools/question.py show " + qid, self.one("drafts")["how"])
         self.draw("d", "e", "f")
         self.assertEqual(self.look(), self.ASK)
         self.say(self.show("d", "e", "f"), "e")
         self.assertEqual(self.look(), [])
+
+    def test_none_was_right_is_only_said_when_they_said_so(self):
+        self.told()
+        self.draw("a", "b", "c")
+        self.say(self.show("a", "b", "c"), "b")
+        (self.game / "docs" / "drafts" / "b.svg").unlink()
+        how = self.one("drafts")["how"]
+        self.assertIn("They have chosen docs/drafts/b.svg, and that file is gone", how)
+        self.assertNotIn("None of the last three", how)
+        self.draw("b")
+        page = self.game / "docs" / "direction.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("The picture: docs/drafts/b.svg", ""), encoding="utf-8")
+        self.assertIn('docs/drafts/b.svg, and it does not stand under "Look"', self.one("drafts")["how"])
+        self.draw("d", "e", "f")
+        self.say(self.show("d", "e", "f"), "", "More sea")
+        self.assertIn("They have chosen none of the last three", self.one("drafts")["how"])
 
     def test_a_question_that_was_taken_back_is_asked_anew_with_the_same_pictures(self):
         self.told()
@@ -1256,6 +1273,9 @@ class StageTests(NextBase):
         self.settle("demo plan")
         for n, stage in enumerate(map_schema.STAGES):
             self.mark(stage)
+            self.assertEqual(self.one("gate")["text"], "Get everything together, so that you can say yes or no to " + (
+                "the idea of your game", "the first short piece of your game, which you can play from start to finish",
+                "your whole game while it is still rough", "your finished game before other people get it")[n])
             if n:
                 self.assertIn('"Note %d"' % (n - 1), self.one("gate")["how"])
             self.gate(stage, "approve", note="Note %d" % n)

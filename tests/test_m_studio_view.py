@@ -205,7 +205,8 @@ class TestGames(ViewBase):
         got = self.build()
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
-                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "film": None, "chosen": None, "sketch": None, "waiting": 0}])
+                                         "stage_now": "concept", "stopped": False, "unsure": False, "built": True, "picture": "", "film": None, "chosen": None,
+                                         "sketch": None, "to_come": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -218,6 +219,46 @@ class TestGames(ViewBase):
         look.write_bytes(b"a picture")
         os.utime(look, (1767225600, 1767225600))
         self.assertEqual(self.build()["games"][0]["picture"], "2026-01-01T00:00:00.000000Z")
+
+    def test_the_small_game_of_the_template_is_neither_shown_nor_played_as_theirs(self):
+        """Its picture stood under the name of a new game, with two paddles, and hid the sketch."""
+        look = self.game / ".studio" / "look.png"
+        look.parent.mkdir(exist_ok=True)
+        look.write_bytes(b"a picture")
+        shows = lambda: [(bool(g["built"]), bool(g["picture"])) for g in self.build()["games"]][0]  # noqa: E731
+        self.assertEqual(shows(), (True, True))  # an older one, made without tickets
+        for name in studio_view.IS_PONG:
+            for root in (self.game, self.root / "templates" / "godot-game"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes((REPO / "templates" / "godot-game" / name).read_bytes().replace(b"\n", b"\r\n" if root == self.game else b"\n"))
+        self.assertEqual(shows(), (False, False))
+        for kind, stage, there in (("sketch", "done", False), ("code", "building", False), ("code", "done", True)):
+            tid = ticket.new_ticket(self.game, "A piece", kind=kind, acceptance=["- [ ] a"], out_of_scope=["- b"])
+            path = self.game / "tickets" / (tid + ".md")
+            path.write_text(path.read_text(encoding="utf-8").replace("stage: backlog", "stage: " + stage).replace("stage: ready", "stage: " + stage), encoding="utf-8")
+            self.assertEqual(shows(), (there, there), (kind, stage))
+            path.unlink()
+        rules = self.game / studio_view.IS_PONG[1]
+        rules.write_text(rules.read_text(encoding="utf-8") + "// a frog\n", encoding="utf-8")
+        self.assertEqual(shows(), (True, True))
+
+    def test_what_is_still_to_come_of_a_new_game_is_known_from_the_answer_to_its_first_form_on(self):
+        come = lambda: self.build()["games"][0]["to_come"]  # noqa: E731
+        (self.game / "docs" / "concept.md").write_text("# Concept\n\n## Hook\n\n## Core loop\n", encoding="utf-8")
+        ask = lambda about, **field: question.ask("demo", {"title": "About " + about, "about": ["demo " + about], "then": "x", "fields": [dict(  # noqa: E731
+            {"id": "x", "label": "Say it", "words": "must"}, **field)]}, self.game)
+        qid = ask("concept", into="docs/concept.md#Hook")
+        self.assertIsNone(come())
+        question.answer(qid, {"x": {"words": "A frog."}})
+        self.assertEqual(come(), {"since": self.log()[-1]["ts"], "pictures": True, "sketch": True})
+        ask("look")
+        self.assertEqual((come()["pictures"], come()["sketch"]), (False, True))
+        tid = ticket.new_ticket(self.game, "A first sketch to play", kind="sketch", acceptance=["- [ ] a"], out_of_scope=["- b"])
+        self.call(ticket.move_ticket, self.game, tid, "building")
+        self.assertIs(come()["sketch"], True)
+        path = self.game / "tickets" / (tid + ".md")
+        path.write_text(path.read_text(encoding="utf-8").replace("stage: building", "stage: blocked"), encoding="utf-8")
+        self.assertIsNone(come())
 
     def test_the_picture_that_they_chose_comes_with_the_game_as_long_as_it_is_sound(self):
         draft = self.game / "docs" / "drafts" / "b.svg"

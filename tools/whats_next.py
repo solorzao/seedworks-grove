@@ -63,6 +63,9 @@ NO_WORK = ("tuning", "playtest", SKETCH)  # tickets that build nothing of the pl
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
 
+DECIDED = dict(zip(map_schema.STAGES, ("the idea of your game", "the first short piece of your game, which you can play from start to finish",
+                                       "your whole game while it is still rough", "your finished game before other people get it")))
+
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
@@ -486,8 +489,7 @@ def _of_game(view, asked, slug, title, state, folder):
     loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
     if free(stage) and "producer" not in roles and not undecided and not parts(*UNSETTLED) and len(parts(map_schema.DECIDE_LATER)) < len(mine) \
             and not any(r["open"] for r in mine) and not loose:
-        name = next((s["title"] for s in view.get("stages", []) if s["id"] == stage), stage)
-        add("gate", [stage], "Get everything together for your decision about the stage %s" % name, "The skill gate with %s %s" % (stage, slug) + (
+        add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
 
@@ -624,8 +626,17 @@ def _drafts(folder, place, told, tickets, form=None, nobody=False):
     names = [name for name in drafts.set_of(number if fresh == there and there else number + 1) if name not in there]  # none that they have seen is drawn over
     return "Draw %s of how your game may look%s" % ("three other pictures" if seen else "three pictures", FROM_IDEA if nobody else ""), (
         "The designer agent, in the background, for %s: %s in docs/drafts. Go on with the next item meanwhile" % (place, _listed([n + ".svg" for n in names]))
-        + (". None of the last three was right" if seen else "")
+        + (_why_anew(folder, told) if seen else "")
         + (". python tools/question.py show %s has their words, and it gets them" % told[-1]["id"] if told else ""))
+
+
+def _why_anew(folder, told):
+    """Why the pictures that they have seen are not enough. Only when they said so was none of them right."""
+    one, field = [(q["answers"].get(f["id"], {}), f) for q in told for f in q["fields"] if question._has_pictures(f)][-1]
+    picture = question._chosen(field, one, "picture")
+    if picture:
+        return ". They have chosen %s, and %s" % (picture, "it does not stand under \"Look\" of docs/direction.md" if (folder / picture).is_file() else "that file is gone")
+    return ". None of the last three was right" if one.get("choice") else ". They have chosen none of the last three"
 
 
 def _not_chosen(folder, view, slug):

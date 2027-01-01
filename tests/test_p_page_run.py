@@ -587,7 +587,7 @@ class TestPlaying(PageCase):
         """
 
     def test_while_the_first_sketch_is_made_the_page_says_so_and_promises_no_time(self):
-        code = self.SKETCH + """g.sketch = { ticket: "T-0001", state: "making", since: now, at: "", film: null }; const quiet = [see(), img(drawn("games"))];
+        code = self.SKETCH + """g.built = false; g.sketch = { ticket: "T-0001", state: "making", since: now, at: "", film: null }; const quiet = [see(), img(drawn("games"))];
           g.chosen = { name: "b", at }; const chosen = [see(), img(drawn("games"))];
           g.sketch.since = at; const late = see().words; studio.run.state = "ended"; return [quiet, chosen, late, see().words];"""
         (quiet, none), (chosen, picture), late, ended = self.ask([self.studio(dict(state="working"))], code)[0]
@@ -599,8 +599,27 @@ class TestPlaying(PageCase):
         self.assertIn("It goes on when the studio is at work again.", ended)
         self.assertNotIn("few minutes", late + ended)
 
+    def test_without_anything_of_the_game_itself_no_button_opens_the_small_game_of_the_template(self):
+        code = self.SKETCH + """g.title = "Pond"; const keys = ["play", "program"], has = () => keys.map((k) => !!find(drawn("games"), k)).concat(!!find(drawn("title"), "title/play"));
+          studio.program = null; g.built = false; const none = has(); g.built = true; return [none, has()];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [[False] * 3, [True] * 3])
+
+    def test_who_has_answered_the_first_form_is_told_what_comes_and_when(self):
+        code = self.SKETCH + """past.push({}); const ago = (min) => new Date(Date.now() - min * 6e4).toISOString(), end = (min, pictures, its, run = {}) => { Object.assign(studio.run, { state: "working", paused: "", stuck: false }, run);
+            g.to_come = { since: ago(min), pictures, sketch: its !== null }; g.sketch = its ? { ticket: "T-0001", state: "making", since: ago(its), at: "", film: null } : null; return ending([])[2]; };
+          const got = [end(1, true, 0), end(1, true, null), end(7, false, 2), end(12, true, 8), end(40, true, 35), end(1, true, 0, { paused: at }), end(1, true, 0, { state: "failed" }), end(1, true, 0, { state: "asking" }), end(1, true, 0, { stuck: true })];
+          studio.run.stuck = false; g.to_come = null; return [...got, ending([])[2], ending([{ quiet: false }])];"""
+        both, pictures, plays, late, over, held, failed, asking, stuck, nothing, waits = self.ask([self.studio(dict(state="working"))], code)[0]
+        close = " You can close this page meanwhile."
+        self.assertEqual(both, "Three pictures of your game come in about five minutes, and something to play in about a quarter of an hour." + close)
+        self.assertEqual(pictures, "Three pictures of your game come in about five minutes." + close)
+        self.assertEqual(plays, "Something to play comes in about a quarter of an hour." + close)
+        self.assertEqual(late, "Three pictures of your game come in a few minutes, and so does something to play." + close)
+        self.assertEqual([over, held, failed, asking, stuck, nothing], [""] * 6)
+        self.assertEqual(waits, ["Then you are done.", "Nothing else waits for your yes or no."])
+
     def test_a_sketch_that_is_there_is_shown_played_and_talked_about_in_the_place_of_the_game(self):
-        code = self.SKETCH + """g.sketch = there; const first = [see(), img(drawn("games")), said([sketchWords()])];
+        code = self.SKETCH + """g.built = false; g.sketch = there; const first = [see(), img(drawn("games")), said([sketchWords()])];
           const room = find(drawn("games"), "sketch/demo/words"), same = room === find(drawn("games"), "sketch/demo/words");
           find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 }); const empty = sent.length;
           room.value = " A bigger bee "; room.on.input(); find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 });

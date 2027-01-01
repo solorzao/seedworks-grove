@@ -74,6 +74,19 @@ class SoundTests(DraftsBase):
         self.assertEqual([], drafts.problems(self.draw(text=svg('<path d="M1 1h9"/>' * 10000))))
         self.assertEqual([], drafts.problems(self.draw(text=svg("<g>" * 9000 + '<use href="#z"/>' + "</g>" * 9000))))
 
+    def test_a_picture_whose_filters_hold_up_the_browser_is_refused_with_what_to_do_instead(self):
+        """A hundred blurs took a browser 5 seconds, and one large feMorphology more than 20."""
+        def blurred(shapes, steps=1, how='filter="url(#soft)"', more=""):
+            return svg('<filter id="soft">%s</filter>%s' % ('<feGaussianBlur stdDeviation="4"/>' * steps, more) + ('<circle r="9" %s/>' % how) * shapes)
+        for text in (blurred(30), blurred(6, steps=5), blurred(0) + "", svg('<circle r="9"/>' * 300)):
+            self.assertEqual([], drafts.problems(self.draw(text=text)))
+        for text in (blurred(100), blurred(20, steps=5), blurred(100, how='style="filter:blur(4px)"'), blurred(100, how='class="soft"', more="<style>.soft{filter:url(#soft)}</style>")):
+            said, = drafts.problems(self.draw(text=text))
+            self.assertIn("put one filter on a group in place of one on each shape", said)
+        for name in ("feMorphology", "feTurbulence", "feDiffuseLighting", "feSpecularLighting"):
+            said, = drafts.problems(self.draw(text=svg('<filter id="f"><%s/></filter>' % name)))
+            self.assertRegex(said, r"\A<%s> may not stand in it, for it can hold up the browser: draw " % name)
+
 
 class ChosenTests(DraftsBase):
     def test_the_last_line_under_look_says_which_one_was_chosen(self):

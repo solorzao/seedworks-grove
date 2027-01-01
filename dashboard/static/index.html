@@ -332,6 +332,7 @@ p + .made { margin-top: 18px; }
 @keyframes land { from { transform: translate(90px, -90px) rotate(-14deg); opacity: 0; } }
 .spot.end > p, .spot.past:not(.open) > p, .spot.more > .link, .grows > :is(h3, p), #next > h2 { width: fit-content; background: var(--mat); box-shadow: 0 0 0 4px var(--mat); }  /* no dots behind words */
 .spot.end p { font-size: var(--t-sm); color: var(--ink-soft); }
+.spot.end p > span { display: block; margin-top: 8px; color: var(--ink); }
 .spot.end b { display: block; font-family: var(--display); font-weight: 800; font-size: 1.125rem; letter-spacing: -0.015em; color: var(--ink); }
 .spot.past:not(.open) { padding: 9px 0; font-size: var(--t-sm); color: var(--ink-soft); }
 .spot.past:not(.open) .stone { width: 36px; height: 36px; left: -68px; top: calc(50% - 18px); }
@@ -380,7 +381,7 @@ p + .made { margin-top: 18px; }
 .texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
 .texts details[open] summary svg { transform: rotate(90deg); }
 .texts .paper { border: 0; border-radius: 0 0 12px 12px; max-height: min(60vh, 420px); }
-.take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 46px; margin-bottom: 22px; }
+.take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 46px; }
 .asks { display: grid; grid-template-columns: minmax(0, 1fr); }
 .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 22px 0; border-top: 1.5px solid var(--hair); }
 .ask:first-child { border-top: 0; padding-top: 0; }
@@ -426,6 +427,8 @@ p + .made { margin-top: 18px; }
   .choices + label:has(textarea) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 14px; }
   .choices + label > small { grid-column: 2; }
 }
+.ask label > p { grid-column: 1 / -1; font-weight: 400; }
+.ask label > p:empty { display: none; }
 .lack { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-weight: 700; font-size: var(--t-sm); }
 .lack svg { margin-top: 1px; }
 .now-foot.slim { grid-template-columns: auto minmax(0, 1fr); }  /* one line, so that the questions get the room */
@@ -2746,19 +2749,22 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
 /* Fields with choices to press and room for words, on a card that waits. All that is chosen and typed is kept under `key`, as the
    note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
 const sketches = {};  // each stays the node that it is, or it would flicker when its card is drawn anew
+const ADDED = "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.";
 const sketchName = (c) => c.picture.split("/").pop().replace(".svg", "");
 function form(key, fields, waiting, slug) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
   const isHinted = (f) => f.choices.some((c) => c.id === f.suggest), untouched = (f) => !said[f.id].choice && said[f.id].words === (f.now || "");
-  const said = {}, took = el("span"), count = el("span"), changed = [];
+  const said = {}, took = el("span"), count = el("span"), changed = [], rows = [];
+  let at = null;  // the field that the hand was in last: ADDED stands there alone, or else in the first one that has a choice and a box
+  const atIt = (row, hand, then) => { const was = hand.getBoundingClientRect().top; at = row; then(); scrollBy({ top: hand.getBoundingClientRect().top - was, behavior: "instant" }); };  // it may go above, and nothing moves under the hand
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
     title.id = name;
     const shots = f.choices.filter((c) => c.picture), press = f.choices.map((c) => {
       const img = c.picture ? sketches[key + "/" + c.picture] = sketches[key + "/" + c.picture] || sketch(slug, sketchName(c), "", key) : null;  // its name and what one sees stand below it
-      const b = button("choice", "answer/" + f.id + "/" + c.id, () => { one.choice = one.choice === c.id ? "" : c.id; edited(); }, img, el("i", "", icon("i-check", 12)),
+      const b = button("choice", "answer/" + f.id + "/" + c.id, () => atIt(row, b, () => { one.choice = one.choice === c.id ? "" : c.id; edited(); }), img, el("i", "", icon("i-check", 12)),
         el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, c.means ? el("small", "", c.means) : null));
       if (img) {
         const more = button("btn small", "larger/" + f.id + "/" + c.id, () => showLarge(f.id, shots, shots.indexOf(c)), "Larger");
@@ -2767,8 +2773,8 @@ function form(key, fields, waiting, slug) {
       }
       return [c.id, b, c.text ? el("div", "own-text", b, longText("p", "", c.text, name + "/" + key + "/" + c.id)) : b];  // beside the button and not in it, for "Show all" is a button too
     });
-    const note = f.words === "no" ? null : noteBox(key, ""), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
-      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", press.length ? "In your own words" : null, note, full) : null, lack);
+    const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
+      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
     row.setAttribute("aria-describedby", lack.id);
@@ -2779,6 +2785,7 @@ function form(key, fields, waiting, slug) {
       if (!press.length) note.setAttribute("aria-labelledby", name);
       note.setAttribute("aria-describedby", lack.id);
       note.addEventListener("input", () => { one.words = note.value; edited(); });
+      note.addEventListener("focus", () => atIt(row, note, tellAdded));
     }
     changed.push(() => {
       for (const [id, b] of press) b.setAttribute("aria-pressed", String(one.choice === id));
@@ -2786,6 +2793,9 @@ function form(key, fields, waiting, slug) {
       if (!missingIn(f, one)) lack.replaceChildren();
       full.hidden = one.words.length < 5000;
     });
+    row.adds = (yes) => { added.textContent = yes ? ADDED : ""; };
+    rows.push(row);
+    row.both = () => !!(note && one.choice);
     row.place = note && f.words === "must" ? note : press.length ? press[0][1] : note;
     row.open = () => missingIn(f, one) || (isHinted(f) && f.now && untouched(f));
     row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && row.place; };
@@ -2793,11 +2803,13 @@ function form(key, fields, waiting, slug) {
   }));
   /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
   const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
+  const tellAdded = () => { const here = at && at.both() ? at : rows.find((row) => row.both()); for (const row of rows) row.adds(row === here); };
   let counted = null;  // where it stands how many are open: true only until something changes
   const show = (words = "") => {
     if (counted) counted.replaceChildren();
     counted = null;
     for (const f of changed) f();
+    tellAdded();
     take.hidden = !free().length;
     took.textContent = words;
     count.textContent = (words ? " " : fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
@@ -2809,26 +2821,26 @@ function form(key, fields, waiting, slug) {
   const take = button("btn", "answer/take", () => {
     const them = free();
     for (const f of them) said[f.id].choice = f.suggest;
-    const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
+    const open = rows.filter((row) => row.open()), chosen = them.length + " chosen, ";
     if (!open.length) { edited(chosen + "nothing else is needed."); focusOn(go, true); jumped = performance.now(); return; }
     edited();
     counted = open[0].querySelector(".lack");
     counted.replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
     goThere(open[0].place);
   }, "Take what is suggested");
-  const taking = hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null;
+  const taking = hinted.length > 1 ? el("div", "take wide", take, el("small", "", "You can still change each one.")) : null;
   if (taking) taking.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); });  // as in the foot: the button is gone by the second press
   took.setAttribute("role", "status");
   node.id = "note";
   node.key = key;
   show();
-  return { node: [taking, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
+  return { taking, node, said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
-    const rows = [...node.children].filter((row) => row.lack());
-    if (!rows.length) return sent();
-    counted = el("span", "", fields.length < 3 ? "" : " Nothing is sent yet: " + plural(rows.length, "question") + (rows.length === 1 ? " still needs" : " still need") + " an answer, and all go out together. What you have so far is kept here.");
-    rows[0].querySelector(".lack").querySelector("span").append(counted);  // there, for the same reason
-    goThere(rows[0].place);
+    const lack = rows.filter((row) => row.lack());
+    if (!lack.length) return sent();
+    counted = el("span", "", fields.length < 3 ? "" : " Nothing is sent yet: " + plural(lack.length, "question") + (lack.length === 1 ? " still needs" : " still need") + " an answer, and all go out together. What you have so far is kept here.");
+    lack[0].querySelector(".lack").querySelector("span").append(counted);  // there, for the same reason
+    goThere(lack[0].place);
   })), el("p", "small num", took, count), " slim") };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
@@ -2863,6 +2875,7 @@ function questionCard({ w, shows }) {
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
     el("div", "now-body",
+      asked.taking,  // above all that there is to read: the foot would hide it when the card opens
       q.text.trim() ? el("div", "wide prose", prose(q.text)) : null,
       q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null,
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
@@ -3248,9 +3261,17 @@ function unsavedWords(n, out, from) {
 }
 /* The path ends at the bench, when there is an end: not while something may be hidden, and not while nothing goes on
    before the person begins. A bird sits there once nothing stands on the path any more. */
+/* What is still to come of a new game, and when. Nothing of it while nothing goes on, or when it takes longer than it should. */
+function comingWords() {
+  const age = (ts) => Date.now() - Date.parse(ts), soon = (since, usual) => age(since) < 3e5 ? usual : "a few minutes", run = theRun();
+  const some = goesOnNow() && !run.stuck ? studio.games.filter((g) => g.to_come && !g.problem) : [];
+  const begun = (g) => g.sketch ? g.sketch.since : g.to_come.since, looks = some.find((g) => g.to_come.pictures && age(g.to_come.since) < LONG), plays = some.find((g) => g.to_come.sketch && age(begun(g)) < LONG);
+  const first = looks && "Three pictures of your game come in " + soon(looks.to_come.since, "about five minutes"), then = plays && " in " + soon(begun(plays), "about a quarter of an hour");
+  return first || then ? (first ? first + (then ? (first.endsWith(then) ? ", and so does something to play" : ", and something to play" + then) : "") : "Something to play comes" + then) + ". You can close this page meanwhile." : "";
+}
 function ending(list) {
   if (just || away() || unknown() || !studio.games.length) return null;
-  return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no."] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
+  return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no.", comingWords()] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
 }
 section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
@@ -3271,7 +3292,7 @@ section("waiting", () => {
       if (d.all) backInView(byKey("all/waiting")); else focusOn(byKey(hidden[0].key), !e.detail);  // as in upTo: in a small window what came in stands above it
     }, d.all ? "Show fewer" : "Show all " + list.length)) : null,
     unsaved ? line("unsaved", "past save", d.unsaved + "/" + d.out, icon("i-note", 24), el("p", "", el("b", "", unsaved[0]), " ", unsaved[1], " ", unsaved[2])) : null,
-    d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", "end", JSON.stringify([d.end, list.length]), icon("i-check", 26), el("p", "", el("b", "", d.end[0]), d.end[1]),
+    d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", "end", JSON.stringify([d.end, list.length]), icon("i-check", 26), el("p", "", el("b", "", d.end[0]), d.end[1], d.end[2] ? el("span", "", d.end[2]) : null),
       el("span", "rest", list.some((s) => !s.quiet) ? null : drawing("bird", 34, 28), drawing("bench", 120, 80))) : null]);
   return [trail];
 });
@@ -3406,7 +3427,7 @@ section("games", () => ({ above: talksAbove(selected), trouble: sketchTrouble(se
     ...d.games.map((g) => {
       const at = g.slug === d.selected, b = button("game", "game/" + g.slug, () => goTo(g.slug), treeOf(g.slug, true), el("span", "game-name f clamp", g.title), pips(g), el("span", "game-hint", [g.hint.stage, g.hint.more].filter(Boolean).join(". "), g.hint.hurt ? el("span", "hurts", icon("i-warn", 14), g.hint.hurt) : null));
       b.setAttribute("aria-pressed", String(at));
-      const line = plots.get(g.slug) || el("li"), early = g.sketch && !g.picture && !stateOf(g.slug).tickets.list.some((t) => t.kind !== "sketch" && t.stage === "done");  // the game itself is nothing yet that one could play
+      const line = plots.get(g.slug) || el("li"), early = !g.built;  // the game itself is nothing yet that one could play
       plots.set(g.slug, line);
       line.className = "plot" + (at ? " at" : "");
       fill(line, [b, at ? [lookOf(g), sketchBox(g, d.above), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
@@ -3584,7 +3605,7 @@ section("title", () => ({ g: game(), by: stoppedBy(), stages: studio.stages, tab
       el("p", "", !g ? (broken ? "Your games cannot be shown." : "Nothing has been made here yet.") : g.problem ? "This game cannot be shown." :
         g.stopped ? [...whose(by, "stopped this game at stage " + stageNumber(g.stage_now)), "."] :
         g.stage_now ? "Stage " + stageNumber(g.stage_now) + " of 4: " + stageTitle(g.stage_now) : "All four stages are approved.")),
-      el("div", "acts", g && !g.problem ? commandButton("btn small", "title/play", "Play the game", "play", g.slug) : null, button("btn small", "drawer/close", () => drawer.close(), "Close"))),
+      el("div", "acts", g && !g.problem && g.built ? commandButton("btn small", "title/play", "Play the game", "play", g.slug) : null, button("btn small", "drawer/close", () => drawer.close(), "Close"))),
     warnings(problems, g && g.slug),  // what is wrong with its game.json, or missing from its history
     tabs];
 });

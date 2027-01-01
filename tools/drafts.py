@@ -45,6 +45,7 @@ NAME = re.compile(r"[a-z]{1,2}")
 LINE = re.compile(r"The picture: (docs/drafts/([a-z]{1,2})\.svg)")  # what `question.py write` puts under "Look"
 MOST_BYTES = 200 * 1024
 MOST_DRAWN = 20000  # shapes, each <use> counted as what it draws again: a few lines of them can hold up the browser for minutes
+HEAVY = 400  # as many shapes as one step of a filter takes the browser
 VIEW = "0 0 960 540"
 SVG = "{http://www.w3.org/2000/svg}"
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -53,6 +54,8 @@ PICTURE = ".studio/drafts.png"
 LOOK_AGAIN = 2  # seconds between two looks for the person's click
 DRAW_LIMIT = 60  # seconds for Godot, which takes about two
 NOT_DRAWN = ("script", "foreignobject", "image", "feimage", "iframe", "audio", "video")
+TOO_SLOW = {"femorphology": "draw the shape thicker or thinner yourself", "feturbulence": "draw some spots or lines yourself",
+            "fediffuselighting": "draw the light as a shape or a gradient", "fespecularlighting": "draw the light as a shape or a gradient"}  # one alone can hold it up for 20 seconds
 
 
 def file_of(game_dir, name):
@@ -110,6 +113,8 @@ def _wrong(data):
         name = part.tag.rpartition("}")[2]
         if name.lower() in NOT_DRAWN:
             out.append("<%s> may not stand in it" % name)
+        elif name.lower() in TOO_SLOW:
+            out.append("<%s> may not stand in it, for it can hold up the browser: %s" % (name, TOO_SLOW[name.lower()]))
         elif not part.tag.startswith(SVG):
             out.append("<%s> is no part of a drawing" % name)
         if name.lower() == "style":
@@ -125,7 +130,8 @@ def _wrong(data):
             else:
                 out += _wrong_style("%s on <%s>" % (key, name), value)
     if not out and _drawn(root) > MOST_DRAWN:
-        out.append("it draws more than %d shapes, with all that a <use> draws again" % MOST_DRAWN)
+        out.append("it draws more than %d shapes, with all that a <use> draws again. Each step of a filter counts as %d: draw fewer shapes, and put one "
+                   "filter on a group in place of one on each shape" % (MOST_DRAWN, HEAVY))
     return list(dict.fromkeys(out))
 
 
@@ -133,14 +139,24 @@ def _drawn(root):
     """How many shapes the browser draws, more than MOST_DRAWN when a <use> leads to itself or through too many others."""
     parts, many = list(root.iter())[::-1], {}  # what stands inside a part comes before it
     ids = {part.get("id"): part for part in parts}
+    filters = {part.get("id"): len(list(part.iter())) - 1 for part in parts if part.tag == SVG + "filter"}
+    styles = any("filter" in "".join(part.itertext()).lower() for part in parts if part.tag == SVG + "style")
     for _ in range(12):
         before, many = many, {}
         for part in parts:
             again = ids.get((part.get("href") or part.get(LINK) or "").strip()[1:]) if part.tag == SVG + "use" else None
-            many[part] = 1 + sum(many[inside] for inside in part) + before.get(again, 0)
+            many[part] = _own(part, filters, styles) + sum(many[inside] for inside in part) + before.get(again, 0)
         if many == before or many[root] > MOST_DRAWN:
             return many[root]
     return MOST_DRAWN + 1
+
+
+def _own(part, filters, styles):
+    """A part counts as one shape, and as HEAVY more for each step of a filter that it goes through: the browser draws the whole picture anew for it."""
+    if "filter" not in part.attrib and "filter" not in part.get("style", "").lower() and not (styles and part.get("class")):
+        return 1
+    named = re.search(r"url\(\s*[\"']?#([^)\"']+)", part.get("filter", ""))
+    return 1 + HEAVY * (filters.get(named[1], 1) if named else max(filters.values(), default=1))
 
 
 def _wrong_style(where, text):
