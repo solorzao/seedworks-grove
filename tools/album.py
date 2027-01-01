@@ -9,9 +9,9 @@ dashboard shows them (tools/studio_view.py). They lie in .studio/album of the ga
   T-0002.webp                    the picture that was made of the game in the ticket's copy, as old as that one
   T-0002.film-100-10-10.webp     its film: how many moments, how many beside each other, how many go by in a second (godot_run.py, FILM)
 
-Godot writes a small copy of every picture that it makes for the dashboard, and this takes that one. A picture from before that, or from
-another computer, is taken as it is. Nothing larger than MOST comes in here. What is missing is missing: a piece without a picture is not in
-the album, and a picture without a film stands still. Nothing here ever fails for whoever calls it.
+Godot writes a small copy of every picture that it makes for the dashboard (look.webp, film.webp), and this takes that one. A picture from before
+that, or from another computer, is taken as it is. Nothing larger than MOST comes in here. What is missing is missing: a piece without a picture
+is not in the album, and a picture without a film stands still. Nothing here ever fails for whoever calls it.
 """
 import contextlib
 import os
@@ -26,7 +26,7 @@ import records  # noqa: E402
 
 ALBUM = ".studio/album"
 BEFORE = "before"  # in the place of a ticket: how an older game looked when its album began
-MOST = 800_000  # bytes of one file. A small copy has a tenth of that, and its film about half
+MOST = 800_000  # bytes of one file. One picture came to 35 KB, and a film with much falling snow to 578
 _NAME = re.compile(r"(T-[0-9]+|before)(?:\.film-([1-9]\d{0,3})-([1-9]\d?)-([1-9]\d?))?\.(?:webp|png)")
 
 
