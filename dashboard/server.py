@@ -79,8 +79,11 @@ HERE = Path(__file__).resolve().parent
 MEND = """import sys
 sys.path.insert(0, sys.argv[1])
 import worktree as wt
-top, common, _, branch = wt.repository(sys.argv[2])
-wt.mend(wt.Place(top, "studio", wt.as_typed(top), top, "", common, branch, "human", ""), top)"""
+try:
+    top, common, _, branch = wt.repository(sys.argv[2])
+    wt.mend(wt.Place(top, "studio", wt.as_typed(top), top, "", common, branch, "human", ""), top)
+except wt.Stop as e:
+    sys.exit("NOTE %s" % e)"""
 
 
 def _in_order():
@@ -95,8 +98,8 @@ def _in_order():
         with tempfile.TemporaryDirectory(prefix="studio-whole-", ignore_cleanup_errors=True) as old:
             zipfile.ZipFile(io.BytesIO(whole)).extractall(old)
             subprocess.run([sys.executable, "-I", "-c", MEND, str(Path(old) / "tools"), str(top)], stdin=subprocess.DEVNULL, check=True)
-    except (OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as e:  # what is there may fit together all the same
-        print("The studio's files are half new and half old, and could not be put in order: %s" % e, file=sys.stderr, flush=True)
+    except (OSError, subprocess.CalledProcessError, zipfile.BadZipFile):  # what is there may fit together all the same
+        print("The studio's files are half new and half old, and could not be put in order.", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
@@ -258,13 +261,13 @@ def _write_down(name, it):
     """What was opened or begun, for the server that comes after this one."""
     kept = {k: sorted(v) if isinstance(v, set) else v.name if k == "said" else str(v) if isinstance(v, Path) else v for k, v in it.items()}
     with contextlib.suppress(OSError):  # then only that one does not know of it
-        records.write_atomic(running.home() / (name + ".json"), json.dumps(kept).encode("ascii"), own_temp=True)
+        records.write_atomic(running.home() / name, json.dumps(kept).encode("ascii"), own_temp=True)
 
 
 def _taken_up(name):
     """What an earlier server has written down there, and how it stands now. None when it is over for more than a day."""
     try:
-        it = json.loads(records.read_text(running.home() / (name + ".json")))
+        it = json.loads(records.read_text(running.home() / name))
         it = {**it, "said": running.home() / Path(it["said"]).name, "game": Path(it["game"]), "before": set(it["before"]), "until": ""}
         if not all(isinstance(it[k], str) for k in ("project", "variant", "since")):
             return None
@@ -292,7 +295,7 @@ def _until_gone(it):
 
 def _take_up():
     global _window, _program
-    _window, _program = _taken_up("play"), _taken_up("program")
+    _window, _program = _taken_up("play.json"), _taken_up("program.json")
 
 
 def _start(args, before=(), flags=0, **how):
@@ -432,7 +435,7 @@ def play(project, game_dir, variant, is_sketch=False):
         since, before = factory_common._now(), _bundles(game_dir)
         proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play-")
         _window = window = {"project": project, "variant": variant, "sketch": is_sketch, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
-        _write_down("play", window)
+        _write_down("play.json", window)
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
     return 200, {"ok": True}
 
@@ -475,7 +478,7 @@ def make_program(project, game_dir):
         since = factory_common._now()
         proc, said = _start_apart(["program.py", "make", str(game_dir)], "program-")
         _program = now = {"project": project, "variant": "", "since": since, "until": "", "said": said, "game": game_dir, "before": set()}
-        _write_down("program", now)
+        _write_down("program.json", now)
         threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
     return 200, {"ok": True}
 

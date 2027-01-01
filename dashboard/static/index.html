@@ -943,8 +943,9 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look-now:empty { display: none; }
-.look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
-.look .link { margin-left: 12px; color: inherit; }
+.look figcaption { display: flex; flex-wrap: wrap; column-gap: 12px; padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
+.look .link { color: inherit; }
+.look figcaption > span:has(~ .link:not([hidden]) ~ .link:not([hidden])) { flex-basis: 100%; }  /* else it is one line or two, as the words of the buttons change */
 .now-body .look :is(img, canvas) { max-height: 280px; }
 .look canvas { cursor: pointer; background: var(--ink); }
 .look .none { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sky); }
@@ -1952,7 +1953,7 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture), film && film.again, film && film.save));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)), film && film.again, film && film.save));
 }
 
 /* The same on a card, which stays as it was read while it is open. The picture changes there by itself (render): an older one would be judged for the game. */

@@ -139,6 +139,7 @@ These are made while the studio runs and are not in git:
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts. With `--program` also Godot's own part of a finished program, for each kind of computer that one was made for |
 | `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The `.txt` beside it says whether it was started, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
+| `.studio/play.json`, `program.json` | the game's window that the dashboard opened last, and the finished program that it began to make, for a server that is started after that (`dashboard/server.py`) |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |
@@ -322,7 +323,7 @@ both: the log says when something happened, and the files whether it still is so
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
-| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), and since when this server runs (`started`) |
+| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`); what a newer studio has (`newer`), since when this server runs (`started`), and how the newer one stands that is to take its place (`new_page`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.png`. With `&sketch=1` those of its first sketch, out of its copy |
@@ -334,7 +335,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on: `do` (`pause`, `go-on`) |
 | `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |
-| `POST /api/newer` | brings a newer studio in (C19, `tools/newer.py`): `seen`, the commit that the page told of. Then a new server takes the place of this one |
+| `POST /api/newer` | brings a newer studio in (C19, `tools/newer.py`): `seen`, the commit that the page told of. Then a new server takes the place of this one, when it has shown that it can work |
 | `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`). With `sketch` true that of its first sketch, out of its copy (`tools/sketch.py`) |
 
 The routes for a gate, a request, a question and an experiment want `seen`, the fingerprint of what the person read. When it says
