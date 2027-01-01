@@ -1,0 +1,218 @@
+"""Tests for the way from an idea to its look: the drawings in several styles, what the sketch wears until the person has chosen, and what the studio's list says
+about it (tools/drafts.py, worktree.py, whats_next.py, sketch.py, the designer's page and its scene)."""
+import json
+import os
+import re
+import shutil
+import unittest
+from unittest import mock
+
+import test_a_worktree
+import test_p_whats_next
+import test_ss_hold
+from studio_case import REPO
+
+import drafts
+import grow
+import letters
+import question
+import sketch
+import star
+import styles
+import whats_next
+import wish
+import worktree
+
+SCENE = "namespace Game.Runtime { public partial class Scene : Stage { } }\n"
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class WhatTheSketchWears(test_ss_hold.Stars):
+    """A sketch is made while the person still looks at the pictures."""
+    def setUp(self):
+        super().setUp()
+        self.tid = "T-0009"
+        (self.game / "tickets" / (self.tid + ".md")).write_text("---\nid: %s\ntitle: A sketch\nstage: building\nkind: sketch\n---\n" % self.tid, encoding="utf-8")
+        self.copy = sketch.copy_of(self.game, self.tid) or self.game.parent / ".worktrees" / ("pong-" + self.tid) / "games/pong"
+        test_a_worktree.write(self.copy, {"Assets/Game/Kit/Style.cs": "class Style {}\n", "Game.csproj": "<Project>\n</Project>\n", "game.json": '{"slug": "pong"}'})
+        self.forget()
+
+    def worn(self, folder=None):
+        file = (folder or self.copy) / styles.STYLE
+        return file.read_text(encoding="utf-8").split("\n")[:-1] if file.is_file() else None
+
+    def test_it_waits_for_no_choice_and_wears_the_first_style_of_the_suggested_picture(self):
+        self.ask()
+        self.assertEqual(drafts.style_of(self.game), ("water", False))
+        told = drafts.dress(self.game, self.copy)
+        self.assertEqual(self.worn(), ["water", "suggested: yes"])
+        self.assertIn("the studio suggests", told[0])
+        self.assertEqual(drafts.dress(self.game, self.copy), [], "the second time nothing is new")
+
+    def test_what_is_only_suggested_is_no_star(self):
+        self.ask()
+        drafts.dress(self.game, self.copy)
+        self.assertIsNone(self.worn(self.game))
+        self.assertFalse((self.game / styles.STAR).exists())
+        self.assertEqual(styles.chosen(self.game), "")
+        self.assertNotIn("style.taken", [e["type"] for e in self.log()])
+
+    def test_the_game_that_grows_out_of_a_sketch_leaves_the_suggestion_behind(self):
+        self.assertIn(styles.STYLE, grow.LEFT)
+
+    def test_before_anybody_has_asked_it_wears_none(self):
+        self.assertEqual(drafts.style_of(self.game), ("", False))
+        drafts.dress(self.game, self.copy)
+        self.assertIsNone(self.worn())
+
+    def test_the_click_dresses_the_sketch_that_is_being_made(self):
+        qid = self.ask()
+        drafts.dress(self.game, self.copy)
+        self.assertEqual(self.click(qid, "b", "pixel"), "")
+        self.assertEqual(self.worn()[0], "pixel")
+        self.assertFalse([line for line in self.worn() if star.SUGGESTED in line])
+        self.assertEqual(self.worn(), self.worn(self.game))
+
+    def test_after_none_of_these_it_wears_none_of_them_anew(self):
+        qid = question.ask("pong", {"title": "How shall your game look?", "then": "Build it.", "fields": [{
+            "id": "look", "label": "Which picture is it?", "into": "docs/direction.md#Look", "words": "may", "suggest": "a",
+            "choices": [{"id": "a", "label": "Picture a", "picture": "docs/drafts/a.svg", "styles": ["water", "pixel"]}, {"id": "none", "label": "None of these"}]}]}, game_dir=self.game)
+        self.assertEqual(drafts.style_of(self.game), ("water", False))
+        self.click(qid, "none", "", "darker, please")
+        self.assertEqual(drafts.style_of(self.game), ("", False))
+
+    def test_a_kit_without_styles_is_left_as_it_is(self):
+        (self.copy / "Assets/Game/Kit/Style.cs").unlink()
+        self.ask()
+        drafts.dress(self.game, self.copy)
+        self.assertIsNone(self.worn())
+
+    def test_the_letters_of_the_style_come_before_those_of_the_drawing(self):
+        drawing = self.game / "docs/drafts/a.svg"
+        for name, style in styles.styles().items():
+            if style["letters"]:
+                self.assertEqual(drafts.font_of(drawing, name), style["letters"])
+                self.assertIn(style["letters"], letters.shelf())
+
+    def test_a_scene_is_a_picture_that_one_can_choose(self):
+        test_a_worktree.write(self.game, {"docs/drafts/scene.cs": SCENE, "docs/direction.md": "## Look\nThe style: Toy world\nThe picture: docs/drafts/scene.cs\n"})
+        self.assertEqual(drafts.chosen(self.game), self.game / "docs/drafts/scene.cs")
+        self.assertIsNone(drafts.font_of(drafts.chosen(self.game)), "a scene names no letters, and nobody reads it for some")
+
+
+class WhatTheListSays(test_p_whats_next.PagesBase):
+    def setUp(self):
+        super().setUp()
+        self.told()
+
+    def item(self):
+        return self.one("drafts")
+
+    def drawn(self, name, *names):
+        for style in names:
+            for view in styles.VIEWS:
+                file = self.game / styles.MADE / ("%s-%s-%s.webp" % (name, style, view))
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"x")
+
+    def scene(self, text=SCENE):
+        test_a_worktree.write(self.game, {"docs/drafts/scene.cs": text})
+
+    def test_the_designer_hears_of_the_scene_while_nothing_is_drawn(self):
+        self.assertIn("a.svg, b.svg and c.svg in docs/drafts, or only scene.cs when the game has three dimensions", self.item()["how"])
+
+    def test_pictures_without_styles_are_drawn_in_them_before_anybody_is_asked(self):
+        self.draw("a", "b", "c")
+        self.drawn("a", "water", "paper")
+        how = self.item()["how"]
+        self.assertIn("a is drawn in water, paper", how.replace("paper, water", "water, paper"))
+        self.assertIn(" b c --in", how)
+        self.assertNotIn(" a b c --in", how)
+
+    def test_a_style_with_a_view_missing_is_not_offered(self):
+        self.draw("a", "b", "c")
+        self.drawn("a", "water")
+        (self.game / styles.MADE / "a-water-near.webp").unlink()
+        self.assertNotIn("a is drawn in", self.item()["how"])
+
+    def test_a_drawing_that_was_mended_since_is_drawn_again(self):
+        self.draw("a", "b", "c")
+        self.drawn("a", "water")
+        later = os.stat(self.game / styles.MADE / "a-water-near.webp").st_mtime + 60
+        os.utime(self.game / "docs/drafts/a.svg", (later, later))
+        self.assertNotIn("a is drawn in", self.item()["how"])
+
+    def test_one_scene_is_enough_to_ask(self):
+        self.scene()
+        self.drawn("scene", "toy", "real")
+        its = self.item()
+        self.assertIn("in which style", its["text"])
+        self.assertIn("scene is drawn in", its["how"])
+        self.assertIn('"styles"', its["how"])
+
+    def test_a_scene_that_they_wanted_none_of_is_built_anew_and_shown_again_only_when_it_is_another(self):
+        self.scene()
+        self.drawn("scene", "toy", "real")
+        qid = question.ask("demo", {"title": "Is it this?", "about": ["demo look"], "then": "write it down", "fields": [
+            {"id": "look", "label": "Which one?", "choices": [{"id": "scene", "label": "The lake", "picture": "docs/drafts/scene.cs", "styles": ["toy", "real"]}, {"id": "none", "label": "None of these"}],
+             "suggest": "scene", "words": "may", "into": "docs/direction.md#Look"}]}, self.game)
+        self.say(qid, "none", "I want mountains.")
+        self.assertIn("Build another scene", self.item()["text"])
+        self.scene(SCENE + "// mountains\n")
+        self.assertIn("in which style", self.item()["text"])
+
+
+class WhatTheyLiked(test_p_whats_next.PagesBase):
+    def test_a_style_out_of_the_gallery_reaches_the_designer_and_is_no_choice(self):
+        its = [{"project": "demo", "fields": [{"choices": [{"id": "yes", "wish": "W-0001"}]}]}]
+        with mock.patch.object(wish, "everything", return_value={"W-0001": {"id": "W-0001", "about": "style pixel"}, "W-0002": {"id": "W-0002", "about": "style wood"}}):
+            self.assertEqual(sketch.liked(its, "demo"), "pixel")
+            self.assertEqual(sketch.liked(its, "another"), "")
+            self.assertEqual(sketch.liked([], "demo"), "")
+        with mock.patch.object(wish, "everything", return_value={"W-0001": {"id": "W-0001", "about": "style nothing-of-ours"}}):
+            self.assertEqual(sketch.liked(its, "demo"), "")
+        self.assertEqual(styles.chosen(self.game), "")
+
+    def test_a_style_for_one_kind_of_game_says_so_and_what_to_do_where_it_does_not_fit(self):
+        said = sketch.liked_in_words("real")
+        self.assertIn("three dimensions", said)
+        self.assertIn("one sentence", said)
+        self.assertNotIn("made for", sketch.liked_in_words("water"))
+
+
+class WhatThePagesSay(unittest.TestCase):
+    def page(self, name):
+        return (REPO / ".claude" / name).read_text(encoding="utf-8")
+
+    def test_the_designer_knows_the_styles_the_lamps_and_the_scene(self):
+        page = self.page("agents/designer.md")
+        for words in ("data-lamps=", "data-near=", "python tools/styles.py list --flat", "templates/scene/Scene.cs", "docs/drafts/scene.cs", "styles.py show <game> scene"):
+            self.assertIn(words, page)
+        self.assertNotIn("no brush strokes", page.lower())
+
+    def test_the_example_of_the_look_is_a_question_that_gives_styles_to_each_picture(self):
+        page = self.page("skills/run-studio/examples.md")
+        block = next(b for b in re.findall(r"```json\n(.*?)```", page, re.S) if "docs/drafts/a.svg" in b)
+        form, known = json.loads(block), styles.styles()
+        choices = form["fields"][0]["choices"]
+        self.assertEqual(len({c["styles"][0] for c in choices if c.get("picture")}), 3, "three pictures, three first styles")
+        for choice in choices:
+            self.assertEqual("picture" in choice, "styles" in choice)
+            for style in choice.get("styles", ()):
+                self.assertIn(known[style]["for"], ("flat", "both"))
+
+    def test_whoever_builds_and_judges_is_told_to_open_the_star_beside_the_game(self):
+        for name in ("builder", "qa"):
+            self.assertIn("python tools/styles.py beside <copy>", self.page("agents/%s.md" % name))
+
+    def test_the_scene_has_the_three_views_and_neither_chance_nor_a_clock(self):
+        text = (REPO / "templates/scene/Scene.cs").read_text(encoding="utf-8")
+        self.assertIn("class Scene : Stage", text)
+        self.assertIn("StudioStyles.View", text)
+        for view in ("evening", "near"):
+            self.assertIn('"%s"' % view, text)
+        self.assertNotRegex(text, r"\b(DateTime|Random|Randf|Stopwatch|GetTicksMsec)\b")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -891,7 +891,8 @@ def _with_deeds(spec, home, project):
             " here and at the other questions about it" if both else "", _as_read(some, names)) for (some, both), labels in alike.items()]))
     there = set(map(records.one_line, spec["about"]))
     _can_be_done(spec, home)
-    spec["about"] += [one for one in ("%s %s" % (project, thing) for thing in names) if one not in there]
+    shown = ["%s/%s" % (Path(c["picture"]).stem, style) for f in spec["fields"] for c in f["choices"] for style in c.get("styles") or []]
+    spec["about"] += [one for one in ("%s %s" % (project, thing) for thing in [*names, *shown]) if one not in there]
     return spec
 
 
@@ -1030,6 +1031,12 @@ def _act(question):
         else:
             _safely(lambda: (game_map.done if verb == "done" else game_map.reopen)(home, thing, answer=qid))
     return _not_yet(question)
+
+
+def star_of(question):
+    """The name of the style that their click in this answer has taken, "" when there was none or it is not laid in yet."""
+    styled = [one for one in question["answers"].values() if one.get("style")]
+    return _style_of(styled[0]) if styled and not any(verb == "take-style" for verb, _ in _not_yet(question)) else ""
 
 
 def _take_story(question, home, thing):

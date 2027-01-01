@@ -384,6 +384,7 @@ namespace Game.Runtime
             behind.AddChild(_wall = new TextureRect { Texture = new GradientTexture2D { Gradient = soft, Width = 256, Height = 256, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.42f), FillTo = new Vector2(0.5f, 1.15f) },
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Size = new Vector2(Side, Side) });
             _room.AddChild(behind);
+            if (Worn() is { } style) _room.AddChild(style);
             _room.AddChild(_eye = new Camera3D { Fov = 22f, Current = true });
             _room.AddChild(_pivot = new Node3D());
             _pivot.AddChild(_stand = new Node3D());
@@ -393,6 +394,21 @@ namespace Game.Runtime
                 Position = new Vector3(0f, 0.215f, 0f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("b08a5e"), Roughness = 1f, MetallicSpecular = 0f } });
         }
         private TextureRect _wall;
+
+        /// <summary>The style of the game lies over these pictures, too (Kit/Style.cs): what it lays over the finished picture, and nothing for a style that only takes the light.</summary>
+        private static CanvasLayer Worn()
+        {
+            object now = Type.GetType("Game.Runtime.Style")?.GetProperty("Now", Any)?.GetValue(null);
+            if (Get(now, "Pass") is not string { Length: > 0 } pass) return null;
+            ShaderMaterial over = new ShaderMaterial { Shader = new Shader { Code = pass } };
+            over.SetShaderParameter("unit", Side / 540f);
+            over.SetShaderParameter("now", 0f);
+            Call(now, "Each", over, 0);
+            CanvasLayer front = new CanvasLayer { Layer = 10 };
+            front.AddChild(new BackBufferCopy { CopyMode = BackBufferCopy.CopyModeEnum.Viewport });
+            front.AddChild(new ColorRect { Material = over, Size = new Vector2(Side, Side) });
+            return front;
+        }
 
         /// <summary>From where all of a body so wide around its middle and so high fills the picture, on every side.</summary>
         private void Look(float round, float high, float down, Vector2I size)
@@ -786,6 +802,7 @@ namespace Game.Runtime
                 }
                 paper.AddChild(new ColorRect { Color = light > 0.72f ? new Color("7f93ac") : new Color("efe6d4"), Size = new Vector2(Side, Side) });
                 paper.AddChild(all);
+                if (Worn() is { } style) paper.AddChild(style);
                 paper.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 Image shot = paper.GetTexture().GetImage();

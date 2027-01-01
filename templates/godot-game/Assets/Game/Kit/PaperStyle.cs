@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using Godot;
 
@@ -52,7 +53,9 @@ float reach(float much) { return much; }
 
         internal override string Cut(string svg)
         {
-            XDocument all = XDocument.Parse(svg, LoadOptions.PreserveWhitespace);
+            XDocument all;
+            try { all = XDocument.Parse(svg, LoadOptions.PreserveWhitespace); }
+            catch (XmlException) { return svg; } // whoever draws it says what is wrong with it
             HashSet<string> thin = new HashSet<string>(); // colours that end in nothing
             foreach (XElement one in all.Descendants().Where(e => e.Name.LocalName.EndsWith("Gradient")))
                 if (one.Elements().Any(stop => Number(Look(stop, "stop-opacity"), 1f) < Solid)) thin.Add((string)one.Attribute("id") ?? "");

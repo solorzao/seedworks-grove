@@ -115,15 +115,16 @@ PERSONS = {
     "running": (("begin", "end", "pause", "go-on", "plans", "wishes", "awake"), "C19",
                 "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan or a wish, and whether it keeps the computer awake"),
     "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
+    "styles": (("take",), "C19", "C19 human gates (P6): only the person chooses how their game looks, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 # What takes `--answer Q-...` in a run: the tool itself sees whether the person has said it there (factory_common.not_the_person).
 ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon"),
-            ("ticket", "more-steps"), ("models", "take")}
+            ("ticket", "more-steps"), ("models", "take"), ("styles", "take")}
 # The same for what the dashboard is asked for (shell_words.API).
 CALLS = {"gate": GATE, "request": PERSONS["request"][1:], **dict.fromkeys(
-    ("answer", "wish", "experiment", "run", "play", "program", "newer"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
+    ("answer", "wish", "experiment", "run", "play", "program", "newer", "story", "styles"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
 INSTEAD = (". This command would do it in their place. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
 ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "
@@ -312,7 +313,8 @@ class Files:
                 if self.tired():
                     return None if self.role != "builder" else self.too_many(top)
                 result = self.ask(top.rstrip("/") + below + "/" + name)
-                if result and (result[0] in NOT_BY_HAND or name.lower() in self.guard.PERSONS_PAGES) and below in whole:
+                if result and (result[0] in NOT_BY_HAND or name.lower() in (*self.guard.PERSONS_PAGES, self.guard.STYLE[1]) or below.lower().endswith(
+                        "/" + "/".join(self.guard.STAR))) and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
                 if result and result[0] == "C24" and os.path.splitext(name)[1] in (".uid", ".import") and os.path.splitext(name)[0] in files:
                     continue  # it goes with its file, which is judged itself
@@ -357,6 +359,8 @@ class Files:
             result = self.ask(one)
             if result and result[0] == "C24":
                 result = self.ask(one.rpartition("/")[0] + "/x")
+            if result and result[0] == "C3" and self.role == "human" and not self.alone:  # the style as it was committed is one that they took
+                result = None
             if result and self.role == "builder" and result[0] not in ("C12", "C16"):
                 return result[0], result[1] + " To take back a change of your own there: %s." % (SAVE % (self.ticket or "T-0001", " --put-back")), one
             if result and result[0] != "C12":

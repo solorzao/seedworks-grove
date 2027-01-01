@@ -44,6 +44,7 @@ namespace Game.Runtime
         private readonly CanvasItem _its;
         private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } } // the words of some styles have a page of their own (Kit/Front.cs)
         private float _pixels; // for one unit of the draft
+        private float _point; // pixels in whose steps all stands and moves, in a style that has such (Kit/Style.cs)
         private float _far; // the same without the camera
         private float _settled; // and that, when the textures were made
         private int _still;
@@ -117,7 +118,8 @@ namespace Game.Runtime
             }
             _far = far;
             _pixels = pixels;
-            Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
+            _point = _on is Front ? 0f : Style.Now.Point(_on.GetViewportRect().Size); // words stand where they are put
+            Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, Whole(origin));
             _share = 0f;
             _bright = false;
             Place(Vector2.Zero);
@@ -128,7 +130,7 @@ namespace Game.Runtime
         public void Far(float part)
         {
             Vector2 still = _on.GetViewportRect().Size * 0.5f - new Vector2(Runtime.Stage.W, Runtime.Stage.H) * 0.5f * _near.Scale;
-            Stage = new Transform2D(0f, _near.Scale, 0f, still.Lerp(_near.Origin, part));
+            Stage = new Transform2D(0f, _near.Scale, 0f, Whole(still.Lerp(_near.Origin, part)));
             _share = Mathf.Round(3f * Mathf.Clamp(1f - part, 0f, 1f));
             Place(Vector2.Zero);
         }
@@ -140,9 +142,12 @@ namespace Game.Runtime
             Go();
         }
 
+        private Vector2 Whole(Vector2 at) { return _point > 0f ? (at / _point).Round() * _point : at; }
+
         private void Go()
         {
             Transform2D there = Stage * There;
+            there.Origin = Whole(there.Origin);
             if (Marked) there.Origin.Y += Mark * (_bright ? -1f : Floats ? 4f : _share);
             _on.DrawSetTransformMatrix(there);
         }
@@ -354,6 +359,7 @@ namespace Game.Runtime
             if (file == null) return null;
             using BinaryReader reader = new BinaryReader(file);
             FontFile font = new FontFile { Data = reader.ReadBytes((int)file.Length), Fallbacks = new Godot.Collections.Array<Font> { ThemeDB.FallbackFont } };
+            if (Style.Now.Stepped) (font.Antialiasing, font.SubpixelPositioning) = (TextServer.FontAntialiasing.None, TextServer.SubpixelPositioning.Disabled);
             return new FontVariation { BaseFont = font, OpentypeFeatures = new Godot.Collections.Dictionary { ["tnum"] = 1 } };
         }
 

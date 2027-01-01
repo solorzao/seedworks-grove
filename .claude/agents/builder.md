@@ -58,6 +58,12 @@ Whoever comes after you reads what you write. Read no file of the game whole for
 What is new gets a file of its own, in the rules and in the view: a place, also the first one, its `PlaceView`; a lamp with its light, a figure with its moves, what is written on the screen a class of its own, or a part of the view's partial class in a file that says what it holds, VillageView.Bruno.cs. The view itself says only what comes after what. Move nothing that is there only to make a file smaller: another ticket may be at work in it.
 
 ## How it looks
+The game has a style when `Assets/STYLE.txt` is there: the person has taken it, with three pictures of it in `docs/star`, and they are the star that all of the game follows. `python tools/styles.py beside <copy>` lays them above the game as it is now: open that before you begin and before you hand off, and mend what goes another way. The kit draws in the style by itself. What you have to do is in the rules of it, that `python tools/styles.py list` prints, and never do these:
+- a word drawn into a picture of `Assets/Art` or into the world: the style goes over it, and nobody can read it. Words go through `Write`.
+- a colour of your own against those of the star: what is new takes one that is there.
+- a shader, a light or a line of your own that imitates a style, or a node that lies in front of it.
+- another style, or none, because something is hard to see in it. Make the thing larger, plainer or brighter against what is behind it, and when that does not do, say so in your answer. `Assets/STYLE.txt` and `docs/star` are the person's (C3).
+
 Before you draw or shape something of your own, open the sheet of `docs/kit` in the studio where it would be, such as `docs/kit/people.webp`, `docs/kit/houses.webp` or `docs/kit/dots.webp`: each thing that the kit makes, in a picture, with the line that makes it. `docs/kit/README.md` names them all.
 When the ticket names a picture, such as `docs/drafts/a.svg`, or `docs/drafts/place-2.svg` for one place, the game is to look like it there:
 1. See it: `python tools/drafts.py show <copy> a` makes one that you can open with Read. Read the head of `Assets/Game/Art.cs` too: it draws such pictures, and says what each needs.
