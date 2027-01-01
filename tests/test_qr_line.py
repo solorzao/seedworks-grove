@@ -71,6 +71,11 @@ class TestTheLine(PageCase):
         self.assertIn("the great moment", names[-1])
         self.assertEqual(len(names), 6)
 
+    def test_a_moment_may_have_any_name(self):
+        """Every object of JavaScript has a "constructor", and a moment of that name left the whole page undrawn."""
+        self.assertEqual(self.told('return Object.keys(taleMap(game(), game().story, () => {}, "x/").at).includes("constructor");',
+                                   LINE.replace("## The storm", "## Constructor")), True)
+
     def test_the_bracket_round_ways_in_any_order_ends_where_they_come_together(self):
         self.assertEqual(self.told('return waysOf(game().story, "she-sets-out").sort();'), ["the-mouse-asks", "the-owl-asks"])
 
@@ -87,6 +92,11 @@ class TestTheLine(PageCase):
         self.assertEqual(got[:2], [0, 0])
         sign = story.sign_of(LINE)
         self.assertEqual(got[2], [["/api/story", {"project": "demo", "sign": sign, "moment": "the-storm", "do": "say", "name": "The great storm"}]])
+
+    def test_in_another_way_what_stays_as_it_is_is_not_called_planned(self):
+        """The draft knows nothing of what is built."""
+        code = self.page.split("\nfunction wayLine(")[1].split("\n}\n")[0]
+        self.assertLess(code.index("m.state = !m.mark && g.story"), code.index("aroundIt(story)"))
 
     def test_to_take_a_moment_out_is_asked_once_more(self):
         got = self.told("""const g = game(), m = momentOf(g.story, "the-storm"); tale.open = m.id; tale.doing = ""; const acts = actsOf(g, g.story, m);
