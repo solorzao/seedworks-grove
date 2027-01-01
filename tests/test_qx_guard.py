@@ -88,6 +88,20 @@ class WhatAChoiceSays(unittest.TestCase):
 
 
 class WhatAnAgentMayLookAt(test_n_shell_guard.ShellCase):
+    def test_a_program_that_loads_the_dashboard_is_told_who_asks(self):
+        """What is called there without its page would count as the person's click."""
+        for command in ("python -c \"import sys; sys.path.insert(0, 'dashboard'); import server; server.story.change('games/pong', {})\"",
+                        "cd dashboard && python -c \"import server\"", "python -c \"from dashboard import server\""):
+            with self.subTest(command=command):
+                self.assertIn("STUDIO_ROLE=qa python", self.run_it("qa", "studio", command)[0])
+
+    def test_every_address_that_takes_a_click_is_known_to_the_guard(self):
+        """One that stood only in the dashboard would be open to every agent's command."""
+        source = (test_n_shell_guard.REPO / "dashboard" / "server.py").read_text(encoding="utf-8")
+        takes = re.findall(r'"/api/([a-z]+)": self\.', source)
+        self.assertGreater(len(takes), 9)
+        self.assertEqual(sorted(takes), sorted(test_n_shell_guard.shell_guard.CALLS))
+
     def test_who_only_reads_the_story_or_the_models_from_the_page_is_not_stopped(self):
         for command in ("curl -s 'http://127.0.0.1:8788/api/%s?project=pong&draft=story-1a'", "irm 'http://127.0.0.1:8788/api/%s?project=pong'"):
             for name in ("story", "models"):
