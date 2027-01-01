@@ -664,8 +664,8 @@ void fragment() {
             _hands.Add((a, b));
         }
 
-        public void Past(int tick) { }
-        public void Step(int tick)
+        void ILive.Past(int tick) { }
+        void ILive.Step(int tick)
         {
             float hour = Of.Now;
             foreach ((Node3D long_, Node3D short_) in _hands) { long_.Rotation = new Vector3(0f, 0f, -Mathf.Tau * (hour % 1f)); short_.Rotation = new Vector3(0f, 0f, -Mathf.Tau * hour / 12f); }
