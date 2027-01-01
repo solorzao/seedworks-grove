@@ -10,8 +10,9 @@ never breaks anything: exit 0, but where it wakes the conversation. What it want
   too, for it comes as if the person had typed it. Its last words are for the person, and nobody looks into its window: they are noted for
   the page (running.says). Those with which it only sets its bell say nothing.
 - StopFailure: its turn ended with an error, such as the usage limit. This one runs in the background ("asyncRewake") and waits: SOON,
-  then longer each time, up to LATE. It ends with 2 then, and that wakes the conversation. When that fails as well, the next one waits. Meanwhile
-  it keeps the computer awake (tools/awake.py): the dashboard's server may end in that time, and nobody starts it again before the next turn.
+  then longer each time, up to LATE, and no longer than to the end of a limit that names its time. It ends with 2 then, and that wakes the
+  conversation. When that fails as well, the next one waits. Meanwhile it keeps the computer awake (tools/awake.py): the dashboard's server may
+  end in that time, and nobody starts it again before the next turn.
 - SessionEnd: it was closed.
 - PermissionRequest: Claude Code asks in its own window, and the question stands there while this one waits. When nobody has answered
   after WAIT, it says no, never yes: whoever asked does without, the run goes on, and the log says what was left undone (`asks`, `left_undone`).
@@ -21,7 +22,9 @@ never breaks anything: exit 0, but where it wakes the conversation. What it want
   browser or the screen: a click on the dashboard is the person's.
 """
 import contextlib
+import datetime
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -33,6 +36,10 @@ WAIT = 110  # seconds. After 120 Claude Code itself ends some of its questions, 
 BELL = ("whats_next.py", "--bell")
 NO_WORK = (BELL, ("dashboard", "server.py"), ("godot_run.py", "play"))  # programs in the background that the studio does not wait for
 NOBODY = "BLOCKED [C19] Claude Code asked the person in its window"
+LIMIT = re.compile(r"(?:hit|reached) your [\w -]*limit|(?:usage|session|hour|weekly) limit", re.I)
+PAY = re.compile(r"spend limit|credit balance|out of (?:usage )?credits|out of extra usage", re.I)  # no time ends these
+ENDS = re.compile(r"(?:resets?|lifted|again)\b(?: at| on)? (?:([A-Z][a-z]{2})[a-z]* (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d\d))? ?([ap])m\b", re.I)
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 LATER = ("CronCreate", "ScheduleWakeup")
 NO_BELL = ("This conversation runs the studio, and no bell waits that would wake it. Start this in the background (run_in_background), and then "
            "end the turn: python tools/whats_next.py --bell")
@@ -75,15 +82,49 @@ def stop(running, now, call, who):
     nudged = running.read().get("nudged")
     nudged = nudged if isinstance(nudged, int) else MOST
     if nudged >= MOST:
-        running.note(only=who, state=running.FAILED, at=now, why="It came to rest without a bell that would wake it.", nudged=0)
+        running.note(only=who, state=running.FAILED, at=now, why="It came to rest without a bell that would wake it.", nudged=0, failing="", stops={})
         return None
     running.note(only=who, nudged=nudged + 1)
     return {"decision": "block", "reason": NO_BELL}
 
 
-def wait(running, who, at, failing):
+def limit_ends(said, now=None):
+    """When a limit is over that Claude Code names with its end ("resets 6pm", "resets Jan 5, 6:30pm"), in the log's form and "" when it names none.
+    It says so in the time of this computer."""
+    found, now = ENDS.search(said), now or datetime.datetime.now()
+    if not found:
+        return ""
+    month, day, hour, minute, half = found.groups()
+    try:
+        then = now.replace(hour=int(hour) % 12 + (12 if half.lower() == "p" else 0), minute=int(minute or 0), second=0, microsecond=0)
+        if month:
+            then = then.replace(month=MONTHS.index(month.lower()) + 1, day=int(day))
+            then = then.replace(year=now.year + 1) if then < now - datetime.timedelta(days=30) else then
+        elif then < now - datetime.timedelta(minutes=10):
+            then += datetime.timedelta(days=1)
+    except ValueError:
+        return ""
+    return then.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def kind_of(error, said):
+    """What has to happen before it can go on: a limit that ends by itself, or something that only the person can do, or nobody knows."""
+    if error == "billing_error" or PAY.search(said):
+        return "pay"
+    if error in ("authentication_failed", "oauth_org_not_allowed") or "/login" in said:
+        return "login"
+    return "limit" if LIMIT.search(said) else "error"
+
+
+def pause_of(running, failing, until):
+    """Seconds to the next try: as long again as it has been failing, but no longer than a minute after the end of the limit."""
+    pause = min(max(running.age(failing), SOON), LATE)
+    return min(pause, max(-running.age(until), 0) + 60) if until else pause
+
+
+def wait(running, who, at, pause):
     """Until the turn that failed at `at` is tried again. What the conversation is told then, None when the run ended or went on before."""
-    there, pause = running.window(), min(max(running.age(failing), SOON), LATE)  # as long again as it has been failing
+    there = running.window()
     while there():
         run = running.read()
         if run and (run["session"] != who or run.get("state") != running.FAILED or run.get("at") != at):
@@ -127,7 +168,7 @@ def asks(running, call, who, now):
     stands = noes.get("times", 0) >= MOST and call.get("permission_mode") not in DO_NOT_WAIT
     pause = 0 if 0 <= running.age(noes.get("at")) < WAIT else WAIT  # nobody was there a moment ago
     with contextlib.suppress(OSError):
-        running.asks(who, agent, running.name_of(call), what_of(call), "" if stands else running.later(pause))
+        running.asks(who, agent, running.name_of(call), what_of(call), "" if stands else running.later(pause), text(call.get("tool_name")))
     if stands:
         return None
     from shell_guard import NO_YES
@@ -194,11 +235,16 @@ def main():
         said = next(filter(None, (text(call.get(key)) for key in ("last_assistant_message", "error_details", "error"))), "")
         run = running.read()
         failing = run.get("failing") if 0 <= running.age(run.get("at")) < SOON else ""  # a turn that lasted longer got somewhere
-        running.note(only=who, state=running.FAILED, at=now, why=said, failing=failing or now)
+        kind = kind_of(call.get("error"), " ".join(filter(None, (said, text(call.get("error_details"))))))
+        until = limit_ends(said) if kind == "limit" else ""
+        pause = pause_of(running, failing or now, until)
+        running.note(only=who, state=running.FAILED, at=now, why=said, failing=failing or now,
+                     stops={"kind": kind, "until": until, "again": running.later(pause)})
         with awake(running):
-            return wait(running, who, now, failing or now)
+            return wait(running, who, now, pause)
     elif event == "SessionEnd":
-        running.note(only=who, state=running.ENDED, at=now, why="The conversation was closed.")
+        here = call.get("reason") in ("clear", "resume")  # somebody sits there, and has begun another one in the same window
+        running.note(only=who, state=running.ENDED, at=now, why="Another conversation was begun in its window." if here else running.CLOSED)
     return None
 
 

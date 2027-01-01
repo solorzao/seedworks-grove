@@ -2002,7 +2002,7 @@ async function poll() {
     if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
     if (live) readOut();
-    if (live) callThem();
+    if (live) callThem(); else callLost();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
     if (live && !trouble) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
@@ -2086,15 +2086,23 @@ function atWhat() {
   const going = studio.games.filter((g) => goingOn(g.slug)).map((g) => g.slug);
   return going.length ? ["Claude Code is at work on ", namesOf(going), "."] : "";
 }
+/* What Claude Code asks about in its window, by the tool that it wants to use (tools/calls.py, ASKS). */
+const MAY_IT = { Bash: "run a command", PowerShell: "run a command", Edit: "change a file", Write: "write a file", WebFetch: "read a page of the internet", WebSearch: "search the internet" };
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind)), what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
+  const { state, at, why, until, kind, tool, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind)), what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
-  if (state === "asking") return { first: true, head: "Claude Code asks you something", line: [until ? ["It asks in its own window. You can answer there until ", when(until), ". After that the studio does without it, and goes on."]
-    : "It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio. When it asks there again and again, choose the mode \u201cAuto\u201d in that window, and type there that it goes on.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
-  if (state === "failed") return { first: true, type: !paused, head: "The studio has stopped", line: ["Something went wrong", since ? " " + since : "", why ? [": ", ended(cut(why, 200))] : ".", more,
-    paused ? " You hold the studio, so it tries again only when you let it go on." : " Usually it tries again by itself within an hour. If it does not," + open] };
+  if (state === "asking") return { first: true, head: "The studio waits for your yes", line: ["Look into the window of Claude Code: may it ", wordsFor(MAY_IT, tool, "do what it asks there"), "? One click there, and it goes on.",
+    until ? [" If nobody answers by ", when(until), ", the studio does without it."] : "", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "",
+    until ? "" : " When it asks again and again, choose the mode \u201cAuto\u201d in that window.", more] };
+  if (state === "failed") {
+    const said = why ? [" Claude Code says: \u201c", own(cut(why, 200)), "\u201d."] : "", tries = Date.parse(until) > Date.now() ? " " + atTime(until) : "", over = paused ? " You hold the studio, so it tries again only when you let it go on." : "";
+    if (kind === "limit") return { first: true, head: "Your plan is used up for now", line: [paused ? "" : ["The studio goes on by itself", tries || " when your plan allows it again", ". You need not do anything. Only leave the window of Claude Code open, and this computer on."], over, more] };
+    if (kind === "login" || kind === "pay") return { first: true, type: !paused, head: "The studio needs you for a moment", line: [kind === "login" ? "Claude Code is signed out. Type /login in its window, and sign in." : "Your account with Claude has nothing left to spend. See to it in the settings there.", said, over || " Then type this in that window:", more && [more]] };
+    if (kind === "error") return { first: true, type: !paused, head: "The studio stands still for now", line: [paused ? "" : ["It tries again by itself", tries || " in a moment", "."], said, more, over || " If this goes on for hours," + open] };
+    return { first: true, type: !paused, head: "The studio has stopped", line: ["Nothing wakes it by itself.", more, paused ? " You hold it too." : " To let it go on," + open] };
+  }
   if (gone) return { first: true, type: true, head: "The studio has stopped", line: ["Claude Code was closed", since ? ", or this computer went off. The last sign came " + since : "", ".", more, paused ? " You hold it too. When you want it to go on, press \u201cLet it go on\u201d, then" + open : " To let the studio go on, open Claude Code in its folder and type this:"] };
   if (state === "silent") return { first: true, type: true, head: "Nothing is heard of the studio", line: [since ? "Its last sign came " + since + ". " : "", "Perhaps Claude Code was closed, or this computer slept.", more, (paused ? " You hold it too: nothing new begins until you let it go on." : "") + " If it stays like this," + open] };
   if (paused && ["none", "ended"].includes(state)) return { first: true, type: true, head: "You hold the studio", line: ["It does not work by itself at the moment either.", more, " When you want it to, let it go on, then" + open] };
@@ -2249,7 +2257,7 @@ const times = () => studio.games.filter((g) => !g.stopped && !g.problem).map((g)
   const said = somethingNew(g, (studio.next || []).some((x) => x.project === g.slug && ["build", "carry-on", "sort"].includes(x.kind)));
   return said && studio.games.length > 1 ? short(g.title) + ": " + said : said;
 }).filter(Boolean);
-section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: isEmpty() ? "" : awakeWords(), atIt: studio.games.some((g) => (g.making || []).some((one) => !one.stopped) && isAtIt(g.slug)), making: piecesOf(false), stuck: piecesOf(true), paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, times: goesOnNow() ? times() : [], list: (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind) && !isToldAbove(x)).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, atIt, making, stuck, paused, stands, what, waits, times, list }) => [
+section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: isEmpty() ? "" : awakeWords(), atIt: studio.games.some((g) => (g.making || []).some((one) => !one.stopped) && isAtIt(g.slug)), making: piecesOf(false), stuck: piecesOf(true), paused: theRun().paused, stands: theRun().state === "asking" && theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, times: goesOnNow() ? times() : [], list: (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind) && !isToldAbove(x)).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, atIt, making, stuck, paused, stands, what, waits, times, list }) => [
   heading("ahead", "What the studio does next"),
   making.length ? [el("p", "", atIt ? "Being made now:" : "Begun, and not done yet:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
@@ -2336,8 +2344,8 @@ function awakeSwitch({ how, state }) {
     off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour, and when it waits for a limit of your plan, after six hours.")),
     el("div", "acts", letSleep.acts)];
 }
-/* And whether this browser calls the person when something can be played, or everything waits for them. What is worth a call the server says (tools/calls.py):
-   once for each thing, and at most one in an hour. A page that was just opened only notes the last one: whoever opens it sees what is there. */
+/* And whether this browser calls the person when something can be played, everything waits for them, or the studio stands. What is worth a call the server says
+   (tools/calls.py): once for each thing, and at most one in an hour. That they want none, or none at night, the server knows too, for the phone. A page that was just opened only notes the last one: whoever opens it sees what is there. */
 const CALLS = "seedworks-grove/calls", CALLED = "seedworks-grove/called", PHONE = "phone/away";
 /* Why none reached the phone, as Claude Code says it, and what that asks for. */
 const PHONE_NEEDS = { "Remote Control inactive": "For your phone, Remote Control has to be active in Claude Code.", "mobile push is disabled in /config": "For your phone, mobile push has to be switched on in Claude Code, under /config." };
@@ -2348,7 +2356,9 @@ function wantCalls(yes) {
   wantsCalls = yes;
   try { localStorage.setItem(CALLS, yes ? "yes" : "no"); } catch (e) { /* see above */ }
   redraw("plans");
+  setCalls(yes ? "calls-on" : "calls-off");
 }
+const setCalls = (how) => send("/api/run", { do: how }, { where: () => byId("plans"), lost: "Look here again when the page is connected.", done: () => {} });
 async function askForCalls() {
   if (mayCall() === "default") await Notification.requestPermission();
   wantCalls(mayCall() !== "default");  // closed without an answer: the button asks again
@@ -2356,10 +2366,27 @@ async function askForCalls() {
 }
 /* Shuts what stands over the page, and waits until it has given the focus back to where it was opened from. */
 function shut(box, how = () => box.close()) { return box.open ? new Promise((done) => { box.addEventListener("close", done, { once: true }); how(); }) : null; }
+/* Somebody sits at this page: then it says by itself how things are, and no message is needed. A page that lies open in front of nobody is none. */
+let touched = Date.now();
+for (const sign of ["pointermove", "pointerdown", "keydown", "wheel"]) document.addEventListener(sign, () => { touched = Date.now(); }, { passive: true });
+const inFront = () => document.visibilityState === "visible" && document.hasFocus() && Date.now() - touched < 12e4;
+/* No answer comes to this page any more, and the studio was at it: then its window was closed, for the server of this page ends with it. */
+let lostAt = 0;
+function callLost() {
+  lostAt = lostAt || Date.now();
+  const { quiet, on } = (studio || {}).call || {}, hour = new Date().getHours();
+  if (Date.now() - lostAt < 12e4 || !studio || on === false || quiet && (hour >= 22 || hour < 8) || theRun().paused || !["working", "resting", "asking"].includes(theRun().state)) return;
+  lostAt = Infinity;  // once, until an answer comes
+  tellThem("lost/" + theRun().at, "The studio does not answer this page any more. Look at the window of Claude Code. If it is closed, open it in the studio folder and type /run-studio.");
+}
 function callThem() {
+  lostAt = 0;
   const { id, text, game: slug, card } = studio.call || { id: "" }, known = lastCall === null || lastCall === id;
   lastCall = id;
-  if (known || !id || !wantsCalls || mayCall() !== "granted") return;
+  if (!known && id && studio.call.on !== false) tellThem(id, text, slug, card);
+}
+function tellThem(id, text, slug = "", card = "") {
+  if (!wantsCalls || mayCall() !== "granted" || inFront()) return;
   try {  // another tab of this page may have said it already
     if (localStorage.getItem(CALLED) === id) return;
     localStorage.setItem(CALLED, id);
@@ -2379,18 +2406,21 @@ function callThem() {
     if (w) openCard(keyOf(w)); else toOpen("instant");
   };
 }
-function callSwitch({ wants, may, phone }) {
-  const on = wants && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, and only while this page is open in a tab.";
-  return [el("h3", "", "Tell me when there is something to play or to answer"),
+let letQuiet = null;
+function callSwitch({ wants, may, phone, quiet, heard }) {
+  const on = wants && heard && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, or once more when the studio stands, and only while this page is open in a tab.";
+  if (!letQuiet || letQuiet.now !== quiet) letQuiet = Object.assign(writer("btn small", "calls/quiet", quiet ? "At any hour again" : "Not between 10 pm and 8 am", () => setCalls(quiet ? "quiet-off" : "quiet-on")), { now: quiet });
+  return [el("h3", "", "Tell me when there is something to play or to answer, or when the studio stands"),
     el("p", "", may === "never" ? "This browser cannot show messages of this page."
-      : on ? "This browser shows you a message when there is something new to play, or when everything waits for your answer. " + always
+      : on ? "This browser shows you a message when there is something new to play, when everything waits for your answer, or when the studio stands still. " + always
       : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page and allow \u201cnotifications\u201d there, or look for that word in the settings of the browser. Then load the page again."
-      : "You need not look in again and again: this browser can show you a message when there is something new to play, or when everything waits for your answer. " + always + " The browser asks you first whether this page may do that."),
-    may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me")),
+      : "You need not look in again and again: this browser can show you a message when there is something new to play, when everything waits for your answer, or when the studio stands still. " + always + " The browser asks you first whether this page may do that."),
+    quiet && (on || may === "never") ? el("p", "", "Between 10 pm and 8 am it stays silent, on your phone too. What comes up in the night it tells you at eight.") : null,
+    may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me"), on ? letQuiet : null),
     phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
       el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null];
 }
-section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone } } : null, ({ at_once, wishes, awake, calls }) => {
+section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone, quiet: !!studio.call.quiet, heard: studio.call.on !== false } } : null, ({ at_once, wishes, awake, calls }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
@@ -3599,7 +3629,9 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   /* On a wide screen the hills go on to both sides as in a mirror. */
   const hills = shape("svg", { class: "hills", viewBox: "-3200 0 8000 130", "aria-hidden": "true" },
     ["translate(-3198)", "translate(1) scale(-1 1)", "translate(3198)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
-  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, sketchWords(), awayWords(), studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)], skyDo()), air, trees)];
+  const news = [sketchWords(), awayWords()], how = [studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)], skyDo()];
+  const stops = !!(runStands() || {}).first && studio.games.length > 0;  // what is the matter and what to do about it stand side by side
+  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, stops ? [how, news] : [news, how]), air, trees)];
 });
 // ==== the story as a line with branches ====
 /* What tools/story.py lays out (1.4 of docs/plans/2027-01-01-a-story-line-and-a-room-for-models.md): `x` of a moment is its column, `y` its row, and 0 the line
