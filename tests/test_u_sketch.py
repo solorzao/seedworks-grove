@@ -63,6 +63,16 @@ namespace Game.Sim { public static class StandIn {
     public static int Points(ISimulation game) { return ((Dot)game).Went; } } }"""
 
 
+WHOLE = "\x89PNG\r\n\x1a\n and IEND\xaeB`\x82".encode("latin-1")
+
+
+def pictures(copy, **its):
+    """Lay what a picture of the game leaves in the copy: pictures(copy, look=WHOLE, film=...)."""
+    (copy / ".studio").mkdir(exist_ok=True)
+    for name, raw in its.items():
+        (copy / ".studio" / (name + ".png")).write_bytes(raw)
+
+
 def said_by(do, *words):
     """(exit code, all that was printed) of a tool."""
     said = io.StringIO()
@@ -380,7 +390,7 @@ class CopyTests(Repos):
         copy = self.made()
         code, said = self.done()
         self.assertEqual((1, True), (code, "no picture of it is there" in said), said)
-        write(copy / ".studio", {"look.png": "x"})
+        pictures(copy, look=WHOLE)
         write(copy, {"Assets/Game/New.cs": "x\n"})
         code, said = self.done()
         self.assertEqual((1, True), (code, "is saved" in said), said)
@@ -399,13 +409,22 @@ class CopyTests(Repos):
         self.assertTrue(there["done"])
         self.assertIn("T-0003 is there to be played: ", said_by(sketch.main, "show", "--project-dir", self.game)[1])
 
+    def test_a_picture_or_a_film_that_was_cut_off_in_the_middle_never_counts(self):
+        copy = self.made()
+        for its in (dict(look=WHOLE[:-4], film=WHOLE), dict(look=WHOLE, film=WHOLE[:-4]), dict(look=b"", film=WHOLE)):
+            pictures(copy, **its)
+            code, said = self.done()
+            self.assertEqual((1, True), (code, "was cut off in the middle" in said), said)
+        pictures(copy, film=WHOLE, look=WHOLE)
+        self.assertEqual(0, self.done()[0])
+
     def test_what_its_builder_had_to_choose_is_read_line_by_line_and_comes_to_the_page(self):
         copy = self.made()
         self.assertEqual([], sketch.assumed(copy))
         write(copy, {sketch.ASSUMED: "\ufeff- A round  ends after a minute.\r\n\r\n* The mouse <b>steers</b>.\n" + "More.\n" * 9})
         self.assertEqual(["A round ends after a minute.", "The mouse <b>steers</b>.", "More.", "More.", "More."], sketch.assumed(copy))
         self.assertEqual([], studio_view._sketch(self.game, [])["assumed"], "while it is made nobody can play it")
-        write(copy / ".studio", {"look.png": "x"})
+        pictures(copy, look=WHOLE)
         self.yes("save", "T-0003", "-m", "More")
         self.assertEqual(0, self.done()[0])
         self.assertEqual("A round ends after a minute.", studio_view._sketch(self.game, [])["assumed"][0])
@@ -422,7 +441,7 @@ class CopyTests(Repos):
     def test_remove_takes_the_copy_of_one_that_is_done_and_leaves_its_branch(self):
         copy = self.made()
         self.no("remove", "T-0003", says="Not landed")
-        write(copy / ".studio", {"look.png": "x", "film.png": "x"})
+        pictures(copy, look=WHOLE, film=WHOLE)
         self.assertEqual(0, self.done()[0])
         self.yes("remove", "T-0003")
         self.assertFalse(copy.exists())

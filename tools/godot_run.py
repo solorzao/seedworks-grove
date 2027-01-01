@@ -1844,6 +1844,23 @@ def film_in(path):
     return dict(zip(("moments", "across", "rate"), map(int, found.groups()))) if found else None
 
 
+def whole(path):
+    """Is this a PNG from its first sign to its last? One that was cut off in the middle has no end."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return False
+    return raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB`\x82")
+
+
+def _lay(raw, file, began):
+    """Write a picture at one go: the page would show also the half of it, and never ask again."""
+    new = file.with_name(file.name + ".new")
+    new.write_bytes(raw)
+    os.utime(new, (began, began))  # as old as the game that it shows: that may have been changed since (tools/ticket.py)
+    records._past_a_meeting(lambda: new.replace(file))
+
+
 def _is_film_of(path, of):
     with contextlib.suppress(OSError), open(path, "rb") as f:
         return bool(of) and b" " + of.encode() in f.read(100)
@@ -1909,20 +1926,15 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             file.parent.mkdir(parents=True, exist_ok=True)
             if (alone or file == game / LOOK) and (film or not _is_film_of(game / FILM, of)):  # one of the very same game stays
                 records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
-            shutil.copyfile(work / "picture.png", file)
-            os.utime(file, (began, began))  # as old as the game that it shows: that may have been changed since (tools/ticket.py)
+            _lay((work / "picture.png").read_bytes(), file, began)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
             report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
             if alone:
-                shutil.copyfile(work / "fullest.png", alone)
-                os.utime(alone, (began, began))
+                _lay((work / "fullest.png").read_bytes(), alone, began)
                 report(f"Saved: {alone} (after tick {_FULLEST.findall(ran.out)[0]} alone)")
             if film and (work / "film.png").is_file():
-                new = (game / FILM).with_suffix(".new")  # the page would show also the half of it, and never ask again
-                new.write_bytes(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of))
-                os.utime(new, (began, began))
-                records._past_a_meeting(lambda: new.replace(game / FILM))
+                _lay(as_film((work / "film.png").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, came) if ran.code is None or missing else None

@@ -82,7 +82,7 @@ experiment_ref="E-0001")`): the command line offers neither the kind nor the ref
 out when there is no experiment.
 
 A sixth kind, `sketch`, is the first sketch of a game: something to play before there is a plan. Only tools/sketch.py makes it. Its
-`done` means that it is there to be played, and is refused while something in its copy is not saved, or no picture of it lies there,
+`done` means that it is there to be played, and is refused while something in its copy is not saved, or no whole picture of it lies there,
 or something in it was changed after that. Its film may come later, or not at all: drawing one without a graphics card takes minutes.
 
 C28: `--part` labels the ticket with one part of the game map (catalog/game-map.json), written
@@ -566,10 +566,12 @@ def _nothing_to_play(project_dir, tid):
         wrong = "no picture of it is there, so nobody has seen it yet"
     else:
         since = seen.stat().st_mtime
+        half = next((name for name in (godot_run.LOOK, godot_run.FILM) if (copy.game / name).is_file() and not godot_run.whole(copy.game / name)), None)
         changed = [path for path in (copy.game / "Assets").rglob("*") if path.suffix in DRAWN and path.stat().st_mtime > since]
-        if not changed:
+        if not changed and not half:
             return None
-        wrong = "%s was changed after its picture was made, so it shows an older one" % changed[0].relative_to(copy.game).as_posix()
+        wrong = ("%s was changed after its picture was made, so it shows an older one" % changed[0].relative_to(copy.game).as_posix() if changed else
+                 "%s was cut off in the middle, so it has to be made once more" % half)
     return "%s:  python tools/sketch.py try %s\nand then the line that this gives." % (wrong, fc.typed(copy.game))
 
 
