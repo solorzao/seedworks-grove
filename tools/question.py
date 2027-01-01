@@ -69,6 +69,12 @@ A choice may be a way the story of the game could go: in a field with "into": "d
 {"id": "a", "label": "The light that was lent", "means": "Quiet, and a little sad", "text": "Four or five short sentences."}. The page shows it
 below the label, and `write` puts the label and the text there. A page that has no such heading yet, in an older game, gets it with the answer.
 
+A choice may be another way for the story that stands in docs/story.txt: {"id": "a", "label": "The lamp goes out", "means": "The storm is hers now. The quiet
+walk before it is lost", "story": "docs/drafts/story-1a.txt", "decides": ["take-story story-1a"]}. The draft is a whole story in the form of tools/story.py,
+it is sound, and no other than the story that is there. All such choices stand in one field, which goes to no page, and the last choice is
+{"id": "none", "label": "Leave it as it is"}. The page draws the line of each. The click lays the draft in (tools/story.py take), words alone do not. An answer counts
+for the drafts as they were, and for the story as it was: what the person has changed in it since then is not lost to a draft that knows nothing of it.
+
 The further places of a game with several are shown before they are built, in one row: a field for each, {"id": "forest", "picture":
 "docs/drafts/place-2.svg"}, which takes its name and its sentences out of the picture (tools/drafts.py), so that the page of the person says what the
 card said. The first place is {"id": "village", "label": "The village", "help": "...", "picture": "game"}: the game as it looks now. Each has room for
@@ -89,6 +95,7 @@ A choice may say itself what the click does, so that no agent writes down for th
   done                                      and a ticket of the kind `playtest`, as tools/ticket.py does it
   give-up                                   and a ticket, the draft of a request, or an experiment that is not in the game
   more-steps                                and a ticket that somebody builds: as many tool calls again for it (C14), and no limit of the studio changes
+  take-story                                and a draft, story-1a, which the same choice names in `story`
 That is all there is, and only for the game that is asked about. `ask` puts the things into `about`, and a sentence below the field about what is hard to
 take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. For the rest the page says once, beside
 Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
@@ -145,11 +152,13 @@ PLACES, GAME = "docs/design.md#Places", "game"  # where the places go that they 
 WORLD = "With \"%s\" each place is built like its picture, when you have played the first one and said yes to it. What stands below the pictures comes " \
     "onto the page of your game. Where you have written something, that place alone is drawn again first, and you see it here."
 LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
+LINE, WAY = "docs/story.txt", re.compile(r"docs/drafts/(story-[1-9][0-9]{0,2}[a-z])\.txt")  # the story as a line of moments, and another way for it (tools/story.py)
+ADDED = re.compile(r"\s*(?:talk|reached|piece|picture)\s*:", re.I)  # lines of it that the studio fills in: with another one nothing else happens in the story
 FIRST, YES = "concept", "approve"  # the only stage that a form decides about, and the only decision
 DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
 
 # What a choice can do: the verb, what it is about, and how the person reads it. In this order it is done: a part is done when its work is over
-DEEDS = (("give-up", "TRE", "the studio gives up %s"), ("more-steps", "T", "the studio may take as many steps again as each piece gets for %s"),
+DEEDS = (("take-story", "S", "your story goes %s"), ("give-up", "TRE", "the studio gives up %s"), ("more-steps", "T", "the studio may take as many steps again as each piece gets for %s"),
          ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
          ("done", "P", "this is done for this stage: %s"))
@@ -280,7 +289,7 @@ def problems_of(spec, game_dir=None):
             if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish") and field.get("into") != STORY:
                 out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names, or is a story in a field with \"into\": \"%s\""
                            % (name, c["id"], STORY))
-        out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir) + _wrong_place(field, game_dir)]
+        out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir) + _wrong_place(field, game_dir) + _wrong_ways(field, choices, game_dir)]
         if len(set(known)) != len(known):
             out.append("%s: two of its choices have the same id" % name)
         if field.get("suggest", "") not in ("", *known):
@@ -300,6 +309,8 @@ def problems_of(spec, game_dir=None):
         out.append("two fields have the same id")
     if sum(isinstance(f, dict) and bool(f.get("gate")) for f in fields) > 1:
         out.append("only one field can have 'gate'")
+    if sum(isinstance(f, dict) and any(isinstance(c, dict) and c.get("story") for c in f.get("choices") or [] if isinstance(f.get("choices"), list)) for f in fields) > 1:
+        out.append("a game has one story, so only one field can have ways for it")
     some, yes = [f["picture"] for f in fields if isinstance(f, dict) and f.get("picture")], [f for f in fields if isinstance(f, dict) and f.get("into") == PLACES]
     if bool(some) != bool(yes) or len(yes) > 1 or len(set(map(str, some))) != len(some) or some == [GAME]:
         out.append("the pictures of the places, each another one, and one field with \"into\": \"%s\" for the yes to them belong together" % PLACES)
@@ -313,8 +324,8 @@ def problems_of(spec, game_dir=None):
 
 
 def _kind(thing):
-    """"T", "R", "E" for an id, "P" for a part of the map."""
-    return thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
+    """"T", "R", "E" for an id, "S" for another way for the story, "P" for a part of the map."""
+    return "S" if WAY.fullmatch("%s/%s.txt" % (drafts.FOLDER, thing)) else thing[0] if records.is_ticket_id(thing) or records.is_request_id(thing) or records.is_experiment_id(thing) else "P"
 
 
 def _deed(text):
@@ -404,6 +415,50 @@ def _wrong_pictures(field, choices, game_dir):
     return list(dict.fromkeys(out))
 
 
+def _theirs(text):
+    """What of a story is the person's: all but the lines that the studio fills in, and how it is spaced."""
+    return "\n".join(" ".join(line.split()) for line in text.lstrip("\ufeff").splitlines() if line.strip() and not ADDED.match(line))
+
+
+def wrong_way(game_dir, name):
+    """What is wrong with a draft of the story, in sentences: nobody is asked about one that cannot be read, or that changes nothing."""
+    import story
+    file, there = shown_file(game_dir, name), shown_file(game_dir, LINE)
+    if file is None or there is None:
+        return ["%s is not there" % (LINE if there is None else name)]
+    text = records.read_text(file)
+    found = story.read(text) if len(text.encode("utf-8", "replace")) <= story.MOST_BYTES else {"moments": [], "wrong": [(1, "it is too long")]}
+    wrong = ["line %d: %s" % (line, said) for line, said in found["wrong"][:5]] or ([] if found["moments"] else ["there is no moment in it"])
+    return wrong or (["it is the story that is there already"] if _theirs(text) == _theirs(records.read_text(there)) else [])
+
+
+def _wrong_ways(field, choices, game_dir):
+    """What is wrong with the ways for the story that a field offers, in sentences."""
+    choices = [c for c in choices if isinstance(c, dict)]
+    ways = [c for c in choices if c.get("story", "") != ""]
+    takes = [one for c in choices for one in _deeds_of(c) if one and one[0] == "take-story"]
+    if not ways:
+        return ["'take-story' needs the draft in the same choice: \"story\": \"%s/%s.txt\"" % (drafts.FOLDER, takes[0][1])] if takes else []
+    out, names = [], [c["story"] if isinstance(c["story"], str) else "" for c in ways]
+    for c, name in zip(ways, names):
+        of = WAY.fullmatch(name)
+        if of is None:
+            out.append("'story' must name a draft such as \"%s/story-1a.txt\"" % drafts.FOLDER)
+        elif c.get("decides") != ["take-story " + of[1]]:
+            out.append("the choice %r shows %s, so its click takes that and nothing else: \"decides\": [\"take-story %s\"]" % (c.get("id"), name, of[1]))
+        elif game_dir is not None:
+            out += ["%s: %s" % (name, said) for said in wrong_way(game_dir, name)]
+    if [c for c in choices if c not in ways] != choices[-1:] or choices[-1].get("id") != NONE:
+        out.append("the last choice, and no other, leaves the story as it is: {\"id\": \"%s\", \"label\": \"Leave it as it is\"}" % NONE)
+    if len(takes) != len(ways) or len(set(names)) != len(names):
+        out.append("each way is another draft, and only a choice with a draft takes one")
+    if field.get("into"):
+        out.append("a way for the story goes to no page. Leave 'into' out")
+    if not out and game_dir is not None and len({_theirs(records.read_text(shown_file(game_dir, name))) for name in names}) != len(names):
+        out.append("two of the ways are the same story")
+    return list(dict.fromkeys(out))
+
+
 def _has_pictures(field):
     return any(c["picture"] for c in field["choices"])
 
@@ -413,11 +468,16 @@ def pictures(question):
     return [one["picture"] for f in question["fields"] for one in (f, *f["choices"]) if one["picture"] not in ("", GAME)]
 
 
+def ways(question):
+    """The drafts of the story that a question offers."""
+    return [c["story"] for f in question["fields"] for c in f["choices"] if c["story"]]
+
+
 def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "decides", "outcome")}, id=c["id"], label=c["label"])
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "story", "decides", "outcome")}, id=c["id"], label=c["label"])
                    for c in f.get("choices", [])]
         yes = next((c["label"] for c in choices if c["decides"] == YES or f.get("into") == PLACES and c["id"] == "yes"), "")
         fields.append({"id": f["id"], "label": f["label"], "help": (WORLD if f.get("into") == PLACES else DECIDES) % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
@@ -446,18 +506,32 @@ def _print_of(game_dir, name):
     if file is None:
         return ""
     text = records.read_text(file)
+    if name == LINE or WAY.fullmatch(name):  # which ticket builds a moment is filled in while the question is open
+        return records.fingerprint(_theirs(text))
     return records.fingerprint(records.split_front_matter(text)[1].strip() if records.is_ticket_id(file.stem) else text)
+
+
+def _by_themselves(question):
+    """Have they changed their story themselves since this was asked? Then the story beside a plan is theirs all the more, and the plan follows."""
+    return any(e.get("type") in ("story.changed", "story.taken") and (e.get("project"), e.get("actor")) == (question["project"], "human")
+               and (e.get("ts") or "") > question["asked"] for e in fc.read_log(tool_calls=False, quietly=True)[0])
+
+
+def _drawn_from(question):
+    """The ways for the story that a question offers, and the story that they were drawn from."""
+    return [*ways(question), LINE] if ways(question) else []
 
 
 def changed(question):
     """The names of the texts and pictures of a question that are not what they were when it was asked."""
     import running  # here: a program that only asks needs none of it
-    shown = question["show"] + pictures(question)
+    shown = question["show"] + pictures(question) + _drawn_from(question)
     if "%s plan" % question["project"] in map(records.one_line, question["about"]) and running.plans_at_once() is not None:
         shown = [name for name in shown if not records.is_ticket_id(Path(name).stem)]  # a ticket changes while it is built, before their yes
     try:
         home = _home(question["project"]) if shown else None
-        return [name for name in shown if question["texts"].get(name) != _print_of(home, name)]
+        lost = [name for name in shown if question["texts"].get(name) != _print_of(home, name)]
+        return lost if LINE not in lost or ways(question) or not _by_themselves(question) else [name for name in lost if name != LINE]
     except (Refused, OSError):  # nobody can read them now
         return shown
 
@@ -676,6 +750,8 @@ def _decision(question, answers):
 def _name_for(verb, thing, home):
     """What the person knows a thing by. Raises Refused when it is not there, or when no click can do this to it."""
     kind, wrong, name, too = _kind(thing), None, "", []
+    if kind == "S":  # the draft itself was looked at with the choice that names it (_wrong_ways)
+        return "the way that you have chosen"
     if kind == "P":
         import map_schema  # here, as those below: they import this file
         part = map_schema.part_by_id(map_schema.load_map(), thing)
@@ -768,7 +844,9 @@ def _can_be_done(spec, home):
 
 def passed_over(question, thing):
     """Could a click in this form decide about the thing, and did the person click something else and write nothing? Then no --answer makes it
-    their word: a "Not yet" is no yes."""
+    their word: a "Not yet" is no yes. A way for their story is taken by the click on it alone, whatever they write."""
+    if _kind(thing) == "S":
+        return ("take-story", thing) not in _clicked(question)
     return any(thing == one for f in question["fields"] for _, one in _by_thing(f)) and not any(thing == one for _, one in _clicked(question)) \
         and not any(one["words"].strip() for one in question["answers"].values())
 
@@ -796,6 +874,8 @@ def _not_yet(question):
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         since = since or e.get("type") == "question.answered" and data.get("question") == question["id"]
         if since and e.get("project") == question["project"] and e.get("actor") == "human":
+            if e["type"] in ("story.changed", "story.taken"):  # also their own change since then: the draft knows nothing of it
+                own.update(one for one in left if one[0] == "take-story")
             part = {"map.marked": "mark", "map.done": "done", "map.reopened": "done"}.get(e.get("type"))
             if part and data.get("answer") != question["id"]:
                 own.add((part, data.get("part")))
@@ -814,6 +894,8 @@ def _not_yet(question):
         if kind == "T":
             meta = records.split_front_matter(records.read_text(home / "tickets" / (thing + ".md")))[0]
             return meta.get("given_up") == "yes" if verb == "give-up" else verb == "done" and meta.get("stage") == "done"  # each click for more steps counts
+        if kind == "S":
+            return _print_of(home, LINE) == question["texts"].get("%s/%s.txt" % (drafts.FOLDER, thing))
         one = records.read_json(home / ("requests" if kind == "R" else "experiments") / (thing + ".json"))[0]
         return isinstance(one, dict) and one.get("status") == ("rejected" if kind == "R" else "abandoned")
     return [(verb, thing) for verb, thing in left if (verb, thing) not in own and _topic(verb, thing) not in own and not _safely(stands, verb, thing)]
@@ -844,7 +926,9 @@ def _act(question):
         if time.monotonic() - began >= records.LOCK_WAIT:
             break
         kind = _kind(thing)
-        if verb == "more-steps":
+        if kind == "S":
+            _safely(lambda: _take_story(question, home, thing))
+        elif verb == "more-steps":
             _safely(lambda: ticket.more_steps(home, thing, answer=qid))
         elif kind == "T":
             _safely(lambda: ticket.move_ticket(home, thing, "done" if verb == "done" else "blocked", give_up=verb == "give-up", answer=qid))
@@ -863,6 +947,15 @@ def _act(question):
         else:
             _safely(lambda: (game_map.done if verb == "done" else game_map.reopen)(home, thing, answer=qid))
     return _not_yet(question)
+
+
+def _take_story(question, home, thing):
+    """Lay the way in that they have clicked, as long as it and the story are still those that they have seen."""
+    import story
+    lost = [name for name in ("%s/%s.txt" % (drafts.FOLDER, thing), LINE) if question["texts"].get(name) != _print_of(home, name)]
+    if lost:
+        raise Refused("%s is not what the person has seen any more, so nothing was taken. Draw the ways anew, and ask anew" % lost[0])
+    story.take(home, thing, answer=question["id"])
 
 
 def _about_it(question, verb, thing):
@@ -1098,7 +1191,7 @@ def ask(project, spec, game_dir=None):
         if other:
             raise Refused("%s asks for the same place on their page, and %s" % (other["id"], "is still open" if other["state"] == OPEN else
                           "its answer does not stand there yet: python tools/question.py write %s" % other["id"]))
-        texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec)}
+        texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec) + _drawn_from(spec)}
         if any(map(_has_pictures, spec["fields"])):  # `now` is not all that stands there, so its fingerprint says whether that is still the same
             texts[LOOK] = records.fingerprint(_look_of(_page(game_dir, LOOK.partition("#")[0])[1]))
         qid = new_id("Q", project, spec["title"])
@@ -1361,6 +1454,7 @@ def tell(question):
             lines.append("- %s%s" % (f["label"], " [%s]" % " | ".join(c["label"] for c in f["choices"]) if f["choices"] else ""))
             lines += [line for c in f["choices"] for line in _in_full("the text of '%s'" % c["label"], c["text"])]
             lines += ["    the picture of '%s': %s" % (c["label"], c["picture"]) for c in f["choices"] if c["picture"]]
+            lines += ["    the way of '%s': %s" % (c["label"], c["story"]) for c in f["choices"] if c["story"]]
         other = changed(question)
         if other:
             lines.append("No answer to it counts any more, for this has changed since it was asked: %s. Take it back, then ask anew: %s"
