@@ -234,7 +234,7 @@ class TestThePage(Room, PageCase):
         self.assertIn('key = (version) => "model/" + slug + "/" + m.id + "/" + version;', self.page)
         self.assertIn('const keepIt = () => { keepNote(its.key(), now.words || now.pins.length ? JSON.stringify(now) : "");', self.page)
         send = self.page.split("  const sendAll = async () => {")[1].split("\n  };\n")[0]
-        self.assertLess(send.index("return focusOn("), send.index("return say("))
+        self.assertLess(send.index("if (!pins.ready()) return;"), send.index("return say("))
 
     def test_to_take_an_older_one_is_a_wish_and_decides_nothing(self):
         bench = self.page.split("\nfunction benchOf(")[1].split("\n}\n")[0]

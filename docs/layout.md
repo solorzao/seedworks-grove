@@ -261,6 +261,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/land.png` | `tools/godot_run.py` (`land`) | a land that one walks on, from above, with a line every ten metres, for the agent who asked. Not in git |
 | `<game>/.studio/sounds.png` | `tools/godot_run.py` (`sounds`) | every sound of the game drawn: how loud, and how high, for the agent who asked. Not in git |
 | `<game>/.studio/models/models.json`, `<game>/.studio/models/<id>/` | `tools/models.py` (`list`, `show`) | what the game is made of, and of each its sides (`turn.webp`), its ways (`poses.webp`) or its sound (`sound.wav`), for the page. Made again only for what has changed. Not in git |
+| `<game>/.studio/pointed/<W-id>.webp` | the dashboard (`POST /api/wish`, `kind`: `picture`) | the picture of the game at which the person pointed, with their numbers on it, for the agents who take up that wish (`tools/wish.py show` names it). Also `.jpg`, where the browser writes no WebP. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
@@ -363,7 +364,7 @@ One JSON object per line:
 | `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences) |
 | `story.taken` | `tools/story.py` | the person took another way for the story (C3) | `draft`, `differs` (each moment that is `new`, `changed`, `moved` or `gone`) |
 | `story.drawn` | `tools/story.py` | `add`: the studio filled in what it knows of a moment | `moment`, `added` |
-| `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`), `text`, `title`, `about` |
+| `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`, `story`, `model`, `picture`), `text`, `title`, `about`, with a picture also `shows`: which moment of the game is to be seen on it |
 | `wish.taken` | `tools/wish.py` | `take`: what becomes of it. The newest counts | `wish`, `answer` |
 | `plans.set` | `tools/running.py` | the person decided for all games whether a run begins with a plan before their yes to it (C19). The last one counts, and without one it asks first | `at_once` (true or false) |
 | `wishes.set` | `tools/running.py` | the same for what they wish in their own words: whether it goes into work without a second yes | `at_once` (true or false) |
@@ -415,7 +416,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
-| `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB |
+| `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB. About a picture of the game (`kind`: `picture`, `about`: `picture now`, `picture T-0003`, `picture draft` or `picture story/<moment>`) the same, with `at`, when it was made, and `second`, how far its film had come |
 | `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`) |
 | `POST /api/story` | one change of theirs in the story of a game (C3, through `tools/story.py`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |

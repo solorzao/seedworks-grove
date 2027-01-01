@@ -1052,15 +1052,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _about_picture(self, game_dir, project, body):
         """What they have pointed at on a picture of their game. Which moment of the game it is, the studio looks up itself."""
+        about = body.get("about", "")
         pins, seen, at, second = _pins(body.get("pins", [])), body.get("picture", ""), body.get("at", ""), body.get("second")
-        picture, which = _seen_by_them(seen) if seen else None, body.get("about", "").partition(" ")[2]
+        picture, which = _seen_by_them(seen) if seen else None, about.partition(" ")[2]
         if pins is None or seen and not picture:
             return 400, {"error": "invalid " + ("pins" if pins is None else "picture")}
         if not _is_text(at) or not re.fullmatch(r"[0-9TZ:.+-]{0,40}", at):
             return 400, {"error": "invalid at"}
         if second is not None and (not isinstance(second, (int, float)) or isinstance(second, bool) or not 0 <= second < 3600):
             return 400, {"error": "invalid second"}
-        shows = studio_view.seen_on(game_dir, which, at, second) if game_dir and wish.ABOUT.fullmatch(body["about"]) else None
+        shows = studio_view.seen_on(game_dir, which, at, second) if game_dir and about.startswith("picture ") and wish.ABOUT.fullmatch(about) else None
         if shows is None:
             return 409, {"ok": False, "reason": "This picture is not there any more. Point at a newer one."}
         return self._said_with(pins, picture, game_dir / wish.POINTED, project, body, shows)

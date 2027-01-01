@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Point at anything you see in your game: on its large picture, an older one or a moment of its film, set numbered pins, say a few words to each, and the studio sees exactly what you mean.
 - The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.
 - See what your game is made of: every person, animal, house, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - A game that was begun earlier goes on under the newest studio: its first piece begins although its picture has letters of its own, and films of a played round work again.

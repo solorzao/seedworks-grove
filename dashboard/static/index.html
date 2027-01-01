@@ -1081,7 +1081,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .on-it { cursor: crosshair; }
 .on-it canvas { display: block; width: 100%; height: auto; border: var(--line-calm); border-radius: var(--r-sm); background: var(--ink); }
 .points .spots { position: absolute; inset: 0; }
-@container (max-width: 480px) { .points { margin-inline: -28px; } .on-it canvas { border-inline: 0; border-radius: 0; } }  /* as wide as a phone lets it be */
+@container (max-width: 480px) { .points { margin: -20px -28px 0; } .on-it canvas { border-width: 0 0 1.5px; border-radius: 0; } }  /* as wide as a phone lets it be */
 @container (min-width: 780px) { .pointing { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 24px; } }
 .pins { display: grid; gap: 8px; }
 .pins li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
@@ -2324,7 +2324,8 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   if (g && !g.picture && g.chosen) {  // there is nothing to see of it yet but the picture that the person has chosen
     const its = place + "/" + g.slug + "/", key = its + "draft/" + g.chosen.name + g.chosen.at;
     if (!has(shots, key)) shots[key] = sketch(g.slug, g.chosen.name, "The picture that you chose for " + g.title, g.chosen.at);
-    return el("figure", "look", shots[key], el("figcaption", "", "This is how it is to look"));
+    return el("figure", "look", shots[key], el("figcaption", "", el("span", "", "This is how it is to look"),
+      place === "grove" ? pointer(g.slug, { which: "draft", at: g.chosen.at, name: "The picture that you chose", seen: seenOf(shots[key]) }) : null));
   }
   if (!g || !g.picture) return null;
   const its = place + "/" + g.slug + "/", key = its + (ofSketch ? "sketch/" : "") + g.picture + (g.film ? "/film" : "");
@@ -2339,7 +2340,8 @@ function lookOf(g, place = "grove", first = false) {  // first: that of the sket
   }
   const [img, film] = shots[key];
   if (film) film.say();
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)), film && film.again, film && film.save));
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", ofSketch ? "The first sketch" : "As it looked " + atTime(g.picture)),
+    place === "grove" ? pointer(g.slug, { which: ofSketch ? s.ticket : "now", at: g.picture, name: ofSketch ? "The first sketch" : "The game as it is now", seen: seenOf(img, film) }) : null, film && film.again, film && film.save));
 }
 
 /* ---- the game itself, large, and how it has grown ----
@@ -2840,6 +2842,7 @@ async function pointAt(from, slug, what) {
     held = { at: what.at, name: what.name, second };
     canvas.width = 1280;
     canvas.height = Math.round(1280 * (node.naturalHeight || node.height) / (node.naturalWidth || node.width)) || 720;
+    on.imageSmoothingQuality = "high";
     on.drawImage(node, 0, 0, canvas.width, canvas.height);
     held.picture = asPicture(canvas);
   } else { canvas.width = old.naturalWidth; canvas.height = old.naturalHeight; on.drawImage(old, 0, 0); }
