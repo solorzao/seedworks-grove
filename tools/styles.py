@@ -409,8 +409,9 @@ def way(game_dir):
             "comes": "%s has their yes and brings them: it is the next piece to build%s" % (which, ", as soon as they have answered %s on the page" % stops if stops else ""),
             "": "python tools/older.py ask --project-dir %s --again asks them on the page. Commit what it writes with log/events.jsonl" % its}[how] + ".",
             "Your answer to their wish says that in a sentence, and that they see their own game in several looks then and choose. After that this command says what comes next."]
-    deep = is_deep(game)
-    lines = ["Another look for the whole game is the person's own click, and no request and no ticket. So they see it first:",
+    deep, now = is_deep(game), chosen(game)
+    lines = ["%sAnother look for the whole game is the person's own click, and no request and no ticket. So they see it first:" % (
+                 "They have taken a look for it: %s. " % styles()[now]["name"] if now else ""),
              "  python tools/styles.py again %s --in %s   draws three moments of their own game in it. In the background: a minute or more for each style" % (its, "pixel"),
              "  For this game there are: %s. Without --in it draws all of them" % ", ".join(fits(deep)),
              "Then the page of the game shows them, with \"Take this one\" on each, and the click changes all that is built. Your answer to their wish says that in a sentence."]

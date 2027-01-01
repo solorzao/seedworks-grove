@@ -1531,13 +1531,14 @@ def _newest(slug, at, its_sketch):
 
 
 def _star(dir_, slug, now, events=()):
-    """The north star of a game: the style that the person has taken, its three views, `now`, the address of the newest picture of the game itself, and `said`,
-    what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has. None while they have taken none."""
+    """The north star of a game: the style that the person has taken, its three views, `now`, the address of the newest picture of the game itself, `said`,
+    what whoever checked the newest piece has said of the two: "" for close, a sentence, None while nobody has, and `later`: is the game still drawn flat, and the
+    style is one that is built in three dimensions. None while they have taken none."""
     files, known = styles.star(dir_), _known_styles()
     if not files:
         return None
     name = styles.chosen(dir_)
-    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
+    return dict(known[name], style=name, now=now, said=star.last_said(events, slug), later=styles.styles()[name]["for"] == "deep" and not styles.is_deep(dir_), views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
 
 
 NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")

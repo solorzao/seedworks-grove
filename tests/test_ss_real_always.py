@@ -424,12 +424,15 @@ class TheWay(test_p_whats_next.PagesBase):
         test_a_worktree.write(self.game, {older.LOOKS: "class Style { }\n"})
         way = self.way()
         self.assertRegex(way, r"styles\.py again \S*demo --in pixel")
+        self.assertNotIn("They have taken a look", way)
         self.assertIn("pixel", way)
         self.assertRegex(way, r"so [a-z, ]*\breal\b[a-z, ]* cannot be laid over it")
         self.assertIn("docs/drafts/scene.cs", way)
         test_a_worktree.write(self.game, {"Assets/Game/View.cs": "_space = new Space();"})
         self.assertNotIn("scene.cs", self.way())
         self.assertRegex(self.way(), r"there are: [a-z, ]*\breal\b")
+        test_a_worktree.write(self.game, {styles.STYLE: "pixel\n"})
+        self.assertTrue(self.way().startswith("They have taken a look for it: %s. " % styles.styles()["pixel"]["name"]))
 
 
 class WhatThePagesSay(unittest.TestCase):

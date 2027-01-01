@@ -267,11 +267,20 @@ class TheRoutes(Drawn, RouteBase):
         self.assertEqual(styles.chosen(self.game), "")
         self.assertEqual(self.told(do="take", style="pixel"), (200, {"ok": True}))
         star = self.of_game()["star"]
-        self.assertEqual((star["style"], star["name"], len(star["views"])), ("pixel", styles.styles()["pixel"]["name"], 3))
+        self.assertEqual((star["style"], star["name"], len(star["views"]), star["later"]), ("pixel", styles.styles()["pixel"]["name"], 3, False))
         self.assertEqual(self.ask("GET", star["views"][0])[2], pretended("now-pixel 1"))
         taken = [e for e in self.log() if e["type"] == "style.taken"]
         self.assertEqual([(e["actor"], e["data"]["style"], e["data"]["was"]) for e in taken], [("human", "pixel", "")], "one click is written down once")
         self.assertEqual(its_star.faults(self.game), [], "C7 finds it as the person has taken it")
+
+    def test_a_flat_game_does_not_look_like_a_star_of_three_dimensions_yet(self):
+        knows_styles(self.game)
+        lay(self.game, "now-pixel", views="123")
+        self.assertEqual(self.told(do="take", style="pixel")[0], 200)
+        (self.game / styles.STYLE).write_text("real\n", encoding="utf-8")
+        self.assertTrue(self.of_game()["star"]["later"])
+        (self.game / "Assets/Game/View.cs").write_text("_space = new Space();", encoding="utf-8")
+        self.assertFalse(self.of_game()["star"]["later"])
 
     def test_a_click_that_comes_from_no_page_takes_nothing(self):
         knows_styles(self.game)
@@ -411,6 +420,17 @@ class ThePage(PageCase):
         self.assertIn("Your north star", seen)
         self.assertIn("Pixel art", seen)
         self.assertIn("it broke", trouble)
+
+    def test_a_star_that_has_to_be_built_first_says_so(self):
+        """After their yes to the scene it said at once that all is drawn like this, and the game stayed flat for days."""
+        views = []
+        for later in (True, False):
+            views.append(self.studio())
+            views[-1]["games"][0].update(star={"style": "real", "name": "Realistic", "says": "", "views": ["/a", "/b", "/c"], "now": "/now", "later": later}, styles=None)
+        soon, now = self.ask(views, "return said([starBox(studio.games[0])]);")
+        self.assertIn("Your game is drawn flat until the studio has built it in three dimensions.", soon)
+        self.assertNotIn("All that is built is drawn like this", soon)
+        self.assertIn("All that is built is drawn like this.", now)
 
     def test_an_older_game_has_the_button_then_the_way_to_the_card_and_then_what_it_waits_for(self):
         """It said not one word about looks, and the styles were nowhere to be found."""
