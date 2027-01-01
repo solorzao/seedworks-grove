@@ -147,6 +147,7 @@ From earlier stages
 - The idea in one sentence: confirmed at concept; still right?
 Waits for a later stage: Menus and the real look wait for the next stage.
 Unfinished parts do not stop the gate. You decide.
+With your yes this is good enough for this stage: The core loop, playable.
 """
 
 NOPE = "STOP 'nope' is not a part of the game map. `show` lists the parts.\n"

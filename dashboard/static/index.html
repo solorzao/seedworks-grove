@@ -299,6 +299,7 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .parts-of li:first-child { border-top: 0; }
 .parts-of li.off > span:first-child { color: var(--ink-soft); }
 .parts-of + p { margin-top: 6px; }
+.with-yes { margin-bottom: 18px; }
 /* the note takes the room that is left beside what was checked */
 .note { display: grid; grid-template-rows: auto minmax(60px, 1fr); }
 .note textarea { height: 100%; max-height: 190px; }
@@ -2495,13 +2496,13 @@ function gateStop(w) {
    null: open. What speaks against it comes first. Only when all of it speaks for a yes is that button the green one: else
    both weigh the same. */
 const AGAINST_FIRST = [false, null, true];
-function weigh(s, gate) {
+function weigh(s, gate, mine = []) {  // mine: the parts that the yes itself makes done
   if (!s) return [[false, "This game cannot be read"]];
   const all = s.checks.controls, of = (status) => all.filter((c) => c.status === status && !outOfDate(s, c)).length, failed = of("fail"), passed = of("pass"), bugs = s.checks.bugs;
   const needed = s.map.rows.filter((r) => r.stage === gate && r.needed === "yes"), done = needed.filter(settled).length;
   return [
     s.checks.problems.length ? [false, "Checks cannot be read"] : failed ? [false, plural(failed, "check") + " failed"] : passed && passed === all.length ? [true, "All checks passed"] : [null, passed ? passed + " of " + plural(all.length, "check") + " passed" : "Nothing checked on this computer"],
-    s.map.problems.length ? [false, "Map damaged"] : needed.length ? [done === needed.length || null, done + " of " + plural(needed.length, "part") + " done"] : [null, "No part marked needed"],
+    s.map.problems.length ? [false, "Map damaged"] : needed.length ? mine.length && done + mine.length === needed.length ? [true, "All its parts are in the game"] : [done === needed.length || null, done + " of " + plural(needed.length, "part") + " done"] : [null, "No part marked needed"],
     bugs ? [false, plural(bugs, "open bug")] : null].filter(Boolean).sort((a, b) => AGAINST_FIRST.indexOf(a[0]) - AGAINST_FIRST.indexOf(b[0]));
 }
 /* A stage that was sent back is mended in the conversation. The page can only say so, and give the words for it (nextStep). */
@@ -2529,7 +2530,8 @@ const noteKey = (slug, gate) => { const s = stateOf(slug), last = s && s.gates.s
 function gateCard({ w, shows }) {
   const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate];
   const find = () => { const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);
-  const brief = last ? last.brief : "", rows = (s ? s.map.rows : []).filter((r) => r.stage === gate);
+  const brief = last ? last.brief : "", yes = w.parts || [];
+  const rows = (s ? s.map.rows : []).filter((r) => r.stage === gate && !yes.some((p) => p.id === r.id));  // those of the yes stand beside the note
   /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
   const paper = el("div", "paper f", briefLines(brief).map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));
   paper.tabIndex = 0;
@@ -2548,15 +2550,18 @@ function gateCard({ w, shows }) {
   note.addEventListener("input", () => { if (waits("gate", slug, gate)) keepNote(note.key = noteKey(slug, gate), note.value); filled(); });
   const label = el("label", "", el("h3", "split", "A note, if you want to leave one", full));
   label.htmlFor = "note";
+  /* What their yes says of the parts, and a place for what they want to say about one of them: it goes into the note, behind its name. */
+  const about = (title) => { note.value = (note.value.trimEnd() + "\n" + title + ": ").trimStart().slice(0, note.maxLength); note.dispatchEvent(new Event("input")); note.focus(); note.setSelectionRange(note.value.length, note.value.length); };
+  const named = yes.length ? el("div", "with-yes", el("h3", "", w.yes), el("ul", "parts-of", yes.map((p) => el("li", "", el("span", "", p.title), button("link", "about/" + p.id, () => about(p.title), "Say something about it"))))) : null;
   const n = stageNumber(gate), nth = "stage " + n, play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
   const SAID = { approve: ["You approved " + nth, "You approved it."], reject: ["You sent back " + nth, "You sent it back."], kill: ["You stopped the game", "You stopped the game."] };
   const after = (decision) => byItself() ? "\n" + (decision === "kill" ? "The studio begins nothing new in it." : goesOn()) : decision === "reject" ? "\nNothing changes by itself. " + SENT_BACK
     : decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? "\nClaude Code may still be at work on it. It stops only when you tell it to, there." : "";
   const decide = (decision) => unchanged(find, shown, () => drawAnew(w)) && send("/api/gate", { project: slug, gate, decision, seen: w.seen, note: note.value },
     { title: SAID[decision][0], text: () => SAID[decision][1] + " It is written down." + after(decision), where: onCard });
-  const facts = weigh(s, gate), clear = facts.every(([ok]) => ok), row = el("div", "decide");
+  const facts = weigh(s, gate, yes), clear = facts.every(([ok]) => ok), row = el("div", "decide");
   const ask = () => row.replaceChildren(
-    meaning(writer("btn" + (clear ? " yes" : ""), "gate/approve", "Approve", () => decide("approve")), "Stage " + n + " is done"),
+    meaning(writer("btn" + (clear ? " yes" : ""), "gate/approve", "Approve", () => decide("approve")), "Stage " + n + " is done" + (yes.length ? ", and " + (yes.length === 1 ? "one part is" : yes.length + " parts are") + " good enough" : "")),
     meaning(writer("btn", "gate/reject", "Reject", () => decide("reject")), "It is not done yet"),
     writer("link alone", "gate/kill", "Stop the game", () => {
       askTwice(row, "Are you sure? This stops the whole game. It goes no further, and nothing is deleted.",
@@ -2586,7 +2591,7 @@ function gateCard({ w, shows }) {
         s.map.problems.length ? part("The parts of this stage", damage("card/" + slug, slug, "They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
             el("ul", "parts-of", rows.map((r) => el("li", r.needed === "yes" ? "" : "off", el("span", "", r.title), stateChip(r)))), halfKnown(s) ? damage("card/" + slug, slug, MAY_BE_FURTHER) : null, el("p", "soft small", "Unfinished parts do not stop the gate.")) : null) : null,
-      SLUG.test(slug) ? el("div", "note", label, note) : null),
+      SLUG.test(slug) ? el("div", "note", named, label, note) : null),
     foot(SLUG.test(slug) ? row : null, SLUG.test(slug) ? against : null)];  // no button that is always refused
 }
 

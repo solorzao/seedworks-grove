@@ -458,12 +458,12 @@ def read_work(game_dir):
 def labels(requests, tickets):
     """Every label as it is written: [(request or ticket id, part label)], sorted by id.
 
-    Only a label on the record itself is listed; a ticket that takes its part from its
-    request has none of its own. C28 holds each to the studio map.
+    Only a label on the record itself is listed, each part of a ticket that names several; a ticket that
+    takes its part from its request has none of its own. C28 holds each to the studio map.
     """
     found = [(rid, _request_part(requests, rid)) for rid in requests]
-    found += [(tid, records.split_front_matter(text)[0].get("part", "").strip())
-              for tid, text in tickets.items() if not isinstance(text, OSError)]
+    found += [(tid, part) for tid, text in tickets.items() if not isinstance(text, OSError)
+              for part in records.parts_in(records.split_front_matter(text)[0].get("part"))]
     return sorted((rid, label) for rid, label in found if label)
 
 
@@ -473,8 +473,8 @@ def work_by_part(requests, tickets):
     requests is what request_schema.load_all gives ({id: record}); tickets is what
     request_schema.read_tickets gives ({id: text, or the OSError that stopped the read}).
 
-    - A ticket's part is its own `part` line. With none, it is the part of the request its
-      `request_ref` names.
+    - A ticket's part is its own `part` line, which may name several: the ticket is work on each of
+      them. With none, it is the part of the request its `request_ref` names.
     - A ticket is finished when its stage is one of ticket.FINISHED_STAGES. Every other
       stage is open, blocked too, and so is a stage nobody knows.
     - A ticket that cannot be read, or that has no front matter, counts as open for the part of
@@ -509,9 +509,8 @@ def work_by_part(requests, tickets):
         named.add(ref)
         if _retired(requests, ref) or given_up(meta) and not fault:
             continue
-        part = meta.get("part", "").strip() or _request_part(requests, ref)
-        if part:
-            stage = meta.get("stage", "backlog").strip().lower()
+        stage = meta.get("stage", "backlog").strip().lower()
+        for part in records.parts_in(meta.get("part")) or filter(None, [_request_part(requests, ref)]):
             add(part, "finished" if stage in FINISHED_STAGES and not fault else "open", tid)
     for rid in sorted(requests):
         part = _request_part(requests, rid)
@@ -560,6 +559,19 @@ def rows(game_map, game_file, requests, tickets):
                     "done": done, "open": list(found["open"]), "finished": list(found["finished"]),
                     "state": state_of(needed, done, found["open"], found["finished"])})
     return out
+
+
+CARRIED_AT = STAGES[1:3]  # the decisions whose yes calls parts good enough: something was built, and they have played it
+
+
+def carried(part_rows, gate):
+    """The rows that the person's yes at this gate makes done: their work is finished, and only their word is missing."""
+    return [row for row in part_rows if gate in CARRIED_AT and row["stage"] == gate and row["state"] == WORK_FINISHED]
+
+
+def with_your_yes(found):
+    """What the person reads before that yes, with the titles of these parts behind it. "" when it makes none done."""
+    return "With your yes %s good enough for this stage:" % ("this is" if len(found) == 1 else "these are") if found else ""
 
 
 def next_part(part_rows):

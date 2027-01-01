@@ -1009,6 +1009,8 @@ class TicketTests(NextBase):
         self.mark("slice", done=False, only=["controls", "one-round"])
         self.ticket("T-0001", "done", part="controls")
         self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
+        self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])  # in the second stage the card of the gate asks that
+        self.gate("slice", "approve")
         self.assertIn('"about": ["demo T-0002", "demo controls"]', self.one("play")["how"])
         self.ticket("T-0003", "ready", part="controls", request="R-0009")
         self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
@@ -1573,7 +1575,7 @@ class StageTests(NextBase):
         self.assertEqual(self.now(), ["carry-on demo T-0001", "start demo one-round"])
         self.ticket("T-0001", "done", part="controls")
         self.mark("slice", only=["one-round"])
-        self.assertEqual(self.now(), ["finished demo controls"])
+        self.assertEqual(self.now(), ["gate demo slice"])  # its card asks whether the controls are good enough
         self.settle("demo controls")
         self.assertEqual(self.now(), ["next demo next"])  # "not yet": the same question does not come back before something new is there
         self.mark("slice", only=["controls"])
