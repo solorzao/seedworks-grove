@@ -193,7 +193,6 @@ SECTIONS = {
     **{heading: ".claude/skills/run-studio/SKILL.md" for heading in ("The round", "The items", "Instead of asking", "What stays theirs")},
     "Game map: the parts for this stage": "templates/docs/gate-brief.md",
     "Faults of Godot 4.8.0 and how we stay clear of them": "docs/engine-seams.md",
-    "How to turn a control on": "CONTROLS.md",
     "Asking which parts the game needs": ".claude/skills/walk-the-map/SKILL.md",
     "Three pictures of the look": ".claude/skills/walk-the-map/SKILL.md",
     "Marking a part done": ".claude/skills/walk-the-map/SKILL.md",
@@ -202,7 +201,7 @@ SECTIONS = {
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
-           "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--set": "studio_events"}
+           "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events"}
 # Words that come with a file of another part.
 COMES_WITH = {"findings": ".claude/agents/reviewer.md", "stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
