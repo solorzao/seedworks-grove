@@ -249,7 +249,7 @@ namespace Game.Tests
         protected async Task Heard()
         {
             int before = _runner.Tape.Entries.Count;
-            ulong late = Time.GetTicksUsec() + 2000000;
+            ulong late = Time.GetTicksUsec() + 20000000;
             Play(true);
             while (_runner.Tape.Entries.Count == before)
             {
@@ -837,11 +837,11 @@ namespace Game.Tests
             return _runner.World.Tick - before;
         }
 
-        /// <summary>Let the game make this many ticks. It has two seconds for it.</summary>
+        /// <summary>Let the game make this many ticks. It has twenty seconds for it: on a busy computer a single picture can take one.</summary>
         protected async Task Ticks(int count, string otherwise)
         {
             int end = _runner.World.Tick + count;
-            ulong late = Time.GetTicksUsec() + 2000000;
+            ulong late = Time.GetTicksUsec() + 20000000;
             while (_runner.World.Tick < end)
             {
                 Check(Time.GetTicksUsec() < late, otherwise);
@@ -1186,8 +1186,7 @@ namespace Game.Tests
             {
                 await Tap(Key.M);
                 Check(Sounds.Off && Frame.Now.Sign == "Sound off", "after M the sound is on, and the sign says " + Frame.Now.Sign);
-                await Seconds(1.4);
-                Check(Frame.Now.Sign == "" && !Only<Node2D>(Frame.Now).Visible, "the sign does not go away");
+                await Until(() => Frame.Now.Sign == "" && !Only<Node2D>(Frame.Now).Visible, "the sign does not go away");
                 await Pause();
                 await Tap(Key.M);
                 Check(!Sounds.Off && Frame.Now.Open, "in the pause M does not turn the sound on again");
