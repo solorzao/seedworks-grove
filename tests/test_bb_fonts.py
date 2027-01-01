@@ -51,7 +51,7 @@ class Font:
 class ShelfTests(unittest.TestCase):
     def test_each_font_opens_has_the_letters_that_it_promises_and_its_licence_beside_it(self):
         files = {path.name for path in letters.SHELF.iterdir()}
-        self.assertEqual(files, {"fonts.json"} | {name + ending for name in letters.shelf() for ending in (".ttf", ".txt")})
+        self.assertEqual(files, {name + ending for name in letters.shelf() for ending in (".ttf", ".txt")})
         self.assertLess(sum(path.stat().st_size for path in letters.SHELF.iterdir()), 1024 * 1024)
         for name, its in letters.shelf().items():
             with self.subTest(name):
