@@ -896,7 +896,7 @@ class TicketTests(NextBase):
         self.assertEqual(self.now(), ["next demo next"])
         self.assertNotIn("T-0001", self.one("next")["how"])
         page = (Path(whats_next.__file__).parent.parent / ".claude" / "skills" / "run-studio" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertRegex(page, r"\n\*\*blocked\*\*: .*its copy goes, as `/build` says, and never with `--force`")
+        self.assertRegex(page, r"\n\*\*blocked\*\*: .*its copy goes, as `/build` says, never with `--force`")
 
     def test_a_plan_that_the_game_refused_is_mended_and_one_that_fits_no_more_is_asked_about(self):
         exp = self.experiment("E-0001", "draft")
