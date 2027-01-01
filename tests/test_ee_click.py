@@ -210,6 +210,9 @@ class WhatNobodyElseCanDo(ClickBase):
             self.assertEqual([game_map.done(self.game, PART, answer=qid), ticket.move_ticket(self.game, tid, "done", answer=qid)], [1, 1])
         self.assertEqual((self.part()["done"], self.meta(tid)[0]["stage"]), (None, "backlog"))
 
+    def test_a_question_about_the_studio_needs_no_game(self):
+        self.assertTrue(question.ask("studio", {"title": "x", "then": "y", "fields": [one(dict(GOOD, decides=""), NOT_YET)]}))
+
     def test_their_words_beside_another_choice_can_still_be_a_decision(self):
         qid = self.ask(one())
         with a_run():

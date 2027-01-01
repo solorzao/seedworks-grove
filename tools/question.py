@@ -644,8 +644,10 @@ def _with_deeds(spec, home, project):
 def _can_be_done(spec, home):
     """Raises Refused when a click would say that a part is done which the game does not need: no command does that, so the click would do nothing."""
     import map_schema
-    parts, choices = (map_schema.read_game_map(home)[0] or {}).get("parts") or {}, [_deeds_of(c) for f in spec["fields"] for c in f["choices"]]
-    for thing in sorted({thing for deeds in choices for verb, thing in deeds if verb == "done" and _kind(thing) == "P"}):
+    choices = [_deeds_of(c) for f in spec["fields"] for c in f["choices"]]
+    done = sorted({thing for deeds in choices for verb, thing in deeds if verb == "done" and _kind(thing) == "P"})
+    parts = (map_schema.read_game_map(home)[0] or {}).get("parts") or {} if done else {}  # a question about the studio has no game
+    for thing in done:
         both = any(("done", thing) in deeds and (("not-needed", thing) in deeds or ("later", thing) in deeds) for deeds in choices)
         if both or (parts.get(thing) or {}).get("needed") != "yes" and not any(("needed", thing) in deeds for deeds in choices):
             raise Refused("'decides' says \"done %s\", and only what the game needs can be done. Put \"needed %s\" before it" % (thing, thing))
