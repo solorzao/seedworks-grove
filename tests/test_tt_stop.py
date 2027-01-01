@@ -11,6 +11,7 @@ from test_p_whats_next import NextBase
 from test_rr_call import NOTES, PLANS
 
 import calls
+import factory_common as fc
 import keep_going
 import running
 import whats_next
@@ -113,7 +114,25 @@ class WhatIsCalledOut(Stands):
         self.fails("error", again=at(600))
         self.look()
         self.assertEqual(self.later(1000), "")
-        self.assertIn("It tries again by itself at ", self.later(1000))
+        for ago in (1700, 1900):  # a try in between has failed as well, so its stand has only begun again
+            running.note(state=running.WORKING)
+            self.look()
+            self.fails("error", again=at(600))
+            running.note(failing=at(-ago))
+            self.look()
+            said = self.later()
+            self.assertEqual(said.startswith("The studio has stood for half an hour"), ago > 1800, said)
+        self.assertIn("It tries again by itself at ", said)
+
+    def test_a_window_that_closes_after_a_long_silence_was_called_out_is_called_out_too(self):
+        running.note(state=running.WORKING, at=at(-3600))
+        with mock.patch.object(running, "heard", return_value=at(-3600)):
+            self.look()
+            self.assertIn("Nothing is heard of the studio", self.later())
+            self.look()
+            with mock.patch.object(running, "_gone", return_value=True):
+                self.look()
+                self.assertIn("its window was closed", self.later(3700))
 
     def test_a_window_that_was_closed_is_called_out_and_a_run_that_was_ended_is_not(self):
         running.note(state=running.ENDED, at=at(0), why=running.CLOSED)
@@ -133,6 +152,7 @@ class WhatIsCalledOut(Stands):
     def test_every_sentence_fits_a_phone(self):
         for kind in ("limit", "login", "pay", "error", ""):
             self.fails(kind, until=at(40 * 3600), again=at(600))
+            running.note(failing=at(-3600))
             self.assertLessEqual(len(calls.stands(self.view())[1]), calls.LONGEST, kind)
 
 
@@ -212,6 +232,7 @@ class WhyItFailed(unittest.TestCase):
     def test_what_claude_code_says_is_told_apart(self):
         for error, said, kind in (("rate_limit", LIMIT, "limit"), ("rate_limit", "You've hit your weekly limit \u00b7 resets Jan 5, 6pm", "limit"),
                                   ("rate_limit", "You've hit your Opus limit", "limit"), ("rate_limit", "API Error: 429 rate_limit_error", "error"),
+                                  ("rate_limit", "API Error: Server is temporarily limiting requests (not your usage limit)", "error"),
                                   ("billing_error", "x", "pay"), ("rate_limit", "You've hit your monthly spend limit", "pay"),
                                   ("authentication_failed", "x", "login"), ("unknown", "Please run /login", "login"), ("server_error", "Overloaded", "error")):
             self.assertEqual(keep_going.kind_of(error, said), kind, said)
@@ -241,6 +262,19 @@ class TheHook(NextBase):
             stops = running.read()["stops"]
             self.assertEqual((stops["kind"], stops["until"]), ("limit", keep_going.limit_ends(LIMIT)))
             self.assertEqual([running.status()[k] for k in ("state", "kind", "until")], ["failed", "limit", stops["until"]])
+
+    def test_a_long_turn_that_ran_nothing_goes_on_failing_and_is_no_new_stand(self):
+        for ran in (False, True):
+            with a_run(RUN), mock.patch.object(keep_going, "wait", return_value=None), mock.patch.object(keep_going, "awake", mock.MagicMock()):
+                since = at(-7200)
+                fc._mark(RUN).unlink()  # left when the run began
+                running.note(state=running.WORKING, at=at(-900), failing=since)
+                if ran:
+                    fc.note_guards(RUN)
+                call = {"hook_event_name": "StopFailure", "session_id": RUN, "error": "server_error", "last_assistant_message": "API Error: timed out"}
+                with mock.patch.object(keep_going.sys, "stdin", mock.Mock(buffer=mock.Mock(read=lambda: json.dumps(call).encode()))):
+                    keep_going.main()
+                self.assertEqual(running.read()["failing"] == since, not ran)
 
     def test_another_conversation_in_the_same_window_is_no_window_that_was_closed(self):
         for reason, state in (("clear", "ended"), ("other", "silent")):
@@ -279,6 +313,17 @@ class ThePage(PageCase):
             sits(true, 130); call("3"); sits(false, 0); call("4"); return [there, shown.length];""")
         self.assertEqual(got, [0, 2])
 
+    def test_a_message_kept_back_from_somebody_who_had_left_already_comes_two_minutes_later(self):
+        got = self.run_("""await press("calls/set"); call("1"); const counts = [], now = Date.now();
+            const waits = (touch, front) => {
+                const before = shown.length; sits(true, 60); call("c" + counts.length); callLater();
+                const kept = shown.length - before, last = touched; sits(front, 0); touched = touch ? now + 1000 : last;
+                Date.now = () => now + 200000; callLater(); callLater(); Date.now = () => now;
+                counts.push([kept, shown.length - before]);
+            };
+            waits(false, true); waits(true, true); waits(false, false); return counts;""")
+        self.assertEqual(got, [[0, 1], [0, 0], [0, 0]])
+
     def test_a_page_that_gets_no_answer_any_more_says_so_once(self):
         code = """await press("calls/set"); sits(false, 0); callLost(); const first = shown.length; lostAt = Date.now() - 130000; callLost(); callLost();
             const lost = shown.map((n) => n.body); callThem(); callLost(); return [first, lost, lostAt > 0 && lostAt < Infinity];"""
@@ -286,6 +331,8 @@ class ThePage(PageCase):
         self.assertEqual((first, len(lost), again), (0, 1, True))
         self.assertIn("If it is closed, open it in the studio folder and type /run-studio.", lost[0])
         self.assertEqual(self.run_(code, dict(state="failed", kind="limit"))[1], [])
+        for ends, calls_ in ((at(3600), 0), (at(-60), 0), (at(-900), 1)):  # a window that was closed while its limit held
+            self.assertEqual(len(self.run_(code, dict(state="failed", kind="limit", until=ends))[1]), calls_, ends)
 
     def test_the_choice_goes_to_the_studio_for_the_phone_and_no_message_comes_after_a_no(self):
         on, off, other = self.run_("""const did = []; send = (route, body) => did.push(body.do); await press("calls/set"); call("1"); call("2"); const on = shown.length;
