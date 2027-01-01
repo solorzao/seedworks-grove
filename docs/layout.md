@@ -405,7 +405,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
-| `POST /api/story` | one change of theirs in the story of a game (C3, `tools/story.py` `change`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |
+| `POST /api/story` | one change of theirs in the story of a game (C3, `tools/story.py`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on, or says whether it waits for the yes to a plan, and to a wish in their own words, and whether it keeps the computer awake: `do` (`pause`, `go-on`, `plans-at-once`, `plans-ask-first`, `wishes-at-once`, `wishes-ask-first`, `awake-on`, `awake-off`, `awake-on-battery`) |
 | `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |
