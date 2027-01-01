@@ -1,0 +1,321 @@
+// What every game has around it, and no game has to build: the pause with its settings, the sound key and the whole screen.
+//
+//   Escape, or Start on a gamepad   the game stands still, its sounds too, and a panel lies over it. It goes on from the same tick
+//   M, F11                          sound off and on, the whole screen and back, at any time. Settings.cs keeps what was set
+//   by itself                       it pauses when the window loses the keyboard, or the gamepad is pulled out, while a person plays
+//
+// What a game can say, each in one line in the _Ready of its view:
+//   Frame.Wear(paper, ink, glow);   the colours of the panel, taken from the game: the board, the words on it, what shines
+//   Frame.Escape = false;           the game has a menu of its own, or needs that key. It can still open this one: Frame.Now.Pause()
+//   Frame.M = false;                the same for M
+//
+// The words come from the game's title and from Assets/ABOUT.txt (see About.cs). The rules know nothing of all this, no tape holds it, and
+// whoever reads Runner.World in each frame, and keeps nothing of it, gets along with "Begin again" too.
+
+using System;
+using Godot;
+
+namespace Game.Runtime
+{
+    public sealed partial class Frame : CanvasLayer
+    {
+        public static readonly string[] Lines = { "Go on", "Begin again", "Sound", "Music", "The whole screen", "Close the game" };
+        private const int GoesOn = 0, Again = 1, Sound = 2, Music = 3, Screen = 4, Close = 5;
+
+        // What these do is the same in every game. Who is given the game reads the same words beside it (tools/program.py).
+        public static readonly (string Key, string Does)[] Own =
+            { ("Escape", "pause and settings"), ("M", "sound off and on"), ("F11", "the whole screen"), ("F9", "report a problem") };
+        private const string Maker = "Made with Seedworks Grove";
+
+        private static readonly string Title = ProjectSettings.GetSetting("application/config/name").AsString();
+        private static readonly Font Plain = ThemeDB.FallbackFont;
+
+        private static Color _paper = new Color("13233f"), _ink = new Color("f6efdf"), _glow = new Color("ffd166");
+
+        public static bool Escape = true, M = true;
+
+        /// <summary>The one of the game that runs.</summary>
+        public static Frame Now { get; private set; }
+
+        public SimRunner Runner;
+
+        /// <summary>Does a person play? Only then it pauses by itself.</summary>
+        public bool Person = Settings.PersonPlays();
+
+        /// <summary>What "Close the game" does.</summary>
+        public Action Leave;
+
+        public bool Open { get { return Runner.Resting; } }
+
+        /// <summary>What the small sign says now, or "".</summary>
+        public string Sign { get { return _signed > 0f ? Sounds.Off ? "Sound off" : "Sound on" : ""; } }
+
+        // Places in units of the panel: 0,0 is its top left.
+        private const float Wide = 500f, Side = 44f, First = 84f, Row = 38f, Under = First + 6f * Row + 16f, Line = 21f, Dot = 25f;
+        private static readonly int Keys = Mathf.Max(About.Game.Keys.Count, Own.Length);
+        private static readonly float High = Under + 24f + Keys * Line + 36f;
+
+        private readonly Node2D _sheet = new Node2D();
+        private readonly StyleBoxFlat _box = new StyleBoxFlat { AntiAliasing = true, CornerDetail = 12 };
+        private Art _art;
+        private int _at;
+        private float _shown, _signed;
+        private bool _played;
+        private ulong _quiet; // until then the window may lose the keyboard for a moment, for it has just changed its size
+        private Input.MouseModeEnum _mouse;
+
+        public static void Wear(Color paper, Color ink, Color glow)
+        {
+            _paper = new Color(paper, 1f);
+            // Whatever the game's colours are: the words can be read on the board
+            _ink = Mathf.Abs(ink.Luminance - paper.Luminance) > 0.4f ? new Color(ink, 1f) : paper.Luminance > 0.5f ? new Color("1d2433") : new Color("fbf7ee");
+            _glow = new Color(glow, 1f);
+        }
+
+        public override void _Ready()
+        {
+            Now = this;
+            Layer = 90; // above the game, and below the debug line and the bug report
+            ProcessMode = ProcessModeEnum.Always;
+            Leave ??= () => GetTree().Quit();
+            _art = new Art(_sheet);
+            _sheet.Visible = false;
+            _sheet.Draw += Paint;
+            AddChild(_sheet);
+            Input.JoyConnectionChanged += Connected;
+            if (Settings.Whole) Fill();
+        }
+
+        public override void _ExitTree()
+        {
+            Input.JoyConnectionChanged -= Connected;
+            if (Now == this) Now = null;
+        }
+
+        public void Pause()
+        {
+            if (Open || Runner.Blocked) return;
+            Runner.Resting = true;
+            _at = GoesOn;
+            _shown = 0f;
+            _mouse = Input.MouseMode;
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+
+        public void GoOn()
+        {
+            if (!Open) return;
+            Runner.Resting = false;
+            Input.MouseMode = _mouse;
+            InputSource.IgnoreHeldKeys(); // the key that has closed it is still down
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what == NotificationWMWindowFocusOut && Time.GetTicksMsec() > _quiet) PauseByItself();
+        }
+
+        private void Connected(long pad, bool connected)
+        {
+            if (!connected && InputSource.Lose((int)pad)) PauseByItself();
+        }
+
+        /// <summary>Only in the middle of a game: one that nobody has touched yet still waits for its first key.</summary>
+        private void PauseByItself()
+        {
+            if (Person && _played && !Runner.Reporting) Pause();
+        }
+
+        public override void _Process(double delta)
+        {
+            Sounds.Held = Runner.Paused;
+            _signed -= (float)delta;
+            _shown = Mathf.Min(1f, _shown + (float)delta * 7f);
+            // Not in the frame of F9 either: the picture of a bug report shows the game.
+            _sheet.Visible = Open ? !Runner.Reporting && !InputSource.Pressed(GameKey.BugReport) : _signed > 0f;
+            if (_sheet.Visible) _sheet.QueueRedraw();
+        }
+
+        // ------------------------------------------------------------ keys, mouse, gamepad
+        public override void _Input(InputEvent what)
+        {
+            Key key = InputSource.Hear(what);
+            if (Runner.Reporting) return; // what is typed now is for its note
+            InputEventMouseButton click = what as InputEventMouseButton;
+            bool clicked = click != null && click.Pressed && click.ButtonIndex == MouseButton.Left;
+            _played |= clicked || key != Key.None;
+
+            if (key == Key.M && M) { Sounds.Off = !Sounds.Off; _signed = 1.2f; Settings.Save(); }
+            else if (key == Key.F11) Switch();
+            else if (Open) Choose(key, what as InputEventMouse, clicked);
+            else if (key == Key.Escape && Escape) Pause();
+            else return;
+            GetViewport().SetInputAsHandled(); // the game hears nothing of it
+        }
+
+        private void Choose(Key key, InputEventMouse mouse, bool clicked)
+        {
+            if (mouse != null)
+            {
+                Vector2 at = _art.Stage.AffineInverse() * mouse.Position;
+                int row = Mathf.FloorToInt((at.Y - First) / Row);
+                if (at.X < Side - 20f || at.X > Wide - Side + 20f || row < 0 || row >= Lines.Length) return;
+                _at = row;
+                if (!clicked) return;
+                int dot = Mathf.FloorToInt((at.X - (Wide - Side - Settings.Steps * Dot)) / Dot) + 1;
+                if ((row == Sound || row == Music) && dot >= 0) Set(row, dot == Step(row) ? dot - 1 : dot); // the last one that shines goes out
+                else Do();
+                return;
+            }
+            switch (key)
+            {
+                case Key.Escape: case Key.Backspace: GoOn(); break;
+                case Key.Up: case Key.W: _at = (_at + Lines.Length - 1) % Lines.Length; break;
+                case Key.Down: case Key.S: _at = (_at + 1) % Lines.Length; break;
+                case Key.Left: case Key.A: Turn(-1); break;
+                case Key.Right: case Key.D: Turn(1); break;
+                case Key.Space: case Key.Enter: case Key.KpEnter: Do(); break;
+            }
+        }
+
+        private void Turn(int by)
+        {
+            if (_at == Sound || _at == Music) Set(_at, Step(_at) + by);
+            if (_at == Screen && Settings.Whole != by > 0) Switch();
+        }
+
+        private void Do()
+        {
+            switch (_at)
+            {
+                case GoesOn: GoOn(); break;
+                case Again: GoOn(); InputSource.Forget(); Runner.Restart(Runner.Seed); break;
+                case Sound: case Music: Set(_at, (Step(_at) + 1) % (Settings.Steps + 1)); break;
+                case Screen: Switch(); break;
+                case Close: Leave(); break;
+            }
+        }
+
+        private static int Step(int row) { return Settings.Step(row == Sound ? Sounds.Effects : Sounds.Music); }
+
+        private static void Set(int row, int step)
+        {
+            float loud = Mathf.Clamp(step, 0, Settings.Steps) / (float)Settings.Steps;
+            if (row == Sound) Sounds.Effects = loud; else Sounds.Music = loud;
+            Sounds.Off = false; // who turns it up wants to hear it
+            Settings.Save();
+        }
+
+        private void Switch()
+        {
+            Settings.Whole = !Settings.Whole;
+            Fill();
+            Settings.Save();
+        }
+
+        private void Fill()
+        {
+            _quiet = Time.GetTicksMsec() + 700;
+            GetTree().Root.Mode = Settings.Whole ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
+        }
+
+        // ------------------------------------------------------------ how it looks
+        /// <summary>Where a line of the panel lies in the window.</summary>
+        public Rect2 Place(int line) { return _art.Stage * Box(line); }
+
+        private static Rect2 Box(int line) { return new Rect2(Side - 20f, First + line * Row, Wide - 2f * Side + 40f, Row); }
+
+        private void Paint()
+        {
+            Vector2 window = _sheet.GetViewportRect().Size;
+            if (!Open) { PaintSign(window); return; }
+            float show = 1f - (1f - _shown) * (1f - _shown);
+            float scale = Mathf.Max(0.001f, Mathf.Min(window.X / (Wide + 36f), window.Y / (High * 1.1f)));
+            _art.Begin((window - new Vector2(Wide, High) * scale) * 0.5f + new Vector2(0f, (1f - show) * 12f * scale), scale);
+            _sheet.DrawRect(_art.Window, new Color(_paper.Darkened(0.5f), 0.5f * show));
+            Rounded(new Rect2(0f, 0f, Wide, High), 26f, new Color(_paper, 0.95f * show), 22);
+
+            Color ink = new Color(_ink, show), soft = new Color(_ink, 0.66f * show), line = new Color(_ink, 0.14f * show);
+            Say(Title, Wide * 0.5f, 54f, 30, Wide - 2f * Side, ink, HorizontalAlignment.Center, Art.Heavy);
+            for (int i = 0; i < Lines.Length; i++) PaintLine(i, show);
+
+            _sheet.DrawLine(new Vector2(Side, Under), new Vector2(Wide - Side, Under), line, 1.5f);
+            float half = Wide * 0.5f - Side - 10f;
+            for (int i = 0; i < Keys; i++)
+            {
+                float y = Under + 28f + i * Line;
+                if (i < About.Game.Keys.Count) PaintKey(About.Game.Keys[i], Side, y, half, ink, soft);
+                if (i < Own.Length) PaintKey(Own[i], About.Game.Keys.Count > 0 ? Wide * 0.5f + 10f : Side, y, half, ink, soft);
+            }
+            string foot = (About.Game.Maker == "" ? "" : "By " + About.Game.Maker + "   \u00b7   ") + Maker + (About.Version == "" ? "" : "   \u00b7   " + About.Version);
+            Say(foot, Wide * 0.5f, High - 18f, 12, Wide - 2f * Side, new Color(_ink, 0.5f * show), HorizontalAlignment.Center, Plain);
+        }
+
+        private void PaintLine(int i, float show)
+        {
+            Rect2 box = Box(i);
+            bool here = i == _at;
+            float y = box.GetCenter().Y;
+            if (here) Rounded(box.Grow(-1f), 14f, new Color(_ink, 0.11f * show));
+            if (here) _sheet.DrawCircle(new Vector2(Side - 7f, y), 3.5f, new Color(_glow, show), antialiased: true);
+            Say(Lines[i], Side + 6f, y + 6.5f, 19, 250f, new Color(_ink, (here ? 1f : 0.8f) * show), HorizontalAlignment.Left, Art.Heavy);
+
+            float right = Wide - Side;
+            if (i == Sound || i == Music)
+            {
+                if (Sounds.Off) Say("off", right - Settings.Steps * Dot - 10f, y + 5f, 14, 60f, new Color(_ink, 0.6f * show), HorizontalAlignment.Right, Plain);
+                for (int dot = 1; dot <= Settings.Steps; dot++)
+                    _sheet.DrawCircle(new Vector2(right - (Settings.Steps - dot + 0.5f) * Dot, y), dot <= Step(i) ? 7f : 5f,
+                        dot <= Step(i) ? new Color(_glow, (Sounds.Off ? 0.35f : 1f) * show) : new Color(_ink, 0.22f * show), antialiased: true);
+            }
+            if (i == Screen)
+            {
+                Rounded(new Rect2(right - 45f, y - 11f, 42f, 22f), 11f, Settings.Whole ? new Color(_glow, show) : new Color(_ink, 0.22f * show));
+                _sheet.DrawCircle(new Vector2(right - (Settings.Whole ? 14f : 34f), y), 8f, new Color(Settings.Whole ? _paper : _ink, show), antialiased: true);
+            }
+        }
+
+        private void PaintKey((string Key, string Does) key, float x, float y, float room, Color ink, Color soft)
+        {
+            string words = key.Key + "  " + key.Does;
+            int size = Fits(words, 14, room, Art.Heavy);
+            Rect2 first = _art.Write(key.Key, new Vector2(x, y), size, ink, font: Art.Heavy);
+            _art.Write(key.Does, new Vector2(first.End.X + 8f, y), size, soft, font: Plain);
+        }
+
+        /// <summary>For a second, when M was pressed.</summary>
+        private void PaintSign(Vector2 window)
+        {
+            float show = Mathf.Min(1f, Mathf.Min(_signed * 4f, (1.2f - _signed) * 10f + 0.2f));
+            _art.Begin(new Vector2(window.X * 0.5f, 0f), Mathf.Max(0.001f, Mathf.Min(window.X / 480f, window.Y / 480f)));
+            Rounded(new Rect2(-76f, 20f, 152f, 40f), 20f, new Color(_paper, 0.92f * show), 10);
+            Color ink = new Color(_ink, show), glow = new Color(Sounds.Off ? _ink : _glow, show);
+            _sheet.DrawColoredPolygon(new[] { new Vector2(-56f, 36f), new Vector2(-50f, 36f), new Vector2(-43f, 30f), new Vector2(-43f, 50f), new Vector2(-50f, 44f), new Vector2(-56f, 44f) }, glow);
+            if (Sounds.Off)
+                foreach (float way in new[] { -4f, 4f }) _sheet.DrawLine(new Vector2(-38f, 40f - way), new Vector2(-30f, 40f + way), glow, 2f, true);
+            else
+                foreach (float far in new[] { 5f, 10f }) _sheet.DrawArc(new Vector2(-42f, 40f), far, -0.8f, 0.8f, 12, glow, 2f, true);
+            _art.Write(Sign, new Vector2(-18f, 46f), 17, ink, font: Art.Heavy);
+        }
+
+        private void Rounded(Rect2 box, float round, Color color, int shadow = 0)
+        {
+            _box.BgColor = color;
+            _box.SetCornerRadiusAll((int)round);
+            _box.ShadowSize = shadow;
+            _box.ShadowColor = new Color(0f, 0f, 0f, 0.22f * color.A);
+            _sheet.DrawStyleBox(_box, box);
+        }
+
+        private void Say(string words, float x, float y, int size, float room, Color color, HorizontalAlignment lies, Font font)
+        {
+            _art.Write(words, new Vector2(x, y), Fits(words, size, room, font), color, lies, font);
+        }
+
+        /// <summary>The same size, or as much smaller as these words need.</summary>
+        private static int Fits(string words, int size, float room, Font font)
+        {
+            return Mathf.Max(6, Mathf.Min(size, (int)(size * room / Mathf.Max(1f, font.GetStringSize(words, HorizontalAlignment.Left, -1f, size).X))));
+        }
+    }
+}

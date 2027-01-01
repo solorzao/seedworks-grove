@@ -52,7 +52,7 @@ namespace Game.Tests
             Test("the last 500 messages that Godot printed are kept", t => t.KeepsTheLog()),
         };
 
-        private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).ToArray();
+        private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).Concat(Framed).ToArray();
 
         /// <summary>Do something that the rules are told of, such as holding a key, and with false let go of it.</summary>
         protected abstract void Play(bool on);
@@ -157,7 +157,7 @@ namespace Game.Tests
 
         private async Task IsDrawn()
         {
-            CanvasItem[] flat = Under<CanvasItem>(CurrentScene).Where(item => !_overlay.IsAncestorOf(item) && !_reporter.IsAncestorOf(item)).ToArray();
+            CanvasItem[] flat = Under<CanvasItem>(CurrentScene).Where(item => !_overlay.IsAncestorOf(item) && !_reporter.IsAncestorOf(item) && !Frame.Now.IsAncestorOf(item)).ToArray();
             int drawn = 0;
             foreach (CanvasItem item in flat) item.Draw += () => drawn++;
             await Seconds(0.3);
@@ -889,6 +889,284 @@ namespace Game.Tests
             public CheckFailed(string message) : base(message)
             {
             }
+        }
+
+        // ------------------------------------------------------------ what every game has around it (Assets/Game/Frame.cs)
+        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] Framed =
+        {
+            Test("the pause stops the game, and it goes on from the same tick", t => t.PauseStandsStill()),
+            Test("every line of the pause does what it says", t => t.LinesOfThePause()),
+            Test("the game pauses by itself, but only where a person plays", t => t.PausesByItself()),
+            Test("the sound key and the whole screen work at any time", t => t.SoundAndScreen()),
+            Test("what was set is there the next time, and a broken file does no harm", t => t.KeepsSettings()),
+            Test("the best score is kept, and never that of a test", t => t.KeepsTheBest()),
+            Test("a gamepad is as good as the keys", t => t.GamepadPlays()),
+            Test("a bug report in the middle of the pause leaves it open", t => t.ReportsFromThePause()),
+            Test("the pause knows the keys and the maker of the game", t => t.KnowsTheGame()),
+        };
+
+        /// <summary>With the key, or as a game does it that needs the key itself.</summary>
+        private async Task Pause()
+        {
+            if (Frame.Escape) await Tap(Key.Escape); else Frame.Now.Pause();
+            await Frames(2);
+            Check(Frame.Now.Open && _runner.Paused && Sounds.Held, "the game does not stand still");
+        }
+
+        private async Task PauseStandsStill()
+        {
+            Node2D panel = Only<Node2D>(Frame.Now);
+            await Heard();
+            await Ticks(5, "the game does not tick");
+            Play(false);
+            await Ticks(3, "the game does not tick");
+            Check(!panel.Visible, "something of the pause is seen while the game is played");
+            await Pause();
+            Check(panel.Visible && DrawnBy(panel).Encloses(Root.GetVisibleRect()), "the pause is not drawn over the whole window");
+            int tick = _runner.World.Tick, told = _runner.Tape.Entries.Count;
+            string hash = _runner.World.StateHash();
+            Play(true);
+            await Seconds(0.2);
+            Play(false);
+            await Tap(Key.Right);
+            Check(_runner.World.Tick == tick && _runner.World.StateHash() == hash, "the game goes on behind the pause");
+            while (Frame.Now.Open) { await Tap(Key.Escape); } // if what was played has moved to another line, that does nothing
+            await Ticks(5, "the game does not go on after the pause");
+
+            await Pause();
+            told = _runner.Tape.Entries.Count;
+            Press(Key.Space, true); // the first line: Go on
+            await Frames(2);
+            Check(!Frame.Now.Open && !_runner.Paused, "Space on the first line does not go on");
+            await Ticks(5, "the game does not go on");
+            Check(_runner.Tape.Entries.Count == told, "the key that has closed the pause reaches the rules");
+            Press(Key.Space, false);
+            Check(_runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "after a pause the replay of the tape is in another state than the game");
+        }
+
+        private async Task LinesOfThePause()
+        {
+            Settings.Load(NewFolder("lines"));
+            bool left = false;
+            Frame.Now.Leave = () => left = true;
+            await Pause();
+            foreach (string line in Frame.Lines)
+            {
+                if (!Frame.Now.Open) await Pause();
+                World before = _runner.World;
+                float effects = Sounds.Effects, music = Sounds.Music;
+                bool whole = Settings.Whole;
+                Rect2 place = Frame.Now.Place(Array.IndexOf(Frame.Lines, line));
+                Check(Root.GetVisibleRect().Encloses(place), line + " does not lie in the window");
+                foreach (bool pressed in new[] { true, false }) Press(place.GetCenter(), pressed);
+                await Frames(3);
+                switch (line)
+                {
+                    case "Go on":
+                        Check(!Frame.Now.Open, "a click on " + line + " does not go on");
+                        break;
+                    case "Begin again":
+                        Check(!Frame.Now.Open && _runner.World != before && _runner.World.Tick < 30, "the game does not begin again");
+                        await Ticks(5, "the game does not tick after it has begun again");
+                        break;
+                    case "Sound":
+                        await Tap(Key.Left);
+                        Check(Sounds.Effects < effects && Sounds.Music == music, "the sound is at " + Sounds.Effects);
+                        break;
+                    case "Music":
+                        await Tap(Key.A);
+                        Check(Sounds.Music < music, "the music is at " + Sounds.Music);
+                        for (int i = 0; i < 7; i++) await Tap(Key.D);
+                        Check(Sounds.Music == 1f, "turned all the way up the music is at " + Sounds.Music);
+                        break;
+                    case "The whole screen":
+                        Check(Settings.Whole != whole, "the click changes nothing");
+                        await Tap(Key.F11);
+                        Check(Settings.Whole == whole, "F11 does not change it back");
+                        Root.Size = new Vector2I(1280, 720);
+                        await Frames(2);
+                        break;
+                    case "Close the game":
+                        Check(left, "the game is not closed");
+                        break;
+                    default: throw new CheckFailed("nobody has tried the line " + line);
+                }
+            }
+            Settings.Load(null);
+        }
+
+        private async Task PausesByItself()
+        {
+            Check(!Frame.Now.Person, "a test is taken for a person");
+            foreach (bool person in new[] { false, true })
+            {
+                Frame.Now.Person = person;
+                Frame.Now.Notification((int)Node.NotificationWMWindowFocusOut);
+                Check(!Frame.Now.Open, "it pauses although nobody has played yet");
+                await Tap(Key.Right);
+                Frame.Now.Notification((int)Node.NotificationWMWindowFocusOut);
+                Check(Frame.Now.Open == person, person ? "the window has lost the keyboard, and the game goes on" : "a game that nobody plays is stopped by its window");
+                if (!person) await Restart();
+            }
+            await Tap(Key.Escape);
+            Stick(7, JoyAxis.LeftX, 1f);
+            await Frames(2);
+            Input.Singleton.EmitSignal(Input.SignalName.JoyConnectionChanged, 3, false);
+            Check(!Frame.Now.Open, "a gamepad that nobody plays with stops the game");
+            Input.Singleton.EmitSignal(Input.SignalName.JoyConnectionChanged, 7, false);
+            Check(Frame.Now.Open, "the gamepad was pulled out, and the game goes on");
+            Frame.Now.GoOn();
+            Check(!Told().Any(command => command.Action == "x"), "the stick of a gamepad that is gone still steers");
+        }
+
+        private async Task SoundAndScreen()
+        {
+            if (Frame.M)
+            {
+                await Tap(Key.M);
+                Check(Sounds.Off && Frame.Now.Sign == "Sound off", "after M the sound is on, and the sign says " + Frame.Now.Sign);
+                await Seconds(1.4);
+                Check(Frame.Now.Sign == "" && !Only<Node2D>(Frame.Now).Visible, "the sign does not go away");
+                await Pause();
+                await Tap(Key.M);
+                Check(!Sounds.Off && Frame.Now.Open, "in the pause M does not turn the sound on again");
+                Frame.Now.GoOn();
+            }
+            bool whole = Settings.Whole;
+            foreach (bool now in new[] { !whole, whole })
+            {
+                await Tap(Key.F11);
+                Check(Settings.Whole == now, "F11 does not change between the whole screen and the window");
+            }
+            Root.Size = new Vector2I(1280, 720);
+        }
+
+        private async Task KeepsSettings()
+        {
+            Check(Settings.Folder == null, "a test reads what the person has set");
+            string folder = NewFolder("kept");
+            Settings.Load(folder);
+            Check(Sounds.Effects == 1f && Sounds.Music == 1f && !Sounds.Off && !Settings.Whole, "a new game is not at its loudest, in a window");
+            (Sounds.Effects, Sounds.Music, Sounds.Off, Settings.Whole) = (0.4f, 0f, true, true);
+            Settings.Save();
+            Settings.Load(null);
+            Check(Sounds.Effects == 1f && !Sounds.Off && !Settings.Whole, "what was set is there although nothing is to be read");
+            Settings.Load(folder);
+            Check(Sounds.Effects == 0.4f && Sounds.Music == 0f && Sounds.Off && Settings.Whole, "what was set is not there the next time");
+            foreach (string broken in new[] { "", "sound", "sound 99\nmusic -1\nsilent x", "\0\u0001 \uffff 3 3 3" })
+            {
+                File.WriteAllText(Path.Combine(folder, "settings.txt"), broken);
+                Settings.Load(folder);
+                Check(Sounds.Effects == 1f && Sounds.Music == 1f && !Sounds.Off && !Settings.Whole, "a broken file changes something");
+            }
+            Settings.Load(NewFile("no folder", ""));
+            Settings.Save();
+            Check(!Best.Take(0) && Best.Take(5) && Best.Score == 5, "what cannot be written does not count until the game is closed either");
+            Settings.Load(null);
+            await Frames(1);
+        }
+
+        private async Task KeepsTheBest()
+        {
+            Check(Best.Score == 0, "a test knows the best score of the person");
+            string folder = NewFolder("best");
+            Settings.Load(folder);
+            Check(Best.Take(7) && !Best.Take(7) && !Best.Take(3) && Best.Take(9) && Best.Score == 9, "of 7, 7, 3 and 9 the best is " + Best.Score);
+            Settings.Load(null);
+            Check(Best.Score == 0 && Best.Take(1), "a best score is there although nothing is to be read");
+            Settings.Load(folder);
+            Check(Best.Score == 9, "the best score is not there the next time");
+            Check(!Best.Take(12, less: true) && Best.Take(8, less: true) && Best.Score == 8, "where less is better the best is " + Best.Score);
+            File.WriteAllText(Path.Combine(folder, "best.txt"), "nine");
+            Settings.Load(folder);
+            Check(Best.Score == 0, "a broken file gives a best score");
+            Settings.Load(null);
+            await Frames(1);
+        }
+
+        private async Task GamepadPlays()
+        {
+            _runner.SetProcess(false); // what the rules would be told is looked at here
+            await Frames(1);
+            foreach ((JoyButton button, Key key) in new[] { (JoyButton.DpadLeft, Key.Left), (JoyButton.DpadRight, Key.Right), (JoyButton.DpadUp, Key.Up), (JoyButton.DpadDown, Key.Down) })
+                await AsGoodAs(key, button.ToString(), down => Button(button, down));
+            foreach ((JoyAxis axis, float far, Key key) in new[] { (JoyAxis.LeftX, -1f, Key.Left), (JoyAxis.LeftX, 1f, Key.Right), (JoyAxis.LeftY, -1f, Key.Up), (JoyAxis.LeftY, 1f, Key.Down) })
+                await AsGoodAs(key, axis + " " + far, down => Stick(0, axis, down ? far : 0.1f));
+            await AsGoodAs(Key.Space, "the lower button", down => Button(JoyButton.A, down));
+            if (!Frame.Escape) return;
+            Button(JoyButton.Start, true);
+            Button(JoyButton.Start, false);
+            await Frames(2);
+            Check(Frame.Now.Open, "Start does not pause");
+            Button(JoyButton.A, true);
+            await Frames(2);
+            Check(!Frame.Now.Open && Told().Length == 0, "the lower button does not go on, or the rules hear of it");
+            Button(JoyButton.A, false);
+        }
+
+        /// <summary>The rules are told the same when this is held and when the key is.</summary>
+        private async Task AsGoodAs(Key key, string what, Action<bool> hold)
+        {
+            List<string> told = new List<string>();
+            foreach (Action<bool> way in new Action<bool>[] { down => Press(key, down), hold })
+            {
+                Told();
+                way(true);
+                await Frames(2);
+                string both = string.Join(", ", Told().Concat(Told())); // in the first tick and in one after it
+                way(false);
+                await Frames(2);
+                told.Add(both + " / " + string.Join(", ", Told()));
+            }
+            Check(told[0] == told[1], what + " tells the rules " + told[1] + ", and " + key + " tells them " + told[0]);
+        }
+
+        private static Command[] Told()
+        {
+            List<Command> commands = new List<Command>();
+            InputSource.Poll(commands);
+            return commands.Where(command => !command.Action.StartsWith("point", StringComparison.Ordinal)).ToArray();
+        }
+
+        private async Task ReportsFromThePause()
+        {
+            string bugs = Path.Combine(_dir, "from the pause");
+            await Restart("--bugs=" + bugs);
+            await Ticks(3, "the game does not tick");
+            await Pause();
+            int tick = _runner.World.Tick;
+            await Tap(Key.F9);
+            Check(Root.GuiGetFocusOwner() is LineEdit && !Only<Node2D>(Frame.Now).Visible, "F9 in the pause does not ask for a note, or the pause lies behind it");
+            await Type("m s");
+            Check(!Sounds.Off, "an m in the note turns the sound off");
+            await Tap(Key.Enter);
+            Check(Directory.GetDirectories(bugs).Length == 1, "no bug report was written from the pause");
+            await Seconds(0.1);
+            Check(Frame.Now.Open && Only<Node2D>(Frame.Now).Visible && _runner.World.Tick == tick, "the pause is gone after the bug report");
+            await Tap(Key.Escape);
+            await Ticks(3, "the game does not go on");
+        }
+
+        private async Task KnowsTheGame()
+        {
+            About told = new About("A game.\r\n\r\nKeys\r\nSpace: beat the wings: fast\r\nno colon\r\n\r\nMade by\r\nAnn Example\r\n\r\nKnown problems\r\nThe moon: it jumps.\r\n");
+            Check(told.Keys.Count == 1 && told.Keys[0] == ("Space", "beat the wings: fast") && told.Maker == "Ann Example", "the keys or the maker are not understood");
+            foreach (string other in new[] { "", "\0\0", "Keys", "{\"a\": 5}" }) Check(new About(other).Keys.Count == 0 && new About(other).Maker == "", "something else is taken for keys");
+            foreach ((string key, string does) in About.Game.Keys)
+                Check(Frame.Own.All(own => own.Key != key) || key == "Escape" && !Frame.Escape || key == "M" && !Frame.M, "Assets/ABOUT.txt names " + key + ", which the pause says by itself: " + does);
+            await Frames(1);
+        }
+
+        private string NewFolder(string name) { return Directory.CreateDirectory(Path.Combine(_dir, name)).FullName; }
+
+        private static void Button(JoyButton button, bool pressed)
+        {
+            using (InputEventJoypadButton e = new InputEventJoypadButton()) { e.ButtonIndex = button; e.Pressed = pressed; Input.ParseInputEvent(e); }
+        }
+
+        private static void Stick(int pad, JoyAxis axis, float far)
+        {
+            using (InputEventJoypadMotion e = new InputEventJoypadMotion()) { e.Device = pad; e.Axis = axis; e.AxisValue = far; Input.ParseInputEvent(e); }
         }
     }
 }
