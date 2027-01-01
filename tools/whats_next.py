@@ -811,7 +811,7 @@ def _of_game(view, asked, slug, title, state, folder):
         story = ("Which story it is they have not said yet. So the plan goes by the one that %s suggests, and says in its first lines that this is assumed. Nothing of it goes "
                  "onto their page, and the question stays open. " % theirs["id"]) if assumed else ""
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
-            add("plan", ["plan"], "Write the plan from your concept", story + (
+            add("plan", ["plan"], "Write the plan of your game", story + (
                 "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
                 "the agent goes by them, by Assets/ASSUMED.txt and by Assets/Talk.txt beside them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads "
                 "them once more before it hands over. "
@@ -820,7 +820,7 @@ def _of_game(view, asked, slug, title, state, folder):
         elif free("plan") and "tech-lead" not in roles and not making:
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if written else \
-                ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+                ("Write the plan of your game", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             unnamed = [r["id"] for r in parts(map_schema.NOT_STARTED) if r["stage"] == stage]
             how += " No ticket names these parts, which they want: %s. First the tech-lead agent adds each to the `part:` line of the ticket that builds it, " \
                 "or says who builds it." % ", ".join(unnamed) if written and unnamed else ""

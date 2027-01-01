@@ -551,7 +551,7 @@ class TestWhatItSends(PageCase):
           return got;"""
         waits, other, goes_on, stuck = self.ask([self.studio(dict(state="resting"))], code)[0]
         self.assertEqual((waits, other), (False, True))
-        self.assertIn('The studio goes on with it once "Cars", "Lanes" and E-0002 are finished.', goes_on)
+        self.assertIn('The studio goes on with it once "Cars", "Lanes" and an experiment are finished.', goes_on)
         self.assertIn('It waits for "Lanes", and that cannot go on without you. The studio asks you about it.', stuck)
 
     def test_only_what_was_said_with_a_no_is_called_so(self):
@@ -642,7 +642,7 @@ class TestSeveralWishesOneYes(PageCase):
         self.assertEqual(three[1:], [["wait/requests/demo", "Shall these three wishes be built?", ""]])
         self.assertEqual(seven[1:], [["wait/requests/demo", "Shall these seven wishes be built?", ""]])
         self.assertEqual(head, "4 things wait for you")
-        self.assertIn("3 requests", line)
+        self.assertIn("3 wishes", line)
 
     def test_what_it_costs_and_what_the_studio_has_put_in_is_seen_without_unfolding(self):
         code = "return reqs.map((r) => said(wishWords('demo', r)));"

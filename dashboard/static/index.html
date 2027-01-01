@@ -4933,9 +4933,14 @@ async function post(route, body) {
 }
 const TAKEN = [/supersedes (R-\d+), which is not an approved request: (R-\d+) took its place, so name that one/, "it was to take the place of an older wish, and a newer one has done that already. It has to be written anew first, and then it asks you again"];  // what it says is for the studio (tools/request.py)
 const LOOK_LATER = "If it still waits for you when the page is connected again, it did not: decide once more.";
+/* What a tool says when it refuses something, in the words of this page. */
+function refused(text) {
+  const why = text.replace(/^STOP /, "").replace(...TAKEN), bare = why.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "");
+  return (bare === why ? "" : "Nothing was decided. ") + capital(plain("", bare));
+}
 /* Why it did not go through, in words. card: it was sent from the open card of the path. */
 const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : "Close this, and look at the wish again when the page is connected."))
-  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. " + (card ? "As long as this stands here, nothing was decided." : "Look at the wish.")
+  : answer.reason ? refused(answer.reason) : status === 504 ? "It is not known whether anything changed. " + (card ? "As long as this stands here, nothing was decided." : "Look at the wish.")
   : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
@@ -5058,11 +5063,11 @@ const notStarted = (c) => c.id === "C8" && c.status === "pass" && c.summary.ends
 const asks = (c) => notStarted(c) ? "The game keeps its rules" : wordsFor(ASKS, c.id, capital(c.name));
 const checkSays = (c) => plain("", c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""));
 /* A line that a tool wrote for the studio. What it calls by a number gets its name, and its words become those of this page. Never for what a person wrote. */
-const PLAIN = [[/^(?:[TRE]-\d{4,}|C\d+)\b:? /, ""], [/\(?\bC\d{1,2}\b\)? ?/g, ""], [/ \(P\d(?:, P\d)*\)/g, ""], [/\bQ-[\w-]{6,}/g, "a question"], [/\bhooks?\b/g, "a guard of the studio"],
+const PLAIN = [[/\(?\bC\d{1,2}\b\)? ?/g, ""], [/ \(P\d(?:, P\d)*\)/g, ""], [/\bQ-[\w-]{6,}/g, "a question"], [/\bhooks?\b/g, "a guard of the studio"],
   [/\btickets\b/g, "pieces"], [/\bticket\b/g, "piece"], [/\bTickets\b/g, "Pieces"], [/\bTicket\b/g, "Piece"], [/\brequests\b/g, "wishes"], [/\brequest\b/g, "wish"], [/\bRequests\b/g, "Wishes"], [/\bRequest\b/g, "Wish"],
-  [/\bstatic gate\b/g, "check of the code"], [/\bgates?\b/g, "decision"], [/\bblocked\b/g, "stuck"], [/\bsuperseded\b/g, "replaced"], [/\babandoned\b/g, "given up"], [/\bbacklog\b/g, "plan"],
-  [/\bdraft\b/g, "not finished"], [/\bverdict\b/g, "answer"], [/\blanded\b/g, "in the game"], [/\bworktrees?\b/g, "copy of the game"], [/\bcommit(?:ted|s)?\b/g, "saved"], [/\btech[- ]lead\b/gi, "planner"], [/\breviewer\b/gi, "checker"], [/\bqa\b/gi, "tester"]];
-const plain = (slug, text) => PLAIN.reduce((said, [from, to]) => said.replace(from, to), text.replace(/(?!^)\bT-\d{4,}\b/g, (id) => pieceIn(slug, id) || "a piece").replace(/(?!^)\bR-\d{4,}\b/g, (id) => wishIn(slug, id)).replace(/(?!^)\bE-\d{4,}\b/g, (id) => trialIn(slug, id)));
+  [/\bstatic gate\b/g, "check of the code"], [/\bhuman gates?\b/g, "decision"], [/\bgates\b/g, "decisions"], [/\bgate\b/g, "decision"], [/\bslices?\b/g, "stage"], [/\bconcepts?\b/g, "idea"], [/\bspecs?\b/g, "rules"], [/\bblocked\b/g, "stuck"], [/\bsuperseded\b/g, "replaced"], [/\babandoned\b/g, "given up"], [/\bbacklog\b/g, "plan"],
+  [/\bdrafts?\b/g, "what is not finished"], [/\bverdicts?\b/g, "answer"], [/\blanded\b/g, "in the game"], [/\blanding\b/g, "going into the game"], [/\blands\b/g, "goes into the game"], [/\bworktrees?\b/g, "copy of the game"], [/\bcommitted\b/g, "saved"], [/\bcommits?\b/g, "save"], [/\btech[- ]leads?\b/gi, "planner"], [/\breviewers?\b/gi, "checker"], [/\bqa\b/gi, "tester"]];
+const plain = (slug, text) => PLAIN.reduce((said, [from, to]) => said.replace(from, to), [/\bgate (\w+)\b/g, /\b(\w+) gate\b/g].reduce((said, which) => said.replace(which, (all, id) => stageNumber(id) ? "decision about stage " + stageNumber(id) : all), text).replace(/^(?:[TRE]-\d{4,}|C\d+ [^:]*): /, "").replace(/\bT-\d{4,}\b/g, (id) => pieceIn(slug, id) || "a piece").replace(/\bR-\d{4,}\b/g, (id) => wishIn(slug, id)).replace(/\bE-\d{4,}\b/g, (id) => trialIn(slug, id)));
 /* These checks look at records that the page reads as well. When one of those is damaged by now, the check's last yes is
    older than the damage: it does not stand under "Checked" any more. */
 const READS = { C25: "requests", C27: "experiments", C28: "map" };
@@ -5402,7 +5407,7 @@ async function yesToAll(slug, rows, left) {
   sending = false;
   syncWrites();
   const clear = (g) => g.good || (g.status >= 400 && g.status < 500), went = got.filter((g) => g.good), unsent = rows.slice(got.length).map(({ r }) => quoted(r.ask, 60));
-  const failed = [...got.filter((g) => !g.good).map((g) => capital(quoted(g.r.ask, 90)) + (clear(g) ? " did not go through: " : ": ") + whyNot(g, !went.length, LOOK_LATER).replace(/^Nothing was decided\. /, "").replace(/^R-\d+ cannot be approved: /, "")),
+  const failed = [...got.filter((g) => !g.good).map((g) => capital(quoted(g.r.ask, 90)) + (clear(g) ? " did not go through: " : ": ") + whyNot(g, !went.length, LOOK_LATER).replace(/^Nothing was decided\. /, "").replace(/^This wish cannot be approved: /, "")),
     unsent.length ? and(unsent).join("") + (unsent.length === 1 ? " was not sent, and still waits for you." : " were not sent, and still wait for you.") : ""].filter(Boolean);
   if (!went.length) {
     poll();
@@ -5425,7 +5430,7 @@ async function yesToAll(slug, rows, left) {
 /* What a draft waits for, by name. What is stuck comes by itself only when the person says how it goes on. */
 function waitsFor(slug, r) {
   const all = r.waits_for.map((id) => stateOf(slug).tickets.list.find((t) => t.id === id) || { id }), stuck = all.filter((t) => t.stage === "blocked");
-  const some = stuck.length ? stuck : all, one = some.length === 1, names = and(some.map((t) => t.title ? '"' + brief(t.title) + '"' : "another piece")).join("");
+  const some = stuck.length ? stuck : all, one = some.length === 1, names = and(some.map((t) => t.title ? '"' + brief(t.title) + '"' : /^E-/.test(t.id) ? trialIn(slug, t.id) : "another piece")).join("");
   return stuck.length ? "It waits for " + names + ", and " + (one ? "that" : "these") + " cannot go on without you. The studio asks you about " + (one ? "it." : "them.")
     : "The studio goes on with it once " + names + (one ? " is" : " are") + " finished.";
 }
