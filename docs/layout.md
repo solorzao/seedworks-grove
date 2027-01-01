@@ -113,6 +113,7 @@ tools/
   godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
+  godot_marks.cs             says there what words and bars of a picture cannot be read, in a copy of the game
   godot_along.gd             goes along a place that is wider than the window, for one picture of all of it
   godot_land.cs              draws a land of a game from above, and says how one gets to a place in it, for an agent. Without Godot
   godot_show.cs              the sheets of docs/kit: a line for each call of the kit, and how it is looked at
@@ -186,6 +187,7 @@ Assets/
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
+                             Kit/Marks.cs is bars, dials, names over heads and who makes room for whom, Kit/Gauge.cs the same on a wall or an engine,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
