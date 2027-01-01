@@ -194,6 +194,9 @@ where one sets how loud both are and lets the game fill the whole screen, and a 
 it can keep the best score for the next day, too. The agents give all that the colours and the mood of your game. Nobody has listened to the sounds
 yet: programs have only measured them.
 
+**When your idea holds a secret**, such as "a fox finds out why it got dark", nobody in the studio decides what it is. The page tells you two or
+three short stories, and you click one, mix them or write your own. What the figures say in the game stands on the page too, and you can change any line.
+
 ## Play
 
 On the page a button opens the game. Or type this, with the name of your game in the place of `my-game`:

@@ -1161,7 +1161,7 @@ class RunTests(Words):
     def setUp(self):
         super().setUp()
         text = read(".claude/skills/run-studio/examples.md")
-        self.first, self.look, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.first, self.look, self.story, self.plan, self.stuck, self.good = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")

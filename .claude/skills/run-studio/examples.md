@@ -1,4 +1,4 @@
-# Five whole questions
+# Six whole questions
 
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
 
@@ -63,6 +63,26 @@ Three pictures of the designer, in the order in which they lie beside each other
  ],
  "about": ["frog look"],
  "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`: the choice and their words come under Look of docs/direction.md. 2. Close this one, and commit games/frog/docs/direction.md and log/events.jsonl. On none, whats_next.py names the pictures again: the designer draws the next three after their words. When they have chosen another one than b, and a ticket that draws something is being built or in the game: the tech-lead agent makes a ticket that gives the game the chosen look."
+}
+```
+
+## How shall the story go?
+Only for a game in which somebody finds out, looks for or brings back something. Here the idea would have been "a frog finds out where its pond has gone". The designer's words stand here as they are: the name of each story is the `label`, what one feels at the end is `means`, and the story itself is the `text`. `write` puts all of the one they chose, and what they add, under Story of their page.
+```json
+{
+ "title": "The Frog: how shall the story go?",
+ "text": "Your idea says that the frog finds out where its pond has gone. Nobody has said yet where it is, and that is yours to choose. The pictures and the sketch are being made meanwhile.\n\nThe studio suggests the first: each garden can tell one piece of it, and the last picture needs no words.",
+ "fields": [
+  {"id": "story", "label": "Which one is your story?", "help": "Click one, mix them in your own words, or tell quite another.", "into": "docs/design.md#Story", "suggest": "cups", "words": "may",
+   "choices": [{"id": "cups", "label": "A cup from everybody", "means": "Warm, and a little ashamed",
+                "text": "The frog wakes up, and where the pond was there is mud. In every garden somebody has something new: a full watering can, a bird bath, a vase. Each says that they took only one cup, because the summer was so hot. None of them knew of the others. The frog tells them, one after the other, and each goes quiet. At night they all come with what is left, and it is just enough for one small frog to sit in."},
+               {"id": "rain", "label": "The pond went for rain", "means": "Calm, like waiting together",
+                "text": "The snail says that the pond simply left. The frog laughs, and then it finds wet, round footprints across the road and up the hill. Everybody whom it asks has shown the pond the way. The pond was running dry, and did not want the frog to notice. It lies in a hollow on the hill and waits for a cloud. They wait together, and in the last picture it rains."},
+               {"id": "wall", "label": "Not finished yet", "means": "Surprised, and then glad",
+                "text": "Up the stream somebody has built a wall, and behind it lies all the water, deep and still. The beaver is proud: it is to be a lake for the frog, a surprise, and it is not finished. Nobody had told the beaver that a frog has only one pond, and sleeps in it. They pull out one branch together. Then both are there, the old pond and the new lake, with a small fall of water between them."}]}
+ ],
+ "about": ["frog story"],
+ "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`: the story and their words come under Story of docs/design.md. 2. Close this one, and commit games/frog/docs/design.md and log/events.jsonl. Then whats_next.py names the plan. When a plan stands there already, the tech-lead agent changes by it what is not begun, and for what is built another way a ticket is made."
 }
 ```
 
