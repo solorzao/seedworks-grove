@@ -73,6 +73,8 @@ The record is `.studio/pulse.jsonl` in the game's folder: one line for each meas
 - The studio lets the game draw as many pictures as it can (`"sync": false`), for only so one sees how much room there is. `cpu`, `gpu` and `garbage` of such a line are told for sixty
   pictures a second, as a person would have them. `played` says who played ("the stand-in", "the walk home"), and `.studio/pulse/studio.json` is that recording.
 - `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
+  Of the studio's own line `draws` and `triangles` are the most at any of 120 moments over the whole recording, for so the same game gives the same numbers on every
+  computer. They are `null` when the computer was too slow to look through all of it.
 - `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
   `work`: what the studio has lying around for this game (kept builds, pictures, copies of pieces). `code` and `rest` are the other kinds of the game's files.
 - `others`: percent of the processor that other programs took meanwhile, `null` where nobody can say it. From 25 on the line says `"busy": true`.
