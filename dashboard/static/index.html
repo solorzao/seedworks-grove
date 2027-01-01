@@ -2037,6 +2037,7 @@ async function poll() {
     if (coming && Date.now() - coming.at < 6e4) [trouble, again] = [COMES, ""];
     showConnection(trouble, again);
     if (live) readOut();
+    callLater();
     if (live) callThem(); else callLost();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
@@ -2417,15 +2418,25 @@ function shut(box, how = () => box.close()) { return box.open ? new Promise((don
 /* Somebody sits at this page: then it says by itself how things are, and no message is needed. A page that lies open in front of nobody is none. */
 let touched = Date.now();
 for (const sign of ["pointermove", "pointerdown", "keydown", "wheel"]) document.addEventListener(sign, () => { touched = Date.now(); }, { passive: true });
-const inFront = () => document.visibilityState === "visible" && document.hasFocus() && Date.now() - touched < 12e4;
+const openHere = () => document.visibilityState === "visible" && document.hasFocus();
+const inFront = () => openHere() && Date.now() - touched < 12e4;
 /* No answer comes to this page any more, and the studio was at it: then its window was closed, for the server of this page ends with it. */
 let lostAt = 0;
 function callLost() {
   lostAt = lostAt || Date.now();
   const { quiet, on } = (studio || {}).call || {}, hour = new Date().getHours();
-  if (Date.now() - lostAt < 12e4 || !studio || on === false || quiet && (hour >= 22 || hour < 8) || theRun().paused || !["working", "resting", "asking"].includes(theRun().state)) return;
+  const { state, until, paused } = studio ? theRun() : {}, tried = state === "failed" && Date.now() - Date.parse(until) > 6e5;  // it should have gone on by then, and have its page again
+  if (Date.now() - lostAt < 12e4 || !studio || on === false || quiet && (hour >= 22 || hour < 8) || paused || !tried && !["working", "resting", "asking"].includes(state)) return;
   lostAt = Infinity;  // once, until an answer comes
   tellThem("lost/" + theRun().at, "The studio does not answer this page any more. Look at the window of Claude Code. If it is closed, open it in the studio folder and type /run-studio.");
+}
+/* A call that came while they seemed to sit there. When nobody has touched the page since, nor gone to another window, they had left already, and it comes now. */
+let keptBack = null;
+function callLater() {
+  if (!keptBack || inFront()) return;
+  const { at, call } = keptBack;
+  keptBack = null;
+  if (touched <= at && openHere()) tellThem(...call);
 }
 function callThem() {
   lostAt = 0;
@@ -2434,7 +2445,8 @@ function callThem() {
   if (!known && id && studio.call.on !== false) tellThem(id, text, slug, card);
 }
 function tellThem(id, text, slug = "", card = "") {
-  if (!wantsCalls || mayCall() !== "granted" || inFront()) return;
+  if (!wantsCalls || mayCall() !== "granted") return;
+  if (inFront()) { keptBack = { at: Date.now(), call: [id, text, slug, card] }; return; }
   try {  // another tab of this page may have said it already
     if (localStorage.getItem(CALLED) === id) return;
     localStorage.setItem(CALLED, id);
