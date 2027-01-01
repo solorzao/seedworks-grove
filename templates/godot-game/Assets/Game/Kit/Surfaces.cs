@@ -101,7 +101,7 @@ vec3 bent(vec3 face, vec3 seen, float h) { // a surface that is h metres higher 
 vec3 linear(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }
 vec3 dyed(vec3 c) { float g = dot(c, vec3(0.3, 0.59, 0.11)); return mix(vec3(g), c, 0.84) * 0.8; } // no wall gives back all of the light, and none is as bright as paint
 float seen(float size, float step_) { return smoothstep(size * 0.7, size * 0.2, step_); } // can one see a thing of this size from here?
-vec3 sown(vec3 c) { c = dyed(c); float g = dot(c, vec3(0.3, 0.6, 0.1)); return mix(vec3(g * 1.1, g, g * 0.55), c, 0.55) * vec3(0.52, 0.47, 0.45); } // no meadow is as green as it is painted
+vec3 sown(vec3 c) { c = dyed(c); float g = dot(c, vec3(0.3, 0.6, 0.1)); return mix(vec3(g * 1.05, g, g * 0.5), c, 0.68) * vec3(0.48, 0.48, 0.45); } // no meadow is as green as it is painted
 ";
 
         private static string TruePainted { get { return @"shader_type spatial; render_mode diffuse_burley;
@@ -179,7 +179,7 @@ void fragment() {
       float shape = 1.0 - abs(l.y) / max(0.001, 0.17 * (1.0 - l.x * l.x / 0.105)) ; if (abs(l.x) < 0.32 && shape > 0.0 && shape <= 1.0) { there_ = 1.0; tone_ = 0.72 + 0.5 * fract(k * 0.377 + onto.z * 0.13) - 0.22 * step(0.86, shape); face = normalize(NORMAL + 0.5 * (VIEW_MATRIX * vec4(sin(a * 3.0), 0.25, cos(a * 5.0), 0.0)).xyz); }
     }
     if (there_ < 0.5) discard;
-    c *= tone_ * (0.42 + 0.6 * wide); rough = 0.62; sheen = 0.22; through = c * vec3(1.1, 1.15, 0.45);
+    c *= tone_ * (0.42 + 0.6 * wide) * vec3(1.16, 0.93, 0.82); rough = 0.62; sheen = 0.22; through = c * vec3(1.1, 1.15, 0.45);
   } else if (what == 11.0) { // a twig of a fir
     vec2 v = onto.xy; float stem = abs(v.x), long_ = 0.95 * (1.0 - 0.6 * (v.y * 0.5 + 0.5)) * smoothstep(-1.05, -0.5, v.y), comb = abs(fract(v.y * 5.5 - stem * 2.4 + onto.z * 0.37) - 0.5);
     if (stem > 0.05 && (stem > long_ || comb > mix(0.3, 0.12, stem / max(0.01, long_)))) discard;
@@ -216,7 +216,7 @@ void fragment() {
   vec3 up = normalize(n); float close = seen(0.12, px), h = 0.0, rough = 0.95;
   // what grows: dry and fresh, in patches, and the earth between
   float scrub = smoothstep(0.5, 0.6, lumps(at.xz * 0.052 + 50.0) + 0.24 * (patch_ - 0.5) + 0.14 * (fine - 0.5)) * smoothstep(1.4, 2.6, level);
-  vec3 green = sown(grass), c = mix(green, green * vec3(1.7, 1.25, 0.8), smoothstep(0.35, 0.75, wide * 0.6 + patch_ * 0.5)); c = mix(c, green * vec3(0.55, 0.68, 0.6), smoothstep(0.5, 0.75, fine) * 0.6);
+  vec3 green = sown(grass), c = mix(green, green * vec3(1.55, 1.22, 0.85), smoothstep(0.38, 0.78, wide * 0.6 + patch_ * 0.5)); c = mix(c, green * vec3(0.55, 0.68, 0.6), smoothstep(0.5, 0.75, fine) * 0.6);
   c = mix(c, green * vec3(0.5, 0.46, 0.5) * (0.45 + 1.1 * fine), scrub * 0.8); // heather and bracken
   c = mix(c, vec3(0.1, 0.07, 0.042), smoothstep(0.58, 0.72, fine * 0.6 + grit * 0.45) * 0.55 * close); c *= 0.55 + 0.9 * mix(0.5, grit, close); c = worn(c, at); h = grit * 0.05 + scrub * fine * 0.35;
   c = mix(c, c * vec3(0.3, 0.42, 0.42), 1.0 - COLOR.r);

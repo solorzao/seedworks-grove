@@ -55,7 +55,7 @@ void vertex() {
   float blows = gust(foot), by = COLOR.r * COLOR.r * 0.11 * size * blows * (0.7 + sin(now * 1.7 + at.x * 0.3 + at.z * 0.22) * 0.6 + sin(now * 3.9 + at.x * 1.3 + any * 6.0) * 0.3);
   VERTEX = (inverse(MODEL_MATRIX) * vec4(at + wind * by - vec3(0.0, 0.6 * by * length(wind), 0.0), 1.0)).xyz;
   vec3 green = sown(color); high_up = COLOR.r; bloom = COLOR.g;
-  tint = mix(green, green * vec3(1.7, 1.25, 0.8), smoothstep(0.35, 0.75, wide * 0.6 + patch_ * 0.5)) * (0.7 + 0.7 * fract(any * 7.0 + COLOR.b)); tint = mix(tint, vec3(0.3, 0.23, 0.1), step(0.86, fract(any * 19.0 + COLOR.b)) * 0.7);
+  tint = mix(green, green * vec3(1.55, 1.22, 0.85), smoothstep(0.38, 0.78, wide * 0.6 + patch_ * 0.5)) * (0.7 + 0.7 * fract(any * 7.0 + COLOR.b)); tint = mix(tint, vec3(0.3, 0.23, 0.1), step(0.86, fract(any * 19.0 + COLOR.b)) * 0.7);
   tint = mix(tint, vec3(0.3, 0.13, 0.03), 0.5 * autumn(foot) * any); tint = mix(tint, dyed(flower), COLOR.g); NORMAL = normalize(vec3(0.0, 1.0, 0.0) + 0.45 * NORMAL);
 }
 void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = tint * mix(0.3, 1.15, high_up); BACKLIGHT = ALBEDO * vec3(0.9, 0.95, 0.4); ROUGHNESS = mix(0.6, 0.35, wet); SPECULAR = 0.3; }"; } }
