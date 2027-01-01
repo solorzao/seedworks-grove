@@ -288,8 +288,8 @@ namespace Game.Sim
                     if (On(p, x, z, out int there)) Even(there, Ways[k].Wide / 2 + 300);
                 }
             p.OpenAtFirst = level[0] == None; p.OpenAtLast = level[n - 1] == None;
-            if (p.OpenAtFirst) { level[0] = land.Bed(p.X[0], p.Z[0]) + 60; Even(0, 700); }
-            if (p.OpenAtLast) { level[n - 1] = land.Bed(p.X[^1], p.Z[^1]) + 60; Even(p.Long, 700); }
+            if (p.OpenAtFirst) { level[0] = land.Bed(p.X[0], p.Z[0]) + 60; Even(0, 3500); } // even, so that the land can lie right below its end
+            if (p.OpenAtLast) { level[n - 1] = land.Bed(p.X[^1], p.Z[^1]) + 60; Even(p.Long, 3500); }
             for (int a = 0; a < n - 1; a++)
             {
                 if (level[a + 1] != None) continue;
@@ -529,11 +529,12 @@ namespace Game.Sim
                 int x = one.X[0], z = one.Z[0], a = one.Wide / 2, b = one.Deep / 2;
                 if (one.Market)
                 {
+                    int place = 0;
                     things.Add(Spot.Standing(Built.Well, one.Name + ", the fountain", x, z, 0, 3600, 3600, _number));
                     for (int side = -1; side <= 1; side += 2)
                         for (int at = 3200 + 1700; at <= a - 4200; at += 3600)
                             for (int row = -1; row <= 1; row += 2)
-                                if (b >= 7 * M && Any(things.Count, 10) < 8) things.Add(Spot.Standing(Built.Stall, null, x + side * at, z + row * Math.Min(4200, b - 3600), row > 0 ? 0 : 180, 2600, 1400, things.Count + _number));
+                                if (b >= 7 * M && (place++ == 0 || Any(900 + place, 10) < 8)) things.Add(Spot.Standing(Built.Stall, null, x + side * at, z + row * Math.Min(4200, b - 3600), row > 0 ? 0 : 180, 2600, 1400, things.Count + _number));
                 }
                 for (int i = 0; i < 9; i++) // lamps in its corners, and where it is wide also between them
                 {

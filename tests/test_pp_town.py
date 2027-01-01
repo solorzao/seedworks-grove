@@ -79,6 +79,21 @@ static class Program
         Console.WriteLine($"early {Wrong(() => { Spots all = Made().Houses; })}");
         Console.WriteLine($"steep {Wrong(() => On(Made(Streets.Square("the top", -14, -14, 8, 8, 25), Streets.Street(3, -14, -14, -10, 0))))}");
         Console.WriteLine($"lost {Wrong(() => On(Made(Streets.Shop("the inn", 90, 90))))}");
+        int none = 0, full = 0;
+        for (int n = 0; n < 40; n++)
+        {
+            Streets small = new Streets(n, Streets.Market("the market", 0, 8, 24, 20, 9)); new Land(120, 7, Land.Isle(0, 0, 200, 4), Land.Town(small));
+            int stalls = small.Things.All.Count(one => one.Is == Built.Stall); if (stalls == 0) none++; if (stalls == 4) full++;
+        }
+        Console.WriteLine($"stalls {none} {full > 4 && full < 36}");
+        Streets high = new Streets(23, Streets.Market("the corn market", -20, 30, 22, 24), Streets.Street(4, -20, 30, 8, 14, 12, -10, 30, -34), Streets.Street(3, 12, -10, 40, 0, 60, -10), Streets.Terrace(4, 30, -34, 50, -42, 68, -40));
+        Land hill = new Land(500, 11, Land.Isle(0, 0, 900, 6), Land.Hill(50, -70, 260, 30), Land.Town(high)); int most = 0;
+        foreach (int[] end in new[] { new[] { 60, -10, 894, -447 }, new[] { 68, -40, 994, 110 } }) for (int side = -900; side <= 900; side += 300) // out over the end of a street, and in again
+        {
+            int x = end[0] * M - end[2] * 3 - end[3] * side / 1000, z = end[1] * M - end[3] * 3 + end[2] * side / 1000, was = hill.Height(x, z);
+            for (int t = 0; t < 160; t++) { int on = t < 80 ? 75 : -75; hill.Walk(ref x, ref z, end[2] * on / 1000, end[3] * on / 1000); int now = hill.Height(x, z); most = Math.Max(most, Math.Abs(now - was)); was = now; }
+        }
+        Console.WriteLine($"end {most <= 200} {most}");
         Console.WriteLine($"bare {bare.Towns.Count} {bare.Height(0, 8 * M) != 9 * M}");
     }
 }
@@ -119,6 +134,12 @@ class TownTests(unittest.TestCase):
 
     def test_no_tree_grows_in_a_street_or_a_house(self):
         self.assertEqual(self.said["wood"], "True 0")
+
+    def test_every_market_has_stalls_whatever_its_number_and_not_all_have_the_same(self):
+        self.assertEqual(self.said["stalls"], "0 True", "markets without one, and whether some are full and some are not")
+
+    def test_one_walks_out_of_the_end_of_a_steep_street_onto_the_land_without_a_drop(self):
+        self.assertRegex(self.said["end"], "^True", "the highest step in thousandths of a metre, and 200 is one of the stairs")
 
     def test_what_cannot_be_says_why(self):
         self.assertRegex(self.said["early"], "^the houses of a town are there when its land is made")
