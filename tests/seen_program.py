@@ -2,7 +2,7 @@
 """Open the finished program of a game in its window, as whoever was given it does, press a key in it, take pictures of the screen and
 close it again. For GitHub's machines (.github/workflows/tests.yml): a real Windows and a real Mac. What the pictures show somebody has
 to look at; what this says by itself is that the program opens a window, is still there after the keys, and on Windows ends well when its window
-is closed. On a Mac the pictures leave the window out (see mac_window), so there the size of it is all that is known.
+is closed.
 
 Usage: python tests/seen_program.py <folder for the pictures>     (after: python tools/program.py make templates/godot-game)
 On Linux it needs a screen: xvfb-run python tests/seen_program.py <folder>
@@ -21,7 +21,8 @@ import factory_common as fc  # noqa: E402
 import godot_run  # noqa: E402
 import program  # noqa: E402
 
-OPENS, DRAWS = 90, 10  # seconds: until the window is there, and until the game has drawn in it
+OPENS = 150  # seconds until the window is there: GitHub's Mac, which looks through a new program first, took 45
+DRAWS = 10  # and until the game has drawn in it
 CLOSES = 20
 UP = (0x57, 0x11)  # the key W, as Windows numbers it and as the keyboard does: Godot reads the place of a key
 WINDOWS_PICTURE = (
@@ -62,8 +63,7 @@ def its_window(pid):
 
 
 def mac_window(pid):
-    """A Mac: how big the window of this program on the screen is, or None. Whose windows there are and how big a Mac tells everybody. What is in
-    them it shows only to a program that has been allowed to see it, and leaves them out of a picture of the screen."""
+    """A Mac: how big the window of this program on the screen is, or None."""
     told = subprocess.run(["osascript", "-l", "JavaScript", "-e", MAC_WINDOWS], capture_output=True, text=True, timeout=60)
     try:
         all_of_them = json.loads(told.stdout)

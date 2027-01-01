@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import socketserver
 import subprocess
 import sys
 import threading
@@ -97,12 +98,13 @@ class Model:
 
         class Server(ThreadingHTTPServer):
             daemon_threads = True
+            server_bind = socketserver.TCPServer.server_bind  # else a Mac waits half a minute for its own name
 
             def handle_error(self, *args):  # Claude Code was ended in the middle of an answer
                 pass
 
         self.server = Server(("127.0.0.1", 0), Handler)
-        self.url = "http://127.0.0.1:%d" % self.server.server_port
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def close(self):

@@ -157,11 +157,11 @@ are any fun:
 Before there was `/run-studio`, two nights of building with nobody there, on a computer set up like the one in the cloud. Nobody has left
 `/run-studio` on for a whole night yet.
 
-The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux. Each of
-them draws a picture of the game there, makes a program to give away out of it and starts that, though without a window. The real
-Claude Code runs the studio there too, with a stand-in for the model: the guards stop what is not allowed, and a click on the page
-wakes the studio within two seconds. The tab Actions of the repository says how the last run went. No person has tried the studio on
-a Mac yet, and nobody at all on Windows with an ARM processor.
+The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux. Each
+of them draws a picture of the game there, makes a program to give away out of it and starts that, on Windows and on the Mac in its
+window too. The real Claude Code runs the studio there too, with a stand-in for the model: the guards stop what is not allowed, and
+a click on the page wakes the studio within two seconds. The tab Actions of the repository says how the last run went. No person has
+tried the studio on a Mac yet, and nobody at all on Windows with an ARM processor.
 
 ## How a game comes to be
 
