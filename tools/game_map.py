@@ -373,20 +373,36 @@ def brief(project_dir, gate):
         print(said)
     print("Waits for a later stage%s: %s" % (", but for what is in the game already" if there else "", studio["stages"][at]["leaves_out"]))
     print("Unfinished parts do not stop the gate. You decide.")
-    yes = [] if unread else map_schema.carried(all_rows, gate)
+    yes = [] if unread else _carried(project_dir, all_rows, gate)
     if yes:
         print("%s %s." % (map_schema.with_your_yes(yes), "; ".join(row["title"] for row in yes)))
     return 0
 
 
-def carried(project_dir, gate):
+def _carried(project_dir, found, gate, events=None):
+    """map_schema.carried, but for the parts that they have said something about since the last piece of work came into the game: a "not yet" of
+    theirs is not turned into "good enough" by a yes to the stage. tools/whats_next.py does not ask about these again either (new_since)."""
+    found = map_schema.carried(found, gate)
+    if not found:
+        return []
+    import question  # here, and not above: only a stage that ends needs it
+    slug, events = ticket.slug_of(project_dir), fc.read_log(tool_calls=False, quietly=True)[0] if events is None else events
+    played = {tid for tid, text in map_schema.read_work(project_dir)[1].items()
+              if not isinstance(text, OSError) and records.split_front_matter(text)[0].get("kind") == "playtest"}  # to have played is nothing new
+    fresh = max((e.get("ts") or "" for e in events if e.get("project") == slug and (e.get("type") == "experiment.applied" or e.get("type") == "ticket.moved"
+                 and isinstance(e.get("data"), dict) and e["data"].get("to") == "done" and e.get("ticket") not in played)), default="")
+    told = {records.one_line(about) for q in question.read(events).values() if q["answered"] > fresh for about in q["about"]}
+    return [row for row in found if "%s %s" % (slug, row["id"]) not in told]
+
+
+def carried(project_dir, gate, events=None):
     """The rows that the person's yes at this gate makes done. None while a file cannot be read: it may hold open work on any part."""
     studio = map_schema.read_map()[0]
     game, problems = map_schema.read_game_map(project_dir, studio) if studio else (None, [])
     if game is None or problems:
         return []
     found, unread = _rows(project_dir, studio, game)
-    return [] if unread else map_schema.carried(found, gate)
+    return [] if unread else _carried(project_dir, found, gate, events)
 
 
 # --------------------------------------------------------------------------- mark, done, reopen

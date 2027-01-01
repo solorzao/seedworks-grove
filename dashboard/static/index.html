@@ -2436,7 +2436,7 @@ const TAKEN = [/supersedes (R-\d+), which is not an approved request: (R-\d+) to
 const LOOK_LATER = "If it still waits for you when the page is connected again, it did not: decide once more.";
 /* Why it did not go through, in words. card: it was sent from the open card of the path. */
 const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : "Close this, and look at the request again when the page is connected."))
-  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. Look at the request."
+  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "").replace(...TAKEN)) : status === 504 ? "It is not known whether anything changed. " + (card ? "As long as this stands here, nothing was decided." : "Look at the request.")
   : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
@@ -2616,7 +2616,9 @@ const noteKey = (slug, gate) => { const s = stateOf(slug), last = s && s.gates.s
 function gateCard({ w, shows }) {
   const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate];
   const find = () => { const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);
-  const brief = last ? last.brief : "", yes = w.parts || [];
+  const yes = w.parts || [];
+  /* The brief holds what was so when it was written. What their yes does is said once, beside the note, as it is now. */
+  const brief = last ? last.brief.replace(/^With your yes th(?:is is|ese are) good enough for this stage:.*$/m, "") : "";
   const rows = (s ? s.map.rows : []).filter((r) => r.stage === gate && !yes.some((p) => p.id === r.id));  // those of the yes stand beside the note
   /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
   const paper = el("div", "paper f", briefLines(brief).map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));

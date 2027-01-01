@@ -1026,7 +1026,7 @@ def _waiting(games, states, board, asked):
     for w in board["waiting_on_human"]:
         add("gate", w["project"], w["gate"], _text(w["summary"]), w["ts"] or "")
         state = _dict(states.get(w["project"]))
-        yes = game_map.carried(dirs[w["project"]], w["gate"]) if dirs.get(w["project"]) else []
+        yes = game_map.carried(dirs[w["project"]], w["gate"], sound_events()) if dirs.get(w["project"]) else []
         items[-1].update(parts=[{"id": r["id"], "title": r["title"]} for r in yes], yes=map_schema.with_your_yes(yes))
         items[-1]["seen"] = _seen([items[-1]["text"], items[-1]["ts"], _dict(_dict(state.get("gates")).get("stages")).get(w["gate"]),
                                    [[r["title"], r["state"]] for r in _list(_dict(state.get("map")).get("rows")) if r["stage"] == w["gate"]], yes])

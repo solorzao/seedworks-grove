@@ -816,12 +816,16 @@ class Handler(BaseHTTPRequestHandler):
         if note.strip():
             summary += " (%s)" % note.strip()
         with _one_gate_at_a_time():
-            now = [w for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
+            def waits():
+                return [w for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
+            now = waits()
             if [w["seen"] for w in now] != [seen]:
                 return 409, {"ok": False, "reason": GATE_CHANGED if now else GATE_GONE}
             # The parts that this yes calls good enough, as the card said. Before the yes: when something stops in between, the card still waits
             if decision == "approve" and now[0]["parts"]:
                 code, answer = _decide("game_map.py", "done", "--project-dir", str(studio_view.game_dir(project)), *(p["id"] for p in now[0]["parts"]))
+                if code == 409 and [w["seen"] for w in waits()] != [seen]:  # it changed in this very moment: in plain words, as above
+                    return 409, {"ok": False, "reason": GATE_CHANGED}
                 if code != 200:
                     return code, answer
             ev = studio_events.emit(
