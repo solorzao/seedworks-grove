@@ -61,6 +61,19 @@ def shot(game_dir, name):
         return ""
 
 
+def renamed(game_dir, names):
+    """Moments have another name now ({the id that was: the new one}): what was seen of them stays theirs until the studio plays the game anew."""
+    for file in (PLAYED, MADE):
+        its = _read(Path(game_dir) / file)
+        if any(was in its for was in names):
+            with contextlib.suppress(OSError):  # it is only what the next go finds out again
+                records.write_atomic(Path(game_dir) / file, (json.dumps({names.get(one, one): value for one, value in its.items()}, indent=1) + "\n").encode())
+    for was, now in names.items():
+        if picture_of(game_dir, was) and not picture_of(game_dir, now):
+            with contextlib.suppress(OSError):
+                (Path(game_dir) / FOLDER / (was + ".webp")).replace(Path(game_dir) / FOLDER / (now + ".webp"))
+
+
 def begin(game_dir):
     """Let a program of its own play the game, and wait for nothing: a landing does so, and nobody has to think of it. What it says lies in SAID. Returns whether it began."""
     import story
