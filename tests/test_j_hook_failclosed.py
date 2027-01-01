@@ -620,6 +620,15 @@ class BuilderBuildFileTests(JudgeBase):
                 with self.subTest(folder=str(folder), name=name):
                     self.assertEqual(self.control(folder / name), "C5")
 
+    def test_who_wants_a_program_to_try_out_the_game_is_told_what_does_it_already(self):
+        """Five builders in two games were refused one, and two of them wrote the rules again in Python."""
+        for name, told in (("Try.csproj", True), ("TRY.CSPROJ", True), ("Directory.Build.props", False)):
+            reason = self.mod.decide(str(self.tmp / "nowhere" / name), "builder", str(self.game))[1]
+            for words in ("--walk <your folder>/a.txt", "SimTests -- --play=<your folder>/a.json"):
+                self.assertEqual(words in reason, told, reason)
+        head = (Path(__file__).resolve().parent.parent / "templates/godot-game/SimTests/Walk.cs").read_text(encoding="utf-8").partition("using ")[0]
+        self.assertIn("   mark the lamp burns", head, "the lines are where the sentence says")
+
     def test_similar_names_are_allowed(self):
         for rel in ("Assets/Game/Props.cs", "Assets/Game/global.jsonc", "Assets/Game/targets.json", "Assets/Game/Directory.Build.props.md",
                     "Assets/Game/props/Loader.cs", "Assets/Game/x.targets/Loader.cs", "Assets/Game/myglobal.json",

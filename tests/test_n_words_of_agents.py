@@ -29,6 +29,7 @@ sys.path.insert(0, str(REPO / "hooks"))
 import factory_common  # noqa: E402
 import protect_tests  # noqa: E402
 import studio_events  # noqa: E402
+import studio_view  # noqa: E402
 import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
@@ -510,6 +511,28 @@ class WayTests(Words):
         self.assertIn('"approve, but too weak: " with the test and the case that it lets through', TEXTS["reviewer"])
         left = next(line for line in TEXTS["/build"].splitlines() if line.startswith("- A ticket has its copy already"))
         self.assertRegex(left, r"in `review` or `qa` that is step 5, whose line of git", "a conversation that knows nothing comes in there")
+
+    def test_what_each_agent_found_out_by_itself_stands_in_one_place(self):
+        """19 commands went on in the background, and two agents slept on for minutes after the end. 23 files of theirs lay beside the two studios."""
+        for words, where in (("after three minutes", "CLAUDE.md"), ("the scratch folder that Claude Code names", "CLAUDE.md"),
+                             ("throws away what it is just writing", "/build"), ("do not move your things until it fits", "builder")):
+            self.assertEqual([name for name, text in TEXTS.items() if words in text], [where], words)
+
+    def test_the_words_of_a_no_are_in_the_log_and_not_on_the_page(self):
+        """The studio was stopped after two noes, and the log said no more than that: both looked at the same work a second time, ten minutes."""
+        its, words = {text: [span for span, where in SPANS.items() if text in where] for text in ("reviewer", "qa")}, "Tests.cs line 12: the gate opens twice. " * 90
+        review = "%s %s" % (next(s for s in its["reviewer"] if "review verdict" in s), next(s for s in its["reviewer"] if s.startswith('--set "findings=')))
+        no = next(s for s in its["qa"] if "QA verdict: no" in s)
+        self.begin()
+        for who, line in (("reviewer", review), ("qa", no)):
+            with mock.patch.dict(SPANS, {line: [who]}), mock.patch.dict(SAMPLE, {"your findings": words, "what is wrong": words, "verdict": "changes requested"}):
+                self.went(who, line)
+        said = self.went("/build", 'git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl')
+        notes = [e for e in map(json.loads, said.splitlines()) if e["type"] == "note"]
+        self.assertEqual([("reviewer", "review verdict: changes requested", words), ("qa", "QA verdict: no", words)],
+                         [(e["actor"], e["summary"], e["data"]["findings"]) for e in notes])
+        self.assertNotIn("opens twice", str([studio_view._shown_event(e) for e in notes]), "the person reads what the game can do, and not this")
+        self.assertIn("A no has its words in the same line (`findings`)", TEXTS["/build"])
 
     def test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up(self):
         """A builder thinks that a test is wrong. What it has is saved, others work in the copy, and a fresh one goes on there."""

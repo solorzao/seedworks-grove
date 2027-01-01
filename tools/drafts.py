@@ -442,6 +442,10 @@ def main(argv=None):
     p.add_argument("game_dir")
     p.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait for the click, at most so long")
     args = ap.parse_args(argv)
+    if not (Path(args.game_dir) / "game.json").is_file():  # its bare name will do
+        listed = factory_common.load_studio_json().get("projects")
+        args.game_dir = next((str(factory_common.studio_root() / one["path"]) for one in (listed if isinstance(listed, list) else ())
+                              if isinstance(one, dict) and one.get("slug") == args.game_dir and isinstance(one.get("path"), str)), args.game_dir)
     if not (Path(args.game_dir) / "game.json").is_file():
         print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
         return 1

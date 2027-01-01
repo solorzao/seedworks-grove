@@ -1022,15 +1022,37 @@ namespace SimTests
         private static void Until(World world, Func<bool> there, Action<List<Command>> hand, int seed, string otherwise)
         {
             List<Command> doing = new List<Command>();
+            string at = Where(world), pressed = "";
+            int press = world.Tick, move = world.Tick;          // the last tick with a key, and the last one in which it was elsewhere
             for (int t = 0; !there(); t++)
             {
-                Check(t < Longest, "seed " + seed + ": " + otherwise + " in ten minutes. It is left like this:\n" + world.CanonicalState());
+                if (t % 50 == 0 && Where(world) is string now && now != at) { at = now; move = world.Tick; }
+                Check(t < Longest, "seed " + seed + ": " + otherwise + " in ten minutes." + Still(world.Tick, press, at == "" ? world.Tick : move, at, pressed) + " It is left like this:\n" + world.CanonicalState());
                 doing.Clear();
                 hand(doing);
+                if (doing.Count > 0) { press = world.Tick; pressed = doing[0].Action + " " + doing[0].Value; }
                 world.Step(doing);
                 string problem = world.Sim.Validate();
                 Check(problem == null, "seed " + seed + " tick " + world.Tick + ": " + problem);
             }
+        }
+
+        /// <summary>Whose fault it most likely is that nobody comes on. Without it a builder moves the things of the game about until the stand-in fits.</summary>
+        private static string Still(int tick, int press, int move, string at, string pressed)
+        {
+            const string qas = "SimTests/Measure.cs, which is QA's: hand it back.";
+            if (tick - press > 1000) return " It has pressed no key since tick " + press + (at == "" ? "" : ", at" + at) + ". Then the fault is most likely in " + qas;
+            if (tick - move > 1000) return " It has stood still since tick " + move + ", at" + at + ", and still presses `" + pressed + "`. When a person gets on from there, the fault is in " + qas;
+            return "";
+        }
+
+        /// <summary>" x 900 z 30": where somebody is, in a game whose Write names it so.</summary>
+        private static string Where(World world)
+        {
+            string where = "";
+            foreach (string line in world.CanonicalState().Split('\n'))
+                if (line.Length > 2 && line[1] == '=' && line[0] >= 'x' && line[0] <= 'z') where += " " + line[0] + " " + line.Substring(2);
+            return where;
         }
 
         private static void EachPlaceHasATape()

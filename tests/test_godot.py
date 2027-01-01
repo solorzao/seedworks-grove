@@ -500,6 +500,10 @@ class PartsTests(TempFolder):
         self.assertTrue(Path(also["HOME"]).is_dir())
         part = self.part = also["STUDIO_BOOT_PART"]  # the others may be here at the same time
         self.limits = timeout, quiet
+        self.at_work.append(1)
+        self.together.append(len(self.at_work))
+        time.sleep(0.01)
+        self.at_work.pop()
         at, of, path, only = (part or f"0\n1\n{self.tmp / 'unasked'}\n").split("\n", 3)
         names = [name for name in self.NAMES if only.lower() in name.lower()]
         Path(path).write_bytes("\0".join(names).encode("utf-8"))
@@ -526,7 +530,7 @@ class PartsTests(TempFolder):
     def boot(self, processors=3, watch=None, only="", **dies):
         shutil.rmtree(self.work)
         self.work.mkdir()
-        self.told, self.dies = [], dies
+        self.told, self.dies, self.at_work, self.together = [], dies, [], []
         godot_run._divisible(self.made)
         with mock.patch.object(godot_run, "windowless", self.godot), mock.patch.object(godot_run, "_at_once", self.at_once(processors)):
             return godot_run.boot_test("godot", self.made, self.work, watch, only, self.game)
@@ -575,7 +579,8 @@ class PartsTests(TempFolder):
         self.assertEqual(self.boot(c=dict(code=139, err="ERROR: x\n")), (
             False, "the boot test: it ended without writing its results (it stood at: c); the boot test crashed (exit code 139) and printed errors: ERROR: x"))
         self.assertEqual(self.boot(b=dict(code=None), a=dict(why="no")), (
-            False, "the boot test: 1 of 7 failed: a (no); the boot test did not end by itself within 1 seconds (it stood at: b); 6 Godots share the list, "
+            False, "the boot test: 1 of 7 failed: a (no); the boot test did not end by itself within 1 seconds (it stood at: b) when it was played once more, "
+                   "alone: it hangs, or this computer is very busy; 6 Godots share the list, "
                    "so a test may not count on one before it"))
         self.assertEqual(self.boot(c=dict(code=0)), (False, "the boot test: it ended without writing its results (it stood at: c)"))
         ok, text = self.boot(b=dict(err="ERROR: x\n"))
@@ -662,6 +667,27 @@ class PartsTests(TempFolder):
                 self.assertEqual(len(self.told), 6, text)
                 self.assertNotIn("Godot itself", text)
 
+    def test_a_part_whose_time_ran_out_is_played_once_more_alone_and_the_line_says_that_the_computer_is_busy(self):
+        """A mend of 44 seconds needed 25 minutes: five of eight Godots were only slow beside everything else."""
+        slow = dict(code=None, first=True)
+        self.assertEqual(self.boot(b=slow), (True, "7/7; this computer is very busy: the time of 1 of the 6 Godots ran out, and alone it came to its end"))
+        self.assertEqual(self.boot(b=slow, c=slow, e=slow), (
+            True, "7/7; this computer is very busy: the time of 3 of the 6 Godots ran out, and alone each came to its end"))
+        self.assertEqual((len(self.told), self.together[6:]), (9, [1, 1, 1]), "each after all the others, and alone")
+        self.assertEqual(len({home for *_, home in self.told}), 9, "a second go finds nothing that the first has left")
+
+    def test_a_part_that_hangs_is_red_and_the_others_that_hang_are_not_waited_for_a_second_time(self):
+        ok, text = self.boot(**{name: dict(code=None) for name in self.NAMES})
+        self.assertFalse(ok)
+        self.assertEqual(text.count("it stood at: "), 6)
+        self.assertEqual(text.count("(it stood at: a) when it was played once more, alone: it hangs, or this computer is very busy"), 1)
+        self.assertEqual((len(self.told), self.limits[1]), (7, godot_run.BOOT_LIMIT / 2))
+        self.assertLessEqual(self.limits[0], godot_run.BOOT_MOST / 2)
+        self.NAMES = ["a"]
+        self.write('            Test("a", t => t.X()),\n')
+        self.assertFalse(self.boot(a=dict(code=None))[0])
+        self.assertEqual(len(self.told), 1, "one that was alone from the beginning")
+
     def test_what_goes_wrong_at_the_second_go_is_told_and_that_there_was_a_first(self):
         second = dict(c=dict(code=-11, first=True), d=dict(why="no"))
         ok, text = self.boot(**second)
@@ -744,7 +770,8 @@ class PartsTests(TempFolder):
         with mock.patch.object(self, "NAMES", ["the frog hops", "a log floats", "the frog drowns"]):
             self.assertEqual(self.boot(only="Frog"), (True, "2/2"))
             self.assertEqual(len(self.told), 1)
-            self.assertEqual(self.boot(only="bird"), (False, "no test of the boot test has 'bird' in its name"))
+            self.assertEqual(self.boot(only="bird"), (
+                False, "no test of the boot test has 'bird' in its name. These are there: " + " | ".join("abcdefg")))  # as they stand in the file
             self.assertEqual(self.boot(), (True, "3/3"))
         self.assertNotIn("only", (ROOT / "tools/checks.py").read_text(encoding="utf-8").partition("def godot_tier")[2].partition("\ndef ")[0])
         self.write("")
@@ -2655,7 +2682,8 @@ class GodotRunTests(TempFolder):
     def test_the_game_hangs(self):
         self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "while (World.Tick >= 5) { }\n            _accumulator += delta")
         with mock.patch.object(godot_run, "BOOT_LIMIT", 12):
-            self.caught("the boot test did not end by itself within 1")  # 12 seconds, and a slow computer needs one or two more to end it
+            self.caught("the boot test did not end by itself within 1",  # 12 seconds, and a slow computer needs one or two more to end it
+                        " when it was played once more, alone: it hangs, or this computer is very busy")
 
     def test_an_exception_on_every_frame(self):
         # Godot prints it and goes on, and exits 0.
