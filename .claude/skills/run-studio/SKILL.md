@@ -64,7 +64,7 @@ When the first form has no answer for five minutes, both come from the idea alon
 
 **sort**: the `tech-lead` agent moves them to `ready`, and you commit ("What you commit"). When its line says one alone, commit and `build` that one, and only when its copy is made another agent goes through the rest: `create` refuses while changes of theirs are not committed. What a request with their yes says goes into the spec at once. Any other change of it: first a question, with the old and the new sentence, about that ticket.
 
-**blocked**: when what is in the way is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as a choice (`give-up T-0001`). After the answer: "A ticket in `blocked` goes on" in `/build`. A copy of what is given up goes, as `/build` says, never with `--force`: Claude Code would ask in this window. "Not now" has an `outcome`.
+**blocked**: when what is in the way is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as a choice (`give-up T-0001`). After the answer: "A ticket in `blocked` goes on" in `/build`. When given up, its copy goes, as `/build` says, and never with `--force`: Claude Code would ask in this window. "Not now" has an `outcome`.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question: what words, pages and facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says ready, commit the draft: the page takes the yes. When it cannot be done like that: a question about it, with giving it up as a choice, and the id `later` for leaving it.
 

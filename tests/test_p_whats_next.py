@@ -1219,7 +1219,7 @@ class TicketTests(NextBase):
         self.assertEqual([i["key"] for i in named()], ["pick demo E-0002", "try demo E-0001", "experiment demo E-0003"])
         for i in named():
             self.assertTrue(i["text"].startswith("Ask you what becomes of the experiment") and "question.py ask" in i["how"], i)
-            self.assertRegex(i["how"], r"python tools/experiment\.py abandon --project-dir \S+ %s --reason ' <their words>' --answer <Q-id>" % i["ids"][0])
+            self.assertRegex(i["how"], r'The choice to give it up has "decides": \["give-up %s"\]' % i["ids"][0])
         self.assertIn('"about": ["demo E-0002", "demo T-0001"]', named()[0]["how"])
         self.settle("demo E-0001", "demo E-0002", "demo E-0003")
         self.assertEqual(named(), [])
