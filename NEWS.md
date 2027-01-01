@@ -5,7 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
-- A game that tells a story opens with its name over the first seconds, in its own letters, and ends with a quiet card and not like a score board. What somebody says takes up no more of the picture than its words need.
+- A game that tells a story opens with its name, in its own letters, and ends with a quiet card instead of a score board. Where somebody talks, you see more of the picture.
 - Try other numbers while you play: press F2, move a slider, play on. What feels right you keep, and your game gets it after one yes on the page.
 - The real game grows out of the quick sketch that you have played. Its rules, its look and its words are there from the first piece on, and nothing is made twice.
 - Your game can have letters of its own, as in a picture book, a comic or an old console. They come with the picture of the look that you choose.
