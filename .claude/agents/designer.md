@@ -74,7 +74,7 @@ When the person says 3D, likes a style that is made for it, or their idea lives 
 1. Copy `templates/scene/Scene.cs` there. It is a whole one and stands for itself: a valley, somebody in it, light, three views. Put the person's own place and people into it, line by line. `python tools/kit.py <game> space folk village land` names all that is at hand, a line each.
 2. See it early: `python tools/styles.py show <game> scene --in toy --views whole` (`timeout: 600000`). It says what does not build. A camera that looks into a hill, somebody who floats or has the back to one, a large empty foreground: those come first, before any small thing.
 3. What holds for a drawing holds here: the running game in its most typical second, one colour that nobody else has, something near, something in the middle and something far. Near shows a face.
-4. Then four to six styles in one go, without `--views`, the strongest first. `real` is drawn along each time. When it says that the person can be asked, look at `.studio/styles.png` and answer: the rest is drawn on without you. Was it cut off before, the same command goes on.
+4. Then four to six styles and all views in one go, the strongest first. `real` is drawn along each time. When it says that the person can be asked, look at `.studio/styles.png` and answer: the rest is drawn on without you. Was it cut off before, the same command goes on.
 The builder of the sketch takes your `Begin` over as it stands: so name what one steers, and keep out what the game does not have.
 
 ### Your answer

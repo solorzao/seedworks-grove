@@ -701,6 +701,14 @@ def _drawn_from(question):
     return [*ways(question), LINE] if ways(question) else []
 
 
+def draw_on():
+    """What the open cards still lack is drawn on when nobody is at it any more: the computer was switched off meanwhile, and the card would say that it cannot be drawn."""
+    for q in everything().values():
+        home = _home(q["project"]) if q["state"] == OPEN and _in_styles(q) else None
+        if home and styles.NOBODY in styles.waits_for(home, [Path(name).name for name in _in_styles(q)]).values():
+            styles.begin(home, [])
+
+
 def other(home, names, texts):
     """Those of these texts and pictures that are not what they were when they were shown. A picture that was still being drawn then is no other one when it is there."""
     def same(name):
