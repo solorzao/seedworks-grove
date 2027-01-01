@@ -32,7 +32,7 @@ namespace Game.Runtime
         /// <summary>Everybody's notes as Godot takes them, made by another thread.</summary>
         internal Task<byte[][]> Samples { get { Cuts(); return _samples ??= Task.Run(() => _cuts.Select(one => Waves.Bytes(Sampled(one.Who, one.Pitch, one.Long))).ToArray()); } }
         internal override void Forget() { _samples = null; _asked = 0; }
-        /// <summary>A second after somebody has asked for it, also when its sounds are not made yet: so the same tick always looks the same. They come in with the next bar.</summary>
+        /// <summary>A second after somebody has asked for it, also when its sounds are not made yet: so the same tick always looks the same. They come in with the next note.</summary>
         internal override bool Ready { get { _ = Samples; return ++_asked > 60; } }
 
         /// <summary>Which notes are needed, and how long at the slowest: for everything that anybody in this band may ever do in this tune.</summary>

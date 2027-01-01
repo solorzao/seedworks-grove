@@ -46,6 +46,7 @@ namespace Game.Runtime
                     m.Turned(Gold, V(0.13f, 0.06f, 0f), 0.05f, P(0.05f, -0.1f), P(0.062f, 0.05f), P(0.075f, 0.25f), P(0.12f, 0.42f), P(0.215f, 0.53f), P(0.222f, 0.545f), P(0.2f, 0.54f), P(0.08f, 0.38f), P(0.01f, 0.25f));
                     m.Tube(Gold, 0.06f, 0.05f, V(0.13f, 0f, 0f), V(0.1f, -0.12f, 0f), V(0f, -0.17f, 0f), V(-0.1f, -0.1f, 0f), V(-0.12f, 0.06f, 0f));
                     m.Tube(Gold.Darkened(0.06f), 0.05f, 0.032f, V(-0.12f, 0.06f, 0f), V(-0.1f, 0.25f, 0f), V(-0.02f, 0.3f, 0.01f), V(0.05f, 0.2f, 0.03f), V(0.05f, 0.02f, 0.05f), V(-0.01f, -0.05f, 0.06f));
+                    m.Tube(Gold.Lightened(0.1f), 0.016f, 0.012f, V(-0.11f, 0.24f, 0f), V(-0.13f, 0.34f, -0.05f), V(-0.136f, 0.38f, -0.15f)); m.Pebble(Silver, V(-0.136f, 0.384f, -0.17f), V(0.024f, 0.024f, 0.024f), 0f, 0, 1);
                     for (int i = 0; i < 3; i++) { m.Turned(Silver, V(-0.05f + 0.045f * i, -0.06f, 0.075f), 0.004f, P(0.019f, 0f), P(0.019f, 0.17f)); m.Turned(Ivory, V(-0.05f + 0.045f * i, 0.11f, 0.075f), 0.003f, P(0.007f, 0f), P(0.007f, 0.025f), P(0.015f, 0.03f), P(0.015f, 0.036f)); }
                     break;
                 case Runtime.Plays.Fiddle: // its neck goes to +x, its strings look up
@@ -195,6 +196,9 @@ namespace Game.Runtime
             if (part.Begins) { _strokes++; _stroke = -_stroke; }
             float sways = Mathf.Sin(Mathf.Pi * beat / 2f) * _raised, nods = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(Mathf.Tau * beat), 4f) * _raised;
             _body.Rotation += new Vector3(0.02f * nods, 0.07f * sways, 0.035f * sways);
+            // it looks at what it does, and up at somebody now and then; whoever blows into something keeps still
+            _neck.Rotation = Blown || _what == Runtime.Plays.Tuba ? _neck.Rotation * (1f - 0.75f * _raised) : _neck.Rotation + new Vector3(0.16f + 0.05f * nods, 0.1f * sways, _what == Runtime.Plays.Fiddle ? -0.3f : 0.05f * sways) * _raised;
+            if (Blown || _what == Runtime.Plays.Tuba) _mouth.Visible = false;
             Vector3 left, right; // where its hands are, as its body sees it
             switch (_what)
             {
@@ -221,8 +225,8 @@ namespace Game.Runtime
                     left = In(new Vector3(-0.15f, -0.02f, 0.025f)); right = In(new Vector3(-0.36f, -0.02f, -0.02f));
                     break;
                 case Runtime.Plays.Tuba:
-                    _held.Position = new Vector3(0.04f * s, t * 0.45f + 0.012f * _hit, w * 1.12f + 0.07f * s);
-                    _held.Rotation = new Vector3(0.05f, 0f, -0.1f + 0.03f * sways);
+                    _held.Position = new Vector3(0.06f * s, t * 0.45f + 0.012f * _hit, w * 1.12f + 0.07f * s);
+                    _held.Rotation = new Vector3(0.05f, 0f, -0.2f + 0.03f * sways);
                     left = In(new Vector3(0.2f, -0.02f, 0.05f)); right = In(new Vector3(-0.03f, 0.14f - 0.015f * _hit, 0.1f));
                     break;
                 case Runtime.Plays.Guitar:
@@ -257,9 +261,6 @@ namespace Game.Runtime
             float quick = _what == Runtime.Plays.Fiddle || _what == Runtime.Plays.Accordion || _fourth != null ? 1f : 0.45f;
             _hands[0] = _hands[0].Lerp(left, quick); _hands[1] = _hands[1].Lerp(right, quick);
             Holding(0, _hands[0]); Holding(1, _hands[1]);
-            // it looks at what it does, and up at somebody now and then; whoever blows into something keeps still
-            _neck.Rotation = Blown || _what == Runtime.Plays.Tuba ? _neck.Rotation * (1f - 0.75f * _raised) : _neck.Rotation + new Vector3(0.16f + 0.05f * nods, 0.1f * sways, _what == Runtime.Plays.Fiddle ? -0.3f : 0.05f * sways) * _raised;
-            if (Blown || _what == Runtime.Plays.Tuba) _mouth.Visible = false;
         }
 
         private Vector3 In(Vector3 at) { Vector3 there = _held.Transform * at; return Blown ? _neck.Transform * there : there; }
