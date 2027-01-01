@@ -14,6 +14,7 @@
       "Light and mist are half clear or end in nothing: only they throw no shadow. What a view draws itself as a circle or a board throws none."]},
   "pixel": {"name": "Pixel art", "says": "Large square points and few colours, as on an old console.", "for": "both", "letters": "pixels",
     "draw": ["No line thinner than 4 units: it would break into single points.",
+      "The one whom one steers and what one wants to reach have a dark line of 4 units around them, and a colour that nothing behind them has.",
       "A face at least 40 units high, its eyes two dark points of 4 units each. Whoever is smaller is told by hat and coat.",
       "Strong plain colours that differ in brightness. No fine patterns, and few soft transitions."]},
   "comic": {"name": "Comic", "says": "Strong colours, black lines and printed dots.", "for": "both", "letters": "comic",
