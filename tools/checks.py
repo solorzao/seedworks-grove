@@ -113,6 +113,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import uuid
 from pathlib import Path
@@ -474,15 +475,16 @@ class Runner:
         if args:
             return self.run(cmd, RULES_LIMIT)
         # The tests say which of them has ended. As long as one does now and then, they go on
-        ended = []
+        ended, last = [], [time.monotonic()]
 
         def watch(line):
             test = re.match(r"  (?:PASS|FAIL)  (.*)", line)
             if test:
                 ended.append(test[1].strip())
+                last[0] = time.monotonic()
                 goes_on.at(f"{len(ended)} tests of the rules have ended")
         try:
-            return self.run(cmd, RULES_MOST, watch=watch, quiet=RULES_LIMIT)
+            return self.run(cmd, RULES_MOST, watch=watch, quiet=lambda: time.monotonic() - last[0] >= RULES_LIMIT)
         except subprocess.TimeoutExpired as e:
             e.stood = f"the test after \"{ended[-1]}\"" if ended else "the first test"
             raise
