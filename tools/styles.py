@@ -8,10 +8,16 @@ Controls: C3 (the choice is the person's), C7 (what an agent has drawn is looked
         draws the pictures of docs/drafts in these styles and views, all with one start of Godot, and says what is wrong with one. Without names it takes
         the newest set, and without --in every style that fits. They lie in the game's .studio/styles/<picture>-<style>-<view>.webp, and the whole views
         beside each other in .studio/styles.png, for whoever has drawn them. `scene` is docs/drafts/scene.cs, built with the kit in three dimensions.
+  python tools/styles.py beside <game>            the star and the game as it is now in one picture, .studio/beside.png: the three views above, the newest
+                                                  pictures of the game below. For whoever builds or checks a piece.
+  python tools/styles.py again <game> [--in pixel,water]   three moments of the game itself in other styles: .studio/styles/now-<style>-<1 to 3>.webp
   python tools/styles.py samples [--in pixel]     makes the studio's own examples anew, dashboard/static/styles/. For whoever works on the studio.
 
 A drawing says in its first line what its views need: <svg ... data-lamps="300,120 640,80" data-near="420,200,320">: where lamps shine in the evening, in
 units of the picture, and the left edge, the top and the width of the close view. A third number says how far a lamp shines: 640,80,60. Without it that is %d.
+
+`take(game, style, picture)` makes one of them the star: Assets/STYLE.txt, docs/star/ and the line in docs/direction.md, all at once or not at all. The
+pictures of the star are those that the person has seen, and not new ones.
 
 catalog/styles.json holds the styles. What draws them is the template's own Assets/Game/Kit/Style.cs and the classes beside it: tools/godot_styles.cs puts
 a drawing under them in a project that lies ready in .studio/styles/ of the studio, so the second time needs no build. Words lie in front of a style and
@@ -34,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import drafts  # noqa: E402
 import letters  # noqa: E402
+import palette  # noqa: E402
 import records  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parent.parent
@@ -44,10 +51,14 @@ READY = ".studio/styles"  # in the studio: the project that draws them
 SAMPLES = STUDIO / "dashboard/static/styles"
 SCENE, SAMPLE = "scene", STUDIO / "templates/scene/sample"
 STYLE, STAR = "Assets/STYLE.txt", "docs/star"
-WIDE, MOST = 960, 120 * 1024  # of a picture that the person chooses from: points, and bytes
-SAMPLE_WIDE, SAMPLE_MOST = 800, 70 * 1024
-STAR_WIDE, STAR_MOST = 1280, 250 * 1024
+BESIDE = ".studio/beside.png"
+WIDE, MOST = 1280, 240 * 1024  # of a picture that the person chooses from, and of the star: points, and bytes
+SAMPLE_WIDE, SAMPLE_MOST = 800, 69 * 1024
+CELL = 480  # points of a picture on a sheet
+SCENE_FILE = drafts.FOLDER + "/scene.cs"
+DIRECTION, LINE = "docs/direction.md", "The style: %s"
 SHINES, MOST_LAMPS = 130, 16  # units, when a drawing does not say how far a lamp does, and so many lamps at most
+DUSK, DARK, FLAMES = (61, 79, 168), 0.78, ("ffc27a", "fff0c0")  # the evening of tools/godot_styles.cs
 NEAR = (320, 180, 320)  # the middle, when a drawing does not say where to look
 LIMIT, TURN = 540, 600  # seconds for Godot, which takes about one for each picture without a graphics card, and to wait for another one
 __doc__ %= SHINES
@@ -88,9 +99,16 @@ def star(game_dir):
     return found if chosen(game_dir) and all(path.is_file() for path in found) else []
 
 
-def says(style):
-    """What Assets/STYLE.txt says for a game in this style."""
-    return style + "\n"
+def says(style, data=None):
+    """What Assets/STYLE.txt says for a game in this style. data: the drawing, out of which pixel art takes its colours."""
+    lines = [style]
+    if style == "pixel" and data:
+        seen = palette.drawn(data.decode("utf-8-sig", "replace"))
+        for colour, often in list(seen.items()):  # the same at night (tools/godot_styles.cs), so that the dark has colours of its own
+            night = tuple(round(c * (1 - DARK + DARK * d / 255)) for c, d in zip(colour, DUSK))
+            seen[night] = seen.get(night, 0) + often
+        lines.append("palette: " + palette.palette(seen, keep=FLAMES))
+    return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------- what a drawing says of its views
@@ -162,9 +180,19 @@ def jobs(data, style, views, to, wide=WIDE, most=MOST):
     made = []
     for view in views:
         box = near if view == "near" else [0, 0, 960]
-        made.append({"style": says(style), "svg": _seen(shapes, box), "said": _seen(words, box), "box": box, "evening": view == "evening", "lamps": lamps if view == "evening" else [],
+        made.append({"style": says(style, data), "svg": _seen(shapes, box), "said": _seen(words, box), "box": box, "evening": view == "evening", "lamps": lamps if view == "evening" else [],
                      "words": {"font": str(letters.SHELF / (font + ".ttf")) if font else "", "lines": lines}, "wide": wide, "most": most, "to": str(to(view))})
     return made
+
+
+def scene_jobs(style, views, to, wide=WIDE, most=MOST):
+    """The same of a scene that is built."""
+    return [{"style": says(style), "view": view, "wide": wide, "most": most, "to": str(to(view))} for view in views]
+
+
+def sheet_job(rows, to, wide=CELL):
+    """Pictures beside each other in one: a list for each row."""
+    return {"sheet": [[str(one) for one in row] for row in rows], "wide": wide, "to": str(to)}
 
 
 # ---------------------------------------------------------------- Godot
@@ -198,50 +226,166 @@ def _project(godot, scene=None):
             shutil.rmtree(place, ignore_errors=True)
             place.mkdir(exist_ok=True)
             _lay(place / "game", scene)
-            godot_run._must(godot_run.import_assets(godot, place / "game") or godot_run.build(place / "game"))
+            godot_run._must(godot_run.build(place / "game"))  # no import: everything in it is code
             made.write_text(of, encoding="utf-8")
         yield place
 
 
-def draw(wanted, scene=None, report=print):
-    """Let Godot make these pictures, all of them with one start. Returns the files that it could not make."""
+def draw(wanted, scene=None):
+    """Let Godot make these pictures. Drawings all with one start; a scene is built once, and each style of it has a start of its own, for what paints three
+    dimensions is made only once in a game. Returns what is wrong, in sentences."""
     import godot_run
     godot = godot_run.binary()
     if godot is None:
         raise godot_run.Problem(godot_run.NO_GODOT)
     for one in wanted:
         Path(one["to"]).parent.mkdir(parents=True, exist_ok=True)
+    starts, wrong, made = {}, [], set()
+    for one in wanted:
+        starts.setdefault(one.get("style", "") if scene is not None else "", []).append(one)
     with _project(godot, scene) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
-        (Path(work) / "jobs.json").write_text(json.dumps(wanted), encoding="utf-8")
-        ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
-                             "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % (Path(work) / "jobs.json")],
-                            place / "game", LIMIT, also=godot_run._apart(place / "home"))
-    made = {line[7:] for line in ran.out.splitlines() if line.startswith("@ made ")}
-    left = [one["to"] for one in wanted if one["to"] not in made]
-    ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
-    problem = godot_run.verdict(ran, "Godot")
-    if problem:
-        report("Godot has said: " + problem)
-    return left
+        file = Path(work) / "jobs.json"
+        for some in starts.values():
+            file.write_text(json.dumps(some), encoding="utf-8")
+            ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
+                                 "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
+                                place / "game", LIMIT, also=godot_run._apart(place / "home"))
+            made |= {line[7:] for line in ran.out.splitlines() if line.startswith("@ made ")}
+            ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
+            problem = godot_run.verdict(ran, "Godot")
+            wrong += [problem] if problem else []
+    return wrong + ["%s: Godot cannot draw it" % Path(one["to"]).name for one in wanted if one["to"] not in made]
 
 
-def show(game_dir, names=(), only=(), views=VIEWS, report=print):
+def show(game_dir, names=(), only=(), views=VIEWS):
     """Draw the pictures of a game in several styles. Returns ([the files], what is wrong, in sentences)."""
     game = Path(game_dir).resolve()
-    names, wrong, wanted = list(names) or drafts.newest(game)[1], [], []
+    names, wrong, wanted, rows = list(names) or drafts.newest(game)[1] + ([SCENE] if (game / SCENE_FILE).is_file() else []), [], [], []
     if not names:
         return [], ["there is no picture in %s yet: a.svg, b.svg and c.svg are the first set" % drafts.FOLDER]
+    scene = (game / SCENE_FILE).read_bytes() if SCENE in names and (game / SCENE_FILE).is_file() else None
     for name in names:
-        file = drafts.file_of(game, name)
-        data, said = drafts.sound(file) if file else (b"", ["it is not there"])
-        wrong += ["%s.svg: %s" % (name, one) for one in said or ["Godot leaves out " + one for one in drafts.left_out(data)] + views_of(data)[2]]
-        for style in [] if said else only or fits(False):
-            wanted += jobs(data, style, views, lambda view: game / MADE / ("%s-%s-%s.webp" % (name, style, view)))
+        deep = name == SCENE
+        if deep:
+            data, said = b"", [] if scene is not None else ["%s is not there" % SCENE_FILE]
+        else:
+            file = drafts.file_of(game, name)
+            data, said = drafts.sound(file) if file else (b"", ["it is not there"])
+            said = ["%s.svg: %s" % (name, one) for one in said]
+            wrong += [] if said else ["%s.svg: %s" % (name, one) for one in ["Godot leaves out " + one for one in drafts.left_out(data)] + views_of(data)[2]]
+        wrong += said
+        mine = [] if said else [one for one in only or fits(deep) if one in fits(deep)]
+        wrong += ["%s: no picture in %s, for that style is %s" % (name, one, "made for three dimensions" if not deep else "made for two dimensions")
+                  if one in _drawn_by_kit() else "the kit cannot draw %s yet" % one for one in only if not said and one not in mine]
+        for style in mine:
+            def to(view, name=name, style=style):
+                return game / MADE / ("%s-%s-%s.webp" % (name, style, view))
+            wanted.append((deep, scene_jobs(style, views, to) if deep else jobs(data, style, views, to)))
     if not wanted:
         return [], wrong
-    left = draw(wanted, report=lambda line: wrong.append(line))
-    wrong += ["%s: Godot cannot draw it" % Path(one).name for one in left]
-    return [Path(one["to"]) for one in wanted if one["to"] not in left], wrong
+    flat = [one for deep, some in wanted if not deep for one in some]
+    built = [one for deep, some in wanted if deep for one in some]
+    # One picture: a row for each style with its views. Several: a row for each picture, in all styles
+    rows = [[one["to"] for one in some] for _, some in wanted] if len(names) == 1 else [
+        [some[0]["to"] for _, some in wanted if Path(some[0]["to"]).name.startswith(name + "-")] for name in names]
+    wrong += draw(built, scene) if built else []
+    wrong += draw([*flat, sheet_job([row for row in rows if row], game / SHEET)])
+    return [Path(one["to"]) for one in flat + built if Path(one["to"]).is_file()], wrong
+
+
+def samples(only=()):
+    """The studio's own examples, for the gallery in which a new game begins. Returns what is wrong, in sentences."""
+    data, flat, deep = (SAMPLE / "kite.svg").read_bytes(), [], []
+    for style in only or [name for name in styles() if name in fits(True) + fits(False)]:
+        def to(view, style=style):
+            return SAMPLES / ("%s-%s.webp" % (style, view))
+        if style in fits(False):
+            flat += jobs(data, style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
+        else:
+            deep += scene_jobs(style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
+    return (draw(flat) if flat else []) + (draw(deep, (SAMPLE / "Scene.cs").read_bytes()) if deep else [])
+
+
+# ---------------------------------------------------------------- the star
+
+def take(game_dir, style, picture="", answer=""):
+    """Make a style the star of a game, with the picture that the person has chosen, or with the moments of the game itself when it is none (`again`).
+    All of it or nothing. Raises ValueError, in a sentence for the person. Whoever calls it has their click or their answer."""
+    import question
+    game = Path(game_dir)
+    if style not in styles():
+        raise ValueError("there is no style with this name")
+    seen = [game / MADE / ("%s-%s-%s.webp" % (picture or "now", style, n if not picture else view)) for n, view in enumerate(VIEWS, 1)]
+    if not all(path.is_file() for path in seen):
+        raise ValueError("the pictures of this style are not there any more. Let them be drawn again")
+    drawing = drafts.file_of(game, picture) if picture and picture != SCENE else drafts.chosen(game)
+    new = {game / STYLE: says(style, drawing.read_bytes() if drawing else None).encode("utf-8")}
+    new.update({game / STAR / (view + ".webp"): path.read_bytes() for view, path in zip(VIEWS, seen)})
+    page, text = question._page(game, DIRECTION)
+    look, lines = question._apart(question._look_of(text))
+    lines = [line for line in lines.splitlines() if not line.startswith("The style: ")]
+    if picture and not any(drafts.LINE.fullmatch(line) for line in lines if line.endswith("/%s.svg" % picture)):
+        lines = ["The picture: %s" % (SCENE_FILE if picture == SCENE else "%s/%s.svg" % (drafts.FOLDER, picture))]
+    new[page] = question._put(text, "Look", "\n\n".join(one for one in (look, "\n".join([*lines, LINE % styles()[style]["name"]])) if one)).encode("utf-8")
+    old = {path: path.read_bytes() if path.is_file() else None for path in new}
+    try:
+        for path, raw in new.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            records.write_atomic(path, raw)
+    except OSError:
+        for path, raw in old.items():
+            with contextlib.suppress(OSError):
+                if raw is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    records.write_atomic(path, raw)
+        raise
+    name = styles()[style]["letters"]
+    if name:
+        letters.lay(game, name)
+    return list(new)
+
+
+def beside(game_dir):
+    """The star above and the newest pictures of the game below, in one. Returns (the file or None, what is wrong, in sentences)."""
+    game = Path(game_dir).resolve()
+    above = star(game)
+    if not above:
+        return None, ["this game has no star: the person has taken no style yet"]
+    look = [path for path in (game / ".studio/look.png",) if path.is_file()]
+    walked = sorted((game / ".studio/walk").glob("*.png"), key=lambda path: path.stat().st_mtime)[-3:]
+    below = (walked + look if walked and not (look and look[0].stat().st_mtime > walked[-1].stat().st_mtime + 60) else look)[:3]
+    if not below:
+        return None, ["there is no picture of the game yet. First: python tools/godot_run.py picture %s" % factory_common.typed(game)]
+    wrong = draw([sheet_job([above, below], game / BESIDE, 640)])
+    return (None if wrong else game / BESIDE), wrong
+
+
+def again(game_dir, only=()):
+    """Three moments of the game itself in other styles, out of its newest recording. Returns ([the files], what is wrong, in sentences)."""
+    import godot_run
+    import models
+    game = Path(game_dir).resolve()
+    if not (game / "Assets/Game/Kit/Style.cs").is_file():
+        return [], ["this game was begun before games had styles. First: python tools/older.py"]
+    deep = is_deep(game)
+    with godot_run._Work() as work:
+        tape = models._recording(game, work, lambda line: None)
+        if tape is None:
+            return [], ["there is no recording of this game yet. First: python tools/godot_run.py picture %s --played" % factory_common.typed(game)]
+        ticks = int(json.loads(tape.read_text(encoding="utf-8-sig"))["ticks"])
+        at = [max(1, ticks * part // 100) for part in (30, 60, 90)]
+        its, made, wrong = chosen(game) or ("toy" if deep else "book"), [], []
+        for style in only or [name for name in fits(deep) if name != its]:
+            files = {tick: game / MADE / ("now-%s-%d.webp" % (style, n)) for n, tick in enumerate(at, 1)}
+            wrong += ["%s: %s" % (styles()[style]["name"], one) for one in godot_run.stills(game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST)]
+            made += [path for path in files.values() if path.is_file()]
+    return made, wrong
+
+
+def is_deep(game_dir):
+    """Is this game in three dimensions? Its views say so."""
+    return any("new Space(" in path.read_text(encoding="utf-8", errors="replace") for path in (Path(game_dir) / "Assets/Game").glob("*.cs"))
 
 
 # ---------------------------------------------------------------- the command
@@ -272,20 +416,37 @@ def main(argv=None):
     p.add_argument("names", nargs="*", help="such as a b c, or scene (without: the newest set)")
     p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE", help="such as pixel,water (without: all that fit)")
     p.add_argument("--views", type=words, nargs="+", default=[], help="such as whole,near (without: all three)")
+    p = sub.add_parser("beside", help="the star and the game as it is now, in one picture")
+    p.add_argument("game_dir")
+    p = sub.add_parser("again", help="three moments of the game itself in other styles")
+    p.add_argument("game_dir")
+    p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE")
+    p = sub.add_parser("samples", help="the studio's own examples, for whoever works on the studio")
+    p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE")
     args = ap.parse_args(argv)
     if args.command == "list":
         print("\n".join(_listed(args.deep)))
         return 0
     import godot_run
-    only, views = ([one for part in parts for one in part] for parts in (args.only, args.views))  # PowerShell makes several words of pixel,water
+    only, views = ([one for part in getattr(args, key, []) for one in part] for key in ("only", "views"))  # PowerShell makes several words of pixel,water
     for one in [*(one for one in only if one not in styles()), *(one for one in views if one not in VIEWS)]:
         ap.error("there is no %r. Styles: %s. Views: %s" % (one, ", ".join(styles()), ", ".join(VIEWS)))
-    game = _game(args.game_dir)
+    game = _game(args.game_dir) if args.command != "samples" else STUDIO
     if game is None:
         print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
         return 1
     try:
-        made, wrong = show(game, args.names, only, views or VIEWS)
+        if args.command == "samples":
+            made, wrong = [], samples(only)
+        elif args.command == "beside":
+            file, wrong = beside(game)
+            made = [file] if file else []
+        elif args.command == "again":
+            made, wrong = again(game, only)
+        else:
+            made, wrong = show(game, args.names, only, views or VIEWS)
+            if made:
+                print("Look at all of them in one: %s" % factory_common.typed(Path(game).resolve() / SHEET))
     except (godot_run.Problem, OSError) as e:
         made, wrong = [], [str(e)]
     for file in made:
