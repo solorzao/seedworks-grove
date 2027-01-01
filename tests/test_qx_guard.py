@@ -54,5 +54,27 @@ class WhatGoesIntoTheGame(test_qr_rounds.Rounds):
             self.assertIn("BLOCKED [C3]", said)
 
 
+class WhatTheyClicked(test_qr_ways.WaysBase):
+    def test_a_way_that_was_written_anew_after_they_saw_it_is_not_taken_by_hand_either(self):
+        self.both()
+        qid = self.ask_ways()
+        self.draft("story-1a", test_qr_ways.LINE.replace("It blows", "A dragon comes"))
+        with mock.patch.object(question, "changed", return_value=[]), contextlib.redirect_stderr(io.StringIO()):  # it was written anew in the moment of the click
+            self.click(qid, "a")
+        with a_run(), self.assertRaisesRegex(story.Refused, "not what the person has seen"):
+            story.take(self.game, "story-1a", answer=qid)
+        self.assertEqual(self.line.read_text(encoding="utf-8"), test_qr_ways.LINE)
+
+    def test_a_story_that_they_have_changed_since_their_click_is_not_laid_over_by_hand(self):
+        self.both()
+        qid = self.ask_ways()
+        with mock.patch.object(story, "take", side_effect=question.Refused("the file is held")), contextlib.redirect_stderr(io.StringIO()):
+            self.click(qid, "a")
+        story.change(self.game, {"do": "say", "moment": "the-storm", "text": "It snows."})
+        with a_run(), self.assertRaisesRegex(story.Refused, "not what the person has seen"):
+            story.take(self.game, "story-1a", answer=qid)
+        self.assertIn("It snows.", self.line.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

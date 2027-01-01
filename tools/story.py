@@ -937,6 +937,11 @@ def take(game_dir, draft, answer=None):
     """Lay one of the ways the story could go in its place, by the person's click. What the studio has filled in since it was drawn stays. Raises Refused.
     Returns the event's data, None when the story goes that way already."""
     _the_persons(game_dir, "The choice of a way for the story", answer, draft, draft)
+    if answer is not None:
+        import question
+        why = question.not_as_seen(question.everything()[answer], game_dir, draft)
+        if why:
+            raise Refused(why + ".")
     file = draft_of(game_dir, draft)
     way = _text(file) if file else None
     if way is None or read(way)["wrong"]:
