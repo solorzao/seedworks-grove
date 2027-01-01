@@ -5373,8 +5373,7 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
     title.id = name;
     const easel = styled(f) ? easelFor(f, one) : null, shots = f.choices.filter((c) => c.picture), press = f.choices.filter((c) => !easel || !c.picture && !asExample(c)).map((c) => {
-      const ours = !easel && shots.length && asExample(c), img = c.picture ? sketches[key + "/" + c.picture] = sketches[key + "/" + c.picture] || sketch(slug, sketchName(c), "", key) : ours ? el("img") : null;  // its name and what one sees stand below it
-      if (ours) { img.src = styleOf(c.id).views[0]; img.alt = ""; }
+      const ours = !easel && shots.length && asExample(c), img = c.picture ? sketches[key + "/" + c.picture] = sketches[key + "/" + c.picture] || sketch(slug, sketchName(c), "", key) : ours ? onShow(el("img"), styleOf(c.id).views[0]) : null;  // its name and what one sees stand below it
       const b = button("choice", "answer/" + f.id + "/" + c.id, () => atIt(row, b, () => { one.choice = one.choice === c.id ? "" : c.id; delete one.style; edited(); }), img, el("i", "", icon("i-check", 12)),
         el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, ours ? el("small", "", el("b", "", EXAMPLE)) : null, c.means ? el("small", "", c.means) : null));
       if (img) {
