@@ -56,7 +56,7 @@ class TestPageFile(unittest.TestCase):
         # What the server says stands in the address only as a value
         # `address` is that of a model's sheet or sound, and filePart makes each of them
         # `onShow` is given what the server has named: the pictures in several styles, and the star
-        self.assertEqual(self.page.count('el("img")'), 7 + 7)
+        self.assertEqual(self.page.count('el("img")'), 7 + 8)
         self.assertIn('const filePart = (slug, id, version, what) => "/api/model?project=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id) + "&version=" + encodeURIComponent(version)', self.page)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
                                                                    '"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id))',
