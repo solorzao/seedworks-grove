@@ -2161,8 +2161,8 @@ function fill(box, nodes) {
    The keys go through the parts in this order, so the parts themselves are moved. Where somebody may be writing stays where it is, and the others are put around it. */
 const oneColumn = matchMedia("(max-width: 940px)"), STAYS = ["waiting", "next", "ahead", "tell", "begun", "plans", "faults", "newer", "story"];
 let newsFirst = false, wasOne = null;  // newsFirst: until they have put it away, see newsPlace
-/* Nothing waits for them, nothing was just decided, and no step is suggested. */
-const isCalm = () => !stops().some((s) => !s.quiet) && !just && !away() && !nextStep();
+/* Nothing waits for them, nothing was just decided, and no step is theirs. What the studio only suggests, for it has nothing left to do, is none: the sky leads there. */
+const isCalm = () => !stops().some((s) => !s.quiet) && !just && !away() && (hasNoWork() || !nextStep());
 function orderOf(calm, one) {
   const now = ["waiting", "next"], play = ["show", ...(one ? ["playing", "tried", newsFirst && "news"] : [])], left = calm ? [...play, ...now] : [...now, ...play], rest = ["ahead", "tell", "begun"], set = ["plans", "faults", "newer"];
   const all = one ? { waiting: left, ahead: [...rest, "games", !newsFirst && "news", ...set], story: ["pulse", "story"] }

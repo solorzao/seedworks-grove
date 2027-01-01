@@ -3,6 +3,7 @@ The page's own script runs in node, with a stand-in for the browser (test_p_page
 """
 import json
 import re
+import shutil
 import unittest
 
 import test_p_page_run
@@ -144,6 +145,16 @@ class TestWhereThePartsStand(PageCase):
         self.assertEqual(right_waits, [*right, "games"], "beside long cards the right side has the room")
         self.assertEqual(wide[0], "story")
         self.assertEqual(wide, wide_waits)
+
+    def test_what_is_only_suggested_does_not_push_the_game_down(self):
+        """The studio had nothing left to do, and its person came back to an old answer, a bench and a suggestion, with the game out of sight."""
+        for folder in ("experiments", "bugs", "requests", "tickets"):  # the pretend game has damaged files in there
+            shutil.rmtree(self.game / folder, ignore_errors=True)
+            (self.game / folder).mkdir()
+        self.emit("project.created")
+        idle, nobody = self.studio(dict(state="resting"), idle=["demo"], next=[]), self.studio(dict(state="none"))
+        orders = self.ask([idle, nobody], self.DOM % json.dumps(self.parts) + "return [!!nextStep(), stand(false)[0].slice(0, 3)];")
+        self.assertEqual(orders, [[True, ["show", "waiting", "next"]], [True, ["waiting", "next", "show"]]], "where nobody works by itself the next step is theirs")
 
     def test_on_a_phone_what_waits_then_what_can_be_played_then_what_is_new(self):
         calm, waits = ([id for column in columns for id in column] for columns in self.stand("return stand(true, true);"))
