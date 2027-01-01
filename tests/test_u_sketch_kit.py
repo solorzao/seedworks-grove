@@ -282,7 +282,7 @@ def seen_through(way):
     down = math.radians(15)  # the camera is 11 m away and looks down so much
     turned = lambda v: _Vec((v[0], v[1] * math.cos(down) - v[2] * math.sin(down), v[1] * math.sin(down) + v[2] * math.cos(down)))
     h = _Vec((0, -1, -11))
-    names = {"v": h + turned(way), "h": h, "up": turned((0, 1, 0)), "at": _Vec((0, 0)), "her": _Vec((0, 0, 0, 1)), "solid": 0, "dot": dot, "max": max,
+    names = {"v": h + turned(way), "h": h, "up": turned((0, 1, 0)), "at": _Vec((0, 0)), "her": _Vec((0, 0, 0, 1)), "solid": 0, "lens": 1, "dot": dot, "max": max,
              "length": lambda a: math.sqrt(dot(a, a)), "smoothstep": smooth, "fract": lambda a: a % 1, "vec2": lambda *a: _Vec(a)}
     for line in " ".join(body.group(2).split()).split(";"):
         if line.strip().startswith("return"):
