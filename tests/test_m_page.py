@@ -310,8 +310,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(buttons, [
             ("writer", "gate/approve", "Approve", "approve"), ("writer", "gate/reject", "Reject", "reject"),
             ("writer", "gate/sure", "Yes, stop the game", "kill"),
-            ("writer", "request/approve", "Approve", "approve"),
-            ("writer", "request/reject", "Not now", "reject"),  # only to what the studio offers an older game: that can be asked for again
+            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/later", "Not now", "reject"),
             ("writer", "request/sure", "Yes, close it", "reject")])
         self.assertEqual(self.page.count('decide("'), len(buttons))
         self.assertIn('b.disabled = sending || (!live && "write" in b.dataset);', self.page)  # not while the server does not answer
@@ -331,7 +330,7 @@ class TestPageFile(unittest.TestCase):
         """A stopped game and a closed request do not come back. The question has the focus on its "No, go back". Whoever hears
         the page was told only those two words, and in a small window the question stood above what was seen."""
         for key, back in (("gate/kill", "gate/back"), ("request/reject", "request/back")):
-            asked = self.page.split('"%s", ' % key)[-1][:1200]
+            asked = self.page.split('"%s", ' % key)[1][:1200]
             self.assertRegex(asked, r'\n +askTwice\(row, "[^\n]+",\n +writer\("btn stop", [^\n]+\n +button\("link", "%s", ' % back)
         twice = self.made("askTwice")
         self.assertIn('no.setAttribute("aria-description", question);', twice)
