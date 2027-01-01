@@ -48,25 +48,27 @@ namespace Game.Runtime
         public Task<(byte[] Song, byte[] Drive)> Made { get { return _made ??= Task.Run(() => (Waves.Bytes(Wave()), Waves.Bytes(Wave(true)))); } }
         private Task<(byte[], byte[])> _made;
         /// <summary>Godot has it now. A minute of it is 5 MB, so only what is heard is kept.</summary>
-        public void Forget() { _made = null; }
+        internal void Forget() { _made = null; }
 
         private readonly int[] _scale;
-        protected readonly Random Chance;
+        private protected readonly Random Chance;
 
         public Tune(Mood mood, int number = 1, int tempo = 0, int key = -1, Melody theme = null, int bars = 16)
             : this(mood, new Random(number * 31 + (int)mood), tempo, key < 0 && theme != null ? theme.Key : key)
         {
             Theme = theme;
-            // Four bars each. T: the theme. t: its beginning, and an answer. L: the theme an octave lower. -: no song. The others are songs of this tune alone;
-            // a is A once more, and comes home.
-            string form = theme == null ? "AaBA" : Any(new[] { "TtBT", "TBtT", "TtBL" });
-            if (bars > 16) form += theme == null ? "-CAa" : form[3] == 'L' ? "-TCT" : "-LCT";
+            // Four bars each. T: the theme. t: its beginning, and an answer. L: the theme an octave lower. r: two bars of rest, then a few notes that lead on.
+            // -: no song at all. The others are songs of this tune alone; a is the second half of A, and comes home, and an A that comes again is its first half.
+            // So in each round two bars and more belong to the chords alone: a melody that never rests gets on one's nerves.
+            string form = theme == null ? "AaBA" : Any(new[] { "TtTr", "TrTt", "TtLr" });
+            if (bars > 16) form += theme == null ? "-CAa" : form[2] == 'L' ? "-BTr" : "-BLr";
             Dictionary<char, (string Chords, List<Note> Song)> own = new Dictionary<char, (string, List<Note>)>();
             foreach (char part in form)
             {
                 int bar = Chords.Length;
                 if (part == '-') { Chords += Any(First[(int)mood]); for (int i = 0; i < 4; i++) Under(bar + i, true); continue; }
                 if (part == 'T' || part == 't' || part == 'L') Themed(part);
+                else if (part == 'r') { Chords += Any(Then[(int)mood]); Notes.AddRange(Phrase(bar, 3, 2)); }
                 else if (own.TryGetValue(char.ToUpperInvariant(part), out (string Chords, List<Note> Song) known))
                 {
                     Chords += part == 'a' ? known.Chords.Substring(0, 3) + "1" : known.Chords; // open it leads on, and with a 1 it is at home
@@ -104,12 +106,12 @@ namespace Game.Runtime
                 + (Theme == null ? "" : ", the whole theme from bar " + bars) + ", chords " + chords;
         }
 
-        protected string Home() { return new[] { "C", "C sharp", "D", "E flat", "E", "F", "F sharp", "G", "A flat", "A", "B flat", "B" }[Key]; }
+        private protected string Home() { return new[] { "C", "C sharp", "D", "E flat", "E", "F", "F sharp", "G", "A flat", "A", "B flat", "B" }[Key]; }
 
         /// <summary>The whole of it as numbers from -1 to 1: the tune, or its second voice alone.</summary>
         public virtual float[] Wave(bool drive = false) { return Wave(drive, Chords.Length * 4 * Beat); }
 
-        protected float[] Wave(bool drive, int length)
+        private protected float[] Wave(bool drive, int length)
         {
             float[] all = new float[length], song = new float[length];
             foreach (Note note in Notes)
@@ -155,7 +157,7 @@ namespace Game.Runtime
         }
 
         /// <summary>So many bars of the theme, from this bar on.</summary>
-        protected void Sing(Melody theme, int bar, int bars, int higher)
+        private protected void Sing(Melody theme, int bar, int bars, int higher)
         {
             int home = Place(Key, 60) + higher;
             if (home - higher + Step(theme.Highest) > 86) home -= 12;
@@ -164,7 +166,7 @@ namespace Game.Runtime
         }
 
         /// <summary>For each of these bars of the theme the chord under which it sounds well. Where there are several, chance takes one.</summary>
-        protected string Fitting(Melody theme, int bars)
+        private protected string Fitting(Melody theme, int bars)
         {
             string chords = "";
             for (int bar = 0; bar < bars; bar++)
@@ -190,11 +192,12 @@ namespace Game.Runtime
             return chords;
         }
 
-        /// <summary>A song of this tune once more. With a home it ends there.</summary>
+        /// <summary>A song of this tune once more: its first half, or with a home its second, which ends there.</summary>
         private void Again(List<Note> song, int bar, int home)
         {
             foreach (Note one in song)
             {
+                if (home > 0 ? one.At < 8f : one.At >= 8f) continue;
                 Note note = one;
                 note.At += bar * 4f;
                 if (home > 0 && one.At >= 12f) note.Pitch = home;
@@ -204,7 +207,7 @@ namespace Game.Runtime
 
         /// <summary>The chord of a bar, its bass, and the second voice: all in the same place of the piano, so that each goes only a little way to the next.
         /// With a figure the chord is also played note by note, where no song is.</summary>
-        protected void Under(int bar, bool figure = false)
+        private protected void Under(int bar, bool figure = false)
         {
             int root = Chords[bar] - '1';
             int[] chord = { Place(Key + Step(root), 55), Place(Key + Step(root + 2), 55), Place(Key + Step(root + 4), 55) };
@@ -259,11 +262,11 @@ namespace Game.Runtime
         }
 
         /// <summary>A step of the scale in keys of the piano.</summary>
-        protected int Step(int step) { int octave = (int)MathF.Floor(step / 7f); return octave * 12 + _scale[step - octave * 7]; }
+        private protected int Step(int step) { int octave = (int)MathF.Floor(step / 7f); return octave * 12 + _scale[step - octave * 7]; }
         /// <summary>The same note within the twelve keys that begin here.</summary>
         private static int Place(int pitch, int from) { return from + ((pitch - from) % 12 + 12) % 12; }
-        protected void Put(float at, float beats, int pitch, Voice voice) { Notes.Add(new Note { At = at, Long = beats, Pitch = pitch, Voice = voice }); }
-        protected string Any(string[] of) { return of[Chance.Next(of.Length)]; }
+        private protected void Put(float at, float beats, int pitch, Voice voice) { Notes.Add(new Note { At = at, Long = beats, Pitch = pitch, Voice = voice }); }
+        private protected string Any(string[] of) { return of[Chance.Next(of.Length)]; }
 
         // ------------------------------------------------------------ how it sounds
         /// <summary>One of the waves that an instrument is laid together from: how many times as high, how loud, within how many seconds it rises, how long it rings
@@ -283,10 +286,10 @@ namespace Game.Runtime
         private static readonly Layer[]
             Flute = { new Layer(Airy, 1f, 0.23f, 0.07f, 0.25f, 0.1f, 0.005f) },
             Plucked = { new Layer(Wire, 1f, 0.25f, 0.004f, 0.3f, 3.4f), new Layer(Pick, 1f, 0.08f, 0.003f, 0.1f, 13f) },
-            MusicBox = { new Layer(Sine, 1f, 0.34f, 0.003f, 1.2f, 2.1f), new Layer(Sine, 2f, 0.1f, 0.003f, 0.8f, 3.5f), new Layer(Sine, 6.27f, 0.07f, 0.002f, 0.1f, 17f) },
-            Organ = { new Layer(Pipes, 1f, 0.12f, 0.03f, 0.12f), new Layer(Warm, 0.5f, 0.12f, 0.04f, 0.12f) },
+            MusicBox = { new Layer(Sine, 1f, 0.34f, 0.003f, 1f, 2.6f), new Layer(Sine, 4f, 0.12f, 0.002f, 0.4f, 6f), new Layer(Sine, 6.27f, 0.07f, 0.002f, 0.1f, 17f) },
+            Organ = { new Layer(Pipes, 1f, 0.1f, 0.03f, 0.12f), new Layer(Warm, 0.5f, 0.1f, 0.04f, 0.12f) },
             Strings = { new Layer(Rich, 0.996f, 0.08f, 0.16f, 0.4f, 0f, 0.004f), new Layer(Rich, 1f, 0.08f, 0.2f, 0.4f, 0f, 0.006f), new Layer(Rich, 1.0045f, 0.08f, 0.18f, 0.4f, 0f, 0.005f) },
-            Bells = { new Layer(Sine, 1f, 0.28f, 0.004f, 1.6f, 1.2f), new Layer(Sine, 2f, 0.07f, 0.004f, 1.2f, 1.8f), new Layer(Sine, 2.76f, 0.07f, 0.003f, 0.8f, 3.5f), new Layer(Sine, 5.4f, 0.035f, 0.002f, 0.3f, 8f) },
+            Bells = { new Layer(Sine, 0.5f, 0.1f, 0.01f, 1.8f, 0.7f), new Layer(Sine, 1f, 0.28f, 0.004f, 1.6f, 1.2f), new Layer(Sine, 2f, 0.07f, 0.004f, 1.2f, 1.8f), new Layer(Sine, 2.76f, 0.07f, 0.003f, 0.8f, 3.5f), new Layer(Sine, 5.4f, 0.035f, 0.002f, 0.3f, 8f) },
             Pad = { new Layer(Warm, 0.9985f, 0.045f, 0.5f, 1.1f), new Layer(Warm, 1.0015f, 0.045f, 0.5f, 1.1f) },
             Deep = { new Layer(Warm, 1f, 0.15f, 0.05f, 0.5f, 0.35f) },
             Driving = { new Layer(Warm, 1f, 0.1f, 0.01f, 0.2f, 4f) };
@@ -377,7 +380,7 @@ namespace Game.Runtime
         }
 
         /// <summary>When the notes of a bar begin and how long they are held, as x--xx---.</summary>
-        public string Rhythm(int bar) { return Rhythm(Line, bar); }
+        internal string Rhythm(int bar) { return Rhythm(Line, bar); }
 
         private static string Rhythm(List<(float At, float Long, int Step)> line, int bar)
         {
@@ -441,7 +444,8 @@ namespace Game.Runtime
                 if (parts[0] != "r") line.Add((at / 2f, holds / 2f, step - 1));
                 at += holds;
             }
-            if (at < 16 || at > 32 || at % 8 != 0 || line.Count < 4) throw new ArgumentException("a theme is two, three or four bars of 8 eighths, and this one has " + at + " eighths: " + written);
+            if (at < 16 || at > 32 || at % 8 != 0 || line.Count < 4)
+                throw new ArgumentException("a theme is two, three or four bars of 8 eighths with four notes or more, and this one has " + at + " eighths and " + line.Count + " notes: " + written);
             return line;
         }
 
@@ -477,7 +481,7 @@ namespace Game.Runtime
                     step += ways[chance.Next(ways.Count)];
                     line.Add((at / 2f, holds / 2f, step));
                 }
-                if (ways.Count > 0 && step == 0 && string.Join("", Doubts(line)) == "") return line;
+                if (ways.Count > 0 && step == 0 && line.Count <= 14 && string.Join("", Doubts(line)) == "") return line;
             }
         }
     }

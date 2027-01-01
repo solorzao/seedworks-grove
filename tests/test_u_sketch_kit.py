@@ -141,14 +141,28 @@ static class Program
         Say("loop", Waves.Heart()); Say("loop", Waves.Heart(133)); Say("loop", Waves.Crickets()); Say("loop", Waves.Birds());
         foreach (Mood mood in Enum.GetValues<Mood>()) for (int number = 1; number <= 30; number++) Tell(new Tune(mood, number), number);
         Console.WriteLine("same " + (new Tune(Mood.Sad, 4).ToString() == new Tune(Mood.Sad, 4).ToString() && new Tune(Mood.Sad, 4, 100, 2).ToString().Contains("D minor, 100 beats")));
+        for (int number = 1; number <= 40; number++)
+        {
+            Melody theme = new Melody(number);
+            Console.WriteLine("theme " + theme);
+            Console.WriteLine($"read {new Melody(theme.ToString().Split(',')[0], theme.Key).ToString() == theme.ToString()} {theme.Doubts().Count()} {theme.Key}");
+            foreach (Mood mood in Enum.GetValues<Mood>()) Tell(new Tune(mood, number, theme: theme, bars: number % 2 == 0 ? 32 : 16), number, number);
+        }
+        Say("once", new Melody(4).Wave());
+        foreach (string odd in new[] { "1:2 3:2 5:4 | 1:2 3:2 5:3 4", "1:4 2:4 | 3:4 2:2 1:2", "1:2 5:2 1:2 5:2 | 8:4 1:4", "1:2 2:2 3:4 | 2:2 3:2 1:4" }) Console.WriteLine("odd " + string.Join("; ", new Melody(odd).Doubts()));
+        foreach (string wrong in new[] { "1:2 3:2", "1:2 do 5:4 | 1:8", "1:16 | 3:16 | 1:16", "1:0 2:8 3:8" }) try { new Melody(wrong); Console.WriteLine("taken " + wrong); } catch (ArgumentException e) { Console.WriteLine("refused " + e.Message); }
+        foreach (string written in new[] { "1:2 5:2 4 3 4:2 | 2:3 3 1:4", "5:3 6 5:2 3:2 | r:2 8:2 7 6 5:2 | 4:2 2:2 1:4" })
+            foreach (Mood mood in Enum.GetValues<Mood>()) { Melody mine = new Melody(written, 2); Console.WriteLine("theme " + mine); Tell(new Tune(mood, 3, theme: mine, bars: 32), 99, 99); }
+        foreach (Mood mood in Enum.GetValues<Mood>()) Instrument(mood.ToString(), new Tune(mood, 1, 90));
+        Instrument("Moment", new Melody(1));
         Say("loop", Waves.Rush()); Say("loop", Waves.Rush(900, 6000)); Say("loop", Waves.Rush(60, 420, 1.3f)); Say("loop", Waves.Hum()); Say("loop", Waves.Hum(113.7f, 7.3f));
     }
 
     // What can be known of a tune without hearing it: how long, its highest note, how many of its steps are small, how many leaps are larger than an octave,
     // how often two notes half a step apart are held against each other, whether its chords are soft ones, and how even it is from bar to bar
-    static void Tell(Tune tune, int number)
+    static void Tell(Tune tune, int number, int theme = 0)
     {
-        List<Tune.Note> song = tune.Notes.Where(n => n.Voice == Tune.Voice.Song).OrderBy(n => n.At).ToList(), under = tune.Notes.Where(n => n.Voice == Tune.Voice.Chord).ToList();
+        List<Tune.Note> song = tune.Notes.Where(n => n.Voice == Tune.Voice.Song || n.Voice == Tune.Voice.Theme).OrderBy(n => n.At).ToList(), under = tune.Notes.Where(n => n.Voice == Tune.Voice.Chord).ToList();
         int small = 0, wide = 0, rubs = 0, harsh = 0;
         for (int i = 1; i < song.Count; i++) { int step = Math.Abs(song[i].Pitch - song[i - 1].Pitch); if (step <= 4) small++; if (step > 14) wide++; }
         bool Rubs(Tune.Note a, Tune.Note b) { int step = Math.Abs(a.Pitch - b.Pitch) % 12; return step == 1 || step == 11; }
@@ -158,15 +172,28 @@ static class Program
         if (number <= 2)
         {
             float[] wave = tune.Wave();
-            int bar = wave.Length / 16;
-            double[] loud = Enumerable.Range(0, 16).Select(b => 10 * Math.Log10(wave.Skip(b * bar).Take(bar).Average(v => (double)v * v))).ToArray();
+            int bar = wave.Length / tune.Chords.Length;
+            double[] loud = Enumerable.Range(0, tune.Chords.Length).Select(b => 10 * Math.Log10(wave.Skip(b * bar).Take(bar).Average(v => (double)v * v))).ToArray();
             uneven = (float)(loud.Max() - loud.Min());
             Say("tune", wave); Say("tune", tune.Wave(true));
         }
         float rest = 0; // the longest that only the chords are heard, in beats
         for (int i = 1; i < song.Count; i++) rest = Math.Max(rest, song[i].At - song[i - 1].At - song[i - 1].Long);
         string notes = string.Join(",", song.Select(n => n.At + ":" + n.Pitch));
-        Console.WriteLine($"song {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {rest} {song.Count * 60 / tune.Seconds:0} {notes}");
+        Console.WriteLine($"{(theme > 0 ? "themed " + tune.Key + " " + tune.Chords.Length : "song")} {tune.Mood} {tune.Seconds:0.0} {song.Max(n => n.Pitch)} {small / (song.Count - 1f):0.00} {wide} {rubs} {harsh} {uneven:0.0} {rest} {song.Count * 60 / tune.Seconds:0} {notes}");
+    }
+
+    // One held note of an instrument, alone: how many ms until it is at its loudest, how many dB it has lost after 0.4 s, and how strong its overtones are
+    static void Instrument(string name, Tune tune)
+    {
+        tune.Notes.Clear();
+        tune.Notes.Add(new Tune.Note { At = 0f, Long = 4f, Pitch = 69, Voice = Tune.Voice.Song });
+        float[] wave = tune.Wave();
+        int part = Waves.Rate / 100;
+        double[] loud = Enumerable.Range(0, 150).Select(i => Math.Sqrt(wave.Skip(i * part).Take(part).Average(v => (double)v * v))).ToArray();
+        double Strong(double hz) { double x = 0, y = 0; for (int i = 0; i < 2205; i++) { double turn = Math.Tau * hz * i / Waves.Rate; x += wave[1000 + i] * Math.Cos(turn); y += wave[1000 + i] * Math.Sin(turn); } return Math.Sqrt(x * x + y * y); }
+        double most = loud.Take(45).Max(); // before its echo
+        Console.WriteLine($"instrument {name} {10 * Array.FindIndex(loud, v => v > most * 0.9)} {20 * Math.Log10(most / loud.Skip(38).Take(4).Average()):0.0} {20 * Math.Log10((Strong(880) + Strong(1320) + Strong(1760) + Strong(2200) + 1e-9) / Strong(440)):0.0} {20 * Math.Log10(Strong(220) / Strong(440) + 1e-9):0.0}");
     }
 
     static void Say(string kind, float[] w)
@@ -214,11 +241,11 @@ class PlayedTests(unittest.TestCase):
 
     def test_no_sound_is_louder_than_the_others_and_none_clicks(self):
         sounds = [(line[0], *map(float, line[1:])) for line in self.said if line[0] in ("once", "loop")]
-        self.assertEqual(len(sounds), 21)
+        self.assertEqual(len(sounds), 22)
         for kind, seconds, loudest, first, end, step, seam in sounds:
             with self.subTest(kind=kind, seconds=seconds):
-                self.assertTrue(0.1 < seconds <= 7)
-                self.assertAlmostEqual(loudest, 0.8, 2)
+                self.assertTrue(0.1 < seconds <= 7 or kind == "once" and 11 < seconds < 12)  # that one is a theme
+                self.assertTrue(0.79 < loudest < 0.91)
                 if kind == "once":
                     self.assertLess(max(first, end), 0.02)
                 else:
@@ -238,10 +265,90 @@ class PlayedTests(unittest.TestCase):
                 self.assertLess(float(often), 90, "so many notes of the melody in a minute")
         self.assertIn(["same", "True"], self.said)
         waves = [list(map(float, line[1:])) for line in self.said if line[0] == "tune"]
-        self.assertEqual(len(waves), 20)
+        self.assertEqual(len(waves), 40)
         for seconds, loudest, first, end, step, seam in waves:
             self.assertTrue(0.2 < loudest < 1, loudest)
             self.assertLessEqual(seam, step, "the loop has a seam")
+
+    def test_a_theme_can_be_sung_and_is_known_again(self):
+        """By rules that are written here once more, not by those that made it."""
+        themes = [" ".join(line[1:]) for line in self.said if line[0] == "theme"][:40]
+        self.assertEqual(len({theme.split(",")[0] for theme in themes}), 40, "two of them are the same")
+        self.assertGreater(len({theme.split("home is ")[1] for theme in themes[:12]}), 9)
+        for theme in themes:
+            with self.subTest(theme):
+                line = _line(theme)
+                steps = [step for _, _, step in line]
+                ways = [b - a for a, b in zip(steps, steps[1:])]
+                self.assertEqual(sum(abs(way) > 2 for way in ways), 1, "one leap")
+                self.assertTrue(4 <= max(steps) - min(steps) <= 9)
+                self.assertEqual(steps[-1], 0, "it ends at home")
+                bars = [[(at % 8, long) for at, long, _ in line if at // 8 == bar] for bar in range(4)]
+                self.assertTrue(bars[0] in bars[1:3], "its rhythm does not come again")
+                high = [at for at, _, step in line if step == max(steps)]
+                self.assertTrue(8 <= high[0] and high[-1] < 27, "its highest note is not in the middle")
+        self.assertEqual({tuple(line[1:3]) for line in self.said if line[0] == "read"}, {("True", "0")})
+
+    def test_the_same_theme_is_found_by_its_steps_and_its_rhythm_in_the_tune_of_each_mood(self):
+        said = [line for line in self.said if line[0] in ("theme", "themed")]
+        self.assertEqual(sum(line[0] == "themed" for line in said), 210)
+        for line in said:
+            if line[0] == "theme":
+                theme = _line(" ".join(line[1:]))
+                continue
+            key, bars, mood, seconds, highest, small, _, rubs, harsh, uneven, rest, often, notes = line[1:]
+            with self.subTest(mood=mood, theme=theme, bars=bars):
+                tune = []
+                for at, pitch in (note.split(":") for note in notes.split(",")):
+                    octave, over = divmod(int(pitch) - int(key) - 60, 12)
+                    self.assertIn(over, SCALES[mood], "a note that is not in the scale of its mood")
+                    tune.append((round(float(at) * 2), octave * 7 + SCALES[mood].index(over)))
+
+                def found(part):
+                    return sum([(a - tune[i][0], s - tune[i][1]) for a, s in tune[i:i + len(part)]] == [(at - part[0][0], step - part[0][2]) for at, _, step in part]
+                               for i in range(len(tune)))
+                whole = found(theme)
+                self.assertGreaterEqual(whole, 2 if bars == "16" else 3, "the theme is not in it")
+                self.assertEqual([step % 7 for _, step in tune[:len(theme)]], [step % 7 for _, _, step in theme], "it does not begin with the theme")
+                self.assertGreaterEqual(float(rest), 8, "the melody never rests for two bars")
+                self.assertLess(float(often), 90)
+                self.assertEqual((rubs, harsh), ("0", "0"))
+                self.assertLessEqual(int(highest), 86)
+                self.assertGreater(float(small), 0.6)
+                self.assertTrue((30 if bars == "16" else 60) <= float(seconds) <= 120, seconds)
+                self.assertLess(float(uneven), 9)
+
+    def test_a_theme_of_ones_own_is_read_and_what_is_odd_in_it_is_said(self):
+        odd = [" ".join(line[1:]) for line in self.said if line[0] == "odd"]
+        for said, words in zip(odd, ("does not end at home", "no leap", "leaps 5 times", "stays within four steps")):
+            self.assertIn(words, said)
+        refused = [" ".join(line[1:]) for line in self.said if line[0] in ("refused", "taken")]
+        for said, words in zip(refused, ("has 4 eighths", 'nobody can read "do"', "has 48 eighths", 'nobody can read "1:0"')):
+            self.assertIn(words, said)
+
+    def test_each_mood_has_an_instrument_that_one_can_tell_from_the_others(self):
+        """By how fast a note begins, how it dies away, how bright it is, and how much lies under it: taken together any two are far apart."""
+        all_ = {line[1]: list(map(float, line[2:])) for line in self.said if line[0] == "instrument"}
+        self.assertEqual(len(all_), 6)
+        for one, (begins, fades, bright, low) in all_.items():
+            for other, (begins2, fades2, bright2, low2) in all_.items():
+                if one < other:
+                    apart = abs(begins - begins2) / 60 + abs(fades - fades2) / 5 + abs(bright - bright2) / 9 + abs(low - low2) / 20
+                    self.assertGreater(apart, 1, (one, all_[one], other, all_[other]))
+
+
+SCALES = {"Calm": [0, 2, 4, 5, 7, 9, 11], "Merry": [0, 2, 4, 5, 7, 9, 11], "Mysterious": [0, 2, 3, 5, 7, 9, 10], "Tense": [0, 2, 3, 5, 7, 8, 11], "Sad": [0, 2, 3, 5, 7, 8, 10]}
+
+
+def _line(theme):
+    """Of a theme as it is written: when each note begins, how long it lasts, both in eighths, and its step: 0 is home."""
+    at, line = 0, []
+    for word in theme.split(",")[0].replace("|", "").split():
+        step, _, holds = word.partition(":")
+        if step != "r":
+            line.append((at, int(holds or 1), int(step) - 1))
+        at += int(holds or 1)
+    return line
 
 
 KEYS = """using System;

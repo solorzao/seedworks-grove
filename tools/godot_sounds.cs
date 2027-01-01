@@ -50,7 +50,7 @@ namespace Game.Tests
             for (int i = 0; i < all.Count; i++)
             {
                 Vector2I at = new Vector2I(Gap + i / rows * (2 * Wide + 3 * Gap), Below(all.Skip(i / rows * rows).Take(i % rows)));
-                Write(sheet, all[i].Name + "   " + (all[i].Loud == 0f ? "" : all[i].Line()), at + new Vector2I(0, 15), Ink, Wide * 2 - 100);
+                Write(sheet, all[i].Name + "   " + (all[i].Loud == 0f ? "" : all[i].Line()), at + new Vector2I(0, 15), Ink, lines[i].Length > 0 ? Wide * 2 - 100 : Wide * 2);
                 if (lines[i].Length > 0) Write(sheet, "look at this one", at + new Vector2I(2 * Wide - 100, 15), Fault, 110);
                 if (all[i].Sound is Tune tune) Notes(sheet, tune, at + new Vector2I(0, Head)); else Waving(sheet, all[i], at + new Vector2I(0, Head));
                 Pitches(sheet, all[i], at + new Vector2I(Wide + Gap, Head), Tall(all[i]));

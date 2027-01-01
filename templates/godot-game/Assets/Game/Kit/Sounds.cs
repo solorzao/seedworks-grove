@@ -172,7 +172,7 @@ namespace Game.Runtime
             /// <summary>False when it is silent. Under a moment it goes on unheard.</summary>
             public bool Step(float loud, float lively, bool under)
             {
-                float to = under ? 0f : loud, by = _begins ? 0.05f : under ? 0.03f : 0.01f; // its first note is heard, for it begins out of a rest. Else gently
+                float to = under ? 0f : loud, by = _begins && to > 0f ? 0.05f : under ? 0.03f : 0.01f; // its first note is heard, for it begins out of a rest. Else gently
                 _loud += Mathf.Clamp(to - _loud, -by, by);
                 _lively += Mathf.Clamp(lively - _lively, -0.01f, 0.01f);
                 if (_loud == to) _begins = false;
