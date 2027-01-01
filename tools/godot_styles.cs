@@ -81,7 +81,7 @@ namespace Game.Runtime
             made.Seen = new Rect2(box[0].GetSingle(), box[1].GetSingle(), box[2].GetSingle(), box[2].GetSingle() * Stage.H / Stage.W);
             made.World = Drawn(job.GetProperty("svg").GetString(), sharp);
             if (made.World == null) { made.Free(); return null; }
-            if (job.GetProperty("evening").GetBoolean()) made.Dark = Mathf.Clamp(0.2f + 1.1f * Bright(made.World), 0.3f, 0.85f);
+            if (job.GetProperty("evening").GetBoolean()) made.Dark = Mathf.Clamp(1.4f * Bright(made.World) - 0.2f, 0.1f, 0.78f);
             string said = job.GetProperty("said").GetString();
             if (said != "") made.Said = Drawn(_words.Call("with_words", said, Json.ParseString(job.GetProperty("words").GetRawText())).AsString(), sharp);
             foreach (JsonElement lamp in lamps.EnumerateArray()) made.Lamps.Add(new Vector3(lamp[0].GetSingle(), lamp[1].GetSingle(), lamp[2].GetSingle()));
@@ -110,7 +110,7 @@ namespace Game.Runtime
     /// <summary>A drawing as a game of two dimensions shows it: its words on the page in front.</summary>
     internal sealed partial class StudioDrawing : Stage
     {
-        private static readonly Color Dusk = new Color("3b4a96"), Flame = new Color("ffc27a");
+        private static readonly Color Dusk = new Color("3d4fa8"), Flame = new Color("ffc27a"), Core = new Color("fff0c0");
 
         public Texture2D World, Said;
         public Rect2 Seen;
@@ -125,7 +125,12 @@ namespace Game.Runtime
             Art.Place(Vector2.Zero);
             DrawTextureRect(World, new Rect2(0f, 0f, W, H), false);
             float near = W / Seen.Size.X;
-            foreach (Vector3 lamp in Lamps) Lamp((new Vector2(lamp.X, lamp.Y) - Seen.Position) * near, lamp.Z * near, Flame, 1f, 0f);
+            foreach (Vector3 lamp in Lamps)
+            {
+                Vector2 at = (new Vector2(lamp.X, lamp.Y) - Seen.Position) * near;
+                Lamp(at, lamp.Z * near, Flame, 1f, 0f);
+                Art.Glow(at, lamp.Z * near * 0.2f, Core); // a window that is dark by day shines now
+            }
         }
 
         protected override void Write()
