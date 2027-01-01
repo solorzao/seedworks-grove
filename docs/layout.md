@@ -142,6 +142,8 @@ tools/
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
   godot_names.cs             reads the built game for it
+  tests_first.py             looks through the tests of a ticket before its builder begins: what they ask of it, and what no builder could mend
+  tests_first.cs             reads them for it with the compiler's own library: nothing is built or run, and nothing stands in for what is missing
   project_facts.py           what a game's project is: version of Godot, renderer, scenes
   game_schema.py             the shape of game.json (C7)
   catalog_schema.py          the shape of a catalog topic (C25)
