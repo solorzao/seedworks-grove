@@ -148,6 +148,8 @@ class TheCalls(unittest.TestCase):
         for code in ("x = new Band(Mood.Merry, 7);", "private static readonly Band Song = new(Mood.Merry, 7);", "public Band Song { get; } = new();", "public Band Song { get; } = new Band();"):
             self.assertTrue(self.sees("new Band", code), code)
         self.assertFalse(self.sees("new Band", "public Band Song; Bandage b = new();"))
+        for code in ("Houses = new Houses<TownHouse>();", "public Houses<TownHouse> All { get; } = new();"):
+            self.assertTrue(self.sees("new Houses", code), code)
 
     def test_a_value_that_is_set(self):
         self.assertTrue(self.sees(".Called =", '_lise.Called = "";'))
@@ -229,7 +231,7 @@ class ThePage(PageCase):
         whole = shelf.on_page(REPO / "dashboard/static")
         for one in whole["things"]:
             one["has"] = one["id"] in has
-        return self.ask([self.studio(**more)], """const plain = el; el = (...all) => Object.assign(plain(...all), { style: { setProperty() {} }, focus() {} }); canHave.demo = Object.assign(%s, { asking: true }); const its = () => drawn("can-have"), key = "can-have/demo";
+        return self.ask([self.studio(**more)], """const plain = el; el = (...all) => Object.assign(plain(...all), { style: { setProperty() {} }, focus() {}, matches: () => false }); canHave.demo = Object.assign(%s, { asking: true }); const its = () => drawn("can-have"), key = "can-have/demo";
             const tags = (nodes, tag) => [nodes].flat(9).flatMap((n) => n && n.kids ? [...(n.tag === tag ? [n] : []), ...tags(n.kids, tag)] : []); %s""" % (json.dumps(whole), code))[0]
 
     def test_it_stands_folded_with_three_pictures_as_its_door(self):
@@ -279,6 +281,14 @@ class ThePage(PageCase):
         (first, *rest), many = self.shelf(code)
         self.assertEqual(first, [0] + [-1] * (many - 1))
         self.assertEqual(rest, [[1, False], [many - 1, False], [many - 1, False], [0, False], [0, False], [0, True]])
+
+    def test_what_the_keyboard_reaches_is_seen_whole_and_nothing_moves_below_the_mouse(self):
+        code = """opened.add(key); const row = tags(its(), "ul")[0], tiles = tags(row, "button"), went = []; globalThis.requestAnimationFrame = (f) => f();
+            tiles.forEach((b, i) => Object.assign(b, { offsetLeft: 20 + i * 220, offsetWidth: 208 })); Object.assign(row, { offsetLeft: 20, scrollLeft: 0, clientWidth: 500, scrollTo: (to) => went.push(to.left) });
+            const reach = (i, keys) => { went.length = 0; tiles[i].matches = (what) => keys && what === ":focus-visible"; tiles[i].on.focus(); return [...went]; };
+            return [reach(1, true), reach(2, true), reach(2, false)];"""
+        seen, in_part, mouse = self.shelf(code)
+        self.assertEqual((seen, in_part, mouse), ([], [435], []))
 
     IDEA = """let body = null, over_ = null, asked = []; const real = el, whole = canHave.demo; askShelf = (slug) => { asked.push(slug); return Promise.resolve(whole); };
         el = (tag, cls, ...kids) => { const n = real(tag, cls, ...kids); if (cls === "panel-all") over_ = n; return n; }; openPanel = (from, title, under, ...rest) => { body = rest.flat(9); };
