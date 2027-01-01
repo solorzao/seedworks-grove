@@ -183,6 +183,8 @@ Assets/
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
+                             Kit/Band.cs is a tune that single instruments play, which come in one by one: Instruments.cs is how each
+                             sounds, Bandstand.cs a figure that plays one,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.

@@ -38,7 +38,7 @@ namespace Game.Runtime
         private bool _still;
         private Tune _tune; // what is to be heard, and who plays: the tune before it, as long as that one goes down
         private float _loud, _lively;
-        private Singer _song;
+        private ISinger _song;
         private int _rest = 20; // ticks until the next tune may begin. The first is made when the game has begun, which so begins no later
         private Melody _theme; // of the moment that is asked for, or played
         private AudioStreamPlayer _moment;
@@ -112,7 +112,7 @@ namespace Game.Runtime
             else if (_song?.Tune != _tune && _tune != null)
             {
                 _ = _tune.Theme?.Made; // before the next one begins, so that a moment comes at once
-                if (_tune.Made.IsCompleted && _song == null && _theme == null) { _song = new Singer(this, _tune); _tune.Forget(); }
+                if (_song == null && _theme == null && _tune.Ready) { _song = _tune is Band band ? new Players(this, band) : new Singer(this, _tune); _tune.Forget(); }
             }
             bool wanted = _song != null && _song.Tune == _tune;
             if (_song == null || _song.Step(wanted ? _loud : 0f, _lively, _theme != null) || wanted) return;
@@ -155,10 +155,18 @@ namespace Game.Runtime
             _made.Clear(); _loops.Clear();
         }
 
-        /// <summary>A tune that is being played.</summary>
-        private sealed class Singer
+        private interface ISinger
         {
-            public readonly Tune Tune;
+            Tune Tune { get; }
+            bool Step(float loud, float lively, bool under);
+            void End();
+            void Free();
+        }
+
+        /// <summary>A tune that is being played.</summary>
+        private sealed class Singer : ISinger
+        {
+            public Tune Tune { get; }
             private float _loud, _lively;
             private bool _begins = true;
             private readonly AudioStreamPlayer _voice;
@@ -191,6 +199,56 @@ namespace Game.Runtime
 
             public void End() { _voice.Stop(); _voice.Stream = null; _voice.QueueFree(); Free(); }
             public void Free() { _both.Dispose(); _song.Dispose(); _drive.Dispose(); }
+        }
+
+        /// <summary>A band that plays (Band.cs): each note by itself, at the moment that is meant, whatever the picture does meanwhile.</summary>
+        private sealed class Players : ISinger, Band.IHeard
+        {
+            public Tune Tune { get { return _band; } }
+            private readonly Band _band;
+            private readonly System.Threading.Tasks.Task<byte[][]> _made;
+            private readonly List<AudioStreamWav> _samples = new List<AudioStreamWav>();
+            private readonly AudioStreamPlayer _voice;
+            private readonly AudioStreamPolyphonic _all = new AudioStreamPolyphonic { Polyphony = 64 };
+            private readonly AudioStreamPlaybackPolyphonic _plays;
+            private float _loud;
+            private double _ticks, _begun, _apart; // how far this tick is from where it should be by the clock. Two ticks may come in one picture, and the next one later
+
+            public Players(Sounds sounds, Band band)
+            {
+                _band = band; _made = band.Samples;
+                band.Begins();
+                _voice = sounds.Voice(MusicBus);
+                _voice.Stream = _all;
+                _voice.VolumeDb = -80f;
+                _voice.Play();
+                _plays = (AudioStreamPlaybackPolyphonic)_voice.GetStreamPlayback();
+            }
+
+            public bool Step(float loud, float lively, bool under)
+            {
+                float to = under ? 0f : loud, by = under ? 0.03f : _loud == 0f ? to : 0.01f;
+                _loud += Mathf.Clamp(to - _loud, -by, by);
+                _voice.VolumeDb = Db(_loud * Song);
+                bool all = _made.IsCompleted && _samples.Count == _made.Result.Length;
+                for (int i = 0; i < 8 && !all && _made.IsCompleted && _samples.Count < _made.Result.Length; i++) _samples.Add(Wav(_made.Result[_samples.Count], false));
+                double now = Time.GetTicksUsec() / 1000000.0;
+                _apart = now - _begun - ++_ticks / 60.0;
+                if (Math.Abs(_apart) > 0.08) { _begun += _apart; _apart = 0.0; } else _begun += 0.02 * _apart;
+                _band.Step(all ? this : null, lively);
+                return _loud > 0f;
+            }
+
+            public long Play(int sample, float later, float pitch, float loud)
+            {
+                double from = Band.Silent - (later - _apart - Mathf.Clamp(AudioServer.GetTimeToNextMix(), 0.0, 0.1)) * pitch;
+                return _plays.PlayStream(_samples[sample], (float)Mathf.Clamp(from, 0.0, Band.Silent), Db(loud), pitch, AudioServer.PlaybackType.Default, MusicBus);
+            }
+
+            public void Loud(long voice, float loud) { _plays.SetStreamVolume(voice, Db(loud)); }
+            public void Stop(long voice) { _plays.StopStream(voice); }
+            public void End() { _voice.Stop(); _voice.Stream = null; _voice.QueueFree(); Free(); }
+            public void Free() { _plays.Dispose(); _all.Dispose(); foreach (AudioStreamWav one in _samples) one.Dispose(); }
         }
 
         private static void Mix()

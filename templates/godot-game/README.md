@@ -100,6 +100,13 @@ private static readonly Tune Lake = new Tune(Mood.Sad, 2, theme: Fox);
 Sounds.Moment(Fox);                                            // once, whole and bright: a lamp burns again, the end
 ```
 
+Or single instruments play it, and come in one by one (`Kit/Band.cs`; in three dimensions a figure plays each of them):
+
+```csharp
+private static readonly Band Song = new Band(Mood.Merry, 7, Fox, Plays.Accordion, Plays.Tuba, Plays.Fiddle);
+Song.Now(Plays.Fiddle, g.Friends > 2);                         // in Live: comes in with the next bar. Song.Wrong(Plays.Tuba, 1f): it is late and flat
+```
+
 Nobody who builds here can hear, so this lists every sound, draws it (in a tune the theme is gold), and says what somebody would hear as a fault, such as a click:
 
 ```powershell

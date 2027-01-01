@@ -438,6 +438,9 @@ namespace Game.Runtime
             Vector2 At2(float x, float y) { return new Vector2(x, y) * r; }
         }
 
+        /// <summary>Whoever plays an instrument has both arms at it (Bandstand.cs).</summary>
+        partial void Performs();
+
         private Model Held(Holds what)
         {
             Model m = new Model();
@@ -521,6 +524,7 @@ namespace Game.Runtime
                 _shoe[i].Position = Bend(_thigh[i], _shin[i], hip, ankle, Legs * 0.48f, Legs * 0.44f, 1f) - new Vector3(0f, Legs * 0.1f - 0.045f, 0f);
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
             }
+            Performs();
             if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
             bool upright = carries || _given < Hands;

@@ -26,7 +26,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Bandstand.cs", "Folk.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Band", "Bandstand", "Dots", "Ease", "Folk", "Ground", "Hour", "Instruments", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -166,7 +166,46 @@ static class Program
             foreach (Mood mood in Enum.GetValues<Mood>()) { Melody mine = new Melody(written, 2); Console.WriteLine("theme " + mine); Tell(new Tune(mood, 3, theme: mine, bars: 32), 99, 99); }
         foreach (Mood mood in Enum.GetValues<Mood>()) Instrument(mood.ToString(), new Tune(mood, 1, 90));
         Instrument("Moment", new Melody(1));
+        Bands();
         Say("loop", Waves.Rush()); Say("loop", Waves.Rush(900, 6000)); Say("loop", Waves.Rush(60, 420, 1.3f)); Say("loop", Waves.Hum()); Say("loop", Waves.Hum(113.7f, 7.3f));
+    }
+
+    // A band: who comes in does so with a bar, who was wrong is right again, and the tune goes with what runs outside
+    static void Bands()
+    {
+        foreach (Plays who in Enum.GetValues<Plays>())
+        {
+            Band alone = new Band(Mood.Merry, 7, new Melody(4), who);
+            float[] w = alone.Wave();
+            double rms = 10 * Math.Log10(w.Average(v => (double)v * v)), best = 0, cents = 0;
+            int pitch = who == Plays.Tuba ? 45 : who == Plays.Glockenspiel ? 93 : 69, from = (int)((Band.Silent + 0.2f) * Waves.Rate);
+            float[] note = Band.Sampled(who, pitch, 1.6f);
+            for (int c = -30; who != Plays.Drum && c <= 30; c += 2)
+            {
+                double x = 0, y = 0;
+                for (int i = 0; i < Waves.Rate; i++) { double turn = Math.Tau * 440 * Math.Pow(2, (pitch - 69 + c / 100.0) / 12) * i / Waves.Rate, soft = 0.5 - 0.5 * Math.Cos(Math.Tau * i / Waves.Rate); x += soft * note[from + i] * Math.Cos(turn); y += soft * note[from + i] * Math.Sin(turn); }
+                if (x * x + y * y > best) { best = x * x + y * y; cents = c; }
+            }
+            Console.WriteLine($"player {who} {rms:0.0} {w.Max(v => Math.Abs(v)):0.00} {cents}");
+        }
+        Band song = new Band(Mood.Merry, 7, new Melody(4), Plays.Accordion, Plays.Tuba, Plays.Fiddle);
+        int bar = (int)Math.Ceiling(4 * 3600.0 / song.Tempo);
+        float[] two = song.Record(bar * 12, (b, t) => b.Now(Plays.Fiddle, false)), three = song.Record(bar * 12, (b, t) => b.Now(Plays.Fiddle, t > bar * 1.4)), leaves = song.Record(bar * 12, (b, t) => b.Now(Plays.Fiddle, t > bar * 1.4 && t < bar * 5));
+        int differs = Enumerable.Range(0, two.Length).First(i => Math.Abs(two[i] - three[i]) > 0.001f);
+        double Apart(float[] a, float[] b, int last) { double sum = 0; int many = Waves.Rate * 4 * 60 / song.Tempo * last; for (int i = a.Length - many; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]); return sum / many; }
+        Console.WriteLine($"comes {differs / (double)Waves.Rate * song.Tempo / 60 / 4:0.000} {Apart(two, leaves, 2):0.00000} {Apart(two, three, 2):0.00000}");
+        float[] right = song.Record(bar * 12), wrong = song.Record(bar * 12, (b, t) => b.Wrong(Plays.Tuba, t < bar * 5 ? 1f : 0f)), always = song.Record(bar * 12, (b, t) => b.Wrong(Plays.Tuba, 1f));
+        Console.WriteLine($"wrong {Apart(right, wrong, 2):0.00000} {Apart(right, always, 2):0.00000} {Math.Max(wrong.Max(), -wrong.Min()):0.00}");
+        foreach (double fast in new[] { 1.3, 0.9, 2.5, 0.3 }) // times its own pace
+        {
+            double apart = 0; float pace = 0; int begins = 0;
+            song.Record(1200, (b, t) => { double at = t * fast * song.Tempo / 3600; b.Follows((float)at); pace = b.Pace / song.Tempo; if (t > 900) { double part = at * Math.Round(Math.Log2(pace / fast)) switch { 0 => 1, 1 => 2, -1 => 0.5, 2 => 4, _ => 0 } - b.Beat; apart = Math.Max(apart, Math.Abs(part - Math.Round(part))); if (b.Hear(Plays.Tuba).Begins) begins++; } });
+            Console.WriteLine($"follows {fast} {pace:0.000} {apart:0.000} {begins}");
+        }
+        Band all = new Band(Mood.Calm, 3, new Melody(4), Enum.GetValues<Plays>());
+        float[] full = all.Wave();
+        Console.WriteLine($"full {full.Max(v => Math.Abs(v)):0.00} {Math.Abs(full[0] - full[^1]):0.000} {Enumerable.Range(1, full.Length - 1).Max(i => Math.Abs(full[i] - full[i - 1])):0.000}");
+        try { song.Now(Plays.Piano, true); } catch (ArgumentException e) { Console.WriteLine("nobody " + e.Message); }
     }
 
     // What can be known of a tune without hearing it: how long, its highest note, how many of its steps are small, how many leaps are larger than an octave,
@@ -225,7 +264,7 @@ class PlayedTests(unittest.TestCase):
         cls.folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         shutil.copytree(lay(cls.folder / "game") / "Assets/Sim", cls.folder / "try/Sim")
-        for name in ("Waves.cs", "Tune.cs"):
+        for name in ("Waves.cs", "Tune.cs", "Band.cs", "Instruments.cs"):
             shutil.copyfile(GAME / "Assets/Game/Kit" / name, cls.folder / "try" / name)
         for name, text in (("Try.csproj", PROJECT), ("Program.cs", PROGRAM)):
             (cls.folder / "try" / name).write_text(text, encoding="utf-8")
@@ -348,6 +387,38 @@ class PlayedTests(unittest.TestCase):
                     apart = abs(begins - begins2) / 60 + abs(fades - fades2) / 5 + abs(bright - bright2) / 9 + abs(low - low2) / 20
                     self.assertGreater(apart, 1, (one, all_[one], other, all_[other]))
 
+    def test_each_instrument_of_a_band_is_in_tune_and_none_is_louder_than_the_others(self):
+        players = {line[1]: list(map(float, line[2:])) for line in self.said if line[0] == "player"}
+        self.assertEqual(len(players), 10)
+        for who, (loud, most, cents) in players.items():
+            with self.subTest(who):
+                self.assertTrue(-30 < loud < -15, loud)
+                self.assertLess(most, 0.95)
+                self.assertLessEqual(abs(cents), 4, "out of tune, in hundredths of a key")
+        most, seam, step = next(list(map(float, line[1:])) for line in self.said if line[0] == "full")
+        self.assertLess(most, 1, "all ten together are cut off")
+        self.assertLessEqual(seam, step)
+
+    def test_who_joins_a_band_comes_in_with_a_bar_and_the_tune_goes_on(self):
+        comes, gone, there = next(list(map(float, line[1:])) for line in self.said if line[0] == "comes")
+        self.assertAlmostEqual(comes, 2, delta=0.02)
+        self.assertEqual(gone, 0, "after somebody has gone it is not the tune that it was without them")
+        self.assertGreater(there, 0.01)
+        self.assertIn("name it where the band is made", next(" ".join(line) for line in self.said if line[0] == "nobody"))
+
+    def test_who_plays_wrong_is_heard_and_is_right_again(self):
+        right, wrong, most = next(list(map(float, line[1:])) for line in self.said if line[0] == "wrong")
+        self.assertEqual(right, 0)
+        self.assertGreater(wrong, 0.01)
+        self.assertLess(most, 1)
+
+    def test_a_band_goes_at_the_pace_of_what_runs_outside_and_its_beats_fall_together(self):
+        for fast, pace, apart, begins in [list(map(float, line[1:])) for line in self.said if line[0] == "follows"]:
+            with self.subTest(fast):
+                self.assertAlmostEqual(pace, {1.3: 1.3, 0.9: 0.9, 2.5: 1.25, 0.3: 1.2}[fast], delta=0.02)
+                self.assertLess(apart, 0.05)
+                self.assertGreater(begins, 3)
+
 
 SCALES = {"Calm": [0, 2, 4, 5, 7, 9, 11], "Merry": [0, 2, 4, 5, 7, 9, 11], "Mysterious": [0, 2, 3, 5, 7, 9, 10], "Tense": [0, 2, 3, 5, 7, 8, 11], "Sad": [0, 2, 3, 5, 7, 8, 10]}
 
@@ -416,6 +487,14 @@ public sealed partial class KeysTest : SceneTree
             Look("and go on with it", voices.All(voice => !voice.StreamPaused));
             Look("many sounds at once are no louder than one", AudioServer.GetBusEffectCount(0) == 1 && AudioServer.BusCount == 3 && AudioServer.GetBusEffect(0, 0) is AudioEffectHardLimiter);
             Sounds sounds = new Sounds(); Root.AddChild(sounds);
+            Band band = new Band(Mood.Merry, 7, null, Plays.Tuba, Plays.Drum);
+            int notes = 0;
+            for (int i = 0; i < 400 || !band.Samples.IsCompleted; i++) { sounds.Sing(band); sounds.Step(); if (band.Hear(Plays.Tuba).Begins) notes++; if (i % 20 == 0) await Frames(1); }
+            AudioStreamPlayer plays = (AudioStreamPlayer)sounds.GetChild(0);
+            Look("a band is played note by note", notes > 4 && plays.Playing && plays.Stream is AudioStreamPolyphonic && plays.VolumeDb > -20f);
+            for (int i = 0; i < 130; i++) { sounds.Sing(null); sounds.Step(); }
+            await Frames(2);
+            Look("and goes down when nobody wants it any more", sounds.GetChildCount() == 0);
             float[] hum = Waves.Hum();
             for (int i = 0; i < 60; i++) { sounds.Loop(hum, 0.5f); sounds.Step(); }
             AudioStreamPlayer loop = (AudioStreamPlayer)sounds.GetChild(0);

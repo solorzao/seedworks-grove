@@ -13,6 +13,7 @@
 //                                                                     higher up, 0 is just below 1) and how many eighths it lasts, 1 if left out;
 //                                                                     r is a rest, a bar has 8 eighths, and | is only for the eye
 // A tune is sixteen bars, 30 to 60 seconds. bars: 32 is for a place where somebody stays long: a second part, and a part without the song.
+// A tune that single instruments play, which come in one by one, and of which one may play wrong: Kit/Band.cs.
 // What it is made of stands in Notes, and `python tools/godot_run.py sounds <game>` draws it, with the theme in gold, and says what is odd in a theme.
 
 using System;
@@ -48,7 +49,9 @@ namespace Game.Runtime
         public Task<(byte[] Song, byte[] Drive)> Made { get { return _made ??= Task.Run(() => (Waves.Bytes(Wave()), Waves.Bytes(Wave(true)))); } }
         private Task<(byte[], byte[])> _made;
         /// <summary>Godot has it now. A minute of it is 5 MB, so only what is heard is kept.</summary>
-        internal void Forget() { _made = null; }
+        internal virtual void Forget() { _made = null; }
+        /// <summary>In each tick before it is played: can it begin?</summary>
+        internal virtual bool Ready { get { return Made.IsCompleted; } }
 
         private readonly int[] _scale;
         private protected readonly Random Chance;
@@ -104,10 +107,11 @@ namespace Game.Runtime
             string chords = Chords;
             for (int at = Chords.Length - 4; at > 0; at -= 4) chords = chords.Insert(at, " ");
             string bars = string.Join(", ", _themed);
-            return Mood + ", " + Home() + (_scale == Major ? " major" : _scale == Dorian ? " dorian" : " minor") + ", " + Tempo + " beats a minute, " + Names[(int)Mood]
+            return Mood + ", " + Home() + (_scale == Major ? " major" : _scale == Dorian ? " dorian" : " minor") + ", " + Tempo + " beats a minute, " + Played
                 + (Theme == null ? "" : ", the whole theme from bar " + bars) + ", chords " + chords;
         }
 
+        private protected virtual string Played { get { return Names[(int)Mood]; } }
         private protected string Home() { return new[] { "C", "C sharp", "D", "E flat", "E", "F", "F sharp", "G", "A flat", "A", "B flat", "B" }[Key]; }
 
         /// <summary>The whole of it as numbers from -1 to 1: the tune, or its second voice alone.</summary>
