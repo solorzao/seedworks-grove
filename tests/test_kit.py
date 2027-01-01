@@ -248,7 +248,7 @@ PARTS = {"Art", "Words", "Dots", "Weather", "Book"}  # what a view has by these 
 NOT_SEEN = {"Ease.cs", "PlaceView.cs", "Band.cs", "Front.cs", "Light.cs", "Sounds.cs", "Tune.cs", "Waves.cs"}  # files of which nothing is seen by itself
 NO_PICTURE = {"Step", "Past", "None", "Nothing", "Says", "Takes", "Out", "World", "Roll", "Group", "On", "OnPicture", "Shake", "Edges", "Under", "Way", "Front",
               "Part", "Turn", "Picture", "High", "Rolls", "Rows", "Wide", "Face", "Draw", "Clear", "Live", "Mesh", "Begin",
-              "Rail", "Tuft"}  # calls. Rail is the ground under Rails, which has its picture, and Tuft is what older games call their grass
+              "Rail"}  # calls. Rail is the ground under Rails, which has its picture
 
 
 class ShownTests(unittest.TestCase):

@@ -444,7 +444,7 @@ void vertex() {
 void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" };
 
         /// <summary>One tuft of grass for Strew, as games have it that were begun before there was Grass, which costs less and covers all the land.</summary>
-        public Mesh Tuft(Color grass, Color? flower = null)
+        internal Mesh Tuft(Color grass, Color? flower = null)
         {
             List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
             List<Color> colors = new List<Color>();
