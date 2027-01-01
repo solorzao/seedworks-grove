@@ -805,6 +805,13 @@ def _brief(text):
     return text if len(text) <= 100 else text[:97] + "..."
 
 
+def _stays(thing, home):
+    """New versions of a model stay when their ticket is given up, and any of them can be taken later: that is not hard to take back."""
+    import ticket
+    file = home / "tickets" / (thing + ".md")
+    return _kind(thing) == "T" and file.is_file() and records.split_front_matter(records.read_text(file))[0].get("kind") == ticket.LOOK_KIND
+
+
 def _in_order(deeds):
     order = [(verb, kind) for verb, kinds, _ in DEEDS for kind in kinds]
     return sorted(dict.fromkeys(deeds), key=lambda one: order.index((one[0], _kind(one[1]))))
@@ -828,7 +835,7 @@ def _with_deeds(spec, home, project):
         alike = {}  # (what is done, whether other fields have to say so too): the labels with which it is
         for c in f["choices"]:
             for both in (False, True):
-                some = tuple(one for one in _in_order(_deeds_of(c)) if one[0] in HARD and (sum(one in deeds for deeds in mine) > 1) == both
+                some = tuple(one for one in _in_order(_deeds_of(c)) if one[0] in HARD and not _stays(one[1], home) and (sum(one in deeds for deeds in mine) > 1) == both
                              and not (one[0] == "done" and _kind(one[1]) == "P" and len(f["choices"]) > 1 and all(one in _deeds_of(other) for other in f["choices"])))
                 if some:
                     alike.setdefault((some, both), []).append('"%s"' % c["label"])
