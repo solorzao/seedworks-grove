@@ -12,6 +12,7 @@ from test_p_whats_next import PagesBase  # noqa: E402
 import drafts  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
+import whats_next  # noqa: E402
 
 NAMES = ["The village", "The forest", "The mill", "The lake"]
 SAYS = {2: "An owl keeps one eye shut.", 3: "The mice hold the door.", 4: "Nothing but ice and stars."}
@@ -52,6 +53,13 @@ class PlacesBase(PagesBase):
 
     def say(self, qid, choice="yes", **words):
         question.answer(qid, dict({"places": {"choice": choice}}, **{"place-" + n[1:]: {"words": said} for n, said in words.items()}))
+        question.write(qid)
+        question.close(qid, "done")
+
+    def story(self, choice="b"):
+        qid = question.ask("demo", {"title": "How shall it go?", "about": ["demo story"], "then": "x", "fields": [{"id": "story", "label": "Which?", "into": question.STORY, "words": "may", "choices": [
+            {"id": i, "label": i, "text": "It snows."} for i in "ab"]}]}, self.game)
+        question.answer(qid, {"story": {"choice": choice}})
         question.write(qid)
         question.close(qid, "done")
 
@@ -183,6 +191,58 @@ class OnTheCardTests(PlacesBase):
         self.assertIn(qid, question.everything())
 
 
+class ChosenAnewTests(PlacesBase):
+    """The person chooses another story, or another look, when the places are drawn already."""
+
+    def setUp(self):
+        super().setUp()
+        self.story("a")
+        self.places(2, 3, 4)
+
+    def test_a_card_that_waits_with_the_older_story_is_taken_back_and_they_are_drawn_anew(self):
+        qid = self.ask(2, 3, 4)
+        self.assertIsNone(self.item(), "it was asked after the story was chosen")
+        self.story()
+        got = self.item()
+        self.assertEqual("Draw the forest, the mill and the lake anew, by what you have chosen since", got["text"])
+        self.assertIn("close %s --take-back" % qid, got["how"])
+        self.assertIn("The mill (docs/drafts/place-3b.svg)", got["how"])
+        question.close(qid, "another story", take_back=True)
+        self.places(2, 3, 4, letter="b")
+        self.assertIn("Show you", self.item()["text"])
+        self.say(self.ask(2, 3, 4, letter="b"))
+        self.assertIsNone(self.item())
+
+    def test_what_they_said_yes_to_is_drawn_anew_and_not_built_by_the_older_story(self):
+        self.say(self.ask(2, 3, 4))
+        self.assertIsNone(self.item())
+        self.ticket("T-0002", "ready", part="more-to-play")
+        file = self.game / "tickets/T-0002.md"
+        file.write_text(file.read_text(encoding="utf-8") + "- [ ] It looks like docs/drafts/place-2.svg\n", encoding="utf-8")
+        self.story()
+        self.assertEqual("Draw the mill and the lake anew, by what you have chosen since", self.item()["text"], "the forest is being built")
+
+    def test_another_look_is_chosen_first_and_then_they_are_drawn_in_it(self):
+        self.say(self.ask(2, 3, 4))
+        self.draw("d", "e", "f")
+        look = self.show("d", "e", "f")
+        self.assertIsNone(self.item(), "nobody knows yet which look it will be")
+        PagesBase.say(self, look, "e")
+        self.assertIn("anew", self.item()["text"])
+
+    def test_many_places_are_shown_in_cards_that_can_be_asked(self):
+        names = ["Level %d" % n for n in range(1, 16)]
+        self.spec(*names)
+        for n in range(2, 16):
+            (self.game / drafts.FOLDER / ("place-%d.svg" % n)).write_text(DRAWN % (names[n - 1], "A door.", n), encoding="utf-8")
+        for first, last in ((2, 11), (12, 15)):
+            how = self.item()["how"]
+            fields = json.loads(how[how.index("[{"):].splitlines()[0])
+            self.assertEqual(["place-%d" % n for n in range(first, last + 1)], [f["id"] for f in fields if f["picture"] != "game"])
+            self.say(question.ask("demo", dict(self.form(2), title="Level %d and on?" % first, fields=fields + self.form(2)["fields"][-1:]), self.game))
+        self.assertIsNone(self.item())
+
+
 class WhatIsBuiltOfThemTests(PlacesBase):
     def setUp(self):
         super().setUp()
@@ -208,6 +268,15 @@ class WhatIsBuiltOfThemTests(PlacesBase):
         self.assertEqual("Cut the work on the forest, the mill and the lake into pieces", got["text"])
         for piece in ("tech-lead agent", "The forest docs/drafts/place-2.svg", "--part more-to-play", "Two or three"):
             self.assertIn(piece, got["how"].replace("the forest", "The forest"))
+
+    def test_a_place_of_an_older_story_is_not_cut(self):
+        self.ticket("T-0001", "done")
+        self.mark("slice")
+        self.gate("slice", "approve")
+        self.assertIsNotNone(self.cut())
+        self.story()
+        self.assertIsNone(self.cut())
+        self.assertIn("anew", self.item()["text"])
 
     def test_a_place_that_a_ticket_names_is_cut_and_the_others_are_not(self):
         self.ticket("T-0001", "done")
