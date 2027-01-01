@@ -122,6 +122,14 @@ class WhatIsSaidTests(PagesBase):
         (self.game / godot_run.TALK).write_bytes(b"\xff\xfe\x00")
         self.assertIsInstance(self.talk(), str)
 
+    def test_the_page_shows_it_word_for_word_takes_changes_as_a_wish_and_cuts_no_story_short(self):
+        page = (REPO / "dashboard/static/index.html").read_text(encoding="utf-8")
+        fold = page[page.index("function talkFold(g)"):].split("\n}\n")[0]
+        for piece in ("if (!g.talk) return null;", "# What is said in your game", "wishPanel(", '"Change a line"'):
+            self.assertIn(piece, fold)
+        self.assertIn("sketchBox(g, d.above), talkFold(g), ", page)
+        self.assertIn(': el("p", "", c.text)) : b];', page)
+
     def test_the_rules_find_the_text_wherever_they_are_built(self):
         for file in ("templates/godot-game/Game.csproj", "templates/godot-game/SimTests/SimTests.csproj", "tools/sketch_runner/Runner.csproj"):
             line = re.findall(r"<EmbeddedResource [^\n]*Talk\.txt[^\n]*", (REPO / file).read_text(encoding="utf-8"))

@@ -81,9 +81,12 @@ namespace Game.Runtime
             if (says != _says) { _says = says; _rows = Rows(says); }
             y -= 30f * (1f - Ease.Out(show));
             bool seen = Screen.Has(Face(who));
-            float x = seen ? 250f : 130f;
-            Rounded(new Rect2(90f, y, 780f, 156f), 26f, show);
-            if (seen) Screen.DrawInto(Face(who), new Rect2(106f, y - 12f, 128f, 160f), new Color(1f, 1f, 1f, show));
+            float x = seen ? 262f : 124f;
+            Color board = Board;
+            Board.A = 1f; // what lies behind would make the words hard to read
+            Rounded(new Rect2(84f, y, 792f, 156f), 26f, show);
+            Board = board;
+            if (seen) Screen.DrawInto(Face(who), new Rect2(100f, y - 12f, 148f, 160f), new Color(1f, 1f, 1f, show));
             Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
             for (int i = 0, left = letters; i < _rows.Count && left > 0; left -= _rows[i].Length + 1, i++)
                 Say(_rows[i].Substring(0, Mathf.Min(left, _rows[i].Length)), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);

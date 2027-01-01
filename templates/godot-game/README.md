@@ -86,6 +86,9 @@ A view stands on `Assets/Game/Kit/Stage.cs`. The head of that file is one page t
 springs, a scene in three dimensions, sounds. `PongView.cs` shows how little is left to write, and the view of the first sketch goes on in the
 game as it is, under a name of its own in `Boot.cs`, with its pictures and its `Assets/ABOUT.txt`. Sounds and music are made of a formula, without a file:
 
+In a game that tells a story all that is said stands in `Assets/Talk.txt`, and no line of it in the code: the head of `Assets/Sim/Talk.cs` shows how
+that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Without that file there is nothing of it.
+
 ```csharp
 private static readonly float[] Pick = Waves.Chime(880f);
 private static readonly Tune Night = new Tune(Mood.Calm, 7);   // in Begin: Sounds.Sing(Night);
