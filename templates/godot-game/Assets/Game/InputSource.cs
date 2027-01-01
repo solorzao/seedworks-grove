@@ -159,6 +159,17 @@ namespace Game.Runtime
             _down |= down;
         }
 
+        /// <summary>As at the start of the program: nothing has been pressed, and the mouse has not moved. For the tests, which play many games in one.</summary>
+        public static void Anew()
+        {
+            Ignored.Clear();
+            Came.Clear();
+            Pads.Clear();
+            _clicked = _down = _mouse = false;
+            _point = Nowhere;
+            _pad = -1;
+        }
+
         /// <summary>
         /// A key that is down now counts as up until it is let go and pressed again. For when the
         /// keys have been used for something else, such as writing the note of a bug report.

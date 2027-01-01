@@ -786,8 +786,7 @@ namespace Game.Tests
         {
             foreach (Key key in _down.ToArray()) Press(key, false); // a test that failed may have left one down
             if (CurrentScene != null) CurrentScene.Free();
-            InputSource.IgnoreHeldKeys(); // a click that no tick has asked for is not the next test's
-            InputSource.Poll(new List<Command>());
+            InputSource.Anew(); // a click that no tick has asked for, or a mouse that has moved, is not the next test's
             _runner = null;
             _recorded = null;
             _overlay = null;
