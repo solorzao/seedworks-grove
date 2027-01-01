@@ -91,6 +91,26 @@ def read(events):
     return found
 
 
+def seen_by_them(game, one):
+    """The picture with their numbers on it that came with a wish about this game, or None."""
+    mid = one["about"].partition(" ")[2].partition("/")[0] if one["kind"] == "model" else ""
+    folder = Path(game) / (".studio/models/%s/notes" % mid if mid else POINTED)
+    return next(iter(sorted(folder.glob(one["id"] + ".*"))), None) if one["kind"] in ("model", "picture") else None
+
+
+def pointed_lines(game, texts, events):
+    """For a ticket: what the person saw when they pointed at something, of each wish of this game that these texts name. Whoever builds and whoever checks it
+    looks at the same spot. Each line of theirs is a quotation, so none can be a heading."""
+    slug, ids, lines = fc.game_slug(game), dict.fromkeys(re.findall(r"\bW-[0-9a-f]{6}\b", "\n".join(texts))), []
+    for one in (w for w in read(events).values() if w["id"] in ids and w["project"] == slug):
+        seen = seen_by_them(game, one)
+        if seen:
+            lines += ["", "What the person pointed at, with their numbers on it: `%s`%s. Each number stands beside the spot that its words mean. Builder and QA open it, and look at the same "
+                      "moment of the game as it is with this ticket:" % (fc.typed(seen, fc.studio_root()), " (%s)" % one["shows"] if one["shows"] else "")]
+            lines += ["  > " + line for line in one["text"].splitlines()]
+    return lines
+
+
 def everything():
     return read(fc.read_log(tool_calls=False, quietly=True)[0])
 
@@ -152,11 +172,12 @@ def _pointed(wish):
     """Where the picture lies on which they have set their pins, and what one does with it."""
     import studio_view  # here: it needs this file
     game = studio_view.game_dir(wish["project"])
-    seen = next(iter(sorted((game / POINTED).glob(wish["id"] + ".*"))), None) if game else None
+    seen = seen_by_them(game, wish) if game else None
     models = [m["id"] for m in studio_view.models_of(game)["models"]] if game else []
     where = fc.typed(game, fc.studio_root()) if game else ""
     return (["On the picture: " + wish["shows"]] if wish["shows"] else []) + (
-        ["The picture, with their numbers on it: %s. Look at it first, and name it in the request or the ticket: whoever builds has to see it too" % fc.typed(seen, fc.studio_root())]
+        ["The picture, with their numbers on it: %s. Look at it first. Name %s in the request, or in the title or the lines of the ticket: then the "
+         "ticket shows it to whoever builds and to QA" % (fc.typed(seen, fc.studio_root()), wish["id"])]
         if seen else ["There is no picture with their numbers, so go by their words"]) + (
         ["When all of it is about how one of these looks, it becomes new versions of that one, and no request: python tools/models.py begin %s <one of %s> --wish %s"
          % (where, ", ".join(models), wish["id"])] if models else [])

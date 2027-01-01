@@ -20,9 +20,9 @@ float net(vec2 spot_, float much_) { vec2 q_ = mat2(vec2(0.7071, 0.7071), vec2(-
         internal override string Pass { get { return Screen.Replace("filter_linear;", "filter_linear_mipmap;") + Net + @"
 uniform float deep = 0.0; uniform float line = 1.0; uniform float dots = 5.2;
 vec3 at(vec2 uv, float blur) { return textureLod(screen, uv, blur).rgb; }
-float step_at(vec2 uv, vec2 p, float blur) { // how large a step of colour is here. One in the dark counts as much as one in the light
+float step_at(vec2 uv, vec2 p, float blur, out vec4 l) { // how large a step of colour is here. One in the dark counts as much as one in the light
   vec3 a = at(uv - p, blur), c = at(uv + vec2(p.x, -p.y), blur), f = at(uv + vec2(-p.x, p.y), blur), h = at(uv + p, blur), x = c + h - a - f, y = f + h - a - c;
-  vec4 l = vec4(luma(a), luma(c), luma(f), luma(h)); // beside what is black, such as the line of a drawing, there is no other line
+  l = vec4(luma(a), luma(c), luma(f), luma(h)); // beside what is black, such as the line of a drawing, there is no other line
   float black = min(min(l.x, l.y), min(l.z, l.w)) / max(0.02, max(max(l.x, l.y), max(l.z, l.w)));
   return smoothstep(0.1, 0.26, black) * sqrt(dot(x, x) + dot(y, y)) / (0.3 + dot(l, vec4(0.25))); }
 void fragment() {
@@ -30,9 +30,11 @@ void fragment() {
   vec3 m = at(SCREEN_UV, 0.0);
   float ink = 0.0;
   if (deep < 0.5) {
-    ink = smoothstep(0.34, 0.62, step_at(SCREEN_UV, px * line * 1.5, level_(1.6)));
-    float far = luma(at(SCREEN_UV, level_(7.9))), darker = (far - luma(at(SCREEN_UV, level_(1.7)))) / (0.2 + far); // a mouth is small, too, but dark
-    ink *= max(smoothstep(0.18, 0.38, step_at(SCREEN_UV, px * 4.5, level_(7.9))), smoothstep(0.1, 0.35, darker)); // a flake of snow is no step for who looks from further away
+    vec4 by; ink = smoothstep(0.34, 0.62, step_at(SCREEN_UV, px * line * 1.5, level_(1.6), by));
+    float wide = step_at(SCREEN_UV, px * 4.5, level_(7.9), by), far = luma(at(SCREEN_UV, level_(7.9))), here = luma(at(SCREEN_UV, level_(1.7)));
+    float dark = (max(min(by.x, by.w), min(by.y, by.z)) - here) / (0.2 + far); // a mouth is small, too, but there is light on both sides of it
+    ink *= max(smoothstep(0.18, 0.38, wide), smoothstep(0.1, 0.35, dark)); // a flake of snow is no step for who looks from further away
+    ink *= 1.0 - smoothstep(0.38, 0.55, (here - far) / (0.2 + far)); // and beside something else it stays whole
     float l = pow(luma(m), 0.75), k = l * 4.5, step_ = (floor(k) + net(FRAGCOORD.xy / (unit * dots), smoothstep(0.34, 0.66, fract(k)))) / 4.5;
     m *= pow(step_ + 0.1, 1.333) / max(pow(l, 1.333), 0.04);
   }

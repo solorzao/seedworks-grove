@@ -1746,7 +1746,7 @@ class TestQuestionsAndWishes(ViewBase):
         wid = wish.make("studio", "A frog that crosses a road", "new-game", "Frog")
         made = self.log()[-1]["ts"]
         self.assertEqual(self.build()["wishes"], [{"id": wid, "project": "studio", "kind": "new-game", "text": "A frog that crosses a road",
-                                                   "title": "Frog", "about": "", "shows": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": []}])
+                                                   "title": "Frog", "about": "", "shows": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": [], "seen": False}])
         wish.take(wid, "The game is made.")
         (w,) = self.build()["wishes"]
         self.assertEqual((w["state"], w["answer"], w["taken"]), ("taken", "The game is made.", self.log()[-1]["ts"]))
@@ -1786,7 +1786,7 @@ class TestQuestionsAndWishes(ViewBase):
         running.note(session="s1", since=now, at=now, state="asking", asked=[{"agent": "", "why": "May I run this? " + "x" * 9000}])
         running.pause()
         run = self.build()["run"]
-        self.assertEqual(sorted(run), ["at", "gone", "paused", "said", "since", "state", "stuck", "until", "why"])
+        self.assertEqual(sorted(run), ["at", "gone", "kind", "paused", "said", "since", "state", "stuck", "tool", "until", "why"])
         self.assertEqual((run["state"], run["since"], bool(run["paused"]), run["why"][:15], len(run["why"]) < 4100),
                          ("asking", now, True, "May I run this?", True))
 

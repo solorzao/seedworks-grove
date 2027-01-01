@@ -73,6 +73,11 @@ KIND_OF = {ending: kind for kind, endings in KINDS.items() for ending in endings
 WORK = {".godot", ".studio", "bin", "obj", "__pycache__"}  # what lies around and grows, and is no part of the game
 
 
+def its_own_share(file):
+    """What the game took of the processor in each second of such a file."""
+    return [line["cpu"] for line in _lines(file) if _number(line.get("cpu")) is not None]
+
+
 def _lines(file):
     """The lines of JSON in a file that are whole. One that is just being written is not yet one."""
     found = []
@@ -223,14 +228,14 @@ def _by_piece(lines):
 def grown(lines, names=None):
     """With which piece a steady number became heavier: by half or more, and by enough to matter. The newest first.
     A measuring that could not say a number is passed over."""
-    found, before, matters = [], {}, weight.limits()["matters"]
+    found, before = [], {}
     for now in _by_piece(lines):
         for number in STEADY:
             one, other = before.get(number), _value(now, number)
             if other is None:
                 continue
             before[number] = other
-            if one is not None and other >= 1.5 * one and other - one >= matters[number]:
+            if one is not None and other >= 1.5 * one and other - one >= weight.matter(number, {} if number == "disk" else now):  # the trend shows the game's own files
                 found.insert(0, {"number": number, "was": one, "now": other, "piece": now.get("piece"), "name": (names or {}).get(now.get("piece"), ""),
                                  "at": now.get("at", "")})
     return found
@@ -242,18 +247,22 @@ def beyond(game_dir, lines):
 
 
 # number: (up to here it is good, and up to here fair), and the word for each
+# Memory and disk are good only as long as the game may take so much.
 WORDS = {"cpu": ((35, 70), ("little", "a good part", "nearly all")), "gpu": ((60, 90), ("little", "a good part", "nearly all")),
          "memory": ((2000, 4000), ("little", "a good part", "much")), "disk": ((1000, 4000), ("little", "a good part", "much"))}
 TONES = ("good", "fair", "poor")
 
 
-def _said(number, value):
+def _said(number, value, kind=weight.USUAL):
     if value is None:
         return {"value": None, "word": "not measured here", "tone": ""}
     if number == "fps":
         one = 0 if value >= 55 else 1 if value >= 30 else 2
         return {"value": value, "word": ("smooth", "a little slow", "slow")[one], "tone": TONES[one]}
     (good, fair), words = WORDS[number]
+    if number in ("memory", "disk"):
+        good = min(good, weight.limits()["for"][kind]["takes"][number])
+        fair = 2 * good
     one = 0 if value <= good else 1 if value <= fair else 2
     return {"value": value, "word": words[one], "tone": TONES[one]}
 
@@ -262,6 +271,9 @@ def _sentence(line, newest, too_much):
     """(what it comes to, its tone). line: the measuring that says how fast it is, or None. newest: the last one at all."""
     if not newest:
         return "Nobody has measured this game yet. The studio does it when the next piece comes into the game.", ""
+    if not line and too_much:  # that is the same on every computer
+        return "It takes more than it should. Nobody can say here how fast it runs, for this computer " + (
+            "was busy with other work when it was measured." if newest.get("real_card") is True else "has no graphics card of its own."), "fair"
     if not line:
         if newest.get("real_card") is True:
             return "This computer was busy with other work when the game was measured, so nobody can say yet how fast it runs.", ""
@@ -282,7 +294,7 @@ def _sentence(line, newest, too_much):
 
 def card(game_dir):
     """What the page shows of how a game runs: see the head of this file. Never raises."""
-    lines = all_of(game_dir)
+    lines, kind = all_of(game_dir), weight.kind_of(game_dir)
     names = _names(game_dir) if lines else {}
     play, studio = (next((line for line in reversed(lines) if line["by"] == by), None) for by in ("play", "studio"))
     newest = lines[-1] if lines else None
@@ -297,12 +309,12 @@ def card(game_dir):
     its = _by_piece(lines)
     return {
         "sentence": sentence, "tone": tone, "from": line["by"] if line else "", "play": play, "studio": studio,
-        "numbers": {**{name: _said(name, _number(line.get(name)) if line else None) for name in ("fps", "cpu", "gpu")}, "memory": _said("memory", memory),
-                    "disk": _said("disk", _number((disk or {}).get("program", (disk or {}).get("game"))))},
+        "numbers": {**{name: _said(name, _number(line.get(name)) if line else None) for name in ("fps", "cpu", "gpu")}, "memory": _said("memory", memory, kind),
+                    "disk": _said("disk", _number((disk or {}).get("program", (disk or {}).get("game"))), kind)},
         "piece": {"id": studio["piece"], "name": names.get(studio["piece"], "")} if studio and studio.get("piece") else None,
         "trend": {number: [{"piece": one.get("piece"), "name": names.get(one.get("piece"), ""), "at": one.get("at", ""), "value": _value(one, number)}
                            for one in its if _value(one, number) is not None] for number in TREND},
-        "heavier": grown(lines, names), "beyond": too_much, "for": weight.kind_of(game_dir), "worst": (line or {}).get("worst") or None, "disk": disk,
+        "heavier": grown(lines, names), "beyond": too_much, "for": kind, "worst": (line or {}).get("worst") or None, "disk": disk,
         "computer": {"name": newest.get("computer", ""), "card": newest.get("card", ""), "real_card": newest.get("real_card") is True} if newest else None}
 
 
@@ -329,6 +341,13 @@ def _others(one, other, own):
     if not one or not other or other[1] <= one[1] or own is None:
         return None
     return round(max(0.0, 100.0 * (other[0] - one[0]) / (other[1] - one[1]) - own))
+
+
+def beside(one, other, own):
+    """What a line says of the other programs: what they took between these two clocks, and whether that was so much that its times do not count.
+    own: what the game took in each second."""
+    others = _others(one, other, statistics.fmean(own) if own else None)
+    return {"others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
 
 
 def _step_back():
@@ -386,10 +405,17 @@ def _undisturbed(cmd, work, limit, listen, also):
     return None if stop.is_set() else ran
 
 
+def what_is_sure(game, draws, triangles, whole):
+    """The most there is of both, as a line of the record has it. Who has not seen the whole recording knows no most: there may be more, and the game would
+    seem to have grown the next time. But what is too much already is too much, and the heaviest games are the ones that a slow computer does not get through."""
+    may = weight.limits()["for"][weight.kind_of(game)]["takes"]
+    return {name: seen if whole or seen > may[name] else None for name, seen in (("draws", draws), ("triangles", triangles))}
+
+
 def ready(game, into, report=print):
     """The first step: everything that can be done before the clock counts. Lays the recording into `into`, and returns where most is drawn:
     {"tick", "most": the most there is of draws and of triangles at any moment, "by": who plays, "ticks"}. Every computer finds the same most. One that is too slow
-    to come to the end of the recording knows none: what it has not seen may be more, and the game would seem to have grown the next time."""
+    to come to the end of the recording knows none (what_is_sure)."""
     import godot_run
     godot = godot_run._godot()
     with godot_run._Work() as work:
@@ -428,8 +454,7 @@ def ready(game, into, report=print):
         most = [max(1, max(one[n] for one in found)) for n in (1, 2)]
         tick, draws, triangles = max(found, key=lambda one: one[1] / most[0] + one[2] / most[1])
         report("Looked through %s, %d of %d ticks, at %d moments. Most is drawn at tick %d: %d draws, %d triangles" % (by, min(found[-1][0], values.ticks), values.ticks, len(found), tick, draws, triangles))
-        most = {"draws": most[0], "triangles": most[1]} if found[-1][0] >= values.ticks else {"draws": None, "triangles": None}
-        return {"tick": tick, "most": most, "by": by, "ticks": values.ticks}
+        return {"tick": tick, "most": what_is_sure(game, *most, whole=found[-1][0] >= values.ticks), "by": by, "ticks": values.ticks}
 
 
 def _timed(game, work, its, seconds, report):
@@ -456,8 +481,7 @@ def _timed(game, work, its, seconds, report):
     if not made or len(clocks) < 2:
         raise godot_run.Problem("the game wrote nothing about how it runs")
     own = [row["cpu"] for row in _lines(file) if _number(row.get("cpu")) is not None and (_number(row.get("tick")) or 0) > begins[0]]
-    others = _others(*clocks[:2], statistics.fmean(own) if own else None)
-    return {**made, **its["most"], "played": its["by"], "others": others, **({"busy": True} if others is not None and others >= BUSY else {})}
+    return {**made, **its["most"], "played": its["by"], **beside(*clocks[:2], own)}
 
 
 def take(game_dir, seconds=20, piece=None, report=print):

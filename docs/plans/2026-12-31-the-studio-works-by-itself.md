@@ -114,7 +114,7 @@ person has just typed something there.
   `left` (the keys of the items there are, as far as `whats_next.py` had named them to it: `seen`), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
   at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone. The last words of the turn (`last_assistant_message`)
   come into `said` (`running.says`): one or two whole sentences, without markup, and without those that only Claude Code needs. `run.said` of `/api/studio` has the last ten, the newest last.
-- The same file, StopFailure: `state` failed, `why` what the input says of the error, `failing` since when the turns fail one after the other ("" after one that ended well).
+- The same file, StopFailure: `state` failed, `why` what the input says of the error, `failing` since when the turns fail one after the other ("" after one that ended well), `stops` what kind of error it is, when a limit is over and when it is tried again.
   It waits in the background then (`asyncRewake`) and wakes the conversation by ending with 2: after 10 minutes, then after as long again as it has been failing, an hour at most, for as long as
   every turn fails. Not while the person holds the studio, and not when the run ended or went on before. SessionEnd: `state` ended. Where no hook could note that (closed with its terminal, killed, the computer went off), run.json knows
   the process of its Claude Code (`claude`): once that is not there any more, the page says so (`gone`), and another conversation can begin.

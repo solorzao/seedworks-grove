@@ -74,6 +74,16 @@ class ViewsTests(unittest.TestCase):
         self.assertEqual("Hello", lines[0]["runs"][0]["words"])
         self.assertEqual(("", []), styles._apart(raw(inside="<rect/>"))[1:])
 
+    def test_a_speech_bubble_lies_in_front_with_its_words_and_a_house_with_a_sign_does_not(self):
+        bubble = '<g id="speech"><path id="tail"/><rect id="bubble"/><text x="5" y="20">Hello</text></g>'
+        house = '<g id="inn">%s<text x="5" y="20">Inn</text></g>' % "".join('<rect id="part-%d"/>' % n for n in range(9))
+        without, alone, _ = styles._apart(raw(inside='<rect id="sky"/>' + house + bubble))
+        for name, front in (("sky", False), ("part-0", False), ("part-8", False), ("tail", True), ("bubble", True)):
+            self.assertEqual((not front, front), ('id="%s"' % name in without, 'id="%s"' % name in alone), name)
+        self.assertLess(alone.index("bubble"), alone.index("@1@"))
+        for style, front in (("neon", True), ("pixel", False)):  # in pixel art it has to get its steps from the style
+            self.assertEqual(front, 'id="bubble"' in styles.jobs(raw(inside=bubble), style, ["whole"], str)[0]["said"], style)
+
     def test_the_near_view_is_drawn_anew_and_not_blown_up(self):
         near = styles.jobs(raw(), "book", ["near"], lambda view: view)[0]
         self.assertIn('viewBox="420 200 320 180"', near["svg"])
@@ -162,22 +172,31 @@ class ShowTests(GameCase):
 
 
 class DrawTests(unittest.TestCase):
-    def draw(self, ran):
-        """What is said when Godot has made the first of two pictures, and not the second."""
+    def draw(self, code, *ends):
+        """What is said of two pictures when Godot says this of them and ends so."""
         with tempfile.TemporaryDirectory() as folder:
             wanted = [{"to": str(Path(folder) / name), "style": "book"} for name in ("a-book-whole.webp", "a-book-near.webp")]
-            ran.out = "Godot Engine v4.8.stable.mono.official - https://godotengine.org\n@ made %s\n" % wanted[0]["to"]
-            with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "run", return_value=ran), \
+            said = ["Godot Engine v4.8.stable.mono.official - https://godotengine.org", *("@ %s %s" % (end, one["to"]) for end, one in zip(ends, wanted))]
+
+            def run(cmd, cwd, timeout, watch, quiet, also):
+                self.more = [watch(line) for line in said]
+                self.assertLess(quiet, timeout)  # it ends when nothing comes any more, and not because there are many pictures
+                return godot_run.Ran(code, "\n".join(said), "", 540)
+            with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "run", run), \
                     mock.patch.object(styles, "_project", lambda *_: contextlib.nullcontext(Path(folder))):
                 return styles.draw(wanted)
 
     def test_a_picture_that_godot_cannot_draw_is_named(self):
-        self.assertEqual(["a-book-near.webp: Godot cannot draw it"], self.draw(godot_run.Ran(0, "", "")))
+        self.assertEqual(["a-book-near.webp: Godot cannot draw it"], self.draw(0, "made", "cannot"))
 
     def test_a_picture_for_which_there_was_no_time_is_not_called_faulty(self):
-        late, left = self.draw(godot_run.Ran(None, "", "", 540))
+        late, missing = self.draw(None, "made")
         self.assertIn("within 540 seconds", late)
-        self.assertIn("no time for 1 of 2 pictures: a-book-near.webp", left)
+        self.assertIn("no time for 1 of 2 pictures: a-book-near.webp", missing)
+
+    def test_nobody_waits_for_godot_to_close_when_all_pictures_are_there(self):
+        self.assertEqual([], self.draw(None, "made", "made"))
+        self.assertEqual([None, None, styles.CLOSES], self.more)
 
 
 class TakeTests(GameCase):

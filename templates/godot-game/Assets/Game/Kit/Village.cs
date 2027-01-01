@@ -93,7 +93,7 @@ namespace Game.Runtime
             }
             m.Place = stands;
             if (Model.Part(number, 16) < 0.6f) // a bush beside the wall
-                for (int i = 0; i < 3; i++) m.Pebble(Green.Darkened(0.1f * i), new Vector3(-Mathf.Sign(middle + 0.01f) * (0.5f * wide - 0.25f - 0.4f * i), 0.25f, face + 0.25f), new Vector3(0.36f, 0.36f - 0.05f * i, 0.3f), 0.12f, number + i);
+                for (int i = 0; i < 3; i++) m.Bush(Green.Darkened(0.1f * i), new Vector3(-Mathf.Sign(middle + 0.01f) * (0.5f * wide - 0.25f - 0.4f * i), 0.25f, face + 0.25f), new Vector3(0.36f, 0.36f - 0.05f * i, 0.3f), 0.12f, number + i);
             return smokes;
         }
 
@@ -127,7 +127,7 @@ namespace Game.Runtime
             if (Model.Part(number, 2) > 0.4f) { m.Block(Cream.Darkened(0.1f), at + new Vector3(0f, -0.13f, 0.08f), new Vector3(Wide + 0.3f, 0.07f, 0.2f), 0.02f); return; }
             m.Block(Wood, at + new Vector3(0f, -0.24f, 0.14f), new Vector3(Wide + 0.2f, 0.18f, 0.22f), 0.03f); // flowers
             Color flowers = new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number & 1];
-            for (int i = 0; i < 5; i++) m.Pebble(i % 2 == 0 ? flowers : Green, at + new Vector3(0.15f * (i - 2), -0.04f, 0.16f), new Vector3(0.1f, 0.09f, 0.09f), 0.1f, i, 1);
+            for (int i = 0; i < 5; i++) m.Bush(i % 2 == 0 ? flowers : Green, at + new Vector3(0.15f * (i - 2), -0.04f, 0.16f), new Vector3(0.1f, 0.09f, 0.09f), 0.1f, i, 1);
         }
 
         /// <summary>A small lantern into a Model, its foot there: it shines at night.</summary>

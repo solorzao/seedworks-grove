@@ -5,6 +5,8 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- Look at each of your houses, not only the first, and give anything your game is made of a name of your own. What you pointed at stays to be seen beside your words.
+- Your page calls you too when the studio stands still, and says what to do. You can have it silent at night: what came up then, it tells you in the morning.
 - At most three questions on a card, and shorter ones. One click on what would do your game good is your whole yes to it. What you say about the sketch changes the plan before anything is built.
 - The studio can now try a change in a copy of your game before it asks for your yes, and tells you what it has seen there and what it has only worked out.
 - The studio asks you only about your game. When something in the studio itself does not work, it goes on with something else, and your page says in one line what waits for a newer studio.
@@ -14,7 +16,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - The page shows how your game runs: pictures a second, processor, graphics card, memory and disk, with every piece. Switch on "Show the numbers while I play", and you see them move.
 - Your game gets its pieces sooner: a slip of the studio's own in checking a piece no longer sends finished work round again, and a long way through the game is checked without being cut off.
 - Your page can call you: one switch, and your browser shows a message when there is something new to play, or when everything waits for your answer. At most once in an hour.
-- The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.
+- The whole story of your game at one look. Drag a moment to have it earlier or later, click it to change what happens and who is in it, or ask for other ways it could go.
 - See what your game is made of: every person, animal, house, thing and sound, to turn and to hear. Click the spot that bothers you, say what should be different, and take the new version you like best.
 - A game that was begun earlier goes on under the newest studio: its first piece begins although its picture has letters of its own, and films of a played round work again.
 - When a piece of your game needs more work than the limit allows, one click on the page gives it as much room again. The limit itself stays, and it begins at 250 steps now instead of 150.

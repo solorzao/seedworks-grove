@@ -878,7 +878,8 @@ class KeepGoingTests(Case):
         self.wakes(error="server_error")
         self.assertEqual(running.status()["why"], "server_error")
         self.keep("SessionEnd", reason="other")
-        self.assertEqual((running.status()["state"], running.alone()), ("ended", True))
+        self.assertEqual([running.status()[k] for k in ("state", "gone", "why")], ["silent", True, running.CLOSED])  # nobody has asked for that
+        self.assertTrue(running.alone())
 
     def test_after_every_error_it_is_woken_and_later_each_time(self):
         """One bell was all there was. When the woken turn failed too, as at the usage limit, the studio stood still for the night."""

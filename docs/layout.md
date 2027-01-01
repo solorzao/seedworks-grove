@@ -184,8 +184,8 @@ These are made while the studio runs and are not in git:
 | `.studio/play.json`, `program.json`, `models.json`, `styles.json` | the game's window that the dashboard opened last, and the finished program that it began to make, the pictures of a game's models, and those of a game in other styles, for a server that is started after that (`dashboard/server.py`) |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/behind.lock` | there while something is at work that the studio does by itself after a landing, such as the pictures of a story or a measuring: one after the other (`tools/running.py`) |
-| `.studio/plays.lock` | there while somebody plays a game of the studio: nothing is measured meanwhile (`tools/running.py`) |
-| `.studio/calls.json` | what the person was called for, when last, and why the last message did not reach their phone (`tools/calls.py`) |
+| `.studio/plays.lock` (and `plays-2.lock`, `plays-3.lock` for a second and a third window) | there while somebody plays a game of the studio: nothing is measured meanwhile (`tools/running.py`) |
+| `.studio/calls.json` | what the person was called for, when last, since when the studio stands, and why the last message did not reach their phone (`tools/calls.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |
 | `.studio/program-<letters>.log` | what `tools/program.py` printed when the dashboard started it last |
@@ -395,8 +395,9 @@ One JSON object per line:
 | `model.begun` | `tools/versions.py` | `begin`: a round of new versions begins, from a wish or an answer | `model`, `round`, `from` (the version of an earlier round that it begins at), `said` (the wish or the answer) |
 | `model.kept` | `tools/versions.py` | `keep`: a version is kept. The newest with the same name counts | `model`, `version` (`1a`), `says`, `from`, `commit` (all its difference from the game), `next` (the version that the next one begins at) |
 | `model.taken` | `tools/versions.py` | the person took a version | `model`, `version`, `answer`, `laid` (the commit with which it lies in the copy, empty when it does not fit onto the game any more), `on` |
+| `model.named` | `tools/versions.py` | the person gave a model a name of their own, in the dashboard's room for models. Only theirs counts (C19), and the last | `model`, `name` (empty: its old name again) |
 | `question.closed` | `tools/question.py` | `close`: the studio has acted on the answer, or, with `--take-back`, needs none any more | `question`, `outcome`, `not_done` when their click could not be carried out |
-| `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences) |
+| `story.changed` | `tools/story.py` | the person changed one thing in the story of their game (C3) | `what` (the change), `moment` (its name), `before`, `after` (both as sentences; for a moment that changed its place, where that was) |
 | `story.taken` | `tools/story.py` | the person took another way for the story (C3) | `draft`, `differs` (each moment that is `new`, `changed`, `moved` or `gone`) |
 | `style.taken` | `tools/star.py` | the person chose how their whole game looks (C3) | `style`, `picture` (empty: the game itself as they saw it in this style), `was`, `answer`, `sign` (a fingerprint of `Assets/STYLE.txt` and the pictures of the star, which C7 holds them against) |
 | `pulse.heavier` | `tools/weight.py` | a measuring of the studio's has found a number grown by half or more (C11) | `piece`, `numbers` (each with `what`, `before`, `now`, `piece`, `at`, `where`, `tick`) |
@@ -410,6 +411,8 @@ One JSON object per line:
 | `wishes.set` | `tools/running.py` | the same for what they wish in their own words: whether it goes into work without a second yes | `at_once` (true or false) |
 | `awake.set` | `tools/running.py` | the person decided whether a run keeps the computer awake (C19). The last one counts, and without one it does | `how` (`on`, `off`, `on-battery`) |
 | `studio.fault` | `tools/studio_events.py` | `fault`: something is wrong in the studio itself, and a piece of a game waits for a newer one. The page shows it until then | `aside` (the sentence for the person), `why`, `about`, `studio` (the print of its programs and its news, by which a newer one is known) |
+| `calls.set` | `tools/running.py` | the person decided whether the studio calls them when there is something to play or to answer, or when it stands, on their phone too (C19). The last one counts, and without one the phone is called | `on` (true or false) |
+| `quiet.set` | `tools/running.py` | the person decided whether it leaves them alone between 10 pm and 8 am (C19). The last one counts, and without one it does not | `on` (true or false) |
 | `numbers.set` | `tools/running.py` | the person decided whether a game shows how it runs while they play it from the page (C19). The last one counts, and without one it does not | `on` (true or false) |
 | `studio.updated` | `tools/newer.py` | the person brought a newer studio in (C19) | `from`, `to` (the commits before and after it), `newest` (the one that came) |
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
@@ -433,7 +436,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
-| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `hooks/keep_going.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py`, `tools/newer.py`, `tools/story.py`, `tools/star.py`, `tools/weight.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id`; `left_undone` when nobody answered in Claude Code's own window |
+| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `hooks/keep_going.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py`, `tools/newer.py`, `tools/story.py`, `tools/star.py`, `tools/versions.py`, `tools/weight.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id`; `left_undone` when nobody answered in Claude Code's own window |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 
@@ -455,13 +458,14 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `GET /api/pulse` | with `?project=<slug>`: how the game runs. `card` (`tools/pulse.py`), `may` and `kinds` (what a game may take, `catalog/pulse.json`), `slow` (whether the slowest moment can be drawn), and `live` while a person plays it, else null: `ran`, `seconds` (the last two minutes) and `now` (the words for the last second). With `&live=1` that alone, and the page asks for it once a second |
 | `GET /api/models` | with `?project=<slug>`: what the game is made of, its `.studio/models/models.json` (`tools/models.py`), and with each model the `version.json` of its versions |
+| `GET /api/pointed` | with `?project=<slug>&wish=<W-id>`: the picture at which the person pointed, with their numbers on it |
 | `GET /api/model` | with `?project=<slug>&id=hanne&version=1a&what=turn`: one file of a model, the sheet with all its sides (`what=turn`), how it stands and moves (`what=poses`) or its sound (`what=sound`). Without a `version` it is the one in the game |
 | `GET /api/styles` | every style of which there is an example, with its name, what one sees in it, and the addresses of the studio's own example in it: the whole, the evening, near |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id. About a model also `pins` and `picture`: the spots that they have marked, whose words go into the text, and the side that they saw with the numbers on it, at most 400 KB. About a picture of the game (`kind`: `picture`, `about`: `picture now`, `picture T-0003`, `picture draft` or `picture story/<moment>`) the same, with `at`, when it was made, and `second`, how far its film had come |
-| `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`) |
+| `POST /api/models` | `project`: makes the pictures of what the game is made of, in the background (`tools/models.py show`). With `id` and `name` instead: the person gives that model a name of their own, and an empty one takes it back (`tools/versions.py`) |
 | `POST /api/styles` | `project`, `do`. With `show` it draws moments of the game itself in other styles, in the background (`tools/styles.py again`). With `take` and `style` the person takes one of those that they have seen: it is the star of their game from then on |
 | `POST /api/pulse` | what the game shall run well on (C19, `tools/weight.py` `runs_on`): `project`, `for` (`laptop`, `computer` or `gaming`). It goes into the game's `game.json` |
 | `POST /api/story` | one change of theirs in the story of a game (C3, through `tools/story.py`): `project`, `sign` (that of the story that they saw), `do`, `moment` and what the change needs. Gives back `moment`, the one that it is about now |

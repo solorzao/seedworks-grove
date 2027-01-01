@@ -78,7 +78,7 @@ A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
 EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|model|plans|wishes|awake|numbers|bug|tool|agent"
-                        r"|check|control|budget|story|pulse|style)"
+                        r"|check|control|budget|story|pulse|style|calls|quiet)"
                         r"\.(?!(?:godot|binary|md|py|json|jsonl|txt)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
