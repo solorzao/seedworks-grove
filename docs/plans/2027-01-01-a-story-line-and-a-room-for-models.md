@@ -84,8 +84,8 @@ stands there too, with `mark` "gone", in the column where it was and on a row th
 
 ### 1.5 What a click does
 
-- `POST /api/story {"project", "sign", "do", "moment", ...}` makes one change (1.3) at once, in the person's name, and answers `{"ok": true}`, or `{"error"}`
-  with a sentence, such as when the file has changed since they saw it.
+- `POST /api/story {"project", "sign", "do", "moment", ...}` makes one change (1.3) at once, in the person's name, and answers `{"ok": true, "moment": id}`: the
+  new one, or the new name of this one. What is refused is a 409 with a sentence in `reason`, as with the other routes, such as when the file has changed since they saw it.
 - `POST /api/wish {"project", "kind": "story", "about": "story <id>" or "", "text"}` is "Show me other ways".
 - In a question a choice may be a way the story could go: `"story": "docs/drafts/story-1a.txt"` with `"decides": ["take-story story-1a"]`. The page draws its
   line on the card. `answer` takes it.
@@ -97,7 +97,7 @@ stands there too, with `mark` "gone", in the column where it was and on a row th
 `python tools/story.py play <game>` (`tools/reached.py`) lets the game be played by its own rules, by its stand-in and by each walk in `tests/walks/`, and looks after
 every tick whether the `Reached:` of a moment has become true. It writes `.studio/story/played.json` ({"<id>": tick}, and null for a moment that was looked for and that
 nobody came to; what has no `Reached:`, or one that cannot be understood, does not stand there) and the picture of each moment that was reached, `.studio/story/<id>.webp`,
-640 wide and under 60 KB, a good second later and before the next moment, in one start of Godot for each recording. The recording that comes to most moments tells of all that
+640 wide and under 60 KB, a good second later and before the next moment or the next words, in one start of Godot for each recording. The recording that comes to most moments tells of all that
 it comes to, and the others of what is left, so the minutes follow each other as they did for one who played. Only what would look different is drawn anew.
 After a landing the studio does that by itself, in the background. A moment that is in the game and that nobody has reached is named among what the studio notices.
 `Reached:` is written when the moment is built: before that its names do not stand in the state.

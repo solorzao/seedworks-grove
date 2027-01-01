@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- The story of your game stands on its page as a line with branches. Click a moment to change it, or ask for other ways it could go.
 - A game that was begun earlier goes on under the newest studio: its first piece begins although its picture has letters of its own, and films of a played round work again.
 - When a piece of your game needs more work than the limit allows, one click on the page gives it as much room again. The limit itself stays, and it begins at 250 steps now instead of 150.
 - What costs money, takes something away or changes what your game is always waits for your yes, and the card says what it is. It also names what the studio has thought of itself.

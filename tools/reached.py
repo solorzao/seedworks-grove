@@ -30,7 +30,7 @@ import records  # noqa: E402
 FOLDER = ".studio/story"
 PLAYED, MADE, SAID = FOLDER + "/played.json", FOLDER + "/made.json", FOLDER + "/said.txt"
 WALKS = "tests/walks"
-MINUTE, AFTER, LATER = 3600, 80, 180  # ticks: a moment is often only beginning when it is reached, and the great one takes longest. Much later somebody talks on
+MINUTE, AFTER, LATER = 3600, 90, 180  # ticks: a moment is often only beginning when it is reached, and the great one takes longest.
 TURN = 1200  # seconds to wait for another one that is at it
 NOBODY = ("nobody can play this game for the studio yet: it has no stand-in (SimTests/Measure.cs) and no walk (%s/<name>.txt). So nobody knows when one comes to a moment, and there "
           "are no pictures of them" % WALKS)
@@ -127,11 +127,12 @@ def _first(found):
     return first
 
 
-def _when(first, moments, ends):
-    """{(recording, condition): the tick of its picture}: a good second after one came there, and before the next moment begins."""
+def _when(first, moments, ends, said):
+    """{(recording, condition): the tick of its picture}: a good second after one came there, and before the next moment begins or the next thing is said."""
     at = {}
     for one, (n, tick) in first.items():
         after = min((other for where, other in first.values() if where == n and other > tick), default=ends[n] + 1)
+        after = min(after, said[n].get(one, after))
         at[n, one] = max(1, min(tick + (LATER if moments[one]["great"] else AFTER), max(tick, after - 1), ends[n]))
     return at
 
@@ -162,7 +163,7 @@ def _play(game, found, report):
         if not tapes:
             raise godot_run.Problem(NOBODY if not (game / WALKS).is_dir() and not (game / "SimTests/Measure.cs").is_file() else "nobody could play the game: " + "; ".join(whys))
         wrong += whys
-        seen, unclear = godot_run.comes(game, work, [tape for _, tape in tapes], [one["reached"] for one in moments])
+        seen, said, unclear = godot_run.comes(game, work, [tape for _, tape in tapes], [one["reached"] for one in moments])
         raw = [Path(tape).read_bytes() for _, tape in tapes]
         first = _first(seen)
         ticks = {one["id"]: first[n][1] if n in first else None for n, one in enumerate(moments) if n not in unclear}
@@ -185,14 +186,21 @@ def _play(game, found, report):
             report("\n".join(line for line in notes if line.startswith("What changed in the state")))
         if names:
             report("The state has: " + names)
-        wrong += _pictures(game, moments, first, ends, [tape for _, tape in tapes], raw, report)
+        wrong += _pictures(game, moments, first, ends, said, [tape for _, tape in tapes], raw, report)
     return wrong
 
 
-def _pictures(game, moments, first, ends, tapes, raw, report):
+def _age(file):
+    try:
+        return file.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def _pictures(game, moments, first, ends, said, tapes, raw, report):
     """Draw each moment that was reached, when its picture would be another one than the one that is there. Returns what was wrong."""
     import godot_run
-    shows, made, wanted, at = godot_run.drawn_from(game), _read(game / MADE), {}, _when(first, moments, ends)
+    shows, made, wanted, at = godot_run.drawn_from(game), _read(game / MADE), {}, _when(first, moments, ends, said)
     of = {moments[one]["id"]: hashlib.sha256(raw[n] + ("%s %d" % (shows, tick)).encode()).hexdigest()[:16] for (n, one), tick in at.items()}
     for old in (game / FOLDER).glob("*.webp"):
         if old.stem not in of:
@@ -203,14 +211,15 @@ def _pictures(game, moments, first, ends, tapes, raw, report):
             wanted.setdefault(n, {}).setdefault(tick, []).append(name)
     wrong, drawn = [], 0
     if wanted:
+        files = [(tapes[n], {tick: game / FOLDER / (names[0] + ".webp") for tick, names in its.items()}) for n, its in sorted(wanted.items())]
+        before = {file: _age(file) for _, its in files for file in its.values()}  # the page shows the older ones until the new ones are there
         try:
-            files = [(tapes[n], {tick: game / FOLDER / (names[0] + ".webp") for tick, names in its.items()}) for n, its in sorted(wanted.items())]
-            for _, its in files:
-                for file in its.values():
-                    records._past_a_meeting(lambda: file.unlink(missing_ok=True))  # it shows an older game, and one that fails now would stay as if it were new
             wrong = ["the pictures of the story: " + one for one in godot_run.stills(game, files)]
         except godot_run.Problem as e:
             wrong = ["no picture of the story was made: %s" % e]
+        for file, age in before.items():
+            if age is not None and _age(file) == age:  # it shows an older game, and would stay as if it were new
+                records._past_a_meeting(lambda: file.unlink(missing_ok=True))
         for its in wanted.values():
             for names in its.values():
                 there = game / FOLDER / (names[0] + ".webp")

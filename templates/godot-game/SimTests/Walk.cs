@@ -49,6 +49,8 @@ namespace SimTests
         private const int Longest = 3600, Tries = 20, Still = 5, Coasts = 300, Stuck = 120, Waits = 600; // ticks
         private const int Most = 36000, MostMarks = 40, Times = 300; // ten minutes, what somebody still looks at, and no walk without an end
         private const int Few = 12;                          // so many changes of a value are seldom, and so many names stand in a list
+        private const int Written = 30;                      // ticks: so soon nobody has read what is said
+        private static readonly string[] Says = { "talk", "line", "talk.moment", "talk.line" }; // the kit's Talk, and as older games call it
         private const int Rests = 60;                        // ticks: what changes each second or more often is a clock, or somebody who walks
 
         public readonly Tape Tape = new Tape();
@@ -137,7 +139,8 @@ namespace SimTests
         }
 
         /// <summary>When one comes to each moment of a story: after which tick of each recording its condition is true for the first time, such as `stage = 3 and lamp = 1`.
-        /// given: a word, a file with a condition in each line, and the recordings. It says "COMES recording condition tick", and "WRONG condition why" of one that cannot be understood.</summary>
+        /// given: a word, a file with a condition in each line, and the recordings. It says "COMES recording condition tick", "SAID recording condition tick" when
+        /// somebody says the next thing soon after that, for a picture is to show words that are written to their end, and "WRONG condition why" of one that cannot be understood.</summary>
         public static int Comes(string[] given)
         {
             string[] wanted = File.ReadAllLines(given[1], Encoding.UTF8);
@@ -152,6 +155,7 @@ namespace SimTests
                 End[] ends = new End[wanted.Length];
                 int[] knew = new int[wanted.Length];                   // so many names the state had when it was not understood: with a new one it is tried again
                 List<int> open = Enumerable.Range(0, wanted.Length).ToList();
+                List<(int One, int Tick, string Says)> after = new List<(int, int, string)>();
                 while (true)
                 {
                     foreach (int one in open.ToArray())
@@ -165,6 +169,7 @@ namespace SimTests
                             if (!now) continue;
                             Console.WriteLine("COMES " + (n - 2) + " " + one + " " + world.Tick);
                             open.Remove(one);
+                            after.Add((one, world.Tick + Written, null));
                         }
                         catch (Stopped ex)
                         {
@@ -173,9 +178,18 @@ namespace SimTests
                             if (ex is Wrong) open.Remove(one);
                         }
                     }
-                    if (world.Tick >= tape.Ticks || open.Count == 0) break;
+                    if (world.Tick >= tape.Ticks || open.Count == 0 && after.Count == 0) break;
                     world.Step(doing[world.Tick].ToList());
                     its._watch.Look();
+                    string says = string.Join(" ", its._watch.State.Where(one => Array.IndexOf(Says, one.Key) >= 0).Select(Shown));
+                    for (int i = after.Count - 1; i >= 0; i--)
+                    {
+                        if (world.Tick < after[i].Tick) continue;
+                        if (world.Tick == after[i].Tick) { after[i] = (after[i].One, after[i].Tick, says); continue; }
+                        if (says == after[i].Says && world.Tick < after[i].Tick + Coasts) continue;
+                        if (says != after[i].Says) Console.WriteLine("SAID " + (n - 2) + " " + after[i].One + " " + world.Tick);
+                        after.RemoveAt(i);
+                    }
                 }
             }
             for (int one = 0; one < wanted.Length; one++) if (!understood[one] && why[one] != null) Console.WriteLine("WRONG " + one + " " + why[one]);
