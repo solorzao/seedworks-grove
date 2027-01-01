@@ -1950,14 +1950,16 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     game, godot = _game(game_dir), _godot()
     if played and (tape or tuning or variant) or seed is not None and not played:
         raise Problem("--played makes a recording of its own, so it goes without --tape and --variant. --seed is for --played alone")
-    ends = []
+    ends, spent = [], 0
     if played:
         if (game / "Assets/Sim/Sketch.cs").is_file():
             raise Problem(f"this is a quick sketch. `python tools/sketch.py try` lets its stand-ins play, and then --tape {ROUND} in it shows a round")
         _its_own_copy(game)
         _with_tape(game)
+        before = time.monotonic()
         with _Work() as work:
             tape, ends = _round(game, work, seed, max(ticks if isinstance(ticks, list) else [ticks or 1]), report)
+        spent = round(time.monotonic() - before)
     if tape and (tuning or variant):
         raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
     values = _Recorded(tape, report) if tape else _Values(tuning, variant, report)
@@ -1982,7 +1984,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         raise Problem("--ticks must be at least 1")
     if tape and max(ticks) > values.ticks:
         raise Problem(f"the recorded game ends with tick {values.ticks}, and --ticks asks for {max(ticks)}")
-    screen, limit = _screen(), _time_for(max(ticks))
+    screen, limit = _screen(), min(_time_for(max(ticks)), PICTURE_MOST - spent)  # both together end before the agent's shell does
     began = time.time()
     with _Work() as work:
         of = ""

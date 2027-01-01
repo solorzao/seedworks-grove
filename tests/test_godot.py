@@ -2188,6 +2188,17 @@ class PictureTests(TempFolder):
         self.assertIn("--ended=44,66,155,177,200", self.cmd)
         self.assertEqual(godot_run.film_in(self.game / godot_run.FILM)["moments"], 34)
 
+    def test_the_round_and_the_picture_together_end_before_the_shell_of_the_agent_does(self):
+        clock, tape = [1000.0], self.tape(ticks=7200)
+
+        def played(*_):
+            clock[0] += 100
+            return tape, []
+        with mock.patch.object(godot_run, "_round", played), mock.patch.object(godot_run.time, "monotonic", lambda: clock[0]):
+            self.picture(says=["tape: seed 7, 7200 ticks"], played=True)
+        self.assertEqual(self.limit, godot_run.PICTURE_MOST - 100)
+        self.assertIn(f"--seconds={self.limit - godot_run.PICTURE_SAVING}", self.cmd)
+
     def test_a_recorded_game_is_played_with_its_own_values_and_not_with_those_of_the_game(self):
         (self.game / "Assets/tuning.json").write_text('{"paddle_speed": 5}', encoding="utf-8")
 
