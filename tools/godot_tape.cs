@@ -24,7 +24,7 @@ namespace Game.Sim
         private static readonly Dictionary<int, List<Command>> Commands = new Dictionary<int, List<Command>>();
         private static readonly Godot.StringName Far = "studio_far"; // and says there up to which tick nobody looks
         private static readonly Godot.StringName Paused = "Paused", TimeScale = "TimeScale";
-        private static readonly Godot.StringName Rounds = "studio_rounds"; // godot_pulse.gd asks there what the program takes when a round begins, and what of it is fresh, in KB
+        private static readonly Godot.StringName Rounds = "studio_rounds"; // godot_pulse.gd asks there what the program takes when a round begins, and what of it is fresh, in KB. With Z = 1 also what C# holds once it has cleared away
         private static readonly System.Reflection.FieldInfo Silent = Type.GetType("Game.Runtime.Sounds")?.GetField("Silent"); // an older game has none
         private static Tape _tape;
         private static List<Godot.Node> _all; // what has a turn in each frame. null: somebody has come or gone
@@ -50,7 +50,10 @@ namespace Game.Sim
             seed = _tape.Seed;
             tuning = _tape.Tuning;
             Godot.Engine.Singleton.SetMeta(Shown, 0); // a new round, also when it begins in the very frame that ends the last one
-            if (Godot.Engine.Singleton.HasMeta(Rounds)) Godot.Engine.Singleton.SetMeta(Rounds, new Godot.Vector2I((int)(Environment.WorkingSet / 1024), (int)(Fresh() / 1024)));
+            if (!Godot.Engine.Singleton.HasMeta(Rounds)) return;
+            int program = (int)(Environment.WorkingSet / 1024), fresh = (int)(Fresh() / 1024);
+            bool clears = Godot.Engine.Singleton.GetMeta(Rounds).AsVector3I().Z == 1;
+            Godot.Engine.Singleton.SetMeta(Rounds, new Godot.Vector3I(program, fresh, clears ? (int)(GC.GetTotalMemory(true) / 1024) : 0));
         }
 
         /// <summary>What a world gets for its next step: what the recording has for that tick, and not <paramref name="commands"/>.</summary>

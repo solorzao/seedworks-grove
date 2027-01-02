@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
+import photos  # noqa: E402
 import records  # noqa: E402
 
 GIVES = "what every new game has"  # the choice of such a request, by which it is known
@@ -59,6 +60,9 @@ OFFERS = (  # the card on the page cuts a long list, so what they ask for most s
     ("Assets/Game/Pulse.cs", "", "a small board that shows how it runs",
      "F1 shows at the left how many pictures a second the game shows and what it takes of the computer, and hides it again"),
 )
+# This one not for every game, only for one that looks as real as it gets already, once the person has had the photographs fetched (tools/photos.py)
+WORN = ("Assets/Game/Kit/Photos.cs", "", "stone, wood and ground from photographs",
+        "walls, roofs, wood, bark and ground wear photographs of real ones, in the colours of the game, and everything else looks as before")
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"
 PONGS = (PONG, "Assets/Game/PongView.cs", "Assets/Art/ball.svg", "Assets/Art/paddle.svg", "Assets/ABOUT.txt", "tests/")
@@ -325,6 +329,8 @@ def lacks(game):
         its = game / name
         if not (word.encode() in its.read_bytes() if its.is_file() else _thrown_away(game, name)):
             found.append(offer)
+    if (template / WORN[0]).is_file() and photos.wanted_by(game) and not _thrown_away(game, photos.IN_A_GAME):
+        found.append(WORN)
     return found
 
 
@@ -377,9 +383,10 @@ def ask(game, again=False):
         return None
     title = (records.read_json(Path(game) / "game.json")[0] or {}).get("title") or Path(game).name
     what = _listed([offer[2] for offer in offers])
-    looks = any(offer[0] == LOOKS for offer in offers)
-    rid = request.new_request(game, "%s began before every game had these things: %s. Shall it get them? %s" % (
-        title, what, "Its rules stay, and its look until you choose another." if looks else "The rules and the look stay as they are."))
+    looks, worn = any(offer[0] == LOOKS for offer in offers), offers == [WORN]
+    rid = request.new_request(game, "The studio has photographs of real stone, wood and ground now. Shall %s wear them? Its rules and its colours stay as they are." % title if worn else
+                              "%s began before every game had these things: %s. Shall it get them? %s" % (
+                                  title, what, "Its rules stay, and its look until you choose another." if looks else "The rules and the look stay as they are."))
     if rid is None:
         return None
     path = Path(game) / "requests" / (rid + ".json")
@@ -387,14 +394,17 @@ def ask(game, again=False):
     seen = [offer[3] for offer in offers]
     half = -(-len(seen) // 2)
     draft.update({
-        "goal": "%s gets what every new game has: %s" % (title, what), "topic": "uncatalogued", "gives": [offer[0] for offer in offers],
-        "answers": [{"question": "Who asks for this?", "answer": "The studio offers it. Every new game begins with these things"}],
+        "goal": "%s gets %s%s" % (title, "" if worn else "what every new game has: ", what), "topic": "uncatalogued", "gives": [offer[0] for offer in offers],
+        "answers": [{"question": "Who asks for this?", "answer": "The studio offers it. " + (
+            "You have switched the photographs on, and this game looks as real as it gets" if worn else "Every new game begins with these things")}],
         "choice": {"technique": GIVES, "engine_name": "the same as in every new game", "cost": "none",
-                   "reason": "Every new game begins with these. The studio puts them into yours and fits them to its colours and keys. It costs you nothing but the time "
+                   "reason": ("What is of stone, wood and earth in it is painted until now. " if worn else
+                              "Every new game begins with these. The studio puts them into yours and fits them to its colours and keys. ") + "It costs you nothing but the time "
                              "that the studio works on it, and you can play on meanwhile"},
         "needs_yes": "nothing",
         "ruled_out": [{"technique": "other rules, or another look that nobody has chosen", "reason": "how the game plays stays as it is, and what is drawn waits for your choice"}
                       if looks else {"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
+                      {"technique": "pictures from anywhere else", "reason": "these are free for every game, also for one that you sell"} if worn else
                       {"technique": "a second pause, or a second file for the best score", "reason": "what the game has of its own becomes one with this"}],
         "done_when": [{"outcome": "; ".join(some), "check": "godot-test", "evidence": "the boot tests of every game and of this one, and a picture"}
                       for some in (seen[:half], seen[half:]) if some] + [

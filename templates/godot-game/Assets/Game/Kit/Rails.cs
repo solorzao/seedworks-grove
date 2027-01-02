@@ -436,8 +436,8 @@ namespace Game.Runtime
             }
             List<Vector4> here = _holes.FindAll(one => piece.Grow(6f).HasPoint(new Vector2(one.X, one.Z)));
             if (here.Count == 0) return ground;
-            _pierced ??= new Shader { Code = GroundShader.Code.Replace("void fragment() {", "uniform vec4 holes[16]; uniform int many = 0;\nvoid fragment() {\n  for (int i = 0; i < many; i++) { vec3 to = at - holes[i].xyz; float s = sin(holes[i].w), c = cos(holes[i].w);\n"
-                + "    if (abs(to.x * s + to.z * c) < 1.25 && abs(to.x * c - to.z * s) < 2.6 && to.y > -0.75 && to.y < 4.9) discard; }") };
+            _pierced ??= Wears(new Shader { Code = GroundShader.Code.Replace("void fragment() {", "uniform vec4 holes[16]; uniform int many = 0;\nvoid fragment() {\n  for (int i = 0; i < many; i++) { vec3 to = at - holes[i].xyz; float s = sin(holes[i].w), c = cos(holes[i].w);\n"
+                + "    if (abs(to.x * s + to.z * c) < 1.25 && abs(to.x * c - to.z * s) < 2.6 && to.y > -0.75 && to.y < 4.9) discard; }") });
             ShaderMaterial made = (ShaderMaterial)ground.Duplicate();
             made.Shader = _pierced;
             Goes(made);
