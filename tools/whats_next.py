@@ -31,6 +31,7 @@ In a game with several places (drafts.places) the designer draws the further one
 the question about "<game> places". Nothing waits for it. What they said yes to is cut into tickets once the second gate has its yes.
 When the person chooses another story or another look afterwards, those that no ticket names yet are drawn and shown anew, and none is cut before that.
 A ticket to which somebody has said no goes back to a builder at once, also while another one still looks at it (`carry-on`).
+One in ready that has grown too large for one piece goes to the tech lead (`sort`), for the move to building would refuse it.
 A test that a builder thinks is wrong is looked at while that builder goes on with the rest in the same copy (`wrong-test`, tools/worktree.py
 `said_wrong`): once for each save that says so, until qa has saved what it says of it, and not while a qa agent is at that ticket. Of one that
 stands in blocked for that nobody is asked before.
