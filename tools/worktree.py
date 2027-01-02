@@ -8,7 +8,7 @@ Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small r
   python tools/worktree.py create --project-dir <game> T-0001 [--from-main] [--after T-0002]
   python tools/worktree.py save   --project-dir <game> T-0001 -m "what changed" [--put-back]
   python tools/worktree.py update --project-dir <game> T-0001 [--put-back]
-  python tools/worktree.py verify --project-dir <game> T-0001 [--star close]
+  python tools/worktree.py verify --project-dir <game> T-0001 [--star close] [--small "1. ... 2. ..." --unkept 3,5]
   python tools/worktree.py land   --project-dir <game> T-0001 [--without-godot]
   python tools/worktree.py list   --project-dir <game>
   python tools/worktree.py remove --project-dir <game> T-0001 [--force]
@@ -58,8 +58,12 @@ verify  records the yes of qa, the reviewer or the person, for what is saved at 
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
         not say yes to it, the person apart. And what qa or the person has saved for the ticket, such as a test, has to be on
         its branch still. --star is what qa says of a game with a north star (tools/star.py): close, or what is different, in one sentence.
+        At the first look everything that somebody finds is mended. From the second one on only what has to be right before somebody plays (MUST)
+        sends a ticket back (`wrong_verdict`): a round takes an hour or two, and the person waits for it. What is small goes with the yes, word for
+        word, in --small, and --unkept names the promises that are not wholly kept for it.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
-        have passed on is not built, played and started in Godot a second time (`passed_before`).
+        have passed on is not built, played and started in Godot a second time (`passed_before`). The small things that were said since the second
+        look become a piece of their own, which is built next, and the ticket says what it lacks (tools/ticket.py `leave_over`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
         Under one that was begun with --after it says so, as long as the main branch does not have all that it was begun on.
 remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force, or when the
@@ -105,6 +109,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import uuid
 from datetime import datetime, timezone
@@ -127,6 +132,7 @@ MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 LINE = 3  # tickets that go on at the same time, each begun on the one before: one is judged, one is built, and one gets its tests
 RIGHT = "the test is right"  # and what qa says then, or to a look at its tests that finds fault with one (`_looked_through`)
+MUST = ("the game does not start or it hangs, a check is red, the great moment does not come, somebody cannot get on in it, or it is not what the person has decided")
 GREEN = "the rules are green"  # what a builder calls the save from which others may go on before it hands over
 WRONG = "a test is wrong"  # and the one with which it says so of a test: qa looks at it while the builder goes on with the rest
 BOTH = {"builder": "qa", "qa": "builder"}  # who can be at work in a copy at the same moment, each with files of its own
@@ -1698,6 +1704,155 @@ def said_no(events):
     return found
 
 
+def points_in(words):
+    """Each point of a text such as "1. the loaf is too large 2. the glass is dull", word for word. Without numbers it is one, and "none" is none."""
+    words, found, n = records.one_line(str(words or "")), [], 2
+    if words.lower().strip(" .") in ("", "none", "nothing"):
+        return []
+    if not re.match(r"1[.)]\s", words):
+        return [words]
+    words = words[2:].strip()
+    while True:
+        cut = re.search(r"[\s;,]%d[.)]\s" % n, words)
+        found.append((words[:cut.start()] if cut else words).strip(" ;,"))
+        if not cut:
+            return [one for one in found if one]
+        words, n = words[cut.end():].strip(), n + 1
+
+
+def _holding(events, tid):
+    """(event, why) for each event of one game: why also a small point sends this ticket back from then on, or "". A ticket leaves one piece over at a time, and such a piece none."""
+    of, waits = "", {}
+    for event in events:
+        kind, data, one = event.get("type"), data_of(event), event.get("ticket")
+        if kind == "ticket.created" and data.get("left_of"):
+            of = data["left_of"] if one == tid else of
+            waits.update({one: True} if data["left_of"] == tid else {})
+        elif kind == "ticket.moved" and one in waits:
+            waits[one] = data.get("to") != "done" and not data.get("given_up")
+        still = next((one for one in waits if waits[one]), "")
+        yield event, "it is itself what was left over in %s" % of if of else "%s still waits, with what was left over in it before" % still if still else ""
+
+
+def all_hold(events, tid):
+    """The same for a look that begins now."""
+    return next((why for _, why in collections.deque(_holding(events, tid), 1)), "")
+
+
+def looks(events, tid):
+    """(event, later) for each line of the log about a ticket. later: was it handed over again after a no, and did small points wait at that moment?"""
+    again = said = False
+    for event, why in _holding(events, tid):
+        if event.get("ticket") != tid:
+            continue
+        kind, data = event.get("type"), data_of(event)
+        if kind in ("ticket.copied", "ticket.landed") and not data.get("goes_on"):
+            again = said = False
+        elif kind == "ticket.moved" and data.get("to") == "review":
+            again, said = again or said, False
+        yield event, again and not why
+        said = said or is_no(event)
+
+
+def left_over(events, tid):
+    """([each small point that waits for a piece of its own], [each promise that is not wholly kept for one]) of a ticket that has not landed yet."""
+    small, unkept = [], []
+    for event, later in looks(events, tid):
+        data = data_of(event)
+        if event.get("type") in ("ticket.copied", "ticket.landed") and not data.get("goes_on"):
+            small, unkept = [], []
+        elif later and event.get("type") in ("note", "ticket.verified") and event.get("actor") in JUDGES:
+            small += [one for one in points_in(data.get("small")) if one not in small]
+            unkept += [one for one in data.get("unkept") or () if one not in unkept] if isinstance(data.get("unkept"), list) else []
+    return small, unkept
+
+
+def _how_to_leave(tid, role, promises, command_):
+    """How a point is said from the second look on, for whoever has to say it anew."""
+    return ("From the second look on only this sends a piece back: %s. Anything else waits for a piece of its own, \"What was left over\", which is built next, and the person plays this "
+            "one meanwhile. So say for each point which it is:\n"
+            "  findings  what has to be right before somebody plays, and nothing else\n"
+            "  small     the rest, or none: 1. what one sees or hears in the game, in words for the person (and in brackets where it lies) 2. the next\n"
+            "  unkept    the numbers of the promises here that are not wholly kept for a small one, or none\n%s"
+            "Nothing for findings? Then it holds nothing back:\n  %s\n"
+            "Write no test for a small one, for its own piece gets that, and take out one that is red for it alone." % (
+                MUST, "".join("              %d. %s\n" % (n, textwrap.shorten(one, 110, placeholder=" ...")) for n, one in enumerate(promises, 1)), command_ if role == "qa" else
+                'the same line with --summary "review verdict: approve" and without findings'))
+
+
+def _small(tid, words, unkept, promises, how):
+    """(the small points, the words of the promises that `unkept` names by their numbers). Raises Stop when the person could not read one, or a number fits no promise."""
+    import question  # here: it imports this file
+    small, named = points_in(words), points_in(unkept)
+    for one in small:
+        plain = ticket_tool.for_the_page(one)
+        wrong = question.innards(plain) or next(iter(re.findall(r"\b[TREQW]-[0-9a-f]{4,6}\b", plain)), "")
+        if wrong or not plain:
+            raise Stop("the person reads this on their page, and %s is nothing to them: %s\nSay first what one sees or hears in the game, and where it lies behind it, in brackets." % (
+                wrong or "a place in the code", one))
+    if small and unkept is None:
+        raise Stop("nobody has said which promises are not wholly kept for that.\n" + how)
+    numbers = [int(n) for n in re.findall(r"[0-9]+", " ".join(named))]
+    if named and not numbers or any(not 0 < n <= len(promises) for n in numbers) or numbers and not small:
+        raise Stop("unkept takes the numbers of its promises that a small point is about, such as 3,5, or none, and not %r.\n%s" % (unkept, how))
+    if promises and len(set(numbers)) == len(promises):
+        raise Stop("none of its promises would be kept then, and that is not small: send it back with findings")
+    return small, [promises[n - 1] for n in dict.fromkeys(numbers)]
+
+
+def wrong_verdict(slug, tid, role, summary, data):
+    """Why this verdict on a ticket is not written down, with how it is said, or None. What is small holds up nobody from the second look on, and that is not left to a page of
+    words. In data["unkept"] the numbers become the words of the promises, for these may have other numbers later."""
+    event = {"type": "note", "actor": role, "summary": summary, "data": data}
+    no, yes = is_no(event), role == "reviewer" and summary.lower().startswith("review verdict: approve")
+    if not records.is_ticket_id(tid) or not (no or yes):
+        return None
+    events = [one for one in studio_events.read_log(tool_calls=False)[0] if one.get("project") == slug]
+    events = events[max((at for at, one in enumerate(events) if one.get("type") == "project.created"), default=0):]
+    small = points_in(data.get("small"))
+    if not _is_later(events, tid):
+        return None if no or not small else (
+            "what you call small would be lost: %s, so all that is found is mended. Then your verdict is \"review verdict: changes requested\", with them in findings" % (
+                all_hold(events, tid) or "this is the first look at it"))
+    import question
+    game, promises = "<game>", []
+    with contextlib.suppress(question.Refused, OSError):
+        home = question._home(slug)
+        game, promises = as_typed(home), ticket_tool.promises_of(records.read_text(Path(home) / "tickets" / (tid + ".md")))
+    how = _how_to_leave(tid, role, promises, 'python tools/worktree.py verify --project-dir %s %s --small "%s" --unkept <their numbers, or none>' % (
+        game, tid, records.one_line(str(data.get("small") or "...")).replace('"', "'")))
+    must = points_in(data.get("findings"))
+    if no and ("small" not in data or not must):
+        return "%s was mended once already.\n%s" % (tid, how)
+    try:
+        unkept = _small(tid, data.get("small"), data.get("unkept"), promises, how)[1]
+    except Stop as e:
+        return str(e)
+    if "unkept" in data:
+        data["unkept"] = unkept
+    return None
+
+
+def not_sent_back(project_dir, tid):
+    """Why whoever looks cannot send a ticket back yet, or None: from the second look on somebody has to have said what must be right before somebody plays."""
+    try:
+        place = find_place(project_dir)
+        events = kept_events(place)
+    except (Stop, OSError):
+        return None  # the move itself says what is wrong
+    return None if tid in said_no(events) or not _is_later(events, tid) else (
+        "it was mended once already, and nobody has said since what has to be right in it before somebody plays (%s). Is there such a point, say it first:\n"
+        "  python tools/studio_events.py emit --type note --actor %s --project %s --ticket %s --summary \"%s\" --set \"findings=...\" --set \"small=...\" --set \"unkept=...\"\n"
+        "Is all of it small, it holds nothing back, and goes with your yes:\n  %s" % (
+            MUST, place.role, place.slug, tid, "QA verdict: no" if place.role == "qa" else "review verdict: changes requested",
+            command(place, "verify", tid, ' --small "1. ... 2. ..." --unkept <the numbers of its promises that are not wholly kept for that, or none>')))
+
+
+def _is_later(events, tid):
+    """Is a look that begins now a later one, at which small points may wait?"""
+    return not all_hold(events, tid) and any(later for _, later in collections.deque(looks(events, tid), 1))
+
+
 def copied(game_dir):
     """(the game, the ticket) whose copy this folder is, or lies in. None for a game's own folder."""
     found = re.search(r"[\\/]\.worktrees[\\/]([^\\/]+)-(T-[0-9]+)[\\/]", str(Path(game_dir).resolve()) + "/")
@@ -2335,22 +2490,23 @@ def _taken(copy, mine):
 def came_meanwhile(place, tid):
     """([what qa has saved in a copy since the builder saved there last], [what was said against the ticket since]), a line for each."""
     saved, said, begun = [], [], False
-    for event in kept_events(place):
+    for event, later in looks(kept_events(place), tid):
         data = data_of(event)
-        if event.get("ticket") != tid or not begun and event.get("actor") != "builder":
+        if not begun and event.get("actor") != "builder":
             continue
         if (event.get("type"), event.get("actor")) == ("ticket.saved", "builder"):
             saved, said, begun = [], [], True
         elif (event.get("type"), event.get("actor")) == ("ticket.saved", "qa"):
             saved.append('%s "%s": %s' % (str(data.get("commit"))[:7], str(data.get("message"))[:80], ", ".join(map(str, data.get("files") or ()))[:200]))
         elif is_no(event):
-            said.append(_words_of(event))
+            said.append(_words_of(event, later))
     return saved, said
 
 
-def _words_of(event):
-    """Who has said no, and the words: those that the builder is to go by, else the line itself."""
-    return "%s: %s" % (_the(event.get("actor")), records.one_line(str(data_of(event).get("findings") or event.get("summary"))))
+def _words_of(event, later=False):
+    """Who has said no, and the words: those that the builder is to go by, else the line itself. What is small is mended after the first look, and waits after a later one."""
+    found, small = str(data_of(event).get("findings") or ""), "" if later else " ".join(points_in(data_of(event).get("small")))
+    return "%s: %s" % (_the(event.get("actor")), records.one_line(" ".join(filter(None, [found, small])) or str(event.get("summary"))))
 
 
 def not_heard(project_dir, tid):
@@ -2367,11 +2523,9 @@ def not_heard(project_dir, tid):
 
 def points(place, tid):
     """What was said against a ticket when it was looked at last, and what has changed in it since: for whoever mends it, and for whoever looks again."""
-    looked, newest, handed, said, still = "", "", "", [], ""
-    for event in kept_events(place):
+    looked, newest, handed, said, still, events = "", "", "", [], "", kept_events(place)
+    for event, later in looks(events, tid):
         data = data_of(event)
-        if event.get("ticket") != tid:
-            continue
         if event.get("type") == "ticket.copied" and not data.get("goes_on"):
             looked, newest, handed, said, still = "", "", "", [], ""
         elif event.get("type") == "ticket.saved":
@@ -2381,7 +2535,7 @@ def points(place, tid):
         elif is_no(event):
             if looked != handed:
                 looked, said, still = handed, [], ""
-            said.append(_words_of(event))
+            said.append(_words_of(event, later))
             still = str(data.get("open") or "") if event.get("actor") == "qa" else still
     copy, main = copy_for(place, tid), main_tip(place)
     tip = commit_of(place.top, "refs/heads/" + copy.branch)
@@ -2390,6 +2544,9 @@ def points(place, tid):
         return 0
     print("%s was sent back%s. What was said against it, word for word:\n%s" % (tid, ", as it was saved in %s" % looked[:7] if looked else "", "\n".join(
         "%d. %s" % (n, one) for n, one in enumerate(said, 1))))
+    small, _ = left_over(events, tid)
+    if small:
+        print("These are noted, and come in a piece of their own when this one is in the game. Mend none of them here, and say none of them again:\n%s" % some(small))
     print("What qa had not looked at yet, so it does now: %s" % records.one_line(still) if still else
           "qa has not said how far it had come. Who looks for qa now looks at everything that its own no does not name." if not any(one.startswith("qa: ") for one in said) else
           "qa had looked at all the rest.")
@@ -2946,9 +3103,9 @@ def _beside_its_star(place, copy, tip, said, godot, otherwise):
     return {} if text is None else {"star": text}
 
 
-def verify(place, tid, star=None):
+def verify(place, tid, star=None, small=None, unkept=None):
     """Record the yes of whoever asks to what is saved at this moment, when the checks pass on it. They take minutes, and other tickets are
-    saved meanwhile. So all that could have changed since is looked at once more behind them."""
+    saved meanwhile. So all that could have changed since is looked at once more behind them. small, unkept: what waits for a piece of its own (`left_over`)."""
     role, otherwise = place.role, "%s cannot have a yes" % tid
     if role not in JUDGES:
         raise Blocked("C5", "C5 test protection (P2): role '%s' cannot say yes to %s. Whoever builds does not grade: qa, "
@@ -2957,6 +3114,7 @@ def verify(place, tid, star=None):
         with _saving(place, tid):
             back = _sent_back(place, tid)  # first: it can be sent back at any moment from here on
             copy, tip, _ = _to_say_yes_to(place, tid, otherwise)
+            waits = _with_the_yes(place, tid, small, unkept, otherwise)
         godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
         beside = _beside_its_star(place, copy, tip, star, godot, otherwise)
         print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
@@ -2972,7 +3130,7 @@ def verify(place, tid, star=None):
                 raise Stop("%s: something was saved in its copy while the checks ran (%s). Look at that, and run this again." % (otherwise, now[:7]))
             told_left_out(place, copy)
             lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
-                                       checks=checks, godot=godot, checked_with=by, **beside))
+                                       checks=checks, godot=godot, checked_with=by, **beside, **waits))
     if lost:
         raise Stop("the yes was not recorded: %s." % lost)
     print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s" % (role, tid, tip[:7], named(own)))
@@ -2980,6 +3138,20 @@ def verify(place, tid, star=None):
         print("The game was not started in Godot, for there is none on this computer.")
     print("Next:  %s" % command(place, "land", tid))
     return 0
+
+
+def _with_the_yes(place, tid, small, unkept, otherwise):
+    """What a yes says of the small things that it leaves over, for the log."""
+    if small is None and unkept is None:
+        return {}
+    events, promises = kept_events(place), ticket_tool.promises_of(records.read_text(place.game / "tickets" / (tid + ".md")))
+    if points_in(small) and not _is_later(events, tid):
+        raise Stop("%s: %s, so all that is found is mended, also what is small. Say no with these points." % (otherwise, all_hold(events, tid) or "this is the first look at it"))
+    try:
+        points_, kept_not = _small(tid, small, unkept, promises, _how_to_leave(tid, "qa", promises, command(place, "verify", tid, ' --small "..." --unkept <their numbers, or none>')))
+    except Stop as e:
+        raise Stop("%s: %s" % (otherwise, e))
+    return {"small": records.one_line(small), "unkept": kept_not} if points_ else {}
 
 
 def _sent_back(place, tid):
@@ -3497,14 +3669,16 @@ def finish(place, copy, commit, yes, checks, godot):
                  and _is_in(place, main, data_of(e).get("commit")) for e in kept_events(place))
     if news and ticket_tool.move_ticket(place.game, tid, "done"):
         raise Stop("%s could not be moved to done. %s" % (tid, again))
+    small, unkept = ([], []) if landed else left_over(kept_events(place), tid)
+    rest = ticket_tool.leave_over(place.game, tid, small, unkept) if small else ticket_tool.left_from(place.game, tid)
     if not landed:
         lost = fc.not_written(note(
-            place, tid, "ticket.landed", "it is in the game now (%s)" % commit[:7], commit=commit, onto=place.branch,
-            verified=data_of(yes)["commit"], by=yes["actor"], checks=checks, godot=godot))
+            place, tid, "ticket.landed", "it is in the game now (%s)%s" % (commit[:7], ", but for what was left over: %s" % rest if rest else ""), commit=commit, onto=place.branch,
+            verified=data_of(yes)["commit"], by=yes["actor"], checks=checks, godot=godot, **({"left": rest} if rest else {})))
         if lost:
             raise Stop("the event log has no line about the landing of %s: %s. %s" % (tid, lost, again))
     try:
-        _commit_the_end(place, tid, news or not landed)
+        _commit_the_end(place, tid, news or not landed, rest)
     except Stop as e:
         raise Stop("the stage of %s and the event log could not be committed. %s\n%s" % (tid, again, e))
     there, left = copy.folder.exists() or commit_of(place.top, "refs/heads/" + copy.branch), "Its copy and its branch are gone."
@@ -3535,6 +3709,8 @@ def finish(place, copy, commit, yes, checks, godot):
         left = "But %s" % e
     print("%s has landed. %s has said yes to it, and %s is at %s now."
           % (tid, yes["actor"], place.branch, main_tip(place)[:7]))
+    if small:
+        print("%s holds what was left over in it, and is ready: it is built next, and the person plays meanwhile. It needs no other yes, for all of it is in the plan." % rest)
     if checks is None:
         print("Its work was in %s already when this command began, so nothing was checked by it." % place.branch)
     elif not godot:
@@ -3584,11 +3760,12 @@ def look_anew(game):
     fc.on_its_own([fc.TOOLS_DIR / "godot_run.py", "picture", game, *how], game / LOOKED)
 
 
-def _commit_the_end(place, tid, news):
-    """Commit the ticket and the event log, and nothing else that lies in the main folder."""
+def _commit_the_end(place, tid, news, rest=""):
+    """Commit the ticket and the event log, with the piece that holds the rest of it and the request that lists that one, and nothing else that lies in the main folder."""
     now, path = changes(place.top), ticket_file(place, tid)
-    paths = [one for one in (path, log_in(place)) if one in now]
-    if paths and (news or path in now and _only_its_stage(place, path)):
+    its = [ticket_file(place, rest), "%srequests/%s.json" % (place.prefix, read_ticket(place, rest)[0].get("request_ref") or "-")] if rest else []
+    paths = [one for one in (path, log_in(place), *its) if one in now]
+    if paths and (news or its and now.get(its[0]) == "??" or path in now and _only_its_stage(place, path)):  # the second: it was cut off just before this
         git(place.top, "add", "--sparse", "--", *paths)
         git(place.top, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths,
             given="%s is done: %s\n\nStudio-Ticket: %s\nStudio-Role: %s\n" % (
@@ -3746,6 +3923,8 @@ def main(argv=None):
             s.add_argument("--put-back", action="store_true", help="take back what was brought in and is not saved")
         if name == "verify":
             s.add_argument("--star", metavar="close", help="how the game looks beside the north star of the person's choice: close, or what is different, in one sentence for them")
+            s.add_argument("--small", metavar="POINTS", help="from the second look on: what does not keep anybody from playing, as 1. ... 2. ..., for a piece of its own that is built next")
+            s.add_argument("--unkept", metavar="3,5", help="with --small: the numbers of the ticket's promises that are not wholly kept for it, or none")
         if name == "land":
             s.add_argument("--without-godot", action="store_true", help="there is no Godot here, and it lands all the same")
         if name == "remove":
@@ -3765,7 +3944,7 @@ def main(argv=None):
             no_sketch(place, tid)
         no_sketch(place, getattr(a, "after", None))
         mend(place, place.top)
-        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": lambda *it: verify(*it, a.star), "list": lambda place, _: list_copies(place),
+        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": lambda *it: verify(*it, a.star, a.small, a.unkept), "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "points": points, "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except (Stop, OSError) as e:  # OSError: a full disk, a file that stays closed. To run the command again does no harm
