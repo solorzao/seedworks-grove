@@ -622,8 +622,10 @@ class PromiseTests(studio_case.Base, Case):
                   ("C19", "photos", ["fetch"]), ("C19", "photos", ["drop"])]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
-        self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])
+        self.assertIn("Only you give a ticket up, and only you take it up again: `tools/ticket.py` refuses both to every agent", controls()["C12"][3])
         asked.append(("C12", "ticket", ["move", "--project-dir", str(self.game), "T-0001", "blocked", "--given-up"]))
+        (self.game / "tickets" / "T-0009.md").write_text("---\nid: T-0009\ntitle: The red ball\nstage: blocked\ngiven_up: yes\n---\n", encoding="utf-8")
+        asked.append(("C12", "ticket", ["move", "--project-dir", str(self.game), "T-0009", "backlog"]))
         self.assertGreater(len(asked), 8)
         for who in ({"STUDIO_ROLE": "qa"}, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-without-guards"}):
             for control, tool, argv in asked:

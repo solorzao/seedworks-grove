@@ -1801,6 +1801,17 @@ def _small(tid, words, unkept, promises, how):
     return small, [promises[n - 1] for n in dict.fromkeys(numbers)]
 
 
+def _handed_over_since(home, tid, role):
+    """Why a no of qa's would be about what was there before, or None. Who looks for qa moves the ticket to qa first. So one in review was mended and handed over
+    while a look at the older save went on, and its no would send a piece back in which that may be right by now."""
+    if role != "qa" or ticket_tool.stage_now(home, tid) != "review":
+        return None
+    return ("%s was handed over again since you looked at it, and your no would count for what is there now. See whether your point still holds there:\n"
+            "  python tools/worktree.py points --project-dir %s %s\n"
+            "It does: begin to look at this one (python tools/ticket.py move --project-dir %s %s qa), and then say it again. It does not: end your work, and say so "
+            "in your answer, for somebody looks at all of it with fresh eyes." % ((tid,) + (as_typed(home), tid) * 2))
+
+
 def wrong_verdict(slug, tid, role, summary, data):
     """Why this verdict on a ticket is not written down, with how it is said, or None. What is small holds up nobody from the second look on, and that is not left to a page of
     words. In data["unkept"] the numbers become the words of the promises, for these may have other numbers later."""
@@ -1811,11 +1822,15 @@ def wrong_verdict(slug, tid, role, summary, data):
     events = [one for one in studio_events.read_log(tool_calls=False)[0] if one.get("project") == slug]
     events = events[max((at for at, one in enumerate(events) if one.get("type") == "project.created"), default=0):]
     small = points_in(data.get("small"))
+    import question
+    with contextlib.suppress(question.Refused, OSError):
+        late = _handed_over_since(question._home(slug), tid, role)
+        if late:
+            return late
     if not _is_later(events, tid):
         return None if no or not small else (
             "what you call small would be lost: %s, so all that is found is mended. Then your verdict is \"review verdict: changes requested\", with them in findings" % (
                 all_hold(events, tid) or "this is the first look at it"))
-    import question
     game, promises = "<game>", []
     with contextlib.suppress(question.Refused, OSError):
         home = question._home(slug)
@@ -1838,10 +1853,10 @@ def not_sent_back(project_dir, tid):
     """Why whoever looks cannot send a ticket back yet, or None: from the second look on somebody has to have said what must be right before somebody plays."""
     try:
         place = find_place(project_dir)
-        events = kept_events(place)
+        events, late = kept_events(place), _handed_over_since(place.game, tid, place.role)
     except (Stop, OSError):
         return None  # the move itself says what is wrong
-    return None if tid in said_no(events) or not _is_later(events, tid) else (
+    return late if late else None if tid in said_no(events) or not _is_later(events, tid) else (
         "it was mended once already, and nobody has said since what has to be right in it before somebody plays (%s). Is there such a point, say it first:\n"
         "  python tools/studio_events.py emit --type note --actor %s --project %s --ticket %s --summary \"%s\" --set \"findings=...\" --set \"small=...\" --set \"unkept=...\"\n"
         "Is all of it small, it holds nothing back, and goes with your yes:\n  %s" % (
