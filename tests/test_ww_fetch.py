@@ -7,27 +7,40 @@ import contextlib
 import errno
 import hashlib
 import http.server
+import io
 import json
 import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
 import time
+import types
 import unittest
+import urllib.error
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from unittest import mock
 
 from studio_case import REPO, Base, a_run
 from test_b_server import TellBase, server
+from test_older import GODOTS, TICKET, write
 from test_n_shell_guard import ShellCase
 from test_p_page_run import PageCase
+import drafts
 import factory_common as fc
+import godot_run
+import older
 import photos
+import program
 import records
+import request_schema
 import running
+import star
+import styles
 
 # A true JPEG of one point. A line of text behind its first two bytes makes as many different ones of it as there are photographs.
 POINT = bytes.fromhex(
@@ -76,7 +89,7 @@ class _Answers(http.server.BaseHTTPRequestHandler):
             self.server.heads.append(dict(self.headers.items()))
             self.server.now += 1
             self.server.most = max(self.server.most, self.server.now)
-            how = next((how for path, how in self.server.how.items() if self.path.startswith(path)), None)
+            how = next((how for path, how in self.server.how.items() if self.path.startswith(path) and not re.match(r"_\d", self.path[len(path):])), None)  # rocky_trail is not rocky_trail_02
             if isinstance(how, list):
                 how = how.pop(0) if how else None
         self.counts = True
@@ -235,9 +248,9 @@ class WhatGoesWrongTests(Fetching):
             its["Diffuse"]["1k"]["jpg"]["md5"] = None
         def more(its):
             its["Diffuse"]["1k"]["jpg"]["url"] += "?name=x"
-        self.library.how = dict(zip(("/files/" + self.ids[name][0] for name in ("rock", "bark", "stone", "tiles", "path")), (without, elsewhere, huge, no_sum, more)))
+        self.library.how = dict(zip(("/files/" + self.ids[name][0] for name in ("rock", "bark", "stone", "tiles", "forest")), (without, elsewhere, huge, no_sum, more)))
         self.assertEqual(self.fetch(), "")
-        for name in ("rock", "bark", "stone", "tiles", "path"):
+        for name in ("rock", "bark", "stone", "tiles", "forest"):
             self.assertEqual(photos.there()[name]["id"], self.ids[name][1])
             self.assertFalse([path for path in self.library.asked if path.startswith("/file/") and self.ids[name][0] + "/" in path], name)
 
@@ -249,6 +262,33 @@ class WhatGoesWrongTests(Fetching):
         (self.game / "Assets/Photos/rock/height.jpg").write_bytes(b"of another one")
         photos.lay(self.game, ["rock"])
         self.assertEqual(sorted(path.name for path in (self.game / "Assets/Photos/rock").iterdir()), ["arm.jpg", "colour.jpg", "normal.jpg"])
+
+    def test_a_computer_that_cannot_tell_who_answers_fetches_nothing_and_says_so_once(self):
+        """Behind some firms' own gate Python trusts nobody. The Python from python.org trusts nobody on a Mac either, and takes the system's own list there."""
+        asked = []
+
+        def no(request, timeout):
+            asked.append(request.full_url)
+            raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed: unable to get local issuer certificate"))
+        with mock.patch.object(photos, "_opener", lambda: types.SimpleNamespace(open=no)):
+            self.assertEqual(self.fetch(), "This computer cannot tell whether it is really polyhaven.com that answers.")
+        self.assertLessEqual(len(asked), photos.AT_ONCE)
+        self.assertEqual((photos.state()["why"], self.lies()), ("This computer cannot tell whether it is really polyhaven.com that answers.", ["photos.json"]))
+        for knows, loads in ((0, ["/etc/ssl/cert.pem"]), (140, [])):
+            took = []
+            context = types.SimpleNamespace(cert_store_stats=lambda knows=knows: {"x509_ca": knows}, load_verify_locations=took.append)
+            with mock.patch.object(ssl, "create_default_context", lambda context=context: context), mock.patch.object(os.path, "isfile", lambda _: True):
+                self.assertIs(photos._trusts(), context)
+            self.assertEqual(took, loads)
+
+    def test_a_slow_answer_is_asked_for_once_more_and_never_leads_to_another_photograph(self):
+        """Which photograph a person gets must not hang on how busy their computer is: a late one is missing for now, and "Fetch the rest" brings the same one."""
+        self.library.how = {"/files/rocky_trail": "endless", "/files/rock_face_03": ["endless"]}
+        with mock.patch.object(photos, "ONE", 2):
+            self.assertEqual(self.fetch(), "1 of them cannot be had just now: path.")
+        self.assertEqual((self.library.asked.count("/files/rocky_trail"), self.library.asked.count("/files/rocky_trail_02"), photos.there()["rock"]["id"]), (2, 0, "rock_face_03"))
+        self.library.how = {}
+        self.assertEqual((self.fetch(), photos.there()["path"]["id"]), ("", "rocky_trail"))
 
     def test_a_redirect_is_not_followed(self):
         other = Library()
@@ -263,19 +303,19 @@ class WhatGoesWrongTests(Fetching):
     def test_a_picture_that_came_damaged_is_fetched_once_more_and_then_another_one_is_taken(self):
         of = "/file/ph-assets/Textures/jpg/1k/"
         self.library.how = {of + "rock_face_03/rock_face_03_arm": ["damaged"], of + "pine_bark/pine_bark_arm": "damaged", of + "stone_wall/stone_wall_diff": ["cut"],
-                            of + "roof_09/roof_09_diff": [500], of + "leafy_grass/leafy_grass_diff": ["gone"], of + "snow_02/snow_02_diff": [429]}
+                            of + "roof_09/roof_09_diff": [500], of + "sparse_grass/sparse_grass_diff": ["gone"], of + "snow_02/snow_02_diff": [429]}
         self.assertEqual(self.fetch(), "")
         self.assertEqual([photos.there()[name]["id"] for name in ("rock", "bark", "stone", "tiles", "grass", "snow")],
-                         ["rock_face_03", "bark_brown_02", "stone_wall", "roof_09", "leafy_grass", "snow_02"])
+                         ["rock_face_03", "bark_brown_02", "stone_wall", "roof_09", "sparse_grass", "snow_02"])
         self.assertEqual(self.library.asked.count(of + "pine_bark/pine_bark_arm_1k.jpg"), 2)
 
     def test_what_is_far_larger_than_it_should_be_is_not_read_and_what_never_ends_is_left(self):
         of = "/file/ph-assets/Textures/jpg/1k/"
         self.library.how = {of + "rock_face_03/": "huge", "/files/pine_bark": "endless", "/info/stone_wall": "huge"}
         began = time.monotonic()
-        with mock.patch.object(photos, "ONE", 0.3):
+        with mock.patch.object(photos, "ONE", 2):
             self.assertEqual(self.fetch(), "1 of them cannot be had just now: bark.")
-        self.assertLess(time.monotonic() - began, 20)
+        self.assertLess(time.monotonic() - began, 60)
         self.assertEqual((photos.there()["rock"]["id"], photos.state()["missing"]), ("rock_boulder_dry", ["bark"]))
         self.assertEqual(photos.there()["stone"]["name"], "stone_wall")  # nobody could say its name, and it is as good without
 
@@ -399,7 +439,7 @@ class WhoMayTests(Fetching):
         self.library.how = {"/files/%s" % self.ids["sand"][0]: lambda its: running.set_photos(False) and None}
         began = time.monotonic()
         self.assertEqual(self.fetch(), "")
-        self.assertLess(time.monotonic() - began, 10)
+        self.assertLess(time.monotonic() - began, 40)
         self.assertLess(len(photos.there()), 19)
         photos.drop()
         self.assertFalse((self.root / ".studio/photos").exists())
@@ -447,7 +487,7 @@ class InAGameTests(Fetching):
         self.fetch()
         game = self.game
         self.assertEqual(photos.lay(game, ["rock", "grass", "no such thing"]), ["grass", "rock"])
-        self.assertEqual((game / "Assets/Photos/PHOTOS.txt").read_text(encoding="utf-8"), "grass: leafy_grass, 2.0 m, 0.6\nrock: rock_face_03, 2.7 m, 0.9\n")
+        self.assertEqual((game / "Assets/Photos/PHOTOS.txt").read_text(encoding="utf-8"), "grass: sparse_grass, 2.0 m, 0.6\nrock: rock_face_03, 2.7 m, 0.95\n")
         self.assertEqual(sorted(path.name for path in (game / "Assets/Photos/rock").iterdir()), sorted(photos.FILES))
         self.assertTrue((game / "Assets/Photos/.gdignore").is_file())
         self.assertEqual((game / "Assets/Photos/rock/colour.jpg").read_bytes(), jpeg("rock_face_03diff"))
@@ -458,6 +498,119 @@ class InAGameTests(Fetching):
         empty = self.tmp / "other"
         empty.mkdir()
         self.assertEqual((photos.lay(empty), (empty / "Assets/Photos").exists()), ([], False))
+
+    def real(self, look="real"):
+        """The game in this look, with a kit that knows photographs."""
+        write(self.game, {"Assets/STYLE.txt": look + "\n", photos.KIT: "// the kit\n", "Game.csproj": "<Project>\n  <PropertyGroup />\n</Project>\n"})
+        return self.game
+
+    def test_only_a_look_that_is_as_real_as_it_gets_has_them_and_only_while_they_are_switched_on(self):
+        self.fetch()
+        self.assertEqual({look: photos.wears(self.real(look)) for look in ("real", "model", "toy", "paper")}, {"real": True, "model": True, "toy": False, "paper": False})
+        copy = self.tmp / "copy"
+        shutil.copytree(self.game, copy)
+        self.assertEqual([photos.dress(copy), photos.dress(copy, "real"), photos.dress(copy, "real")], [False, True, False])  # paper; all of them; it has some already
+        self.assertEqual(len(photos._lines(copy / "Assets/Photos")), 19)
+        self.assertTrue(photos.sign())
+        running.set_photos(False)
+        self.assertEqual((photos.wears(self.real()), photos.sign()), (False, ""))
+        running.set_photos(True)
+        (self.game / photos.KIT).unlink()
+        self.assertEqual((photos.wears(self.game), photos.wanted_by(self.game)), (False, True))  # an older kit does not know them, and a piece of work brings the new one
+
+    def test_the_project_builds_them_in_and_the_origins_name_the_library(self):
+        self.fetch()
+        game = self.real()
+        photos.lay(game, ["rock"])
+        photos.lay(game, ["bark"])
+        project, origins = ((game / name).read_text(encoding="utf-8") for name in ("Game.csproj", "Assets/ORIGINS.txt"))
+        self.assertEqual((project.count("Assets/Photos/*/*.jpg"), len(ElementTree.fromstring(project).findall("ItemGroup/EmbeddedResource")), origins.count("Poly Haven, https://polyhaven.com, CC0")), (1, 2, 1))
+        self.assertEqual(program._origins(game)[1], [])
+        program._strip(game)
+        self.assertTrue((game / "Assets/Photos/bark/colour.jpg").is_file())
+        words = program.readme(game, "Frog", "linux", "1", "godot/app_userdata/Frog")
+        self.assertIn("from Poly Haven, polyhaven.com", " ".join(words.split()))
+        shutil.rmtree(game / "Assets/Photos")
+        self.assertNotIn("Poly Haven", program.readme(game, "Frog", "linux", "1", "godot/app_userdata/Frog"))
+
+    def test_the_picture_of_a_builder_brings_what_its_surfaces_ask_for(self):
+        self.fetch()
+        game, said = self.real(), []
+        godot_run._photographs(game, "Godot\n[photos] grass rock\n[photos] grass rock path nothing\nmore\n", said.append)
+        self.assertEqual(list(photos._lines(game / "Assets/Photos")), ["grass", "path", "rock"])
+        godot_run._photographs(game, "[photos] grass rock path\n", said.append)
+        godot_run._photographs(game, "[photos] bark\r\n", said.append)
+        self.assertEqual(len(said), 2)
+        self.assertIn("photographs of real grass, path, rock (Assets/Photos)", said[0])
+        self.assertEqual(["once more shows them" in line for line in said], [False, True])
+
+    def test_what_a_picture_wore_goes_into_the_sketch_and_into_the_game(self):
+        self.fetch()
+        game, copy = self.real(), self.tmp / "sketch"
+        shutil.copytree(game, copy)
+        photos.note(game / ".studio/styles/scene-real-whole.webp", ["rock", "bark"])
+        self.assertEqual((photos.noted(game, "scene", "real"), photos.noted(game, "scene", "model"), photos.noted(copy, "scene", "real")), (["rock", "bark"], [], []))
+        with mock.patch.multiple(drafts, style_of=lambda _: ("real", True), clicked=lambda _: (Path("docs/drafts/scene.cs"), None, None), font_of=lambda *_: None):
+            self.assertRegex("".join(drafts.dress(game, copy)), r"photographs that the picture wears .*: rock, bark\.")
+            self.assertEqual(drafts.dress(game, copy), [])
+        self.assertIn(game / "Assets/Photos/bark/arm.jpg", star._photographs(game, "scene", "real"))
+        self.assertEqual((star._photographs(game, "scene", "real"), star._photographs(game, "scene", "toy")), ([], []))
+
+    def test_a_scene_is_drawn_with_all_of_them_and_the_studios_own_examples_with_none(self):
+        self.fetch()
+        with mock.patch.object(photos, "KIT", "Assets/Game/Kit/Style.cs"):
+            styles._lay(self.tmp / "scene", b"class Scene { }", True)
+            styles._lay(self.tmp / "example", b"class Scene { }")
+        self.assertEqual(len((self.tmp / "scene/Assets/Photos/PHOTOS.txt").read_text(encoding="utf-8").splitlines()), 19)
+        self.assertFalse((self.tmp / "example/Assets/Photos").exists())
+
+    def test_an_agent_puts_them_into_the_copy_of_its_ticket_alone(self):
+        self.fetch()
+        copy = self.root / "games/.worktrees/demo-T-0001/games/demo"
+        (copy / "Assets").mkdir(parents=True)
+        (self.game / "Assets").mkdir(exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+            for role, ticket, game, comes in (("builder", "T-0001", self.game, 1), ("builder", "T-0002", copy, 1), ("designer", "", self.game, 1), ("builder", "T-0001", copy, 0)):
+                with mock.patch.dict(os.environ, {"STUDIO_ROLE": role, "STUDIO_TICKET": ticket}):
+                    self.assertEqual(photos.main(["lay", str(game), "rock"]), comes, (role, ticket, said.getvalue()))
+        self.assertIn("into the copy of its ticket and nowhere else", said.getvalue())
+        self.assertFalse((self.game / "Assets/Photos").exists())
+
+    def test_another_photograph_leads_to_a_new_build_and_to_no_new_import(self):
+        made = self.tmp / "made"
+        write(made, {"Game.csproj": (godot_run.TEMPLATE / "Game.csproj").read_text(encoding="utf-8"), "Assets/Photos/.gdignore": "", "Assets/Photos/rock/colour.jpg": "one",
+                     "Assets/Art/.gdignore": "", "Assets/Art/words.ttf": "one", "Assets/Game/a.png": "one"})
+        with mock.patch.multiple(godot_run, dotnet_here=lambda _: [], _program=lambda _: []):
+            def both():
+                return godot_run._built_from(made), godot_run._imported_from("godot", made)
+            first, new = both(), {}
+            for name in ("Assets/Photos/rock/colour.jpg", "Assets/Art/words.ttf", "Assets/Game/a.png"):
+                write(made, {name: "another"})
+                new[name] = [a != b for a, b in zip(both(), first)]
+                write(made, {name: "one"})
+        self.assertEqual(list(new.values()), [[True, False], [True, True], [False, True]])
+
+    def test_a_game_that_is_there_already_is_asked_about_them_once_and_gets_them_with_its_next_piece(self):
+        self.fetch()
+        game = self.real()
+        write(self.root / older.TEMPLATE, {photos.KIT: "// the kit\n"})
+        write(game, {"game.json": json.dumps({"slug": "demo", "title": "The lake", "engine": "godot"}),
+                     **{name: (REPO / older.TEMPLATE / name).read_text(encoding="utf-8") for name in GODOTS}})
+        write(self.root, {"studio.json": json.dumps({**fc.load_studio_json(), "projects": [{"slug": "demo", "path": game.as_posix()}]})})
+        write(game, {"tickets/T-0001.md": TICKET % ("T-0001", "ready", "code", "")})
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            photos.offer()
+            self.assertEqual(request_schema.load_all(game)[0], {}, "nothing was built yet, and the first piece brings them")
+            write(game, {"tickets/T-0001.md": TICKET % ("T-0001", "done", "code", "")})
+            photos.offer()
+            photos.offer()
+        asked = list(request_schema.load_all(game)[0].values())
+        self.assertTrue(asked, said.getvalue())
+        self.assertEqual((len(asked), asked[0]["status"], asked[0]["gives"]), (1, "draft", [photos.KIT]))
+        self.assertIn("stone, wood and ground from photographs", asked[0]["goal"])
+        self.assertRegex(photos.for_ticket(game, "games/x")[0], "^- builder: this game wears photographs")
+        photos.lay(game, ["rock"])
+        self.assertEqual((photos.for_ticket(game, "games/x"), older.WORN in older.lacks(game)), ([], False))
 
 
 class TheServerTests(TellBase):

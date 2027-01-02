@@ -105,7 +105,7 @@ void fragment() {
         /// <summary>Draws this land. Colours: what grows, what lies at the water, what is steep, and the paths (without it a light brown).</summary>
         public void Land(Game.Sim.Land land, Color grass, Color sand, Color rock, Color? path = null)
         {
-            _land = land;
+            _land = land; Photos.Ask("grass"); Photos.Ask("rock");
             int side = land.Cells + 1, n = 0;
             _places = new byte[side * side * 8];
             float[] level = Levels();
@@ -115,12 +115,13 @@ void fragment() {
                     BitConverter.TryWriteBytes(_places.AsSpan(n), (Half)(land.Corner(i, j) / 1000f));
                     BitConverter.TryWriteBytes(_places.AsSpan(n + 2), (Half)(land.PathAt(i, j) / 1000f));
                     BitConverter.TryWriteBytes(_places.AsSpan(n + 4), (Half)level[n / 8]);
+                    if (land.PathAt(i, j) < 1000) Photos.Ask("path"); if (land.Corner(i, j) / 1000f < Mathf.Max(0f, level[n / 8]) + 2f) Photos.Ask("sand");
                     n += 8; // and the last is for what is tilled
                 }
             using (Image image = Image.CreateFromData(side, side, false, Image.Format.Rgbah, _places)) _map = ImageTexture.CreateFromImage(image);
             ShaderMaterial made = new ShaderMaterial { Shader = GroundShader };
-            made.SetShaderParameter(GrassName, grass); made.SetShaderParameter(SandName, sand); made.SetShaderParameter(RockName, rock);
-            made.SetShaderParameter(PathName, path ?? new Color("c9a878"));
+            made.SetShaderParameter(GrassName, Photos.HalfWay("grass", grass, 0.42f, 0.12f)); made.SetShaderParameter(SandName, Photos.HalfWay("sand", sand, 0.58f)); made.SetShaderParameter(RockName, Photos.HalfWay("rock", rock, 0.67f));
+            made.SetShaderParameter(PathName, Photos.HalfWay("path", path ?? new Color("c9a878"), 0.41f));
             Fit(made);
             const int Piece = 24; // squares on a side: what the camera does not see is not drawn
             for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece)
@@ -264,6 +265,11 @@ void fragment() {
             float large = mesh.GetAabb().Size.Length(), seen = Mathf.Clamp(large * 75f, places.Every > 0 ? 260f : 60f, 2000f), piece = seen < 200f ? 24f : 60f;
             if (material == null && mesh.SurfaceGetMaterial(0) == Painted) material = Standing;
             if (places.Every > 0) Till(places);
+            if (_land != null && _firs.TryGetValue(mesh, out Color needles))
+            {
+                foreach (Spot place in places.All) Needles(new Vector3(place.X, 0f, place.Z) * 0.001f, 1.4f + 0.02f * place.Size);
+                if (places.All.Length >= 30) Afar(places, needles);
+            }
             if (mesh.GetAabb().Size.Y > 1.2f) mesh = Coarser(mesh); // small flowers would lose their blossoms first, and a field its colour
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
             foreach (Spot place in places.All)
@@ -320,6 +326,7 @@ void fragment() {
                 Color[] own = all[(int)Mesh.ArrayType.Color].AsColorArray();
                 Vector2[] uv = all[(int)Mesh.ArrayType.TexUV].AsVector2Array();
                 float[] stuff = Style.Now.Real ? all[(int)Mesh.ArrayType.Custom0].AsFloat32Array() : Array.Empty<float>(); // what it is made of
+                float[] hangs = Style.Now.Real ? all[(int)Mesh.ArrayType.Custom1].AsFloat32Array() : Array.Empty<float>(); // and from where its twigs hang
                 int[] corners = all[(int)Mesh.ArrayType.Index].AsInt32Array();
                 Dictionary<Vector3I, (Vector3 sum, int many)> cells = new Dictionary<Vector3I, (Vector3, int)>();
                 Dictionary<(Vector3I, Color, int), int> points = new Dictionary<(Vector3I, Color, int), int>();
@@ -355,6 +362,7 @@ void fragment() {
                 if (own.Length > 0) some[(int)Mesh.ArrayType.Color] = kept.ConvertAll(one => own[one.of]).ToArray();
                 if (uv.Length > 0) some[(int)Mesh.ArrayType.TexUV] = kept.ConvertAll(one => uv[one.of]).ToArray();
                 if (stuff.Length > 0) some[(int)Mesh.ArrayType.Custom0] = Model.Of(stuff, kept.ConvertAll(one => one.of));
+                if (hangs.Length > 0) some[(int)Mesh.ArrayType.Custom1] = Model.Of(hangs, kept.ConvertAll(one => one.of));
                 made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, some, null, null, stuff.Length > 0 ? Model.WithMade : 0);
                 made.SurfaceSetMaterial(made.GetSurfaceCount() - 1, mesh.SurfaceGetMaterial(surface));
             }
@@ -393,8 +401,10 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         public void Grass(Color grass, Color? flower = null)
         {
             if (Style.Now.Real) GrassShader.Code = TrueGrass;
+            grass = Photos.HalfWay("grass", grass, 0.42f, 0.12f);
             Meadows(grass, grass, !Style.Now.Real ? 9000 : Modest ? 14000 : 42000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
+            if (Style.Now.Real) Sticks(Modest ? 700 : 1800);
         }
 
         private void Meadows(Color grass, Color flower, int count, int blossoms)
@@ -501,8 +511,12 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
   float beside = length((v.xy * h.z / v.z - h.xy) * vec2(1.0, 0.8));
   float gone = max(before * (1.0 - smoothstep(0.9 * lens, 2.1 * lens, beside)), 1.0 - smoothstep(1.2 * lens, 3.0 * lens, -v.z)) * her.w * (1.0 - solid);
   return gone * 1.02 - fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))); }
+float torn(vec3 p) { return 0.5 + 0.25 * sin(p.x * 3.1 + 2.0 * sin(p.y * 2.3 + p.z)) + 0.25 * sin(p.y * 4.7 + p.z * 3.9 + 2.0 * sin(p.x * 2.9)); }
 ";
-        private const string Clear = "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, VIEW_MATRIX[1].xyz, FRAGCOORD.xy) > 0.0) discard;";
+        // As real as it gets nothing may consist of dots: there the opening has an edge, a little ragged, and the trees part (Foliage.cs). It is only as wide as somebody, and begins at
+        // the knee: of a stone in the grass or a post beside one no half may be left.
+        private static string Clear { get { return "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, VIEW_MATRIX[1].xyz, " + (Style.Now.Real
+            ? "vec2(0.0)) > 0.86 + 0.12 * torn((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) && (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y > her.y - 0.3) discard;" : "FRAGCOORD.xy) > 0.0) discard;"); } }
         private static readonly StringName HerName = "her", LensName = "lens", SolidName = "solid";
         private const float Person = 1.5f; // so many metres high, a child and a grown one
         private float _clear;
@@ -546,6 +560,7 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
         private void Clearing(int tick)
         {
             if (tick - _followed > 1) _wider = Mathf.MoveToward(_wider, 1f, 0.02f);
+            Litters();
             _clear = Mathf.MoveToward(_clear, tick - _followed <= 1 && Camera.Position.DistanceTo(_stood) < 0.1f ? 1f : 0f, 0.05f);
             foreach (ShaderMaterial one in _goes) { one.SetShaderParameter(HerName, new Vector4(_her.X, _her.Y, _her.Z, _clear)); if (_towns.Count > 0) one.SetShaderParameter(LensName, _room < 0f ? 1f : 0.35f); } // between two walls less of them
         }
