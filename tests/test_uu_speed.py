@@ -149,7 +149,7 @@ class EarTests(unittest.TestCase):
         self.assertEqual(MAY["stutters"], its["QUICK"], "what would be called too much is watched to the end before anybody says it")
 
     def test_whatever_times_something_in_a_program_of_its_own_waits_by_the_same_rule(self):
-        for name in ("godot_styles.cs", "godot_picture.gd"):
+        for name in ("godot_styles.cs", "godot_picture.gd", "godot_pulse.gd"):
             self.assertRegex((Path(speed.__file__).parent / name).read_text(encoding="utf-8"), r"(godot_settled\.gd|StudioSettled\.gd)\"", name)
 
     def test_it_says_which_card_drew_in_which_window_and_when(self):
