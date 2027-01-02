@@ -23,6 +23,7 @@ namespace Game.Runtime
         /// <summary>What the following is made of. Without it the colour says it.</summary>
         internal Made Is = Made.Guessed;
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
+        internal Vector2 Covers;      // and how much of the ground it covers
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
         private int _grain = 2, _laid; // along which of its sides the wood has grown: 1 x, 2 y, 3 z, and 3 more for boards that are one piece. _laid: when somebody has said it, and not the shape
         private Vector3 _foot;
@@ -274,8 +275,8 @@ void fragment() {
     c *= 1.0 - 0.78 * gap; h = (grain * 0.0012 - 0.0009 * bare) * fine - 0.004 * gap; rough = mix(0.58, 0.85, bare);
   } else if (what == 17.0) { // a stone as one finds it: no rows. Two views of the same lumps, so that there is no seam where it turns away
     vec3 p = onto + vec3(root.x, 0.0, root.y) * 0.37; vec2 a = p.xy + p.z * vec2(0.62, 0.35), b = p.zy + p.x * vec2(-0.58, 0.4); float any = chance(floor(root * 9.0) + 2.0), soft = 0.5 * (lumps(a * 2.1) + lumps(b * 2.1 + 5.0)), grit = 0.5 * (lumps(a * 11.0) + lumps(b * 11.0 + 3.0));
-    c *= (0.7 + 0.3 * any) * (0.28 + 0.9 * soft + 0.6 * grit) * mix(vec3(1.07, 0.98, 0.88), vec3(0.94, 1.0, 1.05), fract(any * 7.0));
-    c = mix(c, vec3(0.2, 0.2, 0.135) * (0.5 + grit), 0.6 * smoothstep(0.53, 0.62, 0.5 * (lumps(a * 5.0 + 9.0) + lumps(b * 5.0 + 14.0)) + 0.08 * up) * smoothstep(-0.1, 0.5, up)); // lichen on top
+    c *= (0.42 + 0.28 * any) * (0.28 + 0.9 * soft + 0.6 * grit) * mix(vec3(1.07, 0.98, 0.88), vec3(0.94, 1.0, 1.05), fract(any * 7.0));
+    c = mix(c, vec3(0.2, 0.2, 0.135) * (0.5 + grit), 0.75 * smoothstep(0.5, 0.6, 0.5 * (lumps(a * 5.0 + 9.0) + lumps(b * 5.0 + 14.0)) + 0.1 * up + 0.24 * (fract(any * 13.0) - 0.62)) * smoothstep(-0.1, 0.5, up)); // lichen on top of some, and none on others
     c *= mix(0.5, 1.0, smoothstep(-0.02, 0.17, onto.y + 0.16 * (soft - 0.5))); h = (0.05 * soft * seen(0.3, px) + 0.014 * grit * seen(0.06, px)); rough = 0.9;
   } else { c *= 0.84 + 0.18 * lumps(q * 3.0) + 0.1 * wide; h = lumps(q * 14.0) * 0.0015 * fine; rough = 0.56; }
   if (small > 0.5 && glass < 0.5) { // cardboard and plaster with paint on them: strokes of a brush, edges where it has come off, and varnish

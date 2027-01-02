@@ -222,6 +222,7 @@ namespace Game.Runtime
         private static bool Grown { get { return Style.Now.Real; } } // no toy, but one that lives beside true houses
         private const int Body = 0, Neck = 1, Head = 2, Tail = 3, Upper = 4, Lower = 8, Hock = 12; // the bones. Of the last three one for each leg
         private static readonly Dictionary<Beast, Hide> Hides = new Dictionary<Beast, Hide>();
+        private static readonly NodePath Above = new NodePath("..");
         private Skeleton3D _skeleton;
         private readonly Node3D[] _hock = { new Node3D(), new Node3D() };
         private Vector3 _nape, _atlas; // where the neck begins, and where the head turns on it
@@ -329,7 +330,7 @@ namespace Game.Runtime
                 h.Skin(m, far == 0 ? 0.0088f : 0.0165f, coat);
                 Features(m, h, kind, color, size, head, long_, O, far == 1);
                 m.Hang(Head);
-                MeshInstance3D made = new MeshInstance3D { Mesh = m.Mesh(), Skin = skin, Skeleton = new NodePath("..") };
+                MeshInstance3D made = new MeshInstance3D { Mesh = m.Mesh(), Skin = skin, Skeleton = Above };
                 if (far == 0) made.VisibilityRangeEnd = 11f; else if (!Space.Modest) made.VisibilityRangeBegin = 11f;
                 _skeleton.AddChild(made);
             }
