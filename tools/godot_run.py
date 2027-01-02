@@ -2081,18 +2081,18 @@ def drawn_from(game):
     return sum_of(_prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES)[:16]
 
 
-def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None, hears=None, look=None):
+def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None, hears=None):
     """Small pictures of moments of some recordings, for the story on the person's page. wanted: [(the file of a recording, {tick: the .webp file})]. Godot starts
     once for each recording. What was made is laid there at once. also: more environment variables; wide, most: points and bytes of a larger picture. hears: gets
-    each line of Godot's, and then the game is timed behind its pictures as well, in the name of the first one (tools/speed.py). look: as `prepare` has it. Returns what
-    was wrong, in sentences."""
+    each line of Godot's, and then the game is timed behind its pictures as well, in the name of the first one (tools/speed.py). In another
+    look the game wears the photographs of that one, when there are any (`prepare`). Returns what was wrong, in sentences."""
     game, godot, wrong = _game(game_dir), _godot(), []
     _its_own_copy(game)
     _with_tape(game)
     screen = _screen()
     with _Work() as work:
         began = time.time()
-        _must(prepare(godot, game, work / "game", keep=True, tape=True, look=look))
+        _must(prepare(godot, game, work / "game", keep=True, tape=True, **({"look": also["STUDIO_STYLE"]} if also and "STUDIO_STYLE" in also else {})))
         settles = _settles(game)
         for n, (tape, files) in enumerate(wanted):
             values, out, ticks = _Recorded(tape, lambda _: None), work / f"stills-{n}", sorted(files)
@@ -2567,8 +2567,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         of = ""
         with contextlib.suppress(OSError):
             of = _print_of(godot, game)
-        gives = factory_common.current_role() == "builder" and bool(factory_common.copy_of(str(game))[1])  # whoever builds this piece saves what comes into it
-        _must(prepare(godot, game, work / "game", keep=True, tape=True, look="" if gives else None))
+        gives = _takes_photographs(game)
+        _must(prepare(godot, game, work / "game", keep=True, tape=True, **({"look": ""} if gives else {})))
         with contextlib.suppress(OSError):
             of = of if _print_of(godot, game) == of else ""  # somebody has changed the game meanwhile
         kept = _kept(game, of, Path(tape or tuning).read_bytes().hex() if tape or tuning else "", str(variant))
@@ -2647,6 +2647,18 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         problem += "; that was while the film was saved, and the pictures are there. It takes much memory for a moment: the same command again when less is running"
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem
     return Problem(problem, _said(ran)) if problem else None
+
+
+def _takes_photographs(game):
+    """Is this the copy of a builder, who saves what comes into it? A new version of one model (kind look) brings nothing else, and tools/worktree.py refuses the rest."""
+    import ticket
+    mine = factory_common.copy_of(str(game))[1]
+    if factory_common.current_role() != "builder" or not mine:
+        return False
+    try:
+        return ticket.split_front_matter(records.read_text(game / "tickets" / (mine + ".md")))[0].get("kind") != "look"
+    except (OSError, ValueError):
+        return True
 
 
 def _photographs(game, said, report):
