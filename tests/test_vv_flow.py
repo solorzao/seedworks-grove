@@ -837,7 +837,7 @@ class ThreeAtOnceTests(test_p_whats_next.NextBase):
         self.assertEqual(builds(), ["T-0007"], "what has its tests already goes before what has nothing")
         there = self.game.parent / ".worktrees"
         self.addCleanup(shutil.rmtree, there, True)
-        write(there, {"demo-T-0008/%sgames/demo/game.json" % one: "{}" for one in ("", "demo/")})
+        write(there, {"demo-T-0008/demo/game.json": "{}"})
         self.assertEqual(builds(), ["T-0007", "T-0008"], "what has a copy has begun: it is gone on with, and takes the place of one that has none")
 
 
