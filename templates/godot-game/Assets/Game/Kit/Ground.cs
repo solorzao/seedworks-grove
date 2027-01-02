@@ -105,7 +105,7 @@ void fragment() {
         /// <summary>Draws this land. Colours: what grows, what lies at the water, what is steep, and the paths (without it a light brown).</summary>
         public void Land(Game.Sim.Land land, Color grass, Color sand, Color rock, Color? path = null)
         {
-            _land = land;
+            (_land, _stone, _sward) = (land, rock, grass);
             int side = land.Cells + 1, n = 0;
             _places = new byte[side * side * 8];
             float[] level = Levels();
