@@ -640,6 +640,9 @@ def main(argv=None):
         elif args.command == "lay":
             if not (Path(args.game_dir) / "Assets").is_dir():
                 raise Refused("%s is not a game" % args.game_dir)
+            copy, mine = fc.copy_of(str(Path(args.game_dir).resolve()))[1], os.environ.get("STUDIO_TICKET")
+            if fc.current_role() != "human" and (not copy or records.is_ticket_id(mine) and mine != copy):
+                raise Refused("an agent puts them into the copy of its ticket and nowhere else. `python tools/godot_run.py picture <copy>` does it by itself")
             unknown = [name for name in args.names if name not in table()["materials"]]
             if unknown:
                 raise Refused("there is no material %s. These are: %s" % (", ".join(unknown), ", ".join(table()["materials"])))

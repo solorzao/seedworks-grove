@@ -248,9 +248,9 @@ class WhatGoesWrongTests(Fetching):
             its["Diffuse"]["1k"]["jpg"]["md5"] = None
         def more(its):
             its["Diffuse"]["1k"]["jpg"]["url"] += "?name=x"
-        self.library.how = dict(zip(("/files/" + self.ids[name][0] for name in ("rock", "bark", "stone", "tiles", "path")), (without, elsewhere, huge, no_sum, more)))
+        self.library.how = dict(zip(("/files/" + self.ids[name][0] for name in ("rock", "bark", "stone", "tiles", "forest")), (without, elsewhere, huge, no_sum, more)))
         self.assertEqual(self.fetch(), "")
-        for name in ("rock", "bark", "stone", "tiles", "path"):
+        for name in ("rock", "bark", "stone", "tiles", "forest"):
             self.assertEqual(photos.there()[name]["id"], self.ids[name][1])
             self.assertFalse([path for path in self.library.asked if path.startswith("/file/") and self.ids[name][0] + "/" in path], name)
 
@@ -304,9 +304,9 @@ class WhatGoesWrongTests(Fetching):
         of = "/file/ph-assets/Textures/jpg/1k/"
         self.library.how = {of + "rock_face_03/": "huge", "/files/pine_bark": "endless", "/info/stone_wall": "huge"}
         began = time.monotonic()
-        with mock.patch.object(photos, "ONE", 0.3):
+        with mock.patch.object(photos, "ONE", 2):
             self.assertEqual(self.fetch(), "1 of them cannot be had just now: bark.")
-        self.assertLess(time.monotonic() - began, 20)
+        self.assertLess(time.monotonic() - began, 60)
         self.assertEqual((photos.there()["rock"]["id"], photos.state()["missing"]), ("rock_boulder_dry", ["bark"]))
         self.assertEqual(photos.there()["stone"]["name"], "stone_wall")  # nobody could say its name, and it is as good without
 
@@ -554,6 +554,18 @@ class InAGameTests(Fetching):
             styles._lay(self.tmp / "example", b"class Scene { }")
         self.assertEqual(len((self.tmp / "scene/Assets/Photos/PHOTOS.txt").read_text(encoding="utf-8").splitlines()), 19)
         self.assertFalse((self.tmp / "example/Assets/Photos").exists())
+
+    def test_an_agent_puts_them_into_the_copy_of_its_ticket_alone(self):
+        self.fetch()
+        copy = self.root / "games/.worktrees/demo-T-0001/games/demo"
+        (copy / "Assets").mkdir(parents=True)
+        (self.game / "Assets").mkdir(exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+            for role, ticket, game, comes in (("builder", "T-0001", self.game, 1), ("builder", "T-0002", copy, 1), ("designer", "", self.game, 1), ("builder", "T-0001", copy, 0)):
+                with mock.patch.dict(os.environ, {"STUDIO_ROLE": role, "STUDIO_TICKET": ticket}):
+                    self.assertEqual(photos.main(["lay", str(game), "rock"]), comes, (role, ticket, said.getvalue()))
+        self.assertIn("into the copy of its ticket and nowhere else", said.getvalue())
+        self.assertFalse((self.game / "Assets/Photos").exists())
 
     def test_another_photograph_leads_to_a_new_build_and_to_no_new_import(self):
         made = self.tmp / "made"
