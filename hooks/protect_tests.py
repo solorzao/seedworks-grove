@@ -68,6 +68,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   all, and by nobody while the studio works by itself: one line sends the next fetch to another place.
 - C5/C3: for the builder, deny writes inside a game's tests/, SimTests/, Assets/Tests/ or docs/
   directory, and to the directory itself.
+- C5: for qa, deny writes in the Assets/ of a ticket's copy to all that the builder may write there. The builder's next save would take it in as
+  the builder's own work, and qa would say yes to code that it has written itself. In a game of its own that it copied it may change what it likes.
 - C5: for the builder, deny writes to any file that says how the tests are built, in any folder:
   *.csproj, *.props, *.targets, *.rsp, *.user, global.json and nuget.config. MSBuild takes
   Directory.Build.props and the like from the folders above SimTests/, and one of them can swap
@@ -677,6 +679,10 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None, certain=True
                 "the rules that the studio's agents work under and belong to the human. If one is wrong, stop and escalate."
                 % (role, ", ".join(folders), p.name))
 
+    if role == "qa" and any(parts[depth:depth + 1] == ["assets"] for depth in games) and in_a_copy(p) and judge(p, path_str, "builder", real, False, session, certain) is None:
+        return ("C5", "C5 test protection (P2): role 'qa' writes the tests of a ticket and no code of its game (%s). Whoever judges does not build, and a "
+                "builder may be at work in the same copy. What is wrong in it you say in your verdict. To see whether a test can fail, copy the game into a "
+                "folder of your own outside of the studio, and change it there." % p.name)
     if not builder:
         return None
 

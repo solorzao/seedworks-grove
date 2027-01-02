@@ -205,7 +205,7 @@ These are made while the studio runs and are not in git:
 | `.studio/models-<letters>.log` | what `tools/models.py show` printed when the dashboard started it last |
 | `.studio/styles-<letters>.log` | what `tools/styles.py again` printed when the dashboard started it last |
 | `.studio/styles/` | the project with which `tools/styles.py` draws a game in the styles, built and ready: for drawings in `ready/`, for a scene in `scene/`. It is made anew when the kit has changed, and may be deleted at any time |
-| `.studio/photos/` | the photographs that the person has had fetched (`tools/photos.py`), once for all games: `<material>/colour.jpg`, `normal.jpg`, `arm.jpg` (shade, how rough, how much of metal) and `height.jpg`, and `photos.json`: of each its name, who made it, how wide it is and when it came, and what did not come and why. Beside it `.studio/photos.lock`, held by whoever fetches or deletes them. It goes when the person switches them off |
+| `.studio/photos/` | the photographs that the person has had fetched (`tools/photos.py`), once for all games: `<material>/colour.jpg`, `normal.jpg`, `arm.jpg` (shade, how rough, how much of metal) and `height.jpg`, and `photos.json`: of each its name, who made it, how wide it is and when it came, what did not come and why, and how many could not be deleted (`left`). Beside it `.studio/photos.lock`, held by whoever fetches or deletes them. It goes when the person switches them off |
 | `.studio/photos.txt` | what `tools/photos.py` printed when the dashboard started it last |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
@@ -459,7 +459,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 
 | Type | Written by | When | `data` |
 |------|------------|------|--------|
-| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id` |
+| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id`, `wrote`: the files that it wrote in a ticket's copy, from the folder of the copy on, as far as `hooks/shell_guard.py` can read a command, with `*` for what nobody knows before it runs |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |

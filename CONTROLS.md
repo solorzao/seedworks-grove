@@ -108,11 +108,15 @@ somebody who sets out to deceive.
 - **C1** sees that the two sections hold text. Whether the text is any good, QA and you see.
 - **C3, C5, C12** hold the builder more than the others. Those are asked, in their own files, not to leave their
   field. Each of them, and the conversation, can change the code of a game itself without a ticket, a review or a
-  check. Of these only the conversation can commit it. As long as nobody has, no ticket of that game lands.
+  check. Of these only the conversation can commit it. As long as nobody has, no ticket of that game lands. In a
+  ticket's copy QA is refused it (C5): the builder's next save would take it in, and QA would judge its own code.
   An agent that is none of the studio's six counts as the builder from the moment it writes in a ticket's copy or
   names a ticket to `tools/ticket.py` or `tools/worktree.py`. Before that it is held only to what holds for all.
-  `save` signs all that has changed in the copy for whoever asks. So a test that a builder's program changed can
-  come in as QA's work: `save` lists such files, and QA has to look at them.
+  `save` signs all that has changed in the copy for whoever asks. So what a builder's program left in a test can come
+  in as QA's work: `save` lists such files, and QA has to look at them. While both are at work in one copy it
+  signs for each only what is its own. A test is QA's then when a call of QA's has written it, as far as the hooks
+  can read a call (`hooks/emit_event.py`). Any other is refused to both: to the builder as ever, and to QA until it
+  has looked at it and says so by name. Code that a program of QA's own writes there nobody sees.
   What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
   a copy of the game that it made to try something.
 - **C11**: nothing is refused: a heavy piece lands, and the ticket that mends it comes after. How fast a game is, nobody

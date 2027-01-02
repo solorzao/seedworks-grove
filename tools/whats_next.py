@@ -590,6 +590,10 @@ def _of_game(view, asked, slug, title, state, folder):
         if alone:  # what is begun already ends first, but for what waits itself: that may be for this one
             busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
+        # No more go on at once than `worktree.py create` lets begin, those in a line among them: each has agents and a Godot of its own, on somebody's computer
+        room = max(0, worktree.LINE - sum(t["stage"] in BEGUN and t["kind"] not in NO_WORK for t in sound))
+        ready.sort(key=lambda t: (not t.get("left_of"), t["id"] not in tested))
+        ready, later = ready[:room], ready[room:]
         for t in [t for t in ready if t.get("left_of")]:  # small things of a piece that they can play already. They come first, and the page says what they are
             ready.remove(t)
             add("build", [t["id"]], "Put right what was left over in %s%s" % (next(('"%s"' % _short(one["title"], 60) for one in tickets["list"] if one["id"] == t["left_of"]), "the last piece"),
@@ -601,6 +605,8 @@ def _of_game(view, asked, slug, title, state, folder):
                         "--project-dir %s %s, and the qa agent with what is different; " % (place, t["id"]) if _other_by_now(folder, t["id"]) else "to building, and ")
                         for t in ready if folder and t["id"] in tested and not _of_an_older_sketch(folder, t["id"])).replace("%", "%%") + _tests_ahead(sound, before, tested) + (
                         ". %s changes the whole game: until it is in the game nothing else is built, and only tests are written" % whole["id"] if whole else "") + (
+                        ". No more than three pieces go on at once. %d more %s ready, and this list names the next one when one has landed" % (
+                            len(later), "is" if len(later) == 1 else "are") if later else "") + (
                         unsaid and ". " + unsaid) + (
                         ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
                         if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))

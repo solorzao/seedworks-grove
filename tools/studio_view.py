@@ -340,6 +340,18 @@ def at_work(silent=timedelta(hours=1)):
     return [one for one in _working(_log()["events"], running.cut_off(), running.knows_of()) if one["last"] >= _ago(silent)]
 
 
+def written(copy, role):
+    """(path) -> when a call of this role wrote a file last in the copy of that name, such as "pong-T-0001", else "". By what the hooks can read in a call
+    (hooks/emit_event.py `wrote`): what a program of its own writes nobody knows. path: as git names it in the copy."""
+    head, found = copy.lower() + "/", []
+    for e in _log()["events"]:
+        its = _dict(e.get("data")).get("wrote")
+        if e.get("type") == "tool.used" and e.get("actor") == role and isinstance(its, list):
+            found += [(one.lower()[len(head):].rstrip("/"), e["ts"]) for one in its if isinstance(one, str) and one.lower().startswith(head)]
+    ways = [(re.compile(".*".join(map(re.escape, one.split("*"))) + "(?:/.*)?"), ts) for one, ts in found if one]  # a folder stands for what lies in it
+    return lambda path: max((ts for way, ts in ways if way.fullmatch(path.lower())), default="")
+
+
 def _worked(events):
     """[[from, until]]: when somebody was at work in the studio, the oldest first, as far back as KNOWN_WORK.
 
