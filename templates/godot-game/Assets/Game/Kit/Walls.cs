@@ -214,7 +214,7 @@ namespace Game.Runtime
         private static float Beside(Hole one, List<Hole> all, float half)
         {
             float room = half - Mathf.Abs(one.At) - one.Half;
-            foreach (Hole other in all) if (other != one && other.Foot < one.Head && other.Head > one.Foot) room = Mathf.Min(room, (other.Is == Hole.Window ? 0.5f : 1f) * (Mathf.Abs(other.At - one.At) - one.Half - other.Half)); // two windows share what is between them
+            foreach (Hole other in all) if (other.At != one.At && other.Foot < one.Head && other.Head > one.Foot) room = Mathf.Min(room, (other.Is == Hole.Window ? 0.5f : 1f) * (Mathf.Abs(other.At - one.At) - one.Half - other.Half)); // two windows share what is between them
             return room;
         }
 
