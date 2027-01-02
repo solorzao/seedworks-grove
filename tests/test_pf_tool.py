@@ -163,12 +163,16 @@ class TestTheRecord(Base):
         self.assertIsNone(pulse._others(None, (1.0, 2.0), 20))
 
     def test_the_clock_of_this_computer_sees_that_somebody_works(self):
-        began = time.monotonic()
-        one, worked = pulse._clock(os.getpid()), time.process_time()
+        def just_now():  # a Mac that is asked often within a second gives the same numbers again until the second is over
+            last, until = pulse._clock(os.getpid()), time.monotonic() + 10
+            while (its := pulse._clock(os.getpid()))[1] <= last[1] and time.monotonic() < until:
+                pass
+            return its
+        one, worked, began = just_now(), time.process_time(), time.monotonic()
         while time.process_time() < worked + 0.4:  # a busy computer takes longer for it
             pass
+        other = just_now()
         took, worked = time.monotonic() - began, time.process_time() - worked
-        other = pulse._clock(os.getpid())
         share = (other[2] - one[2]) / (other[1] - one[1])
         self.assertAlmostEqual(worked, share * os.cpu_count() * took, delta=0.15, msg="%s of %s processors in %s seconds" % (share, os.cpu_count(), took))
         self.assertAlmostEqual(pulse._others(one, other, 0) - 100 * share, pulse._others(one, other), delta=3)

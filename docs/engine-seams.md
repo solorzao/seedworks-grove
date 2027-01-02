@@ -349,6 +349,7 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
   passes every check on Windows and on a Mac too, and a picture of its window looks there as it does on Linux; on
-  Windows Godot drew it with Direct3D 12. Where nothing else is said, everything above was seen on Linux.
+  Windows Godot drew it with Direct3D 12. All eleven looks of the games come out alike on both, three views of each (2 January 2027): on
+  the Mac its graphics processor drew them, on Windows the processor. Where nothing else is said, everything above was seen on Linux.
 - A finished program with sound on Windows, and one on a Mac with somebody at the keys (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.
