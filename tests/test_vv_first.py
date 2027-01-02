@@ -463,7 +463,7 @@ class CardTests(unittest.TestCase):
 
     def run_page(self, steps):
         """The page that test_p_page_cards.py plays, with the tickets that `steps` gives it."""
-        known = cards.FAKE.replace("stateOf = () => ({})", "stateOf = () => ({ tickets: { list: tickets } })")
+        known = cards.FAKE.replace("stateOf = () => ({ tickets: { list: [] } })", "stateOf = () => ({ tickets: { list: tickets } })")
         self.assertNotEqual(known, cards.FAKE)
         with mock.patch.object(cards, "FAKE", known):
             return cards.TestCards.run_page(self, steps)
