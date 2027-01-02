@@ -2,6 +2,7 @@
 //   _space.House(new Vector3(4f, 0f, -6f), 15f, 3);   the same number is always the same house. Say more only when it has to be so: wide, floors, wall, roof
 //   _space.Tree(at, Trees.Fir, 5);      _space.Fence(5, a, b, c);      _space.Jetty(from, to);      _boat = _space.Boat(at, turn, sail);      _space.Post(at);
 //   _space.Glint(at)  something that can be taken: Visible = false when it is      _space.Mark(at)  here is something to do      _space.Night = 0 to 1: windows and lanterns
+//   _kite = _space.Kite(at, 1.3f, red, gold);      _space.Line(_girl.Fist, _kite.Ring, 0.3f);   a line that sags between two hands, things or places, and goes along with them
 // They are recipes out of the shapes of Shapes.cs. A chapel, a well, a windmill is written in the same way: look at House, and keep to soft edges,
 // few colours and a little difference by Model.Part(number, what).
 
@@ -13,12 +14,150 @@ namespace Game.Runtime
 {
     public enum Trees { Round, Fir, Birch }
 
+    /// <summary>A line that hangs between two places. Made with _space.Line(...).</summary>
+    public sealed partial class Cord : MeshInstance3D, ILive
+    {
+        // As real as it gets it is two millimetres thick, and from far away one point of the picture wide and paler: thinner than that it would be a row of dots.
+        private static readonly ShaderMaterial Thin = new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial; render_mode cull_disabled, shadows_disabled, depth_draw_never, skip_vertex_transform, specular_disabled;
+varying float half_; varying float point_;
+void vertex() {
+  vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, along = normalize(mat3(MODELVIEW_MATRIX) * NORMAL), across = normalize(cross(along, at));
+  point_ = max(0.0001, -at.z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)); half_ = 0.5 * max(UV.y, point_);
+  VERTEX = at + across * UV.x * (half_ + 0.5 * point_); NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.8, 0.0, 0.0)).xyz - normalize(at));
+}
+void fragment() {
+  ALBEDO = COLOR.rgb * COLOR.rgb * 0.8; ROUGHNESS = 1.0;
+  ALPHA = pow(min(1.0, UV.y * 0.5 / half_), 0.6) * clamp((half_ + 0.5 * point_ - abs(UV.x) * (half_ + 0.5 * point_)) / point_, 0.0, 1.0);
+}" } };
+        private const float Real = 0.002f;
+        internal Node3D From, To;
+        private readonly float _long;
+
+        internal Cord(Vector3 from, Vector3 to, float sag, Color color)
+        {
+            _long = Mathf.Max(0.01f, from.DistanceTo(to));
+            int steps = Style.Now.Real ? 28 : 4;
+            Vector3[] line = new Vector3[steps + 1];
+            for (int i = 0; i <= steps; i++) { float t = i / (float)steps; line[i] = new Vector3(_long * t, -4f * sag * t * (1f - t), 0f); }
+            Model m = new Model();
+            if (Style.Now.Real) { m.Ribbon(color, Real, line); Mesh = m.Mesh(); MaterialOverride = Thin; CastShadow = ShadowCastingSetting.Off; }
+            else { m.Tube(color, 0.012f, 0.012f, line); Mesh = m.Mesh(); }
+            Go(from, to);
+        }
+
+        /// <summary>From here to there: in each Live, when one of its ends moves.</summary>
+        public void Go(Vector3 from, Vector3 to)
+        {
+            Vector3 way = to - from, along = way.Normalized(), up = Vector3.Up - along * along.Y;
+            if (along == Vector3.Zero) along = Vector3.Right;
+            up = (up.LengthSquared() > 1e-4f ? up : along.Cross(Vector3.Right)).Normalized();
+            Transform = new Transform3D(new Basis(along * Mathf.Max(0.001f, way.Length() / _long), up, along.Cross(up)), from);
+        }
+
+        public void Step(int tick)
+        {
+            if (From == null || !IsInstanceValid(From) || !IsInstanceValid(To) || !From.IsInsideTree() || !To.IsInsideTree()) return;
+            Node3D under = GetParent<Node3D>();
+            Go(under.ToLocal(From.GlobalPosition), under.ToLocal(To.GlobalPosition));
+        }
+        void ILive.Past(int tick) { }
+    }
+
+    /// <summary>A kite. Made with _space.Kite(...).</summary>
+    public sealed partial class Kite : Node3D, ILive
+    {
+        /// <summary>Where its line is tied to it.</summary>
+        public readonly Node3D Ring = new Node3D();
+        private readonly Node3D _sail = new Node3D();
+        private readonly float _high;
+
+        internal Kite(float high, Color[] colors)
+        {
+            _high = high;
+            AddChild(_sail); _sail.AddChild(Ring);
+            Color Dye(int i) { return colors[i % colors.Length]; }
+            float k = high / 2.1f;
+            Vector2[] ends = { new Vector2(0f, 0.95f), new Vector2(0.72f, 0.2f), new Vector2(0f, -1.15f), new Vector2(-0.72f, 0.2f) }; // around: above, right, below, left
+            Vector2 middle = new Vector2(0f, 0.2f);
+            int[] dyes = { 1, 2, 3, 0 };
+            Model m = new Model();
+            Color stick = new Color("3b4657");
+            if (Style.Now.Real) Sewn(m, k, ends, middle, i => Dye(dyes[i % 4]));
+            else
+            {
+                m.Glow = -0.25f;
+                for (int i = 0; i < 4; i++) m.Cut(Dye(dyes[i]), Vector3.Zero, 0.03f * k, 0.005f * k, middle * k, ends[i] * k, ends[(i + 1) % 4] * k);
+                m.Glow = 0f;
+                m.Tube(stick, 0.02f * k, 0.02f * k, new Vector3(0f, 0.95f, 0.03f) * k, new Vector3(0f, -1.15f, 0.03f) * k);
+                m.Tube(stick, 0.02f * k, 0.02f * k, new Vector3(-0.72f, 0.2f, 0.03f) * k, new Vector3(0.72f, 0.2f, 0.03f) * k);
+                Vector3[] tail = { new Vector3(0f, -1.15f, 0f), new Vector3(0.22f, -1.6f, 0f), new Vector3(-0.12f, -2.05f, 0f), new Vector3(0.14f, -2.5f, 0f) };
+                for (int i = 0; i < 4; i++) tail[i] *= k;
+                m.Tube(stick, 0.015f * k, 0.015f * k, tail);
+                for (int i = 0; i < 3; i++)
+                    foreach (float side in new[] { -1f, 1f })
+                        m.Cut(Dye(2 - i), tail[i + 1], 0.03f * k, 0.005f * k, Vector2.Zero, new Vector2(0.2f, -0.11f * side) * k * side, new Vector2(0.2f, 0.11f * side) * k * side);
+            }
+            _sail.AddChild(new MeshInstance3D { Mesh = m.Mesh() });
+            Ring.Position = Style.Now.Real ? new Vector3(0f, 0.3f, 0.5f) * k : new Vector3(0f, 0.2f, 0.03f) * k;
+            if (Style.Now.Real) foreach (float y in new[] { 0.7f, -0.5f }) _sail.AddChild(new Cord(new Vector3(0f, y, 0.01f) * k, Ring.Position, 0f, colors[^1])); // the bridle
+        }
+
+        /// <summary>Four pieces of cloth between two sticks, which the wind fills, each seen from both sides, and a ribbon for a tail.</summary>
+        private static void Sewn(Model m, float k, Vector2[] ends, Vector2 middle, Func<int, Color> dye)
+        {
+            Vector3 On(Vector2 p, float belly) { return new Vector3(p.X, p.Y, -0.1f * p.X * p.X / 0.52f - belly) * k; } // the stick across is bent back
+            m.Is = Made.Silk;
+            for (int i = 0; i < 4; i++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector2 a = ends[i], b = ends[(i + 1) % 4]; Color c = dye(i); int s = side;
+                    m.Sway = -0.006f;
+                    m.Net(8, 7, (u, v) => { float far = 0.02f + 0.98f * v; return On(middle.Lerp(a.Lerp(b, u), far), 0.085f * Mathf.Sin(Mathf.Pi * u) * far) + Vector3.Back * s * 0.0012f; }, (u, v) => v > 0.99f ? c.Darkened(0.18f) : c, new Vector3(0f, 0.2f * k, -s * 2f));
+                }
+            Vector3 foot = On(ends[2], 0f);
+            for (int side = -1; side <= 1; side += 2)
+                for (int piece = 0; piece < 6; piece++) // one piece of ribbon after the other, each in another colour
+                {
+                    Color c = dye(piece); int s = side, at = piece;
+                    const float Long = 2.7f;
+                    Vector3 Along(float t) { return foot + new Vector3(0.16f * Mathf.Sin(t * 7f) * Mathf.Min(1f, 3f * t), -Long * t * (1f - 0.12f * t), -0.25f * t * t) * k; }
+                    for (int j = 0; j < 7; j++)
+                    {
+                        float t0 = (at + j / 7f) / 6f, t1 = (at + (j + 1) / 7f) / 6f;
+                        m.Sway = -0.1f * t0 * k * 2f;
+                        float from = t0, to = t1;
+                        m.Net(1, 1, (u, v) =>
+                        {
+                            float t = Mathf.Lerp(from, to, v), turn = 1.05f * Mathf.Sin(t * 15f) + 0.3f;
+                            Vector3 wide = new Vector3(Mathf.Cos(turn), 0f, -Mathf.Sin(turn)), looks = new Vector3(Mathf.Sin(turn), 0f, Mathf.Cos(turn));
+                            return Along(t) + (wide * (u - 0.5f) * 0.055f + looks * s * 0.0015f) * k;
+                        }, (u, v) => c, Along((t0 + t1) * 0.5f) - new Vector3(Mathf.Sin(1.05f * Mathf.Sin(t0 * 15f) + 0.3f), 0f, Mathf.Cos(1.05f * Mathf.Sin(t0 * 15f) + 0.3f)) * s);
+                    }
+                }
+            m.Sway = 0f; m.Is = Made.Wood;
+            Color stick = new Color("8a6a48");
+            m.Tube(stick, 0.004f, 0.004f, On(ends[0], -0.008f), On(middle, -0.008f), On(ends[2], -0.008f));
+            Vector3[] across = new Vector3[5];
+            for (int i = 0; i < 5; i++) across[i] = On(ends[3].Lerp(ends[1], i / 4f), -0.016f);
+            m.Tube(stick, 0.004f, 0.004f, across);
+        }
+
+        public void Step(int tick)
+        {
+            float t = tick / 60f;
+            _sail.Position = new Vector3(0.05f * Mathf.Sin(t * 0.7f) + 0.02f * Mathf.Sin(t * 1.9f), 0.04f * Mathf.Sin(t * 1.1f + 1f), 0f) * _high;
+            _sail.Rotation = new Vector3(0.05f * Mathf.Sin(t * 1.3f), 0.06f * Mathf.Sin(t * 0.9f + 2f), 0.07f * Mathf.Sin(t * 0.7f + 0.4f) + 0.02f * Mathf.Sin(t * 3.1f));
+        }
+        void ILive.Past(int tick) { }
+    }
+
     public sealed partial class Space
     {
         private static readonly Color[] Walls = { new Color("f3e7d3"), new Color("e9d2ae"), new Color("f0d9cf"), new Color("cfdde0"), new Color("dfe3c8"), new Color("e7b98f") };
         private static readonly Color[] Roofs = { new Color("b5553f"), new Color("8a4a44"), new Color("5b6b80"), new Color("a86a3d"), new Color("6a5a68") };
         private static readonly Color[] Shutters = { new Color("3f7a86"), new Color("7a9a5b"), new Color("b04a42"), new Color("47598a"), new Color("d29a3a") };
-        private static readonly Color Stone = new Color("a9a398"), Wood = new Color("8a6244"), Cream = new Color("fbf4e4"), Pane = new Color("7f9fb5"), Green = new Color("6f9a4e");
+        internal static readonly Color Stone = new Color("a9a398");
+        private static readonly Color Wood = new Color("8a6244"), Cream = new Color("fbf4e4"), Pane = new Color("7f9fb5"), Green = new Color("6f9a4e");
 
         /// <summary>A house with a door, windows that shine at night, and smoke. The model itself is made by HouseModel: more of them can be put into one.</summary>
         public Node3D House(Vector3 at, float turn, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null, float deep = 0f, float? door = null)
@@ -28,6 +167,7 @@ namespace Game.Runtime
             MeshInstance3D made = Put(m, at, turn);
             made.MaterialOverride = Standing;
             Smoke(chimney, made);
+            if (Style.Now.Real) Dripped(at, turn, m.Covers); // Walls.cs
             return made;
         }
 
@@ -44,11 +184,12 @@ namespace Game.Runtime
             Color Next(Color[] all, int step) { return all[Mathf.PosMod(number * step, all.Length)]; } // by turns: of 30 numbers in a row no two are painted the same
             Color walls = wall ?? Next(Walls, 1), tiles = roof ?? Next(Roofs, 2), shutter = Next(Shutters, 1);
 
-            (m.Walls, m.Tiles) = (walls, tiles);
+            (m.Walls, m.Tiles, m.Covers) = (walls, tiles, new Vector2(wide, deep));
             m.Raised(Stone, new Vector3(0f, -0.6f, 0f), 0.95f, 0.05f, Model.Rect(wide + 0.16f, deep + 0.16f)); // it goes on below the ground, for a slope
             Transform3D stands = m.Place, ridge = front ? stands : stands * Model.Turn(Vector3.Zero, 90f);
             m.Place = ridge;
-            m.Cut(walls, new Vector3(0f, 0.3f, 0f), along, 0.06f, new Vector2(-0.5f * across, 0f), new Vector2(0.5f * across, 0f), new Vector2(0.5f * across, high - 0.3f), new Vector2(0f, top - 0.3f), new Vector2(-0.5f * across, high - 0.3f));
+            List<Hole>[] holes = Style.Now.Real ? new[] { new List<Hole>(), new List<Hole>(), new List<Hole>(), new List<Hole>() } : null; // then windows and doors lie in openings at the very same places (Walls.cs)
+            if (holes == null) m.Cut(walls, new Vector3(0f, 0.3f, 0f), along, 0.06f, new Vector2(-0.5f * across, 0f), new Vector2(0.5f * across, 0f), new Vector2(0.5f * across, high - 0.3f), new Vector2(0f, top - 0.3f), new Vector2(-0.5f * across, high - 0.3f));
             float slope = new Vector2(0.5f * across, top - high).Length() + over, angle = Mathf.Atan(steep);
             int rows = Mathf.RoundToInt(slope / 0.5f);
             for (int side = -1; side <= 1; side += 2)
@@ -60,6 +201,7 @@ namespace Game.Runtime
                 }
             m.Place = ridge;
             m.Tube(tiles.Darkened(0.12f), 0.1f, 0.1f, new Vector3(0f, top + 0.1f, -0.5f * along - over), new Vector3(0f, top + 0.1f, 0.5f * along + over));
+            if (holes != null) Eaves(m, across, along, top, slope, angle, over, front);
             float from = Any(9, 0.2f, 0.33f) * along * (Model.Part(number, 10) < 0.5f ? -1f : 1f), right = across * 0.2f, stack = top + 0.45f;
             m.Block(Stone.Darkened(0.12f), new Vector3(right, top - right * steep - 0.4f, from), new Vector3(0.5f, stack - top + right * steep + 0.4f, 0.5f), 0.04f);
             m.Block(Stone, new Vector3(right, stack, from), new Vector3(0.64f, 0.14f, 0.64f), 0.04f);
@@ -67,22 +209,35 @@ namespace Game.Runtime
             m.Place = stands;
 
             float face = 0.5f * deep, middle = door ?? Any(11, -0.25f, 0.25f) * (wide - 1.6f), lies = wide / Mathf.Max(2, Mathf.RoundToInt(wide / 1.55f));
-            Door(m, new Vector3(middle, 0.3f, face), shutter, Model.Part(number, 12) < 0.5f ? tiles : (Color?)null, walls);
+            Color? porch = Model.Part(number, 12) < 0.5f && (holes == null || front || floors > 1) ? tiles : (Color?)null; // the edge of a roof right above a door is a roof over it
+            if (holes == null) Door(m, new Vector3(middle, 0.3f, face), shutter, porch, walls); else holes[0].Add(new Hole(middle, 0.52f, 0.37f, 2.3f, number, Hole.Door));
             for (int floor = 0; floor < floors; floor++)
                 for (float x = -0.5f * wide + 0.5f * lies; x < 0.5f * wide; x += lies)
                     for (int back = 0; back < 2; back++)
                     {
                         if (back == 0 && floor == 0 && Mathf.Abs(x - middle) < 1.02f) continue;
+                        int own = number * 31 + (int)(x * 10f) + floor * 7 + back;
+                        if (holes != null) { holes[2 * back].Add(Opened(x, 1f + 2.15f * floor, own, lies, back == 0 && floor == 0 ? Mathf.Abs(x - middle) : 9f)); continue; }
                         m.Place = stands * Model.Turn(Vector3.Zero, 180f * back);
-                        Window(m, new Vector3(x, 1.0f + 2.15f * floor, face), shutter, number * 31 + (int)(x * 10f) + floor * 7 + back);
+                        Window(m, new Vector3(x, 1.0f + 2.15f * floor, face), shutter, own);
                     }
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Place = stands * Model.Turn(Vector3.Zero, 90f * side);
-                for (int floor = 0; floor < floors; floor++) Window(m, new Vector3(Any(13 + side, -0.15f, 0.15f) * deep, 1.0f + 2.15f * floor, 0.5f * wide), shutter, number * 17 + floor * 3 + side);
+                for (int floor = 0; floor < floors; floor++)
+                    if (holes != null) holes[side > 0 ? 1 : 3].Add(Opened(Any(13 + side, -0.15f, 0.15f) * deep, 1f + 2.15f * floor, number * 17 + floor * 3 + side, 9f, 9f));
+                    else Window(m, new Vector3(Any(13 + side, -0.15f, 0.15f) * deep, 1.0f + 2.15f * floor, 0.5f * wide), shutter, number * 17 + floor * 3 + side);
+            }
+            if (holes != null)
+            {
+                float round = high + 0.2f * across * steep; // and the small one under the roof on each gable
+                for (int k = front ? 0 : 1; k < 4; k += 2) holes[k].Add(new Hole(0f, 0.24f, round - 0.24f, round + 0.24f, number, Hole.Round));
+                m.Place = stands;
+                Walled(m, holes, walls, shutter, wide, deep, 0.3f, high, top, front);
+                Entered(m, new Vector3(middle, 0.3f, face), porch, holes[0]);
             }
             m.Place = ridge; // a small one under the roof on each gable
-            foreach (float turn in new[] { 0f, 180f })
+            if (holes == null) foreach (float turn in new[] { 0f, 180f })
             {
                 m.Place = ridge * Model.Turn(Vector3.Zero, turn);
                 m.Glow = Model.Part(number, 15) < 0.6f ? 1f : 0f;
@@ -99,11 +254,18 @@ namespace Game.Runtime
 
         private static void Door(Model m, Vector3 at, Color color, Color? roof, Color wall)
         {
-            m.Cut(Cream, at, 0.14f, 0.03f, Model.Arch(1.12f, 2.0f));
-            m.Cut(color, at + new Vector3(0f, 0f, 0.05f), 0.1f, 0.02f, Model.Arch(0.88f, 1.86f));
-            for (int i = -1; i <= 1; i += 2) m.Block(color.Darkened(0.2f), at + new Vector3(i * 0.15f, 0.1f, 0.1f), new Vector3(0.02f, 1.4f, 0.02f), 0.005f);
+            m.Boards(at, one: true); m.Cut(Cream, at, 0.14f, 0.03f, Model.Arch(1.12f, 2.0f));
+            m.Boards(at); m.Cut(color, at + new Vector3(0f, 0f, 0.05f), 0.1f, 0.02f, Model.Arch(0.88f, 1.86f)); m.Boards(null);
+            for (int i = -1; i <= 1 && !Style.Now.Real; i += 2) m.Block(color.Darkened(0.2f), at + new Vector3(i * 0.15f, 0.1f, 0.1f), new Vector3(0.02f, 1.4f, 0.02f), 0.005f);
             m.Pebble(new Color("e9bd55"), at + new Vector3(0.3f, 0.9f, 0.13f), Vector3.One * 0.045f, 0f, 0, 1);
             m.Block(Stone.Lightened(0.15f), at + new Vector3(0f, -0.35f, 0.35f), new Vector3(1.3f, 0.3f, 0.6f), 0.05f);
+            Porch(m, at, roof);
+            Lit(m, at + new Vector3(0.78f, 1.45f, 0.14f), 0.55f);
+        }
+
+        /// <summary>A small roof over a door.</summary>
+        private static void Porch(Model m, Vector3 at, Color? roof)
+        {
             if (roof is Color tiles)
             {
                 Transform3D stands = m.Place;
@@ -112,19 +274,19 @@ namespace Game.Runtime
                 m.Place = stands;
                 for (int i = -1; i <= 1; i += 2) m.Tube(Wood, 0.035f, 0.035f, at + new Vector3(i * 0.6f, 1.7f, 0f), at + new Vector3(i * 0.6f, 2.02f, 0.5f));
             }
-            Lit(m, at + new Vector3(0.78f, 1.45f, 0.14f), 0.55f);
         }
 
         private static void Window(Model m, Vector3 at, Color shutter, int number)
         {
             const float Wide = 0.62f, High = 0.82f;
-            m.Block(Cream, at + new Vector3(0f, -0.06f, 0f), new Vector3(Wide + 0.16f, High + 0.14f, 0.1f), 0.025f);
-            m.Glow = Model.Part(number, 1) < 0.72f ? 1f : 0f;
-            m.Block(Pane, at + new Vector3(0f, 0.01f, 0.035f), new Vector3(Wide, High, 0.05f), 0.01f); m.Glow = 0f;
+            m.Boards(at + Vector3.Down * 0.3f, one: true); m.Block(Cream, at + new Vector3(0f, -0.06f, 0f), new Vector3(Wide + 0.16f, High + 0.14f, 0.1f), 0.025f);
+            m.Boards(null); m.Glow = Model.Part(number, 1) < 0.72f ? 1f : 0f;
+            m.Block(Pane, at + new Vector3(0f, 0.01f, 0.035f), new Vector3(Wide, High, 0.05f), 0.01f); m.Glow = 0f; m.Boards(at + Vector3.Down * 0.3f); // so high up no boot scuffs the paint
             m.Block(Cream, at + new Vector3(0f, 0.01f, 0.055f), new Vector3(0.045f, High, 0.04f), 0.01f);
             m.Block(Cream, at + new Vector3(0f, 0.5f * High, 0.055f), new Vector3(Wide, 0.045f, 0.04f), 0.01f);
             for (int side = -1; side <= 1; side += 2) m.Block(shutter, at + new Vector3(side * (Wide * 0.5f + 0.24f), -0.04f, 0.02f), new Vector3(0.28f, High + 0.1f, 0.07f), 0.02f);
-            if (Model.Part(number, 2) > 0.4f) { m.Block(Cream.Darkened(0.1f), at + new Vector3(0f, -0.13f, 0.08f), new Vector3(Wide + 0.3f, 0.07f, 0.2f), 0.02f); return; }
+            if (Model.Part(number, 2) > 0.4f) { m.Block(Cream.Darkened(0.1f), at + new Vector3(0f, -0.13f, 0.08f), new Vector3(Wide + 0.3f, 0.07f, 0.2f), 0.02f); m.Boards(null); return; }
+            m.Boards(null);
             m.Block(Wood, at + new Vector3(0f, -0.24f, 0.14f), new Vector3(Wide + 0.2f, 0.18f, 0.22f), 0.03f); // flowers
             Color flowers = new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number & 1];
             for (int i = 0; i < 5; i++) m.Bush(i % 2 == 0 ? flowers : Green, at + new Vector3(0.15f * (i - 2), -0.04f, 0.16f), new Vector3(0.1f, 0.09f, 0.09f), 0.1f, i, 1);
@@ -143,9 +305,10 @@ namespace Game.Runtime
         /// <summary>A tree that moves in the wind. The number: which one of its kind, how large, how turned.</summary>
         public MeshInstance3D Tree(Vector3 at, Trees kind, int number, Color? leaves = null)
         {
-            MeshInstance3D made = Put(TreeMesh(kind, number % 4, leaves), Standing, at);
+            Mesh tree = TreeMesh(kind, number % 4, leaves); MeshInstance3D made = Put(tree, tree.SurfaceGetMaterial(0) == Crown ? null : Standing, at);
             made.RotationDegrees = new Vector3(0f, 360f * Model.Part(number, 41), 0f);
             made.Scale = Vector3.One * Mathf.Lerp(0.8f, 1.25f, Model.Part(number, 42));
+            if (_firs.ContainsKey(tree)) Needles(at, 1.4f + 2f * made.Scale.X);
             return made;
         }
 
@@ -276,7 +439,7 @@ namespace Game.Runtime
             Model m = new Model();
             Color side = hull ?? new Color("3f7a86"), wood = new Color("b98d5e"), cloth = sail ?? new Color("f4e6cb");
             Vector2[] line = Model.Hull(4.2f, 1.6f);
-            m.Raised(side, new Vector3(0f, -0.3f, 0f), 0.78f, 0.06f, line, 0.72f);
+            m.Boards(new Vector3(0f, -0.3f, 0f), 1); m.Raised(side, new Vector3(0f, -0.3f, 0f), 0.78f, 0.06f, line, 0.72f); m.Boards(null);
             Vector3[] rim = new Vector3[line.Length + 1];
             for (int i = 0; i < rim.Length; i++) { Vector2 p = line[i % line.Length]; rim[i] = new Vector3(p.X, 0.53f + 0.28f * Mathf.Pow(Mathf.Max(0f, p.X / 2.1f), 2f), p.Y); }
             m.Tube(Cream, 0.07f, 0.07f, rim);
@@ -366,6 +529,27 @@ namespace Game.Runtime
             }
             return Put(m, Vector3.Zero);
         }
+
+        /// <summary>A line between two places, which sags by so many metres: of a kite, a boat, a lead, a tent. Its ends may be nodes, and then it goes along with them by itself:
+        /// _space.Line(_girl.Fist, _kite.Ring, 0.3f). Otherwise, when one of them moves, in each Live: _line.Go(from, to).</summary>
+        public Cord Line(Vector3 from, Vector3 to, float sag = 0.1f, Color? color = null) { Cord made = new Cord(from, to, sag, color ?? Cream); AddChild(made); return made; }
+
+        public Cord Line(Node3D from, Node3D to, float sag = 0.1f, Color? color = null)
+        {
+            Cord made = new Cord(from.GlobalPosition, to.GlobalPosition, sag, color ?? Cream) { From = from, To = to };
+            AddChild(made);
+            _alive.Insert(0, made); // behind all others, or its end would be where the hand has just been
+            return made;
+        }
+
+        /// <summary>A kite of cloth in the wind, so high, in one to four colours. It sways by itself. Turn it with its RotationDegrees, and its line is tied to its Ring.</summary>
+        public Kite Kite(Vector3 at, float high = 1.3f, params Color[] colors)
+        {
+            Kite made = new Kite(high, colors.Length > 0 ? colors : new[] { Style.Now.Real ? Dusty : Cream }) { Position = at };
+            AddChild(made);
+            return Alive(made);
+        }
+        private static readonly Color Dusty = new Color("c8564a");
 
         private sealed class Waver : ILive // a flag turns into the wind
         {

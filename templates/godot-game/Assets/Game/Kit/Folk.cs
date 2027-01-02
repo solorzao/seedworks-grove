@@ -7,6 +7,7 @@
 //   _man.Says(g.Talk, "Jory");   in each Live: while it is his line he talks, and his body shows how, as Assets/Talk.txt has it: Jory (looks away): ...
 //   _man.Feels = "sad";   the same without words, for as long as it is so: glad, sad, angry, startled, looks away, whispers, points, waves. "": nothing
 //   _man.PointsAt = place;   where points points to      _man.Gives(thing, _girl);   once: what lies in his hand goes into hers
+//   _space.Line(_girl.Fist, _kite.Ring, 0.3f);   the hand with which she points is closed around a line: of a kite, a balloon, a lead
 // Who has nothing to do breathes, shifts their weight and looks around, and up at whoever comes near.
 // The same number is always the same person; what you name yourself is as you say. Who never gets a Go stands where Go has put them last.
 
@@ -205,7 +206,7 @@ namespace Game.Runtime
             return hip + way * far;
         }
 
-        private static void Hang(Node3D limb, Vector3 from, Vector3 to, float more) // it is made so that it hangs down from its beginning
+        private protected static void Hang(Node3D limb, Vector3 from, Vector3 to, float more) // it is made so that it hangs down from its beginning
         {
             Vector3 up = (from - to).Normalized(), right = up.Cross(Vector3.Back).Normalized();
             limb.Transform = new Transform3D(new Basis(right, up * more, right.Cross(up)), from);
@@ -254,6 +255,9 @@ namespace Game.Runtime
         public Vector3? PointsAt;
         /// <summary>The right hand: what is put under it, it holds.</summary>
         public readonly Node3D Hand = new Node3D();
+        /// <summary>The hand with which it points, closed around what is tied to it: _space.Line(_girl.Fist, _kite.Ring).</summary>
+        public Node3D Fist { get { if (_fist == null) _elbow[1].AddChild(_fist = new Node3D { Position = Hand.Position }); return _fist; } }
+        private Node3D _fist;
         /// <summary>Where its face is, for Eyes of somebody else.</summary>
         public Vector3 Head { get { return Position + Vector3.Up * (Top - 0.4f); } }
 
@@ -337,7 +341,7 @@ namespace Game.Runtime
             };
             if (Grown) (_wide, _stoop, _size, _lift) = Grows(build, number);
             _hip = _wide * 0.5f;
-            _high = Grown ? 0.97f * Legs + 0.98f * _torso + _lift + 0.4f : Legs + _torso + 2.9f * _size;
+            _high = Grown ? 1.01f * Legs + 0.98f * _torso + _lift + 0.4f : Legs + _torso + 2.9f * _size;
             _flat = build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f;
             T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
             T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
@@ -509,10 +513,10 @@ namespace Game.Runtime
             _idle = Ease.To(_idle, _shows == "" && !Talks && _take <= 0f ? still : 0f, 0.04f);
             float rests = Mathf.Clamp(3f * Mathf.Sin(own * (0.009f + 0.005f * Model.Part(Number, 60))), -1f, 1f) * _idle * (1f - 0.7f * _sit); // on which leg: 1 is the left one
 
-            float spread = 0f, deep = 0f, leg = Legs * 0.905f;
+            float spread = 0f, deep = 0f, leg = Legs * (Grown ? 0.917f : 0.905f); // whoever is no toy stands on straight legs
             foreach (Foot foot in Feet) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
             _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.5f);
-            float hips = Legs * (0.97f - _stance.W) - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still - 0.02f * Legs * Mathf.Abs(rests);
+            float hips = Legs * ((Grown ? 1.01f : 0.97f) - _stance.W) - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + (Grown ? 0.001f : 0.006f) * Mathf.Sin(own * 0.05f) * still - (Grown ? 0.004f : 0.02f) * Legs * Mathf.Abs(rests);
             foreach (Foot foot in Feet) // no standing foot may be further away than a leg is long, as the lower one on a slope is soon
                 if (foot.Part >= 1f) deep = Mathf.Max(deep, hips - (foot.At.Y - Position.Y + Legs * 0.1f + Mathf.Sqrt(Mathf.Max(0f, leg * leg - Mathf.Pow(Flat(foot.At - HomeOf(foot)), 2f)))));
             _deep = Mathf.Max(deep, Ease.To(_deep, deep, 0.2f));
@@ -570,6 +574,7 @@ namespace Game.Runtime
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
             }
             if (Grown) Palms();
+            if (_fist != null) Clasps(_shows == "points" ? Pointing : Shown);
             Performs();
             if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
@@ -639,6 +644,13 @@ namespace Game.Runtime
             }
         }
 
+        /// <summary>What is in its fist goes along with this hand.</summary>
+        private void Clasps(int i)
+        {
+            if (_fist.GetParent() != _elbow[i]) _fist.Reparent(_elbow[i], false);
+            _fist.Position = Grown ? Grip(i) : Hand.Position;
+        }
+
         private int Empty { get { return _holds == Holds.Nothing ? 1 : 0; } }
         /// <summary>The hand that shows what it feels: the other one, when somebody has given it something.</summary>
         private int Shown { get { return _carries != null && IsInstanceValid(_carries) && _carries.GetParent() == Hand ? 0 : Empty; } }
@@ -702,6 +714,7 @@ namespace Game.Runtime
             (Legs, _long, _thick) = kind switch { Beast.Fox => (0.28f, 0.44f, 0.105f), Beast.Cat => (0.2f, 0.34f, 0.08f), _ => (0.36f, 0.5f, 0.135f) };
             float w = _thick, l = _long;
             Color light = color.Lerp(new Color("fff6e8"), 0.75f), dark = new Color("2c2430"), feet = kind == Beast.Fox ? new Color("4a3230") : color;
+            if (Grown) { _tail = new Node3D(); Born(kind, color, number); return; }
             Model.Who = (Colors.Transparent, color); // fur
             AddChild(_body);
             Model m = new Model();
@@ -754,7 +767,7 @@ namespace Game.Runtime
             Model.Who = null;
         }
 
-        private protected override void Counts() { for (int i = 2; i < 4; i++) Feet[i].Home.Z = Sits ? -_long * 0.1f : -_long * 0.38f; }
+        private protected override void Counts() { for (int i = 2; i < 4; i++) Feet[i].Home.Z = Grown ? (Sits ? -0.15f : -0.555f) * Legs : Sits ? -_long * 0.1f : -_long * 0.38f; }
 
         protected override void Live(int tick)
         {
@@ -764,18 +777,21 @@ namespace Game.Runtime
             float fast = Mathf.Min(1f, Speed / 0.06f), half = _long * 0.38f, before = Rise(half), behind = Rise(-half); // on a slope it lies as the slope does
             _tilt = Ease.To(_tilt, Mathf.Atan2(before - behind, 2f * half), 0.3f);
             _high = Ease.To(_high, (before + behind) / 2f, 0.3f);
-            _body.Position = new Vector3(0f, _high + Legs * (0.98f - 0.34f * _sit) + 0.02f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[0].Part), 0f);
-            _body.Rotation = new Vector3(-_tilt - 0.72f * _sit + 0.05f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[1].Part), 0f, 0f);
+            (float sinks, float leans, float lifts) = Grown ? (0.4f, 0.95f, _kind == Beast.Fox ? 1.15f : _kind == Beast.Cat ? 0.35f : 0.6f) : (0.34f, 0.72f, 0.3f); // how it sits, and its tail above the ground
+            _body.Position = new Vector3(0f, _high + Legs * (0.98f - sinks * _sit) + 0.02f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[0].Part), 0f);
+            _body.Rotation = new Vector3(-_tilt - leans * _sit + 0.05f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[1].Part), 0f, 0f);
             _turned = _turned.Lerp(Glance(Legs + 0.25f) + (Eyes == null ? new Vector2(0.8f * (Model.Part(Number, 50 + own / 130) - 0.5f) * (1f - fast), 0f) : Vector2.Zero), 0.1f);
-            _neck.Rotation = new Vector3(_turned.Y + _tilt + 0.72f * _sit + 0.04f * Mathf.Sin(own * 0.06f), _turned.X, 0f);
+            _neck.Rotation = new Vector3(_turned.Y + _tilt + leans * _sit + 0.04f * Mathf.Sin(own * 0.06f), _turned.X, 0f);
             float wags = _kind == Beast.Dog ? 0.5f * Mathf.Sin(own * 0.32f) : 0.25f * Mathf.Sin(own * 0.05f);
-            _tail.Rotation = new Vector3(0.3f * _sit, wags, 0f);
+            _tail.Rotation = new Vector3(lifts * _sit, wags, 0f);
             Transform3D back = Transform.AffineInverse();
             for (int i = 0; i < 4; i++)
             {
+                if (Grown) { Steps(i, _body.Transform * _joint[i], back * Feet[i].At + Vector3.Up * _sole); continue; }
                 Vector3 hip = _body.Transform * new Vector3(Feet[i].Home.X, -_thick * 0.2f, (i < 2 ? 1f : -1f) * _long * 0.38f);
                 Bend(_upper[i], _lower[i], hip, back * Feet[i].At + Vector3.Up * 0.03f, Legs * 0.56f, Legs * 0.5f, i < 2 ? -1f : 1f);
             }
+            if (Grown) Poses();
         }
     }
 

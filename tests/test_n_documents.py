@@ -78,7 +78,7 @@ A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
 EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|model|plans|wishes|awake|numbers|bug|tool|agent"
-                        r"|check|control|budget|story|pulse|style|calls|quiet)"
+                        r"|check|control|budget|story|pulse|style|calls|quiet|photos)"
                         r"\.(?!(?:godot|binary|md|py|json|jsonl|txt)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
@@ -618,11 +618,14 @@ class PromiseTests(studio_case.Base, Case):
                  for tool, (verbs, control, _) in guard.PERSONS.items() if tool in which for verb in verbs]
         asked += [("C19", "question", ["answer", "Q-000000", str(self.game / "game.json")]), ("C19", "wish", ["say", " x"]),
                   ("C19", "running", ["pause"]), ("C19", "running", ["go-on"]), ("C19", "running", ["plans", "at-once"]),
-                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"])]
+                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"]),
+                  ("C19", "photos", ["fetch"]), ("C19", "photos", ["drop"])]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
-        self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])
+        self.assertIn("Only you give a ticket up, and only you take it up again: `tools/ticket.py` refuses both to every agent", controls()["C12"][3])
         asked.append(("C12", "ticket", ["move", "--project-dir", str(self.game), "T-0001", "blocked", "--given-up"]))
+        (self.game / "tickets" / "T-0009.md").write_text("---\nid: T-0009\ntitle: The red ball\nstage: blocked\ngiven_up: yes\n---\n", encoding="utf-8")
+        asked.append(("C12", "ticket", ["move", "--project-dir", str(self.game), "T-0009", "backlog"]))
         self.assertGreater(len(asked), 8)
         for who in ({"STUDIO_ROLE": "qa"}, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-without-guards"}):
             for control, tool, argv in asked:
@@ -631,8 +634,12 @@ class PromiseTests(studio_case.Base, Case):
         self.assertEqual({e["type"] for e in self.log()}, {"control.blocked"})
         self.assertIn("The tools that write down a decision of yours refuse everybody", flat(CONTROLS))
         self.assertIn("take the word of whoever gives the command, and so does C12 when you give a ticket up", flat(CONTROLS))
-        self.assertIn("Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a ticket's file, "
-                      "also that you gave it up", flat(CONTROLS))
+        self.assertIn("Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a ticket's file. That you "
+                      "gave it up no agent writes there (`hooks/protect_tests.py`), but one could take it out by hand", flat(CONTROLS))
+        for old, new, kept in (("stage: blocked", "stage: blocked\ngiven_up: yes", True), ("given_up: yes", "given_up: no", False)):
+            path = self.game / "tickets" / "T-0009.md"
+            path.write_text("---\nid: T-0009\nstage: blocked\n%s---\n" % ("" if kept else "given_up: yes\n"), encoding="utf-8")
+            self.assertEqual(bool(protect_tests.by_hand(str(path), "tech-lead", str(self.root), None, {"old_string": old, "new_string": new})), kept, new)
         self.assertEqual({self.refused(self.game / "tickets" / "T-0001.md", role) for role in factory_common.ACTORS if role != "builder"}, {None})
         self.assertIn("Nobody else may: a guard stops an agent that tries", flat(README))
 
@@ -844,7 +851,7 @@ class LayoutTests(Case):
 
     def test_every_environment_variable(self):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
-        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG")  # dotnet's, Python's, git's, and the system's
+        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG", "SystemRoot")  # dotnet's, Python's, git's, and the system's
         used = {name for name in variables() if not name.startswith(theirs)}
         self.assertEqual(sorted(used - table), [])
         self.assertEqual(sorted(table - used), [], "in the table and in no file")

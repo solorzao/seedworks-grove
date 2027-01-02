@@ -133,12 +133,13 @@ Only for a game whose story stands on its page as a line, after they have presse
 
 ## The yes to the plan
 In a game that tells a story `docs/story.txt` stands first in `show`, and the card draws its line.
+It names the pieces in the order in which they come, each in a line of what one can play then, and at most seven lines: what is small or comes late is one line together, for the page lists all of them. A piece that could not be cut has its reason in its ticket (`whole:`), and the card shows it by itself.
 The text says nothing about when building begins: the page does, for it can begin before the yes. The page says too that they can play the sketch first, when they have not.
 Here the sketch was T-0001, and the first field is about it. What the person has said about it before stands in the text as done: "You said that the cars come too fast. They are slower now." Without a sketch the line `play`, that field and the sentence about it stay away.
 ```json
 {
  "title": "The Frog: shall it be built like this?",
- "text": "The studio has written down how your frog game works. It goes by the quick sketch, only better made, and is built in three pieces.\n\n## What you can play then\n- A frog that hops one lane for each press of an arrow key\n- Four lanes of cars, three lives, and the number of roads crossed\n- After the last hop the road goes quiet for a breath, and the frog croaks\n\n## First numbers, chosen for you\n- A hop takes a quarter of a second, a car needs four seconds from side to side, and the gaps are two frogs wide\n\nOther numbers can be tried out when you have played it. All of it stands below in full, and you need not read it to answer.",
+ "text": "First comes the sketch that you have played, made to last, and with slower cars as you wished. The first piece of a game can take an hour or two. Then it grows by small pieces, and you can play it after each.\n\n## In this order\n- First: the whole game, from the first hop over four lanes of cars to the next try\n- Three lives, and the number of roads crossed\n- After the last hop the road goes quiet for a breath, and the frog croaks\n\n## First numbers, chosen for you\n- A hop takes a quarter of a second, a car needs four seconds from side to side, and the gaps are two frogs wide\n\nOther numbers can be tried out when you have played it. All of it stands below in full, and you need not read it to answer.",
  "fields": [
   {"id": "sketch", "label": "You have played the sketch. What should be different?", "help": "Too fast, too hard, something is missing: a few words are enough, and it can stay empty. The plan is changed by it before anything is built.", "must": false, "words": "may"},
   {"id": "plan", "label": "The plan", "suggest": "yes", "words": "may",

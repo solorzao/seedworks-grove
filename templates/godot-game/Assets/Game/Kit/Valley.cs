@@ -50,7 +50,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
         private byte[] _places; // the map of the land for the shaders: how high, how far from a path, how high the water, how much is tilled
 
         /// <summary>Above this height everything is white.</summary>
-        public void SnowAbove(float high) { _snow = high; Dress(); }
+        public void SnowAbove(float high) { _snow = high; Dress(); Photos.Ask("snow"); }
 
         /// <summary>The leaves around there are red and golden. Without a place: everywhere.</summary>
         public void Autumn(float x = 0f, float z = 0f, float wide = 100000f) { Look(x, z, wide, 1f, Colors.White); }
@@ -186,6 +186,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
 
         private void Till(Spots places)
         {
+            Photos.Ask("soil");
             int side = _land.Cells + 1;
             foreach (Spot place in places.All)
             {
@@ -214,6 +215,11 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                     level[n] = Mathf.Max(level[n], level[n + step * side] - 0.7f);
                     for (int a = -1; a <= 1; a += 2) if (i + a >= 0 && i + a < side) level[n] = Mathf.Max(level[n], level[n + step * side + a] - 1f);
                 }
+            for (int n = 0; any && Style.Now.Real && n < level.Length; n++) // as real as it gets a bank is a metre wide, also where the hill falls away behind it, and wider where it is sand
+            {
+                int x = (n % side) * _land.Cell - _land.Wide / 2, z = (n / side) * _land.Cell - _land.Wide / 2; float beside = _land.FromWater(x, z) * 0.001f;
+                if (beside > 0f && level[n] > 0.3f) level[n] = Mathf.Min(level[n], _land.Corner(n % side, n / side) * 0.001f - 0.5f * Mathf.Max(0f, beside - 0.6f - 5f * Sandy(x * 0.001f, z * 0.001f) * Mathf.SmoothStep(34f, 22f, _land.Steep(x, z))));
+            }
             return level;
         }
 
@@ -232,6 +238,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
             foreach (Game.Sim.Land.Course lake in _land.Lakes)
             {
                 List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
+                List<Color> still = Style.Now.Real ? new List<Color>() : null; // black says to the shader that this is a lake: no surf comes in, and the bank stands in it
                 List<int> corners = new List<int>();
                 float cell = _land.Cell / 1000f, half = _land.Wide / 2000f;
                 int Of(int at) { return Math.Clamp((at + _land.Wide / 2) / _land.Cell, 0, _land.Cells); }
@@ -241,12 +248,13 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                     {
                         if (!(Wet(i, j) || Wet(i + 1, j) || Wet(i, j + 1) || Wet(i + 1, j + 1))) continue;
                         int first = points.Count;
-                        for (int k = 0; k < 4; k++) { points.Add(new Vector3((i + k % 2) * cell - half, lake.High[0] / 1000f, (j + k / 2) * cell - half)); normals.Add(Vector3.Up); }
+                        for (int k = 0; k < 4; k++) { points.Add(new Vector3((i + k % 2) * cell - half, lake.High[0] / 1000f, (j + k / 2) * cell - half)); normals.Add(Vector3.Up); still?.Add(Colors.Black); }
                         corners.AddRange(new[] { first, first + 1, first + 3, first, first + 3, first + 2 });
                     }
-                if (corners.Count > 0) Put(Shape(points, normals, null, corners), _sea, Vector3.Zero, null, false);
+                if (corners.Count > 0) Put(Shape(points, normals, still, corners), _sea, Vector3.Zero, null, false);
+                if (Style.Now.Real) Banks(lake);
             }
-            foreach (Game.Sim.Land.Course river in _land.Rivers) Ribbon(river);
+            foreach (Game.Sim.Land.Course river in _land.Rivers) if (Style.Now.Real) Brook(river); else Ribbon(river);
         }
 
         /// <summary>A river is one ribbon. In its colours: how steep it falls, where it flows to, and how still it is, for the shader of the sea.</summary>

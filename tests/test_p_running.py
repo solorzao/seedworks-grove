@@ -639,6 +639,20 @@ class AnswerTests(Case):
         self.assertEqual([self.mark()[0], self.give_up()[0]], [0, 0])
         self.assertEqual([("answer" in e["data"]) for e in self.log() if e["type"] in ("map.marked", "ticket.moved")], [False, False])
 
+    def test_what_they_gave_up_comes_back_by_their_answer_alone(self):
+        self.assertEqual(self.give_up("--answer", self.asked("demo " + self.tid))[0], 0)
+
+        def again(*more):
+            return self.tool(ticket.main, "move", "--project-dir", self.game, self.tid, "backlog", *more)
+        code, _, err = again()
+        self.assertEqual(code, 1)
+        self.assertIn("BLOCKED [C12] C12 worktree isolation (P6): Taking up T-0001 again, which they have given up, is for the person alone, and here the studio works by itself", err)
+        self.assertIn("--answer Q-...", err)
+        self.assertIn("is not about", again("--answer", self.asked("demo T-0099"))[2])
+        qid = self.asked("demo " + self.tid, "demo other")
+        self.assertEqual(again("--answer", qid)[::2], (0, ""))
+        self.assertEqual([self.log()[-1]["data"].get(key) for key in ("answer", "to", "given_up")], [qid, "backlog", None])
+
     def test_an_answer_moves_a_ticket_nowhere_else(self):
         ran = self.tool(ticket.main, "move", "--project-dir", self.game, self.tid, "blocked", "--answer", self.asked("demo " + self.tid))
         self.assertEqual((ran[0], "--answer goes with --given-up" in ran[2]), (1, True))

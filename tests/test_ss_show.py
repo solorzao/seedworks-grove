@@ -1,6 +1,7 @@
 """Tests for tools/styles.py: what a drawing says of its views, what Godot is asked for, and that a style is taken whole or not at all (C3, C7)."""
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -218,9 +219,7 @@ class TakeTests(GameCase):
         kit = self.game / "Assets/Game/Kit/Style.cs"
         kit.parent.mkdir(parents=True, exist_ok=True)
         kit.write_text("class Style { }\n", encoding="utf-8")
-        log = mock.patch.dict("os.environ", {"STUDIO_EVENTS": str(self.game.parent / "events.jsonl")})
-        log.start()
-        self.addCleanup(log.stop)
+        os.environ["STUDIO_EVENTS"] = str(self.game.parent / "events.jsonl")  # tearDown gives all of it back. A patch would end behind that, and leave this studio to later tests
 
     def test_taking_one_writes_the_style_the_star_and_the_line_and_keeps_the_persons_words(self):
         styles.take(self.game, "water", "b")

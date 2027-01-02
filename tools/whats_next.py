@@ -30,6 +30,11 @@ alone (sketch.waits): the bell works the list out anew every minute, so it wakes
 In a game with several places (drafts.places) the designer draws the further ones while the first is being built, and the person sees them in a row:
 the question about "<game> places". Nothing waits for it. What they said yes to is cut into tickets once the second gate has its yes.
 When the person chooses another story or another look afterwards, those that no ticket names yet are drawn and shown anew, and none is cut before that.
+A ticket to which somebody has said no goes back to a builder at once, also while another one still looks at it (`carry-on`).
+One in ready that has grown too large for one piece goes to the tech lead (`sort`), for the move to building would refuse it.
+A test that a builder thinks is wrong is looked at while that builder goes on with the rest in the same copy (`wrong-test`, tools/worktree.py
+`said_wrong`): once for each save that says so, until qa has saved what it says of it, and not while a qa agent is at that ticket. Of one that
+stands in blocked for that nobody is asked before.
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
 is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it. As soon as the tech lead has moved
 its first ticket to ready and the sketch can be played, the tests of it are written in its copy, when the game grows out of the sketch (tools/grow.py), also
@@ -84,12 +89,13 @@ import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import styles  # noqa: E402
+import ticket as ticket_tool  # noqa: E402
 import versions  # noqa: E402
 import weight  # noqa: E402
 import wish  # noqa: E402
 import worktree  # noqa: E402
 
-KINDS = ("newer", "save", "answered", "wish", "story", "bug", "drafts", "sketch", "carry-on", "versions", "pick", "try", "build", "heavy", "sort", "blocked", "request", "experiment",
+KINDS = ("newer", "save", "wrong-test", "answered", "wish", "story", "bug", "drafts", "sketch", "carry-on", "versions", "pick", "try", "build", "heavy", "sort", "blocked", "request", "experiment",
          "concept", "plan", "sent-back", "parts", "start", "finished", "play", "look", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 OFFER = "what-new-games-have"  # tools/older.py
@@ -181,15 +187,26 @@ def _listed(names):
 
 
 _NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
-_BRIEF = re.compile(r'(?:"[^"]*"|(?![:,](?:\s|$)).)+')  # up to the first colon or comma that does not stand between quotation marks
+
+
+_GOES_ON = re.compile(r", (?:and|but|or|so|with|without|in|on|at|by|for|from|to|as|if|until|after|before|because|while|when|where|which|who|that)\s")
+
+
+def _first_part(name):
+    """A name as far as it says something whole: up to a colon, or to a comma behind which the sentence goes on. A comma in a list ends nothing ("W, A, S and D hop"),
+    one word alone is no name ("First: the whole game"), and quotation marks stay together. As `underPicture` in dashboard/static/index.html does it."""
+    flat = re.sub(r'"[^"]*"', lambda said: "x" * len(said[0]), name)
+    comma, colon = re.search(r",\s", flat), re.search(r":\s", flat)
+    ends = [at.start() for at in (comma if comma and _GOES_ON.match(flat, comma.start()) else None, colon) if at and " " in flat[:at.start()]]
+    return name[:min(ends, default=None)]
 
 
 def _named(tickets):
-    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. Its name is short, as on the page
-    (nameOfShot in dashboard/static/index.html)."""
-    title = re.sub(r"^Playtest: |\s*\(\d+ of \d+\)$", "", records.one_line(tickets[0]["title"])).strip(" .")
-    first, more = _BRIEF.match(title), len(tickets) - 1
-    name = '"%s"' % _short(first[0].rstrip(" .") if first else title, 60) if title else "one without a name"
+    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. Its name is short (_first_part), and the
+    "(2 of 2)" behind it stays: it may be all that tells two pieces apart."""
+    title = re.sub(r"^Fix \d{8}T\d{6}Z", "Fix", re.sub(r"^Playtest: ", "", records.one_line(tickets[0]["title"])))
+    name, half = re.fullmatch(r"(.*?)[ .]*(\(\d+ of \d+\))?", title).groups()
+    more, name = len(tickets) - 1, '"%s%s"' % (_short(_first_part(name.strip(" .")), 60), " " + half if half else "") if name.strip(" .") else "one without a name"
     return "%s and %s more" % (name, _NUMBERS[more] if more < len(_NUMBERS) else more) if more else "the piece " + name
 
 
@@ -533,8 +550,25 @@ def _of_game(view, asked, slug, title, state, folder):
             ids = [t["id"] for t in some]
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
+    stands = {t["id"] for t in sound if t["stage"] == "building" or t["stage"] == "blocked" and not aside(t) and _steps(slug, t["id"]) != "used up"}
+    wrong = {tid: event for tid, event in worktree.said_wrong(_events_of(slug)).items() if tid in stands}
+    looks = {a["ticket"] for a in here if a["role"] == "qa" and (a["ticket"] or 0 <= running.age(a["since"]) < BEGINS)}  # "": one that has named none yet
+    for t in sound:
+        if t["id"] in wrong and free(t["id"]) and not looks & {t["id"], ""}:
+            copy = folder and sketch.copy_of(folder, t["id"])
+            add("wrong-test", [t["id"], str(worktree.data_of(wrong[t["id"]]).get("commit"))[:7]], "Look at a test of %s that seems to ask for the wrong thing" % _named([t]), (
+                "The qa agent, in the background, with %s, %s, %s and \"When a builder says that a test is wrong\" in its page: which test and why stands in the Evidence of "
+                "the ticket in that copy. %s. Its save is the answer, also when the test is right") % (place, fc.typed(copy, fc.TOOLS_DIR.parent) if copy else "its copy", t["id"],
+                "The builder goes on there meanwhile, so send it nothing" if t["stage"] == "building" else "Then /build, \"At a no\""))
+    # After a no the builder begins at once, also while somebody still looks at the rest
+    hands, unmended = {a["ticket"] for a in here if a["role"] == "builder" and (a["ticket"] or 0 <= running.age(a["since"]) < BEGINS)}, _unmended(slug)
+    back = [t for t in sound if t["id"] in unmended and t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not hands & {t["id"], ""}]
+    for t in back:
+        add("carry-on", [t["id"]], "Mend %s, for a look at it has found something" % _named([t]), (
+            "The skill build with %s %s, \"At a no\": a fresh builder agent now, in the background, with what python tools/worktree.py points --project-dir %s %s prints%s") % (
+                place, t["id"], place, t["id"], ". Whoever still looks at the ticket goes on beside it" if t["id"] in held else ""))
     before, tested, green = _line(slug, tickets["list"])
-    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and not _waits(t, before, tested, green)], "Go on with %s",
+    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and t not in back and not _waits(t, before, tested, green)], "Go on with %s",
                 "The skill build with %(place)s %(ids)s" + _after(work, before, tested, green))
     models = versions.of(slug, studio_view.sound_events())
     for t in can:
@@ -557,6 +591,8 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved and t["id"] not in follows]  # which of them waits for which, only their own words say
+        grown = [t for t in ready if folder and _guarded(lambda: ticket_tool.too_large(folder, t["id"]))]  # the move to building would refuse it, after its copy and its tests were made
+        ready = [t for t in ready if t not in grown]
         unsaid = _not_chosen(folder, view, slug, tickets["list"], of_look) if not newer and not had else ""
         # What every new game has goes into all of a game at once, so it is built alone. Behind a large ticket it held up eight others
         whole = next((t for t in sound if folder and t["request_ref"] and t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready", *BEGUN)
@@ -565,16 +601,31 @@ def _of_game(view, asked, slug, title, state, folder):
         if alone:  # what is begun already ends first, but for what waits itself: that may be for this one
             busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
+        # No more go on at once than `worktree.py create` lets begin, those in a line among them: each has agents and a Godot of its own, on somebody's computer
+        at_it = {t["id"] for t in sound if t["kind"] not in NO_WORK and (t["stage"] in BEGUN or t["stage"] == "ready" and (
+            t["id"] in tested or folder and sketch.copy_of(folder, t["id"])))}  # also one whose tests are being written
+        ready.sort(key=lambda t: (t["id"] not in at_it, not t.get("left_of")))
+        room = sum(t["id"] in at_it for t in ready) + max(0, worktree.LINE - len(at_it))
+        ready, later = ready[:room], ready[room:]
+        for t in [t for t in ready if t.get("left_of")]:  # small things of a piece that they can play already. They come first, and the page says what they are
+            ready.remove(t)
+            add("build", [t["id"]], "Put right what was left over in %s%s" % (next(('"%s"' % _short(one["title"], 60) for one in tickets["list"] if one["id"] == t["left_of"]), "the last piece"),
+                ": " + _short("; ".join(one.rstrip(" .") for one in t["left"]), 300) if t["left"] else ""),
+                "The skill build with %s %s, before any that has not begun yet: its points stand in it word for word, and it needs no other yes" % (place, t["id"]))
         add_tickets("build", ready, "Build %s",
                     "The skill build with %(place)s %(ids)s" + "".join(
                         ". The tests of %s are written already: %sthen step 4" % (t["id"], "the plan has changed since, so first python tools/worktree.py update "
                         "--project-dir %s %s, and the qa agent with what is different; " % (place, t["id"]) if _other_by_now(folder, t["id"]) else "to building, and ")
                         for t in ready if folder and t["id"] in tested and not _of_an_older_sketch(folder, t["id"])).replace("%", "%%") + _tests_ahead(sound, before, tested) + (
                         ". %s changes the whole game: until it is in the game nothing else is built, and only tests are written" % whole["id"] if whole else "") + (
+                        ". No more than three pieces go on at once. %d more %s ready, and this list names the next one when one has landed" % (
+                            len(later), "is" if len(later) == 1 else "are") if later else "") + (
                         unsaid and ". " + unsaid) + (
                         ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
                         if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))
         if "tech-lead" not in roles:
+            add_tickets("sort", grown, "Cut %s into smaller ones", "The tech-lead agent, in the background, for %(ids)s of %(place)s: it has grown since it went to ready, and is too large "
+                        "for one piece now. Commit, and this list names the building")
             rest = sorted((t for t in work if t["stage"] == "backlog" and t["id"] not in follows), key=lambda t: not (alone and t is whole))
             first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in NO_WORK for t in sound)
             add_tickets("sort", rest, "Get %s ready to be built", (
@@ -600,6 +651,8 @@ def _of_game(view, asked, slug, title, state, folder):
     several = {r["id"] for r in requests["list"] if sum(o["check"] in catalog_schema.TESTS for o in r["done_when"]) > 1}
     for t in can:
         steps = _steps(slug, t["id"]) if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) else ""
+        if t["stage"] == "blocked" and t["id"] in wrong:
+            continue  # it waits for qa, and not for the person
         if t["stage"] == "blocked" and t["id"] in mended and t["id"] not in moved and not aside(t):
             add("carry-on", [t["id"]], "Go on with %s, which waited for a newer studio" % _named([t]),
                 "The studio is newer than the fault that stopped it: the skill build with %s %s, as it says of a ticket in blocked" % (place, t["id"]))
@@ -811,7 +864,7 @@ def _of_game(view, asked, slug, title, state, folder):
         story = ("Which story it is they have not said yet. So the plan goes by the one that %s suggests, and says in its first lines that this is assumed. Nothing of it goes "
                  "onto their page, and the question stays open. " % theirs["id"]) if assumed else ""
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
-            add("plan", ["plan"], "Write the plan from your concept", story + (
+            add("plan", ["plan"], "Write the plan of your game", story + (
                 "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
                 "the agent goes by them, by Assets/ASSUMED.txt and by Assets/Talk.txt beside them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads "
                 "them once more before it hands over. "
@@ -820,7 +873,7 @@ def _of_game(view, asked, slug, title, state, folder):
         elif free("plan") and "tech-lead" not in roles and not making:
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if written else \
-                ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+                ("Write the plan of your game", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             unnamed = [r["id"] for r in parts(map_schema.NOT_STARTED) if r["stage"] == stage]
             how += " No ticket names these parts, which they want: %s. First the tech-lead agent adds each to the `part:` line of the ticket that builds it, " \
                 "or says who builds it." % ", ".join(unnamed) if written and unnamed else ""
@@ -1078,12 +1131,23 @@ def _other_by_now(folder, tid):
         return False
 
 
+def _events_of(slug):
+    """What the log says of this game, and nothing of an older one that had its name."""
+    events = [e for e in studio_view.sound_events() if e.get("project") == slug]
+    return events[max((at for at, e in enumerate(events) if e.get("type") == "project.created"), default=0):]
+
+
+def _unmended(slug):
+    """The tickets to which somebody has said no since they were handed over, and whose builder has saved nothing since the first of these."""
+    events = _events_of(slug)
+    saved = {e.get("ticket"): e.get("ts") or "" for e in events if (e.get("type"), e.get("actor")) == ("ticket.saved", "builder")}
+    return {tid for tid, nos in worktree.said_no(events).items() if saved.get(tid, "") <= (nos[0].get("ts") or "")}
+
+
 def _line(slug, tickets):
     """({ticket: (the one that it was begun on, whether that is in the game)}, the tickets for which qa has saved tests, those whose builder is
     still at work and has called its rules green), by the log (`worktree.py create --after`)."""
-    events, by_id = [e for e in studio_view.sound_events() if e.get("project") == slug], {t["id"]: t for t in tickets}
-    events = events[max((at for at, e in enumerate(events) if e.get("type") == "project.created"), default=0):]
-    tested = set()
+    events, by_id, tested = _events_of(slug), {t["id"]: t for t in tickets}, set()
     for e in events:
         if e.get("type") in ("ticket.copied", "ticket.landed") and not worktree.data_of(e).get("goes_on"):
             tested.discard(e.get("ticket"))
@@ -1134,15 +1198,19 @@ def _after(work, before, tested, green):
 
 
 def _tests_ahead(tickets, before, tested):
-    """The command that begins the tests of the next ticket while this one is built, as long as the line may get longer (worktree.LINE)."""
+    """The command that begins the tests of the next ticket while this one is built, as long as no more than worktree.LINE go on together. The pieces after the first one
+    are small and mostly have files of their own: then a second one begins on the same ticket, beside the one that was begun there, and need not wait for it."""
+    def first(tid):  # the one that all of them stand on
+        return next(iter(_line_of(tid, before)[::-1]), {"id": tid})["id"]
     def goes_on(tid):
-        line = _line_of(tid, before)
-        return len(line) + 1 < worktree.LINE and not any(one["stage"] == "blocked" for one in line)
-    behind = {one["id"] for tid, (one, landed) in before.items() if not landed}
-    last = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and t["id"] not in behind
-            and (t["id"] in tested or t["stage"] != "building") and goes_on(t["id"])]
-    return last and ". One that has to wait for %s gets its copy and its tests now: python tools/worktree.py create --project-dir %%(place)s <its id> --after %s" % (
-        " or ".join(last), last[-1]) or ""
+        together = sum(t["stage"] in BEGUN and first(t["id"]) == first(tid) for t in tickets)
+        return together < worktree.LINE and not any(one["stage"] == "blocked" for one in _line_of(tid, before))
+    behind = [one["id"] for one, landed in before.values() if one and not landed]
+    begun = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and (t["id"] in tested or t["stage"] != "building") and goes_on(t["id"])]
+    last, beside = ([tid for tid in begun if behind.count(tid) == n] for n in (0, 1))
+    create = " gets its copy and its tests now: python tools/worktree.py create --project-dir %%(place)s <its id> --after %s"
+    return (". One whose `## Files` are its own, beside what was begun on %s already," % beside[0] + create % beside[0] if beside else "") + (
+        ". One that has to wait for %s" % " or ".join(last) + create % last[-1] if last else "")
 
 
 def _next(view, asked, slug, title, state, folder):
@@ -1268,9 +1336,10 @@ def _sketch(slug, place, t, copy):
 
 
 def _stopped(view):
-    """What to say of the agents that are at work on a ticket whose request the person has just stopped."""
-    return [". They have stopped what %s is for: end the %s agent that is at work on it" % (t["id"], a["role"]) for slug, state in view.get("game", {}).items()
-            for t in state["tickets"]["list"] if t["stage"] == "blocked" and {t["request_ref"]} & studio_view.over(state)
+    """What to say of the agents that are at work on a ticket that the person has just given up, or whose request they have stopped."""
+    return [". They have %s: end the %s agent that is at work on it" % (("given %s up" if t["given_up"] else "stopped what %s is for") % t["id"], a["role"])
+            for slug, state in view.get("game", {}).items()
+            for t in state["tickets"]["list"] if t["stage"] == "blocked" and (t["given_up"] or {t["request_ref"]} & studio_view.over(state))
             for a in view.get("working", []) if a["project"] == slug and a["ticket"] == t["id"] and not a["quiet"]]
 
 
@@ -1506,9 +1575,10 @@ def _bundles(folder, slug):
 
 
 def _built(ticket, tickets, requests, torn, aside):
-    """Is everything else of the same wish finished, so that there is something to play? All that came from no request is one wish."""
+    """Is everything else of the same wish finished, so that there is something to play? All that came from no request is one wish. What is small and was left
+    over in a piece (tools/ticket.py `leave_over`) keeps nobody from playing."""
     ref = ticket["request_ref"]
-    same = [t for t in tickets if t["kind"] != "playtest" and (t["request_ref"] == ref if ref else not t["request_ref"] and not t["experiment_ref"])]
+    same = [t for t in tickets if t["kind"] != "playtest" and not t.get("left_of") and (t["request_ref"] == ref if ref else not t["request_ref"] and not t["experiment_ref"])]
     known = {t["id"] for t in tickets}
     lost = {i for r in requests if r["id"] == ref for i in r["tickets"]} - known if ref else {i for i in torn if records.is_ticket_id(i)} - known
     over = all(t["id"] not in torn and (t["stage"] == "done" or aside(t)) for t in same)

@@ -286,12 +286,12 @@ class ThePage(PageCase):
         newer = dict(one, faults=[{"text": FAULT, "ts": "", "about": ["demo T-0002"]}])
         got = [line for _, line, _ in self.ask([one, long, newer, more], self.SKY)]
         self.assertEqual(got, [
-            "\u201cThe harbour\u201d of The Lantern Fox has stopped: something is in its way. Say how it goes on, or what you would like next.",
-            "\u201cThe harbour\u201d of The Lantern Fox has stopped: it needs more work than a piece may take. Say how it goes on, or what you would like next.",
+            "\u201cThe harbour\u201d of The Lantern Fox is stuck: something is in its way. Say how it goes on, or what you would like next.",
+            "\u201cThe harbour\u201d of The Lantern Fox is stuck: it needs more work than a piece may take. Say how it goes on, or what you would like next.",
             "\u201cThe harbour\u201d of The Lantern Fox waits for a newer studio. Say what you would like until then.",
-            "\u201cThe tunnel\u201d, \u201cThe harbour\u201d and 2 more pieces of The Lantern Fox have stopped. Say how they go on, or what you would like next."])
+            "\u201cThe tunnel\u201d, \u201cThe harbour\u201d and 2 more pieces of The Lantern Fox are stuck. Say how they go on, or what you would like next."])
         ahead, = self.ask([more], "return said(drawn('ahead'));")
-        self.assertIn("Stopped, and not in your game yet:", ahead)
+        self.assertIn("Stuck, and not in your game yet:", ahead)
         for words in ("The harbour", "The tunnel", "The bridge", "Show all 4 stopped pieces"):
             self.assertIn(words, ahead)
         busy, = self.ask([dict(more, idle=[])], "return said(drawn('ahead'));")

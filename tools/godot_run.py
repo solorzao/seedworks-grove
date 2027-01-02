@@ -221,13 +221,15 @@ NO_PLACES = ("namespace Game.Sim { public interface IPlaces { StudioNoPlaces Pla
              "public abstract class StudioNoPlaces { public bool Left; public abstract bool Done(int place); } }")
 PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models", "pulse")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models", "pulse", "tests")  # what lies there, each once. "rules" and "reader" are of checks.py, and "tests" is of tests_first.py
 MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
 LAND_LIMIT = 180  # seconds, which takes about two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
-# What no build takes in, as long as the project file is the template's
+# The photographs that a game wears (tools/photos.py), which a .gdignore hides too, and the letters of a game: .NET builds both into its code
+WORN, LETTERS = "Assets/Photos/", (".ttf", ".otf")
+# What else no build takes in, as long as the project file is the template's
 NOT_BUILT = (".md", ".json", ".uid", ".import", ".tscn", ".tres", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".ttf", ".otf")
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
 TAPE_PLACES = {
@@ -286,6 +288,7 @@ _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _FULLEST = re.compile(r"^@ fullest (\d+)\n", re.M)  # and on which of them most is to be seen
 _AMISS = re.compile(r"^@ amiss (\d+) (.*)\n", re.M)  # and what cannot be read on one, as godot_marks.cs says it
+_LEFT_OUT = re.compile(r"^(photos: .+)$", re.M)  # a photograph that the kit could not read
 _MISSING = re.compile(r"^@ missing ([\d,]+)\n", re.M)  # and for which there was no time left
 _TIMED = re.compile(r"^@ (?:times|begins|timed)\b.*\n", re.M)  # and how quickly the game runs here (tools/speed.py)
 _PLAYED = re.compile(r"^PLAYED seed=(-?\d+) ticks=(\d+) rounds=(-|\d+)(?: over=([\d,-]+))? hash=\w+(.*)$", re.M)  # what SimTests -- --play says
@@ -515,6 +518,27 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None, stop=None):
             stream.seek(0)
             said.append(_text(stream.read()))
     return Ran(code, said[0], said[1], time.monotonic() - started)
+
+
+@contextlib.contextmanager
+def ended_when(gone, each=3):
+    """The `stop` of `run` for a program that is ended as soon as nobody waits for it any more: gone() says so, and is asked again every few seconds.
+    None when there is nothing to ask. What cannot be read at a moment ends nothing."""
+    if gone is None:
+        yield None
+        return
+    stop, over = threading.Event(), threading.Event()
+
+    def look():
+        while not over.wait(each):
+            with contextlib.suppress(Exception):
+                if gone():
+                    return stop.set()
+    threading.Thread(target=look, daemon=True).start()
+    try:
+        yield stop
+    finally:
+        over.set()
 
 
 def completed(cmd, cwd, timeout, **how):
@@ -810,9 +834,9 @@ def is_the_templates(game, name):
 
 def _imported_from(godot, made):
     """All that an import goes by. Of a script that is its name alone: the import runs without the C# project, and reads none. What a
-    .gdignore hides counts too, but for the template's own folders: a 3D model can name a file there, and Godot takes it in."""
+    .gdignore hides counts too, but for the template's own folders and the photographs: a 3D model can name a file there, and Godot takes it in."""
     seen = _names(made, seen=True)
-    hidden = [name for name in set(_names(made)) - set(seen) if not name.startswith(NO_ASSETS) and not (name.startswith(ART) and name.endswith(".svg"))]
+    hidden = [name for name in set(_names(made)) - set(seen) if not name.startswith((*NO_ASSETS, WORN)) and not (name.startswith(ART) and name.endswith(".svg"))]
     return sum_of(_program(godot), _prints(Path(__file__).parent, [Path(__file__).name]), [name for name in seen if name.endswith(".cs")],
                   _prints(made, sorted(name for name in [*seen, *hidden] if not name.endswith(".cs"))))
 
@@ -821,7 +845,7 @@ def _built_from(made):
     """All that the build of a game goes by. When in doubt that is every file."""
     names = [name for name in _names(made) if not name.startswith("tickets/") or name.endswith(".cs")]
     if is_the_templates(made, PROJECT) and not any(name.endswith((".props", ".targets", ".rsp")) for name in names):
-        names = [name for name in names if "/" not in name or not name.endswith(NOT_BUILT)]
+        names = [name for name in names if "/" not in name or not name.endswith(NOT_BUILT) or name.startswith(WORN) or name.startswith(ART) and name.endswith(LETTERS)]
     return sum_of(dotnet_here(made), _prints(Path(__file__).parent, [Path(__file__).name]), _prints(made, names))
 
 
@@ -870,7 +894,7 @@ def _once(shelf, slot, goes_by, to, make):
     return problem
 
 
-def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None, pulse=None):
+def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None, pulse=None, look=None):
     """Make a copy of the game in the folder `to`, imported and built, ready to start. Returns what is wrong, or None.
 
     A copy, so that nothing an earlier import or build left in the game counts, and nothing in the game is changed.
@@ -880,6 +904,8 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None, 
     With `tape` the copy can play a recorded game, where that is possible. With `sounds` it can list its sounds.
     `models` lays into the copy what shows the things of a game (tools/models.py), and `pulse` what measures it (tools/pulse.py). In the second one
     nobody listens to what is drawn: that takes time of its own.
+    look: the style in which it will be drawn, "" for the game's own. One that wears photographs then gets them into the copy, when the game has none yet
+    (tools/photos.py). Without it the copy has what the game has.
     """
     if not (Path(game) / PROJECT).is_file():
         return f"{PROJECT} is missing"
@@ -891,6 +917,9 @@ def prepare(godot, game, to, keep=False, tape=False, sounds=False, models=None, 
 
     def go(shelf):
         copy(game, to)
+        if look is not None:
+            import photos
+            photos.dress(to, look)
         _divisible(to)
         problem = _once(shelf, "import", lambda: _imported_from(godot, to), to, lambda: import_assets(godot, to))
         if tape and not problem:
@@ -2055,14 +2084,15 @@ def drawn_from(game):
 def stills(game_dir, wanted, report=_say, also=None, wide=None, most=None, hears=None):
     """Small pictures of moments of some recordings, for the story on the person's page. wanted: [(the file of a recording, {tick: the .webp file})]. Godot starts
     once for each recording. What was made is laid there at once. also: more environment variables; wide, most: points and bytes of a larger picture. hears: gets
-    each line of Godot's, and then the game is timed behind its pictures as well, in the name of the first one (tools/speed.py). Returns what was wrong, in sentences."""
+    each line of Godot's, and then the game is timed behind its pictures as well, in the name of the first one (tools/speed.py). In another
+    look the game wears the photographs of that one, when there are any (`prepare`). Returns what was wrong, in sentences."""
     game, godot, wrong = _game(game_dir), _godot(), []
     _its_own_copy(game)
     _with_tape(game)
     screen = _screen()
     with _Work() as work:
         began = time.time()
-        _must(prepare(godot, game, work / "game", keep=True, tape=True))
+        _must(prepare(godot, game, work / "game", keep=True, tape=True, **({"look": also["STUDIO_STYLE"]} if also and "STUDIO_STYLE" in also else {})))
         settles = _settles(game)
         for n, (tape, files) in enumerate(wanted):
             values, out, ticks = _Recorded(tape, lambda _: None), work / f"stills-{n}", sorted(files)
@@ -2537,7 +2567,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         of = ""
         with contextlib.suppress(OSError):
             of = _print_of(godot, game)
-        _must(prepare(godot, game, work / "game", keep=True, tape=True))
+        gives = _takes_photographs(game)
+        _must(prepare(godot, game, work / "game", keep=True, tape=True, **({"look": ""} if gives else {})))
         with contextlib.suppress(OSError):
             of = of if _print_of(godot, game) == of else ""  # somebody has changed the game meanwhile
         kept = _kept(game, of, Path(tape or tuning).read_bytes().hex() if tape or tuning else "", str(variant))
@@ -2590,8 +2621,10 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 _lay(as_film((work / "film.webp").read_bytes(), int((_FILMED.findall(ran.out) or [len(film)])[0]), of=of, begins=film[0]), game / FILM, began)
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
             _ask_for_the_moment(game, bool(film), report)
-    for line in unread(_AMISS.findall(ran.out), dict(marks)):
+    for line in unread(_AMISS.findall(ran.out), dict(marks)) + _LEFT_OUT.findall(ran.out):
         report("Look at this: " + line)
+    if gives:
+        _photographs(game, ran.out, report)
     _another_way(ran, report)
     cut = film and there and int((_FILMED.findall(ran.out) or [len(film)])[0]) < len(film)
     late = _too_long(ran, came) if ran.code is None or missing or cut else None
@@ -2614,6 +2647,29 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         problem += "; that was while the film was saved, and the pictures are there. It takes much memory for a moment: the same command again when less is running"
     problem = f"{stopped}; {problem}" if stopped and problem else stopped or problem
     return Problem(problem, _said(ran)) if problem else None
+
+
+def _takes_photographs(game):
+    """Is this the copy of a builder, who saves what comes into it? A new version of one model (kind look) brings nothing else, and tools/worktree.py refuses the rest."""
+    import ticket
+    mine = factory_common.copy_of(str(game))[1]
+    if factory_common.current_role() != "builder" or not mine:
+        return False
+    try:
+        return ticket.split_front_matter(records.read_text(game / "tickets" / (mine + ".md")))[0].get("kind") != "look"
+    except (OSError, ValueError):
+        return True
+
+
+def _photographs(game, said, report):
+    """What the surfaces of a game ask for comes into the copy of whoever builds it, when the person has had photographs fetched."""
+    import photos
+    with contextlib.suppress(OSError):
+        had = (game / photos.IN_A_GAME / photos.LIST).is_file()
+        new = photos.give(game, photos.asked(said)) if photos.wears(game) else []
+        if new:
+            report("New in the copy: photographs of real %s (%s), for the surfaces of this game ask for them, and the kit puts them on by itself. Save them with the rest.%s" % (
+                ", ".join(new), photos.IN_A_GAME, " This picture was drawn without these: the same command once more shows them." if had else ""))
 
 
 def _ask_for_the_moment(game, film, report):

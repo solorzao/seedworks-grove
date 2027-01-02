@@ -1121,6 +1121,7 @@ namespace Game.Tests
             Test("the best score is kept, and never that of a test", t => t.KeepsTheBest()),
             Test("a game that was closed goes on where it was", t => t.GoesOnWhereItWas()),
             Test("the name of the game stands there until its first picture is drawn", t => t.NobodySeesAnEmptyWindow()),
+            Test("the first time the game says that it takes longer to get ready", t => t.TheFirstTimeItSaysThatItTakesLonger()),
             Test("begin again can be taken back, until the new game is worth keeping", t => t.BeginAgainCanBeTakenBack()),
             Test("a game that has changed since, or a broken file, begins anew", t => t.BeginsAnew()),
             Test("a gamepad is as good as the keys", t => t.GamepadPlays()),
@@ -1423,6 +1424,27 @@ namespace Game.Tests
             Check(!_runner.Waits && !Root.Disable3D, "the curtain is gone, and the game still waits for it");
             await Ticks(3, "the game does not go on after it");
             curtain.Free();
+        }
+
+        private async Task TheFirstTimeItSaysThatItTakesLonger()
+        {
+            await Ticks(2, "the game does not tick");
+            string folder = NewFolder("ready"), done = Path.Combine(folder, Curtain.Done);
+            Settings.Load(folder);
+            async Task Opens(string says, string when)
+            {
+                Curtain curtain = Curtain.Hang(Root, () => { }, folder);
+                Check(curtain.Says == says, when + " it says: " + curtain.Says);
+                await Until(() => !curtain.Visible, "the curtain stays");
+                Check(curtain.Says == "" && File.Exists(done), when + " it is not written down that all is ready");
+                curtain.Free();
+            }
+            const string longer = "Getting everything ready. This takes longer only the first time.";
+            await Opens(longer, "the first time");
+            await Opens("", "the second time");
+            File.WriteAllText(done, File.ReadAllText(done).Replace(typeof(Curtain).Assembly.ManifestModule.ModuleVersionId.ToString(), "another"));
+            await Opens(longer, "with a new version of the game");
+            Settings.Load(null);
         }
 
         private async Task BeginAgainCanBeTakenBack()

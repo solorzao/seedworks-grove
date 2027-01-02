@@ -105,15 +105,16 @@ class TestWhileSomebodyPlays(unittest.TestCase):
         self.assertEqual(grows(rows)["memory"], 0.0)
         self.assertAlmostEqual(grows(rows, card=True)["memory"], 12, delta=2)
 
-def over_and_over(rounds=12, ticks=7200, memory=0.0, nodes=0.0, lost=0.0, objects=0.0, fresh=(5, 9, 2), moments=6):
-    """What Godot says of a recording that is played so often. What becomes more is told by the minute."""
+def over_and_over(rounds=12, ticks=7200, memory=0.0, nodes=0.0, lost=0.0, objects=0.0, fresh=(5, 9, 2), moments=6, kept=0.0, steps=()):
+    """What Godot says of a recording that is played so often. What becomes more is told by the minute. steps: the rounds from which on the program takes 33 MB more."""
     out, minutes = ["Godot Engine v4.8", "tape: seed 1, %d ticks" % ticks], ticks / 3600
     for n in range(rounds):
         for m in range(moments):
             at, tick = (n + m / moments) * minutes, 1 + m * (ticks // moments + 1)
-            out.append("@ holds %d %d %d %d %d %d 10 0 %d %d" % (
+            out.append("@ holds %d %d %d %d %d %d 10 0 %d %d %d" % (
                 n, tick, n * ticks + tick, 30 + round(nodes * at) + m % 3, round(lost * at), 1640 + round((nodes + lost + objects) * at) + m,
-                (404 + 3 * (n > 0) + memory * n * minutes) * 1024, fresh[n % len(fresh)] * 1024))
+                (404 + 3 * (n > 0) + memory * n * minutes + 33 * sum(n >= one for one in steps)) * 1024, fresh[n % len(fresh)] * 1024,
+                (6 + kept * n * minutes) * 1024 if n in (rounds // 3 - 1, rounds - 1) else 0))
     return "\n".join(out)
 
 
@@ -131,9 +132,15 @@ class TestPlayedOverAndOver(unittest.TestCase):
 
     def test_rubbish_that_c_sharp_lets_lie_is_no_growth(self):
         heaps = [n * 9 for n in range(12)]  # nobody has cleared away yet, and the program takes as much more
-        said = "\n".join(one.rsplit(" ", 2)[0] + " %d %d" % ((404 + heaps[int(one.split()[2])]) * 1024, heaps[int(one.split()[2])] * 1024)
+        said = "\n".join(one.rsplit(" ", 3)[0] + " %d %d 0" % ((404 + heaps[int(one.split()[2])]) * 1024, heaps[int(one.split()[2])] * 1024)
                          for one in over_and_over().splitlines() if one.startswith("@ holds"))
         self.assertEqual(self.looked(said)["memory"], 0.0)
+
+    def test_what_c_sharp_still_holds_after_it_has_cleared_away_is_found_also_where_the_program_takes_it_in_large_steps(self):
+        self.assertEqual(self.looked(over_and_over(steps=(4, 8)))["memory"], 0.0, "nobody knows what that was")
+        self.assertEqual(self.looked(over_and_over(steps=(4, 8), kept=4.2))["memory"], 4.2)
+        self.assertEqual(self.looked(over_and_over(kept=1.0))["memory"], 0.0, "16 MB in 16 minutes matter to nobody")
+        self.assertAlmostEqual(self.looked(over_and_over(ticks=1200, kept=12), 7200)["memory"], 2, delta=.1, msg="a slow computer, and it may have come with each new round")
 
     def test_a_computer_that_was_too_slow_says_nothing(self):
         self.assertIsNone(self.looked(over_and_over(rounds=7, memory=50)))
@@ -156,7 +163,7 @@ class TestPlayedOverAndOver(unittest.TestCase):
             out, ticks = [], 0
             for n in range(12):
                 for tick in range(1, (1000, 3000)[n % 2], 601):
-                    out.append("@ holds %d %d %d %d 0 1640 10 0 %d 2048" % (n, tick, ticks + tick, 30 + a_round * n + round(a_minute * (ticks + tick) / 3600), 404 * 1024))
+                    out.append("@ holds %d %d %d %d 0 1640 10 0 %d 2048 0" % (n, tick, ticks + tick, 30 + a_round * n + round(a_minute * (ticks + tick) / 3600), 404 * 1024))
                 ticks += (1000, 3000)[n % 2]
             return self.looked("\n".join(out))["nodes"]
         self.assertAlmostEqual(pieces(a_minute=60), 60, delta=2)
@@ -368,8 +375,13 @@ class ThePage(PageTests):
 
 @unittest.skipUnless(GODOT and shutil.which("dotnet"), "no Godot or no dotnet")
 class GodotTests(Base):
-    """The small game of the template, which makes a node in every second and never frees it when it is told to."""
-    LEAKS = """if (System.Environment.GetEnvironmentVariable("LEAKS") == "yes" && Runner.World.Tick % 60 == 1) AddChild(new Node2D());"""
+    """The small game of the template, which makes a node in every second and never frees it when it is told to, and remembers 170 KB more in a list."""
+    HELD = "private static readonly System.Collections.Generic.List<byte[]> Held = new System.Collections.Generic.List<byte[]>();\n\n        "
+    LEAKS = """if (System.Environment.GetEnvironmentVariable("LEAKS") == "yes" && Runner.World.Tick % 60 == 1)
+            {
+                AddChild(new Node2D());
+                for (int i = 0; i < 170; i++) Held.Add(new byte[1000]);
+            }"""
 
     def test_a_game_that_lets_nothing_go_is_found_and_the_same_game_without_that_is_not(self):
         game = self.tmp / "games" / "pong"
@@ -379,22 +391,24 @@ class GodotTests(Base):
         begins = "protected override void Live()\n        {\n"
         text = view.read_text(encoding="utf-8")
         self.assertEqual(text.count(begins), 1)
-        view.write_text(text.replace(begins, begins + "            " + self.LEAKS + "\n"), encoding="utf-8", newline="\n")
+        view.write_text(text.replace(begins, self.HELD + begins + "            " + self.LEAKS + "\n"), encoding="utf-8", newline="\n")
         said = []
         with godot_run._Work() as work:
             tape = json.loads(godot_run._round(game, work, None, 1, said.append)[0].read_text(encoding="utf-8"))
             tape.update(ticks=min(1800, tape["ticks"]), commands=[one for one in tape["commands"] if one[0] <= 1800])
             (work / "tape.json").write_text(json.dumps(tape), encoding="utf-8")
             self.assertIsNone(godot_run.prepare(GODOT, game, work / "game", keep=True, tape=True, pulse=pulse._lay))
-            values = godot_run._Recorded(work / "tape.json", said.append)
+            values = godot_run._Recorded(work / "tape.json", lambda _: None)
             also = values.put_into(work / "game", work / "home")
-            with mock.patch.multiple(pulse, GOES_ON=5, AT_MOST=200):
+            with mock.patch.object(pulse, "GOES_ON", 5):
                 stays, leaks = (pulse._over_and_over(GODOT, work, values, {**also, "LEAKS": word}, said.append) for word in ("no", "yes"))
         if None in (stays["memory"], leaks["memory"]) and "too slow" in " ".join(said):
             self.skipTest("this computer has too much else to do: %s" % said)
         self.assertEqual(stays, {"minutes": stays["minutes"], "rounds": 12, "memory": 0.0}, said)
         self.assertAlmostEqual(leaks["nodes"], 60, delta=6, msg=said)
         self.assertTrue(any(one.endswith(" Node2D under PongView") for one in leaks["made"]), leaks)
+        if leaks["minutes"] > 11 * tape["ticks"] / 3600:  # this computer came to the end of the recording in each round: else nobody knows how much comes with each of them
+            self.assertAlmostEqual(leaks["memory"], 60 * 170 / 1024, delta=1.5, msg=said)
 
 
 # The tests of the classes that these stand on run in their own file.

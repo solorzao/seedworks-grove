@@ -8,7 +8,7 @@
     The pictures of Assets/Art go into the program itself, where Assets/Game/Art.cs finds them: Godot imports none of them.
     So does words.ttf beside them, the letters of this game, when it has any of its own.
     So do ABOUT.txt, and VERSION.txt when a finished program is made (Assets/Game/About.cs), and Talk.txt,
-    what is said in the game (Assets/Sim/Talk.cs).
+    what is said in the game (Assets/Sim/Talk.cs), and the photographs of Assets/Photos (Assets/Game/Kit/Photos.cs).
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -24,6 +24,8 @@
     <EmbeddedResource Include="Assets/Talk.txt" LogicalName="Text/Talk" Condition="Exists('Assets/Talk.txt')" />
     <EmbeddedResource Include="Assets/STYLE.txt" LogicalName="Text/STYLE" Condition="Exists('Assets/STYLE.txt')" />
     <EmbeddedResource Include="Assets/VERSION.txt" LogicalName="Text/VERSION" Condition="Exists('Assets/VERSION.txt')" />
+    <EmbeddedResource Include="Assets/Photos/PHOTOS.txt" LogicalName="Text/PHOTOS" Condition="Exists('Assets/Photos/PHOTOS.txt')" />
+    <EmbeddedResource Include="Assets/Photos/*/*.jpg" LogicalName="Photos/%(RecursiveDir)%(Filename)" />
   </ItemGroup>
 
 </Project>

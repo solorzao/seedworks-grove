@@ -72,7 +72,8 @@ Routes:
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
                       "awake-on", "awake-off", "awake-on-battery", "numbers-on", "numbers-off",
-                      "calls-on", "calls-off", "quiet-on" or "quiet-off"} -> tools/running.py
+                      "calls-on", "calls-off", "quiet-on", "quiet-off", "photos-on" or "photos-off"} -> tools/running.py. "photos-on" also has a
+                      program fetch what is missing, and "photos-off" one that takes it away (tools/photos.py)
   POST /api/play      {project, variant, numbers} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first
                       sketch, and with numbers: true it shows what it measures of itself from the beginning
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
@@ -157,6 +158,7 @@ import godot_run  # noqa: E402
 import letters  # noqa: E402
 import newer  # noqa: E402
 import older  # noqa: E402
+import photos  # noqa: E402
 import pulse  # noqa: E402
 import question  # noqa: E402
 import reached  # noqa: E402
@@ -803,7 +805,7 @@ def _studio():
     _with_looks(view["games"])
     _with_pulse(view["games"])
     found = _next(view)
-    return _as_json({**view, "next": found or [], "call": _call(view, found), "idle": _idle(view, found), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
+    return _as_json({**view, "next": found or [], "call": _call(view, found), "idle": _idle(view, found), "plans": whats_next.plans(view), "awake": _awake(), "numbers": running.numbers(studio_view.sound_events()), "photos": photos.state(studio_view.sound_events()), "playing": playing(), "program": program(), "screen": screen(),
                      "current": _current(), "newer": _newer, "started": STARTED, "new_page": _new_page,
                      "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
 
@@ -1352,9 +1354,11 @@ class Handler(BaseHTTPRequestHandler):
             if _keeper:
                 _keeper.again.set()
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
-        switch = {"numbers": running.set_numbers, "calls": running.set_calls, "quiet": running.set_quiet}.get(str(do).rpartition("-")[0])
+        switch = {"numbers": running.set_numbers, "calls": running.set_calls, "quiet": running.set_quiet, "photos": running.set_photos}.get(str(do).rpartition("-")[0])
         if switch and do.endswith(("-on", "-off")):
             refused = switch(do.endswith("-on"))
+            if switch is running.set_photos and not refused:  # the click itself: no agent comes this way, and nothing else starts either of them
+                refused = photos.begin() if do.endswith("-on") else photos.end()
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
@@ -1513,8 +1517,8 @@ def main(argv=None):
     if args.host not in LISTENS_ON:
         raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
                          "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
-    # They say who started the server. A click is the person's all the same.
-    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS):
+    # They say who started the server. A click is the person's all the same. And a click on "Fetch them" asks the library that the page names, and no pretended one.
+    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "STUDIO_PHOTOS_FROM", *factory_common.OTHER_AGENTS):
         os.environ.pop(name, None)
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))

@@ -369,7 +369,7 @@ class CopyTests(InProcess):
         (tree / "studio.json").write_text("{}", encoding="utf-8")
         for rel, builder, qa in (("games/pong/Assets/a.cs", "C12", None), ("games/pong/tests/a.cs", "C5", None), ("hooks/x.py", "C3", "C3"),
                                  (".claude/settings.json", "C3", "C3"), ("log/events.jsonl", "C16", "C16"), ("games/pong/project.godot", "C24", "C24"),
-                                 (self.COPY + "games/pong/Assets/a.cs", None, None)):
+                                 (self.COPY + "games/pong/Assets/a.cs", None, "C5"), (self.COPY + "games/pong/tests/a.cs", "C5", None)):
             with self.subTest(rel=rel):
                 self.assertEqual((self.ask(tree / rel), self.control(tree / rel, "qa")), (builder, qa))
 

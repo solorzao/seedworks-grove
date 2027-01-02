@@ -29,6 +29,7 @@ import experiment_schema
 import godot_run
 import mixture
 import records
+import tests_first
 import ticket
 import worktree
 
@@ -140,8 +141,9 @@ class Repos(Base):
         os.environ.update(env)
         fake = self.tmp / "fake_checks.py"
         fake.write_text(FAKE, encoding="utf-8")
-        for name, its in (("CHECKS", fake), ("look_anew", mock.Mock())):  # no landing here starts Godot for a picture (tests/test_rr_now.py)
-            patch = mock.patch.object(worktree, name, its)
+        for where, name, its in ((worktree, "CHECKS", fake), (worktree, "look_anew", mock.Mock()),  # no landing here starts Godot for a picture (tests/test_rr_now.py)
+                                 (tests_first, "look", mock.Mock(return_value=({}, [])))):  # and no save of qa builds what reads its tests (tests/test_vv_flow.py)
+            patch = mock.patch.object(where, name, its)
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -510,12 +512,13 @@ class CreateTests(Repos):
         self.git("commit", "-q", "-m", "more tickets")
         begun = [subprocess.Popen([sys.executable, str(REPO / "tools" / "worktree.py"), "create", "--project-dir", str(self.game),
                                    "T-%04d" % n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for n in range(1, 7)]
-        for ran in begun:
-            said = ran.communicate(timeout=120)[0].decode("utf-8", "replace")
-            self.assertEqual(ran.returncode, 0, said)
-        for n in range(1, 7):
+        said = [ran.communicate(timeout=120)[0].decode("utf-8", "replace") for ran in begun]
+        made = [n for n, ran in enumerate(begun, 1) if ran.returncode == 0]
+        self.assertEqual(len(made), 3, "no more than three go on at once, also when nobody has waited for the one before: " + "\n".join(said))
+        self.assertEqual(["gets no copy yet" in one for one in said], [n not in made for n in range(1, 7)], said)
+        for n in made:
             self.assertEqual(self.git("status", "--porcelain", at=self.copy_of("T-%04d" % n)), "")
-        self.assertEqual(self.yes("list").count(" saved "), 6)
+        self.assertEqual(self.yes("list").count(" saved "), 3)
 
     def test_what_a_git_hook_sets_does_not_lead_elsewhere(self):
         with mock.patch.dict(os.environ, {"GIT_DIR": str(self.own / ".git"), "GIT_WORK_TREE": str(self.own), "GIT_INDEX_FILE": str(self.tmp / "x")}):

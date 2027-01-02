@@ -42,7 +42,7 @@
 //   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)  Flag(at, color)  Washing(from, to)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
 //   _lise.Called = "Lise"   in Begin: her name stands over her when one is near     _steam = _space.Gauge(at, 0.2f, turn, _engine)  Thermometer(at, 0.8f)  Clock(at, 0.4f)   in Live: _steam.Shows = 0.7f (Gauge.cs)
-//   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
+//   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh     _kite = _space.Kite(at, 1.3f, red, gold)     Line(_girl.Fist, _kite.Ring, 0.3f)  from hand to kite, or between two places, and it sags
 //   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
 //   m.Pebble(...)  Leaf(...)  Tube(...)  Swept(...) an outline along a way  Cloth(...)  Lit(m, at) a lantern  HouseModel(m, 3)  m.Place = Model.Turn(at, degrees)   outlines: Model.Rect(2f, 3f) Hull(4f, 2f) Arch(1f, 2f)
 //   _space.Put(m, at, turn) puts it there; m.Mesh() for more of it     Model.Part(number, what)  0 to 1, always the same: what makes one differ from the next
@@ -120,7 +120,7 @@ void fragment() {
             Vector2 window = GetViewport().GetVisibleRect().Size;
             float higher = Mathf.Max(1f, window.Y / Stage.H * Stage.W / Mathf.Max(1f, window.X));
             Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher * _wider));
-            Moves();
+            Moves(); Photos.Say();
         }
 
         /// <summary>The sky: pictures of Assets/Art with viewBox="0 0 960 540", the farthest first, such as Sky("sky", "clouds").

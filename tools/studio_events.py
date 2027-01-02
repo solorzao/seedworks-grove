@@ -53,7 +53,9 @@ the double quotes out of an argument.
 When STUDIO_ROLE says who is asking, or the `--as` that a hook puts into an agent's command,
 that is the actor, whatever --actor says: an agent cannot write in another's name. And only the
 person decides at a gate (C19): `emit --type gate.decided` is refused when an agent asks, and
-where nobody can tell an agent from the person. A question to the person, their answer and their
+where nobody can tell an agent from the person. What qa and the reviewer say of a ticket is a `note`, and from
+the second look on it says which of its points keep somebody from playing (tools/worktree.py `wrong_verdict`). A no of qa's about an older save than the
+one that is handed over is not written down. A question to the person, their answer and their
 wishes stand nowhere but in this log, so only tools/question.py and tools/wish.py write them, and tools/running.py whether
 the studio waits for their yes to a plan.
 """
@@ -363,7 +365,8 @@ def _cli(argv=None):
                   % (args.project, log_path()), file=sys.stderr)
             return 2
         writes = {"question": "question", "wish": "wish", "plans": "running", "wishes": "running", "awake": "running", "story": "story",
-                  "model": "versions", "style": "styles"}.get(args.type.partition(".")[0])
+                  "model": "versions", "style": "styles", "photos": "running", "numbers": "running", "calls": "running", "quiet": "running",
+                  "pulse": "pulse" if args.type == "pulse.measured" else "weight"}.get(args.type.partition(".")[0])
         if writes and "." in args.type:  # they are records here, and no notes: one that was made up would count
             print("Only tools/%s.py writes %s, and `emit` never does" % (writes, args.type), file=sys.stderr)
             return 2
@@ -421,6 +424,12 @@ def _cli(argv=None):
             actor = role
         if ticket is None and not args.type.startswith("gate."):  # the hook names it behind `--as`, or the session has one
             ticket = factory_common._as_ticket(os.environ.get("STUDIO_TICKET"))
+        if args.type == "note" and ticket and actor in ("qa", "reviewer"):
+            import worktree  # here: it imports this file
+            wrong = worktree.wrong_verdict(args.project, ticket, actor, args.summary, said)
+            if wrong:
+                print("STOP this was not written down: " + wrong, file=sys.stderr)
+                return 1
         try:
             ev = emit(args.type, args.summary, project=args.project, actor=actor, ticket=ticket, control=args.control,
                       status=args.status, data=data)

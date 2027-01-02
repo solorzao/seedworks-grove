@@ -173,6 +173,7 @@ A town, rooms, a band, and dials on things
 ```csharp
 _space.Town(Isle.Harbour);
 _space.Hour(20.5f); _space.Town(Isle.Harbour);
+_space.Town(Isle.Harbour, walls: new[] { white, sand }, roofs: new[] { red }, cloths: new[] { blue }, lean: 2f);
 _space.People(day, 24);
 _space.Stall(at, 0f, 1);   // 2.8 wide, 2.8 high, 1.7 deep
 _space.Stall(at, 0f, 3);
@@ -261,6 +262,8 @@ _space.Roof(new Vector3(3f, 2.3f, 2f), at);
 _space.Flag(at, red, 3f);
 _space.Washing(new Vector3(-2f, 0f, 0f), new Vector3(2f, 0f, 0f), 3);
 _space.Wind = new Vector2(3f, 0.4f);
+_space.Line(new Vector3(-1.6f, 2.2f, 0f), new Vector3(1.8f, 1.5f, 0f), 0.4f);
+_space.Kite(high, 1.3f, red, gold, blue);
 ```
 
 ## rails

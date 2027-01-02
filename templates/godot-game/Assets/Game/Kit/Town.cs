@@ -25,11 +25,12 @@ namespace Game.Runtime
         /// <summary>A small block as Block makes it, but with sharp edges and no back: a quarter of the triangles, for the many thin bars of windows.</summary>
         internal void Slat(Color color, Vector3 at, Vector3 size)
         {
-            Vector3 x = new Vector3(0.5f * size.X, 0f, 0f), y = new Vector3(0f, size.Y, 0f), z = new Vector3(0f, 0f, 0.5f * size.Z);
+            Vector3 x = new Vector3(0.5f * size.X, 0f, 0f), y = new Vector3(0f, size.Y, 0f), z = new Vector3(0f, 0f, 0.5f * size.Z); _grain = Grain(size);
             Face(color, Vector3.Back, at - x + z, at + x + z, at + x + y + z, at - x + y + z);
             Face(color, Vector3.Up, at - x + y - z, at + x + y - z, at + x + y + z, at - x + y + z);
             Face(color, Vector3.Down, at - x - z, at + x - z, at + x + z, at - x + z);
             foreach (float side in new[] { -1f, 1f }) Face(color, new Vector3(side, 0f, 0f), at + side * x - z, at + side * x + z, at + side * x + y + z, at + side * x + y - z);
+            _grain = _laid > 0 ? _laid : 2;
         }
 
         /// <summary>A beam from here to there, such as in the wall of a house.</summary>
@@ -93,7 +94,7 @@ void fragment() {
             if (_land == null || !_land.Towns.Contains(town)) throw new InvalidOperationException("a town is drawn on the land that it was made with: Land.Town(...) among its parts, and _space.Land(...) before _space.Town(...)");
             _towns.Add(town);
             (_plaster, _tiles, _cloths, _crooked) = (walls ?? Plaster, roofs ?? Tiles, cloths ?? Cloths, lean);
-            ShaderMaterial cobbles = new ShaderMaterial { Shader = CobbleShader };
+            ShaderMaterial cobbles = new ShaderMaterial { Shader = CobbleShader }; Photos.Ask("cobbles");
             Goes(cobbles);
             Blocks pieces = new Blocks();
             foreach (Streets.Way way in town.Ways) Pave(way, cobbles, pieces);
@@ -456,13 +457,15 @@ void fragment() {
         {
             m.Glow = number == Back || number != Back - 1 && Model.Part(number, 1) < 0.66f ? 1f : 0f;
             m.Slat(Pane, at, new Vector3(wide, high, 0.05f)); m.Glow = 0f;
+            small.Boards(at + Vector3.Down * 0.3f); // so high up no boot scuffs the paint
             foreach (float side in new[] { -0.5f, 0.5f }) small.Slat(Cream, at + new Vector3(side * wide, 0f, 0.03f), new Vector3(0.09f, high, 0.1f));
             small.Slat(Cream, at + new Vector3(0f, high - 0.03f, 0.04f), new Vector3(wide + 0.16f, 0.1f, 0.12f));
             small.Block(Cream, at + new Vector3(0f, -0.07f, 0.06f), new Vector3(wide + 0.2f, 0.08f, 0.18f), 0.02f);
             small.Slat(Cream, at + new Vector3(0f, 0f, 0.025f), new Vector3(0.045f, high, 0.05f));
             small.Slat(Cream, at + new Vector3(0f, high * 0.58f, 0.025f), new Vector3(wide, 0.045f, 0.05f));
+            if (shutters && number < Back - 1) for (int side = -1; side <= 1; side += 2) small.Block(shutter, at + new Vector3(side * (wide * 0.5f + 0.2f), -0.02f, 0.02f), new Vector3(0.27f, high + 0.06f, 0.07f), 0.02f);
+            small.Boards(null);
             if (number >= Back - 1) return; // behind the house nobody leans out
-            if (shutters) for (int side = -1; side <= 1; side += 2) small.Block(shutter, at + new Vector3(side * (wide * 0.5f + 0.2f), -0.02f, 0.02f), new Vector3(0.27f, high + 0.06f, 0.07f), 0.02f);
             if (Model.Part(number, 2) > 0.36f) return;
             small.Block(Wood, at + new Vector3(0f, -0.2f, 0.17f), new Vector3(wide + 0.14f, 0.17f, 0.2f), 0.03f);
             Color flowers = new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0"), new Color("f6f0e2") }[number & 3];
@@ -475,16 +478,17 @@ void fragment() {
             int number = one.Number;
             Color paint = Shutters[Mathf.PosMod(number * 3 + 1, Shutters.Length)].Darkened(0.08f), stripe = Pick(_cloths, number);
             float side = door > 0f ? -1f : 1f, left = door > 0f ? -0.5f * wide + 0.2f : door + 0.75f, right = door > 0f ? door - 0.75f : 0.5f * wide - 0.2f, middle = 0.5f * (left + right), glass = right - left;
-            m.Block(paint, new Vector3(0f, 0.02f, face), new Vector3(wide - 0.1f, 2.62f, 0.14f), 0.03f);
+            Vector3 foot = new Vector3(0f, 0.02f, face);
+            m.Boards(foot, 2); m.Block(paint, foot, new Vector3(wide - 0.1f, 2.62f, 0.14f), 0.03f); m.Boards(null);
             m.Glow = 1f; m.Block(Pane.Lightened(0.15f), new Vector3(middle, 0.72f, face + 0.05f), new Vector3(glass, 1.5f, 0.06f), 0.01f);
             m.Block(Pane, new Vector3(door, 0.95f, face + 0.05f), new Vector3(0.62f, 1.1f, 0.06f), 0.01f); m.Glow = 0f;
-            small.Block(paint.Darkened(0.2f), new Vector3(door, 0.06f, face + 0.055f), new Vector3(0.9f, 0.85f, 0.06f), 0.02f);
+            small.Boards(foot + Vector3.Right * door, 2); small.Block(paint.Darkened(0.2f), new Vector3(door, 0.06f, face + 0.055f), new Vector3(0.9f, 0.85f, 0.06f), 0.02f); small.Boards(foot);
             foreach (int s in new[] { -1, 1 }) small.Block(Cream, new Vector3(door + s * 0.48f, 0.05f, face + 0.06f), new Vector3(0.09f, 2.1f, 0.08f), 0.02f);
-            small.Pebble(Gold, new Vector3(door - side * 0.3f, 0.98f, face + 0.14f), Vector3.One * 0.045f, 0f, 0, 1);
-            int panes = Mathf.Max(2, Mathf.RoundToInt(glass / 0.6f));
+            small.Boards(null); small.Pebble(Gold, new Vector3(door - side * 0.3f, 0.98f, face + 0.14f), Vector3.One * 0.045f, 0f, 0, 1);
+            int panes = Mathf.Max(2, Mathf.RoundToInt(glass / 0.6f)); small.Boards(foot);
             for (int i = 0; i <= panes; i++) small.Slat(Cream, new Vector3(left + glass * i / panes, 0.7f, face + 0.06f), new Vector3(0.06f, 1.56f, 0.08f));
             small.Block(Cream, new Vector3(middle, 1.68f, face + 0.06f), new Vector3(glass, 0.06f, 0.08f), 0.015f);
-            small.Block(Cream, new Vector3(middle, 0.62f, face + 0.12f), new Vector3(glass + 0.16f, 0.1f, 0.3f), 0.03f);
+            small.Block(Cream, new Vector3(middle, 0.62f, face + 0.12f), new Vector3(glass + 0.16f, 0.1f, 0.3f), 0.03f); small.Boards(null);
             for (int i = 0; i < panes * 2; i++) small.Pebble(Pick(_cloths, number + i).Lightened(0.25f), new Vector3(left + glass * (i + 0.5f) / (panes * 2), 0.8f, face + 0.14f), new Vector3(0.11f, 0.1f, 0.08f), 0.12f, i, 1);
             Transform3D stands = m.Place;
             int stripes = Mathf.Max(4, Mathf.RoundToInt((glass + 0.3f) / 0.3f));

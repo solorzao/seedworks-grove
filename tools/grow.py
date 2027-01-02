@@ -322,7 +322,8 @@ def for_ticket(name, tid, came, own, wrong, has_numbers=True, found=(), left=(),
     return ["The game grows out of the sketch %s: its rules are `Assets/Sim/%sGame.cs` now, its view `Assets/Game/%sView.cs`, and its pictures, sounds and words are there "
             "(%d files). It plays as the sketch did, and nobody writes anew what is there." % (tid, name, name, len(came)),
             "- qa: `SimTests/StandIn.cs` is the sketch's stand-in, `SimTests/Measure.cs`, `SimTests/Tests.cs` and `Assets/Tests/BootTest.cs` know this game, and the sample tape is its own.",
-            "- builder: what the spec has and the sketch has not, first %sthe counters, in the rules and in `Assets/Sim/GameFactory.cs`." % (
+            "- builder: what this ticket promises and the sketch has not, first %sthe counters, in the rules and in `Assets/Sim/GameFactory.cs`. What the spec has beyond the ticket "
+            "other tickets bring, and until then it stays as the sketch has it." % (
                 "" if has_numbers else "its numbers, a list as in the head of `Assets/Sim/Numbers.cs`, and "),
             *(["- Its numbers stand in the `Numbers` of its rules%s." % (", and those among them that the person has found while they played the sketch: " + each_number(kept) if kept else "")]
               if has_numbers else []),

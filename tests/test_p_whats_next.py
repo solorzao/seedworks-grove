@@ -238,7 +238,7 @@ class ListTests(NextBase):
         for n in range(1, 6):
             self.ticket("T-%04d" % n, "ready")
         self.assertEqual(self.now(), self.now())
-        self.assertEqual(self.one("build")["text"], 'Build "Jump" and four more')
+        self.assertEqual(self.one("build")["text"], 'Build "Jump" and two more')
 
 
 class PagesBase(NextBase):
@@ -796,7 +796,7 @@ class SketchTests(PagesBase):
         self.assertEqual(self.one("blocked")["text"], 'See what stands in the way of the second sketch of your game, which was to change this: '
                                                       '"The frog is far too slow, by 100%."')
         plan = self.one("plan")
-        self.assertEqual(plan["text"], "Write the plan from your concept. The second sketch did not come, so it goes by the first")
+        self.assertEqual(plan["text"], "Write the plan of your game. The second sketch did not come, so it goes by the first")
         self.assertIn('T-0002 is blocked, the second sketch, which was to change this: "The frog is far too slow, by 100%."', plan["how"])
         self.assertIn("demo-T-0001", plan["how"])
         self.sketch("blocked", "T-0002", given_up=True)
@@ -1524,13 +1524,13 @@ class LineTests(NextBase):
         self.begun("T-0003", "T-0002")
         self.qa_saved("T-0003")
         self.ticket("T-0004", "ready")
-        self.assertNotIn("--after", self.one("build")["how"], "three are in the line")
+        self.assertNotIn("build", [i["kind"] for i in self.items()["now"]], "three are in the line, and a fourth begins when one has landed")
 
 
 class StageTests(NextBase):
     def test_nothing_is_built_before_the_person_has_said_yes_to_the_plan(self):
         self.slice(planned=False)
-        self.assertEqual((self.now(), self.one("plan")["text"]), (["plan demo plan"], "Write the plan from your concept"))
+        self.assertEqual((self.now(), self.one("plan")["text"]), (["plan demo plan"], "Write the plan of your game"))
         self.ticket("T-0001", "backlog")
         self.ticket("T-0002", "ready")  # the tech lead moves them there itself
         self.assertEqual((self.now(), self.one("plan")["text"]), (["plan demo plan"], "Show you the plan of your game"))
@@ -1617,7 +1617,7 @@ class StageTests(NextBase):
         spec = self.game / "docs" / "spec.md"
         spec.parent.mkdir(exist_ok=True)
         spec.write_text(empty.replace("{{title}}", "Demo Game"), encoding="utf-8")
-        self.assertEqual(self.one("plan")["text"], "Write the plan from your concept")
+        self.assertEqual(self.one("plan")["text"], "Write the plan of your game")
         spec.write_text(empty + "The ball falls.\n", encoding="utf-8")
         self.assertEqual(self.one("plan")["text"], "Show you the plan of your game")
         self.assertIn("cut off", self.one("plan")["how"])
@@ -1635,7 +1635,7 @@ class StageTests(NextBase):
         self.approved()
         self.assertEqual(self.now(), ["gate demo concept"])
         self.gate("concept", "approve")
-        self.assertEqual((self.now(), self.one("plan")["text"]), (["plan demo plan"], "Write the plan from your concept"))
+        self.assertEqual((self.now(), self.one("plan")["text"]), (["plan demo plan"], "Write the plan of your game"))
         self.settle("demo plan")
         self.assertIn("sort demo T-0001", self.now())
 
