@@ -262,10 +262,10 @@ float meets(inout Photo on, Photo next, float w) {
         /// <summary>In the shader of the ground, once it knows how much of what lies where. What lies under something else is not looked at, and what is small is painted only where there is no photograph of it.</summary>
         internal static string Ground { get { return Any ? Grounds : ""; } }
         private const string Grounds = @"
-  float free = 1.0 - snowed, paths = trod * free; free *= 1.0 - trod; float soils = tilled * free; free *= 1.0 - tilled; float rocks = what.w * free; free *= 1.0 - what.w; float sands = beach * free; free *= 1.0 - beach; float woods = under * free; free *= 1.0 - under;
-  Photo on = photo(GRASS, PASTURE, free, 0.8, 2.4, at.xz, right.xz, above.xz); under = meets(on, photo(FOREST, -1.0, woods, 0.5, 2.4, at.xz, right.xz, above.xz), under); beach = meets(on, photo(SAND, -1.0, sands, 0.5, 2.4, at.xz, right.xz, above.xz), beach);
-  what.w = meets(on, photo_around(ROCK, CLIFFS, rocks, at, up, right, above), what.w); tilled = meets(on, photo(SOIL, -1.0, soils, 0.5, 2.4, at.xz, right.xz, above.xz), tilled);
-  trod = meets(on, photo(PATH, -1.0, paths, 0.5, 2.4, at.xz, right.xz, above.xz), trod); snowed = meets(on, photo(SNOW, -1.0, snowed, 0.5, 2.4, at.xz, right.xz, above.xz), snowed);
+  float free_ = 1.0 - snowed, paths_ = trod * free_; free_ *= 1.0 - trod; float soils_ = tilled * free_; free_ *= 1.0 - tilled; float rocks_ = what.w * free_; free_ *= 1.0 - what.w; float sands_ = beach * free_; free_ *= 1.0 - beach; float woods_ = under * free_; free_ *= 1.0 - under;
+  Photo on = photo(GRASS, PASTURE, free_, 0.8, 2.4, at.xz, right.xz, above.xz); under = meets(on, photo(FOREST, -1.0, woods_, 0.5, 2.4, at.xz, right.xz, above.xz), under); beach = meets(on, photo(SAND, -1.0, sands_, 0.5, 2.4, at.xz, right.xz, above.xz), beach);
+  what.w = meets(on, photo_around(ROCK, CLIFFS, rocks_, at, up, right, above), what.w); tilled = meets(on, photo(SOIL, -1.0, soils_, 0.5, 2.4, at.xz, right.xz, above.xz), tilled);
+  trod = meets(on, photo(PATH, -1.0, paths_, 0.5, 2.4, at.xz, right.xz, above.xz), trod); snowed = meets(on, photo(SNOW, -1.0, snowed, 0.5, 2.4, at.xz, right.xz, above.xz), snowed);
   close *= 1.0 - on.there; tiny *= 1.0 - on.there; grit = mix(grit, 0.5, on.there); fine += (0.5 - on.high) * 0.7 * on.there; // and moss and patches go by what lies high and what lies low in it
 ";
 
