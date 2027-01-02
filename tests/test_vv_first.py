@@ -14,6 +14,8 @@ from studio_case import REPO, Base
 import factory_common as fc
 import grow
 import test_p_page_cards as cards
+import test_p_whats_next
+import test_vv_flow
 import older
 import records
 import request
@@ -359,6 +361,101 @@ class GoneTests(ToolCase):
                 self.assertIn("its copy is not here. When another computer has carried it to GitHub, this brings it:  python tools/carry.py fetch --project-dir", said)
                 self.assertNotIn("git show", said)
                 self.assertNotIn("There is no sketch", said)
+
+
+class TooLateTests(test_vv_flow.Beside):
+    """Several agents are at work on a piece at once. What one of them does can come too late, and then it undid what was decided meanwhile (C12, P6)."""
+    PROMISES, handed_over, says = (getattr(test_vv_flow.LeftOverTests, name) for name in ("PROMISES", "handed_over", "says"))
+
+    def moves(self, stage, role=None, *more):
+        """(exit code, what was said) of `ticket.py move` of T-0001 by whoever has this role."""
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": role} if role else {}), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            return ticket_tool.main(["move", "--project-dir", str(self.game), "T-0001", stage, *more]), said.getvalue()
+
+    def meta(self):
+        return records.split_front_matter(records.read_text(self.game / "tickets" / "T-0001.md"))[0]
+
+    def sent_back_and_mended(self):
+        """The reviewer says no while qa still looks. The builder mends that and hands it over again."""
+        copy = self.handed_over()
+        self.assertEqual(self.says("reviewer", "review verdict: changes requested", findings="the ball is blue and not red")[0], 0)
+        self.assertEqual(self.moves("building", "builder")[0], 0)
+        test_vv_flow.write(copy, {"Assets/Sim/Rules.cs": "class Rules { int red; }\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: the ball is red", role="builder")
+
+    def test_what_they_have_given_up_stays_given_up_while_agents_are_at_it(self):
+        """The builder's next move took it back, or that of qa, without a word, and the piece that the person did not want landed."""
+        self.sent_back_and_mended()
+        self.move("T-0001", "blocked", give_up=True)
+        before = (self.game / "tickets" / "T-0001.md").read_bytes()
+        for role, stage in (("builder", "building"), ("builder", "review"), ("builder", "blocked"), ("qa", "building"), ("qa", "qa"), ("tech-lead", "ready"), ("reviewer", "done")):
+            with self.subTest(role=role, stage=stage):
+                code, said = self.moves(stage, role)
+                self.assertEqual((code, (self.game / "tickets" / "T-0001.md").read_bytes()), (1, before), said)
+                self.assertIn("BLOCKED [C12] C12 worktree isolation (P6): the person has given T-0001 up, so nothing of it goes on. End your work now", said)
+                last = fc.read_log()[0][-1]
+                self.assertEqual((last["type"], last["control"], last["actor"], last["ticket"]), ("control.blocked", "C12", role, "T-0001"))
+        self.no("verify", "T-0001", role="qa")
+        self.no("land", "T-0001")
+        self.assertEqual(self.moves("building"), (0, "T-0001: blocked -> building (not given up any more)\n"), "they want it after all, and say so")
+        self.assertEqual(self.moves("review", "builder")[0], 0)
+
+    def test_what_was_landing_at_that_moment_is_in_the_game(self):
+        """`finish` says so: else the ticket would stay open for ever, with its work in the game."""
+        self.handed_over()
+        self.move("T-0001", "blocked", give_up=True)
+        with mock.patch.object(fc, "not_the_person", return_value="the studio works by itself"):
+            self.assertEqual(self.moves("review")[0], 1)
+            self.assertEqual(self.moves("done")[0], 0)
+
+    def test_a_no_about_an_older_save_does_not_send_the_mended_piece_back(self):
+        """qa was in a long command meanwhile. Its no counted for what was there by then, and cost a whole round for a point that was mended."""
+        self.sent_back_and_mended()
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="the lamp never goes out")[0], 0, "while it is being mended, its builder hears of it")
+        test_vv_flow.write(self.copy_of("T-0001"), {"Assets/Sim/Lamp.cs": "class Lamp { }\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: the lamp goes out", role="builder")
+        self.assertEqual(self.moves("review", "builder")[0], 0)
+        for what, (code, said) in (("the note", self.says("qa", "QA verdict: no", findings="the ball is blue", small="none")), ("the move", self.moves("building", "qa"))):
+            with self.subTest(what):
+                self.assertEqual((code, "T-0001 was handed over again since you looked at it" in said), (1, True), said)
+                self.assertIn("python tools/worktree.py points --project-dir", said)
+        self.assertEqual(self.meta()["stage"], "review")
+        self.assertNotIn("T-0001", whats_next._unmended("pong"), "nobody is sent to mend it")
+        self.assertEqual(self.moves("qa", "qa")[0], 0)
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="the ball is blue at night", small="none")[0], 0, "it looks at this one, and its point holds")
+        self.assertEqual(self.moves("building", "qa")[0], 0)
+
+
+class WhoIsNamedTests(test_p_whats_next.NextBase):
+    """The list of what goes on sends nobody to work that a tool refuses, and ends whoever is at work for nothing."""
+
+    def test_who_is_at_work_on_what_was_given_up_is_ended(self):
+        self.ticket("T-0001", "blocked", given_up=True)
+        self.ticket("T-0002", "blocked")
+        view = self.view()
+        view["studio"].update(unsaved=1, taken_out=0)
+        view["working"] = [{"project": "demo", "role": role, "ticket": tid, "quiet": False, "since": ""} for role, tid in (("builder", "T-0001"), ("qa", "T-0001"), ("builder", "T-0002"))]
+        how = whats_next.items(view)["now"][0]["how"]
+        self.assertIn(". They have given T-0001 up: end the builder agent that is at work on it. They have given T-0001 up: end the qa agent that is at work on it", how)
+        self.assertNotIn("T-0002", how)
+
+    def test_one_that_has_grown_too_large_goes_to_the_tech_lead(self):
+        """It was named to be built. Its copy and perhaps its tests were made, and then the move to `building` refused it."""
+        self.slice()
+        for n in (1, 2):
+            tid = ticket_tool.new_ticket(self.game, "Piece %d" % n, acceptance=promises(MOST), out_of_scope=["- Sound."])
+            self.assertEqual(self.call(ticket_tool.move_ticket, self.game, tid, "ready")[0], 0)
+        path = self.game / "tickets" / "T-0001.md"
+        path.write_text(ticket_tool.fill_section(records.read_text(path), "Acceptance criteria", promises(MOST + 3)), encoding="utf-8", newline="\n")
+
+        def named():
+            return {one["kind"]: one["ids"] for one in self.items()["now"] if one["kind"] in ("build", "sort")}
+        self.assertEqual(named(), {"build": ["T-0002"], "sort": ["T-0001"]})
+        self.assertEqual(self.one("sort")["text"], 'Cut the piece "Piece 1" into smaller ones')
+        self.assertIn("The tech-lead agent, in the background, for T-0001 of ", self.one("sort")["how"])
+        self.assertEqual(self.call(ticket_tool.move_ticket, self.game, "T-0001", "ready", whole=WHY)[0], 0)
+        self.assertEqual(named(), {"build": ["T-0001", "T-0002"]}, "the tech lead has said why it stays whole")
 
 
 class CardTests(unittest.TestCase):

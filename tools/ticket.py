@@ -52,8 +52,9 @@ and every check has passed on the copy as it stands, in Godot too (`_only_its_te
 matter says `given_up: yes`: nobody takes it up, and it does not hold its part of the map open (C28). The
 file stays, for the request that it was made for needs it (C25). Only the person gives a ticket up (P6;
 factory_common.not_the_person). A studio that works by itself names with `--answer` the question on the dashboard in whose
-answer they said so, and the event names it too. The same holds for `done` of a ticket of kind `playtest`. Whoever moves it on later, or to `blocked` without that word, takes that
-back, and the line says `no`. The ticket of an experiment is given up with the experiment
+answer they said so, and the event names it too. The same holds for `done` of a ticket of kind `playtest`. And only the person takes it up again, in the
+same ways, with a move to any other stage or to `blocked` without that word: then the line says `no`. Agents can still be at work on it when it is given
+up. The next move of each is refused, and tells it to end its work. The ticket of an experiment is given up with the experiment
 (tools/experiment.py abandon).
 
 C14: `more-steps` is the person's word, as a ticket given up is. Builders may make as many tool calls again for this one ticket as each
@@ -726,6 +727,15 @@ def _too_much(project_dir, tid, meta, body, stage, why):
                 "The lines of the outcomes of %s go over word for word, and Out of scope with them. " % rid if rid else "", MOST_IN_A_LINE, game, tid)), size
 
 
+def too_large(project_dir, tid):
+    """Would the move to `building` refuse this ticket, for it promises too much for one piece? For the list of what goes on (tools/whats_next.py)."""
+    try:
+        meta, body = split_front_matter(records.read_text(Path(project_dir) / "tickets" / (tid + ".md")))
+    except OSError:
+        return False
+    return bool(_too_much(project_dir, tid, meta, body, "building", meta.get("whole"))[0])
+
+
 def _may_say_whole():
     """May whoever types `--whole` give that reason: the tech lead, or a person in a window of their own? The conversation that builds would wave
     through what has grown. The builder is refused anyhow (C12), and a tool that leaves something over gives a reason of its own (`leave_over`)."""
@@ -913,7 +923,7 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None
 
     reason, when given, is recorded in the ticket.moved event: tools/request.py gives one
     when it blocks the tickets of a superseded request. give_up: the person does not want the ticket any more. answer: the
-    question on the dashboard in whose answer they said so. whole: why a ticket that promises too much for one piece is not cut.
+    question on the dashboard in whose answer they said so, or that it is wanted after all. whole: why a ticket that promises too much for one piece is not cut.
     """
     if not records.is_ticket_id(tid):  # the id names a file: nothing else may reach the file system
         sys.stderr.write("%r is not a ticket id. Use the form T-0001.\n" % (tid,))
@@ -956,6 +966,18 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None
         return 1
 
 
+def _not_taken_up(slug, tid, meta, stage, answer):
+    """Why this move does not take up again what the person has given up, or None (C12, P6). An agent that was still at work on it did that with its
+    next move, without a word, and the studio landed what they did not want."""
+    if fc.current_role() != "human":
+        return "the person has given %s up, so nothing of it goes on. End your work now, and say so in your answer.%s" % (tid, fc.role_note())
+    if stage == "done" and meta.get("kind") not in NOT_BUILT:  # it was landing at that very moment (tools/worktree.py `finish`), and is in the game
+        return None
+    kept = fc.not_the_person("Taking up %s again, which they have given up," % tid, answer, slug, tid)
+    return kept and ("%s It is taken up again in the conversation, in a terminal of the person's own, or with --answer Q-... when they have answered a question "
+                     "about it on the dashboard." % kept)
+
+
 def _ask_for_the_moment(project_dir, meta, stage):
     """A NOTE while the great moment of the plan stands in the criteria of no ticket, or a plan that tells a story has no line for it."""
     if stage != "ready" or meta.get("kind") in NOT_BUILT:
@@ -994,6 +1016,12 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer, whole=None):
     meta, body = split_front_matter(text)
     old, was_given_up = meta.get("stage", "backlog"), given_up(meta)
     slug = slug_of(project_dir)
+    wrong = _not_taken_up(slug, tid, meta, stage, answer) if was_given_up and not give_up else None
+    if wrong:
+        wrong = "C12 worktree isolation (P6): " + wrong
+        fc.emit("control.blocked", wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C12", status="blocked", data={"to": stage})
+        sys.stderr.write("BLOCKED [C12] %s\n" % wrong)
+        return 1
     wrong = _no_plan_yet(project_dir, slug, meta) if stage == "building" else None
     if wrong:
         fc.emit("control.blocked", wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C19", status="blocked", data={"to": stage})
@@ -1006,8 +1034,8 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer, whole=None):
             sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
             return 1
     played = stage == "done" and meta.get("kind") == "playtest"
-    if answer is not None and not give_up and not played:
-        sys.stderr.write("%s was not moved: --answer goes with --given-up, and with the stage done of a ticket to play.\n" % tid)
+    if answer is not None and not (give_up or was_given_up or played):
+        sys.stderr.write("%s was not moved: --answer goes with --given-up, with a ticket that was given up, and with the stage done of a ticket to play.\n" % tid)
         return 1
     wrong = fc.not_the_person("To say that %s was played, and is as it should be," % tid, answer, slug, tid) if played else None
     if wrong:
