@@ -45,8 +45,13 @@ namespace Game.Runtime
                         if (best < 1f) high = Mathf.Max(high, at[i].Y - river.High[Math.Max(0, near - 2)] * 0.001f);
                         if (best < 1f) falls = Mathf.Max(falls, river.High[near] * 0.001f - at[i].Y);
                     }
-                    int white = 0; foreach (Color c in of) if (c.R > 0.3f) white++;
-                    GD.Print($"river {at.Length} {high:0.00} {falls:0.00} {100 * white / of.Length}");
+                    float white = 0f, whole = 0f; int[] corners = all[(int)Mesh.ArrayType.Index].AsInt32Array(); // how much of its surface is white: the points lie close together where it falls, so they do not count alike
+                    for (int i = 0; i < corners.Length; i += 3)
+                    {
+                        int a = corners[i], b = corners[i + 1], c = corners[i + 2]; float size = (at[b] - at[a]).Cross(at[c] - at[a]).Length();
+                        whole += size; if (of[a].R + of[b].R + of[c].R > 0.9f) white += size;
+                    }
+                    GD.Print($"river {at.Length} {high:0.00} {falls:0.00} {100f * white / whole:0}");
                 }
         }
         protected override void Live()

@@ -426,7 +426,7 @@ void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.0
 
         // Three waters in one shader. The sea has crests that come in and surf where it is shallow. A lake lies still: one sees its bed near the shore, and farther out the
         // bank stands in it upside down. A stream is dark and clear over stones, and white only where it falls. Which of them it is say the colours of its mesh: nothing at
-        // all is the sea, black a lake, and a stream says in red how steep it falls, in green and blue where it flows to, and in alpha how still it has become.
+        // all is the sea, black a lake, and a stream says in red how white it is, in green and blue where it flows to, and in alpha how still it has become.
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
 varying vec3 at; varying vec3 lies; varying float salt; // lies: which way the water itself faces, where it falls. salt: 1 in the sea, 0 in a lake and a stream
