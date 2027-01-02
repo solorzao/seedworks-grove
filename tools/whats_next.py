@@ -187,15 +187,14 @@ def _listed(names):
 
 
 _NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
-_BRIEF = re.compile(r'(?:"[^"]*"|(?![:,](?:\s|$)).)+')  # up to the first colon or comma that does not stand between quotation marks
 
 
 def _named(tickets):
-    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. Its name is short, as on the page
-    (nameOfShot in dashboard/static/index.html)."""
-    title = re.sub(r"^Playtest: |\s*\(\d+ of \d+\)$", "", records.one_line(tickets[0]["title"])).strip(" .")
-    first, more = _BRIEF.match(title), len(tickets) - 1
-    name = '"%s"' % _short(first[0].rstrip(" .") if first else title, 60) if title else "one without a name"
+    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. The name is that on the page (`brief` in
+    dashboard/static/index.html): it is cut where its room ends, and never at a comma or a colon, for "W, A, S and D hop" was "W" then. The "(2 of 2)" behind it stays."""
+    title = re.sub(r"^Fix \d{8}T\d{6}Z", "Fix", re.sub(r"^Playtest: ", "", records.one_line(tickets[0]["title"])))
+    name, half = re.fullmatch(r"(.*?)[ .]*(\(\d+ of \d+\))?", title).groups()
+    more, name = len(tickets) - 1, '"%s%s"' % (_short(name.strip(" ."), 60), " " + half if half else "") if name.strip(" .") else "one without a name"
     return "%s and %s more" % (name, _NUMBERS[more] if more < len(_NUMBERS) else more) if more else "the piece " + name
 
 

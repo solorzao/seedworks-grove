@@ -1758,8 +1758,18 @@ const and = (list) => list.flatMap((x, i) => [i ? (i === list.length - 1 ? " and
 const idBox = (text) => el("span", "id num", text);  // never broken in two at the end of a line
 /* A piece of work, a wish and an experiment go by their names. Their numbers are for the studio. One stands on the page only where somebody has to
    copy it or to look for it, and then small and behind the name. "A", "B" and 4 more: one without a name is only counted. */
-const inShort = (title) => "\u201c" + cut(brief(title.replace(/^Playtest: /, "")).replace(/[.\s]+$/, ""), 70) + "\u201d";
-const pieceIn = (slug, id) => { const t = ((stateOf(slug) || { tickets: { list: [] } }).tickets.list.find((x) => x.id === id) || {}).title; return t ? inShort(t) : ""; };
+const piecesIn = (slug) => (stateOf(slug) || { tickets: { list: [] } }).tickets.list;
+/* What the tools put into a title is no part of the name: "Playtest: ", and the folder of a bug, which is a time (.claude/skills/bug/SKILL.md). */
+const itsName = (title) => title.replace(/^Playtest: /, "").replace(/^Fix \d{8}T\d{6}Z:?\s*$/, "The fix of a bug").replace(/^Fix \d{8}T\d{6}Z/, "Fix");
+/* A name is cut where its room ends, and never at a comma or a colon: "W, A, S and D hop just as the arrow keys do" was "W" then, and two pieces had one
+   name. So the "(2 of 2)" behind it stays too, as in _named in tools/whats_next.py. */
+function brief(title, most = 70) {
+  const [, name, half] = /^(.*?)[.\s]*(\(\d+ of \d+\))?$/s.exec(itsName(title));
+  return half ? cut(name, most - half.length - 1) + " " + half : cut(name, most);
+}
+/* slug: the game that it is in. Where another piece of it would read the same, the name stays whole. */
+const inShort = (title, slug) => "\u201c" + brief(title, piecesIn(slug).some((x) => itsName(x.title || "") !== itsName(title) && brief(x.title || "") === brief(title)) ? 300 : 70) + "\u201d";
+const pieceIn = (slug, id) => { const t = (piecesIn(slug).find((x) => x.id === id) || {}).title; return t ? inShort(t, slug) : ""; };
 function pieces(slug, list, most = 4) {
   const names = list.map((id) => pieceIn(slug, id)).filter(Boolean).slice(0, list.length > most ? most - 1 : most), more = list.length - names.length;
   return and([...names.map(own), ...(more ? [names.length ? more + " more" : plural(more, "piece")] : [])]);
@@ -1849,8 +1859,9 @@ const nameOf = (actor) => has(ROLES, actor) ? ROLES[actor] : capital(actor || "s
 /* The log says "human" for all that is done in a session without a role, and most agents work in the person's own
    session. So "You" does not stand beside what an agent may have done there: tickets, refusals, practice runs, worktrees. */
 const NOT_YOURS = /^(ticket|control)\.|^experiment\.(ran|applied|ticket_failed)$|^request\.(tickets_|facts_)/;
+const ofTool = (e) => e.type === "note" && !!e.ticket && e.summary.startsWith(e.ticket + ": ");  // what tools/worktree.py notes of a piece. What the person says is about the game
 const gaveUp = (e) => e.type === "ticket.moved" && e.summary.endsWith(" (given up)");  // how tools/ticket.py ends that line. It takes this from the person alone
-const who = (e) => e.actor !== "human" ? nameOf(e.actor) : (NOT_YOURS.test(e.type) && !gaveUp(e)) || e.control === "C12" ? "Studio" : "You";
+const who = (e) => e.actor !== "human" ? nameOf(e.actor) : (NOT_YOURS.test(e.type) && !gaveUp(e)) || ofTool(e) || e.control === "C12" ? "Studio" : "You";
 /* Who decided it, what and when, as the log has it. Only the person may decide. When the log has another name, this
    says so, because nobody else would notice. */
 function whose(by, did, ts) {
@@ -2397,7 +2408,7 @@ const comesToIt = () => goesOnNow() ? "The studio comes to it by itself." : "It 
 /* Who is at work, in one sentence, or "" when nobody is known to be. While the conversation rests only its agents can be. */
 function atWhat() {
   const crew = working(), on = crew.map((a) => a.project), s = crew.length === 1 && stateOf(on[0]), t = s && s.tickets.list.find((x) => x.id === crew[0].ticket);
-  if (crew.length) return [crewWords(crew), " at work", t ? [" on \u201c", own(cut(t.title, 70)), "\u201d in ", namesOf(on)] : on.some(gameOf) ? [" on ", namesOf(on)] : "", "."];
+  if (crew.length) return [crewWords(crew), " at work", t ? [" on \u201c", own(brief(t.title)), "\u201d in ", namesOf(on)] : on.some(gameOf) ? [" on ", namesOf(on)] : "", "."];
   const going = studio.games.filter((g) => goingOn(g.slug)).map((g) => g.slug);
   return going.length ? ["Claude Code is at work on ", namesOf(going), "."] : "";
 }
@@ -3011,8 +3022,6 @@ function without(g, one) {  // its picture cannot be seen: the next one stands i
 const lastOf = (g) => albumOf(g).map((one) => one.ts).sort().pop() || "";
 const largeGame = () => studio.games.filter((g) => !g.problem && lastOf(g)).sort((a, b) => lastOf(a) < lastOf(b) ? 1 : -1)[0] || null;
 const isLarge = (slug) => (largeGame() || {}).slug === slug;
-/* The words of a long title up to its first colon or comma, but not within quotation marks, and without "(1 of 2)", as _named in tools/whats_next.py does it. */
-const brief = (title) => (/^(?:"[^"]*"|(?![:,](?:\s|$)).)+/.exec(title.replace(/\s*\(\d+ of \d+\)$/, "")) || [title])[0];
 const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what ? brief(one.what) : ({ now: one.behind ? "The game" : "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
 function shotOf(g, one) {
   if (one.id === "draft") return chosenShot(g, "");
@@ -3044,7 +3053,7 @@ function inMaking(g, one) {
   if (!has(shots, key)) {
     for (const old of Object.keys(shots)) if (old.startsWith(its)) delete shots[old];
     const img = shotOf(g, one);
-    img.alt = one.what + ", as it looked " + atTime(one.at);
+    img.alt = brief(one.what) + ", as it looked " + atTime(one.at);
     shots[key] = [img, one.film ? filmOf({ ...g, picture: one.at, film: one.film }, img, its) : null];
     if (one.same && one.film) { img.hidden = true; img.dispatchEvent(new Event("error")); }  // the same picture stands below: then the film stands alone
     else img.addEventListener("error", () => without(g, one));
@@ -5128,13 +5137,32 @@ const ASKS = {
 /* C8 passes without Godot too, and its words end so then (tools/checks.py): it has tried the rules, and nobody knows yet whether the game starts. */
 const notStarted = (c) => c.id === "C8" && c.status === "pass" && c.summary.endsWith("not started in Godot");
 const asks = (c) => notStarted(c) ? "The game keeps its rules" : wordsFor(ASKS, c.id, capital(c.name));
-const checkSays = (c) => plain("", c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""));
-/* A line that a tool wrote for the studio. What it calls by a number gets its name, and its words become those of this page. Never for what a person wrote. */
-const PLAIN = [[/\(?\bC\d{1,2}\b\)? ?/g, ""], [/ \(P\d(?:, P\d)*\)/g, ""], [/\bQ-[\w-]{6,}/g, "a question"], [/\bhooks?\b/g, "a guard of the studio"],
+/* What a failed check found stands as the tool wrote it, with its numbers, its paths and the line that mends it: whoever mends it goes by exactly that, as in mendBox. */
+const checkSays = (slug, c) => { const said = c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""); return c.status === "fail" ? said : plain(slug, said); };
+/* A line that a tool wrote for the studio. What it calls by a number gets its name, and its words become those of this page. Never for what a person wrote, and
+   so nothing changes in quotation marks, nor in backticks, a path or the name of a file, for a changed command does nothing. Only a state alone in quotation marks is the tool's own word. */
+const AS_IT_IS = /`[^`]*`|"[^"\n]*"|\u201c[^\u201d\n]*\u201d|[^\s`"\u201c\u201d]+|[\s`"\u201c\u201d]/g, FIRM = /^[`"\u201c].|[\\/]|\w\.\w/;  // a word is read once: a log may have one of ten thousand letters
+const ITS_STATE = /^"(?:draft|superseded|abandoned|blocked|backlog|qa)"$/;
+const PLAIN = [[/\bgate (\w+)\b/g, (all, id) => stageNumber(id) ? "decision about stage " + stageNumber(id) : all], [/\b(\w+) gate\b/g, (all, id) => stageNumber(id) ? "decision about stage " + stageNumber(id) : all],
+  [/\(?\bC\d{1,2}\b\)? ?/g, ""], [/ \(P\d(?:, P\d)*\)/g, ""], [/\bQ-[\w-]{6,}/g, "a question"], [/\b(a|the) hook\b/gi, "$1 guard of the studio"], [/\bhooks?\b/g, "a guard of the studio"],
   [/\btickets\b/g, "pieces"], [/\bticket\b/g, "piece"], [/\bTickets\b/g, "Pieces"], [/\bTicket\b/g, "Piece"], [/\brequests\b/g, "wishes"], [/\brequest\b/g, "wish"], [/\bRequests\b/g, "Wishes"], [/\bRequest\b/g, "Wish"],
   [/\bstatic gate\b/g, "check of the code"], [/\bhuman gates?\b/g, "decision"], [/\bgates\b/g, "decisions"], [/\bgate\b/g, "decision"], [/\bslices?\b/g, "stage"], [/\bconcepts?\b/g, "idea"], [/\bspecs?\b/g, "rules"], [/\bblocked\b/g, "stuck"], [/\bsuperseded\b/g, "replaced"], [/\babandoned\b/g, "given up"], [/\bbacklog\b/g, "plan"],
-  [/\bdrafts?\b/g, "what is not finished"], [/\bverdicts?\b/g, "answer"], [/\blanded\b/g, "in the game"], [/\blanding\b/g, "going into the game"], [/\blands\b/g, "goes into the game"], [/\bworktrees?\b/g, "copy of the game"], [/\bcommitted\b/g, "saved"], [/\bcommits?\b/g, "save"], [/\btech[- ]leads?\b/gi, "planner"], [/\breviewers?\b/gi, "checker"], [/\bqa\b/gi, "tester"]];
-const plain = (slug, text) => PLAIN.reduce((said, [from, to]) => said.replace(from, to), [/\bgate (\w+)\b/g, /\b(\w+) gate\b/g].reduce((said, which) => said.replace(which, (all, id) => stageNumber(id) ? "decision about stage " + stageNumber(id) : all), text).replace(/^(?:[TRE]-\d{4,}|C\d+ [^:]*): /, "").replace(/\bT-\d{4,}\b/g, (id) => pieceIn(slug, id) || "a piece").replace(/\bR-\d{4,}\b/g, (id) => wishIn(slug, id)).replace(/\bE-\d{4,}\b/g, (id) => trialIn(slug, id)));
+  [/\b(\d+) drafts?\b/g, "$1 not finished"], [/\ba draft\b/g, "an open one"], [/\bdrafts?\b/g, "plan"], [/\bverdicts?\b/g, "answer"], [/\bha(?:s|ve) (not )?landed\b/g, "is $1in the game"], [/\blanded\b/g, "went into the game"], [/\blanding\b/g, "going into the game"], [/\blands\b/g, "goes into the game"], [/\bworktrees?\b/g, "copy of the game"], [/\bcommitted\b/g, "saved"], [/\bcommits?\b/g, "save"], [/\btech[- ]leads?\b/gi, "planner"], [/\breviewers?\b/gi, "checker"], [/\bqa\b/gi, "tester"]];
+/* A number with the name in its place, and with the word before it: "piece T-0004" is "piece \u201cThe mill\u201d", and "a piece" when nobody knows it. */
+const NAMED = [[/\b((?:(?:the|a|this) )?pieces? )?(T-\d{4,})\b/g, (slug, id) => pieceIn(slug, id) || "a piece"], [/\b((?:(?:the|a|this) )?wish(?:es)? )?(R-\d{4,})\b/g, (slug, id) => wishIn(slug, id)],
+  [/\b((?:(?:the|an|this) )?experiments? )?(E-\d{4,})\b/g, (slug, id) => trialIn(slug, id)]];
+const byName = (slug, text) => NAMED.reduce((said, [from, name]) => said.replace(from, (all, before = "", id) => { const its = name(slug, id); return its.startsWith("\u201c") ? before + its : /^(?:the|an?|this) /.test(before) ? before.trim() : its; }), text);
+function plain(slug, text) {
+  const of = /^(?:[TRE]-\d{4,})(?=: )/.exec(text), its = of ? byName(slug, of[0]) : "", words = (part) => PLAIN.reduce((said, [from, to]) => said.replace(from, to), part);
+  let out = its.startsWith("\u201c") ? its + ": " : "", loose = "";
+  const free = () => { out += byName(slug, words(loose)); loose = ""; };
+  for (const [part] of text.slice(of ? of[0].length + 2 : 0).replace(/^C\d+ [^:]*: /, "").matchAll(AS_IT_IS)) {
+    if (ITS_STATE.test(part) || !FIRM.test(part)) loose += part;
+    else { free(); out += part; }
+  }
+  free();
+  return out;
+}
 /* These checks look at records that the page reads as well. When one of those is damaged by now, the check's last yes is
    older than the damage: it does not stand under "Checked" any more. */
 const READS = { C25: "requests", C27: "experiments", C28: "map" };
@@ -5261,10 +5289,10 @@ function gateCard({ w, shows }) {
         listed(slug) ? el("div", "texts", brief ? fold : el("p", "soft", s ? "Nothing was written down for this decision." :
           "The files of this game cannot be read, so what was written down for this decision and the parts of this stage cannot be shown.")) : null),
       s ? el("div", "col",
-        seenBox("Checked", at ? timed("", () => "last run " + atTime(at)) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
+        seenBox("Checked", at ? timed("", () => "last run " + atTime(at)) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(slug, c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
           ran.length > 2 ? tick(true, (ran.length === controls.length ? "All " : "") + ran.length + " checks passed", el("small", "", ran.map(name).join(". ") + ".")) : ran.map((c) => tick(true, name(c)))],
           [ran.some(notStarted) ? tick(null, "Whether the game starts in its window") : null, old.map((c) => tick(null, name(c), el("small", "", timed("", () => "Passed " + atTime(c.ts)), ", but a file is damaged now."))),
-            not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
+            not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(slug, c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
         s.map.problems.length ? part("The parts of this stage", damage("card/" + slug, slug, "They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
             el("ul", "parts-of", rows.map((r) => el("li", r.needed === "yes" ? "" : "off", el("span", "", r.title), stateChip(r)))), halfKnown(s) ? damage("card/" + slug, slug, MAY_BE_FURTHER) : null, el("p", "soft small", "You can also say yes while some are unfinished.")) : null) : null,
@@ -7214,7 +7242,7 @@ section("health", () => { const s = state(); return s && { slug: selected, check
       el("p", "", v === VERDICT.PASS && checks.controls.some(notStarted) ? "Every check passed, but none of them started the game itself. Run the checks again to see whether it starts." : v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
     lost ? el("p", "soft small f", plural(lost, "line") + " of this computer's own log cannot be read (" + file + "), so a check may be missing here. None of your decisions is in that file.") : null,
     v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", old.includes(c.id) ? chip("later", "i-skip", "Older") : chip(...wordsFor(CHECK_CHIP, c.status, ["bad", "i-cross", capital(c.status)])),
-      el("div", "", el("b", "", asks(c)), (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), old.includes(c.id) ? el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now.") : c.summary ? el("small", "", longText("span", "", checkSays(c), "check/" + slug + "/" + c.id)) : null)))) : null,
+      el("div", "", el("b", "", asks(c)), (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), old.includes(c.id) ? el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now.") : c.summary ? el("small", "", longText("span", "", checkSays(slug, c), "check/" + slug + "/" + c.id)) : null)))) : null,
     checks.runs.length ? [el("h4", "runs-h", "Last runs, oldest first"), el("ol", "runs num", checks.runs.map((r) => {
       const li = el("li", r.verdict, icon(VERDICT[r.verdict][0], 12), when(r.ts) || "?", el("span", "sr", OVERALL[r.verdict]));
       li.title = OVERALL[r.verdict];
@@ -7228,17 +7256,21 @@ section("health", () => { const s = state(); return s && { slug: selected, check
 /* The log calls everything by its number or its id. Here it gets the name that it has on this page. What the log says beside that is for the studio:
    of a kind that is not in this table stands its line, without the numbers in it. f holds the facts of the event: studio_view._FACTS. */
 const MOVED = { backlog: "is planned", ready: "can be built", building: "is being built", review: "is being checked", qa: "is being tested", done: "is done", blocked: "got stuck" };
-const thatPiece = (e, f) => f.title ? inShort(f.title) : pieceIn(e.project, e.ticket) || "A piece";
+const thatPiece = (e, f) => f.title ? inShort(f.title, e.project) : pieceIn(e.project, e.ticket) || "A piece";
 const DECIDED = { approve: "Approved stage ", reject: "Sent back stage ", kill: "Stopped the game at stage " };
 const MARKED = { yes: "needed", no: "not needed", later: "decide later" };
 const because = (text) => text ? ": " + text : "";
 const afterIt = (e) => e.summary.replace(/^(?:T|R|E)-\d{4,}:? */, "");  // what the line says behind its number
 const itsNumber = (e) => (/^(?:T|R|E)-\d{4,}/.exec(e.summary) || [""])[0];
-const thatWish = (e) => wishIn(e.project, itsNumber(e)), thatTrial = (e) => trialIn(e.project, itsNumber(e));
+const thatWish = (e) => wishIn(e.project, itsNumber(e)).replace(/^(?=\u201c)/, "the wish ").replace(/^this wish$/, "a wish"), thatTrial = (e) => trialIn(e.project, itsNumber(e));
+/* The bug of such a line, in the words of whoever reported it, as long as the log's newest lines have them. */
+const thatBug = (e) => { const name = (/^\d{8}T\d{6}Z/.exec(e.summary) || [""])[0], told = name && ((stateOf(e.project) || {}).recent || []).find((one) => one.type === "bug.reported" && one.summary.startsWith(name + ": ")); return told ? bugWords(told) : "a bug that you reported"; };
+/* What somebody said stands as they said it. Only what the studio writes in front of it goes: the folder of the moment, and where they said it (.claude/skills/playtest/SKILL.md). */
+const theirNote = (e) => { const after = /^playtest notes(?: (E-\d{4,})\/(\w+))?: /.exec(e.summary); return after ? "After playing" + (after[1] ? " version " + after[2] + " of " + trialIn(e.project, after[1]) : "") + ": " + e.summary.slice(after[0].length) : bugWords(e); };
 const TELL = {
   "project.created": (e, f) => "A new game was begun" + because(f.title),
   "map.created": () => "Its map was made",
-  "ticket.created": (e) => "A new piece of work: " + afterIt(e),
+  "ticket.created": (e) => (/^T-\d+: Playtest: /.test(e.summary) ? "For you to play once it is built: " : "A new piece of work: ") + itsName(afterIt(e)),
   "ticket.copied": (e, f) => thatPiece(e, f) + " has a copy of the game for itself now, to be built in",
   "ticket.saved": (e, f) => "A step of " + thatPiece(e, f).replace(/^A piece$/, "a piece") + " was saved",
   "ticket.verified": (e, f) => "Says yes to " + thatPiece(e, f).replace(/^A piece$/, "a piece"),
@@ -7246,28 +7278,30 @@ const TELL = {
   "ticket.tried": (e, f) => thatPiece(e, f) + ": its rules hold, and three stand-ins have played it",
   "ticket.more_steps": (e, f) => thatPiece(e, f) + " may take as many steps again",
   "control.blocked": (e, f) => / has used \d+ tool calls/.test(e.summary) ? thatPiece({ ...e, ticket: e.ticket || (/\bT-\d{4,}\b/.exec(e.summary) || [""])[0] }, f) + " has used up the steps that one piece may take" : "One of the studio's own rules stopped a step",
-  "note": (e, f) => /^review verdict: /.test(e.summary) ? (/^review verdict: approve/.test(e.summary) ? "Read through and found good: " : "Read through, and something has to change: ") + thatPiece(e, f).replace(/^A piece$/, "a piece") : plain(e.project, e.summary),
+  "note": (e, f) => { const judged = /^(?:review|(QA)) verdict: (approve|yes)?/.exec(e.summary); return judged ? (judged[1] ? "Tested" : "Read through") + (judged[2] ? " and found good: " : ", and something has to change: ") + thatPiece(e, f).replace(/^A piece$/, "a piece") : e.actor === "human" && !ofTool(e) ? theirNote(e) : plain(e.project, e.summary); },
   "request.created": (e) => { const r = requestOf(e.project, itsNumber(e)); return (r && r.offer ? "An idea of the studio: " : "Your wish was written down: ") + afterIt(e); },
-  "request.rejected": (e, f) => "Said no to the wish " + thatWish(e) + because(f.reason),
+  "request.rejected": (e, f) => "Said no to " + thatWish(e) + because(f.reason),
   "request.superseded": (e) => "A newer wish took the place of " + thatWish(e),
   "experiment.created": (e) => "An experiment was planned: " + afterIt(e),
   "experiment.abandoned": (e) => "Gave up the experiment " + thatTrial(e) + because(e.summary.replace(/^E-\d+ abandoned: /, "")),
   "studio.updated": () => "Brought in a newer studio",
   "gate.requested": (e, f) => stageNumber(f.gate) && "Asked for your decision about stage " + stageNumber(f.gate),
-  "gate.decided": (e, f) => stageNumber(f.gate) && has(DECIDED, f.decision) && DECIDED[f.decision] + stageNumber(f.gate) + because(f.note),
+  "gate.decided": (e, f) => stageNumber(f.gate) && has(DECIDED, f.decision) && DECIDED[f.decision] + stageNumber(f.gate) + because(f.note) || e.summary.replace(/^[^(]*/, (ours) => plain(e.project, ours)),  // in brackets stands what the person wrote
   "ticket.moved": (e, f) => has(MOVED, f.to) && thatPiece(e, f) + " " + (gaveUp(e) ? "was given up" : MOVED[f.to]),
   "bug.reported": (e) => "Bug: " + bugWords(e),
+  "bug.reproduced": (e) => "Saw it happen too: " + thatBug(e),
+  "bug.fixed": (e) => "Mended: " + thatBug(e),
   "map.marked": (e, f) => partOf(e) && has(MARKED, f.needed) && partOf(e) + ": " + MARKED[f.needed] + (f.reason ? ", " + f.reason : ""),
   "map.done": (e, f) => partOf(e) && stageNumber(f.stage) && partOf(e) + ": done for stage " + stageNumber(f.stage),
   "map.reopened": (e) => partOf(e) && partOf(e) + ": open again",
-  "request.approved": (e) => (/ begun at once/.test(e.summary) ? "Begun at once, as you said it: " : "Said yes to the wish ") + thatWish(e),
+  "request.approved": (e) => (/ begun at once/.test(e.summary) ? "Begun at once, as you said it: " : "Said yes to ") + thatWish(e),
   "experiment.approved": (e, f) => f.experiment && "Said yes to the plan of " + trialIn(e.project, f.experiment),
   "experiment.ran": (e, f) => f.experiment && capital(trialIn(e.project, f.experiment)) + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && capital(trialIn(e.project, f.experiment)) + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),
   "experiment.applied": (e, f) => f.experiment && f.variant && capital(trialIn(e.project, f.experiment)) + ": version " + f.variant + " is in the game now",
   "question.asked": (e) => nameless(e.project, e.summary),
   "question.answered": (e) => nameless(e.project, e.summary),
-  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + inCopy(e, f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(plain(e.project, e.summary.replace(/^[^:]*: /, ""))),
+  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + inCopy(e, f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(checkSays(e.project, { ...e, id: "", summary: e.summary.replace(/^[^:]*: /, "") })),
 };
 /* A yes that was given in an answer is in the line of that answer. */
 const once = (events) => events.filter((e) => !(e.type === "gate.decided" && e.summary.includes(" gate, in the answer to Q-") && events.some((a) => a.type === "question.answered" && a.project === e.project && a.ts > e.ts)));
