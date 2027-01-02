@@ -458,7 +458,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 
 | Type | Written by | When | `data` |
 |------|------------|------|--------|
-| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id` |
+| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id`, `wrote`: the files that it wrote in a ticket's copy, from the folder of the copy on, as far as `hooks/shell_guard.py` can read a command, with `*` for what nobody knows before it runs |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
