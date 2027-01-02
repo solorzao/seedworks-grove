@@ -2006,7 +2006,7 @@ function playtests(slug) {
   const lost = damagedTickets(s).map((p) => p.split(":")[0]).filter((id) => /^T-\d+$/.test(id) && !known.includes(id));
   const torn = (x) => damagedTickets(s).some((p) => p.startsWith(x.id + ":"));  // two versions of it may be in one file, and each has a stage of its own
   return s.stopped ? [] : s.tickets.list.filter((t) => t.kind === "playtest" && ["backlog", "ready", ...BEGUN].includes(t.stage)).map((t) => {
-    const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest"), r = requestOf(slug, t.request_ref);
+    const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest" && !x.left_of), r = requestOf(slug, t.request_ref);
     const unread = r ? r.tickets.filter((id) => !all.some((x) => x.id === id)) : lost;
     return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x) && !torn(x)), ...[...wish.filter(torn).map((x) => x.id), ...unread].map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];
   });
@@ -2599,7 +2599,7 @@ function somethingNew(g, next) {
 const whyStopped = (one) => ({ asked: "it waits for your answer", steps: "it needs more work than a piece may take" }[one.stopped] || "something is in its way");
 /* How far a piece is that is being made now: since when, and who has sent it back. */
 const howFar = (one, took) => [when(one.since) ? "since " + when(one.since) : "", one.stopped ? whyStopped(one) : one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
-  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : "", !one.stopped && took.length && one.minutes > middleOf(took) ? "this one takes longer than most" : "", one.whole ? "it is a large one: " + one.whole : ""].filter(Boolean).join("; ");
+  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : "", !one.stopped && took.length && one.minutes > middleOf(took) ? "this one takes longer than most" : "", one.whole ? "it is a large one: " + one.whole : "", (one.left || []).length ? "it puts right: " + one.left.join("; ") : ""].filter(Boolean).join("; ");
 /* To go on with a piece that stands under "Being made now" comes not after it. */
 const isToldAbove = (x) => x.kind === "carry-on" && isAtIt(x.project) && x.ids.every((id) => ((gameOf(x.project) || {}).making || []).some((one) => one.id === id && !one.stopped));
 const NO_PIECE = ["save", "newer"];  // what the studio does for itself
@@ -7221,7 +7221,7 @@ const TELL = {
   "ticket.copied": (e, f) => thatPiece(e, f) + " has a copy of the game for itself now, to be built in",
   "ticket.saved": (e, f) => "A step of " + thatPiece(e, f).replace(/^A piece$/, "a piece") + " was saved",
   "ticket.verified": (e, f) => "Says yes to " + thatPiece(e, f).replace(/^A piece$/, "a piece"),
-  "ticket.landed": (e, f) => thatPiece(e, f) + " is in the game now",
+  "ticket.landed": (e, f) => thatPiece(e, f) + " is in the game now" + (f.left ? ". What is small and still missing in it comes next" : ""),
   "ticket.tried": (e, f) => thatPiece(e, f) + ": its rules hold, and three stand-ins have played it",
   "ticket.more_steps": (e, f) => thatPiece(e, f) + " may take as many steps again",
   "control.blocked": (e, f) => / has used \d+ tool calls/.test(e.summary) ? thatPiece({ ...e, ticket: e.ticket || (/\bT-\d{4,}\b/.exec(e.summary) || [""])[0] }, f) + " has used up the steps that one piece may take" : "One of the studio's own rules stopped a step",
