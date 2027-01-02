@@ -276,7 +276,7 @@ float meets(inout Photo on, Photo next, float w) {
         private const string Thing = @"
   float of = -1.0, turns = 0.0, again = 0.0; vec2 p = vec2(q.x, -q.y); // a picture has its rows from the top
   if (what == 1.0) { of = PLASTER; turns = 2.4; again = 0.6; }
-  else if (what == 2.0) of = STONE;
+  else if (what == 2.0 && grown > 0.0) of = STONE;
   else if (what == 3.0) { of = TILES; p = vec2(onto.z, onto.x * sign(-(dFdx(there.y) * dFdx(onto.x) + dFdy(there.y) * dFdy(onto.x)) + 1e-9)); }
   else if (what == 4.0) { of = PLANKS; float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y; p = vec2(onto.x + onto.y + onto.z - along, along); }
   else if (what == 15.0) { of = BARK; p = vec2(atan(onto.x, onto.z) * 0.15915 * 2.0, -onto.y * 1.6); }

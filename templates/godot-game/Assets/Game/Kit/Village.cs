@@ -18,7 +18,8 @@ namespace Game.Runtime
         private static readonly Color[] Walls = { new Color("f3e7d3"), new Color("e9d2ae"), new Color("f0d9cf"), new Color("cfdde0"), new Color("dfe3c8"), new Color("e7b98f") };
         private static readonly Color[] Roofs = { new Color("b5553f"), new Color("8a4a44"), new Color("5b6b80"), new Color("a86a3d"), new Color("6a5a68") };
         private static readonly Color[] Shutters = { new Color("3f7a86"), new Color("7a9a5b"), new Color("b04a42"), new Color("47598a"), new Color("d29a3a") };
-        private static readonly Color Stone = new Color("a9a398"), Wood = new Color("8a6244"), Cream = new Color("fbf4e4"), Pane = new Color("7f9fb5"), Green = new Color("6f9a4e");
+        internal static readonly Color Stone = new Color("a9a398");
+        private static readonly Color Wood = new Color("8a6244"), Cream = new Color("fbf4e4"), Pane = new Color("7f9fb5"), Green = new Color("6f9a4e");
 
         /// <summary>A house with a door, windows that shine at night, and smoke. The model itself is made by HouseModel: more of them can be put into one.</summary>
         public Node3D House(Vector3 at, float turn, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null, float deep = 0f, float? door = null)

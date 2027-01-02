@@ -26,8 +26,10 @@ namespace Game.Runtime
 
         private void Remember(Vector3 at, Color color)
         {
-            Made what = Is != Made.Guessed ? Is : Guess(color); Photos.Used |= 1 << (int)what;
-            _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : 0.1f * _grain)); // half: somebody wears it
+            Made what = Is != Made.Guessed ? Is : Guess(color);
+            bool wall = what != Made.Stone || Is == Made.Stone || Near(color, Space.Stone); // a wall has the colour of the kit's stone. Everything else that is grey stays painted: it may be a sail
+            if (wall) Photos.Used |= 1 << (int)what;
+            _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : wall ? 0.1f * _grain : 0f)); // half: somebody wears it
             if (_hang is not Vector4 hang) return;
             while (_hangs.Count < _made.Count - 4) _hangs.Add(0f);
             _hangs.Add(hang.X); _hangs.Add(hang.Y); _hangs.Add(hang.Z); _hangs.Add(hang.W);
@@ -345,7 +347,7 @@ void fragment() { ALBEDO = heaven(normalize(way), true); }"; } }
 
         private static string TrueAbove { get { return @"shader_type sky; uniform float strong = 1.0;
 " + Noise + Rough_ + Air_ + @"
-void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * vec3(0.3, 0.27, 0.22)) / strong; }"; } }
+void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * mix(vec3(0.75), vec3(0.3, 0.27, 0.22), smoothstep(0.0, 0.5, -d.y))) / strong; }"; } }
 
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
@@ -413,6 +415,7 @@ void fragment() {
             PaintedShader.Code = TruePainted; SoftShader.Code = TrueSoft; GroundShader.Code = TrueGround; CobbleShader.Code = TrueCobble; SkyShader.Code = TrueHeaven; SeaShader.Code = TrueSea;
             Smokes.Shader.Code = Smokes.Shader.Code.Replace("vec3(0.86, 0.85, 0.84) * seen.rgb * lit; ALPHA = seen.a * there;", "vec3(0.5, 0.5, 0.51) * seen.rgb * mix(vec3(dot(lit, vec3(0.34))), lit, 0.3); ALPHA = seen.a * there * 0.6;"); // grey, whatever the hour
             FallShader.Code = FallShader.Code.Replace("alpha = 0.42 * 0.006 / thin + 0.1;", "alpha = 0.16 * 0.006 / thin + 0.05;"); // one hardly sees rain, one sees what it wets
+            FallShader.Code = Billows(FallShader.Code);
             _above = new ShaderMaterial { Shader = new Shader { Code = TrueAbove } };
             Crown.Shader.Code = TrueCrown; Crown.SetShaderParameter(TwigsName, _twigs ??= Twigs()); Goes(Crown); HaloShader.Code = TrueHalo;
             _uneven ??= Uneven();
@@ -436,6 +439,19 @@ void fragment() {
             return one;
         }
 
+        /// <summary>Mist in a valley reaches as far as one sees, in long billows that are soft where they touch a slope: its top is no line on the hills.</summary>
+        private static string Billows(string code)
+        {
+            if (!code.Contains("sampler2D behind")) foreach ((string was, string now) in new[] { // once: a scene that begins anew comes here again
+                ("uniform int kind; uniform vec3 eye;", "uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable; uniform int kind; uniform vec3 eye;"),
+                ("box = vec3(150.0, 1.0, 150.0);", "box = vec3(420.0, 1.0, 420.0);"),
+                ("p.y = max(level + (r.y - 0.5) * 2.0 +", "p.y = max(level + (r.y - 0.4) * 5.0 +"),
+                ("size = 11.0 + 9.0 * r.x; b *= 0.22; alpha = 0.6; show *= smoothstep(6.0, 22.0, far) * smoothstep(level + 3.0, level - 1.0, ground(p.xz));", "size = 20.0 + 26.0 * r.x; b *= 0.2; alpha = 0.66; show *= smoothstep(16.0, 50.0, far) * smoothstep(level + 4.0, level, ground(p.xz));"),
+                ("ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2", "if (kind == 4) { vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(behind, SCREEN_UV, 0.0).r, 1.0); there *= smoothstep(0.0, 12.0, VERTEX.z - back.z / back.w); }\n  ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2") })
+                code = code.Replace(was, now);
+            return code;
+        }
+
         /// <summary>After each Hour: the sun as the air lets it through, the sky, and an eye that is used to the dark.</summary>
         internal void Light(Vector3 from, float dark)
         {
@@ -454,6 +470,18 @@ void fragment() {
             Air.GlowEnabled = true; Air.GlowHdrThreshold = 1.4f; Air.GlowIntensity = 0.5f; Air.GlowBloom = 0.02f; Air.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight;
             if (Style.Now.Small) { Sun.LightEnergy = night ? 0.12f : 3f; Sun.LightColor = night ? Sun.LightColor : new Color(1f, 0.94f, 0.85f); Air.FogEnabled = false; }
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
+        }
+
+        /// <summary>The colour of the sky just above its edge and beside the sun, without its clouds: the same sum as in heaven().</summary>
+        private static Color Faraway(Vector3 sun)
+        {
+            float day = Mathf.SmoothStep(-0.16f, 0.12f, sun.Y), through = 1f / (Mathf.Max(0f, sun.Y) + 0.035f), long_ = 1f / (0.06f + 0.06f * Mathf.Exp(-0.54f) + 0.006f), haze = 1f - Mathf.Exp(-0.028f * long_);
+            float One(float thick, float blue, float night)
+            {
+                float light = Mathf.Exp(-(thick + 0.035f) * Mathf.Min(38f, through)) * 20f * day, lost = 1f - Mathf.Exp(-0.9f * thick * long_);
+                return lost * (light * 0.045f + blue * day) * (1f - 0.3f * haze) + light * haze * 0.031f + night * (0.55f + lost * 1.3f) * (1f - 0.5f * day);
+            }
+            return new Color(One(0.053f, 0.1f, 0.0045f), One(0.118f, 0.15f, 0.009f), One(0.27f, 0.27f, 0.022f));
         }
 
         /// <summary>Rain makes stone dark and the street shine, sooner than it dries again.</summary>

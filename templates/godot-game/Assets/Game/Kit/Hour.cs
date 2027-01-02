@@ -45,15 +45,18 @@ void fragment() { float there = max(0.0, 1.0 - length(UV * 2.0 - 1.0)); ALBEDO =
         // As real as it gets the shine is in the air around the lamp: as much of it is seen as lies between there and what stands behind, and who stands before it stays clear.
         private const string TrueHalo = @"shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled, skip_vertex_transform;
 uniform sampler2D deep : hint_depth_texture, filter_nearest, repeat_disable;
-varying flat vec3 c; varying flat vec4 lamp;
+varying flat vec3 c; varying flat vec4 lamp; varying flat vec2 how;
 void vertex() {
-  lamp = vec4((VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz, MODEL_MATRIX[1].x * 1.25); c = MODEL_MATRIX[0].xyz * smoothstep(0.5, 3.0, -lamp.z);
+  lamp = vec4((VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz, MODEL_MATRIX[1].x * 1.6); c = MODEL_MATRIX[0].xyz * smoothstep(0.5, 3.0, -lamp.z);
+  how = vec2(max(0.13, 2.6 * length(lamp.xyz) / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)), MODEL_MATRIX[1].y); // how large its glass is, and never smaller than a point of the picture. How hazy the air is
   VERTEX = lamp.xyz + vec3(VERTEX.xy * lamp.w * 1.15, 0.0); NORMAL = vec3(0.0, 0.0, 1.0);
 }
 void fragment() {
   vec3 to = normalize(VERTEX); vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(deep, SCREEN_UV, 0.0).r, 1.0);
-  float near = dot(lamp.xyz, to), beside = dot(lamp.xyz, lamp.xyz) - near * near, all = lamp.w * lamp.w, soft = 0.1 * lamp.w, h = sqrt(max(0.0, beside) + soft * soft), half_ = sqrt(max(0.0, all - beside)), edge_ = max(0.0, 1.0 - beside / all);
-  float behind = clamp(length(p.xyz / p.w) - near, -0.12 * half_, half_); ALBEDO = c * 0.6 * soft / h * (atan(behind / h) + atan(0.12 * half_ / h)) * edge_ * edge_;
+  float near = dot(lamp.xyz, to), beside = max(0.0, dot(lamp.xyz, lamp.xyz) - near * near), all = lamp.w * lamp.w, edge_ = max(0.0, 1.0 - beside / all), behind = length(p.xyz / p.w) - near;
+  float glass = 1.0 + beside / (how.x * how.x), half_ = sqrt(max(0.0, all - beside)), h = sqrt(beside + 0.04); glass = 3.0 * smoothstep(-0.3, -0.1, behind) / (glass * glass);
+  float air = 0.35 / h * exp(-1.1 * h) * (atan(clamp(behind, -0.12 * half_, half_) / h) + atan(0.12 * half_ / h)); // it thins out with the distance from the lamp, and ends nowhere
+  ALBEDO = c * (glass + how.y * air) * edge_ * edge_;
 }";
         private static readonly Shader SkyShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
 uniform vec3 top : source_color; uniform vec3 edge : source_color; uniform vec3 shine : source_color; uniform vec3 cloud : source_color;
@@ -148,6 +151,7 @@ void fragment() {
             Air.AmbientLightColor = all; Air.AmbientLightEnergy = _airy = much; Air.FogLightColor = edge; Air.BackgroundColor = edge;
 
             Color lit = light.SrgbToLinear() * strong * 0.62f + all.SrgbToLinear() * much;
+            if (_above != null) { Color far = Faraway(sun); lit = (far / Mathf.Max(0.001f, far.Luminance)).Lerp(Colors.White, 0.3f) * lit.Luminance; Air.FogLightColor = (far / Mathf.Max(far.R, Mathf.Max(far.G, far.B))).LinearToSrgb(); } // mist has the colour of the sky at its edge
             Vector3 painted = (from + Vector3.Up * 0.5f).Normalized();
             float shades = Mathf.Lerp(0.85f * Mathf.Min(1f, strong), 0.4f, Dark);
             Color rim = edge.SrgbToLinear() * Mathf.Lerp(0.32f, 0.55f, Dark);
@@ -204,11 +208,13 @@ void fragment() {
             foreach ((OmniLight3D lamp, float strong) in _lamps) { lamp.LightEnergy = strong * Dark; lamp.Visible = Dark > 0.02f; }
         }
 
+        private static float Wider { get { return Style.Now.Real ? 1.5f : 1f; } } // the light of a real lamp ends more gently
+
         /// <summary>A lamp in the scene, that lights what is within so many metres of it. Once there is an Hour it is lit by itself as it gets dark.
         /// As many as you like, but not more than eight within reach of each other.</summary>
         public OmniLight3D Lamp(Vector3 at, float far, Color color, float strong = 2f, Node3D under = null)
         {
-            OmniLight3D made = new OmniLight3D { Position = at, OmniRange = far, LightColor = color, LightEnergy = strong,
+            OmniLight3D made = new OmniLight3D { Position = at, OmniRange = far * Wider, LightColor = color, LightEnergy = strong,
                 DistanceFadeEnabled = true, DistanceFadeBegin = 90f + far, DistanceFadeLength = 30f };
             (under ?? this).AddChild(made);
             _lamps.Add((made, strong)); _stale = true;
@@ -219,6 +225,7 @@ void fragment() {
         private void Moves()
         {
             if (_stale && _hour >= 0f) Hour(_hour); // something was made since
+            if (_above != null) Air.FogAerialPerspective = 0.9f; // whatever a scene says of its mist: as real as it gets, that has the colour of the sky behind it
             Vector3 eye = Camera.GlobalPosition;
             Vector3 ahead = eye - Camera.GlobalBasis.Z * Meadow * 0.3f; // most of the meadow lies where it is seen
             foreach (ShaderMaterial one in _meadows) one.SetShaderParameter(EyeName, ahead);
@@ -244,6 +251,15 @@ void fragment() {
             Halos();
         }
 
+        /// <summary>How much haze is in the air there, which is what a lamp can light: nearly nothing on a clear evening, and 1 in thick mist.</summary>
+        private float Hazy(Vector3 at)
+        {
+            float all = 30f * Air.FogDensity / Mathf.Max(1f, Air.FogDepthEnd) + 0.5f * (_falls[Drops]?.Much ?? 0f);
+            if (_falls[Mists] is Falling mist) all += 0.6f * mist.Much * (1f - Mathf.SmoothStep(mist.Level, mist.Level + 3f, at.Y));
+            if (Air.FogHeightDensity > 0f) all += 1f - Mathf.Exp(Mathf.Min(0f, (at.Y - Air.FogHeight) * Air.FogHeightDensity));
+            return Mathf.Clamp(all, 0.05f, 1f);
+        }
+
         /// <summary>A soft shine in the air around the nearest lamps.</summary>
         private void Halos()
         {
@@ -259,8 +275,9 @@ void fragment() {
             {
                 (OmniLight3D lamp, float strong) = _lamps[i];
                 if (!lamp.IsVisibleInTree() || lamp.LightEnergy < 0.02f) continue;
-                Color color = lamp.LightColor.SrgbToLinear() * lamp.LightEnergy * 0.3f;
-                _halos.SetInstanceTransform(many++, new Transform3D(new Basis(new Vector3(color.R, color.G, color.B), new Vector3(0.5f + lamp.OmniRange * 0.28f, 1f, 0f), Vector3.Back), lamp.GlobalPosition));
+                Color color = lamp.LightColor.SrgbToLinear() * lamp.LightEnergy * 0.3f; Vector3 at = lamp.GlobalPosition;
+                if (Style.Now.Real && Air.FogEnabled) color *= 1f - 0.8f * Mathf.Min(1f, Air.FogDensity * Mathf.SmoothStep(Air.FogDepthBegin, Mathf.Max(Air.FogDepthBegin + 1f, Air.FogDepthEnd), at.DistanceTo(Camera.GlobalPosition))); // what mist swallows
+                _halos.SetInstanceTransform(many++, new Transform3D(new Basis(new Vector3(color.R, color.G, color.B), new Vector3(0.5f + lamp.OmniRange * 0.28f / Wider, Style.Now.Real ? Hazy(at) : 1f, 0f), Vector3.Back), at));
             }
             _halos.VisibleInstanceCount = many;
         }

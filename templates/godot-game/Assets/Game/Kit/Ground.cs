@@ -268,7 +268,7 @@ void fragment() {
             if (_land != null && _firs.TryGetValue(mesh, out Color needles))
             {
                 foreach (Spot place in places.All) Needles(new Vector3(place.X, 0f, place.Z) * 0.001f, 1.4f + 0.02f * place.Size);
-                if (places.All.Length >= 60) Afar(places, needles);
+                if (places.All.Length >= 30) Afar(places, needles);
             }
             if (mesh.GetAabb().Size.Y > 1.2f) mesh = Coarser(mesh); // small flowers would lose their blossoms first, and a field its colour
             Dictionary<(int, int), List<Transform3D>> pieces = new Dictionary<(int, int), List<Transform3D>>();
@@ -400,10 +400,11 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         /// It costs the same on an island of any size.</summary>
         public void Grass(Color grass, Color? flower = null)
         {
-            if (Style.Now.Real) { GrassShader.Code = TrueGrass; grass = Photos.HalfWay("grass", grass, 0.42f, 0.12f); }
+            if (Style.Now.Real) GrassShader.Code = TrueGrass;
+            grass = Photos.HalfWay("grass", grass, 0.42f, 0.12f);
             Meadows(grass, grass, !Style.Now.Real ? 9000 : Modest ? 14000 : 42000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
-            if (Style.Now.Real) Sticks(Modest ? 900 : 2600);
+            if (Style.Now.Real) Sticks(Modest ? 700 : 1800);
         }
 
         private void Meadows(Color grass, Color flower, int count, int blossoms)
@@ -512,9 +513,10 @@ float clears(vec3 v, vec3 h, vec3 up, vec2 at) {
   return gone * 1.02 - fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))); }
 float torn(vec3 p) { return 0.5 + 0.25 * sin(p.x * 3.1 + 2.0 * sin(p.y * 2.3 + p.z)) + 0.25 * sin(p.y * 4.7 + p.z * 3.9 + 2.0 * sin(p.x * 2.9)); }
 ";
-        // As real as it gets nothing may consist of dots: there the opening has an edge, ragged as where plaster has come off, and the trees part (Foliage.cs).
+        // As real as it gets nothing may consist of dots: there the opening has an edge, a little ragged, and the trees part (Foliage.cs). It is only as wide as somebody, and begins at
+        // the knee: of a stone in the grass or a post beside one no half may be left.
         private static string Clear { get { return "if (!IN_SHADOW_PASS && her.w > 0.0 && clears(VERTEX, (VIEW_MATRIX * vec4(her.xyz, 1.0)).xyz, VIEW_MATRIX[1].xyz, " + (Style.Now.Real
-            ? "vec2(0.0)) > 0.35 + 0.5 * torn((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) discard;" : "FRAGCOORD.xy) > 0.0) discard;"); } }
+            ? "vec2(0.0)) > 0.86 + 0.12 * torn((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) && (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y > her.y - 0.3) discard;" : "FRAGCOORD.xy) > 0.0) discard;"); } }
         private static readonly StringName HerName = "her", LensName = "lens", SolidName = "solid";
         private const float Person = 1.5f; // so many metres high, a child and a grown one
         private float _clear;
