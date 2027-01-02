@@ -233,6 +233,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
             foreach (Game.Sim.Land.Course lake in _land.Lakes)
             {
                 List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
+                List<Color> still = Style.Now.Real ? new List<Color>() : null; // black says to the shader that this is a lake: no surf comes in, and the bank stands in it
                 List<int> corners = new List<int>();
                 float cell = _land.Cell / 1000f, half = _land.Wide / 2000f;
                 int Of(int at) { return Math.Clamp((at + _land.Wide / 2) / _land.Cell, 0, _land.Cells); }
@@ -242,10 +243,10 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                     {
                         if (!(Wet(i, j) || Wet(i + 1, j) || Wet(i, j + 1) || Wet(i + 1, j + 1))) continue;
                         int first = points.Count;
-                        for (int k = 0; k < 4; k++) { points.Add(new Vector3((i + k % 2) * cell - half, lake.High[0] / 1000f, (j + k / 2) * cell - half)); normals.Add(Vector3.Up); }
+                        for (int k = 0; k < 4; k++) { points.Add(new Vector3((i + k % 2) * cell - half, lake.High[0] / 1000f, (j + k / 2) * cell - half)); normals.Add(Vector3.Up); still?.Add(Colors.Black); }
                         corners.AddRange(new[] { first, first + 1, first + 3, first, first + 3, first + 2 });
                     }
-                if (corners.Count > 0) Put(Shape(points, normals, null, corners), _sea, Vector3.Zero, null, false);
+                if (corners.Count > 0) Put(Shape(points, normals, still, corners), _sea, Vector3.Zero, null, false);
             }
             foreach (Game.Sim.Land.Course river in _land.Rivers) Ribbon(river);
         }
@@ -280,13 +281,14 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
                 inside = still ? inside + 1 : 0;
                 int left = 0; while (still && left < 12 && i + left < line.Count && line[i + left].Still) left++; // it begins a little before it leaves a lake
                 if (inside > 9 && left >= 10 || inside > 9 && i + left >= line.Count) { open = false; continue; }
-                gone += 2f / (1f + 5f * Mathf.Clamp(falls, 0f, 0.5f)); // where it is fast, its waves are drawn out
+                // where it is fast, its waves are drawn out; as real as it gets they keep their size, and metres are metres
+                gone += Style.Now.Real ? new Vector2(at.X - line[Math.Max(0, i - 2)].At.X, at.Z - line[Math.Max(0, i - 2)].At.Z).Length() : 2f / (1f + 5f * Mathf.Clamp(falls, 0f, 0.5f));
                 int first = points.Count;
                 for (int k = 0; k <= Across; k++)
                 {
                     float beside = (k / (float)Across * 2f - 1f) * wide;
                     points.Add(at + new Vector3(-way.Z, 0f, way.X) * beside); normals.Add(Vector3.Up); ways.Add(new Vector2(beside, gone));
-                    colors.Add(new Color(Mathf.Clamp(falls * 4f - 0.1f, 0f, 1f), way.X * 0.5f + 0.5f, way.Z * 0.5f + 0.5f, quiet));
+                    colors.Add(new Color(Style.Now.Real ? Mathf.Clamp(falls * 2f - 0.06f, 0f, 1f) : Mathf.Clamp(falls * 4f - 0.1f, 0f, 1f), way.X * 0.5f + 0.5f, way.Z * 0.5f + 0.5f, quiet));
                 }
                 if (open)
                     for (int k = 0; k < Across; k++)

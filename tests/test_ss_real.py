@@ -32,6 +32,7 @@ namespace Game.Runtime
         private Space _space; private Figure _man; private readonly System.Collections.Generic.List<Figure> _all = new System.Collections.Generic.List<Figure>();
         private static readonly Vector3 From = new Vector3(-8f, 8f, 16f), To = new Vector3(8f, 7.75f, 16f); // planks that go down a little, high above the land
         private static Vector3 Planks(float x) { return From.Lerp(To, (x - From.X) / (To.X - From.X)); }
+        private readonly System.Collections.Generic.List<Animal> _beasts = new System.Collections.Generic.List<Animal>(); private Figure _holds; private Kite _kite; private Cord _line;
         private readonly Figure[] _six = new Figure[6]; private readonly Vector3[][] _shoes = new Vector3[12][]; private readonly float[] _low = { 9f, 9f, 9f, 9f, 9f, 9f }, _high = new float[6];
         protected override void Begin()
         {
@@ -44,6 +45,8 @@ namespace Game.Runtime
             }
             Build[] builds = { Build.Grown, Build.Old, Build.Child, Build.Stout, Build.Grown, Build.Grown };
             for (int i = 0; i < 6; i++) _six[i] = _space.Figure(builds[i], 30 + i, skirt: i == 4 ? Colors.NavyBlue : null);
+            foreach (Beast kind in System.Enum.GetValues<Beast>()) _beasts.Add(_space.Animal(kind));
+            _holds = _space.Figure(Build.Child, 5); _kite = _space.Kite(Planks(3f) + new Vector3(4f, 4.6f, 1.2f), 1.3f, Colors.Red, Colors.Gold); _line = _space.Line(_holds.Fist, _kite.Ring, 0.3f);
             Color grass = new Color("86ab55");
             _space.Land(Shore.Land, grass, new Color("dccb9c"), new Color("9a8f8c")); _space.Sea(new Color("7fd0c4"), new Color("2b7fa6")); _space.Grass(grass, Colors.Gold);
             _space.Strew(Shore.Wood, _space.TreeMesh(Trees.Round, 0));
@@ -71,6 +74,9 @@ namespace Game.Runtime
             for (int i = 0; i < _all.Count; i++) { _all[i].Feels = Tick < 8 ? "" : ways[i % ways.Count]; _all[i].Talks = Tick > 30; if (Tick == 7) Tells(i, _all[i]); }
             _six[0].Go(Planks(-6f + 0.02f * Tick)); _six[1].Go(Planks(7f - 0.06f * Tick)); _six[2].Go(Planks(0f)); _six[3].Go(Planks(-1.5f)); _six[3].Sits = 0.4f; // walks, runs, stands, sits,
             _six[4].Go(Planks(2f + 0.012f * Tick), Planks(-7f)); _six[5].Go(_space.At(-11000, -14000), _space.At(-16000, -14000)); // goes backwards, and stands on a hill
+            _beasts[0].Go(Planks(-4f + 0.015f * Tick)); _beasts[1].Go(Planks(4f), Planks(9f)); _beasts[2].Go(Planks(5.5f), Planks(9f)); _beasts[2].Sits = true;
+            _holds.Go(Planks(3f)); _holds.Feels = "points"; _holds.PointsAt = _kite.Position;
+            if (Tick == 55) Promises();
             if (Tick > 2 && Tick < 56) for (int i = 0; i < 6; i++) Soles(i);
             if (Tick == 55) for (int i = 0; i < 6; i++) GD.Print(FormattableString.Invariant($"soles {i} {_low[i]:0.000} {_high[i]:0.000}"));
             _space.Camera.LookAtFromPosition(new Vector3(-2f, 8f, 17f), new Vector3(-1f, 4f, -2f), Vector3.Up);
@@ -88,6 +94,55 @@ namespace Game.Runtime
             }
             _low[i] = Mathf.Min(_low[i], low); _high[i] = Mathf.Max(_high[i], low);
         }
+        private static T Inner<T>(object of, string name) { return (T)of.GetType().GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(of); }
+
+        /// <summary>What an animal, a kite, its line, the hand that holds it, and a knee have to be like where the world is real.</summary>
+        private void Promises()
+        {
+            for (int i = 0; i < _beasts.Count; i++)
+            {
+                int skins = 0, all = 0, fur = 0; float low = 9f, x = 0f, up = -9f, down = 9f, left = 9f, right = -9f;
+                foreach (Node one in _beasts[i].FindChildren("*", "MeshInstance3D", true, false))
+                {
+                    MeshInstance3D made = (MeshInstance3D)one;
+                    skins++;
+                    if (made.GetParent() is not Skeleton3D bones || made.VisibilityRangeEnd == 0f) continue;
+                    Godot.Collections.Array arrays = ((ArrayMesh)made.Mesh).SurfaceGetArrays(0);
+                    Vector3[] points = (Vector3[])arrays[(int)Mesh.ArrayType.Vertex]; float[] on = (float[])arrays[(int)Mesh.ArrayType.Weights], what = (float[])arrays[(int)Mesh.ArrayType.Custom0]; int[] bone = (int[])arrays[(int)Mesh.ArrayType.Bones];
+                    Transform3D[] goes = new Transform3D[bones.GetBoneCount()];
+                    for (int b = 0; b < goes.Length; b++) goes[b] = bones.GetBoneGlobalPose(b) * bones.GetBoneGlobalRest(b).AffineInverse();
+                    float legs = Inner<float>(_beasts[i], "Legs");
+                    for (int p = 0; p < points.Length; p++)
+                    {
+                        Vector3 at = Vector3.Zero, rest = points[p];
+                        for (int k = 0; k < 4; k++) at += on[4 * p + k] * (goes[bone[4 * p + k]] * rest);
+                        Vector3 there = made.GlobalTransform * at;
+                        low = Mathf.Min(low, there.Y - Planks(there.X).Y); all++; if ((int)what[4 * p + 3] == (int)Runtime.Made.Fur) fur++;
+                        if (on[4 * p] < 0.9f) continue;
+                        if (bone[4 * p] == 0 && rest.Z > 0f && rest.Z < 0.15f * legs) { x = Mathf.Max(x, Mathf.Abs(rest.X)); up = Mathf.Max(up, rest.Y); down = Mathf.Min(down, rest.Y); }
+                        if (bone[4 * p] == 8 && rest.Y > 0.3f * legs && rest.Y < 0.5f * legs) (left, right) = (Mathf.Min(left, rest.X), Mathf.Max(right, rest.X));
+                    }
+                }
+                GD.Print(FormattableString.Invariant($"beast {i} {skins} {all} {fur} {low:0.000} {2f * x:0.000} {up - down:0.000} {right - left:0.000}"));
+            }
+            float glow = 0f, thick = 0f; int silk = 0, cloth = 0;
+            Godot.Collections.Array sail = ((ArrayMesh)((MeshInstance3D)_kite.Ring.GetParent().FindChildren("*", "MeshInstance3D", true, false)[0]).Mesh).SurfaceGetArrays(0), line = ((ArrayMesh)_line.Mesh).SurfaceGetArrays(0);
+            foreach (Vector2 way in (Vector2[])sail[(int)Mesh.ArrayType.TexUV]) glow = Mathf.Max(glow, Mathf.Abs(way.X));
+            if (sail[(int)Mesh.ArrayType.Custom0].VariantType != Variant.Type.Nil) { float[] what = (float[])sail[(int)Mesh.ArrayType.Custom0]; for (int p = 3; p < what.Length; p += 4) { cloth++; if ((int)what[p] == (int)Runtime.Made.Silk) silk++; } }
+            foreach (Vector2 way in (Vector2[])line[(int)Mesh.ArrayType.TexUV]) thick = Mathf.Max(thick, way.Y);
+            GD.Print(FormattableString.Invariant($"kite {glow:0.000} {silk} {cloth} {thick:0.0000} {_line.GlobalPosition.DistanceTo(_holds.Fist.GlobalPosition):0.000}"));
+            if (Inner<Node3D[]>(_holds, "_palm")[0] is MeshInstance3D)
+            {
+                float[] reach = new float[2]; float near = 9f; int hand = _holds.Fist.GetParent() == Inner<Node3D[]>(_holds, "_elbow")[0] ? 0 : 1;
+                for (int i = 0; i < 2; i++)
+                    foreach (Vector3 p in (Vector3[])((ArrayMesh)((MeshInstance3D)Inner<Node3D[]>(_holds, "_palm")[i]).Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex])
+                    { reach[i] = Mathf.Max(reach[i], -p.Y); if (i == hand) near = Mathf.Min(near, (Inner<Node3D[]>(_holds, "_palm")[i].GlobalTransform * p).DistanceTo(_holds.Fist.GlobalPosition)); }
+                GD.Print(FormattableString.Invariant($"hand {reach[hand] / reach[1 - hand]:0.000} {near:0.000}"));
+            }
+            float Knee(int k) { return Mathf.RadToDeg(Inner<Node3D[]>(_holds, "_thigh")[k].Basis.Y.AngleTo(Inner<Node3D[]>(_holds, "_shin")[k].Basis.Y)); }
+            GD.Print(FormattableString.Invariant($"knees {Mathf.Min(Knee(0), Knee(1)):0.0} {Mathf.Max(Knee(0), Knee(1)):0.0}"));
+        }
+
         /// <summary>Where its hand and its face are, and how many points it is made of: none may be nowhere, or far away from it.</summary>
         private static void Tells(int i, Figure one)
         {
@@ -163,13 +218,13 @@ class ReadTests(unittest.TestCase):
         self.assertIn("if (Style.Now.Real) GrassShader.Code = TrueGrass;", text("Ground"))
 
     def test_without_these_styles_nobody_is_made_of_flesh_and_blood(self):
-        """The joints are the same for both, and what is in Bodies.cs is only asked for where the world is real."""
+        """The joints are the same for both, and what is in Bodies.cs and Beasts.cs is only asked for where the world is real."""
         self.assertIn("private static bool Grown { get { return Style.Now.Real; } }", text("Bodies"))
         asks = [line for name in ("Folk", "Bandstand", "Lives") for line in text(name).splitlines() if re.search(r"\b(Born|Grows|Palms|_palm)\b", line)]
-        self.assertEqual(len(asks), 4)
+        self.assertEqual(len(asks), 5)
         for line in asks:
             self.assertIn("Grown", line)
-        self.assertNotRegex(text("Bodies"), r"GD\.Rand|new Random|DateTime")  # the same number is the same person
+        self.assertNotRegex(text("Bodies") + text("Beasts"), r"GD\.Rand|new Random|DateTime")  # the same number is the same person
 
     def test_whoever_stands_on_the_jetty_of_the_example_stands_on_its_planks(self):
         """They once stood up to their ankles in it, in every style."""
@@ -234,7 +289,8 @@ class ReadByGodotTests(unittest.TestCase):
         ran = godot_run.run([GODOT, "--headless", "--path", self.folder / "made", "--audio-driver", "Dummy", "--fixed-fps", "60", "--quit-after", "60", *more],
                             self.folder, 300, also={**godot_run._apart(self.folder / "home"), "STUDIO_STYLE": style})
         self.read = set(re.findall(r"^read (\w+)", ran.out, re.M))
-        self.people, self.soles, self.planks = ([[float(n) for n in one.split()] for one in re.findall(r"^%s ([-\d. ]+)$" % what, ran.out, re.M)] for what in ("stands", "soles", "plank"))
+        self.people, self.soles, self.planks, self.beasts, self.kite, self.hand, self.knees = (
+            [[float(n) for n in one.split()] for one in re.findall(r"^%s ([-\d. ]+)$" % what, ran.out, re.M)] for what in ("stands", "soles", "plank", "beast", "kite", "hand", "knees"))
         return godot_run.verdict(ran, style or "the toy world")
 
     def test_a_scene_with_one_of_each_thing_starts_in_both_and_no_shader_is_wrong(self):
@@ -251,6 +307,7 @@ class ReadByGodotTests(unittest.TestCase):
                     self.assertGreater(low, -0.015 if style else -0.2, self.soles)
                     self.assertLess(high, 0.035 if style else 0.1, self.soles)
                 self.assertLessEqual({"PaintedShader", "SoftShader", "GroundShader", "CobbleShader", "SkyShader", "SeaShader", "GrassShader", "FallShader", "Smokes"}, self.read)
+                self.promises(style)
         self.assertEqual(len(people["real"]), 20)
         self.assertEqual(people["real"], people["model"])
         for toy, true in zip(people[""], people["real"]): # what a game reckons with is nearly where it was: the hand, and how high somebody is
@@ -259,6 +316,32 @@ class ReadByGodotTests(unittest.TestCase):
                 self.assertLess(abs(toy[4] - true[4]), 0.16)
                 self.assertLess(true[5], 2.2)
                 self.assertLess(true[6], 40000)
+
+    def promises(self, style):
+        """An animal is one skin over its bones and no row of lumps, a kite is cloth, its line ends in a closed hand, and nobody stands on bent knees. In all other styles they are what they were."""
+        (glow, silk, cloth, thick, apart), (straight, other) = self.kite[0], self.knees[0]
+        self.assertLess(apart, 0.005)  # the line begins in the hand
+        if not style:
+            self.assertEqual((self.hand, glow, silk, [one for one in self.beasts if one[2]]), ([], 0.25, 0, []))  # no fingers, no cloth, and no bones with a skin on them
+            return
+        self.assertEqual(len(self.beasts), 3)
+        for beast, meshes, points, fur, low, wide, high, leg in self.beasts:
+            with self.subTest(beast=int(beast)):
+                self.assertEqual(meshes, 2)  # one from near by, and a coarser one from far away
+                self.assertLess(points, 17000)
+                self.assertGreater(fur / points, 0.9)  # which does not shine
+                self.assertGreater(low, -0.015)  # it walks, stands and sits on the ground and not in it
+                self.assertLess(low, 0.02)
+                self.assertLess(wide / high, 0.82)  # a deep and narrow chest
+                self.assertLess(leg / wide, 0.4)  # on lean legs
+        self.assertEqual(glow, 0)  # and is dark at night
+        self.assertGreater(silk / cloth, 0.8)
+        self.assertLess(thick, 0.0025)
+        (bent, near), = self.hand
+        self.assertLess(bent, 0.85)  # against the other hand, which hangs open
+        self.assertLess(near, 0.02)
+        self.assertLess(straight, 12)  # the leg that carries
+        self.assertLess(other, 32)
 
     def test_a_wrong_shader_would_have_been_said(self):
         wrong = self.folder / "wrong.gd"

@@ -413,8 +413,9 @@ namespace Game.Runtime
             }
             for (int i = 0; i < 2; i++)
             {
-                bool holds = i == 1 && _holds != Holds.Nothing;
-                _palm[i] = new MeshInstance3D { Mesh = Fingers(skin, i == 0 ? 1 : -1, holds, big * soft * Lerp(1f, girth, 0.3f)), Position = Vector3.Down * arm * 0.405f };
+                _palm[i] = new MeshInstance3D { Position = Vector3.Down * arm * 0.405f };
+                _flesh = skin; _wrist = big * soft * Lerp(1f, girth, 0.3f);
+                Bends(i, i == 1 && _holds != Holds.Nothing ? 1 : 0);
             }
             return all;
         }
@@ -561,8 +562,18 @@ namespace Game.Runtime
             return m.Mesh();
         }
 
-        /// <summary>A hand from the wrist down, the thumb to the front. It hangs loosely, or is closed around something.</summary>
-        private static Mesh Fingers(Color skin, int side, bool closed, float big)
+        private Color _flesh;
+        private float _wrist; // how large its hands are
+        private readonly Mesh[] _fingers = new Mesh[6];
+
+        /// <summary>This hand hangs loosely (0), is closed (1), or points (2). Each of them is made when it is wanted for the first time.</summary>
+        private void Bends(int i, int how) { ((MeshInstance3D)_palm[i]).Mesh = _fingers[3 * i + how] ??= Fingers(_flesh, i == 0 ? 1 : -1, how, _wrist); }
+
+        /// <summary>The middle of a closed hand, where what it holds goes through.</summary>
+        private Vector3 Grip(int i) { return _palm[i].Transform * (new Vector3(i == 0 ? -0.019f : 0.019f, -0.083f, 0.012f) * _wrist); }
+
+        /// <summary>A hand from the wrist down, the thumb to the front.</summary>
+        private static Mesh Fingers(Color skin, int side, int how, float big)
         {
             Model m = new Model { Is = Made.Skin };
             Color tips = skin.Lerp(new Color("d0604c"), 0.16f), nail = skin.Lerp(new Color("f2d8cc"), 0.5f);
@@ -576,7 +587,7 @@ namespace Game.Runtime
             float[] starts = { -0.084f, -0.09f, -0.087f, -0.078f }, far = { 0.068f, 0.077f, 0.071f, 0.055f }, thick_ = { 0.0084f, 0.0087f, 0.0082f, 0.0071f };
             for (int f = 0; f < 5; f++)
             {
-                bool thumb = f == 4;
+                bool thumb = f == 4, closed = how == 1 || how == 2 && f > 0;
                 Vector3[] line = new Vector3[4];
                 float bend = 0f, aside = thumb ? 0f : (1.5f - f) * 0.045f;
                 line[0] = (thumb ? new Vector3(-side * 0.006f, -0.03f, 0.03f) : new Vector3(0f, starts[f], 0.0295f - 0.0197f * f)) * big;
@@ -614,6 +625,8 @@ namespace Game.Runtime
                     to = Lerp(to, (_shows == "waves" && i == Shown ? 1.45f : _shows == "glad" ? 0.9f : _shows == "startled" ? 1.3f : _shows == "gives" && i == Empty ? 1.5f : _shows == "angry" ? -1.2f : -0.45f) * side, _does);
                 else to += 0.5f * side * Clamp(-_elbow[i].Rotation.X - 0.4f, 0f, 1f); // what it says with its hands it says with open ones
                 _palm[i].Rotation = new Vector3(0f, to, 0f);
+                bool points = _shows == "points" && _does > 0.5f && i == Pointing;
+                Bends(i, i == 1 && _holds != Holds.Nothing || _fist != null && i == (_shows == "points" ? Pointing : Shown) ? 1 : points ? 2 : 0);
             }
         }
     }
