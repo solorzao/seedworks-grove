@@ -78,7 +78,7 @@ A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
 EVENT_TYPE = re.compile(r"(?:studio|project|map|ticket|request|experiment|gate|question|wish|model|plans|wishes|awake|numbers|bug|tool|agent"
-                        r"|check|control|budget|story|pulse|style|calls|quiet)"
+                        r"|check|control|budget|story|pulse|style|calls|quiet|photos)"
                         r"\.(?!(?:godot|binary|md|py|json|jsonl|txt)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
@@ -618,7 +618,8 @@ class PromiseTests(studio_case.Base, Case):
                  for tool, (verbs, control, _) in guard.PERSONS.items() if tool in which for verb in verbs]
         asked += [("C19", "question", ["answer", "Q-000000", str(self.game / "game.json")]), ("C19", "wish", ["say", " x"]),
                   ("C19", "running", ["pause"]), ("C19", "running", ["go-on"]), ("C19", "running", ["plans", "at-once"]),
-                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"])]
+                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"]),
+                  ("C19", "photos", ["fetch"]), ("C19", "photos", ["drop"])]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
         self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])

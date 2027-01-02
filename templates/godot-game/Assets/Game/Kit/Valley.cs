@@ -50,7 +50,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
         private byte[] _places; // the map of the land for the shaders: how high, how far from a path, how high the water, how much is tilled
 
         /// <summary>Above this height everything is white.</summary>
-        public void SnowAbove(float high) { _snow = high; Dress(); }
+        public void SnowAbove(float high) { _snow = high; Dress(); Photos.Ask("snow"); }
 
         /// <summary>The leaves around there are red and golden. Without a place: everywhere.</summary>
         public void Autumn(float x = 0f, float z = 0f, float wide = 100000f) { Look(x, z, wide, 1f, Colors.White); }
@@ -186,6 +186,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
 
         private void Till(Spots places)
         {
+            Photos.Ask("soil");
             int side = _land.Cells + 1;
             foreach (Spot place in places.All)
             {
@@ -217,7 +218,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
             for (int n = 0; any && Style.Now.Real && n < level.Length; n++) // as real as it gets a bank is a metre wide, also where the hill falls away behind it, and wider where it is sand
             {
                 int x = (n % side) * _land.Cell - _land.Wide / 2, z = (n / side) * _land.Cell - _land.Wide / 2; float beside = _land.FromWater(x, z) * 0.001f;
-                if (beside > 0f && level[n] > 0.3f) level[n] = Mathf.Min(level[n], _land.Corner(n % side, n / side) * 0.001f - 0.5f * Mathf.Max(0f, beside - 0.6f - 5f * Sandy(x * 0.001f, z * 0.001f) * Mathf.SmoothStep(26f, 14f, _land.Steep(x, z))));
+                if (beside > 0f && level[n] > 0.3f) level[n] = Mathf.Min(level[n], _land.Corner(n % side, n / side) * 0.001f - 0.5f * Mathf.Max(0f, beside - 0.6f - 5f * Sandy(x * 0.001f, z * 0.001f) * Mathf.SmoothStep(34f, 22f, _land.Steep(x, z))));
             }
             return level;
         }

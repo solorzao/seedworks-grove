@@ -41,8 +41,8 @@ person changes it. They can at any time: "Show me my game in another style" draw
 - `docs/star/whole.webp`, `evening.webp`, `near.webp` in a game: the star, the very pictures that the person has clicked. They belong to the game and are tracked.
 - `docs/direction.md`, under "Look": `The style: Pixel art`, below `The picture: docs/drafts/b.svg`.
 - `.studio/styles/<picture>-<style>-<view>.webp` in a game's folder: what the person chooses from, 1280 wide, under 240 KB. Not tracked.
-- `.studio/styles/speed.json` beside them: how quickly each look runs on this very computer, `{"scene": {"real": {"fps": 14.2, "window": [1920, 1080], "card": "...",
-  "others": 3, "at": "..."}}}`, as far as a graphics card draws here. `tools/speed.py` decides what counts, by the rule of `tools/pulse.py`. Not tracked.
+- `.studio/styles/speed.json` beside them: how quickly each look runs on this very computer, `{"scene": {"real": {"fps": 14.2, "settled": 3.1, "window": [1920, 1080],
+  "card": "...", "others": 3, "at": "..."}}}`, as far as a graphics card draws here. `tools/speed.py` decides what counts, by the rule of `tools/pulse.py`. Not tracked.
 
 Only the person's click writes `Assets/STYLE.txt`, `docs/star/` and the line in docs/direction.md: through `tools/styles.py take`, which wants the answer or
 the click, as every decision does (C3). `tools/star.py` does it: it writes them in one go, with the very pictures that the person has chosen from, writes
@@ -76,7 +76,8 @@ a different degree, so a number that fits in one of them loses its lines in the 
 - `show <game> [a b c | scene] [--in pixel,water] [--views whole,evening,near]`: draws these with Godot and says where they lie and what is wrong with one. One
   start of Godot for all of them: a prepared project lies in `.studio/styles/` of the studio, so that a picture takes a second and no build.
   `.studio/styles.png` of the game shows all of them beside each other. Behind the pictures of a style the same view runs for a second in a window of 1920 x 1080
-  where a graphics card draws, as soon as the card is ready for it, and `show` says what came of that.
+  where a graphics card draws, and `show` says what came of that. The second begins when the view runs as quickly as it will, three to twelve seconds after the
+  first picture of it, and twelve at least before one is called too much for this computer (`tools/godot_settled.gd`).
 - `take <game> <style> [<picture>] --answer Q-...`: the person's choice, with everything in section 3. On the page the click does it.
 - `beside <game>`: the star and the game as it is now, in one picture, for the builder, the reviewer and QA.
 - `again <game> [--in ...]`: the newest moments of the game itself in other styles: `.studio/styles/now-<style>-<1 to 3>.webp`. The game is timed behind them.

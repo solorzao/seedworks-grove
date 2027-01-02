@@ -249,7 +249,7 @@ namespace Game.Runtime
         private Mesh Boulder(int kind)
         {
             if (_boulders.TryGetValue(kind, out Mesh there)) return there;
-            Model m = new Model { Is = Made.Stone };
+            Model m = new Model { Is = Made.Rock };
             m.Boulder(_stone.Darkened(0.1f + 0.12f * (kind % 3)), kind, kind < 3 ? 2 : 1);
             return _boulders[kind] = m.Mesh();
         }
