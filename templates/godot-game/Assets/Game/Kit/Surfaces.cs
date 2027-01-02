@@ -345,7 +345,7 @@ float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
   c = mix(c, c * vec3(0.3, 0.42, 0.42), 1.0 - COLOR.r);
   if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); bits.xy = vec2((crumb + other) * 0.03 * tiny, 0.0); }
   // at a river and a lake: earth, and the stones that the water has left there
-  if (bank > 0.01) { float grains = lumps(at.xz * 9.0); vec3 lain = cobbled(at.xz, px, grains); c = mix(c, mix(vec3(0.085, 0.066, 0.042) * (0.4 + 1.1 * fine), lain * 1.25, smoothstep(0.75, 0.35, over + (grains - 0.5) * 0.7)), bank); bits = mix(bits, vec4(0.0, 0.05, 0.04, 0.0), bank);" + (Photos.Any ? " on = mixed(on, unworn(), bank);" : "") + @" }
+  if (bank > 0.01) { float grains = lumps(at.xz * 9.0); vec3 lain = cobbled(at.xz, px, grains); c = mix(c, mix(vec3(0.085, 0.066, 0.042) * (0.4 + 1.1 * fine), lain * 1.25, smoothstep(0.75, 0.35, over + (grains - 0.5) * 0.7)), bank); bits = mix(bits, vec4(0.0, 0.05, 0.04, 0.0), bank);" + (Photos.Any ? " on = mixed(on, unworn(), bank * (1.0 - max(max(what.w, trod), max(tilled, snowed))));" : "") + @" }
   // sand: ripples, shells and weed
   float ripple = sin((at.x * 0.6 + at.z + 2.5 * hills(at.xz * 0.6)) * 26.0) * 0.5 + 0.5, round_ = hills(at.xz * 13.0), pebble = smoothstep(0.77, 0.82, round_);
   vec3 strand = dyed(sand) * 0.72 * (0.78 + 0.3 * fine + 0.12 * grit) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), pebble * close * 0.8); c = mix(c, strand, beach); bits = mix(bits, vec4(ripple * 0.012 * seen(0.1, px), 0.01, 0.0, 1.0), beach);
