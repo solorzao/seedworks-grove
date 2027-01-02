@@ -31,7 +31,7 @@ namespace Game.Runtime
         public Hide(float size) { _size = size; }
 
         /// <summary>wide: how much wider than high it is. soft: how far it flows into the others.</summary>
-        public void Add(int bone, Vector3 from, Vector3 to, float thick, float end, float wide = 1f, float soft = 0.03f)
+        internal void Add(int bone, Vector3 from, Vector3 to, float thick, float end, float wide = 1f, float soft = 0.03f)
         {
             _pieces.Add(new Piece(bone, from * _size, (to - from) * _size, thick * _size, end * _size, wide, soft * _size));
         }
@@ -84,7 +84,7 @@ namespace Game.Runtime
         }
 
         /// <summary>The place on the skin that one comes to from in there.</summary>
-        public Vector3 On(Vector3 inside, Vector3 way)
+        internal Vector3 On(Vector3 inside, Vector3 way)
         {
             Vector3 at = inside * _size; way = way.Normalized();
             Near(at.X, at.Y, at.Z, 9f);
@@ -103,7 +103,7 @@ namespace Game.Runtime
         }
 
         /// <summary>The skin, in even little squares so wide, put into an empty model. color: what it has there, and the way it looks there.</summary>
-        public void Skin(Model m, float fine, Func<Vector3, Vector3, Color> color)
+        internal void Skin(Model m, float fine, Func<Vector3, Vector3, Color> color)
         {
             if (!_skins.TryGetValue(fine, out Model made)) _skins[fine] = made = Made(fine * _size);
             m.Wears(made, (at, looks) => color(at / _size, looks));
