@@ -52,9 +52,29 @@ POINT = bytes.fromhex(
 CALLED = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm", "Displacement": "disp", "Rough": "rough"}
 
 
+# A curl for the tests: it knows who vouches for the library, and asks the pretended one, whatever address it is given.
+CURL = """import re, sys, urllib.error, urllib.request
+*given, address = sys.argv[1:]
+class Stays(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+asked = urllib.request.Request(re.sub("^https://[a-z.]+", "%s", address), headers={"User-Agent": given[given.index("-A") + 1]})
+try:
+    with urllib.request.build_opener(Stays, urllib.request.ProxyHandler({})).open(asked) as answer:
+        said, code = answer.read(), answer.status
+except urllib.error.HTTPError as e:
+    said, code = b"", e.code
+sys.stdout.buffer.write(said + str(code).encode())
+sys.exit(22 if code >= 400 else 0)
+"""
+
+
 def jpeg(text):
     said = text.encode("ascii")
     return POINT[:2] + b"\xff\xfe" + (len(said) + 2).to_bytes(2, "big") + said + POINT[2:]
+
+
+subprocess_popen = subprocess.Popen  # the true one, for a test that puts another in its place
 
 
 class Library(http.server.ThreadingHTTPServer):
@@ -173,7 +193,7 @@ class Fetching(Base):
             self.assertIsNone(running.set_photos(True))
 
     def fetch(self):
-        self.said = []
+        self.said, self.said_before = [], getattr(self, "said", [])
         return photos.fetch(self.said.append)
 
     def lies(self):
@@ -232,8 +252,8 @@ class WhatGoesWrongTests(Fetching):
     def test_a_photograph_that_is_gone_is_replaced_by_the_next_one(self):
         self.library.how = {"/files/rock_face_03": 404, "/files/rock_boulder_dry": 400, "/files/aerial_grass_rock": 404}
         self.assertEqual(self.fetch(), "1 of them cannot be had just now: pasture.")
-        self.assertEqual((photos.there()["rock"]["id"], photos.there()["rock"]["metres"], photos.state()["why"]), ("mossy_rock", 3.0, ""))
-        self.assertEqual((photos.state()["missing"], photos.state()["there"]), (["pasture"], 18))
+        self.assertEqual((photos.there()["rock"]["id"], photos.there()["rock"]["metres"]), ("mossy_rock", 3.0))
+        self.assertEqual([photos.state()[one] for one in ("missing", "there", "why")], [["pasture"], 18, "1 of them cannot be had just now."])
         self.assertEqual(self.lies(), self.whole(*(name for name in self.names if name != "pasture")))
         self.assertEqual(self.library.asked.count("/files/rock_face_03"), 1)  # a no is believed
 
@@ -265,21 +285,72 @@ class WhatGoesWrongTests(Fetching):
 
     def test_a_computer_that_cannot_tell_who_answers_fetches_nothing_and_says_so_once(self):
         """Behind some firms' own gate Python trusts nobody. The Python from python.org trusts nobody on a Mac either, and takes the system's own list there."""
-        asked = []
-
-        def no(request, timeout):
-            asked.append(request.full_url)
-            raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed: unable to get local issuer certificate"))
-        with mock.patch.object(photos, "_opener", lambda: types.SimpleNamespace(open=no)):
-            self.assertEqual(self.fetch(), "This computer cannot tell whether it is really polyhaven.com that answers.")
-        self.assertLessEqual(len(asked), photos.AT_ONCE)
-        self.assertEqual((photos.state()["why"], self.lies()), ("This computer cannot tell whether it is really polyhaven.com that answers.", ["photos.json"]))
+        for curl in (FileNotFoundError(2, "No such file"), lambda words, **how: subprocess_popen([sys.executable, "-c", "import sys; sys.stdout.write('000'); sys.exit(60)"], **how)):  # it trusts nobody either
+            self.asked = []
+            with self.trusts_nobody(), mock.patch.object(subprocess, "Popen", side_effect=curl):
+                self.assertEqual(self.fetch(), "This computer cannot tell whether it is really polyhaven.com that answers.")
+            self.assertLessEqual(len(self.asked), photos.AT_ONCE)
+            self.assertEqual((photos.state()["why"], self.lies()), ("This computer cannot tell whether it is really polyhaven.com that answers.", ["photos.json"]))
         for knows, loads in ((0, ["/etc/ssl/cert.pem"]), (140, [])):
             took = []
             context = types.SimpleNamespace(cert_store_stats=lambda knows=knows: {"x509_ca": knows}, load_verify_locations=took.append)
             with mock.patch.object(ssl, "create_default_context", lambda context=context: context), mock.patch.object(os.path, "isfile", lambda _: True):
                 self.assertIs(photos._trusts(), context)
             self.assertEqual(took, loads)
+
+    def trusts_nobody(self):
+        """Python as it is where a program that looks for viruses signs every https page itself. What it was asked for lands in self.asked."""
+        def no(request, timeout):
+            self.asked.append(request.full_url)
+            raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed: Basic Constraints of CA cert not marked critical"))
+        return mock.patch.object(photos, "_opener", lambda: types.SimpleNamespace(open=no))
+
+    def test_where_python_knows_nobody_the_computers_own_curl_asks_in_the_same_way(self):
+        """It was "polyhaven.com does not answer" for ever there, and Godot itself had come on the same computer, by curl."""
+        its, address, self.asked, asked = photos.table(), self.library.address, [], []
+        its["materials"] = {name: its["materials"][name] for name in ("rock", "bark", "sand")}
+        self.library.address = "https://dl.polyhaven.org"
+        self.library.how = {"/files/rock_face_03": 404, "/files/pine_bark": "redirect", "/files/coast_sand_03": [503]}
+        self.library.elsewhere = 9
+
+        def curl(words, **how):
+            asked.append(words)
+            return subprocess_popen([sys.executable, "-c", CURL % address, *words[1:]], **how)
+        with self.trusts_nobody(), mock.patch.dict(os.environ), mock.patch.object(photos, "table", return_value=its), mock.patch.object(subprocess, "Popen", curl):
+            del os.environ["STUDIO_PHOTOS_FROM"]
+            self.assertEqual(self.fetch(), "")
+            self.assertEqual({name: one["id"] for name, one in photos.there().items()}, {"rock": "rock_boulder_dry", "bark": "bark_brown_02", "sand": "coast_sand_03"})
+        self.assertEqual((photos.store() / "rock/arm.jpg").read_bytes(), jpeg("rock_boulder_dryarm"))
+        self.assertEqual({head["User-Agent"] for head in self.library.heads}, {its["program"]})
+        self.assertEqual(sorted(self.asked), sorted(words[-1] for words in asked))
+        for words in asked:
+            self.assertRegex(words[-1], r"^https://(api\.polyhaven\.com|dl\.polyhaven\.org)/")
+            self.assertEqual((Path(words[0]).stem, words[1], words[words.index("--proto") + 1]), ("curl", "-q", "=https"))
+            self.assertLessEqual(int(words[words.index("--max-filesize") + 1]), its["most"]["one"])
+            self.assertFalse({"-L", "--location", "-k", "--insecure", "--ssl-no-revoke"} & set(words) or [one for one in words if re.match(r"-[a-zA-Z]*[Lk]", one)], words)
+
+    def test_one_broken_certificate_in_the_store_of_windows_does_not_end_the_fetch(self):
+        """Python 3.11 and 3.12 read none of them then. It came out of every try, and the page said "It was cut off." a minute later."""
+        with mock.patch.object(ssl, "create_default_context", side_effect=ssl.SSLError("[ASN1: NOT_ENOUGH_DATA] not enough data")):
+            context = photos._trusts()
+            self.assertEqual((context.verify_mode, context.check_hostname), (ssl.CERT_REQUIRED, True))
+            self.assertEqual((self.fetch(), photos.state()["there"]), ("", 19))
+
+    def test_a_folder_that_another_program_holds_is_waited_for_and_then_left_out_alone(self):
+        """One that looks for viruses opens what was just written, and Windows renames no folder in which something is open. That ended the whole fetch."""
+        real, until = os.replace, {}
+
+        def held(away, to):
+            name, now = Path(to).name, time.monotonic()
+            if name in ("rock", photos.FILE) and now < until.setdefault(name, now + 1) or name == "bark" and not lets_go:
+                raise PermissionError(13, "Access is denied")
+            return real(away, to)
+        for lets_go in (False, True):
+            with mock.patch.object(os, "replace", held), mock.patch.object(photos, "HELD", 3):
+                self.assertEqual(self.fetch(), "" if lets_go else "1 of them cannot be had just now: bark.")
+            self.assertEqual([photos.state()[one] for one in ("there", "missing", "why")], [19, [], ""] if lets_go else [18, ["bark"], "1 of them cannot be had just now."])
+            self.assertEqual(self.lies(), self.whole(*(name for name in self.names if lets_go or name != "bark")))
+        self.assertIn("PROBLEM: bark: it cannot be put into its place (Access is denied)", "\n".join(self.said_before))
 
     def test_a_slow_answer_is_asked_for_once_more_and_never_leads_to_another_photograph(self):
         """Which photograph a person gets must not hang on how busy their computer is: a late one is missing for now, and "Fetch the rest" brings the same one."""
@@ -441,14 +512,42 @@ class WhoMayTests(Fetching):
         self.assertEqual(self.fetch(), "")
         self.assertLess(time.monotonic() - began, 40)
         self.assertLess(len(photos.there()), 19)
-        photos.drop()
-        self.assertFalse((self.root / ".studio/photos").exists())
+        self.assertEqual((photos.drop(), (self.root / ".studio/photos").exists()), ("", False))
         running.set_photos(True)
         self.library.how = {}
         self.assertEqual((self.fetch(), photos.state()["there"]), ("", 19))
         with self.assertRaisesRegex(photos.Refused, "switched on"):
             photos.drop()
         self.assertEqual(photos.state()["there"], 19)
+
+    def test_what_another_program_has_open_stays_and_the_page_says_so_until_it_is_gone(self):
+        """Windows deletes nothing that is open. It stopped at the first one, the page said "Off", and nobody tried again."""
+        running.set_photos(True)
+        self.fetch()
+        store, real = photos.store(), os.unlink
+        mine = (store / "rock/colour.jpg").stat().st_ino
+
+        def unlink(path, *, dir_fd=None):
+            if os.stat(path, **({} if dir_fd is None else {"dir_fd": dir_fd})).st_ino == mine:
+                raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+            return real(path, **({} if dir_fd is None else {"dir_fd": dir_fd}))
+        running.set_photos(False)
+        with mock.patch.object(os, "unlink", unlink), mock.patch.object(photos, "HELD", 0.5), contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(photos.state()["left"], 0)  # somebody is at it
+            self.assertEqual(photos.main(["drop"]), 1)
+        self.assertIn("1 of them could not be deleted", said.getvalue())
+        self.assertEqual([path.relative_to(store).as_posix() for path in sorted(store.rglob("*.jpg"))], ["rock/colour.jpg"])
+        self.assertEqual([photos.state()[one] for one in ("on", "there", "why", "left")], [False, 0, "", 1])
+        running.set_photos(True)
+        with mock.patch.object(os, "unlink", unlink), mock.patch.object(photos, "HELD", 0.5):
+            self.assertEqual(self.fetch(), "1 of them cannot be had just now: rock.")  # the others are not in the way
+        self.assertEqual((photos.state()["there"], photos.state()["left"]), (18, 0))
+        running.set_photos(False)
+        with mock.patch.object(os, "unlink", unlink), mock.patch.object(photos, "HELD", 0.5):
+            photos.drop()
+        with mock.patch.object(fc, "on_its_own"):
+            self.assertEqual((photos.state()["left"], photos.end(), photos.state()["left"]), (1, None, 0))
+        self.assertEqual((photos.drop(), store.exists(), photos.state()["left"]), ("", False, 0))
 
     def test_the_command_says_it_in_one_screen_and_a_proxy_of_this_computer_is_used(self):
         def run(*words, **more):
@@ -478,7 +577,7 @@ class WhoMayTests(Fetching):
             threading.Thread(target=listen, daemon=True).start()
             way = "http://127.0.0.1:%d" % proxy.getsockname()[1]
             out = run("fetch", STUDIO_PHOTOS_FROM="", HTTPS_PROXY=way, https_proxy=way, NO_PROXY="", no_proxy="")
-        self.assertEqual((out.returncode, set(heard)), (1, {b"CONNECT api.polyhaven.com:443 HTTP/1.1"}))
+        self.assertEqual((out.returncode, {line.rsplit(b" ", 1)[0] for line in heard}), (1, {b"CONNECT api.polyhaven.com:443"}))  # Python 3.11 says HTTP/1.0
         self.assertIn("polyhaven.com does not answer.", out.stderr)
 
 
@@ -666,22 +765,24 @@ class ThePageTests(PageCase):
         return self.studio(plans={"at_once": False, "begun": []}, photos=dict({"on": False, "fetches": False, "there": 0, "of": 19, "mb": 0, "about": 50, "why": "", "missing": []}, **its))
 
     def test_the_line_says_how_it_stands_and_its_buttons_do_what_they_say(self):
-        code = """letPhotos = { of: '' }; sent.length = 0; const d = drawn('plans'), line = find(d, 'photos/line').kids.map((k) => said([k])).join('|'), buttons = ['set', 'again', 'off'].filter((k) => find(d, 'photos/' + k)), words = said(d);
-            for (const k of ['set', 'again']) if (find(d, 'photos/' + k)) find(d, 'photos/' + k).on.click({ detail: 0 });
+        code = """letPhotos = { of: '' }; sent.length = 0; const d = drawn('plans'), line = find(d, 'photos/line').kids.map((k) => said([k])).join('|'), buttons = ['left', 'set', 'again', 'off'].filter((k) => find(d, 'photos/' + k)), words = said(d);
+            for (const k of ['left', 'set', 'again']) if (find(d, 'photos/' + k)) find(d, 'photos/' + k).on.click({ detail: 0 });
             if (find(d, 'photos/off')) { find(d, 'photos/off').on.click({ detail: 0 }); find(d, 'photos/sure').on.click({ detail: 0 }); }
             return [line, words, buttons, sent.map(([, body]) => body.do)];"""
-        off, begins, half, whole, silent, rest, more = self.ask([self.view(), self.view(on=True, fetches=True), self.view(on=True, fetches=True, there=7, mb=20), self.view(on=True, there=19, mb=51),
-            self.view(on=True, why="polyhaven.com does not answer."), self.view(on=True, there=7, mb=20, why="There is no room left on this computer."), self.view(on=True, there=18, mb=49)], code)
-        for (line, _, buttons, does), (says, has, do) in zip((off, begins, half, whole, silent, rest, more), (
+        off, begins, half, whole, silent, rest, more, left = self.ask([self.view(), self.view(on=True, fetches=True), self.view(on=True, fetches=True, there=7, mb=20), self.view(on=True, there=19, mb=51),
+            self.view(on=True, why="polyhaven.com does not answer."), self.view(on=True, there=7, mb=20, why="There is no room left on this computer."), self.view(on=True, there=18, mb=49), self.view(left=3)], code)
+        for (line, _, buttons, does), (says, has, do) in zip((off, begins, half, whole, silent, rest, more, left), (
                 ("Off", ["set"], ["photos-on"]), ("Fetching: 0 of 19", ["off"], ["photos-off"]), ("Fetching: 7 of 19", ["off"], ["photos-off"]),
                 ("19 photographs, 51 MB", ["off"], ["photos-off"]), ("polyhaven.com does not answer", ["again", "off"], ["photos-on", "photos-off"]),
-                ("There is no room left on this computer", ["again", "off"], ["photos-on", "photos-off"]), ("18 photographs, 49 MB", ["again", "off"], ["photos-on", "photos-off"]))):
+                ("There is no room left on this computer", ["again", "off"], ["photos-on", "photos-off"]), ("18 photographs, 49 MB", ["again", "off"], ["photos-on", "photos-off"]),
+                ("3 photographs could not be deleted", ["left", "set"], ["photos-off", "photos-on"]))):
             with self.subTest(says=says):
                 self.assertEqual((line.split("|")[1], buttons, does), (says, has, do))
         for words in ("about 50 MB", "every game, also in one that you sell", "From Poly Haven, polyhaven.com.", "Nothing about you, your games or this computer", "your Internet address", "Fetch them"):
             self.assertIn(words, off[1])
         self.assertIn("Fetch the rest", more[1])
         self.assertIn("Try again", silent[1])
+        self.assertIn("another program has them open, such as one that shows pictures. Close that program, and then delete them here.", left[1])
         old = self.studio(plans={"at_once": False, "begun": []})
         old.pop("photos", None)
         self.assertNotIn("hotograph", self.ask([old], "return said(drawn('plans'));")[0], "an older server knows nothing of it")
@@ -695,21 +796,31 @@ class ThePageTests(PageCase):
         self.assertNotIn("Yes, delete them", back)
         self.assertEqual(sent, 0)
 
-    def test_under_the_look_as_real_as_it_gets_a_line_says_it_once_and_only_while_it_is_off(self):
+    def test_under_the_look_as_real_as_it_gets_a_line_says_how_it_stands_with_them(self):
         fields = [{"id": "look", "label": "Which one?", "help": "", "must": True, "words": "may", "now": "", "suggest": "scene", "choices": [
             {"id": "scene", "label": "The lake", "means": "A lake", "picture": "docs/drafts/scene.cs", "styles": ["toy", "real"]}]}]
         code = """post = async (route, body) => { sent.push([route, body]); return { good: true, status: 200, answer: { ok: true } }; }; sent.length = 0;
             const f = form('wait/question/demo/Q-1', %s, () => true, 'demo', null), all = [f.node], b = () => find(all, 'easel/look/photos'), shown = () => { const at = [all].flat(9).map(function go(one) {
               return one && one.kids ? /(^| )wears( |$)/.test(one.cls) ? one : one.kids.flat(9).map(go) : null; }).flat(9).filter(Boolean); return at.filter((one) => !one.hidden).map((one) => said([one])); };
             const before = shown(); find(all, 'easel/look/style-real').on.click({}); const at = shown();
-            if (at.length) { b().on.click({ detail: 0 }); await new Promise((done) => setTimeout(done, 5)); } const after = [...shown(), b().hidden]; studio.photos.on = true; find(all, 'easel/look/style-toy').on.click({});
-            return [before, at, sent.map(([, body]) => body.do), after, shown()];""" % json.dumps(fields)
-        before, at, sent, after, other = self.ask([self.view()], code)[0]
-        self.assertEqual((before, len(at), sent, after[1:], other), ([], 1, ["photos-on"], [True], []))
+            if (at.length) { b().on.click({ detail: 0 }); await new Promise((done) => setTimeout(done, 5)); } const now = () => [...shown(), b().hidden], after = now();
+            const easel = (function go(one) { return !one || !one.kids ? null : one.comes ? one : one.kids.flat(9).map(go).find(Boolean); })(f.node), looks = (its) => { studio.photos = { ...studio.photos, ...its }; easel.comes(); return now(); };
+            const later = [{ on: true, fetches: true, why: '' }, { fetches: false, why: 'There is no room left on this computer.' }, { on: false, why: '' }, { on: true, there: 19 }].map(looks);
+            find(all, 'easel/look/style-toy').on.click({}); return [before, at, sent.map(([, body]) => body.do), after, later, shown()];""" % json.dumps(fields)
+        before, at, sent, after, later, other = self.ask([self.view()], code)[0]
+        self.assertEqual((before, len(at), sent, other), ([], 1, ["photos-on"], []))
         self.assertIn("more real still", at[0])
         self.assertIn("about 50 MB from polyhaven.com", at[0])
+        fetches, failed, off, here = later
+        self.assertEqual([hidden for _, hidden in (after, *later)], [True, True, False, False, True], "the button")
         self.assertIn("fetches them now", after[0])
-        self.assertEqual(self.ask([self.view(on=True, there=19, mb=51)], code)[0][1], [])
+        self.assertEqual((fetches, off[0]), (after, at[0]))
+        self.assertTrue(failed[0].startswith("They have not come: there is no room left on this computer.Try again"), failed)
+        self.assertTrue(here[0].startswith("They are here, and"), here)
+        whole, silent, part = (self.ask([self.view(**its)], code)[0][1] for its in (
+            dict(on=True, there=19, mb=51), dict(on=True, why="polyhaven.com does not answer."), dict(on=True, there=18, mb=49, why="1 of them cannot be had just now.")))
+        self.assertEqual((whole, part), ([], []), "games wear those that are here")
+        self.assertIn("They have not come: polyhaven.com does not answer.Try again", silent[0])
 
 
 if __name__ == "__main__":
