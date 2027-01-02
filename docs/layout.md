@@ -387,14 +387,14 @@ One JSON object per line:
 | `map.marked` | `tools/game_map.py` | the person said whether a part is needed | `part`, `needed` (`yes`, `no`, `later`), `reason`, in a run `answer` (the question that the person answered) |
 | `map.done` | `tools/game_map.py` | the person called a part done for a stage | `part`, `stage`, in a run `answer` |
 | `map.reopened` | `tools/game_map.py` | the person took that back | `part`, in a run `answer` |
-| `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
+| `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part`, and `left_of`, the ticket whose small points it holds |
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; to `ready` also how much it holds, `promises` and `words`, and `whole`, why it was not cut; sometimes `reason`, `given_up`, in a run `answer`, and `older_picture` of a sketch that was changed after its picture |
 | `ticket.tried` | `tools/sketch.py` | `try`: the rules of a sketch stand, and the stand-ins have played them. The plan can be begun now | |
 | `ticket.more_steps` | `tools/ticket.py` | the person lets builders make as many tool calls again for this ticket (C14). Each one counts | in a run `answer` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it), `after` (the ticket that it was begun on, only with `--after`) |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message`; when QA, the reviewer or the person saved it, `lost`: the older saves that are not on the ticket's branch any more. Whoever saved was told what of them is missing. `beside` (`builder` or `qa`) stands there when that one was at work in the same copy and had changed files that are not saved yet: they are not in this save. A `message` of the builder's with `a test is wrong` asks for a look at once (`tools/whats_next.py`, `wrong-test`), and the next save of `qa` in that copy is the answer |
-| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `star` (how the game looks beside its north star: empty for close, else what is different), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
-| `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot` |
+| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `star` (how the game looks beside its north star: empty for close, else what is different), `small` and `unkept` (what it lands without, and the promises that are not wholly kept for that), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
+| `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot`, `left` (the ticket that holds what was left over) |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes, or `begin` by the actor `system`: then `words` names the wish, the answer or the gate in which they have asked for it, and `agreed` stands there when that answer was a click on this very request | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part`, `words`, `agreed` |
 | `request.rejected` | `tools/request.py` | the person's no | `request`, sometimes `reason`, `words` (where they had asked for it), `stopped` (the tickets of one that was begun without a second yes), in a run `answer` |
@@ -444,7 +444,7 @@ One JSON object per line:
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/skills/build/SKILL.md` | the fix is in the game | |
-| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest, a change in the story that was followed up, a game with no story to be told (`tools/whats_next.py` names these lines), anything else worth keeping | of a no: `findings`, its words for the builder, and from QA `open`, what it had not looked at yet (`tools/worktree.py points` prints both); from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits`; of a change in the story: `until`, the time of the last one that was followed |
+| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, a look at the game that found nothing to suggest, a change in the story that was followed up, a game with no story to be told (`tools/whats_next.py` names these lines), anything else worth keeping | of a no: `findings`, its words for the builder, and from QA `open`, what it had not looked at yet (`tools/worktree.py points` prints both); from the second look on also `small`, what keeps nobody from playing, and `unkept`, the promises that are not wholly kept for it, and both can stand in an approve too; from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits`; of a change in the story: `until`, the time of the last one that was followed |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
@@ -511,8 +511,8 @@ and a `POST` that names no page (no `Origin`), as `curl` or a script sends it, g
 ## The life of a ticket
 
 A ticket is a file, `<game>/tickets/T-0001.md`. Its first lines say `id`, `title`, `stage`, `spec_ref`,
-`request_ref`, `kind`, and when they apply `experiment_ref`, `part`, `whole` and `given_up`. Below them stand Acceptance criteria,
-Out of scope and Evidence. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
+`request_ref`, `kind`, and when they apply `experiment_ref`, `part`, `whole`, `left_of` and `given_up`. Below them stand Acceptance criteria,
+Out of scope and Evidence, and in one that landed without all that it promised also Still to come. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
 for the pick of an experiment. The ticket of a request holds up to three outcomes that a machine can test. Each has a line
 of its own that names its test, and the kind is `godot-test` as soon as one of them needs Godot. The kind `sketch` is the first sketch of a
 game (`tools/sketch.py new`), which never lands. The kind `look` makes new versions of one model (`tools/models.py begin`): it changes only
@@ -525,9 +525,15 @@ leave the model as it is.
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |
-| `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` as soon as one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes |
+| `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` as soon as one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes. After the first no only what has to be right before somebody plays is one: what is small goes with the yes, in `--small` and `--unkept` |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
 | `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
+
+What QA and the reviewer call small from the second look on holds no ticket back. `studio_events.py emit` refuses a no that has only such points, and says the line
+of the yes for them. When the ticket lands, they come word for word into a ticket of their own, `What was left over in <title>`, with `left_of: T-0001` in its first lines. It is
+in `ready` at once, for it is in the plan that the person has said yes to, and it is built before all that have not begun. A promise of the ticket that is not wholly kept for
+them moves there unticked, and `## Still to come` in the ticket says what it lacks. Such a ticket leaves nothing over itself, and each other one a single one at a time: until that
+is done, everything that is found is mended first.
 
 `/build <game> T-0001` takes a ticket from `ready` to `done`. The person is not asked in between. The builder moves a
 ticket only to `building`, `review` and `blocked` (C12). The stage and `given_up` are kept in the game's own folder. A copy

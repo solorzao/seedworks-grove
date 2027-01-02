@@ -166,7 +166,7 @@ def _sound(event):
 # The page tells some events in its own words, from these facts: a gate's or a part's id, where a ticket went, which
 # folder was checked.
 _FACTS = ("gate", "decision", "note", "part", "needed", "reason", "stage", "to", "title", "experiment", "variant",
-          "choice", "game_dir")
+          "choice", "game_dir", "left")
 
 
 def _shown_event(event):
@@ -684,6 +684,7 @@ def _tickets(dir_, tickets):
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
                     "part": _text(meta.get("part", "")), "in_copy": "", "whole": _text(meta.get("whole", ""), 300),
+                    "left_of": _text(meta.get("left_of", ""), 60), "left": [_text(one, 300) for one in ticket.left_in(text)],
                     "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
@@ -1392,7 +1393,8 @@ def _making(dir_, slug, events, state, asked, worked):
     """The pieces that are being made now, the one that was begun first in front: [{"id", "what": its title, "stage", "since": when its building began, "moved":
     when it came into this stage, "back": who has sent it back to its builder, "review" or "qa", or "", "at": when the picture in its copy was made, "" while
     there is none that looks different from the game, "film", "same": is only its film another one?, "minutes": how long the studio has been at it (`_worked_on`), None
-    when nobody knows, "stopped": why it does not go on, "asked", "steps" or "other", or "", "whole": why it is a large one, or ""}]. What one sees there nobody has checked, and nobody can play it yet."""
+    when nobody knows, "stopped": why it does not go on, "asked", "steps" or "other", or "", "whole": why it is a large one, or "", "left": the small things of an
+    earlier piece that it puts right}]. What one sees there nobody has checked, and nobody can play it yet."""
     begun, last, steps = {}, {}, set()
     open_ = {records.one_line(a) for q in asked if q["state"] == question.OPEN for a in q["about"]}
     for e in events:
@@ -1427,7 +1429,7 @@ def _making(dir_, slug, events, state, asked, worked):
         out.append({"id": t["id"], "what": _text(t["title"], 300), "stage": t["stage"], "since": since, "moved": moved if to == t["stage"] else "",
                     "back": came if to == t["stage"] == "building" and came in ("review", "qa") else "",
                     "at": at, "film": film, "same": same, "minutes": _worked_on(worked, since, _log_time(datetime.now(timezone.utc))) if since else None,
-                    "stopped": "" if not stopped else "asked" if "%s %s" % (slug, t["id"]) in open_ else "steps" if t["id"] in steps else "other", "whole": t["whole"]})
+                    "stopped": "" if not stopped else "asked" if "%s %s" % (slug, t["id"]) in open_ else "steps" if t["id"] in steps else "other", "whole": t["whole"], "left": t["left"]})
     return sorted(out, key=lambda one: (one["since"], one["id"]))
 
 

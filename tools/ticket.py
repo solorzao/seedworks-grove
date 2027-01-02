@@ -35,6 +35,10 @@ What was in `ready` or further before the studio counted stays as it is. A piece
 stands in its front matter (`whole:`) and on the person's page, beside the plan and beside the piece. Pieces that nobody builds from a list of promises
 have no limit (NOT_BUILT).
 
+What is small holds no piece back from the second look on (tools/worktree.py `wrong_verdict`). When the ticket lands, `leave_over` makes a piece of its own of that, "What was
+left over in <title>", with `left_of: T-0001` in its front matter, in `ready`, and it is built before all others. The promises that are not wholly kept move there word for
+word and are ticked nowhere, and under the heading `## Still to come` the ticket says what it lacks. Such a piece leaves nothing over itself.
+
 C12: the builder moves its own ticket to `building`, `review` or `blocked` and to no other stage.
 Whether the work is good is for qa, the reviewer or the person to say. In a session of Claude Code
 without the studio's guards nobody can tell who asks, so there nobody moves one to `qa` or `done`.
@@ -128,6 +132,9 @@ import catalog_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 from records import section_text, split_front_matter  # noqa: E402,F401  (the parsers have one home)
+
+STILL = "Still to come"  # the heading under which a ticket that is in the game says what it lacks (`leave_over`)
+MENDED = "This is mended: "  # so begins a promise that is a small point of somebody who looked, word for word
 
 STAGES = ("backlog", "ready", "building", "review", "qa", "done", "blocked")
 FINISHED_STAGES = ("done",)  # work that is over: nothing moves such a ticket on its own
@@ -409,7 +416,7 @@ def _pointed_at(project_dir, texts, req):
 
 
 def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acceptance=None,
-               out_of_scope=None, experiment_ref="", part=""):
+               out_of_scope=None, experiment_ref="", part="", left_of=""):
     """Write a new backlog ticket and return its id.
 
     acceptance and out_of_scope are lists of lines for those two sections; a ticket given
@@ -493,6 +500,8 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
             if fixed is None:
                 fixed = "---\n%s---\n\n%s" % ("".join("%s: %s\n" % (k, values[k]) for k in _FIELDS + ("part",)), text)
             text = fixed
+        if left_of:
+            text = records.set_front_matter(text, "left_of", left_of) or text
         try:
             tdir.mkdir(parents=True, exist_ok=True)
             records.write_new(tpath, text.encode("utf-8"))
@@ -521,9 +530,90 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
         data["experiment_ref"] = experiment_ref
     if part:
         data["part"] = part
+    if left_of:
+        data["left_of"] = left_of
     _say_when_unlogged(fc.emit("ticket.created", "%s: %s" % (tid, title), project=slug, actor=fc.current_role(),
                                ticket=tid, data=data), tid, "created")
     return tid
+
+
+_LIST_MARK, _TICKED = re.compile(r"(?:[-*+]|[0-9]+[.)])[ \t]+"), re.compile(r"^((?:[-*+]|[0-9]+[.)])[ \t]+)\[[xX]\]")
+
+
+def _promise_lines(text):
+    """[(first line, the line behind it)] of each promise under Acceptance criteria that has a mark of a list at the margin, with all that is set in below it."""
+    lines, found, inside = text.splitlines(), [], False
+    for at, line in enumerate(lines):
+        if re.match(r"##[ \t]", line):
+            inside = bool(re.fullmatch(r"##[ \t]+Acceptance criteria[ \t]*", line, re.I))
+        elif inside and _LIST_MARK.match(line) and line.strip("-*+ \t"):
+            found.append([at, at + 1])
+        elif inside and found and found[-1][1] == at and line[:1].isspace() and line.strip():
+            found[-1][1] = at + 1
+    return [tuple(one) for one in found]
+
+
+def promises_of(text):
+    """What a ticket promises, a line for each, as its agents name them by number: the first is 1."""
+    lines = text.splitlines()
+    return [records.one_line(re.sub(r"^\[[ xX]?\][ \t]*", "", lines[a][_LIST_MARK.match(lines[a]).end():]) + " " + " ".join(lines[a + 1:b])) for a, b in _promise_lines(text)]
+
+
+def for_the_page(point):
+    """A small point as the person reads it: without where it lies, which stands behind it in brackets."""
+    while (shorter := re.sub(r"\s*\((?:[^()]|\([^()]*\))*\)\s*(?=[.!]?$)", "", point.strip())) != point:
+        point = shorter
+    return point
+
+
+def left_in(text):
+    """The small points of a piece that holds what was left over, as the person reads them. [] for every other ticket."""
+    return [for_the_page(one[len(MENDED):]) for one in promises_of(text) if one.startswith(MENDED)] if split_front_matter(text)[0].get("left_of") else []
+
+
+def left_from(project_dir, tid):
+    """The piece that holds what was left over in this ticket and is not in the game yet, "" when there is none."""
+    for path in sorted((Path(project_dir) / "tickets").glob("T-*.md")):
+        meta = split_front_matter(records.read_text(path))[0]
+        if meta.get("left_of") == tid and meta.get("stage") != "done" and not given_up(meta):
+            return path.stem
+    return ""
+
+
+def leave_over(project_dir, tid, small, unkept=()):
+    """Make a piece of its own of what a ticket comes into the game without, in `ready`, and say in the ticket what it lacks. Returns the id of that piece.
+
+    small: points that keep nobody from playing, word for word. unkept: promises of the ticket that are not wholly kept for them: these move there, for nobody has seen them done.
+    All of it is in the plan that the person has said yes to, so it needs no other yes. Only the landing calls this (tools/worktree.py `finish`), and when it was cut off, once more."""
+    path = Path(project_dir) / "tickets" / (tid + ".md")
+    text = records._past_a_meeting(path.read_bytes).decode("utf-8-sig")
+    lines, meta = text.splitlines(keepends=True), split_front_matter(text)[0]
+    its = [span for span, promise in zip(_promise_lines(text), promises_of(text)) if promise in unkept]
+    moved = [_TICKED.sub(r"\1[ ]", "".join(lines[a:b]).strip("\r\n")) for a, b in its]
+    there = left_from(project_dir, tid)
+    if not there:
+        title, ref = "What was left over in %s" % meta.get("title", tid), meta.get("request_ref", "")
+        how = dict(spec_ref=meta.get("spec_ref", ""), acceptance=moved + ["- [ ] %s%s" % (MENDED, one) for one in small],
+                   out_of_scope=["- All else that %s has brought stays as it is, and nothing new comes with this." % tid], left_of=tid)
+        try:
+            with request_held(project_dir, ref):
+                there = new_ticket(project_dir, title, request_ref=ref, part="" if ref else meta.get("part", ""), **how)
+        except (SystemExit, records.Busy):  # its request was replaced meanwhile. What is left over is no less so
+            there = new_ticket(project_dir, title, part=meta.get("part", ""), **how)
+    brings = "This is not in the game yet, and %s brings it:" % there
+    if brings not in text:
+        for a, b in reversed(its):
+            del lines[a:b]
+        eol, rest = "\r\n" if "\r\n" in text else "\n", "".join(lines)
+        said = "## %s%s" % (STILL, eol) + "".join(one + eol for one in [
+            brings, *moved, *("- " + one for one in small), ""])
+        at = re.search(r"(?m)^##[ \t]+(?:Out of scope|Evidence)[ \t]*$", rest)
+        rest = rest[:at.start()] + said + rest[at.start():] if at else rest.rstrip() + eol * 2 + said
+        records.write_atomic(path, rest.encode("utf-8"), own_temp=True)
+    now, body = split_front_matter(records.read_text(path.with_name(there + ".md")))
+    if now.get("stage") == "backlog":
+        move_ticket(project_dir, there, "ready", whole=None if _fits(size_of(body)) else "These are the small things of one piece that is in the game, and each of them is soon mended.")
+    return there
 
 
 # What can stand in a section and say nothing. A comment, also one that nobody closed: it goes on to the end.
@@ -891,6 +981,12 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer, whole=None):
         fc.emit("control.blocked", wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C19", status="blocked", data={"to": stage})
         sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
         return 1
+    if stage == "building" and old in ("review", "qa") and fc.current_role() in ("qa", "reviewer"):
+        import worktree
+        wrong = worktree.not_sent_back(project_dir, tid)
+        if wrong:
+            sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
+            return 1
     played = stage == "done" and meta.get("kind") == "playtest"
     if answer is not None and not give_up and not played:
         sys.stderr.write("%s was not moved: --answer goes with --given-up, and with the stage done of a ticket to play.\n" % tid)

@@ -745,7 +745,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         nothing said that only the person can go on now."""
         made = self.made("playtests")
         self.assertIn('t.kind === "playtest" && ["backlog", "ready", ...BEGUN].includes(t.stage)', made)
-        self.assertIn('const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest"), ', made)
+        self.assertIn('const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest" && !x.left_of), ', made)
         # what of it is not built yet or cannot be read (TestWhichTicketIsDamaged), whether anything is, and whether there was anything else
         self.assertIn('return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x) && !torn(x)), ...[...wish.filter(torn).map((x) => x.id), ...unread].map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];', made)
         self.assertIn("sameWish = (t, x) => t.request_ref ? x.request_ref === t.request_ref : !x.request_ref && !x.experiment_ref;", made)
