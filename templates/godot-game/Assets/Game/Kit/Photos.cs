@@ -289,6 +289,7 @@ float meets(inout Photo on, Photo next, float w) {
   if (what == 15.0) { of_ = BARK; turns_ = -1.0; spot_ = vec2(atan(onto.x, onto.z) * 0.31831, -onto.y * 1.6); aside_ = dFdx(spot_); over_ = dFdy(spot_); aside_.x -= 2.0 * round(aside_.x * 0.5); over_.x -= 2.0 * round(over_.x * 0.5); } // once around it, and no seam where it meets itself
   Photo on; if (what == 17.0) on = photo_around(ROCK, -1.0, 1.0, onto + vec3(root.x, 0.0, root.y) * 0.37, f, dx_, dy_); // a stone as one finds it has no rows
   else on = photo(of_, -1.0, 1.0, 0.0, turns_, spot_ + fract(root * vec2(0.37, 0.61)) * 7.0, aside_, over_); if (leaps) on.rise = vec2(0.0);
+  if (what == 1.0) on.shade = mix(1.0, on.shade, 0.35); // a wall of lime is almost even, also in the shade
   if (what == 16.0) on.there = 0.0; // boards with paint on them are painted, and one feels the wood below it (Bared)
   float painted = 1.0 - on.there; if (what != 1.0) px = mix(px, 10.0, on.there); fine *= painted; // plaster keeps its hair cracks
   if (what == 2.0 || what == 3.0) wide += (0.5 - on.high) * 0.25 * on.there; // moss sits where it is deep

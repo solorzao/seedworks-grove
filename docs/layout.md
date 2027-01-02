@@ -247,6 +247,7 @@ Assets/
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
                              are stone, wood, glass, water, leaves and light as they are, Kit/Brook.cs streams and banks, Kit/Walls.cs
                              windows and doors that lie in the wall, Kit/Bodies.cs people and Kit/Beasts.cs animals as they are, for RealStyle.cs,
+                             and Kit/Photos.cs puts photographs of real stone, wood and ground on them where the game has any (Assets/Photos),
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
                              Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it, and Kit/Rim.cs around each
                              drawing of Art/, a figure of several drawings having one line around all of them,
