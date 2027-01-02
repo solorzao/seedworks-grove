@@ -380,7 +380,8 @@ class PageTests(PageCase):
     def test_in_the_morning_it_says_when_the_computer_slept_and_only_what_is_new(self):
         code = "since = '2026-12-31T%s:00:00.000Z'; came = '2026-12-31T08:00:00.000Z'; firstLook = false; return said([awayWords()].flat(Infinity).filter(Boolean));"
         view = self.awake(asleep={"from": "2026-12-31T01:12:00.000000Z", "to": "2026-12-31T07:40:00.000000Z"}, run=dict(RUN, state="working"), news=[])
-        self.assertRegex(self.ask([view], code % "00")[0], r"This computer was asleep from (yesterday|31 December)?.{0,8}:12( AM| PM)? to \d\d?:40( AM| PM)?, and the studio with it\.")
+        # The page names the day in its own words, and the year as soon as it is another one.
+        self.assertRegex(self.ask([view], code % "00")[0], r"This computer was asleep from .{0,24}\b\d\d?:12( AM| PM)? to (.{0,24}, )?\d\d?:40( AM| PM)?, and the studio with it\.")
         later = json.loads(json.dumps(view))
         later["awake"]["asleep"].update({"from": "2026-12-30T01:00:00.000000Z", "to": "2026-12-30T02:00:00.000000Z"})
         self.assertNotIn("asleep", self.ask([later], code % "00")[0])
