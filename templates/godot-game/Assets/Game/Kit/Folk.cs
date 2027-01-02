@@ -337,7 +337,7 @@ namespace Game.Runtime
             };
             if (Grown) (_wide, _stoop, _size, _lift) = Grows(build, number);
             _hip = _wide * 0.5f;
-            _high = Grown ? 0.97f * Legs + 0.98f * _torso + _lift + 0.4f : Legs + _torso + 2.9f * _size;
+            _high = Grown ? 1.01f * Legs + 0.98f * _torso + _lift + 0.4f : Legs + _torso + 2.9f * _size;
             _flat = build == Build.Stout ? 0.92f : build == Build.Child ? 0.94f : 0.82f;
             T Any<T>(T[] of, int what) { return of[(int)(Model.Part(number, what) * of.Length)]; }
             T Next<T>(T[] of, int step) { return of[Mathf.PosMod(number * step, of.Length)]; } // by turns: of 35 numbers in a row no two are the same person
@@ -509,10 +509,10 @@ namespace Game.Runtime
             _idle = Ease.To(_idle, _shows == "" && !Talks && _take <= 0f ? still : 0f, 0.04f);
             float rests = Mathf.Clamp(3f * Mathf.Sin(own * (0.009f + 0.005f * Model.Part(Number, 60))), -1f, 1f) * _idle * (1f - 0.7f * _sit); // on which leg: 1 is the left one
 
-            float spread = 0f, deep = 0f, leg = Legs * 0.905f;
+            float spread = 0f, deep = 0f, leg = Legs * (Grown ? 0.917f : 0.905f); // no toy stands on bent knees
             foreach (Foot foot in Feet) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
             _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.5f);
-            float hips = Legs * (0.97f - _stance.W) - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + 0.006f * Mathf.Sin(own * 0.05f) * still - 0.02f * Legs * Mathf.Abs(rests);
+            float hips = Legs * ((Grown ? 1.01f : 0.97f) - _stance.W) - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + (Grown ? 0.001f : 0.006f) * Mathf.Sin(own * 0.05f) * still - (Grown ? 0.004f : 0.02f) * Legs * Mathf.Abs(rests);
             foreach (Foot foot in Feet) // no standing foot may be further away than a leg is long, as the lower one on a slope is soon
                 if (foot.Part >= 1f) deep = Mathf.Max(deep, hips - (foot.At.Y - Position.Y + Legs * 0.1f + Mathf.Sqrt(Mathf.Max(0f, leg * leg - Mathf.Pow(Flat(foot.At - HomeOf(foot)), 2f)))));
             _deep = Mathf.Max(deep, Ease.To(_deep, deep, 0.2f));
