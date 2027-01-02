@@ -427,7 +427,7 @@ void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.0
 
         // Three waters in one shader. The sea has crests that come in and surf where it is shallow. A lake lies still: one sees its bed near the shore, and farther out the
         // bank stands in it upside down. A stream is dark and clear over stones, and white only where it falls. Which of them it is say the colours of its mesh: nothing at
-        // all is the sea, black a lake, and a stream says in red how steep it falls, in green and blue where it flows to, and in alpha how still it has become.
+        // all is the sea, black a lake, and a stream says in red how white it is, in green and blue where it flows to, and in alpha how still it has become.
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
 varying vec3 at; varying vec3 lies; varying float salt; // lies: which way the water itself faces, where it falls. salt: 1 in the sea, 0 in a lake and a stream
@@ -476,12 +476,13 @@ void fragment() {
     float grain = lumps(under * 2.3), weed = lumps(under * 0.35 + 4.0), net = min(1.0 - abs(hills(under * 1.9 + bends + now * 0.17) * 2.0 - 1.0), 1.0 - abs(hills(under * 1.6 + 11.0 - bends - now * vec2(0.13, 0.19)) * 2.0 - 1.0));
     vec3 bed = vec3(0.19, 0.155, 0.092) * (0.5 + 0.95 * grain); bed = mix(bed, vec3(0.03, 0.042, 0.016) * (0.4 + 1.2 * grain), smoothstep(0.5, 0.68, weed) * smoothstep(0.5, 1.8, low) * 0.8);
     if (runs > 0.01) bed = mix(bed, cobbled(under, px, lumps(under * 9.0)), runs);
+    bed *= mix(0.5, 1.0, smoothstep(0.0, 0.22, wade)); // right at the bank it is as dark as the wet earth above it
     bed *= 1.0 + 0.35 * pow(net, 4.0) * smoothstep(0.55, 0.3, low) * smoothstep(0.02, 0.12, low) * seen(0.5, px); // light that the waves gather on it
     vec3 body = mix(brewed(shallow) * 0.07, brewed(deep) * 0.1, smoothstep(0.4, 4.0, wade)); vec3 clear = mix(body, bed, exp(-low * (0.6 + 1.0 / level) * mix(vec3(0.85, 0.42, 0.62), vec3(0.75, 0.62, 1.05), runs)));
     clear *= 1.0 - 0.95 * pow(1.0 - max(0.0, -to.y), 4.0); // at a flat angle nearly nothing comes up out of it any more, and what one sees is the mirror
     // foam. On a lake a hand of it at the shore, here and there. In a stream below each step, torn, and gone after a metre or two
     float torn = 1.0 - abs(lumps(at.xz * 2.9 + now * vec2(0.05, 0.03)) * 2.0 - 1.0), lap = 0.05 + 0.16 * hills(at.xz * 0.4 + now * 0.06);
-    gone = smoothstep(lap, lap * 0.2, shore) * smoothstep(0.55, 0.9, torn) * seen(0.3, px) * 0.4 * (1.0 - runs);
+    gone = smoothstep(lap, lap * 0.2, shore) * smoothstep(0.55, 0.9, torn) * seen(0.3, px) * 0.25 * (1.0 - runs);
     if (runs > 0.01) {
       vec2 w = UV; float much = runs * COLOR.r, hangs = smoothstep(0.93, 0.7, lies.y), lace = smoothstep(0.05, 0.9, much) * 0.75;
       if (much > 0.02 && px < 0.4) { // in the pool white between dark holes, which go along with the water and grow until it is gone; and where it falls it hangs in threads

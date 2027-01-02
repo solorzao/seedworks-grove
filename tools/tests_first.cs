@@ -9,6 +9,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -71,7 +72,7 @@ void Look(List<string> files, List<MetadataReference> with, LanguageVersion vers
             // That a value is not set yet follows from a call beside it that is not there
             if (one.Id is "CS0165" or "CS0161" or "CS0170" or "CS0177" or "CS0269" && at.FirstAncestorOrSelf<MemberDeclarationSyntax>() is { } whole
                 && faults.Any(f => f.Id != one.Id && whole.Span.Contains(f.Location.SourceSpan))) continue;
-            if (!Asked(one, at, model)) wrong.Add(("compiler", tree.FilePath, Line(at, one.Location), one.Id + ": " + one.GetMessage()));
+            if (!Asked(one, at, model)) wrong.Add(("compiler", tree.FilePath, Line(at, one.Location), one.Id + ": " + one.GetMessage(CultureInfo.InvariantCulture)));  // else in the language of the computer
         }
         foreach (InvocationExpressionSyntax call in root.DescendantNodes().OfType<InvocationExpressionSyntax>()) ForEver(call, model);
         if (version != LanguageVersion.CSharp9) foreach (ExpressionSyntax said in root.DescendantNodes().OfType<ExpressionSyntax>()) Named(said, model);  // with Godot

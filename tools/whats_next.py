@@ -88,6 +88,7 @@ import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import styles  # noqa: E402
+import ticket as ticket_tool  # noqa: E402
 import versions  # noqa: E402
 import weight  # noqa: E402
 import wish  # noqa: E402
@@ -578,6 +579,8 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved and t["id"] not in follows]  # which of them waits for which, only their own words say
+        grown = [t for t in ready if folder and _guarded(lambda: ticket_tool.too_large(folder, t["id"]))]  # the move to building would refuse it, after its copy and its tests were made
+        ready = [t for t in ready if t not in grown]
         unsaid = _not_chosen(folder, view, slug, tickets["list"], of_look) if not newer and not had else ""
         # What every new game has goes into all of a game at once, so it is built alone. Behind a large ticket it held up eight others
         whole = next((t for t in sound if folder and t["request_ref"] and t["kind"] not in NO_WORK and t["stage"] in ("backlog", "ready", *BEGUN)
@@ -586,6 +589,10 @@ def _of_game(view, asked, slug, title, state, folder):
         if alone:  # what is begun already ends first, but for what waits itself: that may be for this one
             busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
+        # No more go on at once than `worktree.py create` lets begin, those in a line among them: each has agents and a Godot of its own, on somebody's computer
+        room = max(0, worktree.LINE - sum(t["stage"] in BEGUN and t["kind"] not in NO_WORK for t in sound))
+        ready.sort(key=lambda t: (not t.get("left_of"), t["id"] not in tested))
+        ready, later = ready[:room], ready[room:]
         for t in [t for t in ready if t.get("left_of")]:  # small things of a piece that they can play already. They come first, and the page says what they are
             ready.remove(t)
             add("build", [t["id"]], "Put right what was left over in %s%s" % (next(('"%s"' % _short(one["title"], 60) for one in tickets["list"] if one["id"] == t["left_of"]), "the last piece"),
@@ -597,10 +604,14 @@ def _of_game(view, asked, slug, title, state, folder):
                         "--project-dir %s %s, and the qa agent with what is different; " % (place, t["id"]) if _other_by_now(folder, t["id"]) else "to building, and ")
                         for t in ready if folder and t["id"] in tested and not _of_an_older_sketch(folder, t["id"])).replace("%", "%%") + _tests_ahead(sound, before, tested) + (
                         ". %s changes the whole game: until it is in the game nothing else is built, and only tests are written" % whole["id"] if whole else "") + (
+                        ". No more than three pieces go on at once. %d more %s ready, and this list names the next one when one has landed" % (
+                            len(later), "is" if len(later) == 1 else "are") if later else "") + (
                         unsaid and ". " + unsaid) + (
                         ". The game began before it could draw such pictures: first python tools/new_game.py art %(place)s, and commit what it names"
                         if folder and not (folder / "Assets/Game/Art.cs").is_file() and (drafts.newest(folder)[1] or sketch.of(folder)) else ""))
         if "tech-lead" not in roles:
+            add_tickets("sort", grown, "Cut %s into smaller ones", "The tech-lead agent, in the background, for %(ids)s of %(place)s: it has grown since it went to ready, and is too large "
+                        "for one piece now. Commit, and this list names the building")
             rest = sorted((t for t in work if t["stage"] == "backlog" and t["id"] not in follows), key=lambda t: not (alone and t is whole))
             first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in NO_WORK for t in sound)
             add_tickets("sort", rest, "Get %s ready to be built", (
@@ -1311,9 +1322,10 @@ def _sketch(slug, place, t, copy):
 
 
 def _stopped(view):
-    """What to say of the agents that are at work on a ticket whose request the person has just stopped."""
-    return [". They have stopped what %s is for: end the %s agent that is at work on it" % (t["id"], a["role"]) for slug, state in view.get("game", {}).items()
-            for t in state["tickets"]["list"] if t["stage"] == "blocked" and {t["request_ref"]} & studio_view.over(state)
+    """What to say of the agents that are at work on a ticket that the person has just given up, or whose request they have stopped."""
+    return [". They have %s: end the %s agent that is at work on it" % (("given %s up" if t["given_up"] else "stopped what %s is for") % t["id"], a["role"])
+            for slug, state in view.get("game", {}).items()
+            for t in state["tickets"]["list"] if t["stage"] == "blocked" and (t["given_up"] or {t["request_ref"]} & studio_view.over(state))
             for a in view.get("working", []) if a["project"] == slug and a["ticket"] == t["id"] and not a["quiet"]]
 
 

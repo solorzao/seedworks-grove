@@ -459,7 +459,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 
 | Type | Written by | When | `data` |
 |------|------------|------|--------|
-| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id` |
+| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id`, `wrote`: the files that it wrote in a ticket's copy, from the folder of the copy on, as far as `hooks/shell_guard.py` can read a command, with `*` for what nobody knows before it runs |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
@@ -528,7 +528,7 @@ leave the model as it is.
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |
 | `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` as soon as one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes. After the first no only what has to be right before somebody plays is one: what is small goes with the yes, in `--small` and `--unkept` |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
-| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
+| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until the person has it moved on: every move of an agent is refused (C12) |
 
 What QA and the reviewer call small from the second look on holds no ticket back. `studio_events.py emit` refuses a no that has only such points, and says the line
 of the yes for them. When the ticket lands, they come word for word into a ticket of their own, `What was left over in <title>`, with `left_of: T-0001` in its first lines. It is
