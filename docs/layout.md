@@ -521,7 +521,7 @@ leave the model as it is.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|
-| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
+| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things, a line once for each 40 words, or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with the tech lead's `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |

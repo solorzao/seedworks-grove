@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import unittest
 from unittest import mock
 
@@ -16,6 +17,7 @@ import test_p_page_cards as cards
 import older
 import records
 import request
+import sketch
 import ticket as ticket_tool
 import weight
 import whats_next
@@ -85,6 +87,15 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(self.size("- [ ] キツネは夜の村を歩いてランプに火をともす。")[0], 1)
         self.assertGreater(self.size("- [ ] キツネは夜の村を歩いてランプに火をともす。")[1], 6)
 
+    def test_a_long_line_counts_once_for_each_forty_words(self):
+        """"It looks like the picture" had 75 words and nine things in it, and one more line would still have been allowed (pass1)."""
+        for words, counted in ((1, 1), (40, 1), (41, 2), (80, 2), (81, 3)):
+            with self.subTest(words):
+                self.assertEqual(self.size("- [ ] " + "word " * words), (counted, words))
+        self.assertEqual(self.size("- [ ] %s\n      %s\n- [ ] It digs." % ("word " * 30, "more " * 11)), (3, 43), "it goes on in the next line")
+        self.assertEqual(self.size("- [ ] %s\n\n  %s" % ("word " * 30, "more " * 11)), (2, 41), "and behind an empty one")
+        self.assertEqual(self.size("%sholds:\n- it walks" % ("word " * 60)), (1, 63), "what only leads to a list promises nothing, however long")
+
     def test_the_pieces_of_a_game_that_came_soon_fit_and_the_ones_that_took_hours_do_not(self):
         fits = lambda n, words: ticket_tool._fits((n, words))  # noqa: E731
         self.assertTrue(fits(MOST, WORDS) and fits(9, 325) and fits(4, 107))
@@ -100,7 +111,7 @@ class LimitTests(ToolCase):
         self.assertEqual(self.log()[-1]["data"], {"title": "A piece", "from": "backlog", "to": "ready", "promises": MOST, "words": 400})
 
     def test_one_that_is_too_large_is_refused_in_plain_words(self):
-        for tid, lines, size in (("T-0001", promises(MOST + 13), (23, 115)), ("T-0002", promises(3, 150), (3, 450))):
+        for tid, lines, size in (("T-0001", promises(MOST + 13), (23, 115)), ("T-0002", promises(11, 40), (11, 440)), ("T-0003", promises(3, 150), (12, 450))):
             with self.subTest(size):
                 self.piece(lines)
                 before = self.path(tid).read_bytes()
@@ -108,8 +119,8 @@ class LimitTests(ToolCase):
                 self.assertEqual((code, out, self.path(tid).read_bytes()), (1, "", before))
                 self.assertTrue(err.startswith("BLOCKED [C1] C1 ticket contract (P4): %s is too large for one piece: it promises %d things in %d words, and there is room for "
                                                "%d in %d. That is work for at least %d pieces" % (tid, *size, MOST, WORDS, 3 if size[0] == 23 else 2)), err)
-                for said in ("yours to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
-                             "python tools/ticket.py move --project-dir %s %s ready --whole" % (fc.typed(self.game), tid), "## Notes"):
+                for said in ("the tech lead's to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
+                             "python tools/ticket.py move --project-dir %s %s ready --whole" % (fc.typed(self.game), tid), "## Notes", "A line counts once for each 40 words"):
                     self.assertIn(said, err)
                 e = self.log()[-1]
                 self.assertEqual((e["type"], e["control"], e["ticket"], e["data"]), ("control.blocked", "C1", tid, {"promises": size[0], "words": size[1], "to": "ready"}))
@@ -136,6 +147,16 @@ class LimitTests(ToolCase):
             self.assertEqual((code, self.meta()["stage"]), (1, "ready"))
             self.assertIn("T-0001 is too large for one piece, for it has grown since it went to ready: it promises 15 things", err)
         self.assertIn("(15 promises in 75 words: too much for one piece)", self.run_tool("list")[1])
+
+    def test_the_list_says_the_size_of_each_that_waits(self):
+        """Two who cut a plan asked the code for it: the page tells them where the middle lies, and no tool told them where they stand."""
+        self.piece(promises(6))
+        self.piece(promises(30), kind="playtest")
+        self.piece([])
+        self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   A piece (6 promises in 30 words)\nT-0002  backlog   A piece\nT-0003  backlog   A piece\n")
+        for stage in ("ready", "building"):
+            self.run_tool("move", "T-0001", stage)
+        self.assertIn("T-0001  building  A piece\n", self.run_tool("list")[1], "its builder has it in front of them")
 
     def test_a_stage_that_was_only_written_by_hand_has_never_been_counted(self):
         self.piece(promises(MOST + 1))
@@ -210,6 +231,18 @@ class WholeTests(ToolCase):
                 self.assertEqual((code, out, self.meta().get("whole")), (1, "", None))
                 self.assertIn("T-0001 was not moved: --whole ", err)
 
+    def test_it_is_the_tech_leads_word(self):
+        """A piece that the person's words beside their yes had made too large was waved through by the conversation that builds, with the reason that the page calls none."""
+        self.piece(promises(MOST + 1))
+        before = self.path().read_bytes()
+        for role, said in ((None, "is the tech lead's to say. Start the `tech-lead` agent"), ("qa", "is the tech lead's to say"), ("builder", "BLOCKED [C12]")):
+            with self.subTest(role):
+                code, _, err = self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", **({"STUDIO_ROLE": role} if role else {}))
+                self.assertEqual((code, self.path().read_bytes()), (1, before))
+                self.assertIn(said, err)
+        self.assertEqual(self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", STUDIO_ROLE="tech-lead")[0], 0)
+        self.assertEqual(self.meta()["whole"], WHY)
+
     def test_nobody_reads_a_reason_for_what_is_small(self):
         self.piece(promises(MOST + 1))
         self.run_tool("move", "T-0001", "ready", "--whole", WHY)
@@ -251,8 +284,10 @@ class WrittenByToolsTests(ToolCase):
         with mock.patch.object(weight, "due", lambda game: found), mock.patch.object(weight, "_where_it_grows", lambda one: "word " * 50):
             tid = weight.mend(self.game)
         self.assertEqual(self.meta(tid)["stage"], "ready")
-        self.assertEqual(self.log()[-1]["data"]["promises"], MOST)
-        self.assertEqual(len([e for e in self.log() if e["type"] == "pulse.mending"][0]["data"]["numbers"]), MOST - 2, "the others are not named, so they come next")
+        self.assertIn(self.log()[-1]["data"]["promises"], (MOST - 1, MOST))
+        named = list([e for e in self.log() if e["type"] == "pulse.mending"][0]["data"]["numbers"])
+        self.assertEqual(named, [one["what"] for one in found][:len(named)], "the others are not named, so they come next")
+        self.assertGreaterEqual(len(named), MOST // 2)
 
     def test_kinds_that_nobody_builds_from_a_list_have_no_limit(self):
         for kind in ticket_tool.NOT_BUILT:
@@ -274,6 +309,49 @@ class WrittenByToolsTests(ToolCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
+class GoneTests(ToolCase):
+    """The sketch was made and played, and its copy is not on this computer. `show` said that there is none, and two plans were cut without a look at it."""
+
+    def git(self, *words):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=", *words], cwd=self.game.parent, check=True, capture_output=True, text=True).stdout.strip()
+
+    def shown(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(sketch.show(self.game), 0)
+        return out.getvalue()
+
+    def played(self, commit):
+        tid = self.piece(["- [ ] It is whole"], kind=ticket_tool.SKETCH_KIND)
+        self.path(tid).write_text(records.set_front_matter(records.read_text(self.path(tid)), "stage", "done"), encoding="utf-8", newline="\n")
+        fc.emit("ticket.saved", "saved", project="demo", ticket=tid, data={"commit": commit})
+
+    def test_it_says_how_its_files_are_read(self):
+        self.assertEqual(self.shown(), "There is no sketch of this game.\n")
+        self.git("init", "-q")
+        for name, text in (("Assets/Sim/Sketch.cs", "// the rules"), ("Assets/Game/SketchView.cs", "// the view"), ("Assets/ABOUT.txt", "Keys")):
+            (self.game / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.game / name).write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a sketch to play")
+        self.played(self.git("rev-parse", "HEAD"))
+        for its_own in (True, False):  # a game with a repository of its own, and one that lies in the studio's
+            with self.subTest(its_own=its_own), mock.patch.object(fc, "studio_root", lambda start=None: self.root if its_own else self.game.parent):
+                said = self.shown().splitlines()
+                self.assertEqual(said[0], "T-0001, the sketch, was made and played, and its copy is not here. These print its files as they were last saved:")
+                self.assertEqual([line.rpartition("/")[2] for line in said[1:-1]], ["Sketch.cs", "SketchView.cs", "ABOUT.txt"], "only what it has")
+                self.assertEqual([" -C " in line for line in said[1:-1]], [its_own] * 3)
+                self.assertEqual([self.git(*line.split()[1:]) for line in said[1:-1]], ["// the rules", "// the view", "Keys"], "each line does what it says")
+
+    def test_when_git_does_not_have_it_either_it_says_what_may_bring_it(self):
+        for commit in ("0" * 40, "--all", None):
+            with self.subTest(commit):
+                self.played(commit)
+                said = self.shown()
+                self.assertIn("its copy is not here. When another computer has carried it to GitHub, this brings it:  python tools/carry.py fetch --project-dir", said)
+                self.assertNotIn("git show", said)
+                self.assertNotIn("There is no sketch", said)
+
+
 class CardTests(unittest.TestCase):
     """The plan's card stays one look, with a dozen small pieces as with three, and says why one of them is large."""
 
@@ -352,7 +430,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("The move to `ready` refuses more than %d promises or %d words" % (MOST, WORDS), cut)
         self.assertIn("five to nine promises in 150 to 350 words", cut)
         self.assertTrue(9 < MOST and 350 < WORDS)
-        for piece in ("Its Acceptance criteria, ten at most", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
+        for piece in ("Its Acceptance criteria, ten at most", "`python tools/ticket.py list --project-dir <game>` says the size of each: look there after every change", "what was not beautiful yet against the tickets", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
                       "Nothing gets lost to make a ticket smaller", '`--whole "<why, in a sentence>"` behind `ready`'):
             self.assertIn(piece, cut)
 
