@@ -215,7 +215,7 @@ OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_comm
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--says": "versions", "--from": "versions", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
            "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events", "--deep": "styles", "--grows": "pulse",
-           "--star": "worktree"}
+           "--star": "worktree", "--whole": "ticket"}
 # Words that come with a file of another part.
 COMES_WITH = {"findings": ".claude/agents/reviewer.md", "stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
@@ -844,7 +844,7 @@ class NameTests(Words):
         """In two games the first review missed what the spec said in plain words, and QA went on for six minutes after a no was sure."""
         self.assertRegex(TEXTS["reviewer"], r"the cited spec sections sentence by sentence, .*: a sentence without one is a finding")
         self.assertIn("two reviewers for the first ticket of a game", TEXTS["/build"])
-        self.assertIn("The words of a reviewer's no you send at once to the `qa` agent at work", TEXTS["/build"])
+        self.assertIn("A reviewer's no you send word for word to the `qa` agent at work too", TEXTS["/build"])
         self.assertRegex(TEXTS["qa"], r"6\. No, as soon as one is sure, .* the reviewer's words that are sent to you: no `verify`")
         self.assertIn("--set commit=<the newest commit of the ticket that you have read>", TEXTS["reviewer"])
 
@@ -929,6 +929,8 @@ class TruthTests(Words):
             return "ours"  # how a command of this studio is called, and the names that the texts give to folders
         if re.fullmatch(r'(\[")?(done|needed|not-needed|later|reopen|give-up) ([TRE]-\d{4}|<part>|[a-z-]+)("\])?', span):
             return "ours"  # what a choice of a question decides: tests/test_ee_click.py
+        if span in ("## Files", "## Notes"):
+            return "ours"  # headings of a ticket under which nothing is promised: tests/test_vv_first.py
         if " " in span:
             return "words" if re.fullmatch(r"kind: \w+", span) else None
         return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|user|props|targets|rsp|tscn|scn|tres|res|lmbake|import|uid)$", span) \

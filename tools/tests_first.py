@@ -11,12 +11,13 @@ Before the builder the tests do not build, for they name what is not there yet. 
 is written into the game. It says two things:
 
   what the tests ask of the builder   each name that the game's code does not have yet, with its form as the tests use it, and where
-  what is wrong in the tests          compiler  a fault that the builder cannot mend, for it lies in the tests alone
+  what is wrong in the tests          compiler  a fault that lies in the tests alone, as far as one can see. Now and then it only follows from a name
+                                                that is not there yet, so nothing is refused for it
                                       twofold   the same name is called in one place and read in another: no code can be both
                                       endless   a helper that calls itself for ever, whatever the game does
                                       name      one of Godot's names is made while the test runs (tools/godot_names.py says why that can crash it)
 
-`worktree.py save` looks through the tests of the rules by itself when qa saves, and refuses what is wrong in them. What it cannot see: a wrong number, a test that waits for what never comes,
+`worktree.py save` looks through the tests of the rules by itself when qa saves, and refuses what is certain. What it cannot see: a wrong number, a test that waits for what never comes,
 and whether a test fails for the right reason.
 
 Exit codes: 0 nothing is wrong, 1 something is, 2 it could not look.
@@ -81,9 +82,10 @@ def has_tests(game_dir):
     return (Path(game_dir) / "SimTests" / "SimTests.csproj").is_file()
 
 
-def look(game_dir, godot=True):
+def look(game_dir, godot=True, certain=False):
     """({what the tests ask of the builder: where}, [what is wrong in them, a line for each]). Raises Problem when nobody can look. godot: read those in
-    Assets/Tests too, which takes as long again."""
+    Assets/Tests too, which takes as long again. certain: without what the compiler says, for now and then that only follows from a name that is not
+    there yet, as in a function that is handed over."""
     game, dotnet = Path(game_dir).resolve(), shutil.which("dotnet")
     if not has_tests(game):
         raise Problem("%s is not a game of this studio (no SimTests/SimTests.csproj)" % game)
@@ -98,7 +100,7 @@ def look(game_dir, godot=True):
     for one in said["asks"]:
         name = ".".join(filter(None, [one["of"], one["form"]]))
         asks[name + (", as in " + one["like"] if one["like"] else "") + (" gives " + " or ".join(one["gives"]) if one["gives"] else "")] = one["at"]
-    return asks, ["%s:%s  %s" % (one["file"], one["line"], WORDS[one["sort"]].format(*one["what"].split("|"), what=one["what"])) for one in said["wrong"]]
+    return asks, ["%s:%s  %s" % (one["file"], one["line"], WORDS[one["sort"]].format(*one["what"].split("|"), what=one["what"])) for one in said["wrong"] if not certain or one["sort"] != "compiler"]
 
 
 def in_words(asks):

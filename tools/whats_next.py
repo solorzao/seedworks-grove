@@ -1168,17 +1168,19 @@ def _after(work, before, tested, green):
 
 
 def _tests_ahead(tickets, before, tested):
-    """The command that begins the tests of the next ticket while this one is built, as long as the line may get longer (worktree.LINE). A second one may be begun on
-    the same ticket, when its files are its own: the pieces after the first one are small, and two of them can be there soon after it."""
+    """The command that begins the tests of the next ticket while this one is built, as long as no more than worktree.LINE go on together. The pieces after the first one
+    are small and mostly have files of their own: then a second one begins on the same ticket, beside the one that was begun there, and need not wait for it."""
+    def first(tid):  # the one that all of them stand on
+        return next(iter(_line_of(tid, before)[::-1]), {"id": tid})["id"]
     def goes_on(tid):
-        line = _line_of(tid, before)
-        return len(line) + 1 < worktree.LINE and not any(one["stage"] == "blocked" for one in line)
+        together = sum(t["stage"] in BEGUN and first(t["id"]) == first(tid) for t in tickets)
+        return together < worktree.LINE and not any(one["stage"] == "blocked" for one in _line_of(tid, before))
     behind = [one["id"] for one, landed in before.values() if one and not landed]
     begun = [t["id"] for t in tickets if t["kind"] not in NO_WORK and t["stage"] in BEGUN and (t["id"] in tested or t["stage"] != "building") and goes_on(t["id"])]
-    last, fork = ([tid for tid in begun if behind.count(tid) == n] for n in (0, 1))
-    create = "python tools/worktree.py create --project-dir %%(place)s <its id> --after %s"
-    return (". One that has to wait for %s gets its copy and its tests now: " % " or ".join(last) + create % last[-1] if last else "") + (
-        ". One whose `## Files` are its own gets them beside what was begun on %s already: " % fork[0] + create % fork[0] if fork else "")
+    last, beside = ([tid for tid in begun if behind.count(tid) == n] for n in (0, 1))
+    create = " gets its copy and its tests now: python tools/worktree.py create --project-dir %%(place)s <its id> --after %s"
+    return (". One whose `## Files` are its own, beside what was begun on %s already," % beside[0] + create % beside[0] if beside else "") + (
+        ". One that has to wait for %s" % " or ".join(last) + create % last[-1] if last else "")
 
 
 def _next(view, asked, slug, title, state, folder):

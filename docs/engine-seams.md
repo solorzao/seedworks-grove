@@ -8,7 +8,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 ## Copied without a change
 
 - `PRINCIPLES.md`
-- `templates/docs/`, the blank documents of a new game and of a ticket: `direction.md`, `kill-criteria.md`, `ticket.md`
+- `templates/docs/`, the blank documents of a new game: `direction.md`, `kill-criteria.md`
 - `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result `tests/expected.json`, and the
   rules `Assets/Sim/Command.cs`, `Assets/Sim/GameFactory.cs`, `Assets/Sim/ISimulation.cs`,
   `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tape.cs`, `Assets/Sim/Tuning.cs`,
@@ -22,6 +22,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 |------|--------------|
 | `templates/docs/concept.md` | When the person would stop may stand in one line under Scope; Studio sends them to `kill-criteria.md`. |
 | `templates/docs/design.md` | It has a heading for the story of a game that tells one. |
+| `templates/docs/ticket.md` | It says how much one ticket holds, for `tools/ticket.py` lets none go on that promises too much (C1): a game grows by small pieces here, and the person plays it after each. |
 | `templates/docs/spec.md`, `tools/records.py` | The one picture that everything in a story leads to has a line of its own, and `records.great_moment` reads it. |
 | `templates/godot-game/Assets/Sim/Pong/PongGame.cs` | Its numbers stand in one list, each with its limits and with what it does in words for the person, who moves them while they play (`Assets/Sim/Numbers.cs`). The rules are the same: so is the final state. |
 | `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. What holds for every game lies in `EveryGame.cs`, apart from the game's own tests. |
