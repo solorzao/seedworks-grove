@@ -314,9 +314,11 @@ namespace Game.Runtime
         }
 
         /// <summary>Where the rain drips from the roof there is no meadow up to the wall, but a strip of earth with small stones: in the map of the land a house is as near there as a path.</summary>
-        private void Dripped(Spot home)
+        private void Dripped(Vector3 at, float turn, Vector2 covers)
         {
             if (_places == null) return;
+            int Thousandths(float metres) { return Mathf.RoundToInt(metres * 1000f); }
+            Spot home = new Spot(Built.House, null, Thousandths(at.X), Thousandths(at.Z), Mathf.RoundToInt(turn), Thousandths(covers.X), Thousandths(covers.Y));
             int side = _land.Cells + 1, cell = _land.Cell, half = _land.Wide / 2, far = (home.Wide + home.Deep) / 2 + cell;
             for (int j = Math.Max(0, (home.Z - far + half) / cell); j < side && j * cell - half <= home.Z + far; j++)
                 for (int i = Math.Max(0, (home.X - far + half) / cell); i < side && i * cell - half <= home.X + far; i++)

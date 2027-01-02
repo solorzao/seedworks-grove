@@ -23,6 +23,7 @@ namespace Game.Runtime
         /// <summary>What the following is made of. Without it the colour says it.</summary>
         internal Made Is = Made.Guessed;
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
+        internal Vector2 Covers;      // and how much of the ground it covers
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
         private int _grain = 2, _laid; // along which of its sides the wood has grown: 1 x, 2 y, 3 z, and 3 more for boards that are one piece. _laid: when somebody has said it, and not the shape
         private Vector3 _foot;

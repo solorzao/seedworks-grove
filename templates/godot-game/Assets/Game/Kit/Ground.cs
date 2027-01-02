@@ -487,7 +487,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         public Node3D Build(Spot one, Color? wall = null, Color? roof = null)
         {
             Vector3 at = At(one.X, one.Z);
-            if (one.Is == Built.House) { _homes.Add(one); if (Style.Now.Real) Dripped(one); }
+            if (one.Is == Built.House) _homes.Add(one);
             return one.Is switch
             {
                 Built.House => House(at, one.Turn, one.Number, one.Wide / 1000f, one.Floors, wall, roof, one.Deep / 1000f, one.Door / 1000f),

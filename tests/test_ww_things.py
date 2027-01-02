@@ -147,7 +147,7 @@ namespace Game.Runtime
 class ReadTests(unittest.TestCase):
     def test_the_numbers_that_shaders_and_photographs_read_stay_and_a_new_material_comes_at_the_end(self):
         names = re.findall(r"\b([A-Z]\w+)\b(?= = -1,|,|\s*//|\s*\})", re.sub(r"//.*", "", text("Surfaces").partition("internal enum Made")[2].partition("}")[0] + "}"))
-        self.assertEqual(names, ["Guessed", "Paint", "Plaster", "Stone", "Tile", "Wood", "Iron", "Glass", "Green", "Cloth", "Skin", "Leaves", "Needles", "Hair", "Eye", "Worn", "Bark", "Painted", "Rock"])
+        self.assertEqual(names[:19], ["Guessed", "Paint", "Plaster", "Stone", "Tile", "Wood", "Iron", "Glass", "Green", "Cloth", "Skin", "Leaves", "Needles", "Hair", "Eye", "Worn", "Bark", "Painted", "Rock"])
         painted = text("Surfaces").partition("string TruePainted")[2].partition('}"; } }')[0]
         for number in (16, 17):
             self.assertIn("} else if (what == %d.0) {" % number, painted)

@@ -167,6 +167,7 @@ void fragment() {
             MeshInstance3D made = Put(m, at, turn);
             made.MaterialOverride = Standing;
             Smoke(chimney, made);
+            if (Style.Now.Real) Dripped(at, turn, m.Covers); // Walls.cs
             return made;
         }
 
@@ -183,7 +184,7 @@ void fragment() {
             Color Next(Color[] all, int step) { return all[Mathf.PosMod(number * step, all.Length)]; } // by turns: of 30 numbers in a row no two are painted the same
             Color walls = wall ?? Next(Walls, 1), tiles = roof ?? Next(Roofs, 2), shutter = Next(Shutters, 1);
 
-            (m.Walls, m.Tiles) = (walls, tiles);
+            (m.Walls, m.Tiles, m.Covers) = (walls, tiles, new Vector2(wide, deep));
             m.Raised(Stone, new Vector3(0f, -0.6f, 0f), 0.95f, 0.05f, Model.Rect(wide + 0.16f, deep + 0.16f)); // it goes on below the ground, for a slope
             Transform3D stands = m.Place, ridge = front ? stands : stands * Model.Turn(Vector3.Zero, 90f);
             m.Place = ridge;
