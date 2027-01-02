@@ -738,10 +738,8 @@ def _of_game(view, asked, slug, title, state, folder):
     whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])
              and (at_once or state["stage_now"] != map_schema.STAGES[1])  # there the yes at the gate says it, which comes after this form
              and state["stage_now"] in map_schema.STAGES[map_schema.STAGES.index(r["stage"]):]]  # one of a later stage is asked about there
-    rests = [_short("; ".join(t["left"]), 600) for t in tickets["list"] if t.get("left_of") and t["stage"] != "done" and not aside(t)]
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
-        ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else "") + (
-        ". Say in its text what is small and still to come, so that nobody has to tell you of it: %s" % "; ".join(rests).replace("%", "%%") if any(rests) else ""))
+        ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 
     def look(at_rest=True):
         """Somebody sees the game for the first time: beside the building, once when the first round is in the game and once for each place that

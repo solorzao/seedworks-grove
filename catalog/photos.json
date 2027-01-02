@@ -24,7 +24,7 @@
     "cliffs": {"ids": {"aerial_rocks_02": 50.0, "aerial_rocks_04": 80.0}, "counts": 0.9},
     "pasture": {"ids": {"aerial_grass_rock": 15.0}, "counts": 0.8},
     "cobbles": {"ids": {"cobblestone_floor_08": 2.0, "cobblestone_floor_04": 1.5, "cobblestone_01": 2.4}, "counts": 0.9},
-    "plaster": {"ids": {"painted_plaster_wall": 2.0, "white_plaster_02": 1.0, "beige_wall_002": 3.0}, "counts": 0.5},
+    "plaster": {"ids": {"white_plaster_02": 1.0, "painted_plaster_wall": 2.0, "beige_wall_002": 3.0}, "counts": 0.35},
     "pebbles": {"ids": {"ganges_river_pebbles": 2.16, "river_small_rocks": 2.9, "dry_river_pebbles": 2.0}, "counts": 0.5},
     "sand": {"ids": {"coast_sand_03": 3.0, "sand_03": 2.0, "sand_01": 1.5}, "counts": 0.6},
     "snow": {"ids": {"snow_02": 2.0, "snow_01": 2.0}, "counts": 0},

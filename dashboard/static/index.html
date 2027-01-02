@@ -2011,6 +2011,11 @@ function playtests(slug) {
     return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x) && !torn(x)), ...[...wish.filter(torn).map((x) => x.id), ...unread].map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];
   });
 }
+/* What is small, known and put right next in the game as it is now (tools/ticket.py, leave_over). It stands where they play, so that nobody has to tell the studio of it. */
+const knownAlready = (slug) => {
+  const s = stateOf(slug), its = s ? s.tickets.list.filter((t) => t.stage !== "done" && !t.given_up).flatMap((t) => t.left || []) : [];
+  return its.length ? el("p", "soft small", "Known already, and put right next: ", own(its.map((one) => one.replace(/[.\s]+$/, "")).join("; ")), ".") : null;
+};
 const toPlay = (slug) => playtests(slug).filter(([, rest, built, more]) => !rest.length && (built || !more)).map(([t]) => t);  // when all else of a wish was given up, there is nothing to play
 /* A pick of an experiment is applied by QA alone: numbers in a file, no code and no review (.claude/agents/qa.md, C27). */
 const picksIn = (slug, tickets) => has(studio.game, slug) ? tickets.filter((id) => studio.game[slug].tickets.list.some((t) => t.id === id && t.kind === "tuning")) : [];
@@ -5236,6 +5241,7 @@ function gateCard({ w, shows }) {
       el("div", "col",
         listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."),
         play ? byRun(() => byItself() ? playRow(slug, "", "Play the game") : part("Play it before you decide", command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
+        play ? knownAlready(slug) : null,
         lookOnCard(slug, "gate"),  // below the button: on a low screen it would hide it
         listed(slug) ? el("p", "", "This stage is about: " + stageTitle(gate) + ".") : null,
         w.text && w.text !== gate + " gate requested" ? el("p", "f", w.text) : null,  // that is what /gate always writes
@@ -5952,7 +5958,7 @@ function questionCard({ w, shows }) {
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
     el("div", "now-body",
-      q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
+      q.play ? el("div", "wide", q.play === "game" ? [playRow(w.game, "", "Play the game"), knownAlready(w.game)] : q.play === "sketch" ? playRow(w.game, "sketch", "Play the sketch") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
       ofSketch || (tick && q.play === "sketch" ? el("div", "wide", sketchFirst(w.game)) : null),
       tick && begun,
