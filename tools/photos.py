@@ -12,13 +12,14 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
 They come from the free library Poly Haven, whose pictures belong to everybody (CC0). catalog/photos.json says which: for each material of the
 kit one photograph, and others that stand in for it when it is gone, each with the metres that it shows, and how strongly it counts against the game's own
 colour. Nothing else is ever asked for: only the two addresses of that table, only https, and no redirect is followed. What is sent is the name
-of the program and that of the photograph.
+of the program and that of the photograph. Where Python does not know who vouches for the answer, the computer's own curl asks in the same way.
 
 .studio/photos/ holds them once for the whole studio, and git leaves it out:
   <material>/colour.jpg, normal.jpg, arm.jpg, height.jpg   there is such a folder only when all came whole: by size, by sum, and by how they begin. A few
                 photographs have no height
   photos.json   "materials": {name: its id, name, authors, metres, when it came ("at"), and the bytes of its "files"}, "missing": {name: why, in a sentence},
-                "asked" and "ended" (when it was last begun, and when that came to its end), "why" (what stopped it, in a sentence, or "")
+                "asked" and "ended" (when it was last begun, and when that came to its end), "why" (what stopped it, in a sentence, or ""), "left" (how
+                many could not be deleted, for another program had something of them open)
 .studio/photos.lock is there while they are fetched or taken away, and .studio/photos.txt has what was said of that.
 In a game they lie in Assets/Photos/, with PHOTOS.txt: a line for each material, `rock: rock_face_03, 2.7 m, 0.5`, its id, its metres, and how much its light
 and dark and its colour count. They belong to the game and are kept with it, so a finished program has them, and nothing breaks when the library is gone one day.
@@ -29,6 +30,7 @@ be one: STUDIO_PHOTOS_FROM=http://127.0.0.1:<port>.
 Python stdlib only.
 """
 import argparse
+import contextlib
 import datetime
 import errno
 import hashlib
@@ -39,6 +41,7 @@ import queue
 import re
 import shutil
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -59,6 +62,7 @@ AT_ONCE = 3  # requests at the same time, and no more
 # Seconds: without a sign of an answer; for one file; before it is tried the second and last time; the longest that the service may ask us to wait for that; for all
 # of them together; to wait for another fetch to let go; and in which a program begins on a busy computer
 WAITS, ONE, PAUSE, LONGEST_PAUSE, ALL, TURN, BEGINS = 30, 300, 3, 60, 3600, 30, 60
+HELD = 20  # seconds, until another program lets go of a file. One that looks for viruses opens what was just written, and Windows renames and deletes nothing that is open
 GIVES_UP = 3  # photographs in a row without an answer: then nobody is there, and nobody is asked any more
 AN_ANSWER = 1 << 20  # bytes of what the service says about a photograph: about 30,000
 _ID, _MD5, _PATH = re.compile(r"[A-Za-z0-9_-]{1,80}"), re.compile(r"[0-9a-f]{32}"), re.compile(r"[A-Za-z0-9._/-]{1,300}")
@@ -77,6 +81,10 @@ class Silent(Exception):
 
 class Wrong(Exception):
     """What was said or sent is not what was asked for: another photograph takes its place."""
+
+
+class Held(Exception):
+    """It came, and cannot be put into its place, for another program has something of it open and does not let go. The others go on."""
 
 
 class Stopped(Exception):
@@ -102,12 +110,25 @@ def _notes():
         return its[key] if isinstance(its.get(key), str) else ""
     def each(key, kind):
         return {name: one for name, one in its[key].items() if isinstance(one, kind)} if isinstance(its.get(key), dict) else {}
-    return {"asked": words("asked"), "ended": words("ended"), "why": words("why"), "materials": each("materials", dict), "missing": each("missing", str)}
+    return {"asked": words("asked"), "ended": words("ended"), "why": words("why"), "materials": each("materials", dict), "missing": each("missing", str),
+            "left": its["left"] if type(its.get("left")) is int else 0}
 
 
 def _write(notes):
     store().mkdir(parents=True, exist_ok=True)
     records.write_atomic(store() / FILE, (json.dumps(notes, indent=1, ensure_ascii=False) + "\n").encode("utf-8"), own_temp=True)
+
+
+def _patiently(action):
+    """Run action(); while it is refused because another program has the file open, again for as long as HELD."""
+    until = time.monotonic() + HELD
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.monotonic() > until:
+                raise
+        time.sleep(0.2)
 
 
 def _whole(name, its):
@@ -140,14 +161,22 @@ def at_work():
 
 def state(events=None):
     """How it stands, for the page: on; fetches (somebody is at it); there, of; mb (what lies here), about (what all of it is); why (what stopped the fetch
-    before its end, in a sentence, or ""); missing (the materials that the library does not give just now)."""
+    before its end, or how many did not come, in a sentence, or ""); missing (the materials that the library does not give just now); left (how many are here
+    still although it is off, for another program had them open when they were deleted)."""
     on, notes, its = running.photos(events), _notes(), table()
     have, of = there(notes), len(its["materials"])
     begun = running.age(notes["asked"]) < BEGINS and not notes["ended"]
     fetches = on and len(have) < of and (begun or at_work())
+    missing = [name for name in notes["missing"] if name not in have]
+    ended = notes["why"] or ("%d of them cannot be had just now." % len(missing) if missing else "")
     return {"on": on, "fetches": fetches, "there": len(have), "of": of, "mb": round(sum(map(_size, have.values())) / 1e6), "about": its["mb"],
-            "why": "" if fetches or not on or len(have) == of else notes["why"] if notes["ended"] else CUT if notes["asked"] else "",
-            "missing": [name for name in notes["missing"] if name not in have]}
+            "why": "" if fetches or not on or len(have) == of else ended if notes["ended"] else CUT if notes["asked"] else "",
+            "missing": missing, "left": _left() if notes["left"] and not on else 0}
+
+
+def _left():
+    """Of how many something lies here, whatever photos.json says."""
+    return sum(bool(files) for folder, _, files in os.walk(store()) if Path(folder) != store())
 
 
 CUT = "It was cut off."
@@ -172,9 +201,14 @@ class _Stays(urllib.request.HTTPRedirectHandler):
 
 def _trusts():
     """Whom this computer trusts. The Python from python.org knows no certificates on a Mac until a script beside it was run, but the system has its own."""
-    context, its = ssl.create_default_context(), "/etc/ssl/cert.pem"
+    its = "/etc/ssl/cert.pem"
+    try:
+        context = ssl.create_default_context()
+    except ssl.SSLError:  # one certificate in the store of Windows is broken, and Python 3.11 and 3.12 read none then. Who knows nobody asks curl
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     if not context.cert_store_stats()["x509_ca"] and os.path.isfile(its):
-        context.load_verify_locations(its)
+        with contextlib.suppress(OSError):
+            context.load_verify_locations(its)
     return context
 
 
@@ -182,6 +216,51 @@ def _opener():
     """Goes through the proxy that this computer names, as a browser does. For a test there is none."""
     test = _from()[0].startswith("http:")
     return urllib.request.build_opener(_Stays, urllib.request.ProxyHandler({} if test else None), urllib.request.HTTPSHandler(context=_trusts()))
+
+
+def _no(code, after=""):
+    """What an answer means that brings nothing. after: the seconds that the service asks for."""
+    if code == 429 or code >= 500:
+        silent = Silent("it answers with an error (%d)" % code)
+        silent.after = min(int(after), LONGEST_PAUSE) if after.isdigit() else None
+        return silent
+    return Wrong("it sends to another address" if 300 <= code < 400 else "it is not there any more (%d)" % code)
+
+
+def _curl():
+    """The system's own first. One that another program has brought along, such as Git on Windows, knows only its own list of whom to trust."""
+    its = Path(os.environ.get("SystemRoot", "C:/Windows"), "System32/curl.exe") if os.name == "nt" else Path("/usr/bin/curl")
+    return str(its) if its.is_file() else shutil.which("curl") or "curl"
+
+
+def _by_curl(address, most):
+    """As `_bytes_of`, by the computer's own curl. A program that looks for viruses and some firms look into https and sign it themselves: the system knows them and
+    Python does not, and curl asks the system. It checks no less than Python, goes through the same proxy, reads no settings of its own (-q), and follows no redirect."""
+    way, nobody = urllib.request.getproxies().get("https"), Stopped("This computer cannot tell whether it is really %s that answers." % table()["from"]["site"])
+    # Windows also asks whether a certificate was taken back. Whoever signs it on this computer has no list of that, and a list that is not there is no reason to refuse
+    asks = [_curl(), "-q", "-fsS", "--proto", "=https", *(["--ssl-revoke-best-effort"] if os.name == "nt" else []), "--connect-timeout", str(WAITS),
+            "--speed-time", str(WAITS), "--max-time", str(ONE), "--max-filesize", str(most), "-A", table()["program"], "-w", "%{http_code}", address]
+    try:
+        ran = subprocess.Popen(asks, env={**os.environ, **({"https_proxy": way} if way else {})}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:  # there is none
+        raise nobody from None
+    with ran:
+        got = ran.stdout.read(most + 4)  # the three digits of the answer stand behind it
+        if len(got) > most + 3:
+            ran.kill()
+            raise Wrong("it is larger than it may be")
+        said = ran.stderr.read()
+    got, code = got[:-3], int(got[-3:]) if got[-3:].isdigit() else 0
+    if ran.returncode in (2, 35, 51, 60, 77):  # curl does not know them either, or it is so old that it does not know what it is asked
+        raise nobody
+    if code >= 300:
+        raise _no(code)
+    if ran.returncode == 63:
+        raise Wrong("it is far larger than it may be")
+    if ran.returncode:
+        raise Silent("it does not answer (%s)" % records.one_line(said.decode("utf-8", "replace"))[:200])
+    return got
 
 
 def _bytes_of(opener, address, most):
@@ -205,17 +284,12 @@ def _bytes_of(opener, address, most):
                 raise Silent("it broke off half way")
     except urllib.error.HTTPError as e:
         with e:
-            if e.code == 429 or e.code >= 500:
-                silent = Silent("it answers with an error (%d)" % e.code)
-                after = (e.headers.get("Retry-After") or "").strip()
-                silent.after = min(int(after), LONGEST_PAUSE) if after.isdigit() else None
-                raise silent from None
-            raise Wrong("it is not there any more (%d)" % e.code) from None
+            raise _no(e.code, (e.headers.get("Retry-After") or "").strip()) from None
     except (OSError, http.client.HTTPException) as e:  # URLError and a time that is over are an OSError
-        if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):  # to try again would not help
-            raise Stopped("This computer cannot tell whether it is really %s that answers." % table()["from"]["site"]) from None
-        raise Silent("it does not answer (%s)" % (getattr(e, "reason", None) or e or type(e).__name__)) from None
-    return bytes(got)
+        if not isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):
+            raise Silent("it does not answer (%s)" % (getattr(e, "reason", None) or e or type(e).__name__)) from None
+        got = None  # to try again would not help
+    return bytes(got) if got is not None else _by_curl(address, most)
 
 
 def _twice(what):
@@ -317,7 +391,7 @@ class _Round:
                     self.silent += 1
                     if self.silent >= GIVES_UP:
                         self.stop("%s does not answer." % table()["from"]["site"])
-                except Wrong as e:
+                except (Wrong, Held) as e:
                     self.lost(name, str(e))
         except queue.Empty:
             return
@@ -344,9 +418,8 @@ class _Round:
             if self.bytes + size > table()["most"]["all"]:
                 raise Wrong("it would be more than the studio fetches")
             self.bytes += size
-        new = store() / (".new-" + name)
+        new = store() / (".new-%s-%d" % (name, time.time_ns()))  # of one that came to nothing something can lie here still, when another program has it open
         try:
-            shutil.rmtree(new, ignore_errors=True)
             new.mkdir()
             for file, part in parts.items():
                 self.goes_on()
@@ -355,18 +428,13 @@ class _Round:
                 about = _asked(self.opener, "info", its)
             except (Silent, Wrong):  # its name and who has made it. The photograph is as good without
                 about = {}
-            made = about.get("authors")
-            self.goes_on()
-            with self.gate:
-                if self.over is not None:
-                    raise Stopped(self.over)
-                shutil.rmtree(store() / name, ignore_errors=True)
-                records._past_a_meeting(lambda: os.replace(new, store() / name))
-                self.notes["materials"][name] = {
-                    "id": its, "name": records.one_line(about.get("name") or its)[:80], "authors": [records.one_line(one)[:80] for one in made][:20] if isinstance(made, dict) else [],
+            made, until = about.get("authors"), time.monotonic() + HELD
+            what = {"id": its, "name": records.one_line(about.get("name") or its)[:80], "authors": [records.one_line(one)[:80] for one in made][:20] if isinstance(made, dict) else [],
                     "metres": metres, "at": fc._now(), "files": {file: part[1] for file, part in parts.items()}}
-                self.notes["missing"].pop(name, None)
-                _write(self.notes)
+            while no := self.placed(name, new, what):
+                if time.monotonic() > until:
+                    raise Held("it cannot be put into its place (%s)" % no)
+                time.sleep(0.2)
             self.say("%s: %s, %.1f MB" % (name, its, size / 1e6))
         except BaseException:
             shutil.rmtree(new, ignore_errors=True)
@@ -374,11 +442,28 @@ class _Round:
                 self.bytes -= size
             raise
 
+    def placed(self, name, new, what):
+        """Its folder gets its name, and photos.json says what it is. Returns "", or why that is refused: on Windows while something in it is open. The others go on
+        between two tries."""
+        self.goes_on()
+        with self.gate:
+            if self.over is not None:
+                raise Stopped(self.over)
+            try:
+                shutil.rmtree(store() / name, ignore_errors=True)
+                os.replace(new, store() / name)
+            except OSError as e:
+                return e.strerror or str(e)
+            self.notes["materials"][name] = what
+            self.notes["missing"].pop(name, None)
+            _patiently(lambda: _write(self.notes))
+            return ""
+
     def lost(self, name, why):
         with self.gate:
             if self.over is None:
                 self.notes["missing"][name] = why
-                _write(self.notes)
+                _patiently(lambda: _write(self.notes))
                 self.say("PROBLEM: %s: %s" % (name, why))
 
 
@@ -399,10 +484,10 @@ def fetch(say=lambda line: print(line, flush=True)):
 def _fetch(say):
     notes = _notes()
     notes["materials"], notes["missing"] = there(notes), {}
-    notes.update(asked=fc._now(), ended="", why="")
+    notes.update(asked=fc._now(), ended="", why="", left=0)
     _tidy()  # somebody has pulled the plug
     left, its = [name for name in table()["materials"] if name not in notes["materials"]], None
-    _write(notes)
+    _patiently(lambda: _write(notes))
     if left and shutil.disk_usage(store()).free < 2 * table()["most"]["all"]:
         notes["why"] = "There is not enough room left on this computer."
     elif left:
@@ -427,7 +512,7 @@ def _fetch(say):
             notes["why"] = its.over
     if its is None or running.photos():
         notes["ended"] = fc._now()
-        _write(notes)
+        _patiently(lambda: _write(notes))
     return notes["why"] or ("%d of them cannot be had just now: %s." % (len(notes["missing"]), ", ".join(notes["missing"])) if notes["missing"] else "")
 
 
@@ -465,25 +550,40 @@ def begin():
 
 
 def end():
-    """They have switched them off: what was fetched goes, as soon as nobody is at it any more. Returns why not, or None."""
+    """They have switched them off: what was fetched goes, as soon as nobody is at it any more. Returns why not, or None. Once more for what was left the last time."""
     try:
+        notes = _notes()
+        if notes["left"]:
+            _write(dict(notes, left=0))  # the page says it again when it is so again
         fc.on_its_own([Path(__file__).resolve(), "drop"], store().parent / SAID)
     except OSError as e:
         return "what was fetched is still there: %s" % (e.strerror or e)
 
 
 def drop():
-    """Take away what was fetched. Raises Refused."""
+    """Take away what was fetched. Returns "" when all of it is gone, else what is not, in a sentence: then the page says so, and has a button to try it again.
+    Raises Refused."""
     refused = fc.not_the_person("Deleting the photographs that the studio has fetched")
     if refused:
         raise Refused(refused)
     if not store().is_dir():
-        return
+        return ""
     try:
         with records.locked(store(), 2 * WAITS):
             if running.photos():
                 raise Refused("they are switched on. The person switches them off on the studio's page, and then they go")
-            shutil.rmtree(store())
+            until = time.monotonic() + HELD
+            while True:
+                shutil.rmtree(store(), ignore_errors=True)  # past whatever another program has open
+                left = _left()
+                if not left:
+                    return ""
+                if time.monotonic() > until:
+                    break
+                time.sleep(0.2)
+            with contextlib.suppress(OSError):
+                _patiently(lambda: _write({"left": left}))
+            return "%d of them could not be deleted, because another program has something of them open" % left
     except records.Busy:
         raise Refused("they are being fetched just now")
 
@@ -658,7 +758,10 @@ def main(argv=None):
                 return 1
             print("All of them are there.")
         else:
-            drop()
+            why = drop()
+            if why:
+                print("PROBLEM: %s" % why, file=sys.stderr)
+                return 1
             print("They are gone. Games keep what they have.")
     except (Refused, OSError) as e:
         print("%s %s" % ("BLOCKED [C19]" if isinstance(e, Refused) and args.command in ("fetch", "drop") else "STOP", e), file=sys.stderr)
