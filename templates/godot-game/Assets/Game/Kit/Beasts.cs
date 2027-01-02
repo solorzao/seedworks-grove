@@ -31,7 +31,7 @@ namespace Game.Runtime
         public Hide(float size) { _size = size; }
 
         /// <summary>wide: how much wider than high it is. soft: how far it flows into the others.</summary>
-        public void Add(int bone, Vector3 from, Vector3 to, float thick, float end, float wide = 1f, float soft = 0.03f)
+        internal void Add(int bone, Vector3 from, Vector3 to, float thick, float end, float wide = 1f, float soft = 0.03f)
         {
             _pieces.Add(new Piece(bone, from * _size, (to - from) * _size, thick * _size, end * _size, wide, soft * _size));
         }
@@ -84,7 +84,7 @@ namespace Game.Runtime
         }
 
         /// <summary>The place on the skin that one comes to from in there.</summary>
-        public Vector3 On(Vector3 inside, Vector3 way)
+        internal Vector3 On(Vector3 inside, Vector3 way)
         {
             Vector3 at = inside * _size; way = way.Normalized();
             Near(at.X, at.Y, at.Z, 9f);
@@ -103,7 +103,7 @@ namespace Game.Runtime
         }
 
         /// <summary>The skin, in even little squares so wide, put into an empty model. color: what it has there, and the way it looks there.</summary>
-        public void Skin(Model m, float fine, Func<Vector3, Vector3, Color> color)
+        internal void Skin(Model m, float fine, Func<Vector3, Vector3, Color> color)
         {
             if (!_skins.TryGetValue(fine, out Model made)) _skins[fine] = made = Made(fine * _size);
             m.Wears(made, (at, looks) => color(at / _size, looks));
@@ -225,6 +225,7 @@ namespace Game.Runtime
         private Skeleton3D _skeleton;
         private readonly Node3D[] _hock = { new Node3D(), new Node3D() };
         private Vector3 _nape, _atlas; // where the neck begins, and where the head turns on it
+        private float _sole; // how high above the ground a leg ends in its paw
         private readonly Vector3[] _joint = new Vector3[4];
         private readonly float[] _bone = new float[5]; // how long: in front the upper and the lower one, behind the thigh, the shin and the foot up to its heel
 
@@ -313,8 +314,8 @@ namespace Game.Runtime
             for (int i = 0; i < 4; i++) _joint[i] = _joint[i] * size - middle;
             for (int i = 0; i < 5; i++) _bone[i] *= size;
             _nape = _nape * size - middle; _atlas = _atlas * size - middle; _tail.Position = root * size - middle;
-            _body.Position = middle; _neck.Position = _atlas;
-            for (int i = 0; i < 4; i++) { AddChild(_upper[i] = new Node3D()); AddChild(_lower[i] = new Node3D()); Steps(i, _body.Transform * _joint[i], Feet[i].Home + Vector3.Up * 0.03f * size); }
+            _body.Position = middle; _neck.Position = _atlas; _sole = 0.03f * size;
+            for (int i = 0; i < 4; i++) { AddChild(_upper[i] = new Node3D()); AddChild(_lower[i] = new Node3D()); Steps(i, _body.Transform * _joint[i], Feet[i].Home + Vector3.Up * _sole); }
             foreach (Node3D one in _hock) AddChild(one);
             AddChild(_skeleton = new Skeleton3D());
             for (int b = 0; b < 14; b++) { _skeleton.AddBone("b" + b); _skeleton.SetBoneRest(b, Pose(b)); _skeleton.SetBonePose(b, Pose(b)); }
