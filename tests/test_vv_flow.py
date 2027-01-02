@@ -86,6 +86,7 @@ class Beside(test_a_worktree.Repos):
         for path in [*(self.root / ".git" / "worktrees").glob("*/gitdir"), *(self.root / "games" / ".worktrees").glob("*/.git")]:
             said, was = path.read_text(encoding="utf-8"), whose.read_text(encoding="utf-8")
             self.assertIn(was, said)
+            path.unlink()  # git hides its file in a copy on Windows, and a hidden file can be deleted there but not written over
             path.write_bytes(said.replace(was, self.root.as_posix()).encode("utf-8"))
 
     def begun(self, both=True):
