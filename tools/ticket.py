@@ -29,9 +29,10 @@ count. A refusal exits 1 and emits control.blocked.
 Nor does it go on while it promises too much for one piece (MOST_PROMISES, MOST_WORDS; P4): more is refused on the way to `ready`, and once more
 on the way to `building` when it has grown since. The person sees their game grow by what lands. In the trials the first pieces, with 15 to 23
 promises, took one to more than three and a half hours, and nothing else could land meanwhile. `size_of` says what counts: each line under
-Acceptance criteria that has a mark of a list, or begins a paragraph, and every word but those of the title, Out of scope and the Evidence, wherever it
-stands. What the person wrote beside a picture counts for nothing, for nobody may shorten it. `move ... ready` for one that is in `ready` counts anew.
-What was in `ready` or further before the studio counted stays as it is. A piece that cannot be cut goes on with `--whole` and the reason, which
+Acceptance criteria that has a mark of a list, or begins a paragraph, once for each MOST_IN_A_LINE words that it has, for a long one holds several
+promises; and every word but those of the title, Out of scope and the Evidence, wherever it stands. What the person wrote beside a picture counts for
+nothing, for nobody may shorten it. `list` says the size of each that waits. `move ... ready` for one that is in `ready` counts anew.
+What was in `ready` or further before the studio counted stays as it is. A piece that cannot be cut goes on with the tech lead's `--whole` and the reason, which
 stands in its front matter (`whole:`) and on the person's page, beside the plan and beside the piece. Pieces that nobody builds from a list of promises
 have no limit (NOT_BUILT).
 
@@ -153,7 +154,8 @@ DRAWN = (".cs", ".svg")  # what a sketch is made of. Godot writes files of its o
 QAS = ("tests/", "SimTests/", "Assets/Tests/", "tickets/")
 NOT_BUILT = ("playtest", EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND)  # these begin before the person's yes to the plan, and are no sign of one
 # What one piece may promise. The middle lies at five to nine promises in 150 to 350 words: thinner ones pay for tests, review and landing all the same.
-MOST_PROMISES, MOST_WORDS = 10, 400
+# Of two plans that fresh agents cut, this count found the two pieces that were too thick, with 9 and 10 lines, and none of the other 17.
+MOST_PROMISES, MOST_WORDS, MOST_IN_A_LINE = 10, 400, 40
 FEWEST_WORDS, MOST_OF_WHY = 5, 40  # words of the reason why a piece is not cut: a sentence that the person reads
 CLI_KINDS = tuple(kind for kind in KINDS if kind not in (EXPERIMENT_KIND, SKETCH_KIND, LOOK_KIND))  # what `new --kind` offers
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")
@@ -640,11 +642,11 @@ def c1_problems(body):
 def size_of(body, theirs=()):
     """(how much a ticket promises, in how many words): what one builder gets at one go, QA tests and a reviewer reads (C1, P4).
 
-    A promise is each line under Acceptance criteria with a mark of a list, at whatever depth, and each paragraph there that leads to no list. So
-    files, order and notes stand under a heading of their own. Words count wherever they stand, else what is too much would only move: all but the
-    title, Out of scope, the Evidence, and the lines of `theirs`, the person's own.
+    A promise is each line under Acceptance criteria with a mark of a list, at whatever depth, and each paragraph there that leads to no list. One
+    of more than MOST_IN_A_LINE words counts as often as these go into it. So files, order and notes stand under a heading of their own. Words count
+    wherever they stand, else what is too much would only move: all but the title, Out of scope, the Evidence, and the lines of `theirs`, the person's own.
     """
-    promises, words, section, last = 0, 0, "", ""
+    promises, words, section, last = [], 0, "", ""  # promises: how many words each of them has
     lines = _bare_body(body).translate(_UNSEEN).split("\n")
     for at, line in enumerate(lines):
         bare, above, last = line.strip(), last, line.strip()
@@ -656,14 +658,17 @@ def size_of(body, theirs=()):
         if head or section in ("out of scope", "evidence") or bare in theirs or re.match(r"#[ \t]", line):
             continue
         said = [word for word in line[_MARKS.match(line).end():].split() if any(sign.isalnum() for sign in word)]
-        words += sum(max(1, len(_NO_SPACES.findall(word)) // 2) for word in said)
+        its = sum(max(1, len(_NO_SPACES.findall(word)) // 2) for word in said)
+        words += its
         if section != "acceptance criteria" or not said or _HEADING.match(line):
             continue
         if _marked(line):
-            promises += 1
+            promises.append(its)
         elif not above and not line[:1].isspace():  # a paragraph. What only leads to a list promises nothing
-            promises += not (bare.endswith(":") and _marked(next((one for one in lines[at + 1:] if one.strip()), "")))
-    return promises, words
+            promises.append(0 if bare.endswith(":") and _marked(next((one for one in lines[at + 1:] if one.strip()), "")) else its)
+        elif promises:
+            promises[-1] += its  # the same one goes on in this line
+    return sum(-(-one // MOST_IN_A_LINE) for one in promises), words
 
 
 def _marked(line):
@@ -692,6 +697,11 @@ def _fits(size):
     return size[0] <= MOST_PROMISES and size[1] <= MOST_WORDS
 
 
+def fits(body):
+    """Is that what one piece may promise? For the tools that write tickets themselves."""
+    return _fits(size_of(body))
+
+
 def _too_much(project_dir, tid, meta, body, stage, why):
     """(why this ticket promises too much to go on as one piece, or None; its size). why: the reason for not cutting it, from this call or from before."""
     old, size = meta.get("stage", "backlog").strip().lower(), size_of(body)
@@ -703,16 +713,24 @@ def _too_much(project_dir, tid, meta, body, stage, why):
     game, rid = fc.typed(Path(project_dir).resolve()), meta.get("request_ref")
     return ("C1 ticket contract (P4): %s is too large for one piece%s: it promises %d things in %d words, and there is room for %d in %d. That is work for at least %s pieces, "
             "and the person sees their game grow with each that lands.\n"
-            "Which promises go into a piece of their own is yours to decide. Each piece takes one thing of the game that is there, such as one errand or one person, puts the real "
+            "Which promises go into a piece of their own is the tech lead's to decide. Each piece takes one thing of the game that is there, such as one errand or one person, puts the real "
             "one in its place, and leaves the game whole; until then that thing stays as it is now. The next piece:\n"
             "  python tools/ticket.py new --project-dir %s --title \"...\" %s\n"
-            "%sFiles, order and notes are no promises: they stand under a heading `## Notes`, where only their words count.\n"
-            "Would every cut leave a game that does not work? Then say why, in a sentence that the person reads beside it:\n"
+            "%sFiles, order and notes are no promises: they stand under a heading `## Notes`, where only their words count. A line counts once for each %d words, for a long "
+            "one holds several promises.\n"
+            "Would every cut leave a game that does not work? Then the tech lead says why, in a sentence that the person reads beside it:\n"
             "  python tools/ticket.py move --project-dir %s %s ready --whole \"...\"" % (
                 tid, ", for it has grown since it went to ready" if old == "ready" else "", *size, MOST_PROMISES, MOST_WORDS,
                 max(2, -(-size[0] // MOST_PROMISES), -(-size[1] // MOST_WORDS)), game,
                 "--request-ref %s --kind %s" % (rid, meta.get("kind") or "code") if rid else '--spec-ref "..." --part ...',
-                "The lines of the outcomes of %s go over word for word, and Out of scope with them. " % rid if rid else "", game, tid)), size
+                "The lines of the outcomes of %s go over word for word, and Out of scope with them. " % rid if rid else "", MOST_IN_A_LINE, game, tid)), size
+
+
+def _may_say_whole():
+    """May whoever types `--whole` give that reason: the tech lead, or a person in a window of their own? The conversation that builds would wave
+    through what has grown. The builder is refused anyhow (C12), and a tool that leaves something over gives a reason of its own (`leave_over`)."""
+    role = fc.current_role()
+    return role in ("tech-lead", "builder") or role == "human" and not os.environ.get("CLAUDECODE")
 
 
 def _no_reason(why):
@@ -1143,9 +1161,10 @@ def list_tickets(project_dir):
             continue
         titles[p.stem] = meta.get("title", "")
         size = size_of(body) if meta.get("stage") in ("backlog", "ready") and meta.get("kind") not in NOT_BUILT else (0, 0)
+        large = "" if _fits(size) else ", whole: " + meta["whole"] if meta.get("whole") else ": too much for one piece"
         print("%s  %-9s %s%s%s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", ""),
                                    " (given up)" if given_up(meta) else "",
-                                   "" if _fits(size) else " (%d promises in %d words: too much for one piece)" % size))
+                                   "" if not any(size) else " (%d promise%s in %d words%s)" % (size[0], "" if size[0] == 1 else "s", size[1], large)))
     note_made_twice(project_dir, "ticket", "title", titles)
 
 
@@ -1191,6 +1210,9 @@ def main(argv=None):
             raise SystemExit("STOP the ticket was not created: %s" % e)
         return 0
     if a.cmd == "move":
+        if a.whole is not None and not _may_say_whole():
+            sys.stderr.write("%s was not moved: whether a piece can be cut is the tech lead's to say. Start the `tech-lead` agent: it cuts this one, or gives the reason.\n" % a.ticket)
+            return 1
         return move_ticket(a.project_dir, a.ticket, a.stage, give_up=a.given_up, answer=a.answer, whole=a.whole)
     if a.cmd == "more-steps":
         return more_steps(a.project_dir, a.ticket, a.answer)

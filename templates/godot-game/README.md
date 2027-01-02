@@ -170,6 +170,8 @@ Nothing of this needs a ticket. `Assets/Game/Frame.cs` says at its head what a g
   the whole screen and Close the game. Below are the keys of this game, the maker and the version. The game goes on from the same
   tick. It also pauses by itself when its window loses the keyboard or the gamepad is pulled out, but only while a person plays.
 * **M** turns the sound off and on, **F11** is the whole screen and back.
+* Until the first picture is drawn, the name of the game stands in the window (`Curtain.cs`). The first time on a computer, and with a new version of
+  the game, that takes longer, and a sentence says so.
 * What was set is there the next time (`Settings.cs`), and so is the best score: `Best.Take(points)` at the end of a round (`Best.cs`). No test,
   picture, recorded game or variant reads or writes either.
 * A game that takes longer than a few minutes goes on where somebody has closed it: `Kept.On();` in the `Begin` of its view (`Kept.cs`), and

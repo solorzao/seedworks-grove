@@ -167,6 +167,7 @@ void fragment() {
             MeshInstance3D made = Put(m, at, turn);
             made.MaterialOverride = Standing;
             Smoke(chimney, made);
+            if (Style.Now.Real) Dripped(at, turn, m.Covers); // Walls.cs
             return made;
         }
 
@@ -183,11 +184,12 @@ void fragment() {
             Color Next(Color[] all, int step) { return all[Mathf.PosMod(number * step, all.Length)]; } // by turns: of 30 numbers in a row no two are painted the same
             Color walls = wall ?? Next(Walls, 1), tiles = roof ?? Next(Roofs, 2), shutter = Next(Shutters, 1);
 
-            (m.Walls, m.Tiles) = (walls, tiles);
+            (m.Walls, m.Tiles, m.Covers) = (walls, tiles, new Vector2(wide, deep));
             m.Raised(Stone, new Vector3(0f, -0.6f, 0f), 0.95f, 0.05f, Model.Rect(wide + 0.16f, deep + 0.16f)); // it goes on below the ground, for a slope
             Transform3D stands = m.Place, ridge = front ? stands : stands * Model.Turn(Vector3.Zero, 90f);
             m.Place = ridge;
-            m.Cut(walls, new Vector3(0f, 0.3f, 0f), along, 0.06f, new Vector2(-0.5f * across, 0f), new Vector2(0.5f * across, 0f), new Vector2(0.5f * across, high - 0.3f), new Vector2(0f, top - 0.3f), new Vector2(-0.5f * across, high - 0.3f));
+            List<Hole>[] holes = Style.Now.Real ? new[] { new List<Hole>(), new List<Hole>(), new List<Hole>(), new List<Hole>() } : null; // then windows and doors lie in openings at the very same places (Walls.cs)
+            if (holes == null) m.Cut(walls, new Vector3(0f, 0.3f, 0f), along, 0.06f, new Vector2(-0.5f * across, 0f), new Vector2(0.5f * across, 0f), new Vector2(0.5f * across, high - 0.3f), new Vector2(0f, top - 0.3f), new Vector2(-0.5f * across, high - 0.3f));
             float slope = new Vector2(0.5f * across, top - high).Length() + over, angle = Mathf.Atan(steep);
             int rows = Mathf.RoundToInt(slope / 0.5f);
             for (int side = -1; side <= 1; side += 2)
@@ -199,6 +201,7 @@ void fragment() {
                 }
             m.Place = ridge;
             m.Tube(tiles.Darkened(0.12f), 0.1f, 0.1f, new Vector3(0f, top + 0.1f, -0.5f * along - over), new Vector3(0f, top + 0.1f, 0.5f * along + over));
+            if (holes != null) Eaves(m, across, along, top, slope, angle, over, front);
             float from = Any(9, 0.2f, 0.33f) * along * (Model.Part(number, 10) < 0.5f ? -1f : 1f), right = across * 0.2f, stack = top + 0.45f;
             m.Block(Stone.Darkened(0.12f), new Vector3(right, top - right * steep - 0.4f, from), new Vector3(0.5f, stack - top + right * steep + 0.4f, 0.5f), 0.04f);
             m.Block(Stone, new Vector3(right, stack, from), new Vector3(0.64f, 0.14f, 0.64f), 0.04f);
@@ -206,22 +209,35 @@ void fragment() {
             m.Place = stands;
 
             float face = 0.5f * deep, middle = door ?? Any(11, -0.25f, 0.25f) * (wide - 1.6f), lies = wide / Mathf.Max(2, Mathf.RoundToInt(wide / 1.55f));
-            Door(m, new Vector3(middle, 0.3f, face), shutter, Model.Part(number, 12) < 0.5f ? tiles : (Color?)null, walls);
+            Color? porch = Model.Part(number, 12) < 0.5f && (holes == null || front || floors > 1) ? tiles : (Color?)null; // the edge of a roof right above a door is a roof over it
+            if (holes == null) Door(m, new Vector3(middle, 0.3f, face), shutter, porch, walls); else holes[0].Add(new Hole(middle, 0.52f, 0.37f, 2.3f, number, Hole.Door));
             for (int floor = 0; floor < floors; floor++)
                 for (float x = -0.5f * wide + 0.5f * lies; x < 0.5f * wide; x += lies)
                     for (int back = 0; back < 2; back++)
                     {
                         if (back == 0 && floor == 0 && Mathf.Abs(x - middle) < 1.02f) continue;
+                        int own = number * 31 + (int)(x * 10f) + floor * 7 + back;
+                        if (holes != null) { holes[2 * back].Add(Opened(x, 1f + 2.15f * floor, own, lies, back == 0 && floor == 0 ? Mathf.Abs(x - middle) : 9f)); continue; }
                         m.Place = stands * Model.Turn(Vector3.Zero, 180f * back);
-                        Window(m, new Vector3(x, 1.0f + 2.15f * floor, face), shutter, number * 31 + (int)(x * 10f) + floor * 7 + back);
+                        Window(m, new Vector3(x, 1.0f + 2.15f * floor, face), shutter, own);
                     }
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Place = stands * Model.Turn(Vector3.Zero, 90f * side);
-                for (int floor = 0; floor < floors; floor++) Window(m, new Vector3(Any(13 + side, -0.15f, 0.15f) * deep, 1.0f + 2.15f * floor, 0.5f * wide), shutter, number * 17 + floor * 3 + side);
+                for (int floor = 0; floor < floors; floor++)
+                    if (holes != null) holes[side > 0 ? 1 : 3].Add(Opened(Any(13 + side, -0.15f, 0.15f) * deep, 1f + 2.15f * floor, number * 17 + floor * 3 + side, 9f, 9f));
+                    else Window(m, new Vector3(Any(13 + side, -0.15f, 0.15f) * deep, 1.0f + 2.15f * floor, 0.5f * wide), shutter, number * 17 + floor * 3 + side);
+            }
+            if (holes != null)
+            {
+                float round = high + 0.2f * across * steep; // and the small one under the roof on each gable
+                for (int k = front ? 0 : 1; k < 4; k += 2) holes[k].Add(new Hole(0f, 0.24f, round - 0.24f, round + 0.24f, number, Hole.Round));
+                m.Place = stands;
+                Walled(m, holes, walls, shutter, wide, deep, 0.3f, high, top, front);
+                Entered(m, new Vector3(middle, 0.3f, face), porch, holes[0]);
             }
             m.Place = ridge; // a small one under the roof on each gable
-            foreach (float turn in new[] { 0f, 180f })
+            if (holes == null) foreach (float turn in new[] { 0f, 180f })
             {
                 m.Place = ridge * Model.Turn(Vector3.Zero, turn);
                 m.Glow = Model.Part(number, 15) < 0.6f ? 1f : 0f;
@@ -243,6 +259,13 @@ void fragment() {
             for (int i = -1; i <= 1 && !Style.Now.Real; i += 2) m.Block(color.Darkened(0.2f), at + new Vector3(i * 0.15f, 0.1f, 0.1f), new Vector3(0.02f, 1.4f, 0.02f), 0.005f);
             m.Pebble(new Color("e9bd55"), at + new Vector3(0.3f, 0.9f, 0.13f), Vector3.One * 0.045f, 0f, 0, 1);
             m.Block(Stone.Lightened(0.15f), at + new Vector3(0f, -0.35f, 0.35f), new Vector3(1.3f, 0.3f, 0.6f), 0.05f);
+            Porch(m, at, roof);
+            Lit(m, at + new Vector3(0.78f, 1.45f, 0.14f), 0.55f);
+        }
+
+        /// <summary>A small roof over a door.</summary>
+        private static void Porch(Model m, Vector3 at, Color? roof)
+        {
             if (roof is Color tiles)
             {
                 Transform3D stands = m.Place;
@@ -251,7 +274,6 @@ void fragment() {
                 m.Place = stands;
                 for (int i = -1; i <= 1; i += 2) m.Tube(Wood, 0.035f, 0.035f, at + new Vector3(i * 0.6f, 1.7f, 0f), at + new Vector3(i * 0.6f, 2.02f, 0.5f));
             }
-            Lit(m, at + new Vector3(0.78f, 1.45f, 0.14f), 0.55f);
         }
 
         private static void Window(Model m, Vector3 at, Color shutter, int number)

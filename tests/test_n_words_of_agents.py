@@ -1455,7 +1455,7 @@ class RunTests(Words):
     def test_the_plan_is_written_from_the_sketch_and_the_words_about_it(self):
         lead = TEXTS["tech-lead"]
         for piece in ("Their pages and their words go before what the sketch does, and so does the picture that they have chosen", "What it has only because it was quick, you leave out",
-                      "**The first piece is the sketch made firm.**", "it names the sketch (T-0001) and does not tell the game again", "What is different from the sketch, four at most"):
+                      "**The first piece is the sketch made firm.**", "it names the sketch (T-0001) and does not tell the game again", "What is different from the sketch, three at most"):
             self.assertIn(piece, lead)
         self.assertIn("Go on from it and write nothing anew that is there", TEXTS["builder"])
         self.assertIn("when the person has chosen another one than the sketch was made from, the game looks like theirs", TEXTS["builder"])

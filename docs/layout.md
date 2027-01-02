@@ -164,7 +164,7 @@ tools/
   styles.py                  the styles a game can be drawn in: its pictures in each of them and three views, the one that the person has taken (its star), and the star beside the game (C3, C7)
   photos.py                  photographs of real stone, wood and ground for the looks that are as real as it gets: fetches them from polyhaven.com once the person has clicked, and lays into a game those that it wears (C19)
   godot_styles.cs            draws them for it, with the kit that every game has, and times each style where a graphics card draws
-  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs and godot_picture.gd
+  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs, godot_picture.gd and godot_pulse.gd
   speed.py                   how quickly each look runs on this very computer: whether a time counts, where it is kept, and the words for the person who chooses. `styles.py` calls it
   story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
@@ -245,13 +245,14 @@ Assets/
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kit/Town.cs a town, and leads the camera through its alleys,
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
-                             are stone, wood, glass, water, leaves and light as they are, Kit/Brook.cs streams and banks, Kit/Bodies.cs people and
-                             Kit/Beasts.cs animals as they are, for RealStyle.cs,
+                             are stone, wood, glass, water, leaves and light as they are, Kit/Brook.cs streams and banks, Kit/Walls.cs
+                             windows and doors that lie in the wall, Kit/Bodies.cs people and Kit/Beasts.cs animals as they are, for RealStyle.cs,
+                             and Kit/Photos.cs puts photographs of real stone, wood and ground on them where the game has any (Assets/Photos),
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
                              Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it, and Kit/Rim.cs around each
                              drawing of Art/, a figure of several drawings having one line around all of them,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
-                             name of the game until its first picture is there.
+                             name of the game until its first picture is there, and says that this takes longer the first time.
                              Pulse.cs measures once a second how the game runs, and F1 shows it on a small board
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
@@ -322,7 +323,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/styles/photos.json` | `tools/styles.py` (`show`, `again`), through `tools/photos.py` | which photographs the surfaces of a picture have asked for, by picture and style, such as `{"scene-real": ["rock", "path"]}`: the game gets these when the person takes it. Not in git |
 | `<game>/.studio/styles/drawing.json`, `drawing.txt` | `tools/styles.py` (`show`, `go-on`, `take`) | what was asked for last for the person to choose from: `asked`, each picture with its style, in the order in which they are drawn, and `never`, what could not be drawn. And what the program said that draws them. It holds `drawing.lock` for as long as it is at work, so whoever asks the person knows what is still to come. When the dashboard starts and nobody is at work, it has the rest for an open card drawn on. Not in git |
 | `<game>/.studio/styles.png`, `<game>/.studio/beside.png` | `tools/styles.py` (`show`; `beside`) | the last of these beside each other, for the agent who drew them; and the star above the newest pictures of the game, for whoever builds or checks a piece. Not in git |
-| `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. Not in git |
+| `<game>/.studio/prepared/` | `tools/godot_run.py` (`boot`, `picture`), `tools/checks.py` in a ticket's copy, `tools/tests_first.py` | what was imported and built for the last run, for the next one: each once, in place of the one before. It goes with the copy. In the game itself lies also the program with which `tools/tests_first.py` reads the tests in all its copies. Not in git |
 | `<game>/.studio/crashes/` | `tools/godot_run.py` (`boot`), `tools/checks.py` (`--godot`) | what Godot had printed when it crashed in the boot test, the newest eight times. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `pulse.jsonl` (how it ran in the last half minute), `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
@@ -521,7 +522,7 @@ leave the model as it is.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|
-| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
+| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things, a line once for each 40 words, or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with the tech lead's `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |

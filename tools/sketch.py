@@ -6,7 +6,7 @@ Principles: P4 (small steps), P5 (evidence: it is seen and measured before anybo
   python tools/sketch.py new  --project-dir <game>     writes its ticket, in stage ready, with what is wanted. Commit it, then worktree.py create
   python tools/sketch.py town <the game in its copy>   in place of the dot and the stars a small town to go on from, before anything is written
   python tools/sketch.py try  <the game in its copy>   lets three stand-ins play the rules, and records a round
-  python tools/sketch.py show --project-dir <game>     says which sketch is there to be played, and which one is being made
+  python tools/sketch.py show --project-dir <game>     says which sketch is there to be played, which one is being made, and how one reads one whose copy is missing
   python tools/sketch.py idea --project-dir <game>     says what there is to go by while nobody has answered the first form about the game
 
 A sketch is a small game that is whole from its beginning to its end and looks like the picture that the person has clicked. It only
@@ -62,6 +62,7 @@ NOT_WANTED = ("- Tests, saving and menus", "- More to see and to do than one rou
 RUNNER = Path(__file__).resolve().parent / "sketch_runner"
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 ROUND = ".studio/round.json"  # in the copy
+TO_READ = ("Assets/Sim/Sketch.cs", "Assets/Game/SketchView.cs", "Assets/ASSUMED.txt", "Assets/Talk.txt", "Assets/ABOUT.txt")  # what a plan is written from
 HANDS = ("clumsy", "fair", "good")
 BUILD_LIMIT, PLAY_LIMIT = 540, 60  # seconds. They take about ten and two. On a full computer 180 were too few, and an agent's command ends after 600 at most
 SHOWN = 8  # errors of the compiler
@@ -278,6 +279,23 @@ def _new(game_dir):
     return 0
 
 
+def _read_in_git(game_dir, tid):
+    """The lines that print the files of a sketch whose copy is not here, as it was last saved, or [] when git does not have it. In two trials the plan
+    was cut without a look at the sketch, because `show` said that there is none."""
+    import worktree as wt
+    saved = (_last(game_dir, tid, "ticket.saved").get("data") or {}).get("commit")
+    if not isinstance(saved, str) or not re.fullmatch(r"[0-9a-f]{40,64}", saved):
+        return []
+    try:
+        where = wt.git(Path(game_dir), "rev-parse", "--path-format=absolute", "--show-toplevel", "--show-prefix").out.split("\n")
+        names = wt.git(Path(game_dir), "ls-tree", "-r", "-z", "--name-only", saved, "--", *TO_READ, fine=None)
+    except (wt.Stop, OSError):
+        return []
+    top, its = Path(where[0]), set(names.out.split("\0")) if names.code == 0 else set()
+    own = "" if top == fc.studio_root().resolve() else " -C %s" % fc.typed(top)
+    return ["  git%s show %s" % (own, fc._quoted("%s:%s%s" % (saved[:12], where[1], name))) for name in TO_READ if name in its]
+
+
 def show(game_dir):
     there, now = of(game_dir), making(game_dir)
     if there:
@@ -290,7 +308,14 @@ def show(game_dir):
         copy = copy_of(game_dir, now["ticket"])
         print("%s is being made, in stage %s%s" % (now["ticket"], now["stage"], ": " + fc.typed(copy) if copy else
               ". It has no copy here:  python tools/worktree.py create --project-dir %s %s" % (fc.typed(Path(game_dir).resolve()), now["ticket"])))
-    if not there and not now:
+    gone = None if there or now else next((tid for tid, stage in _sketches(game_dir) if stage == "done"), None)
+    if gone:
+        lines = _read_in_git(game_dir, gone)
+        print("\n".join(["%s, the sketch, was made and played, and its copy is not here. %s" % (
+            gone, "These print its files as they were last saved:" if lines else
+            "When another computer has carried it to GitHub, this brings it:  python tools/carry.py fetch --project-dir %s" % fc.typed(Path(game_dir).resolve())), *lines,
+            "What you cannot read there, leave open, and say so."]))
+    elif not there and not now:
         print("There is no sketch of this game.")
     return 0
 

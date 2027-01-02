@@ -253,27 +253,35 @@ def _where_it_grows(one):
 def mend(game_dir):
     """Write the ticket for what is too heavy, ready to be built, and return its id. Raises Refused."""
     import ticket
-    found = due(game_dir)[:ticket.MOST_PROMISES - 2]  # the cause and the pictures are promises too (C1). What is left gets a ticket of its own
+    found, may = due(game_dir), limits()["for"][kind_of(game_dir)]["name"]
     if not found:
         raise Refused("nothing of this game is too heavy that has no ticket yet")
-    may, place = limits()["for"][kind_of(game_dir)]["name"], next((one["where"] for one in found if one["where"]), "")
-    short = ["at least" if one["what"] == "fps" else "at most" for one in found]
-    wanted = ["%s, %s %s (it was %s%s%s)" % (SAYS[one["what"]] % "N", much, number(one["may"]), number(one["now"]), _where(one),
-                                            "" if one["before"] is None else ", and %s before that" % number(one["before"])) for one, much in zip(found, short)]
-    grows = next((one for one in found if one["what"] in GROWTH), None)
-    title = "Make the game lighter%s" % (": it needs more with every minute" if grows and not place else " at %s" % records.one_line(str(place)) if place else "")
-    tid = ticket.new_ticket(game_dir, title, acceptance=[
-        "- [ ] The cause stands in the Evidence, as a number: what was counted or left out to find it, and what came of it. Look first, change then.%s" % (
-            " " + _where_it_grows(grows) if grows else ""),
-        *("- [ ] `python tools/pulse.py take%s: %s" % (" --grows` in the copy" if one["what"] in GROWTH else "` in the copy, twice", line) for one, line in zip(found, wanted)),
-        "- [ ] Pictures of the same moments from before and after, side by side: nothing that the person has asked for or chosen is missing or poorer."], out_of_scope=[
-            "- New things to see or to do, and a change of the rules.",
-            "- Making the game poorer. Where that is the only way left, this ticket goes to `blocked`, and the person is asked with both pictures which they want."])
+    while len(found) > 1 and not ticket.fits("## Acceptance criteria\n" + "\n".join(_wanted(found)[1])):
+        found = found[:-1]  # one ticket promises only so much (C1). What is left gets one of its own
+    title, wanted = _wanted(found)
+    tid = ticket.new_ticket(game_dir, title, acceptance=wanted, out_of_scope=[
+        "- New things to see or to do, and a change of the rules.",
+        "- Making the game poorer. Where that is the only way left, this ticket goes to `blocked`, and the person is asked with both pictures which they want."])
     fc.emit("pulse.mending", "%s: make the game lighter, for it takes more than %s has" % (tid, may), project=fc.game_slug(game_dir) or "studio",
             actor=fc.current_role(), ticket=tid, control="C11", data={"numbers": {one["what"]: one["now"] for one in found}})
     if ticket.move_ticket(game_dir, tid, "ready"):
         raise Refused("%s is written, and could not be moved to ready" % tid)
     return tid
+
+
+def _wanted(found):
+    """(the title of the ticket for these numbers, its Acceptance criteria)."""
+    place = next((one["where"] for one in found if one["where"]), "")
+    short = ["at least" if one["what"] == "fps" else "at most" for one in found]
+    wanted = ["%s, %s %s (it was %s%s%s)" % (SAYS[one["what"]] % "N", much, number(one["may"]), number(one["now"]), _where(one),
+                                            "" if one["before"] is None else ", and %s before that" % number(one["before"])) for one, much in zip(found, short)]
+    grows = next((one for one in found if one["what"] in GROWTH), None)
+    title = "Make the game lighter%s" % (": it needs more with every minute" if grows and not place else " at %s" % records.one_line(str(place)) if place else "")
+    return title, [
+        "- [ ] The cause stands in the Evidence, as a number: what was counted or left out to find it, and what came of it. Look first, change then.%s" % (
+            " " + _where_it_grows(grows) if grows else ""),
+        *("- [ ] `python tools/pulse.py take%s: %s" % (" --grows` in the copy" if one["what"] in GROWTH else "` in the copy, twice", line) for one, line in zip(found, wanted)),
+        "- [ ] Pictures of the same moments from before and after, side by side: nothing that the person has asked for or chosen is missing or poorer."]
 
 
 # ---------------------------------------------------------------- what the person says

@@ -383,7 +383,7 @@ class ThePlanOnThePageTests(PageCase):
 
     def test_before_the_yes_to_the_plan_the_story_is_a_line_and_not_the_text_of_its_file(self):
         self.assertIs(self.drawn(LINE), True)
-        self.assertIn('one.name === "docs/story.txt" && planStory(w.game) || textFold(one)', self.page)
+        self.assertRegex(self.page, r'one\.name === "docs/story\.txt" && planStory\([\w.]+\) \|\| textFold\(one\)')
 
     def test_a_story_that_cannot_be_drawn_stands_there_as_text(self):
         self.assertIsNone(self.drawn(""))
