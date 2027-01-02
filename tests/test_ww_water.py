@@ -30,7 +30,7 @@ namespace Game.Runtime
             _space.Land(Valley, new Color("7fae52"), new Color("e0cfa0"), new Color("8d8a86"));
             _space.Sea(new Color("4fb3b0"), new Color("1d5f86"));
             _space.Hour(15f);
-            Land.Course river = Valley.Rivers[0]; int least = 0, deep = 0;
+            Land.Course river = Valley.Rivers[0];
             foreach (Node one in _space.GetChildren())
                 if (one is MeshInstance3D { MaterialOverride: ShaderMaterial { Shader: { } shader } } water && water.Mesh is ArrayMesh mesh && shader == (Shader)typeof(Space).GetField("SeaShader", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null))
                 {
@@ -48,14 +48,12 @@ namespace Game.Runtime
                     int white = 0; foreach (Color c in of) if (c.R > 0.3f) white++;
                     GD.Print($"river {at.Length} {high:0.00} {falls:0.00} {100 * white / of.Length}");
                 }
-            GD.Print("water end " + least + deep);
         }
         protected override void Live()
         {
-            Land.Course river = Valley.Rivers[0]; int part = Tick / 40; Vector3 On(int i, float above) { return new Vector3(river.X[i], river.High[i] + above * 1000f, river.Z[i]) * 0.001f; }
-            if (part == 0) _space.Camera.LookAtFromPosition(On(46, 5f), On(22, 0f), Vector3.Up);
-            else if (part == 1) _space.Camera.LookAtFromPosition(new Vector3(70f, 9.5f, 72f), new Vector3(70f, 5f, 20f), Vector3.Up);
-            else _space.Camera.LookAtFromPosition(new Vector3(30f, 9f, 88f), new Vector3(30f, 0f, 125f), Vector3.Up);
+            Land.Course river = Valley.Rivers[0]; Vector3 On(int i, float above) { return new Vector3(river.X[i], river.High[i] + above * 1000f, river.Z[i]) * 0.001f; }
+            if (Tick < 20) _space.Camera.LookAtFromPosition(On(46, 5f), On(22, 0f), Vector3.Up);
+            else _space.Camera.LookAtFromPosition(new Vector3(70f, 9.5f, 72f), new Vector3(70f, 5f, 20f), Vector3.Up);
         }
         protected override void Paint() { }
         protected override void Write() { }
@@ -113,11 +111,11 @@ class DrawnTests(unittest.TestCase):
         if wrong:
             raise AssertionError(wrong)
         cls.seen, cls.said = {}, {}
-        for style in ("toy", "real"):
+        for style, ticks in (("toy", "2"), ("real", "14,34")):  # of the plain one only the meshes are asked
             to = cls.folder / style
             to.mkdir()
-            ran = godot_run.run([*godot_run._screen(), GODOT, "--path", cls.folder / "made", "--resolution", "640x360", "--audio-driver", "Dummy", "--fixed-fps", "60",
-                                 "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to), "--ticks=34,74,114"],
+            ran = godot_run.run([*godot_run._screen(), GODOT, "--path", cls.folder / "made", "--resolution", "480x270", "--audio-driver", "Dummy", "--fixed-fps", "60",
+                                 "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to), "--ticks=" + ticks],
                                 cls.folder, 900, also={**godot_run._apart(cls.folder / "home"), "STUDIO_STYLE": style})
             wrong = godot_run.verdict(ran, style)
             if "Forward+" not in ran.out:
@@ -125,7 +123,7 @@ class DrawnTests(unittest.TestCase):
             if wrong or "SHADER ERROR" in ran.out + ran.err:
                 raise AssertionError(str(wrong) + "\n" + ran.out[-3000:] + ran.err[-3000:])
             cls.said[style] = ran.out
-            cls.seen[style] = [list(palette.points_of(to / (str(tick) + ".png"))) for tick in (34, 74, 114)]
+            cls.seen[style] = [list(palette.points_of(to / (str(tick) + ".png"))) for tick in ticks.split(",")]
 
     def test_a_stream_falls_from_pool_to_pool_and_never_stands_above_the_water_of_the_rules(self):
         plain = re.search(r"river (\d+) ([-\d.]+) ([-\d.]+) (\d+)", self.said["toy"])
@@ -140,9 +138,9 @@ class DrawnTests(unittest.TestCase):
     def test_nothing_in_the_water_is_as_bright_as_a_cloud_and_most_of_it_is_dark(self):
         def light(colour):
             return 0.3 * colour[0] + 0.6 * colour[1] + 0.1 * colour[2]
-        lake = [light(c) for c in self.seen["real"][1][640 * 200:]]
+        lake = [light(c) for c in self.seen["real"][1][480 * 150:]]
         self.assertLess(sorted(lake)[int(0.995 * len(lake))], 190)
-        stream = sorted(light(c) for y in range(150, 330) for c in self.seen["real"][0][y * 640 + 200:y * 640 + 440])
+        stream = sorted(light(c) for y in range(112, 248) for c in self.seen["real"][0][y * 480 + 150:y * 480 + 330])
         self.assertLess(stream[len(stream) // 2], 120)
         self.assertGreater(stream[int(0.97 * len(stream))], 120)  # there it falls
 
