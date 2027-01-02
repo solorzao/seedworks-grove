@@ -1,7 +1,8 @@
 // Photographs of real rock, bark, planks and ground. The studio lays them into a game when the person wants them: Assets/Photos, and in it PHOTOS.txt with a line for each, such as
-//   rock: rock_face_03, 2.7 m, 0.7        which photograph, how wide the piece is that it shows, and how much its light and dark count (0: only how it feels)
-// Only the looks that are as real as it gets wear them (Surfaces.cs). The kit goes on painting: the colours of the game, moss, wet, patches, where one ground ends and the next begins. A photograph
-// says what paint cannot: how much lighter or darker each grain is than the mean of them all, which way it leans, how rough it is and how much in the shade. Without the folder nothing is different.
+//   rock: rock_face_03, 2.7 m, 0.95       which photograph, how wide the piece is that it shows, and how much its light and dark count (0: only how it feels)
+// Only the looks that are as real as it gets wear them (Surfaces.cs). The kit goes on painting: moss, wet, patches, where one ground ends and the next begins. A photograph says what paint cannot:
+// how much lighter or darker each grain is than the mean of them all, which way it leans, how rough it is and how much in the shade. What is made keeps the colour of the game, and the ground
+// meets that of the photograph half way (HalfWay). Without the folder nothing is different.
 
 using System;
 using System.Collections.Generic;
@@ -28,7 +29,7 @@ namespace Game.Runtime
         }
 
         private static Photo[] _all;
-        private static bool _listed;
+        private static bool _listed, _few;
         private static Texture2DArray _seen, _felt;
         private static readonly StringName SeenName = "photos_seen", FeltName = "photos_felt";
 
@@ -39,7 +40,7 @@ namespace Game.Runtime
         internal static void Load(bool modest)
         {
             if (_all != null) return;
-            _all = Listed();
+            _all = Listed(); _few = modest;
             if (_all.Length == 0) return;
             Parallel.ForEach(_all, one =>
             {
@@ -183,7 +184,7 @@ namespace Game.Runtime
         private static int _said;
 
         internal static int Used; // a bit for each thing of Made that a model was made of
-        private static readonly (Made Of, string Name)[] Needs = { (Made.Plaster, "plaster"), (Made.Plaster, "brick"), (Made.Stone, "stone"), (Made.Tile, "tiles"), (Made.Wood, "planks"), (Made.Bark, "bark") };
+        private static readonly (Made Of, string Name)[] Needs = { (Made.Plaster, "plaster"), (Made.Plaster, "brick"), (Made.Stone, "stone"), (Made.Tile, "tiles"), (Made.Wood, "planks"), (Made.Painted, "planks"), (Made.Bark, "bark"), (Made.Rock, "rock") };
 
         /// <summary>A surface of this kind is in the game. The studio reads from the log which photographs a game needs, and leaves the others out of it.</summary>
         internal static void Ask(string name)
@@ -209,7 +210,7 @@ namespace Game.Runtime
         {
             get
             {
-                StringBuilder says = new StringBuilder("\n");
+                StringBuilder says = new StringBuilder($"\nconst bool FEW = {(_few ? "true" : "false")}; "); // a small computer looks once where others look four times
                 foreach (string name in Names) says.Append($"const float {name.ToUpperInvariant()} = {Array.FindIndex(_all, one => one.Name == name)}.0; ");
                 says.Append($"const float METRES[{_all.Length}] = {{ ").Append(string.Join(", ", _all.Select(one => one.Metres.ToString("0.0###", CultureInfo.InvariantCulture)))).Append(" };");
                 return says.ToString();
@@ -230,6 +231,7 @@ Photo turned(float of, float wide, float i, float turns, vec2 p, vec2 right, vec
 float wins(float a, float b, float w) { return w <= 0.0 ? 0.0 : w >= 1.0 ? 1.0 : smoothstep(-0.1, 0.1, 2.0 * w - 1.0 + b - a); } // no mean of two stones: what lies higher is seen, and what is left of the light and dark of a photograph is all of it
 // It lies there in pieces, and where two of them meet the higher grain lies on top: so nothing comes back in rows
 Photo strewn(float of, float wide, float turns, vec2 p, vec2 right, vec2 up) {
+  if (FEW) return turned(of, wide, 0.0, turns, p, right, up);
   float k = both(p / wide * 0.45 + of * 5.3 + wide, right / wide * 0.45, up / wide * 0.45).g * 8.0, i = floor(k), w = clamp((k - i - 0.25) * 2.0, 0.0, 1.0);
   if (w <= 0.0) return turned(of, wide, i, turns, p, right, up); Photo b = turned(of, wide, i + 1.0, turns, p, right, up); if (w >= 1.0) return b;
   Photo a = turned(of, wide, i, turns, p, right, up); return mixed(a, b, wins(a.high, b.high, w)); }
@@ -237,7 +239,7 @@ Photo strewn(float of, float wide, float turns, vec2 p, vec2 right, vec2 up) {
 // again: how strongly it counts. turns: 0 for what is laid in rows
 Photo photo(float of, float from_far, float much, float again, float turns, vec2 p, vec2 right, vec2 up) {
   if (of < 0.0 || much < 0.01) return unworn();
-  float wide = METRES[int(of)], more = from_far < 0.0 ? wide * 7.0 : METRES[int(from_far)], px = max(length(right), length(up)), near = seen(wide * 0.12, px), away = again * mix(from_far < 0.0 ? 0.0 : 0.4, 1.0, smoothstep(0.008, 0.04, px)) * seen(more * 0.2, px); Photo a = unworn();
+  float wide = METRES[int(of)], more = from_far < 0.0 ? wide * 7.0 : METRES[int(from_far)], px = max(length(right), length(up)), near = seen(wide * 0.12, px), away = again * mix(from_far < 0.0 || FEW ? 0.0 : 0.4, 1.0, smoothstep(0.008, 0.04, px)) * seen(more * 0.2, px); Photo a = unworn();
   if (near > 0.0) a = mixed(a, strewn(of, wide, turns, p, right, up), near * (1.0 - 0.3 * smoothstep(0.008, 0.04, px) * away));
   if (away > 0.01) { Photo b = strewn(from_far < 0.0 ? of : from_far, more, turns, p, right, up); a.c *= mix(vec3(1.0), b.c, away); a.rise += b.rise * away; a.rough += b.rough * away; a.shade *= mix(1.0, b.shade, away); a.there = max(a.there, away); }
   return a; }
@@ -274,15 +276,24 @@ float meets(inout Photo on, Photo next, float w) {
         /// <summary>In the shader of what is made, before it asks what a surface is. Where there is a photograph of it, the small things in the paint are left out as if one saw them from far away.</summary>
         internal static string Things { get { return Any ? Thing : "  const float painted = 1.0;\n"; } }
         private const string Thing = @"
-  float of = -1.0, turns = 0.0, again = 0.0; vec2 p = vec2(q.x, -q.y); // a picture has its rows from the top
-  if (what == 1.0) { of = PLASTER; turns = 2.4; again = 0.6; }
-  else if (what == 2.0 && grown > 0.0) of = STONE;
-  else if (what == 3.0) { of = TILES; p = vec2(onto.z, onto.x * sign(-(dFdx(there.y) * dFdx(onto.x) + dFdy(there.y) * dFdy(onto.x)) + 1e-9)); }
-  else if (what == 4.0) { of = PLANKS; float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y; p = vec2(onto.x + onto.y + onto.z - along, along); }
-  else if (what == 15.0) { of = BARK; p = vec2(atan(onto.x, onto.z) * 0.15915 * 2.0, -onto.y * 1.6); }
-  Photo on = photo(of, -1.0, 1.0, again, turns, p + fract(root * vec2(0.37, 0.61)) * 7.0, dFdx(p), dFdy(p)); if (leaps) on.rise = vec2(0.0);
+  float of_ = -1.0, turns_ = 0.0, again_ = 0.0; vec3 dx_ = dFdx(onto), dy_ = dFdy(onto); bool flat_lies = f.y > max(f.x, f.z) + 0.03;
+  vec3 row_ = !flat_lies && f.x > f.z + 0.03 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sink_ = flat_lies ? vec3(0.0, 0.0, -1.0) : vec3(0.0, -1.0, 0.0); // which way a row goes, and which way down: a picture has its rows from the top
+  if (what == 1.0) { of_ = PLASTER; turns_ = 2.4; again_ = 0.6; }
+  else if (what == 2.0 && grown > 0.0) of_ = STONE;
+  else if (what == 3.0) { of_ = TILES; row_ = vec3(0.0, 0.0, 1.0); sink_ = vec3(sign(-(dFdx(there.y) * dx_.x + dFdy(there.y) * dy_.x) + 1e-9), 0.0, 0.0); }
+  else if (what == 4.0 || what == 16.0) { of_ = PLANKS; float way_ = grown > 3.0 ? grown - 3.0 : grown;
+    if (way_ == 1.0) { sink_ = vec3(1.0, 0.0, 0.0); row_ = f.y > f.z + 0.03 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); } else if (way_ == 3.0) { sink_ = vec3(0.0, 0.0, 1.0); row_ = f.y > f.x + 0.03 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0); }
+    else { sink_ = vec3(0.0, 1.0, 0.0); row_ = f.x > f.z + 0.03 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); } }
+  vec2 spot_ = vec2(dot(onto, row_), dot(onto, sink_)), aside_ = vec2(dot(dx_, row_), dot(dx_, sink_)), over_ = vec2(dot(dy_, row_), dot(dy_, sink_));
+  if (what == 15.0) { of_ = BARK; spot_ = vec2(atan(onto.x, onto.z) * 0.31831, -onto.y * 1.6); aside_ = dFdx(spot_); over_ = dFdy(spot_); aside_.x -= 2.0 * round(aside_.x * 0.5); over_.x -= 2.0 * round(over_.x * 0.5); } // once around it, and no seam where it meets itself
+  Photo on; if (what == 17.0) on = photo_around(ROCK, -1.0, 1.0, onto + vec3(root.x, 0.0, root.y) * 0.37, f, dx_, dy_); // a stone as one finds it has no rows
+  else on = photo(of_, -1.0, 1.0, again_, turns_, spot_ + fract(root * vec2(0.37, 0.61)) * 7.0, aside_, over_); if (leaps) on.rise = vec2(0.0);
+  if (what == 16.0) on.there = 0.0; // boards with paint on them are painted, and one feels the wood below it (Bared)
   float painted = 1.0 - on.there; px = mix(px, 10.0, on.there); fine *= painted; if (what == 2.0 || what == 3.0) wide += (0.5 - on.high) * 0.25 * on.there; // moss sits where it is deep
 ";
+
+        /// <summary>Boards with paint on them: the light and dark of bare wood is seen where the paint is off.</summary>
+        internal static string Bared { get { return Any ? " on.c = mix(vec3(1.0), on.c, bare); on.shade = mix(1.0, on.shade, 0.3 + 0.7 * bare); on.rise *= 0.5 + 0.5 * bare;" : ""; } }
 
         /// <summary>And when all its colours are mixed. Lean: the slope of a surface is that of the paint and that of the photograph.</summary>
         internal static string Worn { get { return Any ? "  c *= on.c; rough = clamp(rough + on.rough, 0.04, 1.0); AO = on.shade; AO_LIGHT_AFFECT = 0.5;\n" : ""; } }
