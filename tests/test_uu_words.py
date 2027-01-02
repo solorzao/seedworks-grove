@@ -5,6 +5,7 @@ places where such a word has to stand, each with its reason. Three looks at it: 
 tools/whats_next.py and tools/studio_view.py hand to it, and what the page's own script says for a studio that has everything in it.
 """
 import ast
+import json
 import re
 import shutil
 import unittest
@@ -29,6 +30,7 @@ TO_COPY_IN = {  # words to copy that stand in the middle of a sentence
     "\u201cCommit and push my decisions.\u201d": TO_COPY,
 }
 DAMAGED = "a file that cannot be read has no title, and whoever mends it looks for exactly this one"
+BROKEN = "T-0003 does not build; run `ticket.py show T-0003`, for games/demo/tickets/T-0003.md is blocked"  # what a failed check found: whoever mends it goes by exactly these words
 
 
 def inner(text):
@@ -156,6 +158,7 @@ class TestWhatTheToolsSay(unittest.TestCase):
         self.assertEqual([word for word in inner(" ".join(re.findall(r'"([^"]*)"', note))) if word != "project.created"], [])
 
 
+OURS = "\u201cPiece %d: its own words\u201d"  # how a piece of the game below is called on the page: by its whole name
 STAGES = ("backlog", "ready", "building", "review", "qa", "done", "blocked")
 EVENTS = [  # a line of each kind, as the tools write it
     ("project.created", "created demo (Demo)", {"title": "Demo"}), ("map.created", "game map created for demo (30 parts, version 1)", {}), ("gate.requested", "slice gate requested", {"gate": "slice"}),
@@ -165,7 +168,7 @@ EVENTS = [  # a line of each kind, as the tools write it
     ("ticket.tried", "T-0001: its rules stand, and three stand-ins have played them", {}), ("ticket.more_steps", "T-0003: as many steps again", {}), ("note", "review verdict: approve, but the tests of T-0003 are weak", {}),
     ("note", "review verdict: changes needed in ticket T-0003", {}), ("note", "the spec and two tickets are committed", {}), ("control.blocked", "C14 budget (P4): ticket T-0003 has used 150 tool calls (cap 150)", {}),
     ("control.blocked", "C16 event log (P5, P3): nobody edits the event log. A hook writes it (tools/studio_events.py emit)", {}), ("check.run", "C25 request contract pass: 2 requests valid (1 approved); 7 tickets checked", {}),
-    ("check.run", "C7 static gate fail: T-0003 does not build", {"game_dir": "/s/games/.worktrees/demo-T-0003/games/demo"}), ("request.created", "R-0001: A louder horn", {}), ("request.approved", "R-0001 approved: sound-bus", {}),
+    ("check.run", "C7 static gate fail: " + BROKEN, {"game_dir": "/s/games/.worktrees/demo-T-0003/games/demo"}), ("request.created", "R-0001: A louder horn", {}), ("request.approved", "R-0001 approved: sound-bus", {}),
     ("request.approved", "R-0001 begun at once, out of their own words: sound-bus", {}), ("request.rejected", "R-0002 rejected: too loud", {"reason": "too loud"}), ("request.superseded", "R-0001 superseded by R-0002", {}),
     ("request.facts_refreshed", "R-0001: facts refreshed: engine", {}), ("request.tickets_failed", "R-0001: tickets could not be created: the backlog cannot be written", {}),
     ("request.tickets_repaired", "R-0001: tickets repaired: created T-0005; no longer lists T-0004", {}), ("experiment.created", "E-0001: Should it be faster?", {}), ("experiment.approved", "E-0001 approved: 3 variants", {"experiment": "E-0001"}),
@@ -215,6 +218,7 @@ class TestWhatThePageSays(PageCase):
             for where in ("work", "requests", "activity", "card gate", "card request"):
                 self.assertIn(where, all_, "it is not drawn")
             for where, text in [*all_.items(), ("the biggest words", head)]:
+                text = text.replace(BROKEN, "")
                 text = re.sub(r'(?m)^.*(?:/build|/playtest|/request|/gate|/experiment|/unblock)\b.*$', "", text)  # the lines to copy call things by their numbers
                 with self.subTest(where, by_itself=by_itself):
                     self.assertEqual(self.allowed_numbers(where, inner(text), by_itself), [])
@@ -226,20 +230,66 @@ class TestWhatThePageSays(PageCase):
     def test_each_kind_of_line_in_the_log_has_its_own_sentence(self):
         code = "return s.game.demo.recent.map((e) => [e.type, inWords(e)]);".replace("s.game", "studio.game")
         told, = self.ask([self.everything()], code)
-        self.assertEqual([[kind, text] for kind, text in told if inner(text)], [])
+        self.assertEqual([[kind, text] for kind, text in told if inner(text.replace(BROKEN, ""))], [])
         said = dict((line, text) for (_, line, _), (_, text) in zip(EVENTS, told))
         self.assertEqual(said["T-0003: ready -> qa"], "\u201cThe mill\u201d is being tested")
         self.assertEqual(said["T-0003: ready -> blocked (given up)"], "\u201cThe mill\u201d was given up")
-        self.assertEqual(said["C14 budget (P4): ticket T-0003 has used 150 tool calls (cap 150)"], "\u201cPiece 3\u201d has used up the steps that one piece may take")
+        self.assertEqual(said["C14 budget (P4): ticket T-0003 has used 150 tool calls (cap 150)"], OURS % 3 + " has used up the steps that one piece may take")
         self.assertEqual(said["R-0001 approved: sound-bus"], "Said yes to the wish \u201cMy wish 1\u201d")
         self.assertEqual(said["R-0001: A louder horn"], "Your wish was written down: A louder horn")
-        self.assertEqual(said["review verdict: approve, but the tests of T-0003 are weak"], "Read through and found good: \u201cPiece 3\u201d")
+        self.assertEqual(said["review verdict: approve, but the tests of T-0003 are weak"], "Read through and found good: " + OURS % 3)
 
     def test_what_a_person_wrote_stays_as_they_wrote_it(self):
         """A game may be about tickets and gates."""
         mine = [("wish.made", "The ticket booth at the gate is too dark"), ("question.answered", "What blocked the hero?: The gate"), ("bug.reported", "20261225T112334Z: The gate stays blocked"), ("request.created", "R-0001: A ticket for the ferry")]
         code = "return %s.map(([type, summary]) => inWords({ type, summary, project: 'demo', actor: 'human', ticket: '', facts: {} }));" % [list(one) for one in mine]
         self.assertEqual(self.ask([self.everything()], code)[0], ["The ticket booth at the gate is too dark", "What blocked the hero?: The gate", "Bug: The gate stays blocked", "Your wish was written down: A ticket for the ferry"])
+
+    def test_what_they_said_after_playing_stays_as_they_said_it(self):
+        """"The hook sinks too slowly" stood there as "The a guard of the studio sinks too slowly"."""
+        said = {"20270101T201500Z: The hook sinks too slowly, and I want a ticket for the ferry": "You: The hook sinks too slowly, and I want a ticket for the ferry",
+                "playtest notes: the hook sinks too fast, and the gate of the harbour opens too late": "You: After playing: the hook sinks too fast, and the gate of the harbour opens too late",
+                "playtest notes E-0001/a: it landed hard": "You: After playing version a of \u201cFaster?\u201d: it landed hard", "The crew was blocked at the gate": "You: The crew was blocked at the gate",
+                "T-0003: its copy is taken away": "Studio: " + OURS % 3 + ": its copy is taken away"}
+        view = self.everything()
+        view["game"]["demo"]["experiments"]["list"] = [{"id": "E-0001", "question": "Faster?", "status": "ran"}]
+        code = "return %s.map((summary) => { const e = { type: 'note', summary, project: 'demo', actor: 'human', ticket: (/^T-\\d+/.exec(summary) || [''])[0], facts: {} }; return who(e) + ': ' + inWords(e); });" % json.dumps(list(said))
+        self.assertEqual(self.ask([view], code)[0], list(said.values()))
+        decided = "Human approved: slice gate (the spec can settle the gate of the harbour)"  # as an older log has it, without its facts
+        self.assertEqual(self.ask([view], "return inWords({ type: 'gate.decided', summary: %s, project: 'demo', actor: 'human', ticket: '', facts: {} });" % json.dumps(decided))[0],
+                         "Human approved: decision about stage 2 (the spec can settle the gate of the harbour)")
+
+    def test_the_testers_no_names_the_piece_as_the_checkers_does(self):
+        code = """return [["qa", "QA verdict: no"], ["reviewer", "review verdict: changes needed"]].map(([actor, summary]) => inWords({ type: "note", actor, summary, project: "demo", ticket: "T-0003", facts: {} }));"""
+        self.assertEqual(self.ask([self.everything()], code)[0], ["Tested, and something has to change: " + OURS % 3, "Read through, and something has to change: " + OURS % 3])
+
+    def test_nothing_changes_in_a_command_in_a_path_and_in_quotation_marks(self):
+        """The line that was to mend the game read "wish.py pieces this wish", and there is no such command."""
+        lines = {"ticket T-0099 does not exist; run `request.py tickets R-0003` to put its list right": "a piece does not exist; run `request.py tickets R-0003` to put its list right",
+                 "ticket T-0003 is blocked in games/.worktrees/demo-T-0003/SimTests/Gate.cs(18,16), see tickets/T-0003.md": "piece " + OURS % 3 + " is stuck in games/.worktrees/demo-T-0003/SimTests/Gate.cs(18,16), see tickets/T-0003.md",
+                 'the request "A ticket at the gate" is a draft': 'the wish "A ticket at the gate" is an open one', 'its status is "superseded" and only a draft can be approved': 'its status is "replaced" and only an open one can be approved',
+                 "4 requests valid (1 draft, 1 approved, 2 superseded)": "4 wishes valid (1 not finished, 1 approved, 2 replaced)", "A hook writes it": "A guard of the studio writes it", "T-0003 has not landed": OURS % 3 + " is not in the game"}
+        self.assertEqual(self.ask([self.everything()], "return %s.map((line) => plain('demo', line));" % json.dumps(list(lines)))[0], list(lines.values()))
+        long = "x" * 200000  # one word of a log, and the page stood still over it
+        self.assertEqual(self.ask([self.everything()], "return plain('demo', %s).length;" % json.dumps(long + " a ticket")), [len(long + " a piece")])
+
+    def test_a_failed_check_is_told_as_the_tool_wrote_it(self):
+        """In Health, on the card of a decision and in Activity: what one reads there has to help whoever mends it."""
+        found = "R-0003: ticket T-0004 does not exist; run `request.py tickets R-0003` to put its list right"
+        view = self.everything()
+        game = view["game"]["demo"]
+        for c in game["checks"]["controls"]:
+            c.update(status="pass", summary="%s %s pass: 4 requests valid (1 draft)" % (c["id"], c["name"]), ts=RUN["at"])
+        wishes = next(c for c in game["checks"]["controls"] if c["id"] == "C25")
+        wishes.update(status="fail", summary="C25 %s fail: %s" % (wishes["name"], found))
+        game["checks"].update(verdict="FAIL", runs=[{"verdict": "FAIL", "ts": RUN["at"], "began": RUN["at"]}])
+        line = {"ts": RUN["at"], "project": "demo", "actor": "system", "type": "check.run", "summary": wishes["summary"], "facts": {}, "ticket": "", "control": "C25", "status": "fail"}
+        game["recent"] = view["recent"] = [line]
+        health, card, activity = self.ask([view], "return [said(drawn('health')), said(stops().find((one) => one.w && one.w.kind === 'gate').card(stops().find((one) => one.w && one.w.kind === 'gate'))), said(drawn('activity'))];")[0]
+        for where, text in (("health", health), ("card", card), ("activity", activity)):
+            with self.subTest(where):
+                self.assertIn(found, text)
+        self.assertIn("4 wishes valid (1 not finished)", health)
 
     def test_a_refusal_is_said_in_the_same_words(self):
         code = """return ["BLOCKED [C25] C25 request contract (P1): R-0001 cannot be approved: T-0003 is blocked, and 2 tickets wait", "STOP the gate slice is not open", "BLOCKED [C19] C19 human gates (P6): this request changed"].map((reason) => whyNot({ status: 409, answer: { reason } }, true));"""
@@ -255,7 +305,7 @@ class TestWhatThePageSays(PageCase):
 
     def test_a_button_says_what_it_is_about_by_its_name(self):
         code = "return [['T-0003', 'T-0004'], ['R-0001'], ['T-0001', 'T-0002', 'T-0003', 'T-0004', 'T-0005', 'T-0006'], ['The score']].map((what) => aboutIt('demo', what));"
-        self.assertEqual(self.ask([self.everything()], code)[0], ["\u201cPiece 3\u201d and \u201cPiece 4\u201d", "\u201cMy wish 1\u201d", "\u201cPiece 1\u201d, \u201cPiece 2\u201d, \u201cPiece 3\u201d and 3 more", "The score"])
+        self.assertEqual(self.ask([self.everything()], code)[0], [OURS % 3 + " and " + OURS % 4, "\u201cMy wish 1\u201d", ", ".join(OURS % i for i in (1, 2, 3)) + " and 3 more", "The score"])
 
     def test_a_damaged_file_keeps_its_number_and_nothing_else_does(self):
         view = self.everything()
@@ -264,6 +314,42 @@ class TestWhatThePageSays(PageCase):
         game["requests"]["problems"] = ["the folder requests of this game cannot be opened: [Errno 2] No such file or directory"]
         words, files = self.ask([view], "const d = damaged('demo'); return [d.names, d.files];")[0]
         self.assertEqual((words[-2:], files[-2:]), (["piece T-0090", "its wishes"], ["tickets/T-0090.md", "requests"]), DAMAGED)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TestTheNames(PageCase):
+    """A piece goes by its name, and that only helps when one knows by it which piece it is. The titles are from true games."""
+    TITLES = {"W, A, S and D hop just as the arrow keys do.": "W, A, S and D hop just as the arrow keys do", "First: the whole game, from the first trip to the next try": "First: the whole game, from the first trip to the next try",
+              "Jory has cold, bare hands and cannot find his gloves": "Jory has cold, bare hands and cannot find his gloves", "Three lives, and the third fall ends the round": "Three lives, and the third fall ends the round",
+              "Fix 20261225T112334Z: the frog falls in although it looks as if it stands on the log": "Fix: the frog falls in although it looks as if it stands on the log", "Fix 20261225T112334Z": "The fix of a bug",
+              "Playtest: The old mill": "The old mill", "The frozen lake: fish bite under the ice": "The frozen lake: fish bite under the ice", "The frozen lake: the fox slides over it": "The frozen lake: the fox slides over it",
+              "The fox walks on from the village into the forest, helps a young deer find the others in the dark, and lights the second lamp (1 of 2)": "The fox walks on from the village into the forest, helps a\u2026 (1 of 2)",
+              "The fox walks on from the village into the forest, helps a young deer find the others in the dark, and lights the second lamp (2 of 2)": "The fox walks on from the village into the forest, helps a\u2026 (2 of 2)",
+              "Losing the best score on close and ignoring presses during the wait goes against what I wrote: only the best score": "Losing the best score on close and ignoring presses during the wait goes against what I wrote: only the best score",
+              "Losing the best score on close and ignoring presses during the wait goes against what I wrote: there is no wait": "Losing the best score on close and ignoring presses during the wait goes against what I wrote: there is no wait"}
+
+    def made(self, **more):
+        view = self.studio({"state": "working"}, **more)
+        view["game"]["demo"]["tickets"]["list"] = [{"id": "T-%04d" % (i + 1), "title": title, "stage": "ready", "kind": "code", "request_ref": "", "experiment_ref": "", "given_up": False} for i, title in enumerate(self.TITLES)]
+        return view
+
+    def test_each_piece_has_a_name_of_its_own_that_says_what_it_is(self):
+        """They were cut at the first comma or colon: "W", "First", "Jory has cold", and "The frozen lake" twice."""
+        told = self.ask([self.made()], "return studio.game.demo.tickets.list.map((t) => pieceIn('demo', t.id));")[0]
+        self.assertEqual(told, ["\u201c%s\u201d" % name for name in self.TITLES.values()])
+        self.assertEqual(len(set(told)), len(self.TITLES))
+
+    def test_it_goes_by_this_name_everywhere(self):
+        view = self.made()
+        its = view["game"]["demo"]
+        its["tickets"]["list"] = its["tickets"]["list"][:1]
+        title, name = next(iter(self.TITLES.items()))
+        its["recent"] = view["recent"] = [{"ts": RUN["at"], "project": "demo", "actor": "builder", "type": "ticket.moved", "summary": "T-0001: ready -> building", "facts": {"title": title, "to": "building"}, "ticket": "T-0001", "control": "", "status": ""}]
+        view["games"][0].update(making=[{"id": "T-0001", "what": title, "stage": "building", "since": RUN["at"], "moved": RUN["at"], "back": "", "at": "", "film": None, "same": False, "minutes": 10, "stopped": ""}], took=[])
+        for where, text in zip(("work", "activity", "ahead"), self.ask([view], "return ['work', 'activity', 'ahead'].map((id) => said(drawn(id)));")[0]):
+            with self.subTest(where):
+                self.assertIn(name, text)
+        self.assertEqual(self.ask([view], "return nameOfShot({ id: 'T-0001', what: %s });" % json.dumps(title)), [name])
 
 
 if __name__ == "__main__":

@@ -229,9 +229,11 @@ class WhatComesNext(unittest.TestCase):
     def test_the_next_one_has_its_name_and_the_others_are_counted(self):
         """For over four hours the list said "Build 6 pieces, one after the other or side by side"."""
         for titles, said in (
-                (["The old mill: turn the great sails, and light the third lamp"] + ["b"] * 5, '"The old mill" and five more'), (["The old mill"], 'the piece "The old mill"'),
-                (["The game gets its real look (2 of 2)", "b"], '"The game gets its real look" and one more'), (["a."] + ["b"] * 13, '"a" and 13 more'),
-                (['The board "Space: ..." covers nothing, and more'], 'the piece "The board "Space: ..." covers nothing"'), ([" . ", "b"], "one without a name and one more"),
+                (["W, A, S and D hop just as the arrow keys do."] + ["b"] * 5, '"W, A, S and D hop just as the arrow keys do" and five more'), (["The old mill"], 'the piece "The old mill"'),
+                (["The old mill: turn the great sails, get the badger his things and the key back, and light the third lamp"], 'the piece "The old mill: turn the great sails, get the badger his..."'),
+                (["Fix 20261225T112334Z: the frog falls in"], 'the piece "Fix: the frog falls in"'),
+                (["The game gets its real look (2 of 2)", "b"], '"The game gets its real look (2 of 2)" and one more'), (["a."] + ["b"] * 13, '"a" and 13 more'),
+                (['The board "Space: ..." covers nothing, and more'], 'the piece "The board "Space: ..." covers nothing, and more"'), ([" . ", "b"], "one without a name and one more"),
                 (["Playtest: The story goes on"], 'the piece "The story goes on"'), (["At 12:30 the train leaves"], 'the piece "At 12:30 the train leaves"')):
             self.assertEqual(whats_next._named([{"title": title} for title in titles]), said)
 
@@ -255,7 +257,7 @@ class WhatThePageSays(PageCase):
                 ([dict(minutes=10)], [], build, "The first piece of a game can take an hour or two."),
                 ([dict(minutes=None)], [63], build, "A piece of this game takes about an hour."),
                 ([], [63], build, "A piece of this game takes about an hour, so there should be something new to play about that long after the next one is begun."),
-                ([dict(stage="blocked", stopped="asked")], [63], [], "There is nothing new to play until \u201cThe mill\u201d can go on.")):
+                ([dict(stage="blocked", stopped="asked")], [63], [], "There is nothing new to play until \u201cThe mill: its sails, and its lamp (1 of 2)\u201d can go on.")):
             with self.subTest(made=made, took=took):
                 self.assertIn(said, self.ahead(made, took, next_))
         self.assertNotIn("to play", self.ahead([], [63], [("drafts", "Draw it")]))
@@ -276,7 +278,7 @@ class WhatThePageSays(PageCase):
         for why, said in (("asked", "it waits for your answer"), ("steps", "it needs more work than a piece may take"), ("other", "something is in its way")):
             words = self.ahead([dict(stage="blocked", stopped=why)], [63])
             self.assertNotIn("Being made now", words)
-            self.assertRegex(words, "Stuck, and not in your game yet:The mill.*" + said)
+            self.assertRegex(words, r"Stuck, and not in your game yet:The mill: its sails, and its lamp \(1 of 2\).*" + said)
 
     def test_the_pictures_have_short_names_and_say_of_when_they_are(self):
         now = {"id": "now", "what": "The real look, golden: it glows (1 of 2)", "sketch": False, "ts": RUN["at"], "at": RUN["at"], "film": None}
@@ -291,7 +293,7 @@ class WhatThePageSays(PageCase):
         self.assertNotIn("went into the game after", fresh)
         self.assertRegex(older, r"The real look This is how it looked .*, and 2 pieces went into the game after that\.")
         self.assertIn(": not in your game yet", stopped)
-        self.assertIn("The mill Built as far as you see here, and not in your game yet: it needs more work than a piece may take.", stopped)
+        self.assertIn("The mill: its sails, and its lamp (1 of 2) Built as far as you see here, and not in your game yet: it needs more work than a piece may take.", stopped)
         self.assertIn(": being made now, not checked yet", made)
         self.assertIn("Picture: about half an hour ago", made)
         self.assertIn("The game as it is now", made)

@@ -1233,10 +1233,10 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         repo = PAGE.parents[2]
         code = "".join(p.read_text(encoding="utf-8") for d in ("tools", "dashboard") for p in (repo / d).glob("*.py")
                        if not p.name.startswith("demo_"))
-        words = "".join(p.read_text(encoding="utf-8") for p in (repo / ".claude" / "skills").glob("*/SKILL.md"))
+        words = "".join(p.read_text(encoding="utf-8") for where in ("skills/*/SKILL.md", "agents/*.md") for p in (repo / ".claude").glob(where))
         # a kind that a tool only reads, or that a demo makes up, does not count
         written = re.findall(r'(?:emit|_log|note)\((?:\s*\w+(?:\(.*?\))?,)*\s*"([a-z._]+)"', code) + re.findall(r"emit --type ([a-z._]+)", words)
-        self.assertEqual((len(told), set(told) - set(written)), (32, set()))
+        self.assertEqual((len(told), set(told) - set(written)), (34, set()))
 
     def test_a_ticket_that_the_person_gave_up_is_told_as_that(self):
         """The activity said "Studio: T-0001 moved to Blocked", as if something were in the way of it."""
@@ -1354,7 +1354,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
         self.assertIn('("request.approved", "%s %s: %s" % (rid, how, choice["technique"]),', tool)
         self.assertIn('how = "approved, with their yes in %s" % words if clicked else "begun at once, out of their own words" if words else "approved"\n', tool)
-        self.assertIn('\n  "request.approved": (e) => (/ begun at once/.test(e.summary) ? "Begun at once, as you said it: " : "Said yes to the wish ") + thatWish(e),\n', self.page)  # the wish by its own words, and nothing else of that line
+        self.assertIn('\n  "request.approved": (e) => (/ begun at once/.test(e.summary) ? "Begun at once, as you said it: " : "Said yes to ") + thatWish(e),\n', self.page)  # the wish by its own words, and nothing else of that line
 
     def test_what_became_of_a_replaced_request_is_said_in_plain_words(self):
         """One of these lines stood there in the tool's own words: "R-0001: T-0006 was already done"."""
