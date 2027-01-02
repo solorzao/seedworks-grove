@@ -19,7 +19,8 @@ growth. What is left is cut into parts, and it grows when
   from part to part it goes on evenly: all steps but one in five bring at least a quarter of what they bring on the average, and none takes away as much,
   the end brings no less than half of what the beginning brought: what fills up once and is full then is no growth,
   and it is enough to matter (`matters` in catalog/pulse.json), also without the largest step, which may have been anything that was loaded.
-C# lets its rubbish lie for a while, and the room for it stays with the program. So the most that ever lay there is taken off.
+C# lets its rubbish lie for a while, and the room for it stays with the program. So the most that ever lay there is taken off. It also takes room in large pieces, so
+that a list which grows evenly shows in steps. While a recording is played over and over it is therefore told twice to clear away, and what it holds then counts.
 
 Python stdlib only.
 """
@@ -35,9 +36,9 @@ LOADS = 5       # seconds that a place needs until all of it is there
 EVENING = 120   # minutes: so long somebody may sit at a game in one go
 LIES = 64       # MB of rubbish that C# lets lie at most (reckoned: it goes by the cache of the processor). It counts where a game does not say how much it is
 COUNTED = ("nodes", "lost", "resources", "objects")
-_HOLDS = re.compile(r"^@ holds((?: \d+){10})$", re.M)
+_HOLDS = re.compile(r"^@ holds((?: \d+){11})$", re.M)
 _MADE = re.compile(r"^@ made (\d+) (.+)$", re.M)
-NAMES = ("round", "tick", "ticks", "nodes", "lost", "objects", "resources", "card", "program", "fresh")  # of a line of godot_pulse.gd; the last three in KB
+NAMES = ("round", "tick", "ticks", "nodes", "lost", "objects", "resources", "card", "program", "fresh", "kept")  # of a line of godot_pulse.gd; the last four in KB
 
 
 def climbs(points, least, whole=None):
@@ -119,6 +120,16 @@ def of_seconds(rows, card, least, things):
     return _made(points, len(rows) / 60, least, things, card)
 
 
+def _kept(rounds, whole, least):
+    """So many MB more with every minute that C# holds when it has cleared away. It is told to do that before two of the rounds. Where they are shorter than the recording, nobody
+    knows whether it came with the time or with each new round, and it is the lesser of both."""
+    held = [(n, its[0]["ticks"] / 3600, its[0]["kept"] / 1024) for n, its in enumerate(rounds) if its[0]["kept"]]
+    if len(held) < 2:
+        return 0.0
+    (first, begins, had), (last, ends, has) = held[0], held[-1]
+    return (has - had) / max(ends - begins, (last - first) * whole) if has - had >= least else 0.0
+
+
 def of_rounds(said, ticks, least, things):
     """How it went while the same recording, of so many ticks, was played over and over. said: what Godot has printed."""
     rounds = collections.defaultdict(list)
@@ -134,6 +145,7 @@ def of_rounds(said, ticks, least, things):
     fair = [{"at": its[0]["ticks"] / 3600, "memory": its[0]["program"] / 1024, "lies": lies[begins + n], "graphics": its[0]["card"] / 1024,
              **{name: statistics.fmean(one[name] for one in its[:same]) for name in COUNTED}} for n, its in enumerate(rounds[begins:])]
     made = {**_made(fair, minutes, least, things, True, ticks / 3600), "rounds": len(rounds)}
+    made["memory"] = max(made["memory"], round(_kept(rounds, ticks / 3600, least), 1))
     more = ["%s %s" % (count, what) for count, what in _MADE.findall(said)]
     return made | ({"made": more} if more and (made.get("nodes") or made.get("lost")) else {})
 

@@ -105,7 +105,7 @@ void fragment() {
         /// <summary>Draws this land. Colours: what grows, what lies at the water, what is steep, and the paths (without it a light brown).</summary>
         public void Land(Game.Sim.Land land, Color grass, Color sand, Color rock, Color? path = null)
         {
-            _land = land;
+            _land = land; Photos.Ask("grass"); Photos.Ask("rock");
             int side = land.Cells + 1, n = 0;
             _places = new byte[side * side * 8];
             float[] level = Levels();
@@ -115,12 +115,13 @@ void fragment() {
                     BitConverter.TryWriteBytes(_places.AsSpan(n), (Half)(land.Corner(i, j) / 1000f));
                     BitConverter.TryWriteBytes(_places.AsSpan(n + 2), (Half)(land.PathAt(i, j) / 1000f));
                     BitConverter.TryWriteBytes(_places.AsSpan(n + 4), (Half)level[n / 8]);
+                    if (land.PathAt(i, j) < 1000) Photos.Ask("path"); if (land.Corner(i, j) / 1000f < Mathf.Max(0f, level[n / 8]) + 2f) Photos.Ask("sand");
                     n += 8; // and the last is for what is tilled
                 }
             using (Image image = Image.CreateFromData(side, side, false, Image.Format.Rgbah, _places)) _map = ImageTexture.CreateFromImage(image);
             ShaderMaterial made = new ShaderMaterial { Shader = GroundShader };
-            made.SetShaderParameter(GrassName, grass); made.SetShaderParameter(SandName, sand); made.SetShaderParameter(RockName, rock);
-            made.SetShaderParameter(PathName, path ?? new Color("c9a878"));
+            made.SetShaderParameter(GrassName, Photos.HalfWay("grass", grass, 0.42f, 0.12f)); made.SetShaderParameter(SandName, Photos.HalfWay("sand", sand, 0.58f)); made.SetShaderParameter(RockName, Photos.HalfWay("rock", rock, 0.67f));
+            made.SetShaderParameter(PathName, Photos.HalfWay("path", path ?? new Color("c9a878"), 0.41f));
             Fit(made);
             const int Piece = 24; // squares on a side: what the camera does not see is not drawn
             for (int j = 0; j < land.Cells; j += Piece) for (int i = 0; i < land.Cells; i += Piece)
@@ -400,6 +401,7 @@ void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy
         public void Grass(Color grass, Color? flower = null)
         {
             if (Style.Now.Real) GrassShader.Code = TrueGrass;
+            grass = Photos.HalfWay("grass", grass, 0.42f, 0.12f);
             Meadows(grass, grass, !Style.Now.Real ? 9000 : Modest ? 14000 : 42000, 0);
             if (flower is Color color) Meadows(grass, color, 900, 1);
             if (Style.Now.Real) Sticks(Modest ? 700 : 1800);

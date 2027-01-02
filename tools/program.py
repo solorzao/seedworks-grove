@@ -52,6 +52,7 @@ import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that
 import godot_run  # noqa: E402
 import goes_on  # noqa: E402
 import letters  # noqa: E402
+import photos  # noqa: E402
 import setup_computer  # noqa: E402
 import styles  # noqa: E402
 
@@ -113,8 +114,8 @@ RUNTIME = re.compile(r'"runtimepack\.(Microsoft\.NETCore\.App\.Runtime\.[\w-]+)/
 
 def _strip(made):
     """Take out of a copy what does not belong into the program."""
-    # Assets/Art stays: Godot packs nothing of it, but .NET builds it into the game's own code (Game.csproj)
-    for folder in [path.parent for path in made.rglob(".gdignore") if path.parent != made / "Assets" / "Art"] + [made / "Assets" / "Tests", made / "Assets" / "Editor"]:
+    # Assets/Art and Assets/Photos stay: Godot packs nothing of them, but .NET builds them into the game's own code (Game.csproj)
+    for folder in [path.parent for path in made.rglob(".gdignore") if path.parent not in (made / "Assets" / "Art", made / photos.IN_A_GAME)] + [made / "Assets" / "Tests", made / "Assets" / "Editor"]:
         shutil.rmtree(folder, ignore_errors=True)
     # game.json and the map: the game reads what lies in Assets/. And what an editor has left there: beside SOLUTION Godot takes no second one
     for path in [path for ending in ("json", "md", "sln", "slnx") for path in made.glob("*." + ending)]:
@@ -179,6 +180,8 @@ def readme(made, name, kind, version, home):
                                       f"3. Delete the folder {last} in there. It holds " + (
                                           "your best score, your settings and the problems that you have reported." if framed else "what the game has kept.")],
              "About this program": [*(["Made by " + ", ".join(its["Made by"])] if its.get("Made by") else []), f"Version {version}, for {CALLED[kind]}",
+                                    *(["Its stone, wood and ground wear photographs of real ones. They are from Poly Haven, polyhaven.com."] if (
+                                        made / photos.IN_A_GAME / photos.LIST).is_file() else []),
                                     "It has free programs of others in it. What their makers say stands in LICENSES.txt."]}
     text = [name, "=" * len(name), "", *([_wrapped(" ".join(its[""])), ""] if its.get("") else [])]
     for heading, lines in parts.items():

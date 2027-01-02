@@ -121,7 +121,7 @@ void fragment() {
             Vector2 window = GetViewport().GetVisibleRect().Size;
             float higher = Mathf.Max(1f, window.Y / Stage.H * Stage.W / Mathf.Max(1f, window.X));
             Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher * _wider));
-            Moves();
+            Moves(); Photos.Say();
         }
 
         /// <summary>The sky: pictures of Assets/Art with viewBox="0 0 960 540", the farthest first, such as Sky("sky", "clouds").

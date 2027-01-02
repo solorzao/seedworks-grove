@@ -32,6 +32,12 @@ evening and from close by. The one that you take is the star that the whole game
 "As real as it gets" stands among the choices every time. It is made for three dimensions, so for a game with drawings the studio builds one scene of it
 first and shows you that. It wants a good graphics card.
 
+Such a game can also wear photographs of real stone, bark, roofs and ground. They come from the free library
+[Poly Haven](https://polyhaven.com), cost nothing, and may go into every game, also into one that you sell. They are switched off until you click
+"Fetch them" on the page, under "How the studio works with you": then the studio fetches about 50 MB once, and asks for nothing any more. The library
+hears the name of the studio's program and which photographs it wants, and nothing about you or your games. Like every page that you open, it sees
+your Internet address.
+
 **Nine and a half minutes after the sentence** there was a quick sketch of the game to play: one whole round, in the picture that had been
 chosen. The plan for the real game stood on the page twenty seconds later. Until then the page asks twice: for one of the pictures, and before
 that with a form of about ten questions, where one click takes everything that the studio suggests. The last of them is the first of your four

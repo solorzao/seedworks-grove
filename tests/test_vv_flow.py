@@ -16,7 +16,7 @@ from unittest import mock
 
 import test_a_worktree
 import test_p_whats_next
-from studio_case import on_the_page
+from studio_case import on_the_page, remove_tree
 from test_a_worktree import write
 
 import factory_common as fc
@@ -54,12 +54,30 @@ class Beside(test_a_worktree.Repos):
         return sorted(n.replace("games/pong/", "") for n in self.git("show", "--name-only", "--format=", name, at=copy).splitlines()), \
             self.git("show", "-s", "--format=%(trailers:key=Studio-Role,valueonly)", name, at=copy).strip()
 
+    def made_once(self, name, make):
+        """The studio as make() leaves it. A copy and its saves take many programs of git, so the first test of a class that wants it makes it, and the
+        others get a copy of the folder. git keeps in two files where a copy lies and where its repository is."""
+        kept, whose = self.seed / name, self.seed / (name + ".txt")
+        if not whose.exists():
+            make()
+            shutil.copytree(self.root, kept)
+            whose.write_text(self.root.as_posix(), encoding="utf-8")
+            return
+        remove_tree(self.root)
+        shutil.copytree(kept, self.root)
+        for path in [*(self.root / ".git" / "worktrees").glob("*/gitdir"), *(self.root / "games" / ".worktrees").glob("*/.git")]:
+            said, was = path.read_text(encoding="utf-8"), whose.read_text(encoding="utf-8")
+            self.assertIn(was, said)
+            path.write_bytes(said.replace(was, self.root.as_posix()).encode("utf-8"))
+
     def begun(self, both=True):
         """The tests of T-0001 are saved, and its builder is at work."""
-        self.yes("create", "T-0001")
-        self.move("T-0001", "building")
-        write(self.copy_of("T-0001"), {"SimTests/FirstTests.cs": "class FirstTests { }\n"})
-        self.yes("save", "T-0001", "-m", "T-0001: tests that fail", role="qa")
+        def make():
+            self.yes("create", "T-0001")
+            self.move("T-0001", "building")
+            write(self.copy_of("T-0001"), {"SimTests/FirstTests.cs": "class FirstTests { }\n"})
+            self.yes("save", "T-0001", "-m", "T-0001: tests that fail", role="qa")
+        self.made_once("begun", make)
         self.at_work("builder")
         if both:
             self.at_work("qa")
@@ -149,31 +167,6 @@ class SaveTests(Beside):
         self.assertNotIn("SimTests/Other.cs", said)
         self.assertEqual(sorted(self.in_the_copy()), sorted([*self.MINE, "SimTests/FirstTests.cs", "Assets/Tests/Old.cs", "SimTests/Other.cs"]))
 
-    def test_while_something_is_brought_in_nobody_saves_what_the_other_one_has_written(self):
-        """What comes in goes into one save with all that is there, so the other one's work would come into it, or be put back."""
-        self.yes("create", "T-0002")
-        self.yes("create", "T-0001")
-        self.change(self.copy_of("T-0002"), "Assets/Game/View.cs", "View", "Seen")
-        self.built("T-0002", {"Assets/Game/Two.cs": "x\n"})
-        self.yes("land", "T-0002")
-        self.move("T-0001", "building")
-        copy = self.copy_of("T-0001")
-        self.change(copy, "Assets/Game/View.cs", "View", "Shown")
-        self.yes("save", "T-0001", "-m", "T-0001: mine", role="builder")
-        self.tool("update", "T-0001", role="builder")
-        self.assertIn("<<<<<<<", (copy / "Assets/Game/View.cs").read_text(encoding="utf-8"))
-        write(copy, {"Assets/Game/View.cs": "class Both { }\n"})
-        self.at_work("builder")
-        self.at_work("qa")
-        write(copy, {"SimTests/Other.cs": "class Other { }\n"})
-        for more in ((), ("--put-back",)):
-            said = self.no("save", "T-0001", "-m", "T-0001: both", *more, role="builder", says="qa is at work there too and has not saved these yet:\n  SimTests/Other.cs\n")
-            self.assertIn("as soon as that one has ended", said)
-            self.assertTrue((copy / "SimTests/Other.cs").exists())
-        (copy / "SimTests/Other.cs").unlink()
-        self.yes("save", "T-0001", "-m", "T-0001: both", role="builder")
-        self.assertEqual(self.in_the_copy(), {})
-
     def test_the_evidence_goes_whole_with_whoever_saves_first(self):
         """Both write there, and no line of it is lost, whichever of them comes first."""
         copy, ticket = self.begun(), "tickets/T-0001.md"
@@ -232,6 +225,36 @@ class SaveTests(Beside):
         both = "tickets/T-0001.md"
         self.assertEqual({role: [one for one in files if one != both] for role, files in by.items()}, {"builder": sorted(self.MINE), "qa": sorted(self.TESTS)})
         self.assertEqual(sum(both in files for files in by.values()), 1)
+
+
+class OddSaveTests(Beside):
+    """The rarer things that can happen while both are at work in one copy."""
+    MINE, TESTS = SaveTests.MINE, SaveTests.TESTS
+
+    def test_while_something_is_brought_in_nobody_saves_what_the_other_one_has_written(self):
+        """What comes in goes into one save with all that is there, so the other one's work would come into it, or be put back."""
+        self.yes("create", "T-0002")
+        self.yes("create", "T-0001")
+        self.change(self.copy_of("T-0002"), "Assets/Game/View.cs", "View", "Seen")
+        self.built("T-0002", {"Assets/Game/Two.cs": "x\n"})
+        self.yes("land", "T-0002")
+        self.move("T-0001", "building")
+        copy = self.copy_of("T-0001")
+        self.change(copy, "Assets/Game/View.cs", "View", "Shown")
+        self.yes("save", "T-0001", "-m", "T-0001: mine", role="builder")
+        self.tool("update", "T-0001", role="builder")
+        self.assertIn("<<<<<<<", (copy / "Assets/Game/View.cs").read_text(encoding="utf-8"))
+        write(copy, {"Assets/Game/View.cs": "class Both { }\n"})
+        self.at_work("builder")
+        self.at_work("qa")
+        write(copy, {"SimTests/Other.cs": "class Other { }\n"})
+        for more in ((), ("--put-back",)):
+            said = self.no("save", "T-0001", "-m", "T-0001: both", *more, role="builder", says="qa is at work there too and has not saved these yet:\n  SimTests/Other.cs\n")
+            self.assertIn("as soon as that one has ended", said)
+            self.assertTrue((copy / "SimTests/Other.cs").exists())
+        (copy / "SimTests/Other.cs").unlink()
+        self.yes("save", "T-0001", "-m", "T-0001: both", role="builder")
+        self.assertEqual(self.in_the_copy(), {})
 
     def test_what_a_command_that_was_cut_off_has_left_in_gits_index_is_in_no_wrong_save(self):
         copy = self.begun()
@@ -351,14 +374,15 @@ class NoTests(Beside):
 
     def handed_over(self):
         """The builder has handed T-0001 over, and the reviewer and qa look at it. Returns the copy."""
-        copy = self.begun(both=False)
-        write(copy, SaveTests.MINE)
-        self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
-        self.move("T-0001", "review")
-        self.ends("builder")
-        self.move("T-0001", "qa")
+        def make():
+            write(self.begun(both=False), SaveTests.MINE)
+            self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+            self.move("T-0001", "review")
+            self.ends("builder")
+            self.move("T-0001", "qa")
+        self.made_once("handed over", make)
         self.at_work("qa")
-        return copy
+        return self.copy_of("T-0001")
 
     def says_no(self, role, found, **more):
         fc.emit("note", "QA verdict: no" if role == "qa" else "review verdict: changes requested", project="pong", actor=role, ticket="T-0001", data={"findings": found, **more})

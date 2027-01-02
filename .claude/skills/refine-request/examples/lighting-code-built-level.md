@@ -227,7 +227,7 @@ kind: godot-test
 # T-0001: At most two lights are switched on.
 
 ## Acceptance criteria
-<!-- Observable, testable statements, one per line as checkboxes. A ticket cannot move to ready while this is empty (C1). -->
+<!-- Observable, testable statements, one per line as checkboxes, five to nine of them. A ticket cannot move to ready while this is empty, or with more than 10 promises or 400 words (C1). Files and hints stand under `## Files` and `## Notes`. -->
 - [ ] At most two lights are switched on. (godot-test: A test in Godot that counts the visible Light2D nodes and fails above two.)
 
 ## Out of scope

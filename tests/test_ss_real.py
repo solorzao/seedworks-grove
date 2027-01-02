@@ -117,7 +117,7 @@ namespace Game.Runtime
                         Vector3 at = Vector3.Zero, rest = points[p];
                         for (int k = 0; k < 4; k++) at += on[4 * p + k] * (goes[bone[4 * p + k]] * rest);
                         Vector3 there = made.GlobalTransform * at;
-                        low = Mathf.Min(low, there.Y - Planks(there.X).Y); all++; if ((int)what[4 * p + 3] == 16) fur++;
+                        low = Mathf.Min(low, there.Y - Planks(there.X).Y); all++; if ((int)what[4 * p + 3] == (int)Runtime.Made.Fur) fur++;
                         if (on[4 * p] < 0.9f) continue;
                         if (bone[4 * p] == 0 && rest.Z > 0f && rest.Z < 0.15f * legs) { x = Mathf.Max(x, Mathf.Abs(rest.X)); up = Mathf.Max(up, rest.Y); down = Mathf.Min(down, rest.Y); }
                         if (bone[4 * p] == 8 && rest.Y > 0.3f * legs && rest.Y < 0.5f * legs) (left, right) = (Mathf.Min(left, rest.X), Mathf.Max(right, rest.X));
@@ -128,7 +128,7 @@ namespace Game.Runtime
             float glow = 0f, thick = 0f; int silk = 0, cloth = 0;
             Godot.Collections.Array sail = ((ArrayMesh)((MeshInstance3D)_kite.Ring.GetParent().FindChildren("*", "MeshInstance3D", true, false)[0]).Mesh).SurfaceGetArrays(0), line = ((ArrayMesh)_line.Mesh).SurfaceGetArrays(0);
             foreach (Vector2 way in (Vector2[])sail[(int)Mesh.ArrayType.TexUV]) glow = Mathf.Max(glow, Mathf.Abs(way.X));
-            if (sail[(int)Mesh.ArrayType.Custom0].VariantType != Variant.Type.Nil) { float[] what = (float[])sail[(int)Mesh.ArrayType.Custom0]; for (int p = 3; p < what.Length; p += 4) { cloth++; if ((int)what[p] == 17) silk++; } }
+            if (sail[(int)Mesh.ArrayType.Custom0].VariantType != Variant.Type.Nil) { float[] what = (float[])sail[(int)Mesh.ArrayType.Custom0]; for (int p = 3; p < what.Length; p += 4) { cloth++; if ((int)what[p] == (int)Runtime.Made.Silk) silk++; } }
             foreach (Vector2 way in (Vector2[])line[(int)Mesh.ArrayType.TexUV]) thick = Mathf.Max(thick, way.Y);
             GD.Print(FormattableString.Invariant($"kite {glow:0.000} {silk} {cloth} {thick:0.0000} {_line.GlobalPosition.DistanceTo(_holds.Fist.GlobalPosition):0.000}"));
             if (Inner<Node3D[]>(_holds, "_palm")[0] is MeshInstance3D)
