@@ -418,7 +418,7 @@ class TooLateTests(test_vv_flow.Beside):
         self.assertEqual(self.moves("review", "builder")[0], 0)
         for what, (code, said) in (("the note", self.says("qa", "QA verdict: no", findings="the ball is blue", small="none")), ("the move", self.moves("building", "qa"))):
             with self.subTest(what):
-                self.assertEqual((code, "T-0001 was handed over again since you looked at it" in said), (1, True), said)
+                self.assertEqual((code, "it was handed over again since you looked at it" in said), (1, True), said)
                 self.assertIn("python tools/worktree.py points --project-dir", said)
         self.assertEqual(self.meta()["stage"], "review")
         self.assertNotIn("T-0001", whats_next._unmended("pong"), "nobody is sent to mend it")

@@ -1806,10 +1806,10 @@ def _handed_over_since(home, tid, role):
     while a look at the older save went on, and its no would send a piece back in which that may be right by now."""
     if role != "qa" or ticket_tool.stage_now(home, tid) != "review":
         return None
-    return ("%s was handed over again since you looked at it, and your no would count for what is there now. See whether your point still holds there:\n"
+    return ("it was handed over again since you looked at it, and your no would count for what is there now. See whether your point still holds there:\n"
             "  python tools/worktree.py points --project-dir %s %s\n"
             "It does: begin to look at this one (python tools/ticket.py move --project-dir %s %s qa), and then say it again. It does not: end your work, and say so "
-            "in your answer, for somebody looks at all of it with fresh eyes." % ((tid,) + (as_typed(home), tid) * 2))
+            "in your answer, for somebody looks at all of it with fresh eyes." % ((as_typed(home), tid) * 2))
 
 
 def wrong_verdict(slug, tid, role, summary, data):
