@@ -404,7 +404,7 @@ namespace Game.Sim
         private void Sets(Life life, Time hour, int entry)
         {
             Person one = life.Who;
-            if (life.Now.Side == hour.Side && (one.Place == hour.Place || hour.Side == By.In && One(one.Place, hour.Place))) // it is the same house or the same place
+            if (life.Now.Side == hour.Side && (hour.Side == By.In ? one.Place == hour.Place || One(one.Place, hour.Place) : one.Place == hour.Place && Sits(life.Now.Does) == Sits(hour.Does))) // the same house, or the same place at it: who sits down there or gets up takes a few steps
             {
                 bool moves = life.Now != hour || life.Leaves;
                 (one.Entry, one.Place, one.Takes, life.Now, life.Leaves) = (entry, hour.Place, -1, hour, false);
@@ -422,6 +422,8 @@ namespace Game.Sim
 
         // ---- where one stands ----
 
+        private static bool Sits(string does) { return does.StartsWith("sits", StringComparison.Ordinal); }
+
         private Stand Seat(Person one, Time hour)
         {
             return Seat(one, hour.Place, hour.Side == By.In ? 2 : hour.Side == By.Behind ? 1 : 0, hour.Does, _all);
@@ -433,7 +435,7 @@ namespace Game.Sim
             Stand first = default;
             for (int k = 0; k < most; k++)
             {
-                Stand there = Seats(_places[place], side, does.StartsWith("sits", StringComparison.Ordinal), k);
+                Stand there = Seats(_places[place], side, Sits(does), k);
                 if (k == 0) first = there;
                 if (side == 2) return there;
                 if (!Ways.Stands(there.X, there.Z) || Taken(one, there, others) || more != null && Taken(one, there, more)) continue;
