@@ -23,7 +23,6 @@ import setup_computer
 RUN = godot_run.run
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
 PLAYS = "tuning:  (defaults)\n"
-RUN = godot_run.run
 DEPS = '{"libraries": {"runtimepack.Microsoft.NETCore.App.Runtime.any-x64/10.0.16": {}}}'
 
 

@@ -228,7 +228,7 @@ TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
 # The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
 NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
 # The photographs that a game wears (tools/photos.py), which a .gdignore hides too, and the letters of a game: .NET builds both into its code
-WORN, WRITTEN = "Assets/Photos/", (".ttf", ".otf")
+WORN, LETTERS = "Assets/Photos/", (".ttf", ".otf")
 # What else no build takes in, as long as the project file is the template's
 NOT_BUILT = (".md", ".json", ".uid", ".import", ".tscn", ".tres", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".ttf", ".otf")
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
@@ -845,7 +845,7 @@ def _built_from(made):
     """All that the build of a game goes by. When in doubt that is every file."""
     names = [name for name in _names(made) if not name.startswith("tickets/") or name.endswith(".cs")]
     if is_the_templates(made, PROJECT) and not any(name.endswith((".props", ".targets", ".rsp")) for name in names):
-        names = [name for name in names if "/" not in name or not name.endswith(NOT_BUILT) or name.startswith(WORN) or name.startswith(ART) and name.endswith(WRITTEN)]
+        names = [name for name in names if "/" not in name or not name.endswith(NOT_BUILT) or name.startswith(WORN) or name.startswith(ART) and name.endswith(LETTERS)]
     return sum_of(dotnet_here(made), _prints(Path(__file__).parent, [Path(__file__).name]), _prints(made, names))
 
 

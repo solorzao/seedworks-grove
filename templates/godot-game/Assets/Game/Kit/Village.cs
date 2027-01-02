@@ -100,9 +100,9 @@ namespace Game.Runtime
 
         private static void Door(Model m, Vector3 at, Color color, Color? roof, Color wall)
         {
-            m.Cut(Cream, at, 0.14f, 0.03f, Model.Arch(1.12f, 2.0f));
-            m.Cut(color, at + new Vector3(0f, 0f, 0.05f), 0.1f, 0.02f, Model.Arch(0.88f, 1.86f));
-            for (int i = -1; i <= 1; i += 2) m.Block(color.Darkened(0.2f), at + new Vector3(i * 0.15f, 0.1f, 0.1f), new Vector3(0.02f, 1.4f, 0.02f), 0.005f);
+            m.Boards(at, one: true); m.Cut(Cream, at, 0.14f, 0.03f, Model.Arch(1.12f, 2.0f));
+            m.Boards(at); m.Cut(color, at + new Vector3(0f, 0f, 0.05f), 0.1f, 0.02f, Model.Arch(0.88f, 1.86f)); m.Boards(null);
+            for (int i = -1; i <= 1 && !Style.Now.Real; i += 2) m.Block(color.Darkened(0.2f), at + new Vector3(i * 0.15f, 0.1f, 0.1f), new Vector3(0.02f, 1.4f, 0.02f), 0.005f);
             m.Pebble(new Color("e9bd55"), at + new Vector3(0.3f, 0.9f, 0.13f), Vector3.One * 0.045f, 0f, 0, 1);
             m.Block(Stone.Lightened(0.15f), at + new Vector3(0f, -0.35f, 0.35f), new Vector3(1.3f, 0.3f, 0.6f), 0.05f);
             if (roof is Color tiles)
@@ -119,13 +119,14 @@ namespace Game.Runtime
         private static void Window(Model m, Vector3 at, Color shutter, int number)
         {
             const float Wide = 0.62f, High = 0.82f;
-            m.Block(Cream, at + new Vector3(0f, -0.06f, 0f), new Vector3(Wide + 0.16f, High + 0.14f, 0.1f), 0.025f);
-            m.Glow = Model.Part(number, 1) < 0.72f ? 1f : 0f;
-            m.Block(Pane, at + new Vector3(0f, 0.01f, 0.035f), new Vector3(Wide, High, 0.05f), 0.01f); m.Glow = 0f;
+            m.Boards(at + Vector3.Down * 0.3f, one: true); m.Block(Cream, at + new Vector3(0f, -0.06f, 0f), new Vector3(Wide + 0.16f, High + 0.14f, 0.1f), 0.025f);
+            m.Boards(null); m.Glow = Model.Part(number, 1) < 0.72f ? 1f : 0f;
+            m.Block(Pane, at + new Vector3(0f, 0.01f, 0.035f), new Vector3(Wide, High, 0.05f), 0.01f); m.Glow = 0f; m.Boards(at + Vector3.Down * 0.3f); // so high up no boot scuffs the paint
             m.Block(Cream, at + new Vector3(0f, 0.01f, 0.055f), new Vector3(0.045f, High, 0.04f), 0.01f);
             m.Block(Cream, at + new Vector3(0f, 0.5f * High, 0.055f), new Vector3(Wide, 0.045f, 0.04f), 0.01f);
             for (int side = -1; side <= 1; side += 2) m.Block(shutter, at + new Vector3(side * (Wide * 0.5f + 0.24f), -0.04f, 0.02f), new Vector3(0.28f, High + 0.1f, 0.07f), 0.02f);
-            if (Model.Part(number, 2) > 0.4f) { m.Block(Cream.Darkened(0.1f), at + new Vector3(0f, -0.13f, 0.08f), new Vector3(Wide + 0.3f, 0.07f, 0.2f), 0.02f); return; }
+            if (Model.Part(number, 2) > 0.4f) { m.Block(Cream.Darkened(0.1f), at + new Vector3(0f, -0.13f, 0.08f), new Vector3(Wide + 0.3f, 0.07f, 0.2f), 0.02f); m.Boards(null); return; }
+            m.Boards(null);
             m.Block(Wood, at + new Vector3(0f, -0.24f, 0.14f), new Vector3(Wide + 0.2f, 0.18f, 0.22f), 0.03f); // flowers
             Color flowers = new[] { new Color("e2574c"), new Color("f2c14e"), new Color("e58fb0") }[number & 1];
             for (int i = 0; i < 5; i++) m.Bush(i % 2 == 0 ? flowers : Green, at + new Vector3(0.15f * (i - 2), -0.04f, 0.16f), new Vector3(0.1f, 0.09f, 0.09f), 0.1f, i, 1);
@@ -278,7 +279,7 @@ namespace Game.Runtime
             Model m = new Model();
             Color side = hull ?? new Color("3f7a86"), wood = new Color("b98d5e"), cloth = sail ?? new Color("f4e6cb");
             Vector2[] line = Model.Hull(4.2f, 1.6f);
-            m.Raised(side, new Vector3(0f, -0.3f, 0f), 0.78f, 0.06f, line, 0.72f);
+            m.Boards(new Vector3(0f, -0.3f, 0f), 1); m.Raised(side, new Vector3(0f, -0.3f, 0f), 0.78f, 0.06f, line, 0.72f); m.Boards(null);
             Vector3[] rim = new Vector3[line.Length + 1];
             for (int i = 0; i < rim.Length; i++) { Vector2 p = line[i % line.Length]; rim[i] = new Vector3(p.X, 0.53f + 0.28f * Mathf.Pow(Mathf.Max(0f, p.X / 2.1f), 2f), p.Y); }
             m.Tube(Cream, 0.07f, 0.07f, rim);

@@ -178,6 +178,7 @@ MADE = {
     "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
     "docs/drafts": ("tools/drafts.py", 'FOLDER = "docs/drafts"'),
     "Assets/STYLE.txt": ("tools/styles.py", '"Assets/STYLE.txt"'),
+    "Assets/Photos": ("tools/photos.py", '"Assets/Photos"'),
     "docs/star": ("tools/styles.py", '"docs/star"'),
     "docs/story.txt": (".claude/agents/tech-lead.md", "You write it with the first plan"),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
