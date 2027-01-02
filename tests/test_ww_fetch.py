@@ -89,7 +89,7 @@ class _Answers(http.server.BaseHTTPRequestHandler):
             self.server.heads.append(dict(self.headers.items()))
             self.server.now += 1
             self.server.most = max(self.server.most, self.server.now)
-            how = next((how for path, how in self.server.how.items() if self.path.startswith(path) and not re.match(r"_\d", self.path[len(path):])), None)  # rocky_trail is not rocky_trail_02
+            how = next((how for path, how in self.server.how.items() if self.path.startswith(path) and not re.match(r"_\d\d", self.path[len(path):])), None)  # rocky_trail is not rocky_trail_02
             if isinstance(how, list):
                 how = how.pop(0) if how else None
         self.counts = True
@@ -575,6 +575,14 @@ class InAGameTests(Fetching):
                     self.assertEqual(photos.main(["lay", str(game), "rock"]), comes, (role, ticket, said.getvalue()))
         self.assertIn("into the copy of its ticket and nowhere else", said.getvalue())
         self.assertFalse((self.game / "Assets/Photos").exists())
+
+    def test_only_the_builders_own_picture_brings_any_and_none_for_a_new_version_of_a_model(self):
+        copy, takes = self.root / "games/.worktrees/demo-T-0001/games/demo", []
+        for role, game, kind in (("builder", copy, "code"), ("builder", copy, "look"), ("qa", copy, "code"), ("human", self.game, "code"), ("builder", self.game, "code")):
+            write(copy, {"tickets/T-0001.md": TICKET % ("T-0001", "building", kind, "")})
+            with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}):
+                takes.append(godot_run._takes_photographs(game))
+        self.assertEqual(takes, [True, False, False, False, False])
 
     def test_another_photograph_leads_to_a_new_build_and_to_no_new_import(self):
         made = self.tmp / "made"
