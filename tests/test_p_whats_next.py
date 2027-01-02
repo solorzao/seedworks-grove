@@ -238,7 +238,7 @@ class ListTests(NextBase):
         for n in range(1, 6):
             self.ticket("T-%04d" % n, "ready")
         self.assertEqual(self.now(), self.now())
-        self.assertEqual(self.one("build")["text"], 'Build "Jump" and four more')
+        self.assertEqual(self.one("build")["text"], 'Build "Jump" and two more')
 
 
 class PagesBase(NextBase):

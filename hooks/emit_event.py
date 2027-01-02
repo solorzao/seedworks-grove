@@ -22,19 +22,24 @@ crashes: exit 0 always.
 
 The actor, the ticket and the project are those of whoever made the call (tools/factory_common.py
 `asker`). data.agent_id and data.agent_type tell the agents apart; the conversation has neither.
-What a command said is not kept: it can hold a password.
+What a command said is not kept: it can hold a password. What it wrote in a ticket's copy is, as far as hooks/shell_guard.py can read it (data.wrote):
+when two are at work in one copy, `tools/worktree.py save` goes by who wrote a file.
 After a call and at the end of an agent the run is told that it went on there (tools/running.py `went_on`), and a call that got a no
 because nobody answered in the window is noted as left undone (hooks/keep_going.py `left_undone`). What became of a message to the person's phone
 is noted for the page (tools/calls.py `answered`).
 """
 import contextlib
 import json
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 BATCH_READ = 4 * 1024 * 1024  # bytes at the end of the trace in which the lines of a batch are looked for: some 10,000 calls
+WRITERS = ("Edit", "Write", "NotebookEdit")
+IN_A_COPY = re.compile(r"(?i)/[.]worktrees/([^/]+-T-[0-9]{4,}/.+)")
+MOST = 60  # files of one call that are named
 
 
 def whole(text):
@@ -50,6 +55,14 @@ def with_writes(call):
         return told(call)
     except BaseException:
         return call
+
+
+def wrote(call, target, failed):
+    """The files in tickets' copies that a call has written, from the folder of the copy on, as in "pong-T-0001/games/pong/SimTests/Tests.cs".
+    A command that ended with an error has written all the same, and an edit that failed has not."""
+    paths = ([] if failed else [target]) if call.get("tool_name") in WRITERS else call.get("wrote") or ()
+    found = [IN_A_COPY.search(path.replace("\\", "/")) for path in paths if isinstance(path, str)]
+    return [whole(one[1])[:300] for one in found if one][:MOST]
 
 
 def at_work(fc, session):
@@ -87,7 +100,7 @@ def main():
         data.update((k, v) for k, v in (("agent_id", who.agent_id), ("agent_type", who.agent_type)) if v)
         fc.emit(type, summary, project=whole(who.project), actor=who.role, ticket=who.ticket, data=dict(data, **more))
 
-    def tool_used(call, failed):
+    def tool_used(call, failed, ran=True):
         tool, tool_input = call.get("tool_name", "?"), call.get("tool_input") or {}
         target = whole(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
         more = {"tool_name": tool}
@@ -97,7 +110,11 @@ def main():
             more["failed"] = True
         if call.get("tool_use_id"):
             more["tool_use_id"] = call["tool_use_id"]
-        tell("tool.used", tool + (" " + Path(target).name if target else ""), with_writes(call) if tool_input.get("command") else call, **more)
+        call = with_writes(call) if tool_input.get("command") else call
+        its = wrote(call, target, failed) if ran else []
+        if its:
+            more["wrote"] = its
+        tell("tool.used", tool + (" " + Path(target).name if target else ""), call, **more)
 
     def stopped(summary, which):
         """agent.stopped for each agent of this session that is at work and that `which` is true for."""
@@ -119,7 +136,7 @@ def main():
         for call in without_a_line(fc, payload["tool_calls"]):
             said = call.get("tool_response")
             if not (isinstance(said, str) and said.startswith("PreToolUse:") and "BLOCKED [C14]" in said):
-                tool_used(dict(payload, **call), True)
+                tool_used(dict(payload, **call), True, ran=False)
                 import keep_going
                 import running
                 keep_going.left_undone(running, fc, dict(payload, **call))

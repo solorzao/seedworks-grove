@@ -88,9 +88,11 @@ def _reader(dotnet, game):
 def _sharp():
     """Where Godot keeps what a game is built against, or None: then only the tests of the rules are read."""
     try:
-        found = Path(godot_run._godot()).resolve().parent / "GodotSharp" / "Api" / "Debug" / "GodotSharp.dll"
+        there = Path(godot_run._godot()).resolve().parent
     except Problem:
         return None
+    there = there.parent / "Resources" if there.name == "MacOS" else there  # in a Mac's Godot_mono.app it does not lie beside the program
+    found = there / "GodotSharp" / "Api" / "Debug" / "GodotSharp.dll"
     return found if found.is_file() else None
 
 
@@ -135,6 +137,8 @@ def main(argv=None):
     if asks:
         print("The tests ask this of the builder:\n" + in_words(asks))
     print("\n".join(["WRONG in the tests, and no builder can mend it:", *("  " + one for one in wrong)]) if wrong else "Nothing is wrong in the tests that one can see before the game is built.")
+    if not _sharp() and any((Path(a.game_dir) / "Assets" / "Tests").glob("**/*.cs")):
+        print("Nobody has looked through Assets/Tests/: that needs Godot for .NET, and what a game is built against (GodotSharp) was not found here.")
     return 1 if wrong else 0
 
 

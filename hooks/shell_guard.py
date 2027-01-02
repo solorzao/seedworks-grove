@@ -700,10 +700,14 @@ def reading(payload):
 
 
 def told(payload):
-    """The input of a hook with what its shell command does (with_files). Never raises."""
+    """The input of a hook with what its shell command does (with_files), and under "wrote" each file that it writes, moves or deletes, with "*" for
+    what nobody knows before it runs. Never raises."""
     try:
         found = reading(payload)
-        return with_files(payload, found) if found else payload
+        if not found:
+            return payload
+        from shell_words import MARKS
+        return dict(with_files(payload, found), wrote=[MARKS.sub("*", one.path) for one in found.writes])
     except BaseException:
         return payload
 
