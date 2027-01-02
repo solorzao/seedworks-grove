@@ -137,7 +137,7 @@ def take(game_dir, style, picture=None, answer=None):
                 with contextlib.suppress(OSError):
                     _put(file, what)
             raise Refused("Nothing was changed, because it could not be written down: %s" % why)
-    _commit(game, [*new, *_letters(game)], "the person has chosen how it looks, " + name)
+    _commit(game, [*new, *_letters(game), *_photographs(game, picture or "now", style)], "the person has chosen how it looks, " + name)
     _sketch(game)
     if picture and (later or (game / styles.ROUND).is_file()):
         with contextlib.suppress(OSError):
@@ -196,6 +196,15 @@ def _letters(game):
         name, was = drafts.font_of(drafts.chosen(game), styles.chosen(game)), letters.there(game)
         if name and letters.lay(game, name):
             return [*(game / one for one in (letters.FONT, letters.LICENCE, letters.ORIGINS, "Game.csproj")), *letters.in_tests(game, was, name)]
+    return []
+
+
+def _photographs(game, picture, style):
+    """Give the game the photographs that this picture of it wore, as long as they are switched on (tools/photos.py). Returns the files that may be new."""
+    import photos
+    with contextlib.suppress(OSError):
+        if photos.wears(game, style) and photos.give(game, photos.noted(game, picture, style)):
+            return photos.files_in(game)
     return []
 
 

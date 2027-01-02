@@ -212,7 +212,7 @@ SECTIONS = {
 }
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
-           "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
+           "--request-ref": "ticket", "--whole": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--says": "versions", "--from": "versions", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
            "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events", "--deep": "styles", "--grows": "pulse",
            "--star": "worktree"}

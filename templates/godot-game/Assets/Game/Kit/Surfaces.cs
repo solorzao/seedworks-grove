@@ -10,7 +10,7 @@ using Godot;
 namespace Game.Runtime
 {
     /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn }
+    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark }
 
     public sealed partial class Model
     {
@@ -19,14 +19,24 @@ namespace Game.Runtime
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
         private int _grain = 2; // along which of its sides the wood has grown: 1 x, 2 y, 3 z
-        private readonly List<float> _made = new List<float>();
+        private readonly List<float> _made = new List<float>(), _hangs = new List<float>();
+        private Vector4? _hang; // of a twig: its middle, and at which height of the trunk its branch begins, or NoBranch
+        private const float NoBranch = -99f;
         private static readonly Color Pane = new Color("7f9fb5");
 
         private void Remember(Vector3 at, Color color)
         {
             Made what = Is != Made.Guessed ? Is : Guess(color);
-            _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : 0.1f * _grain)); // half: somebody wears it
+            bool wall = what != Made.Stone || Is == Made.Stone || Near(color, Space.Stone); // a wall has the colour of the kit's stone. Everything else that is grey stays painted: it may be a sail
+            if (wall) Photos.Used |= 1 << (int)what;
+            _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : wall ? 0.1f * _grain : 0f)); // half: somebody wears it
+            if (_hang is not Vector4 hang) return;
+            while (_hangs.Count < _made.Count - 4) _hangs.Add(0f);
+            _hangs.Add(hang.X); _hangs.Add(hang.Y); _hangs.Add(hang.Z); _hangs.Add(hang.W);
         }
+
+        /// <summary>From where each twig hangs, for all points, or nothing when there is none.</summary>
+        private float[] Hangs() { if (_hangs.Count > 0) while (_hangs.Count < _made.Count) _hangs.Add(0f); return _hangs.ToArray(); }
 
         private Made Guess(Color c)
         {
@@ -56,7 +66,8 @@ namespace Game.Runtime
             return middle > 0.78f && Mathf.Abs(r - middle) + Mathf.Abs(g - middle) + Mathf.Abs(b - middle) < 0.03f;
         }
 
-        internal static readonly Mesh.ArrayFormat WithMade = (Mesh.ArrayFormat)((long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom0Shift);
+        internal static readonly Mesh.ArrayFormat WithMade = (Mesh.ArrayFormat)((long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom0Shift
+            | (long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom1Shift);
 
         /// <summary>The same for some of these points.</summary>
         internal static float[] Of(float[] all, List<int> some)
@@ -69,6 +80,7 @@ namespace Game.Runtime
         /// <summary>A small card with leaves or needles on it, seen from both sides. It takes the light as the whole crown does, so look goes out from its middle.</summary>
         internal void Twig(Color color, Vector3 at, Vector3 look, Vector3 right, Vector3 up)
         {
+            Vector4? was = _hang; _hang = new Vector4(at.X, at.Y, at.Z, NoBranch);
             for (int side = 0; side < 2; side++)
             {
                 int first = _points.Count;
@@ -80,6 +92,7 @@ namespace Game.Runtime
                 }
                 _corners.AddRange(side == 0 ? new[] { first, first + 1, first + 2, first, first + 2, first + 3 } : new[] { first, first + 2, first + 1, first, first + 3, first + 2 });
             }
+            _hang = was;
         }
     }
 
@@ -110,7 +123,7 @@ vec3 sown(vec3 c) { c = dyed(c); float g = dot(c, vec3(0.3, 0.6, 0.1)); return m
         private static string TruePainted { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform float night = 0.0; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0;
 uniform float stands = 0.0; varying vec3 there; varying vec3 onto; varying vec3 n; varying flat vec2 root; varying flat float is;
-" + Clears + Noise + Breeze + Painting + Looks + Stuff + @"
+" + Clears + Noise + Breeze + Painting + Looks + Stuff + Photos.Words + @"
 void vertex() {
   n = normalize(mat3(MODEL_MATRIX) * NORMAL); onto = CUSTOM0.xyz; is = CUSTOM0.w;
   vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; there = at; root = MODEL_MATRIX[3].xz;
@@ -138,7 +151,7 @@ void fragment() {
   if (what != 7.0 && what != 10.0 && what != 11.0 && (dot(face, flat_) < 0.55 || dot(face, VIEW) < 0.0)) face = flat_;
   float wide = lumps(far * 0.45), fine = seen(0.03, px), slant = smoothstep(0.1, 0.28, f.y) * smoothstep(0.985, 0.9, f.y); // slant: the edge between what stands and what lies
   bool leaps = length(dFdx(q)) + length(dFdy(q)) > 2.5 * (length(dFdx(onto)) + length(dFdy(onto))); // here one side ends and another begins: there is no step between them
-  if (what == 1.0) { // plaster: clouds in it, streaks where the rain runs, hair cracks, damp at the foot, and here and there the bricks
+" + Photos.Things + @"  if (what == 1.0) { // plaster: clouds in it, streaks where the rain runs, hair cracks, damp at the foot, and here and there the bricks
     float runs = lumps(vec2(far.x * 3.1, far.y * 0.33)), grit = lumps(q * 16.0), soft = lumps(q * 2.3);
     c *= 0.78 + 0.34 * wide + 0.1 * (soft - 0.5); c = mix(c, c * vec3(0.55, 0.51, 0.45), smoothstep(0.5, 0.8, runs) * 0.55);
     c *= mix(vec3(0.5, 0.49, 0.45), vec3(1.0), smoothstep(-0.1, 1.3, onto.y + wide * 1.1 - 0.5 + up * 9.0));
@@ -146,12 +159,12 @@ void fragment() {
     float crack = abs(hills(q * 0.9 + 0.5 * soft) - 0.5), thin = smoothstep(0.011, 0.002, crack) * seen(0.02, px) * step(0.5, wide); c *= 1.0 - 0.5 * thin; h -= 0.004 * thin;
     float bare = smoothstep(0.655, 0.667, lumps(far * 0.7 + 17.0) + 0.11 * (lumps(q * 4.3) - 0.5) + 0.05 * (grit - 0.5) - 0.13 * smoothstep(0.62, 0.38, hills(far * 0.055 + 3.0)) + 0.05 * smoothstep(2.2, 0.0, onto.y));
     if (bare > 0.0) {
-      vec2 s = q / vec2(0.25, 0.085); s.x += 0.5 * mod(floor(s.y), 2.0); vec2 i = floor(s), e = fract(s); float joint = smoothstep(0.0, 0.14, min(e.y, 1.0 - e.y)) * smoothstep(0.0, 0.05, min(e.x, 1.0 - e.x));
+" + (Photos.Has("brick") ? Photos.Bricks : @"      vec2 s = q / vec2(0.25, 0.085); s.x += 0.5 * mod(floor(s.y), 2.0); vec2 i = floor(s), e = fract(s); float joint = smoothstep(0.0, 0.14, min(e.y, 1.0 - e.y)) * smoothstep(0.0, 0.05, min(e.x, 1.0 - e.x));
       vec3 brick = mix(vec3(0.3, 0.27, 0.23), vec3(0.34, 0.13, 0.075) * (0.7 + 0.6 * chance(i)), joint); c = mix(c, brick * (0.8 + 0.4 * grit), bare); h = mix(h, -0.02 + 0.008 * joint * fine, bare); }
-    rough = 0.94;
+") + @"    rough = 0.94;
   } else if (what == 2.0) { // cut stone, laid in rows
     vec2 size = vec2(0.58, 0.29), s = q / size; s.x += chance(vec2(floor(s.y), 5.0)); s += 0.05 * (vec2(hills(q * 5.0), hills(q * 5.0 + 8.0)) - 0.5); vec2 i = floor(s), e = min(fract(s), 1.0 - fract(s)) * size;
-    float grit = lumps(q * 9.0), joint = mix(1.0, smoothstep(0.003 - px, max(0.018, px * 1.5), min(e.x, e.y)), seen(0.12, px) * (1.0 - slant)), any = chance(i + 2.0);
+    float grit = mix(0.5, lumps(q * 9.0), painted), joint = mix(1.0, smoothstep(0.003 - px, max(0.018, px * 1.5), min(e.x, e.y)), seen(0.12, px) * (1.0 - slant)), any = mix(0.5, chance(i + 2.0), painted);
     c *= (0.72 + 0.42 * any) * (0.75 + 0.45 * grit) * mix(0.36, 1.0, joint); c *= mix(vec3(1.0), mix(vec3(1.06, 0.98, 0.88), vec3(0.94, 1.0, 1.06), fract(any * 7.0)), 0.8);
     h = (0.016 * joint + 0.013 * grit) * seen(0.06, px); c = mix(c, vec3(0.075, 0.1, 0.03) * (0.6 + 0.8 * grit), smoothstep(0.56, 0.72, wide + 0.25 * up * up * step(0.0, up) + 0.14 * (1.0 - joint)) * 0.75); rough = 0.88;
   } else if (what == 3.0) { // tiles of burnt clay, each over the one below it
@@ -159,10 +172,10 @@ void fragment() {
     vec2 s = vec2(onto.z / 0.21, onto.x * down / 0.3); float row = floor(s.y); s.x += 0.5 * mod(row, 2.0); vec2 i = vec2(floor(s.x), row), e = fract(s);
     float any = chance(i + floor(far * 0.2)), close = seen(0.3, px), side = min(e.x, 1.0 - e.x);
     c *= mix(1.0, (0.62 + 0.66 * any) * mix(0.34, 1.0, smoothstep(0.0, 0.2, e.y)) * mix(0.5, 1.0, smoothstep(0.0, 0.1, side)), close);
-    c = mix(c, c * vec3(0.62, 0.6, 0.62), step(0.8, fract(any * 13.0)) * close); c *= 0.7 + 0.5 * lumps(q * 8.0);
+    c = mix(c, c * vec3(0.62, 0.6, 0.62), step(0.8, fract(any * 13.0)) * close); c *= 0.7 + 0.5 * mix(0.5, lumps(q * 8.0), painted);
     c = mix(c, vec3(0.11, 0.12, 0.045), smoothstep(0.54, 0.74, wide + 0.1 * hills(q * 9.0)) * 0.6); // moss
     h = (0.026 * sin(3.1416 * e.x) + 0.03 * e.y * smoothstep(1.0, 1.0 - max(0.06, px * 7.0), e.y) + 0.004 * lumps(q * 20.0)) * close; rough = 0.8;
-  } else if (what == 4.0) { // wood, its grain the long way
+  } else if (what == 4.0 || what == 15.0) { // wood, its grain the long way
     float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y, across = onto.x + onto.y + onto.z - along;
     float grain = lumps(vec2(across * 34.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), knot = lumps(vec2(across * 7.0, along * 0.9));
     c *= mix(0.86, 0.46 + 0.95 * grain, seen(0.05, px)) * (0.75 + 0.5 * knot); c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.0, 0.97, 0.92), 0.3 * wide); h = grain * 0.0045 * fine; rough = 0.78;
@@ -200,8 +213,8 @@ void fragment() {
     vec2 b = what < 10.0 || what > 11.0 ? q : vec2(0.0); float stroke = hills(vec2(b.x * 5.0 + 0.7 * hills(b * 2.0), b.y * 46.0)) * 0.6 + hills(vec2(b.x * 9.0, b.y * 90.0)) * 0.4;
     vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
     c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
-  float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
-  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h);
+" + Photos.Worn + @"  float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
+  ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : " + Photos.Lean + @";
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
 }"; } }
 
@@ -219,67 +232,82 @@ void fragment() {
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 sun = vec3(0.6, 0.9, 0.4); uniform float wet = 0.0;
 uniform vec3 grass : source_color; uniform vec3 sand : source_color; uniform vec3 rock : source_color; uniform vec3 path : source_color;
 varying vec3 at; varying vec3 n;
-" + Noise + Breeze + Painting + Looks + Stuff + @"
+" + Noise + Breeze + Painting + Looks + Stuff + Photos.Words + @"
 void vertex() { at = VERTEX; n = NORMAL; }
+// Which way they rise there, from one point of the texture to the next: with a smaller step one sees from near that it is made of squares. xy: the lumps, zw: the hills
+vec4 tilt(vec2 p, float px) {
+  p /= 64.0; float far = max(0.0, log2(px * 8.0)); vec2 one = vec2(1.0 / 512.0, 0.0), is = textureLod(uneven, p, far).rg, a = textureLod(uneven, p + one.xy, far).rg - is, b = textureLod(uneven, p + one.yx, far).rg - is;
+  return 8.0 * vec4(a.r, b.r, a.g, b.g); }
 // What stands out of a meadow: heather, and rock in layers that lean a little, with cracks through them. Each pixel asks for itself and for the two beside it: when four of them had one
 // slope, a rock far away ended in little stairs. how: which way it faces, how level it is, how much heather, how large a pixel is. what: layers, lumps, cracks, and how much is rock
 float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
   vec2 is = both(p.xz * 1.7, right.xz * 1.7, up.xz * 1.7); float fine = mix(is.r, 0.25 + 0.5 * is.g, seen(0.08, how.w)); // from near only the largest of these hills, or one sees the squares of a grid
   float bush = smoothstep(0.5, 0.6, how.z + 0.14 * (fine - 0.5)) * fine * 0.35 * (1.0 - small), lies = how.y + (fine - 0.5) * 0.12; what = vec4(0.0); if (lies > 0.89) return bush;
-  mat3 to = mat3(vec3(1.0 - how.x, 0.16, 0.0), vec3(0.0, 1.0, 0.0), vec3(how.x, 0.0, 0.0)); vec2 q = (to * p).xy + (is - 0.5) * vec2(0.7, 0.3), a = (to * right).xy, b = (to * up).xy, lump = vec2(1.3, 2.6), layer = vec2(0.28, 1.7), gap = vec2(0.8, 0.45), skin = vec2(6.0, 11.0);
+" + (Photos.Has("rock") ? Photos.Stands : @"  mat3 to = mat3(vec3(1.0 - how.x, 0.16, 0.0), vec3(0.0, 1.0, 0.0), vec3(how.x, 0.0, 0.0)); vec2 q = (to * p).xy + (is - 0.5) * vec2(0.7, 0.3), a = (to * right).xy, b = (to * up).xy, lump = vec2(1.3, 2.6), layer = vec2(0.28, 1.7), gap = vec2(0.8, 0.45), skin = vec2(6.0, 11.0);
   is = both(q * lump, a * lump, b * lump); what.y = is.r; what.w = smoothstep(0.84, 0.76, lies + (is.r - 0.5) * 0.1); q += (is - 0.5) * vec2(0.6, 0.16); // each bends the next one, for the same reason
   what.x = both(q * layer, a * layer, b * layer).r;
   is = both(q * gap + vec2(0.5 * what.y, 0.0), a * gap, b * gap); float thick = 0.02 + 0.45 * how.w, crack = abs(mix(is.g, is.r, 0.4) - 0.5); what.z = smoothstep(thick, 0.0, crack) * min(1.0, 0.055 / thick); // a crack thinner than a pixel is wider and paler
   float high = what.x * 0.55 + what.y * 0.28 - 0.16 * what.z, close = seen(0.07, how.w);
   if (close > 0.0) { float rough_ = (both(q * skin, a * skin, b * skin).r - 0.5) * close; high += 0.06 * rough_; what.y += 0.5 * rough_; }
   return mix(bush, high, what.w); }
-void fragment() {
-  float wide = hills(at.xz * 0.045), patch_ = lumps(at.xz * 0.19 + 7.0), fine = lumps(at.xz * 1.7), px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), tiny = seen(0.05, px); vec2 grain = texture(uneven, eased(at.xz * 9.0)).rg; float grit = grain.r, level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.35;
+") + @"void fragment() {
+  float wide = hills(at.xz * 0.045), patch_ = lumps(at.xz * 0.19 + 7.0), fine = lumps(at.xz * 1.7), px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), tiny = seen(0.05, px), grit = lumps(at.xz * 9.0), level = at.y + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.35;
   vec4 place = texture(map, at.xz * fit.x + fit.y); float over = min(at.y, (at.y - place.b) * 1.4); level = min(level, over + (patch_ - 0.5) * 1.1 + (fine - 0.5) * 0.35);
   vec3 up = normalize(n), right = dFdx(at), above = dFdy(at), here = at + vec3(0.0, 0.8 * patch_, 0.0); float close = seen(0.12, px), rough = 0.95, left = 1.0; // left: how much of what stands out feet and snow have left
   vec4 how = vec4(step(abs(up.z), abs(up.x)), up.y + (patch_ - 0.5) * 0.1, lumps(at.xz * 0.052 + 50.0) + 0.24 * (patch_ - 0.5) - smoothstep(2.6, 1.4, level), max(length(right), length(above))), what, other_; float large = raised(here, right, above, how, what);
-  // what grows: dry and fresh, in patches, and the earth between
-  float scrub = smoothstep(0.5, 0.6, how.z + 0.14 * (fine - 0.5)), h = grain.g * 0.04 * tiny;
+  // how much lies there of what has fallen from spruces and larches, of sand, of ploughed earth, of what is trodden and of snow
+  float under = smoothstep(0.2, 0.62, -place.a + 0.34 * (fine - 0.5) + 0.3 * (patch_ - 0.5)) * (1.0 - what.w), beach = smoothstep(1.35, 0.9, level) * smoothstep(0.7, 0.92, up.y), tilled = max(place.a, 0.0) * 0.9;
+  float trod = smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 1.1) * smoothstep(0.05, 0.3, over), snowed = white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g));
+" + Photos.Ground + @"  // what grows: dry and fresh, in patches, and the earth between
+  float scrub = smoothstep(0.5, 0.6, how.z + 0.14 * (fine - 0.5)); vec4 bits = vec4(0.0, 0.05, 0.0, 0.0); // how high ripples lie, crumbs as large as a hand, clods as long as an arm, and how many stones there are
   vec3 green = sown(grass), c = mix(green, green * vec3(1.55, 1.22, 0.85), smoothstep(0.38, 0.78, wide * 0.6 + patch_ * 0.5)); c = mix(c, green * vec3(0.55, 0.68, 0.6), smoothstep(0.5, 0.75, fine) * 0.6);
   c = mix(c, green * vec3(0.5, 0.46, 0.5) * (0.45 + 1.1 * fine), scrub * 0.8); // heather and bracken
   c = mix(c, vec3(0.1, 0.07, 0.042), smoothstep(0.58, 0.72, fine * 0.6 + grit * 0.45) * 0.55 * close); c *= 0.55 + 0.9 * mix(0.5, grit, close); c = worn(c, at);
+  float stands = smoothstep(28.0, 14.0, distance(at.xz, CAMERA_POSITION_WORLD.xz - 16.8 * INV_VIEW_MATRIX[2].xz)) * smoothstep(0.1, 0.9, place.g) * smoothstep(1.2, 1.7, at.y) * smoothstep(0.35, 0.8, over); c *= 1.0 - 0.45 * stands; // between the blades of Grass there is less light than on them
+  // below spruces and larches: their brown needles in all directions, and moss
+  if (under > 0.0) { float needle = max(hills(vec2(dot(at.xz, vec2(0.8, 0.6)) * 76.0, dot(at.xz, vec2(-0.6, 0.8)) * 15.0)), hills(vec2(dot(at.xz, vec2(0.28, -0.96)) * 76.0 + 5.0, dot(at.xz, vec2(0.96, 0.28)) * 15.0))), near = min(tiny, seen(0.03, px));
+    vec3 brown = mix(vec3(0.03, 0.019, 0.012), vec3(0.15, 0.088, 0.046), mix(0.25 + 0.35 * fine, smoothstep(0.42, 0.9, needle) * (0.5 + grit), near)) * (0.65 + 0.7 * patch_); brown = mix(brown, vec3(0.045, 0.062, 0.018) * (0.5 + grit), smoothstep(0.58, 0.72, lumps(at.xz * 0.5 + 90.0)) * 0.8);
+    c = mix(c, brown, under); bits = mix(bits, vec4(needle * 0.004 * near, 0.0, 0.0, 0.0), under); left *= 1.0 - under; }
   c = mix(c, c * vec3(0.3, 0.42, 0.42), 1.0 - COLOR.r);
-  if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); h = (crumb + other) * 0.03 * tiny; }
-  float beach = smoothstep(1.35, 0.9, level) * smoothstep(0.7, 0.92, up.y); // sand: ripples, shells and weed
-  float ripple = sin((at.x * 0.6 + at.z + 2.5 * hills(at.xz * 0.6)) * 26.0) * 0.5 + 0.5, pebble = smoothstep(0.77, 0.82, hills(at.xz * 13.0));
-  vec3 strand = dyed(sand) * 0.72 * (0.78 + 0.3 * fine + 0.12 * grit) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), pebble * close * 0.8); c = mix(c, strand, beach); h = mix(h, ripple * 0.012 * seen(0.1, px) + (grain.g * 0.01 + pebble * 0.02) * tiny, beach);
+  if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); bits.xy = vec2((crumb + other) * 0.03 * tiny, 0.0); }
+  // sand: ripples, shells and weed
+  float ripple = sin((at.x * 0.6 + at.z + 2.5 * hills(at.xz * 0.6)) * 26.0) * 0.5 + 0.5, round_ = hills(at.xz * 13.0), pebble = smoothstep(0.77, 0.82, round_);
+  vec3 strand = dyed(sand) * 0.72 * (0.78 + 0.3 * fine + 0.12 * grit) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), pebble * close * 0.8); c = mix(c, strand, beach); bits = mix(bits, vec4(ripple * 0.012 * seen(0.1, px), 0.01, 0.0, 1.0), beach);
   // rock, and moss where it is level
   vec3 stone = dyed(rock) * (0.3 + 0.62 * what.x + 0.45 * what.y) * (1.0 - 0.6 * what.z) * mix(vec3(1.08, 0.98, 0.86), vec3(0.92, 1.0, 1.06), patch_);
   stone = mix(stone, vec3(0.07, 0.09, 0.03), smoothstep(0.55, 0.85, up.y + (fine - 0.5) * 0.6) * smoothstep(0.4, 1.6, level) * 0.7);
-  c = mix(c, stone, what.w); h *= 1.0 - what.w; rough = mix(rough, 0.82, what.w);
-  c = mix(c, vec3(0.085, 0.05, 0.03) * (0.6 + 0.8 * fine), place.a * 0.9);
-  float trod = smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 1.1) * smoothstep(0.05, 0.3, over); vec3 earth = dyed(path) * 0.5 * (0.6 + 0.5 * fine + 0.35 * grit) * (1.0 + 0.6 * pebble * close); c = mix(c, earth, trod); h = mix(h, fine * 0.05 * seen(0.25, px) + (grain.g + pebble) * 0.02 * tiny, trod); left *= 1.0 - trod;
-  float snowed = white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g)); c = mix(c, vec3(0.8, 0.84, 0.9), snowed); h = mix(h, fine * 0.06 * seen(0.25, px), snowed); left *= 1.0 - snowed;
+  c = mix(c, stone, what.w); bits *= 1.0 - what.w; rough = mix(rough, 0.82, what.w);
+  c = mix(c, vec3(0.085, 0.05, 0.03) * (0.6 + 0.8 * fine), tilled);
+  vec3 earth = dyed(path) * 0.5 * (0.6 + 0.5 * fine + 0.35 * grit) * (1.0 + 0.6 * pebble * close); c = mix(c, earth, trod); bits = mix(bits, vec4(0.0, 0.02, 0.05, 1.0), trod); left *= 1.0 - trod;
+  c = mix(c, vec3(0.8, 0.84, 0.9), snowed); bits = mix(bits, vec4(0.0, 0.0, 0.06, 0.0), snowed); left *= 1.0 - snowed;
   float damp = max(1.0 - smoothstep(0.05, 0.55, over + (fine - 0.5) * 0.3), wet * 0.9 * up.y); c *= 1.0 - 0.5 * damp; rough = mix(rough, 0.25, damp * 0.85);
-  vec2 rise = vec2(dFdx(h), dFdy(h)); if (scrub + what.w > 0.0) rise += (vec2(raised(here + right, right, above, how, other_), raised(here + above, right, above, how, other_)) - large) * left * seen(1.2, how.w);
-  ALBEDO = c; ROUGHNESS = rough; SPECULAR = 0.35; NORMAL = leant(NORMAL, VERTEX, rise * (1.0 - 0.6 * damp)); }"; } }
+  bits.yzw *= vec3(tiny, seen(0.25, px), tiny * pebble); vec2 slope = vec2(0.0); if (bits.y > 0.0) slope += 9.0 * bits.y * tilt(at.xz * 9.0, px * 9.0).xy; if (bits.z > 0.0) slope += 1.7 * bits.z * tilt(at.xz * 1.7, px * 1.7).xy;
+  if (bits.w > 0.0) slope += 0.2 * bits.w / sqrt(max(0.01, round_ - 0.76)) * tilt(at.xz * 13.0, px * 13.0).zw; // a stone is round
+  vec2 rise = vec2(dFdx(bits.x) + dot(slope, right.xz), dFdy(bits.x) + dot(slope, above.xz)); if (scrub + what.w > 0.0) rise += (vec2(raised(here + right, right, above, how, other_), raised(here + above, right, above, how, other_)) - large) * left * seen(1.2, how.w);
+" + Photos.Grain + @"  ALBEDO = c; ROUGHNESS = rough; SPECULAR = 0.35; NORMAL = leant(NORMAL, VERTEX, rise * (1.0 - 0.6 * damp)); }"; } }
 
         private static string TrueCobble { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform vec3 stone : source_color = vec3(0.68, 0.64, 0.58); uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0;
 varying vec3 at;
-" + Noise + Stuff + @"
+" + Noise + Stuff + Photos.Words + @"
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 vec2 grows(vec2 d) { vec2 side = abs(d); return 0.55 * sign(d) * vec2(step(side.y, side.x), 1.0 - step(side.y, side.x)) + 0.5 * d / (length(d) + 1e-6); } // which way one comes farther from the middle of a stone
 void fragment() {
-  vec2 p = at.xz * 6.4 + 0.5 * vec2(hills(at.xz * 0.7), hills(at.zx * 0.7 + 9.0)); p.x += 0.5 * mod(floor(p.y), 2.0); vec2 i = floor(p), f = fract(p), id = vec2(0.0), to_one = id, to_two = id; float one = 9.0, two = 9.0;
+  float px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), close = seen(0.17, px), wide = lumps(at.xz * 0.24), grit = lumps(at.xz * 17.0);
+" + (Photos.Has("cobbles") ? Photos.Stones : @"  vec2 p = at.xz * 6.4 + 0.5 * vec2(hills(at.xz * 0.7), hills(at.zx * 0.7 + 9.0)); p.x += 0.5 * mod(floor(p.y), 2.0); vec2 i = floor(p), f = fract(p), id = vec2(0.0), to_one = id, to_two = id; float one = 9.0, two = 9.0;
   for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) {
     vec2 c = vec2(float(a), float(b)); float any = chance(i + c); vec2 d = c + 0.5 + 0.38 * (vec2(any, fract(any * 37.0)) - 0.5) - f; float far = max(abs(d.x), abs(d.y)) * 0.55 + length(d) * 0.5;
     if (far < one) { two = one; to_two = to_one; one = far; to_one = d; id = i + c; } else if (far < two) { two = far; to_two = d; } }
-  float px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), close = seen(0.17, px), gap = two - one, joint = smoothstep(0.02, 0.13, gap), dome = 1.0 - exp(-gap * 5.0), any = chance(id + 3.0), wide = lumps(at.xz * 0.24), grit = lumps(at.xz * 17.0);
-  vec3 c = dyed(stone) * 0.56 * mix(vec3(1.05, 0.98, 0.9), vec3(0.9, 0.97, 1.06), fract(any * 9.0)) * (0.66 + 0.6 * wide) * COLOR.rgb;
-  c *= mix(0.84, (0.66 + 0.62 * any) * (0.72 + 0.5 * grit) * mix(0.3, 1.0, joint), close);
-  c *= 0.8 + 0.4 * lumps(at.xz * 1.3 + 9.0); // trodden and mended in patches, which is what one sees of it from far away
+  float gap = two - one, joint = smoothstep(0.02, 0.13, gap), dome = 1.0 - exp(-gap * 5.0), any = chance(id + 3.0);
+  vec2 slope = (grows(to_one) - grows(to_two)) * (1.0 - dome) * 0.9 * close; // how each stone is round is reckoned for each pixel. From dFdx four pixels had one slope, and its edge was a stair
+") + @"  vec3 c = dyed(stone) * 0.56 * mix(vec3(1.05, 0.98, 0.9), vec3(0.9, 0.97, 1.06), fract(any * 9.0)) * (0.66 + 0.6 * wide) * COLOR.rgb;
+" + (Photos.Has("cobbles") ? Photos.Cobbled : @"  c *= mix(0.84, (0.66 + 0.62 * any) * (0.72 + 0.5 * grit) * mix(0.3, 1.0, joint), close);
+") + @"  c *= 0.8 + 0.4 * lumps(at.xz * 1.3 + 9.0); // trodden and mended in patches, which is what one sees of it from far away
   c = mix(c, vec3(0.05, 0.065, 0.022), close * (1.0 - joint) * smoothstep(0.45, 0.65, lumps(at.xz * 0.35 + 20.0)) * 0.8);
   float worn_ = smoothstep(0.35, 0.7, lumps(at.xz * 0.5 + 3.0)), pool = smoothstep(0.52, 0.64, lumps(at.xz * 0.38 + 31.0)) * wet, soaked = max(wet * 0.85, pool);
   c *= 1.0 - 0.5 * soaked; c = mix(c, c * 0.5, pool); float rough = mix(mix(0.86, 0.56, worn_ * joint), 0.14, soaked); rough = mix(rough, 0.03, pool);
-  vec2 slope = (grows(to_one) - grows(to_two)) * (1.0 - dome) * 0.9 * close; // how each stone is round is reckoned for each pixel. From dFdx four pixels had one slope, and its edge was a stair
   float rubbed = hills(at.xz * 34.0) * 0.002 * seen(0.02, px); vec2 rise = vec2(dot(slope, dFdx(at.xz)) + dFdx(rubbed), dot(slope, dFdy(at.xz)) + dFdy(rubbed));
-  ALBEDO = c; ROUGHNESS = rough; SPECULAR = 0.45; NORMAL = leant(NORMAL, VERTEX, rise * (1.0 - 0.94 * pool)); }"; } }
+" + (Photos.Has("cobbles") ? Photos.Trodden : "") + @"  ALBEDO = c; ROUGHNESS = rough; SPECULAR = 0.45; NORMAL = leant(NORMAL, VERTEX, rise * (1.0 - 0.94 * pool)); }"; } }
 
         // The air: what it takes out of the light of the sun on the way through is what the sky shines with. Blue above, pale at its edge, red where the sun goes down.
         private static string Air_ { get { return Above_.Replace("SMALL", Style.Now.Small ? "true" : "false"); } }
@@ -306,7 +334,9 @@ vec3 heaven(vec3 d, bool clouded) {
   float a = lumps(q) + 0.05 * hills(q * 21.0) - 0.025, b = lumps(q + to), there = smoothstep(0.52, 0.72, a) * smoothstep(0.0, 0.16, y), dense = smoothstep(0.52, 0.86, a), shadow = smoothstep(0.45, 0.85, b);
   vec3 lit_ = light * (0.062 + 0.05 * forward * (1.0 - dense)), shade_ = light * 0.02 + vec3(0.1, 0.13, 0.19) * day + vec3(0.006, 0.01, 0.02);
   vec3 cloud_ = mix(lit_, shade_, clamp(0.15 + 0.85 * shadow * dense + 0.25 * dense, 0.0, 1.0)) + vec3(0.2, 0.28, 0.45) * 0.03 * dark;
-  return mix(c, mix(cloud_, c, 0.5 * exp(-y * 9.0)), there * 0.93);
+  float late = smoothstep(0.3, 0.05, sun.y) * (1.0 - dark * 0.6), glows = dot(light, vec3(0.03, 0.015, 0.0)); // in the evening: rose where the last light comes through at the edge, and grey within
+  cloud_ = mix(cloud_, mix(vec3(1.0, 0.45, 0.42) * glows * (0.75 + 0.8 * forward), vec3(0.09, 0.088, 0.118) * (0.4 + 2.2 * glows), clamp(1.25 * dense + 0.35 * shadow, 0.0, 1.0)), late);
+  return mix(c, mix(cloud_, c, 0.5 * exp(-y * 9.0)), there * mix(0.93, 0.8, late));
 }
 ";
         private static string TrueHeaven { get { return @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
@@ -315,9 +345,9 @@ varying vec3 way;
 void vertex() { way = mat3(MODEL_MATRIX) * VERTEX; }
 void fragment() { ALBEDO = heaven(normalize(way), true); }"; } }
 
-        private static string TrueAbove { get { return @"shader_type sky;
+        private static string TrueAbove { get { return @"shader_type sky; uniform float strong = 1.0;
 " + Noise + Rough_ + Air_ + @"
-void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = d.y > 0.0 ? min(c, vec3(4.0)) : c * vec3(0.3, 0.27, 0.22); }"; } }
+void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * mix(vec3(0.75), vec3(0.3, 0.27, 0.22), smoothstep(0.0, 0.5, -d.y))) / strong; }"; } }
 
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
@@ -350,7 +380,7 @@ void fragment() {
         // ---- the light ----
 
         private ShaderMaterial _above;
-        private static readonly StringName WetName = "wet", UnevenName = "uneven";
+        private static readonly StringName WetName = "wet", UnevenName = "uneven", StrongName = "strong";
         private static ImageTexture _uneven;
 
         /// <summary>Hills in hills, without a seam where it begins again: red has four sizes of them, green only the largest, of which there are 64 on a side.</summary>
@@ -381,12 +411,15 @@ void fragment() {
         /// <summary>Once: the surfaces, the sky that lights, and the eye that looks.</summary>
         internal void Truly()
         {
+            Photos.Load(Modest); if (!Modest) GetViewport().AnisotropicFilteringLevel = Viewport.AnisotropicFiltering.Anisotropy16X; // a path that one looks along is not a smear
             PaintedShader.Code = TruePainted; SoftShader.Code = TrueSoft; GroundShader.Code = TrueGround; CobbleShader.Code = TrueCobble; SkyShader.Code = TrueHeaven; SeaShader.Code = TrueSea;
             Smokes.Shader.Code = Smokes.Shader.Code.Replace("vec3(0.86, 0.85, 0.84) * seen.rgb * lit; ALPHA = seen.a * there;", "vec3(0.5, 0.5, 0.51) * seen.rgb * mix(vec3(dot(lit, vec3(0.34))), lit, 0.3); ALPHA = seen.a * there * 0.6;"); // grey, whatever the hour
             FallShader.Code = FallShader.Code.Replace("alpha = 0.42 * 0.006 / thin + 0.1;", "alpha = 0.16 * 0.006 / thin + 0.05;"); // one hardly sees rain, one sees what it wets
+            FallShader.Code = Billows(FallShader.Code);
             _above = new ShaderMaterial { Shader = new Shader { Code = TrueAbove } };
+            Crown.Shader.Code = TrueCrown; Crown.SetShaderParameter(TwigsName, _twigs ??= Twigs()); Goes(Crown); HaloShader.Code = TrueHalo;
             _uneven ??= Uneven();
-            foreach (Shader one in new[] { PaintedShader, SoftShader, GroundShader, CobbleShader, SkyShader, SeaShader, GrassShader, _above.Shader }) one.SetDefaultTextureParameter(UnevenName, _uneven);
+            foreach (Shader one in new[] { PaintedShader, SoftShader, GroundShader, CobbleShader, SkyShader, SeaShader, GrassShader, Crown.Shader, _above.Shader }) Wears(one);
             Air.Sky = new Godot.Sky { SkyMaterial = _above, RadianceSize = Godot.Sky.RadianceSizeEnum.Size128, ProcessMode = Godot.Sky.ProcessModeEnum.Quality };
             Air.TonemapMode = Godot.Environment.ToneMapper.Agx;
             Air.SsaoEnabled = true; Air.SsaoRadius = 1.1f; Air.SsaoIntensity = 2.4f; Air.SsaoPower = 1.5f; Air.SsaoLightAffect = 0.15f;
@@ -397,6 +430,26 @@ void fragment() {
             if (Modest) GetViewport().Scaling3DScale = 0.7f; // half of the points, and the words that lie over them stay sharp
             else RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh); // the edge of a shadow has no dots
             Light(new Vector3(0.49f, 0.74f, 0.33f), 0f);
+        }
+
+        /// <summary>A shader of the true looks reads the noise and the photographs, and one that is made from it later does too.</summary>
+        private Shader Wears(Shader one)
+        {
+            if (_uneven != null) { one.SetDefaultTextureParameter(UnevenName, _uneven); Photos.Give(one); }
+            return one;
+        }
+
+        /// <summary>Mist in a valley reaches as far as one sees, in long billows that are soft where they touch a slope: its top is no line on the hills.</summary>
+        private static string Billows(string code)
+        {
+            if (!code.Contains("sampler2D behind")) foreach ((string was, string now) in new[] { // once: a scene that begins anew comes here again
+                ("uniform int kind; uniform vec3 eye;", "uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable; uniform int kind; uniform vec3 eye;"),
+                ("box = vec3(150.0, 1.0, 150.0);", "box = vec3(420.0, 1.0, 420.0);"),
+                ("p.y = max(level + (r.y - 0.5) * 2.0 +", "p.y = max(level + (r.y - 0.4) * 5.0 +"),
+                ("size = 11.0 + 9.0 * r.x; b *= 0.22; alpha = 0.6; show *= smoothstep(6.0, 22.0, far) * smoothstep(level + 3.0, level - 1.0, ground(p.xz));", "size = 20.0 + 26.0 * r.x; b *= 0.2; alpha = 0.66; show *= smoothstep(16.0, 50.0, far) * smoothstep(level + 4.0, level, ground(p.xz));"),
+                ("ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2", "if (kind == 4) { vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(behind, SCREEN_UV, 0.0).r, 1.0); there *= smoothstep(0.0, 12.0, VERTEX.z - back.z / back.w); }\n  ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2") })
+                code = code.Replace(was, now);
+            return code;
         }
 
         /// <summary>After each Hour: the sun as the air lets it through, the sky, and an eye that is used to the dark.</summary>
@@ -417,6 +470,18 @@ void fragment() {
             Air.GlowEnabled = true; Air.GlowHdrThreshold = 1.4f; Air.GlowIntensity = 0.5f; Air.GlowBloom = 0.02f; Air.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight;
             if (Style.Now.Small) { Sun.LightEnergy = night ? 0.12f : 3f; Sun.LightColor = night ? Sun.LightColor : new Color(1f, 0.94f, 0.85f); Air.FogEnabled = false; }
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
+        }
+
+        /// <summary>The colour of the sky just above its edge and beside the sun, without its clouds: the same sum as in heaven().</summary>
+        private static Color Faraway(Vector3 sun)
+        {
+            float day = Mathf.SmoothStep(-0.16f, 0.12f, sun.Y), through = 1f / (Mathf.Max(0f, sun.Y) + 0.035f), long_ = 1f / (0.06f + 0.06f * Mathf.Exp(-0.54f) + 0.006f), haze = 1f - Mathf.Exp(-0.028f * long_);
+            float One(float thick, float blue, float night)
+            {
+                float light = Mathf.Exp(-(thick + 0.035f) * Mathf.Min(38f, through)) * 20f * day, lost = 1f - Mathf.Exp(-0.9f * thick * long_);
+                return lost * (light * 0.045f + blue * day) * (1f - 0.3f * haze) + light * haze * 0.031f + night * (0.55f + lost * 1.3f) * (1f - 0.5f * day);
+            }
+            return new Color(One(0.053f, 0.1f, 0.0045f), One(0.118f, 0.15f, 0.009f), One(0.27f, 0.27f, 0.022f));
         }
 
         /// <summary>Rain makes stone dark and the street shine, sooner than it dries again.</summary>
@@ -466,6 +531,10 @@ void fragment() {
             if (_shone.DistanceTo(sun + moon) + Mathf.Abs(_was - Dark) < 0.01f) return;
             _shone = sun + moon; _was = Dark;
             _above.SetShaderParameter(SunName, sun); _above.SetShaderParameter(MoonName, moon); _above.SetShaderParameter(DarkPart, Dark);
+            // while the sky is still light the eye sees what it lights: dark green, brown, a red coat. In the night less of it, and there the lamps say what one sees.
+            // Godot has no number for that alone: this one makes the sky in the mist as bright again, which the shader takes back
+            float strong = Style.Now.Small ? 1f : Mathf.Lerp(1f + 2.2f * (1f - Mathf.SmoothStep(0.05f, 0.4f, sun.Y)), 1.7f, Mathf.SmoothStep(0.72f, 1f, Dark));
+            Air.BackgroundEnergyMultiplier = strong; _above.SetShaderParameter(StrongName, strong);
         }
         private Vector3 _shone;
         private float _was = -9f;

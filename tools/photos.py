@@ -212,6 +212,8 @@ def _bytes_of(opener, address, most):
                 raise silent from None
             raise Wrong("it is not there any more (%d)" % e.code) from None
     except (OSError, http.client.HTTPException) as e:  # URLError and a time that is over are an OSError
+        if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):  # to try again would not help
+            raise Stopped("This computer cannot tell whether it is really %s that answers." % table()["from"]["site"]) from None
         raise Silent("it does not answer (%s)" % (getattr(e, "reason", None) or e or type(e).__name__)) from None
     return bytes(got)
 
@@ -317,8 +319,10 @@ class _Round:
                         self.stop("%s does not answer." % table()["from"]["site"])
                 except Wrong as e:
                     self.lost(name, str(e))
-        except (queue.Empty, Stopped):
+        except queue.Empty:
             return
+        except Stopped as e:
+            self.stop(str(e))
         except OSError as e:  # of this computer: what the library does is never one here
             self.stop("There is no room left on this computer." if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None))
                       else "They cannot be written on this computer: %s" % (e.strerror or e))
@@ -427,6 +431,20 @@ def _fetch(say):
     return notes["why"] or ("%d of them cannot be had just now: %s." % (len(notes["missing"]), ", ".join(notes["missing"])) if notes["missing"] else "")
 
 
+def offer():
+    """What was built already in a look that wears them: each such game has a small piece of work on the page now, and the person says yes or no to it (tools/older.py)."""
+    import older
+    import request_schema
+    import ticket
+    listed = fc.load_studio_json().get("projects")
+    for one in listed if isinstance(listed, list) else ():
+        game = fc.studio_root() / str(one.get("path")) if isinstance(one, dict) and one.get("path") else None
+        if game and game.is_dir() and wanted_by(game):
+            heads = [ticket.split_front_matter(text)[0] for text in request_schema.read_tickets(game).values() if isinstance(text, str)]
+            if any(head.get("stage") == "done" and head.get("kind") not in older.NO_PIECE for head in heads) and older.WORN in older.to_offer(game):
+                older.ask(game)
+
+
 def _tidy():
     for half in store().glob(".new-*"):
         shutil.rmtree(half, ignore_errors=True)
@@ -472,23 +490,111 @@ def drop():
 
 # ---------------------------------------------------------------- in a game
 
+LOOKS, KIT = ("real", "model"), "Assets/Game/Kit/Photos.cs"  # the looks that wear them, and what of the kit knows how
+PROJECT, ORIGINS = "Game.csproj", "Assets/ORIGINS.txt"
+BUILT_IN = ("    <EmbeddedResource Include=\"Assets/Photos/PHOTOS.txt\" LogicalName=\"Text/PHOTOS\" Condition=\"Exists('Assets/Photos/PHOTOS.txt')\" />\n"
+            '    <EmbeddedResource Include="Assets/Photos/*/*.jpg" LogicalName="Photos/%(RecursiveDir)%(Filename)" />')  # as in templates/godot-game
+_ASKS = re.compile(r"^\[photos\] ([a-z ]+?)\s*$", re.M)  # what the kit says while it draws: the newest line has all that its surfaces want
+
+
+def wears(game_dir, style=None):
+    """Shall this game, or this copy of one, have them in the look that it has, or in this one: does that wear them, does its kit know how, and are they
+    switched on and here?"""
+    import styles  # here, for that one knows this file
+    return (style or styles.chosen(game_dir)) in LOOKS and (Path(game_dir) / KIT).is_file() and running.photos() and bool(there())
+
+
+def wanted_by(game_dir):
+    """Does this game look like that already, and has none of them? Its kit can be older."""
+    import styles
+    return styles.chosen(game_dir) in LOOKS and not _lines(Path(game_dir) / IN_A_GAME) and running.photos() and bool(there())
+
+
 def lay(game_dir, only=None):
     """Put them into a game, or a copy of one: all that lie here, or of these names those that do. What the game has already stays. Returns the names of what
     it has then."""
-    have, to, its = there(), Path(game_dir) / IN_A_GAME, table()["materials"]
+    have, game, its = there(), Path(game_dir), table()
+    to = game / IN_A_GAME
     lines = _lines(to)
-    for name in have if only is None else [one for one in have if one in only]:
+    new = [name for name in have if name not in lines and (only is None or name in only)]
+    for name in new:
         (to / name).mkdir(parents=True, exist_ok=True)
         for file in FILES:
             if file in have[name]["files"]:
                 shutil.copyfile(store() / name / file, to / name / file)
             else:
                 (to / name / file).unlink(missing_ok=True)
-        lines[name] = "%s, %s m, %s" % (have[name]["id"], _plain(have[name]["metres"]), _plain(its[name]["counts"]))
-    if lines:
+        lines[name] = "%s, %s m, %s" % (have[name]["id"], _plain(have[name]["metres"]), _plain(its["materials"][name]["counts"]))
+    if new:
         (to / ".gdignore").touch()  # the program carries these files itself (Game.csproj), and Godot has nothing to import
         records.write_atomic(to / LIST, "".join("%s: %s\n" % one for one in lines.items()).encode("utf-8"))
+        _told(game, "%s: photographs of real materials from %s, https://%s, CC0. %s in there names each" % (IN_A_GAME, its["from"]["name"], its["from"]["site"], LIST))
     return list(lines)
+
+
+def _told(game, origin):
+    """The project of a game that began before there were photographs builds them in now, and Assets/ORIGINS.txt says where they come from."""
+    for file, known, new in ((PROJECT, IN_A_GAME + "/", "  <ItemGroup>\n%s\n  </ItemGroup>\n\n" % BUILT_IN), (ORIGINS, IN_A_GAME + ":", origin + "\n")):
+        text = (game / file).read_bytes().decode("utf-8", "surrogateescape") if (game / file).is_file() else ""
+        if known in text or not text and file == PROJECT:
+            continue
+        before, last, behind = text.rpartition("</Project>") if file == PROJECT else (text + "\n" * bool(text and not text.endswith("\n")), "", "")
+        records.write_atomic(game / file, (before + new.replace("\n", "\r\n" if "\r\n" in text else "\n") + last + behind).encode("utf-8", "surrogateescape"))
+
+
+def give(game_dir, names):
+    """Put these into a game, as far as they lie here. Returns the names of those that are new there."""
+    had = _lines(Path(game_dir) / IN_A_GAME)
+    return [name for name in lay(game_dir, names) if name not in had] if names else []
+
+
+def dress(copy, style=None):
+    """Put all of them into a copy of a game that is thrown away again, for a picture in a look that wears them: then it says which ones its surfaces ask for. One that
+    has some already is drawn with these, as the game is. Returns whether it got any."""
+    return not _lines(Path(copy) / IN_A_GAME) and wears(copy, style) and bool(lay(copy))
+
+
+def files_in(game_dir):
+    """All that `lay` may have written in a game."""
+    game = Path(game_dir)
+    return [*sorted(path for path in (game / IN_A_GAME).rglob("*") if path.is_file()), game / ORIGINS, game / PROJECT]
+
+
+def asked(said):
+    """The names of what the surfaces want to wear, out of all that Godot has printed: "[photos] grass path rock". One more can be wanted later: then another line says all."""
+    known = table()["materials"]
+    return [name for name in (_ASKS.findall(said) or [""])[-1].split() if name in known]
+
+
+def note(picture, names):
+    """Keep beside a picture of a game in another look what its surfaces have asked for: .studio/styles/photos.json, {"scene-real": ["rock", "path"]}."""
+    file = Path(picture).parent / FILE
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with records.locked(file):
+        its = records.read_json(file)[0]
+        its = its if isinstance(its, dict) else {}
+        its[Path(picture).stem.rpartition("-")[0]] = names
+        records.write_atomic(file, json.dumps(its).encode("utf-8"))
+
+
+def noted(game_dir, picture, style):
+    """What a picture of a game, such as scene, has asked for in this look."""
+    its = records.read_json(Path(game_dir) / ".studio/styles" / FILE)[0]
+    names = its.get("%s-%s" % (picture, style)) if isinstance(its, dict) else None
+    return [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
+
+
+def sign():
+    """A fingerprint of all that a picture would be given now: "" when they are switched off or none is here."""
+    have = there() if running.photos() else {}
+    return hashlib.sha256(json.dumps([have, table()["materials"]], sort_keys=True).encode("utf-8")).hexdigest() if have else ""
+
+
+def for_ticket(game_dir, copy):
+    """The line in the ticket of a game that looks as real as it gets already and shall wear them from now on. copy: as one types it."""
+    return ["- builder: this game wears photographs of real stone, wood and ground from now on, for the person has switched them on. `python tools/godot_run.py picture %s --played` "
+            "lays into the copy those that its world asks for (%s). The kit puts them on by itself, and the colours stay those of the picture. Look at each surface beside "
+            "the star (`python tools/styles.py beside %s`), and take nothing else into this piece." % (copy, IN_A_GAME, copy)] if wanted_by(game_dir) else []
 
 
 def _lines(folder):
@@ -534,6 +640,9 @@ def main(argv=None):
         elif args.command == "lay":
             if not (Path(args.game_dir) / "Assets").is_dir():
                 raise Refused("%s is not a game" % args.game_dir)
+            copy, mine = fc.copy_of(str(Path(args.game_dir).resolve()))[1], os.environ.get("STUDIO_TICKET")
+            if fc.current_role() != "human" and (not copy or records.is_ticket_id(mine) and mine != copy):
+                raise Refused("an agent puts them into the copy of its ticket and nowhere else. `python tools/godot_run.py picture <copy>` does it by itself")
             unknown = [name for name in args.names if name not in table()["materials"]]
             if unknown:
                 raise Refused("there is no material %s. These are: %s" % (", ".join(unknown), ", ".join(table()["materials"])))
@@ -543,6 +652,7 @@ def main(argv=None):
             print("In the game: %s" % ", ".join(has) if has else "Nothing lies here yet")
         elif args.command == "fetch":
             why = fetch()
+            offer()
             if why:
                 print("PROBLEM: %s" % why, file=sys.stderr)
                 return 1

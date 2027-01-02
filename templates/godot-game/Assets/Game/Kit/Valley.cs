@@ -50,7 +50,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
         private byte[] _places; // the map of the land for the shaders: how high, how far from a path, how high the water, how much is tilled
 
         /// <summary>Above this height everything is white.</summary>
-        public void SnowAbove(float high) { _snow = high; Dress(); }
+        public void SnowAbove(float high) { _snow = high; Dress(); Photos.Ask("snow"); }
 
         /// <summary>The leaves around there are red and golden. Without a place: everywhere.</summary>
         public void Autumn(float x = 0f, float z = 0f, float wide = 100000f) { Look(x, z, wide, 1f, Colors.White); }
@@ -186,6 +186,7 @@ vec3 worn_thing(vec3 tone, vec3 spot, vec2 trunk, float over_, float sways) {
 
         private void Till(Spots places)
         {
+            Photos.Ask("soil");
             int side = _land.Cells + 1;
             foreach (Spot place in places.All)
             {
