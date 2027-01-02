@@ -364,7 +364,8 @@ def _cli(argv=None):
                   % (args.project, log_path()), file=sys.stderr)
             return 2
         writes = {"question": "question", "wish": "wish", "plans": "running", "wishes": "running", "awake": "running", "story": "story",
-                  "model": "versions", "style": "styles"}.get(args.type.partition(".")[0])
+                  "model": "versions", "style": "styles", "photos": "running", "numbers": "running", "calls": "running", "quiet": "running",
+                  "pulse": "pulse" if args.type == "pulse.measured" else "weight"}.get(args.type.partition(".")[0])
         if writes and "." in args.type:  # they are records here, and no notes: one that was made up would count
             print("Only tools/%s.py writes %s, and `emit` never does" % (writes, args.type), file=sys.stderr)
             return 2

@@ -1517,8 +1517,8 @@ def main(argv=None):
     if args.host not in LISTENS_ON:
         raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
                          "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
-    # They say who started the server. A click is the person's all the same.
-    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS):
+    # They say who started the server. A click is the person's all the same. And a click on "Fetch them" asks the library that the page names, and no pretended one.
+    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "STUDIO_PHOTOS_FROM", *factory_common.OTHER_AGENTS):
         os.environ.pop(name, None)
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))

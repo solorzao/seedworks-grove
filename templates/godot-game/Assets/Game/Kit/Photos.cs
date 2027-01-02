@@ -32,7 +32,7 @@ namespace Game.Runtime
         private static Texture2DArray _seen, _felt;
         private static readonly StringName SeenName = "photos_seen", FeltName = "photos_felt";
 
-        private static bool Any { get { return _all is { Length: > 0 }; } }
+        internal static bool Any { get { return _all is { Length: > 0 }; } }
         internal static bool Has(string name) { return Any && Array.Exists(_all, one => one.Name == name); }
 
         /// <summary>Once, before the shaders are written. Whatever cannot be read is left out and said, and its surface is painted as it always was.</summary>
