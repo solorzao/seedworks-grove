@@ -2603,7 +2603,7 @@ def points(place, tid):
         return 0
     print("%s was sent back%s. What was said against it, word for word:\n%s" % (tid, ", as it was saved in %s" % looked[:7] if looked else "", "\n".join(
         "%d. %s" % (n, one) for n, one in enumerate(said, 1))))
-    if older:
+    if older and place.role != "builder":  # whoever builds has mended it, or it would not have been handed over again
         print("This was said before that, and who said it has not looked since whether it is mended:\n%s" % some(older))
     small, _ = left_over(events, tid)
     if small:
@@ -2612,10 +2612,9 @@ def points(place, tid):
           "qa has not said how far it had come. Who looks for qa now looks at everything that its own no does not name." if not any(one.startswith("qa: ") for one in said) else
           "qa had looked at all the rest.")
     there, read = commit_of(place.top, looked) if re.fullmatch("[0-9a-f]{7,64}", looked) else None, _read_up_to(place, tid, tip)
-    if not read:
-        print("No verdict of a reviewer names a save of it yet, so a reviewer reads all of it.")
-    elif read != there:
-        print("A reviewer has read it as it was saved in %s, so a reviewer looks at all that has changed since then." % read[:7])
+    if place.role != "builder" and (not read or read != there):
+        print("A reviewer has read it as it was saved in %s, so a reviewer looks at all that has changed since then." % read[:7] if read else
+              "No verdict of a reviewer names a save of it yet, so a reviewer reads all of it.")
     if place.role == "reviewer":
         if not read:
             return 0
