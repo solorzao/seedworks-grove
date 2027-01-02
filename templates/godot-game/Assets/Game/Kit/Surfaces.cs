@@ -10,7 +10,7 @@ using Godot;
 namespace Game.Runtime
 {
     /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn }
+    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark }
 
     public sealed partial class Model
     {
@@ -19,14 +19,22 @@ namespace Game.Runtime
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
         private int _grain = 2; // along which of its sides the wood has grown: 1 x, 2 y, 3 z
-        private readonly List<float> _made = new List<float>();
+        private readonly List<float> _made = new List<float>(), _hangs = new List<float>();
+        private Vector4? _hang; // of a twig: its middle, and at which height of the trunk its branch begins, or NoBranch
+        private const float NoBranch = -99f;
         private static readonly Color Pane = new Color("7f9fb5");
 
         private void Remember(Vector3 at, Color color)
         {
             Made what = Is != Made.Guessed ? Is : Guess(color);
             _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : 0.1f * _grain)); // half: somebody wears it
+            if (_hang is not Vector4 hang) return;
+            while (_hangs.Count < _made.Count - 4) _hangs.Add(0f);
+            _hangs.Add(hang.X); _hangs.Add(hang.Y); _hangs.Add(hang.Z); _hangs.Add(hang.W);
         }
+
+        /// <summary>From where each twig hangs, for all points, or nothing when there is none.</summary>
+        private float[] Hangs() { if (_hangs.Count > 0) while (_hangs.Count < _made.Count) _hangs.Add(0f); return _hangs.ToArray(); }
 
         private Made Guess(Color c)
         {
@@ -56,7 +64,8 @@ namespace Game.Runtime
             return middle > 0.78f && Mathf.Abs(r - middle) + Mathf.Abs(g - middle) + Mathf.Abs(b - middle) < 0.03f;
         }
 
-        internal static readonly Mesh.ArrayFormat WithMade = (Mesh.ArrayFormat)((long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom0Shift);
+        internal static readonly Mesh.ArrayFormat WithMade = (Mesh.ArrayFormat)((long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom0Shift
+            | (long)Godot.Mesh.ArrayCustomFormat.RgbaFloat << (int)Godot.Mesh.ArrayFormat.FormatCustom1Shift);
 
         /// <summary>The same for some of these points.</summary>
         internal static float[] Of(float[] all, List<int> some)
@@ -69,6 +78,7 @@ namespace Game.Runtime
         /// <summary>A small card with leaves or needles on it, seen from both sides. It takes the light as the whole crown does, so look goes out from its middle.</summary>
         internal void Twig(Color color, Vector3 at, Vector3 look, Vector3 right, Vector3 up)
         {
+            Vector4? was = _hang; _hang = new Vector4(at.X, at.Y, at.Z, NoBranch);
             for (int side = 0; side < 2; side++)
             {
                 int first = _points.Count;
@@ -80,6 +90,7 @@ namespace Game.Runtime
                 }
                 _corners.AddRange(side == 0 ? new[] { first, first + 1, first + 2, first, first + 2, first + 3 } : new[] { first, first + 2, first + 1, first, first + 3, first + 2 });
             }
+            _hang = was;
         }
     }
 
@@ -243,6 +254,10 @@ void fragment() {
   vec3 green = sown(grass), c = mix(green, green * vec3(1.55, 1.22, 0.85), smoothstep(0.38, 0.78, wide * 0.6 + patch_ * 0.5)); c = mix(c, green * vec3(0.55, 0.68, 0.6), smoothstep(0.5, 0.75, fine) * 0.6);
   c = mix(c, green * vec3(0.5, 0.46, 0.5) * (0.45 + 1.1 * fine), scrub * 0.8); // heather and bracken
   c = mix(c, vec3(0.1, 0.07, 0.042), smoothstep(0.58, 0.72, fine * 0.6 + grit * 0.45) * 0.55 * close); c *= 0.55 + 0.9 * mix(0.5, grit, close); c = worn(c, at);
+  float under = smoothstep(0.2, 0.62, -place.a + 0.34 * (fine - 0.5) + 0.3 * (patch_ - 0.5)) * (1.0 - what.w); // below spruces and larches: their brown needles in all directions, and moss
+  if (under > 0.0) { float needle = max(hills(vec2(dot(at.xz, vec2(0.8, 0.6)) * 76.0, dot(at.xz, vec2(-0.6, 0.8)) * 15.0)), hills(vec2(dot(at.xz, vec2(0.28, -0.96)) * 76.0 + 5.0, dot(at.xz, vec2(0.96, 0.28)) * 15.0))), near = seen(0.03, px);
+    vec3 brown = mix(vec3(0.03, 0.019, 0.012), vec3(0.15, 0.088, 0.046), mix(0.25 + 0.35 * fine, smoothstep(0.42, 0.9, needle) * (0.5 + grit), near)) * (0.65 + 0.7 * patch_); brown = mix(brown, vec3(0.045, 0.062, 0.018) * (0.5 + grit), smoothstep(0.58, 0.72, lumps(at.xz * 0.5 + 90.0)) * 0.8);
+    c = mix(c, brown, under); h = mix(h, needle * 0.004 * near, under); left *= 1.0 - under; }
   c = mix(c, c * vec3(0.3, 0.42, 0.42), 1.0 - COLOR.r);
   if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); h = (crumb + other) * 0.03 * tiny; }
   float beach = smoothstep(1.35, 0.9, level) * smoothstep(0.7, 0.92, up.y); // sand: ripples, shells and weed
@@ -252,7 +267,7 @@ void fragment() {
   vec3 stone = dyed(rock) * (0.3 + 0.62 * what.x + 0.45 * what.y) * (1.0 - 0.6 * what.z) * mix(vec3(1.08, 0.98, 0.86), vec3(0.92, 1.0, 1.06), patch_);
   stone = mix(stone, vec3(0.07, 0.09, 0.03), smoothstep(0.55, 0.85, up.y + (fine - 0.5) * 0.6) * smoothstep(0.4, 1.6, level) * 0.7);
   c = mix(c, stone, what.w); h *= 1.0 - what.w; rough = mix(rough, 0.82, what.w);
-  c = mix(c, vec3(0.085, 0.05, 0.03) * (0.6 + 0.8 * fine), place.a * 0.9);
+  c = mix(c, vec3(0.085, 0.05, 0.03) * (0.6 + 0.8 * fine), max(place.a, 0.0) * 0.9);
   float trod = smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 1.1) * smoothstep(0.05, 0.3, over); vec3 earth = dyed(path) * 0.5 * (0.6 + 0.5 * fine + 0.35 * grit) * (1.0 + 0.6 * pebble * close); c = mix(c, earth, trod); h = mix(h, fine * 0.05 * seen(0.25, px) + (grain.g + pebble) * 0.02 * tiny, trod); left *= 1.0 - trod;
   float snowed = white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g)); c = mix(c, vec3(0.8, 0.84, 0.9), snowed); h = mix(h, fine * 0.06 * seen(0.25, px), snowed); left *= 1.0 - snowed;
   float damp = max(1.0 - smoothstep(0.05, 0.55, over + (fine - 0.5) * 0.3), wet * 0.9 * up.y); c *= 1.0 - 0.5 * damp; rough = mix(rough, 0.25, damp * 0.85);
@@ -306,7 +321,9 @@ vec3 heaven(vec3 d, bool clouded) {
   float a = lumps(q) + 0.05 * hills(q * 21.0) - 0.025, b = lumps(q + to), there = smoothstep(0.52, 0.72, a) * smoothstep(0.0, 0.16, y), dense = smoothstep(0.52, 0.86, a), shadow = smoothstep(0.45, 0.85, b);
   vec3 lit_ = light * (0.062 + 0.05 * forward * (1.0 - dense)), shade_ = light * 0.02 + vec3(0.1, 0.13, 0.19) * day + vec3(0.006, 0.01, 0.02);
   vec3 cloud_ = mix(lit_, shade_, clamp(0.15 + 0.85 * shadow * dense + 0.25 * dense, 0.0, 1.0)) + vec3(0.2, 0.28, 0.45) * 0.03 * dark;
-  return mix(c, mix(cloud_, c, 0.5 * exp(-y * 9.0)), there * 0.93);
+  float late = smoothstep(0.3, 0.05, sun.y) * (1.0 - dark * 0.6), glows = dot(light, vec3(0.03, 0.015, 0.0)); // in the evening: rose where the last light comes through at the edge, and grey within
+  cloud_ = mix(cloud_, mix(vec3(1.0, 0.45, 0.42) * glows * (0.75 + 0.8 * forward), vec3(0.09, 0.088, 0.118) * (0.4 + 2.2 * glows), clamp(1.25 * dense + 0.35 * shadow, 0.0, 1.0)), late);
+  return mix(c, mix(cloud_, c, 0.5 * exp(-y * 9.0)), there * mix(0.93, 0.8, late));
 }
 ";
         private static string TrueHeaven { get { return @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
@@ -315,9 +332,9 @@ varying vec3 way;
 void vertex() { way = mat3(MODEL_MATRIX) * VERTEX; }
 void fragment() { ALBEDO = heaven(normalize(way), true); }"; } }
 
-        private static string TrueAbove { get { return @"shader_type sky;
+        private static string TrueAbove { get { return @"shader_type sky; uniform float strong = 1.0;
 " + Noise + Rough_ + Air_ + @"
-void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = d.y > 0.0 ? min(c, vec3(4.0)) : c * vec3(0.3, 0.27, 0.22); }"; } }
+void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * mix(vec3(0.75), vec3(0.3, 0.27, 0.22), smoothstep(0.0, 0.5, -d.y))) / strong; }"; } }
 
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
@@ -350,7 +367,7 @@ void fragment() {
         // ---- the light ----
 
         private ShaderMaterial _above;
-        private static readonly StringName WetName = "wet", UnevenName = "uneven";
+        private static readonly StringName WetName = "wet", UnevenName = "uneven", StrongName = "strong";
         private static ImageTexture _uneven;
 
         /// <summary>Hills in hills, without a seam where it begins again: red has four sizes of them, green only the largest, of which there are 64 on a side.</summary>
@@ -384,9 +401,11 @@ void fragment() {
             PaintedShader.Code = TruePainted; SoftShader.Code = TrueSoft; GroundShader.Code = TrueGround; CobbleShader.Code = TrueCobble; SkyShader.Code = TrueHeaven; SeaShader.Code = TrueSea;
             Smokes.Shader.Code = Smokes.Shader.Code.Replace("vec3(0.86, 0.85, 0.84) * seen.rgb * lit; ALPHA = seen.a * there;", "vec3(0.5, 0.5, 0.51) * seen.rgb * mix(vec3(dot(lit, vec3(0.34))), lit, 0.3); ALPHA = seen.a * there * 0.6;"); // grey, whatever the hour
             FallShader.Code = FallShader.Code.Replace("alpha = 0.42 * 0.006 / thin + 0.1;", "alpha = 0.16 * 0.006 / thin + 0.05;"); // one hardly sees rain, one sees what it wets
+            FallShader.Code = Billows(FallShader.Code);
             _above = new ShaderMaterial { Shader = new Shader { Code = TrueAbove } };
+            Crown.Shader.Code = TrueCrown; Crown.SetShaderParameter(TwigsName, _twigs ??= Twigs()); Goes(Crown); HaloShader.Code = TrueHalo;
             _uneven ??= Uneven();
-            foreach (Shader one in new[] { PaintedShader, SoftShader, GroundShader, CobbleShader, SkyShader, SeaShader, GrassShader, _above.Shader }) one.SetDefaultTextureParameter(UnevenName, _uneven);
+            foreach (Shader one in new[] { PaintedShader, SoftShader, GroundShader, CobbleShader, SkyShader, SeaShader, GrassShader, Crown.Shader, _above.Shader }) one.SetDefaultTextureParameter(UnevenName, _uneven);
             Air.Sky = new Godot.Sky { SkyMaterial = _above, RadianceSize = Godot.Sky.RadianceSizeEnum.Size128, ProcessMode = Godot.Sky.ProcessModeEnum.Quality };
             Air.TonemapMode = Godot.Environment.ToneMapper.Agx;
             Air.SsaoEnabled = true; Air.SsaoRadius = 1.1f; Air.SsaoIntensity = 2.4f; Air.SsaoPower = 1.5f; Air.SsaoLightAffect = 0.15f;
@@ -397,6 +416,19 @@ void fragment() {
             if (Modest) GetViewport().Scaling3DScale = 0.7f; // half of the points, and the words that lie over them stay sharp
             else RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh); // the edge of a shadow has no dots
             Light(new Vector3(0.49f, 0.74f, 0.33f), 0f);
+        }
+
+        /// <summary>Mist in a valley reaches as far as one sees, in long billows that are soft where they touch a slope: its top is no line on the hills.</summary>
+        private static string Billows(string code)
+        {
+            if (!code.Contains("sampler2D behind")) foreach ((string was, string now) in new[] { // once: a scene that begins anew comes here again
+                ("uniform int kind; uniform vec3 eye;", "uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable; uniform int kind; uniform vec3 eye;"),
+                ("box = vec3(150.0, 1.0, 150.0);", "box = vec3(420.0, 1.0, 420.0);"),
+                ("p.y = max(level + (r.y - 0.5) * 2.0 +", "p.y = max(level + (r.y - 0.4) * 5.0 +"),
+                ("size = 11.0 + 9.0 * r.x; b *= 0.22; alpha = 0.6; show *= smoothstep(6.0, 22.0, far) * smoothstep(level + 3.0, level - 1.0, ground(p.xz));", "size = 20.0 + 26.0 * r.x; b *= 0.2; alpha = 0.66; show *= smoothstep(16.0, 50.0, far) * smoothstep(level + 4.0, level, ground(p.xz));"),
+                ("ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2", "if (kind == 4) { vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(behind, SCREEN_UV, 0.0).r, 1.0); there *= smoothstep(0.0, 12.0, VERTEX.z - back.z / back.w); }\n  ALPHA = tint.a * there; ALBEDO = tint.rgb * (kind == 2") })
+                code = code.Replace(was, now);
+            return code;
         }
 
         /// <summary>After each Hour: the sun as the air lets it through, the sky, and an eye that is used to the dark.</summary>
@@ -417,6 +449,18 @@ void fragment() {
             Air.GlowEnabled = true; Air.GlowHdrThreshold = 1.4f; Air.GlowIntensity = 0.5f; Air.GlowBloom = 0.02f; Air.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight;
             if (Style.Now.Small) { Sun.LightEnergy = night ? 0.12f : 3f; Sun.LightColor = night ? Sun.LightColor : new Color(1f, 0.94f, 0.85f); Air.FogEnabled = false; }
             Air.FogAerialPerspective = 0.9f; Air.FogDepthCurve = 1.2f;
+        }
+
+        /// <summary>The colour of the sky just above its edge and beside the sun, without its clouds: the same sum as in heaven().</summary>
+        private static Color Faraway(Vector3 sun)
+        {
+            float day = Mathf.SmoothStep(-0.16f, 0.12f, sun.Y), through = 1f / (Mathf.Max(0f, sun.Y) + 0.035f), long_ = 1f / (0.06f + 0.06f * Mathf.Exp(-0.54f) + 0.006f), haze = 1f - Mathf.Exp(-0.028f * long_);
+            float One(float thick, float blue, float night)
+            {
+                float light = Mathf.Exp(-(thick + 0.035f) * Mathf.Min(38f, through)) * 20f * day, lost = 1f - Mathf.Exp(-0.9f * thick * long_);
+                return lost * (light * 0.045f + blue * day) * (1f - 0.3f * haze) + light * haze * 0.031f + night * (0.55f + lost * 1.3f) * (1f - 0.5f * day);
+            }
+            return new Color(One(0.053f, 0.1f, 0.0045f), One(0.118f, 0.15f, 0.009f), One(0.27f, 0.27f, 0.022f));
         }
 
         /// <summary>Rain makes stone dark and the street shine, sooner than it dries again.</summary>
@@ -466,6 +510,10 @@ void fragment() {
             if (_shone.DistanceTo(sun + moon) + Mathf.Abs(_was - Dark) < 0.01f) return;
             _shone = sun + moon; _was = Dark;
             _above.SetShaderParameter(SunName, sun); _above.SetShaderParameter(MoonName, moon); _above.SetShaderParameter(DarkPart, Dark);
+            // while the sky is still light the eye sees what it lights: dark green, brown, a red coat. In the night less of it, and there the lamps say what one sees.
+            // Godot has no number for that alone: this one makes the sky in the mist as bright again, which the shader takes back
+            float strong = Style.Now.Small ? 1f : Mathf.Lerp(1f + 2.2f * (1f - Mathf.SmoothStep(0.05f, 0.4f, sun.Y)), 1.7f, Mathf.SmoothStep(0.72f, 1f, Dark));
+            Air.BackgroundEnergyMultiplier = strong; _above.SetShaderParameter(StrongName, strong);
         }
         private Vector3 _shone;
         private float _was = -9f;

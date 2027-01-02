@@ -194,6 +194,7 @@ namespace Game.Runtime
             all[(int)Godot.Mesh.ArrayType.Index] = _corners.ToArray();
             ArrayMesh made = new ArrayMesh();
             if (_made.Count > 0) all[(int)Godot.Mesh.ArrayType.Custom0] = _made.ToArray();
+            if (_made.Count > 0 && Hangs() is { Length: > 0 } hangs) all[(int)Godot.Mesh.ArrayType.Custom1] = hangs;
             made.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, all, null, null, _made.Count > 0 ? WithMade : 0);
             made.SurfaceSetMaterial(0, Space.Painted);
             return made;
