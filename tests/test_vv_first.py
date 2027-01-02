@@ -240,8 +240,10 @@ class WholeTests(ToolCase):
                 code, _, err = self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", **({"STUDIO_ROLE": role} if role else {}))
                 self.assertEqual((code, self.path().read_bytes()), (1, before))
                 self.assertIn(said, err)
+        self.assertIn("words: too much for one piece)", self.run_tool("list")[1])
         self.assertEqual(self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", STUDIO_ROLE="tech-lead")[0], 0)
         self.assertEqual(self.meta()["whole"], WHY)
+        self.assertIn("words, whole: %s)" % WHY, self.run_tool("list")[1], "the page says to cut what the list calls too large")
 
     def test_nobody_reads_a_reason_for_what_is_small(self):
         self.piece(promises(MOST + 1))
@@ -262,6 +264,13 @@ class WrittenByToolsTests(ToolCase):
     def plan(self, *outcomes):
         wanted = [{"outcome": "word " * words, "check": "sim-test", "evidence": "a test"} for words in outcomes]
         return request._ticket_plan("R-0001", {"goal": "The bounce shows", "ruled_out": [], "done_when": wanted})
+
+    def test_what_is_left_over_goes_on_however_much_it_is(self):
+        """The conversation lands the piece, and nobody types `--whole` there: the tool gives the reason itself."""
+        self.piece(promises(2))
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            there = ticket_tool.leave_over(self.game, "T-0001", ["Lamp %d is too bright" % n for n in range(MOST + 2)])
+        self.assertEqual((self.meta(there)["stage"], self.meta(there)["whole"][:26]), ("ready", "These are the small things"))
 
     def test_a_request_becomes_tickets_that_leave_the_tech_lead_room(self):
         for outcomes, shared in (([40] * 3, [3]), ([40] * 4, [2, 2]), ([40] * 5, [3, 2]), ([100] * 3, [2, 1]), ([200] * 2, [1, 1]), ([500], [1]), ([], [])):

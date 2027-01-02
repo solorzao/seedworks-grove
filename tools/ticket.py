@@ -726,9 +726,11 @@ def _too_much(project_dir, tid, meta, body, stage, why):
                 "The lines of the outcomes of %s go over word for word, and Out of scope with them. " % rid if rid else "", MOST_IN_A_LINE, game, tid)), size
 
 
-def _cuts():
-    """Is it the tech lead who asks, or a person in a window of their own? The conversation that builds would wave through what has grown."""
-    return fc.current_role() == "tech-lead" or fc.current_role() == "human" and not os.environ.get("CLAUDECODE")
+def _may_say_whole():
+    """May whoever types `--whole` give that reason: the tech lead, or a person in a window of their own? The conversation that builds would wave
+    through what has grown. The builder is refused anyhow (C12), and a tool that leaves something over gives a reason of its own (`leave_over`)."""
+    role = fc.current_role()
+    return role in ("tech-lead", "builder") or role == "human" and not os.environ.get("CLAUDECODE")
 
 
 def _no_reason(why):
@@ -937,8 +939,7 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None
                              tid, fc.typed(Path(project_dir).resolve()), tid))
         return 1
     whole = None if whole is None else records.one_line(whole)
-    wrong = whole is not None and ("--whole goes with the stage ready and with no other" if stage != "ready" else
-                                   "whether a piece can be cut is the tech lead's to say. Start the `tech-lead` agent: it cuts this one, or gives the reason" if not _cuts() else _no_reason(whole))
+    wrong = whole is not None and ("--whole goes with the stage ready and with no other" if stage != "ready" else _no_reason(whole))
     if wrong:
         sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1
@@ -1160,9 +1161,10 @@ def list_tickets(project_dir):
             continue
         titles[p.stem] = meta.get("title", "")
         size = size_of(body) if meta.get("stage") in ("backlog", "ready") and meta.get("kind") not in NOT_BUILT else (0, 0)
+        large = "" if _fits(size) else ", whole: " + meta["whole"] if meta.get("whole") else ": too much for one piece"
         print("%s  %-9s %s%s%s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", ""),
                                    " (given up)" if given_up(meta) else "",
-                                   "" if not any(size) else " (%d promise%s in %d words%s)" % (size[0], "" if size[0] == 1 else "s", size[1], "" if _fits(size) else ": too much for one piece")))
+                                   "" if not any(size) else " (%d promise%s in %d words%s)" % (size[0], "" if size[0] == 1 else "s", size[1], large)))
     note_made_twice(project_dir, "ticket", "title", titles)
 
 
@@ -1208,6 +1210,9 @@ def main(argv=None):
             raise SystemExit("STOP the ticket was not created: %s" % e)
         return 0
     if a.cmd == "move":
+        if a.whole is not None and not _may_say_whole():
+            sys.stderr.write("%s was not moved: whether a piece can be cut is the tech lead's to say. Start the `tech-lead` agent: it cuts this one, or gives the reason.\n" % a.ticket)
+            return 1
         return move_ticket(a.project_dir, a.ticket, a.stage, give_up=a.given_up, answer=a.answer, whole=a.whole)
     if a.cmd == "more-steps":
         return more_steps(a.project_dir, a.ticket, a.answer)
