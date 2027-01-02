@@ -9,8 +9,13 @@ using Godot;
 
 namespace Game.Runtime
 {
-    /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark }
+    /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it. The shaders and the photographs know each by its number: a new one comes at the end.</summary>
+    internal enum Made
+    {
+        Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark,
+        Painted, // 16: boards with paint on them. A photograph of old planks gives them only how they feel (high, leaning, rough): its light and dark are those of bare wood, and count where the paint is off (bare)
+        Rock     // 17: a stone as one finds it, and no masonry. A photograph of rock lies around it from three sides, never one of a wall
+    }
 
     public sealed partial class Model
     {
@@ -18,7 +23,8 @@ namespace Game.Runtime
         internal Made Is = Made.Guessed;
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
-        private int _grain = 2; // along which of its sides the wood has grown: 1 x, 2 y, 3 z
+        private int _grain = 2, _laid; // along which of its sides the wood has grown: 1 x, 2 y, 3 z, and 3 more for boards that are one piece. _laid: when somebody has said it, and not the shape
+        private Vector3 _foot;
         private readonly List<float> _made = new List<float>(), _hangs = new List<float>();
         private Vector4? _hang; // of a twig: its middle, and at which height of the trunk its branch begins, or NoBranch
         private const float NoBranch = -99f;
@@ -26,7 +32,7 @@ namespace Game.Runtime
 
         private void Remember(Vector3 at, Color color)
         {
-            Made what = Is != Made.Guessed ? Is : Guess(color);
+            Made what = Is != Made.Guessed ? Is : Guess(color); at -= _foot;
             _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : 0.1f * _grain)); // half: somebody wears it
             if (_hang is not Vector4 hang) return;
             while (_hangs.Count < _made.Count - 4) _hangs.Add(0f);
@@ -36,6 +42,34 @@ namespace Game.Runtime
         /// <summary>From where each twig hangs, for all points, or nothing when there is none.</summary>
         private float[] Hangs() { if (_hangs.Count > 0) while (_hangs.Count < _made.Count) _hangs.Add(0f); return _hangs.ToArray(); }
 
+        /// <summary>From here on boards with paint on them, such as a door, a shutter, the hull of a boat. foot: the middle of their foot, where the paint is scuffed. They lie along the longest side of
+        /// a Block and stand upright in everything else, or along: 1 x, 2 y, 3 z. one: a frame or a bar, that is, one piece without joints. Boards(null): the colour says again what things are made of.</summary>
+        internal void Boards(Vector3? foot, int along = 0, bool one = false)
+        {
+            Is = foot == null ? Made.Guessed : Made.Painted; _foot = foot ?? Vector3.Zero;
+            _laid = foot == null ? 0 : one ? 3 + (along > 0 ? along : 2) : along; _grain = _laid > 0 ? _laid : 2;
+        }
+
+        /// <summary>Which way a Block of this size has grown. What is narrow is one piece.</summary>
+        private int Grain(Vector3 size)
+        {
+            int along = _laid > 0 ? (_laid - 1) % 3 + 1 : size.X > size.Y && size.X > size.Z ? 1 : size.Z > size.Y ? 3 : 2;
+            float across = along == 1 ? Mathf.Max(size.Y, size.Z) : along == 2 ? Mathf.Max(size.X, size.Z) : Mathf.Max(size.X, size.Y);
+            return Is == Made.Painted && (_laid > 3 || across < 0.16f) ? along + 3 : along;
+        }
+
+        private static bool Leafy(Color c) { c.ToHsv(out float hue, out float much, out _); return hue > 62f / 360f && hue < 170f / 360f && much > 0.22f; }
+
+        /// <summary>A ball of which nobody has said what it is: a grey one is a stone as one finds it, a green one with bumps is a bush.</summary>
+        private Made Ball(Color c, float bumps)
+        {
+            if (!Style.Now.Real || Is != Made.Guessed) return Is;
+            Made what = Guess(c);
+            return what == Made.Stone ? Made.Rock : what == Made.Paint && bumps > 0f && Leafy(c) ? Made.Green : what;
+        }
+
+        // A colour says little. Green is a door as well as a leaf: bushes and leaves say themselves what they are, and only what moves in the wind is a plant without a word. Dark is iron
+        // only when it is grey or blue, and brown is wood, also a dark one: a post that shone like brass was wood in the eyes of whoever built it.
         private Made Guess(Color c)
         {
             if (Glow < 0f) return Made.Paint;
@@ -46,12 +80,10 @@ namespace Game.Runtime
             if (Tiles is Color tile && Near(c, tile)) return Made.Tile;
             c.ToHsv(out float hue, out float much, out float bright);
             hue *= 360f;
-            if (hue > 62f && hue < 170f && much > 0.22f) return Made.Green;
-            if (Sway > 0f) return Made.Cloth;
-            if (bright < 0.36f) return Made.Iron;
-            if (much < 0.2f) return bright > 0.9f ? Made.Paint : Made.Stone;
-            if (hue > 16f && hue < 42f && much < 0.58f && bright < 0.76f) return Made.Wood;
-            return Made.Paint;
+            if (Sway > 0f) return Leafy(c) ? Made.Green : Made.Cloth;
+            if (hue > 14f && hue < 45f && bright > 0.15f && bright < 0.76f && much > (bright < 0.36f ? 0.25f : 0.2f) && much < 0.58f + 1.2f * Mathf.Max(0f, 0.5f - bright)) return Made.Wood;
+            if (bright < 0.36f && much < (hue > 190f && hue < 260f ? 0.45f : 0.3f)) return Made.Iron;
+            return much < 0.2f && bright <= 0.9f ? Made.Stone : Made.Paint;
         }
 
         /// <summary>The same colour, or a little lighter or darker?</summary>
@@ -177,8 +209,9 @@ void fragment() {
     float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y, across = onto.x + onto.y + onto.z - along;
     float grain = lumps(vec2(across * 34.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), knot = lumps(vec2(across * 7.0, along * 0.9));
     c *= mix(0.86, 0.46 + 0.95 * grain, seen(0.05, px)) * (0.75 + 0.5 * knot); c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.0, 0.97, 0.92), 0.3 * wide); h = grain * 0.0045 * fine; rough = 0.78;
-  } else if (what == 5.0) { // iron, painted long ago
-    float rust = smoothstep(0.55, 0.75, lumps(q * 6.0 + 3.0)); c = mix(c * 0.55, vec3(0.16, 0.07, 0.03), rust * 0.55); iron = 0.65 * (1.0 - rust); rough = 0.42 + 0.4 * rust; h = lumps(q * 30.0) * 0.001 * fine;
+  } else if (what == 5.0) { // iron, painted long ago and nearly black. It rusts in small spots where the wet stays: at its foot and below
+    float stays = max(smoothstep(0.34, 0.02, onto.y) * step(-0.4, onto.y), 0.7 * smoothstep(-0.35, -0.8, up)), spots = lumps(vec2(q.x, q.y * 0.5) * 25.0 + 3.0), rust = stays * smoothstep(0.62, 0.72, spots + 0.2 * stays);
+    c = mix(c * 0.5 * (0.85 + 0.3 * wide), vec3(0.15, 0.062, 0.026) * (0.55 + 0.9 * lumps(q * 70.0)), rust * 0.85); iron = 0.55 * (1.0 - rust); rough = mix(0.4 + 0.12 * lumps(q * 11.0), 0.85, rust); h = (lumps(q * 30.0) * 0.001 + 0.0006 * rust) * fine;
   } else if (what == 6.0) { // a window: dark behind, and the sky in it
     glass = 1.0; c = vec3(0.014, 0.018, 0.02) * (0.6 + 0.8 * wide); rough = 0.05; h = hills(q * 2.6) * 0.004;
   } else if (what == 7.0) { // a bush from a little way off
@@ -206,11 +239,25 @@ void fragment() {
     vec2 v = onto.xy; float stem = abs(v.x), long_ = 0.95 * (1.0 - 0.6 * (v.y * 0.5 + 0.5)) * smoothstep(-1.05, -0.5, v.y), comb = abs(fract(v.y * 5.5 - stem * 2.4 + onto.z * 0.37) - 0.5);
     if (stem > 0.05 && (stem > long_ || comb > mix(0.3, 0.12, stem / max(0.01, long_)))) discard;
     c *= (0.5 + 0.6 * stem) * (0.6 + 0.6 * wide); rough = 0.65; sheen = 0.22; through = c * 0.4;
+  } else if (what == 16.0) { // boards with paint on them: joints, the grain below it, and bare (rubbed off) at the edges, beside the joints and most near the foot
+    float way = grown > 3.5 ? grown - 3.0 : grown, along = way == 1.0 ? onto.x : way == 3.0 ? onto.z : onto.y, across = way == 1.0 ? (f.y > f.z + 0.03 ? onto.z : onto.y) : way == 3.0 ? (f.y > f.x + 0.03 ? onto.x : onto.y) : f.x > f.z + 0.03 ? onto.z : onto.x;
+    float s = across / 0.115, i = floor(s), off = 0.22 * chance(vec2(i, 7.0)); if (s < i + off) { i -= 1.0; off = 0.22 * chance(vec2(i, 7.0)); } // each is 9 to 14 cm wide
+    float e = min(s - i - off, i + 1.0 + 0.22 * chance(vec2(i + 1.0, 7.0)) - s) * 0.115 + step(3.5, grown) * 9.0, w = max(0.0045, px), gap = smoothstep(w, w * 0.35, e) * min(1.0, 0.0065 / w) * seen(0.115, px);
+    float grain = lumps(vec2(across * 34.0 + i * 5.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), spot = lumps(vec2(across * 5.0 + i * 3.7 + 20.0, along * 1.3 + i)), foot = smoothstep(0.55, 0.0, onto.y);
+    float edge_ = smoothstep(14.0, 34.0, (length(dFdx(n)) + length(dFdy(n))) / (length(dFdx(onto)) + length(dFdy(onto)) + 1e-6)) * seen(0.05, px), bare = smoothstep(0.67, 0.715, 0.62 * spot + 0.38 * grain + 0.15 * edge_ + 0.05 * smoothstep(0.02, 0.003, e) + 0.15 * foot);
+    c *= (0.9 + 0.16 * chance(vec2(i, 3.0))) * (0.86 + 0.28 * wide); c = mix(c, c * 0.86 + 0.05 * dot(c, vec3(0.3, 0.59, 0.11)), 0.6 * smoothstep(0.45, 0.7, spot)); c *= mix(1.0, 0.78 + 0.44 * grain, fine);
+    c = mix(c, vec3(0.17, 0.135, 0.1) * (0.45 + 0.95 * grain), bare * 0.9); c = mix(c, vec3(0.07, 0.05, 0.035), 0.55 * smoothstep(0.22, 0.0, onto.y + 0.12 * (spot - 0.5)) * smoothstep(0.35, 0.6, lumps(vec2(across, onto.y) * 9.0) + 0.1)); // and the earth that splashes up
+    c *= 1.0 - 0.78 * gap; h = (grain * 0.0012 - 0.0009 * bare) * fine - 0.004 * gap; rough = mix(0.58, 0.85, bare);
+  } else if (what == 17.0) { // a stone as one finds it: no rows. Two views of the same lumps, so that there is no seam where it turns away
+    vec3 p = onto + vec3(root.x, 0.0, root.y) * 0.37; vec2 a = p.xy + p.z * vec2(0.62, 0.35), b = p.zy + p.x * vec2(-0.58, 0.4); float any = chance(floor(root * 9.0) + 2.0), soft = 0.5 * (lumps(a * 2.1) + lumps(b * 2.1 + 5.0)), grit = 0.5 * (lumps(a * 11.0) + lumps(b * 11.0 + 3.0));
+    c *= (0.7 + 0.3 * any) * (0.28 + 0.9 * soft + 0.6 * grit) * mix(vec3(1.07, 0.98, 0.88), vec3(0.94, 1.0, 1.05), fract(any * 7.0));
+    c = mix(c, vec3(0.2, 0.2, 0.135) * (0.5 + grit), 0.6 * smoothstep(0.53, 0.62, 0.5 * (lumps(a * 5.0 + 9.0) + lumps(b * 5.0 + 14.0)) + 0.08 * up) * smoothstep(-0.1, 0.5, up)); // lichen on top
+    c *= mix(0.5, 1.0, smoothstep(-0.02, 0.17, onto.y + 0.16 * (soft - 0.5))); h = (0.05 * soft * seen(0.3, px) + 0.014 * grit * seen(0.06, px)); rough = 0.9;
   } else { c *= 0.84 + 0.18 * lumps(q * 3.0) + 0.1 * wide; h = lumps(q * 14.0) * 0.0015 * fine; rough = 0.56; }
   if (small > 0.5 && glass < 0.5) { // cardboard and plaster with paint on them: strokes of a brush, edges where it has come off, and varnish
     vec2 b = what < 10.0 || what > 11.0 ? q : vec2(0.0); float stroke = hills(vec2(b.x * 5.0 + 0.7 * hills(b * 2.0), b.y * 46.0)) * 0.6 + hills(vec2(b.x * 9.0, b.y * 90.0)) * 0.4;
-    vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
-    c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
+    vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 || what == 17.0 ? 0.4 : 0.72;
+    c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 && what < 15.5 ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
   float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
   ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h);
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
