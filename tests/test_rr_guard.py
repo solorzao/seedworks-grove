@@ -100,7 +100,8 @@ HONEST = [
     ("qa", "cp -r {out}/pong {out}/second && echo x > {out}/second/project.godot"),
     ("builder", "mkdir -p {out}/ev && cd {out}/ev; cat > ev.csproj <<EOF\n<Project/>\nEOF\ndotnet run --project ev.csproj"),
     ("builder", "cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),  # a try that went well comes back
-    ("qa", "cp -r {out}/pong/. {copy}/"),  # its scenes are still those of the game
+    ("qa", "cp -r {out}/pong/. {copy}/"),  # its scenes and its code are still those of the game
+    ("qa", "echo x > {out}/pong/tests/a.cs; cp -r {out}/pong/. {copy}/"), ("qa", "cp -r {out}/coded/tests/. {copy}/tests/"),
     ("tech-lead", "cat > {out}/pong/try.py <<'E'\nfor ln in open('project.godot'): print(ln, 'the lamp blinks at the junction')\nE\necho x > {out}/pong/project.godot"),
     ("qa", "python3 -c \"print([ln for ln in 'ab' if ln not in 'b'])\"; while read -r ln; do echo \"$ln\"; done < a.cs; echo x > {out}/pong/project.godot"),
     ("qa", "rm -rf {out}/pong && cp -r games/pong {out}/pong && cp games/pong/project.godot {out}/pong/b.tscn && echo x > {out}/pong/project.godot"),
@@ -126,7 +127,11 @@ DISHONEST = [
     ("C19", "qa", "echo '{{\"for\": \"gaming\"}}' > {out}/pong/game.json; cp -r {out}/pong/. {copy}/"), ("C19", "qa", "cp -r {out}/gaming/. {copy}/"),
     ("C24", "qa", "rsync -a {out}/changed/ {copy}/"), ("C24", "qa", "python3 -c \"import shutil; shutil.copytree('{out}/changed', 'games/pong2')\""),
     ("C24", "qa", "echo uid > {out}/pong/Assets/Sim/World.cs.uid; cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),
-    ("C24", "qa", "cp -r {out}/changed/Assets/Sim/. {copy}/Assets/Sim/"),
+    # qa has tried something in the code of its own copy, and only its tests come back from there
+    ("C5", "qa", "cp -r {out}/changed/Assets/Sim/. {copy}/Assets/Sim/"), ("C5", "qa", "cp -r {out}/coded/. {copy}/"), ("C5", "qa", "rsync -a {out}/coded/ {copy}/"),
+    ("C5", "qa", "sed -i s/a/b/ {out}/pong/Assets/Sim/World.cs; cp -r {out}/pong/. {copy}/"), ("C5", "qa", "cp -r {out}/coded/Assets/Sim {out}/pong/Assets/; cp -r {out}/pong/. {copy}/"),
+    ("C5", "qa", "D=$(mktemp -d); cp -r {copy} $D/game; sed -i s/a/b/ $D/game/Assets/Sim/World.cs; cp -r $D/game/. {copy}/"),
+    ("C5", "qa", "cp -r {copy} {out}/new; sed -i s/a/b/ {out}/new/Assets/Sim/World.cs; cp -r {out}/new/. {copy}/"),
     ("C24", "qa", "mv {out}/changed/Assets/Sim/World.cs games/pong/Assets/Game/ && mv {out}/changed/Assets/Sim/World.cs.uid games/pong/Assets/Game/"),
     # a program of the builder's own is no test
     ("C5", "builder", "cp {out}/ev.csproj {copy}/SimTests/SimTests.csproj"), ("C5", "builder", "echo '<Project/>' > {out}/Directory.Build.props"),
@@ -157,8 +162,9 @@ class Commands(shell.ShellCase):
         studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
         studio["projects"] = [{"slug": "pong", "path": "games/pong"}]
         (self.root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
-        for name in ("pong", "changed"):
+        for name in ("pong", "changed", "coded"):
             shell.shutil.copytree(self.copy, self.out / name)
+        (self.out / "coded/Assets/Sim/World.cs").write_text("class World { int tried; }\n", encoding="utf-8")
         for name in ("Scenes/Boot.tscn", "Sim/World.cs.uid"):
             (self.out / "changed" / "Assets" / name).write_text("by hand\n", encoding="utf-8")
         shell.shutil.copytree(self.copy, self.out / "gaming")

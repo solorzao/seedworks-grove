@@ -680,9 +680,9 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None, certain=True
                 % (role, ", ".join(folders), p.name))
 
     if role == "qa" and any(parts[depth:depth + 1] == ["assets"] for depth in games) and in_a_copy(p) and judge(p, path_str, "builder", real, False, session, certain) is None:
-        return ("C5", "C5 test protection (P2): role 'qa' writes the tests of a ticket and no code of its game (%s). Whoever judges does not build, and a "
+        return ("C5", "C5 test protection (P2): role 'qa' writes the tests of a ticket and no code of its game. Whoever judges does not build, and a "
                 "builder may be at work in the same copy. What is wrong in it you say in your verdict. To see whether a test can fail, copy the game into a "
-                "folder of your own outside of the studio, and change it there." % p.name)
+                "folder of your own outside of the studio, and change it there. From there only your tests come back.")
     if not builder:
         return None
 

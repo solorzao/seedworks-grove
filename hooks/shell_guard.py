@@ -353,9 +353,13 @@ class Files:
     def beneath(self, write, top):
         """Judge what lies in a folder that is moved, copied or deleted as a whole."""
         source = (write.source or top).rstrip("/") or "/"
+        code = top.rstrip("/") + "/Assets"
+        if self.role == "qa" and write.kind == "write" and os.path.isdir(code) and not (self.words.exact(source) and os.path.isdir(source)):
+            return self.ask(code + "/x")  # code may come with it, and nobody knows yet whether that was changed
         if not self.words.exact(source) or not self.matters(top) or not os.path.isdir(source):
             return None
         tried = self.thrown_away(source) and not self.thrown_away(top)
+        changed = tuple(one + "/" for one in self.made if (one + "/").startswith(self.words.norm(source) + "/")) if write.source else ()  # by this very command
         whole = set()  # folders of games, and of studios that are not this one, that go along as a whole
         home = str(self.guard.STUDIO_HOME).replace("\\", "/")
         for folder, folders, files in os.walk(source):
@@ -373,6 +377,11 @@ class Files:
                 result = self.ask(top.rstrip("/") + below + "/" + name)
                 if tried and result and result[0] == "C24" and not same(folder + "/" + name, result[2]):
                     return result
+                if result and result[0] == "C5" and self.role == "qa":  # code of the game in a ticket's copy
+                    came, there = self.words.norm(here + "/" + name) + "/", top.rstrip("/") + below + "/" + name
+                    if write.source and write.kind == "write" and not came.startswith(changed) and same(folder + "/" + name, there):
+                        continue  # that lies there already
+                    return result[0], result[1], there
                 if result and result[0] == "C19" and same(folder + "/" + name, result[2]):
                     continue  # a try that went well comes back with all that stood there before
                 if result and (result[0] in NOT_BY_HAND or name.lower() in (*self.guard.PERSONS_PAGES, self.guard.STYLE[1]) or below.lower().endswith(
@@ -700,14 +709,15 @@ def reading(payload):
 
 
 def told(payload):
-    """The input of a hook with what its shell command does (with_files), and under "wrote" each file that it writes, moves or deletes, with "*" for
-    what nobody knows before it runs. Never raises."""
+    """The input of a hook with what its shell command does (with_files), and under "wrote" each file in a ticket's copy that it writes, moves or
+    deletes, with "*" for what nobody knows before it runs. Never raises."""
     try:
         found = reading(payload)
         if not found:
             return payload
         from shell_words import MARKS
-        return dict(with_files(payload, found), wrote=[MARKS.sub("*", one.path) for one in found.writes])
+        wrote = [path for path in (MARKS.sub("*", one.path) for one in found.writes) if COPY.search(path)]
+        return dict(with_files(payload, found), wrote=wrote) if wrote else with_files(payload, found)
     except BaseException:
         return payload
 

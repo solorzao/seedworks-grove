@@ -1524,7 +1524,7 @@ class LineTests(NextBase):
         self.begun("T-0003", "T-0002")
         self.qa_saved("T-0003")
         self.ticket("T-0004", "ready")
-        self.assertNotIn("--after", self.one("build")["how"], "three are in the line")
+        self.assertNotIn("build", [i["kind"] for i in self.items()["now"]], "three are in the line, and a fourth begins when one has landed")
 
 
 class StageTests(NextBase):
