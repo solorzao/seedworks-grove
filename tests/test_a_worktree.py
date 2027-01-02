@@ -29,6 +29,7 @@ import experiment_schema
 import godot_run
 import mixture
 import records
+import tests_first
 import ticket
 import worktree
 
@@ -140,8 +141,9 @@ class Repos(Base):
         os.environ.update(env)
         fake = self.tmp / "fake_checks.py"
         fake.write_text(FAKE, encoding="utf-8")
-        for name, its in (("CHECKS", fake), ("look_anew", mock.Mock())):  # no landing here starts Godot for a picture (tests/test_rr_now.py)
-            patch = mock.patch.object(worktree, name, its)
+        for where, name, its in ((worktree, "CHECKS", fake), (worktree, "look_anew", mock.Mock()),  # no landing here starts Godot for a picture (tests/test_rr_now.py)
+                                 (tests_first, "look", mock.Mock(return_value=({}, [])))):  # and no save of qa builds what reads its tests (tests/test_vv_flow.py)
+            patch = mock.patch.object(where, name, its)
             patch.start()
             self.addCleanup(patch.stop)
 
