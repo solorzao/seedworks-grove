@@ -205,7 +205,7 @@ namespace Game.Runtime
             return hip + way * far;
         }
 
-        private static void Hang(Node3D limb, Vector3 from, Vector3 to, float more) // it is made so that it hangs down from its beginning
+        private protected static void Hang(Node3D limb, Vector3 from, Vector3 to, float more) // it is made so that it hangs down from its beginning
         {
             Vector3 up = (from - to).Normalized(), right = up.Cross(Vector3.Back).Normalized();
             limb.Transform = new Transform3D(new Basis(right, up * more, right.Cross(up)), from);
@@ -509,7 +509,7 @@ namespace Game.Runtime
             _idle = Ease.To(_idle, _shows == "" && !Talks && _take <= 0f ? still : 0f, 0.04f);
             float rests = Mathf.Clamp(3f * Mathf.Sin(own * (0.009f + 0.005f * Model.Part(Number, 60))), -1f, 1f) * _idle * (1f - 0.7f * _sit); // on which leg: 1 is the left one
 
-            float spread = 0f, deep = 0f, leg = Legs * (Grown ? 0.917f : 0.905f); // no toy stands on bent knees
+            float spread = 0f, deep = 0f, leg = Legs * (Grown ? 0.917f : 0.905f); // whoever is no toy stands on straight legs
             foreach (Foot foot in Feet) spread = Mathf.Max(spread, Mathf.Abs(foot.Ahead));
             _spread = Ease.To(_spread, Mathf.Min(spread, Legs * 0.7f), 0.5f);
             float hips = Legs * ((Grown ? 1.01f : 0.97f) - _stance.W) - _spread * _spread / (1.4f * Legs) - down * Legs * 0.42f + (Grown ? 0.001f : 0.006f) * Mathf.Sin(own * 0.05f) * still - (Grown ? 0.004f : 0.02f) * Legs * Mathf.Abs(rests);
@@ -702,6 +702,7 @@ namespace Game.Runtime
             (Legs, _long, _thick) = kind switch { Beast.Fox => (0.28f, 0.44f, 0.105f), Beast.Cat => (0.2f, 0.34f, 0.08f), _ => (0.36f, 0.5f, 0.135f) };
             float w = _thick, l = _long;
             Color light = color.Lerp(new Color("fff6e8"), 0.75f), dark = new Color("2c2430"), feet = kind == Beast.Fox ? new Color("4a3230") : color;
+            if (Grown) { _tail = new Node3D(); Born(kind, color, number); return; }
             Model.Who = (Colors.Transparent, color); // fur
             AddChild(_body);
             Model m = new Model();
@@ -754,7 +755,7 @@ namespace Game.Runtime
             Model.Who = null;
         }
 
-        private protected override void Counts() { for (int i = 2; i < 4; i++) Feet[i].Home.Z = Sits ? -_long * 0.1f : -_long * 0.38f; }
+        private protected override void Counts() { for (int i = 2; i < 4; i++) Feet[i].Home.Z = Grown ? (Sits ? -0.15f : -0.555f) * Legs : Sits ? -_long * 0.1f : -_long * 0.38f; }
 
         protected override void Live(int tick)
         {
@@ -764,18 +765,21 @@ namespace Game.Runtime
             float fast = Mathf.Min(1f, Speed / 0.06f), half = _long * 0.38f, before = Rise(half), behind = Rise(-half); // on a slope it lies as the slope does
             _tilt = Ease.To(_tilt, Mathf.Atan2(before - behind, 2f * half), 0.3f);
             _high = Ease.To(_high, (before + behind) / 2f, 0.3f);
-            _body.Position = new Vector3(0f, _high + Legs * (0.98f - 0.34f * _sit) + 0.02f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[0].Part), 0f);
-            _body.Rotation = new Vector3(-_tilt - 0.72f * _sit + 0.05f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[1].Part), 0f, 0f);
+            (float sinks, float leans, float lifts) = Grown ? (0.4f, 0.95f, _kind == Beast.Fox ? 1.15f : _kind == Beast.Cat ? 0.35f : 0.6f) : (0.34f, 0.72f, 0.3f); // how it sits, and its tail above the ground
+            _body.Position = new Vector3(0f, _high + Legs * (0.98f - sinks * _sit) + 0.02f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[0].Part), 0f);
+            _body.Rotation = new Vector3(-_tilt - leans * _sit + 0.05f * fast * Mathf.Sin(Mathf.Pi * 2f * Feet[1].Part), 0f, 0f);
             _turned = _turned.Lerp(Glance(Legs + 0.25f) + (Eyes == null ? new Vector2(0.8f * (Model.Part(Number, 50 + own / 130) - 0.5f) * (1f - fast), 0f) : Vector2.Zero), 0.1f);
-            _neck.Rotation = new Vector3(_turned.Y + _tilt + 0.72f * _sit + 0.04f * Mathf.Sin(own * 0.06f), _turned.X, 0f);
+            _neck.Rotation = new Vector3(_turned.Y + _tilt + leans * _sit + 0.04f * Mathf.Sin(own * 0.06f), _turned.X, 0f);
             float wags = _kind == Beast.Dog ? 0.5f * Mathf.Sin(own * 0.32f) : 0.25f * Mathf.Sin(own * 0.05f);
-            _tail.Rotation = new Vector3(0.3f * _sit, wags, 0f);
+            _tail.Rotation = new Vector3(lifts * _sit, wags, 0f);
             Transform3D back = Transform.AffineInverse();
             for (int i = 0; i < 4; i++)
             {
+                if (Grown) { Steps(i, _body.Transform * _joint[i], back * Feet[i].At + Vector3.Up * 0.083f * Legs); continue; }
                 Vector3 hip = _body.Transform * new Vector3(Feet[i].Home.X, -_thick * 0.2f, (i < 2 ? 1f : -1f) * _long * 0.38f);
                 Bend(_upper[i], _lower[i], hip, back * Feet[i].At + Vector3.Up * 0.03f, Legs * 0.56f, Legs * 0.5f, i < 2 ? -1f : 1f);
             }
+            if (Grown) Poses();
         }
     }
 

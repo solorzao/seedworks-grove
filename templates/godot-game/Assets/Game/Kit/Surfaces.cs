@@ -10,7 +10,7 @@ using Godot;
 namespace Game.Runtime
 {
     /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark }
+    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark, Fur, Silk }
 
     public sealed partial class Model
     {
@@ -193,6 +193,13 @@ void fragment() {
   } else if (what == 14.0) { // what somebody wears: woven, and creased where it has been sat on
     vec2 w = q * 1700.0; float weave = (0.5 + 0.5 * sin(w.x + w.y)) * seen(0.004, px), crease = hills(vec2(onto.x * 7.0 + onto.z * 5.0, onto.y * 8.0 + onto.x * 3.0)), worn_ = lumps(q * 7.0);
     c *= 0.74 + 0.14 * weave + 0.14 * crease + 0.16 * worn_; h = weave * 0.0002 + (crease * 0.008 + lumps(q * 26.0) * 0.0016) * fine; rough = 0.95; sheen = 0.25;
+  } else if (what == 16.0) { // a coat: clumps of hair, three times as long as wide, which lie back along the body and hang down on the legs (COLOR.a). It does not shine
+    vec2 down = vec2(q.x, q.y * 0.3), back = f.x > f.z + 0.03 && f.y <= max(f.x, f.z) + 0.03 ? vec2(q.y, q.x * 0.3) : down; float hangs = COLOR.a;
+    float clump = mix(hills(back * 70.0), hills(down * 70.0), hangs), tuft = mix(hills(back * 190.0 + 7.0), hills(down * 190.0 + 7.0), hangs), hair = mix(hills(back * 480.0 + 3.0), hills(down * 480.0 + 3.0), hangs);
+    c *= (0.88 + 0.24 * hills(q * 9.0)) * mix(1.0, 0.76 + 0.46 * clump, seen(0.03, px)) * mix(1.0, 0.66 + 0.66 * tuft, seen(0.012, px)) * mix(1.0, 0.74 + 0.5 * hair, seen(0.005, px));
+    h = clump * 0.0016 * seen(0.03, px) + tuft * 0.0007 * seen(0.012, px); rough = 0.95; sheen = 0.14;
+  } else if (what == 17.0) { // thin cloth with the light behind it: a kite, a sail
+    vec2 w = q * 700.0; float weave = 0.5 + 0.5 * sin(w.x) * sin(w.y) * seen(0.009, px), crease = hills(q * 7.0); c *= 0.86 + 0.12 * crease + 0.06 * weave; h = crease * 0.004; rough = 0.72; sheen = 0.3; through = c * 0.85;
   } else if (what == 10.0) { // a twig with its leaves
     float there_ = 0.0, tone_ = 0.0; vec2 v = onto.xy;
     for (int i = 0; i < 9; i++) {
