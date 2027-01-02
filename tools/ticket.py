@@ -1060,7 +1060,7 @@ def list_tickets(project_dir):
         size = size_of(body) if meta.get("stage") in ("backlog", "ready") and meta.get("kind") not in NOT_BUILT else (0, 0)
         print("%s  %-9s %s%s%s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", ""),
                                    " (given up)" if given_up(meta) else "",
-                                   "" if not any(size) else " (%d promises in %d words%s)" % (*size, "" if _fits(size) else ": too much for one piece")))
+                                   "" if not any(size) else " (%d promise%s in %d words%s)" % (size[0], "" if size[0] == 1 else "s", size[1], "" if _fits(size) else ": too much for one piece")))
     note_made_twice(project_dir, "ticket", "title", titles)
 
 
