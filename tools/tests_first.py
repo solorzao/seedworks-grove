@@ -7,8 +7,9 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/tests_first.py <game_dir>     Look through SimTests/ and Assets/Tests/. Needs dotnet, and not Godot.
 
 Before the builder the tests do not build, for they name what is not there yet. So they cannot be run, and a fault of their own hides behind that.
-`tools/tests_first.cs` reads them with the compiler's own library, as text: nothing is built or run, nothing stands in for what is missing, and nothing
-is written into the game. It says two things:
+`tools/tests_first.cs` reads them with the compiler's own library, as text: nothing of the game is built or run, nothing stands in for what is missing, and
+nothing is written into the game. That program itself is built once and kept in the game's own `.studio/prepared`, where the copies of all tickets find it.
+It says two things:
 
   what the tests ask of the builder   each name that the game's code does not have yet, with its form as the tests use it, and where
   what is wrong in the tests          compiler  a fault that lies in the tests alone, as far as one can see. Now and then it only follows from a name
@@ -24,6 +25,7 @@ Exit codes: 0 nothing is wrong, 1 something is, 2 it could not look.
 Python stdlib only.
 """
 import argparse
+import contextlib
 import json
 import shutil
 import sys
@@ -69,6 +71,20 @@ def _build_reader(dotnet):
     return built
 
 
+def _reader(dotnet, game):
+    """The program that reads the tests: the one that an earlier look has left in the game's own folder, as long as neither it nor .NET has changed, else built now."""
+    shelf, of = (factory_common.own_game(game) or game) / godot_run.SHELF, None
+    with contextlib.suppress(OSError):  # then it is built, and the next look perhaps has to do that again
+        folder = Path(factory_common.build_folder("studio-names-"))
+        of = godot_run.sum_of(godot_run.dotnet_here(folder), godot_run._prints(READER.parent, [READER.name, Path(__file__).name]))
+        if godot_run.take(shelf, "tests", of, folder):
+            return folder / (READER.stem + ".dll")
+    built = _build_reader(dotnet)
+    if of:
+        godot_run.put(shelf, "tests", of, built.parent, godot_run.everything(built.parent))
+    return built
+
+
 def _sharp():
     """Where Godot keeps what a game is built against, or None: then only the tests of the rules are read."""
     try:
@@ -92,7 +108,7 @@ def look(game_dir, godot=True, certain=False):
     if not dotnet:
         raise Problem("dotnet is not here, so nobody can read the tests")
     sharp = _sharp() if godot else None
-    ran = godot_run.run([dotnet, _build_reader(dotnet), game, *([sharp] if sharp else [])], game, LIMIT)
+    ran = godot_run.run([dotnet, _reader(dotnet, game), game, *([sharp] if sharp else [])], game, LIMIT)
     if ran.code != 0:
         raise Problem("the tests cannot be read: " + ((ran.err or ran.out).strip()[-600:] or "it did not end within %d seconds" % LIMIT))
     said = json.loads(ran.out)

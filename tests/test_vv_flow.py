@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 import test_a_worktree
+import test_p_page_run
 import test_p_whats_next
 from studio_case import on_the_page, remove_tree
 from test_a_worktree import write
@@ -660,9 +661,7 @@ class LeftOverNextTests(test_p_whats_next.NextBase):
         self.assertEqual(builds[0]["text"], 'Put right what was left over in "The evening": The loaf is as large as a cart')
         self.assertNotIn("play", [one["kind"] for one in self.items()["now"]], "the night is still to be built")
         self.ticket("T-0002", "done", title="The night")
-        play = self.one("play")
-        self.assertEqual(play["ids"], ["T-0004"])
-        self.assertIn("Say in its text what is small and still to come, so that nobody has to tell you of it: The loaf is as large as a cart", play["how"])
+        self.assertEqual(self.one("play")["ids"], ["T-0004"])
 
     def test_the_request_lists_it_too_and_a_second_call_changes_nothing(self):
         rid = self.approved()
@@ -734,9 +733,9 @@ string said = "it is " + w.Places.Here.Number;""",
         write(game, {**cls.FILES, "SimTests/Pip.cs": cls.PIP % ("Pip", "Here != 0 && Here != place"), "SimTests/Pop.cs": cls.PIP % ("Pop", "place != 0 && Here != 0"), **{
             "SimTests/%s.cs" % name: "using System.Linq; using Game.Sim; using static SimTests.EveryGame;\nnamespace SimTests { public static class %s { static void Burns() { World w = new World();\n%s\n} } }\n" % (
                 name, body) for name, body in cls.BODIES.items()}})
-        before = sorted(at.rglob("*"))
+        cls.game, before = game, sorted(at.rglob("*"))
         cls.asks, cls.wrong = tests_first.look(game)
-        cls.left = [path for path in at.rglob("*") if path not in before]
+        cls.left = [path for path in at.rglob("*") if path not in before and ".studio" not in path.parts]
 
     def of(self, name):
         """What is wrong in one of the files."""
@@ -767,6 +766,11 @@ string said = "it is " + w.Places.Here.Number;""",
             self.skipTest("Godot is not here")
         self.assertEqual([line.split(" makes one of")[0] for line in self.of("Assets/Tests/LampTest.cs")], ["5  node.Name", '6  "Lamp"'])
 
+    def test_the_next_look_takes_the_program_of_this_one(self):
+        with mock.patch.object(tests_first, "_build_reader", side_effect=AssertionError("it was built again")):
+            _, wrong = tests_first.look(self.game, godot=False)
+        self.assertEqual(wrong, [one for one in self.wrong if one.startswith("SimTests/")])
+
     def test_it_writes_nothing_and_says_when_it_cannot_look(self):
         self.assertEqual(self.left, [])
         with self.assertRaisesRegex(godot_run.Problem, "no SimTests/SimTests.csproj"):
@@ -775,6 +779,71 @@ string said = "it is " + w.Places.Here.Number;""",
         with mock.patch.object(tests_first, "look", side_effect=godot_run.Problem("it is raining")), contextlib.redirect_stderr(said):
             self.assertEqual(tests_first.main(["x"]), 2)
         self.assertEqual(said.getvalue(), "PROBLEM: it is raining\n")
+
+
+class LeftOverPageTests(test_p_page_run.PageCase):
+    """What a piece came into the game without stands where the person plays it: nothing of that is hushed up, and nobody has to tell the studio of it."""
+
+    def test_the_page_says_it_beside_the_button_and_in_its_list(self):
+        for path in (self.game / "tickets").glob("T-*.md"):
+            path.unlink()
+        for tid, stage, kind, more in (("T-0001", "done", "code", ""), ("T-0002", "ready", "playtest", ""), ("T-0003", "ready", "code", "left_of: T-0001\n")):
+            write(self.game, {"tickets/%s.md" % tid: "---\nid: %s\ntitle: The evening\nstage: %s\nkind: %s\n%s---\n\n# it\n\n## Acceptance criteria\n"
+                              "- [ ] it goes dark\n- [ ] This is mended: The loaf is too large (spec 2.1)\n- [ ] This is mended: No bread in the basket.\n" % (tid, stage, kind, more)})
+        got = self.ask([self.studio({"state": "working"})], """const say = (x) => x ? x.textContent : null, left = stateOf("demo").tickets.list.map((t) => t.left.length);
+            return [left, say(knownAlready("demo")), toPlay("demo").map((t) => t.id), howFar({ stage: "building", since: "", left: ["The loaf is too large"] }, []),
+              TELL["ticket.landed"]({ project: "demo", ticket: "T-0001", summary: "" }, { title: "The evening", left: "T-0003" }), TELL["ticket.landed"]({ project: "demo", ticket: "T-0001", summary: "" }, { title: "The evening" })];""")[0]
+        self.assertEqual(got, [[0, 0, 2], "Known already, and put right next: The loaf is too large; No bread in the basket.", ["T-0002"], "it puts right: The loaf is too large",
+                               "\u201cThe evening\u201d is in the game now. What is small and still missing in it comes next", "\u201cThe evening\u201d is in the game now"])
+        for line in ('play ? knownAlready(slug) : null,', 'q.play === "game" ? [playRow(w.game, "", "Play the game"), knownAlready(w.game)]'):
+            self.assertIn(line, self.page)
+
+
+class KeptReaderTests(unittest.TestCase):
+    """The program that reads the tests was built anew at each look: ten seconds, and minutes on a computer where others are at work."""
+
+    def setUp(self):
+        self.studio = Path(tempfile.mkdtemp(prefix="studio-test-"))
+        self.addCleanup(shutil.rmtree, self.studio, True)
+        self.game = self.studio / "games/pong"
+        self.copies = [self.studio / "games/.worktrees" / ("pong-T-000%d" % n) / "games/pong" for n in (1, 2)]
+        for one in [self.game, *self.copies]:
+            write(one, {"game.json": '{"slug": "pong"}\n'})
+        self.built = []
+        for patch in (mock.patch.dict(os.environ, {"STUDIO_ROOT": str(self.studio)}), mock.patch.object(tests_first, "_build_reader", self.build),
+                      mock.patch.object(godot_run, "dotnet_here", lambda folder: ["this .NET"])):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def build(self, dotnet):
+        """In place of .NET: the program and what belongs to it, in a folder that is gone when Python ends."""
+        folder = self.studio / ("built %d" % len(self.built))
+        write(folder, {"tests_first.dll": "program %d" % len(self.built), "de/words.dll": "words"})
+        self.built.append(folder / "tests_first.dll")
+        return self.built[-1]
+
+    def read(self, game):
+        """What program a look would start, and with what beside it."""
+        program = tests_first._reader("dotnet", game.resolve())
+        return program.read_text(encoding="utf-8"), (program.parent / "de/words.dll").read_text(encoding="utf-8")
+
+    def test_it_is_built_once_for_a_game_and_all_its_copies(self):
+        self.assertEqual([self.read(one) for one in (self.copies[0], self.copies[1], self.game, self.copies[0])], [("program 0", "words")] * 4)
+        self.assertEqual(len(self.built), 1)
+        self.assertEqual(sorted(path.name for path in (self.game / ".studio/prepared").iterdir() if path.is_dir()), ["tests"])
+        self.assertFalse((self.copies[0] / ".studio").exists(), "a copy goes with its ticket")
+
+    def test_another_dotnet_or_half_a_program_brings_a_new_one(self):
+        self.read(self.game)
+        with mock.patch.object(godot_run, "dotnet_here", lambda folder: ["the next .NET"]):
+            self.assertEqual(self.read(self.game)[0], "program 1")
+        (self.game / ".studio/prepared/tests/made/de/words.dll").unlink()
+        with mock.patch.object(godot_run, "dotnet_here", lambda folder: ["the next .NET"]):
+            self.assertEqual(self.read(self.game), ("program 2", "words"))
+
+    def test_where_nothing_can_be_kept_it_is_built_as_before(self):
+        write(self.game, {".studio": "a file and no folder"})
+        self.assertEqual([self.read(self.copies[0])[0], self.read(self.copies[0])[0]], ["program 0", "program 1"])
 
 
 class SavedFirstTests(Beside):

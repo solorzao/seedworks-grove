@@ -221,7 +221,7 @@ NO_PLACES = ("namespace Game.Sim { public interface IPlaces { StudioNoPlaces Pla
              "public abstract class StudioNoPlaces { public bool Left; public abstract bool Done(int place); } }")
 PLAY_LIMIT, PLAY_BUILD_LIMIT = 60, 180  # seconds. They take about one and ten
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
-SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models", "pulse")  # what lies there, each once: checks.py keeps the last two
+SLOTS = ("import", "game", "taped", "heard", "played", "walked", "land", "rules", "reader", "models", "pulse", "tests")  # what lies there, each once. "rules" and "reader" are of checks.py, and "tests" is of tests_first.py
 MAP, LAND, SEEN = Path(__file__).resolve().parent / "godot_land.cs", "Assets/Sim/Land.cs", ".studio/land.png"  # what draws a land, where its rules are, and the picture
 LAND_LIMIT = 180  # seconds, which takes about two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"

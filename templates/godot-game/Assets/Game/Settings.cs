@@ -18,6 +18,9 @@ namespace Game.Runtime
         /// <summary>Where the files lie, or null: nothing is kept.</summary>
         public static string Folder;
 
+        /// <summary>Godot's folder for the game, where they lie when a person plays.</summary>
+        internal static string Own { get { return ProjectSettings.GlobalizePath("user://"); } }
+
         /// <summary>The game fills the whole screen.</summary>
         public static bool Whole;
 
@@ -31,7 +34,7 @@ namespace Game.Runtime
         /// <summary>Once at the start, when TuningSource knows what is played, and before there is a view.</summary>
         public static void Begin()
         {
-            Load(PersonPlays() && TuningSource.Asked == "" ? ProjectSettings.GlobalizePath("user://") : null);
+            Load(PersonPlays() && TuningSource.Asked == "" ? Own : null);
         }
 
         public static void Load(string folder)
@@ -60,10 +63,11 @@ namespace Game.Runtime
 
         public static int Step(float loud) { return Mathf.RoundToInt(loud * Steps); }
 
-        /// <summary>One of the person's files, or "".</summary>
-        public static string Read(string name)
+        /// <summary>One of the person's files, or "". Before Begin the folder has to be named (Curtain.cs).</summary>
+        public static string Read(string name, string folder = null)
         {
-            try { return Folder == null ? "" : File.ReadAllText(Path.Combine(Folder, name)); }
+            folder ??= Folder;
+            try { return folder == null ? "" : File.ReadAllText(Path.Combine(folder, name)); }
             catch (Exception) { return ""; }
         }
 
