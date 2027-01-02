@@ -189,12 +189,24 @@ def _listed(names):
 _NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 
 
+_GOES_ON = re.compile(r", (?:and|but|or|so|with|without|in|on|at|by|for|from|to|as|if|until|after|before|because|while|when|where|which|who|that)\s")
+
+
+def _first_part(name):
+    """A name as far as it says something whole: up to a colon, or to a comma behind which the sentence goes on. A comma in a list ends nothing ("W, A, S and D hop"),
+    one word alone is no name ("First: the whole game"), and quotation marks stay together. As `underPicture` in dashboard/static/index.html does it."""
+    flat = re.sub(r'"[^"]*"', lambda said: "x" * len(said[0]), name)
+    comma, colon = re.search(r",\s", flat), re.search(r":\s", flat)
+    ends = [at.start() for at in (comma if comma and _GOES_ON.match(flat, comma.start()) else None, colon) if at and " " in flat[:at.start()]]
+    return name[:min(ends, default=None)]
+
+
 def _named(tickets):
-    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. The name is that on the page (`brief` in
-    dashboard/static/index.html): it is cut where its room ends, and never at a comma or a colon, for "W, A, S and D hop" was "W" then. The "(2 of 2)" behind it stays."""
+    """The first one by its name, and how many come after it: 'the piece "The old mill"', '"The old mill" and five more'. Its name is short (_first_part), and the
+    "(2 of 2)" behind it stays: it may be all that tells two pieces apart."""
     title = re.sub(r"^Fix \d{8}T\d{6}Z", "Fix", re.sub(r"^Playtest: ", "", records.one_line(tickets[0]["title"])))
     name, half = re.fullmatch(r"(.*?)[ .]*(\(\d+ of \d+\))?", title).groups()
-    more, name = len(tickets) - 1, '"%s%s"' % (_short(name.strip(" ."), 60), " " + half if half else "") if name.strip(" .") else "one without a name"
+    more, name = len(tickets) - 1, '"%s%s"' % (_short(_first_part(name.strip(" .")), 60), " " + half if half else "") if name.strip(" .") else "one without a name"
     return "%s and %s more" % (name, _NUMBERS[more] if more < len(_NUMBERS) else more) if more else "the piece " + name
 
 

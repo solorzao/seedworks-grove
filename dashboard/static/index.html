@@ -1765,8 +1765,19 @@ const itsName = (title) => title.replace(/^Playtest: /, "").replace(/^Fix \d{8}T
    name. So the "(2 of 2)" behind it stays too, as in _named in tools/whats_next.py. */
 function brief(title, most = 70) {
   const [, name, half] = /^(.*?)[.\s]*(\(\d+ of \d+\))?$/s.exec(itsName(title));
-  return half ? cut(name, most - half.length - 1) + " " + half : cut(name, most);
+  return half ? cutWell(name, most - half.length - 1) + " " + half : cutWell(name, most);
 }
+/* Its last words before the dots say something: "into the forest\u2026", and not "into the forest, helps a\u2026". */
+const cutWell = (name, most) => cut(name, most).replace(/(?:[\s,;:]+(?:and|or|but|with|in|of|the|an?|to|into|for|as|at|on|from|by))*[\s,;:]*\u2026$/i, "\u2026");
+/* The name under a picture, where one sees what it is about and there is little room. It ends where it has said something whole: before a colon, or before a comma
+   behind which the sentence goes on. A comma in a list ends nothing ("W, A, S and D hop"), and one word alone is no name ("First: the whole game").
+   _first_part in tools/whats_next.py does the same for the list of what comes next. */
+function underPicture(title) {
+  const name = itsName(title).replace(/\s*\(\d+ of \d+\)$/, "").replace(/[.\s]+$/, ""), flat = name.replace(/"[^"]*"/g, (said) => "x".repeat(said.length));
+  const ends = [flat.search(/,\s/), flat.search(/:\s/)].filter((at) => at > 0 && flat.slice(0, at).includes(" ") && (flat[at] === ":" || GOES_ON.test(flat.slice(at))));
+  return cutWell(name.slice(0, Math.min(name.length, ...ends)), 60);
+}
+const GOES_ON = /^, (?:and|but|or|so|with|without|in|on|at|by|for|from|to|as|if|until|after|before|because|while|when|where|which|who|that)\s/;
 /* slug: the game that it is in. Where another piece of it would read the same, the name stays whole. */
 const inShort = (title, slug) => "\u201c" + brief(title, piecesIn(slug).some((x) => itsName(x.title || "") !== itsName(title) && brief(x.title || "") === brief(title)) ? 300 : 70) + "\u201d";
 const pieceIn = (slug, id) => { const t = (piecesIn(slug).find((x) => x.id === id) || {}).title; return t ? inShort(t, slug) : ""; };
@@ -3022,7 +3033,7 @@ function without(g, one) {  // its picture cannot be seen: the next one stands i
 const lastOf = (g) => albumOf(g).map((one) => one.ts).sort().pop() || "";
 const largeGame = () => studio.games.filter((g) => !g.problem && lastOf(g)).sort((a, b) => lastOf(a) < lastOf(b) ? 1 : -1)[0] || null;
 const isLarge = (slug) => (largeGame() || {}).slug === slug;
-const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what ? brief(one.what) : ({ now: one.behind ? "The game" : "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
+const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : one.sketch ? "The first sketch" : one.what ? underPicture(one.what) : ({ now: one.behind ? "The game" : "The game as it is now", before: "The game as it was before" }[one.id] || "A piece of the game");
 function shotOf(g, one) {
   if (one.id === "draft") return chosenShot(g, "");
   const img = el("img");
@@ -3053,14 +3064,14 @@ function inMaking(g, one) {
   if (!has(shots, key)) {
     for (const old of Object.keys(shots)) if (old.startsWith(its)) delete shots[old];
     const img = shotOf(g, one);
-    img.alt = brief(one.what) + ", as it looked " + atTime(one.at);
+    img.alt = underPicture(one.what) + ", as it looked " + atTime(one.at);
     shots[key] = [img, one.film ? filmOf({ ...g, picture: one.at, film: one.film }, img, its) : null];
     if (one.same && one.film) { img.hidden = true; img.dispatchEvent(new Event("error")); }  // the same picture stands below: then the film stands alone
     else img.addEventListener("error", () => without(g, one));
   }
   const [img, film] = shots[key];
   if (film) { film.say(); film.save.hidden = true; }
-  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", brief(one.what)), one.stopped ? " Built as far as you see here, and not in your game yet: " + whyStopped(one) + "." : when(one.since) ? " since " + when(one.since) : "",
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", underPicture(one.what)), one.stopped ? " Built as far as you see here, and not in your game yet: " + whyStopped(one) + "." : when(one.since) ? " since " + when(one.since) : "",
     one.ago ? el("small", "", " Picture: " + one.ago) : ""), film && film.again));
 }
 /* Is somebody at it? Of a studio that has stopped nobody is, and where none works by itself only an agent that is seen at work tells it. */

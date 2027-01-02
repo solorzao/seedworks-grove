@@ -323,8 +323,8 @@ class TestTheNames(PageCase):
               "Jory has cold, bare hands and cannot find his gloves": "Jory has cold, bare hands and cannot find his gloves", "Three lives, and the third fall ends the round": "Three lives, and the third fall ends the round",
               "Fix 20261225T112334Z: the frog falls in although it looks as if it stands on the log": "Fix: the frog falls in although it looks as if it stands on the log", "Fix 20261225T112334Z": "The fix of a bug",
               "Playtest: The old mill": "The old mill", "The frozen lake: fish bite under the ice": "The frozen lake: fish bite under the ice", "The frozen lake: the fox slides over it": "The frozen lake: the fox slides over it",
-              "The fox walks on from the village into the forest, helps a young deer find the others in the dark, and lights the second lamp (1 of 2)": "The fox walks on from the village into the forest, helps a\u2026 (1 of 2)",
-              "The fox walks on from the village into the forest, helps a young deer find the others in the dark, and lights the second lamp (2 of 2)": "The fox walks on from the village into the forest, helps a\u2026 (2 of 2)",
+              "The fox walks on from the village into the forest, helps a young deer find the others in the dark, and lights the second lamp (1 of 2)": "The fox walks on from the village into the forest, helps\u2026 (1 of 2)",
+              "The fox walks on from the village into the forest, helps a young deer find the others in the dark, and lights the second lamp (2 of 2)": "The fox walks on from the village into the forest, helps\u2026 (2 of 2)",
               "Losing the best score on close and ignoring presses during the wait goes against what I wrote: only the best score": "Losing the best score on close and ignoring presses during the wait goes against what I wrote: only the best score",
               "Losing the best score on close and ignoring presses during the wait goes against what I wrote: there is no wait": "Losing the best score on close and ignoring presses during the wait goes against what I wrote: there is no wait"}
 
