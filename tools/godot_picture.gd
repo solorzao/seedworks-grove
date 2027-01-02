@@ -18,8 +18,8 @@
 # takes only the others. From the second minute on each is laid there at once, for a very busy computer may not even come to the saving.
 # A recorded game goes to --settles ticks before each moment in a few frames. From there on each tick has its own, and what Godot itself moves comes to
 # rest in them, such as sparks: what the game moves tick by tick has missed nothing (godot_tape.cs).
-# With --times a recorded game goes on when all is saved, until there was a second that counts, in a usual window, and nothing waits for the screen: how quickly it
-# runs here, under that name, in the lines that tools/speed.py reads (see tools/godot_styles.cs). Only where a graphics card draws, or STUDIO_CARD pretends one.
+# With --times a recorded game goes on when all is saved, in a usual window, and nothing waits for the screen: how quickly it runs here, under that name, in the
+# lines that tools/speed.py reads (see tools/godot_styles.cs). Only where a graphics card draws, or STUDIO_CARD pretends one.
 extends SceneTree
 
 const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
@@ -33,14 +33,7 @@ const STRIDE := 300  # ticks at most in one frame where nobody looks. Between tw
 const STILL := 60000  # bytes at most of a picture in the story, and 640 points wide
 const COARSE := 0.5  # of the window's width and height: so large the three dimensions of the film are drawn without a graphics card
 const PROCESSORS := ["llvmpipe", "softpipe", "swiftshader", "basic render"]  # programs that draw in place of a card, as in the kit's Pulse.cs
-const WARMS := 0.4  # seconds of a game that is timed: until the window is at home in its size
-const COUNTS := 1.0  # and those that count, when the card is ready. Else once more
-const FEW := 4  # frames at least of these
-const STAYS := 200  # milliseconds after them, until whoever listens has seen what this program has worked
-const LONGEST := 6  # seconds for all of it, as in tools/speed.py
-const MADE := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
-	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
-	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]  # how many times something was made ready with which the card draws
+const STAYS := 200  # milliseconds behind the second in which a game is timed, until whoever listens has seen what this program has worked
 
 var _file := ""
 var _fullest := ""
@@ -72,12 +65,10 @@ var _far := 0  # up to this tick nobody looks, so a recorded game goes there in 
 var _fine := []  # what the game has set, while its three dimensions are drawn coarser
 var _times := ""  # the name under which it is said how quickly the game runs
 var _card := ""  # the graphics card that draws, or nothing
-var _began := 0  # microseconds: when the timing began
-var _since := 0  # and the frame that is timed
-var _frames: Array[float] = []  # seconds that each of them took since it was warm, or since the last second that could have counted
-var _took := 0.0  # and all of them
-var _after := 0.0  # seconds from the beginning until that began, and 0 as long as it gets warm
-var _made := 0  # and what had been made ready by then
+var _settled: RefCounted = null  # says when it may be timed, as soon as all pictures are saved
+var _began := 0  # microseconds: since then it is asked
+var _since := 0  # and when the second began that counts
+var _frames := 0  # so many there are in it
 
 
 func _initialize() -> void:
@@ -192,7 +183,9 @@ func _draw(on: bool) -> void:
 # Comes before the nodes of the game have their turn, and the frame is drawn after them. So when it is
 # called for the first time after n frames, the window shows tick n.
 func _process(_delta: float) -> bool:
-	if _since > 0:
+	if not DisplayServer.window_can_draw():  # while other windows lie over this one, Godot draws nothing by itself on a Mac
+		RenderingServer.force_draw(false, 1.0 / 60.0)
+	if _settled != null:
 		return _timed()
 	if _recorded:
 		var now := _drawn
@@ -255,48 +248,31 @@ func _process(_delta: float) -> bool:
 	return error != OK or _times == "" or _card == "" or not _recorded or _timed()
 
 
-# The game goes on as it was recorded, with all that it does in a frame, and the clock says how long each frame takes. When a second counts, and why, stands at
-# Times in tools/godot_styles.cs. Returns whether all of it is done.
+# The game goes on as it was recorded, with all that it does in a frame, and the clock says how many frames there are in a second. That one begins when the game
+# runs as quickly as it will, and until then its rules stand still (godot_settled.gd). Returns whether all of it is done.
 func _timed() -> bool:
 	var now := Time.get_ticks_usec()
-	if _since == 0:
+	if _settled == null:
 		_draw(true)
 		_coarse(false)
 		root.size = SHEET
-		print("@ times ", LONGEST)
+		_settled = (load((get_script() as Script).resource_path.get_base_dir().path_join("godot_settled.gd")) as Script).new()
+		_settled.holds(root, true)
 		_began = now
-		_since = now
-		return false
-	_frames.append((now - _since) / 1e6)
-	_took += _frames[-1]
-	_since = now
-	var all := (now - _began) / 1e6
-	var counts := _after > 0.0
-	var fits := _took + _took / _frames.size() <= (COUNTS if counts else WARMS) or counts and _frames.size() < FEW
-	if fits and all + _frames[-1] <= LONGEST:
-		return false  # one more belongs to it
-	var made: int = MADE.reduce(func(sum: int, one: int) -> int: return sum + RenderingServer.get_rendering_info(one), 0)
-	var ready := counts and made == _made and _even()
-	if ready or counts and all + COUNTS >= LONGEST:
-		print("@ timed ", JSON.stringify({"to": _times, "fps": snappedf(_frames.size() / _took, 0.1), "frames": _frames.size(), "ready": ready, "after": snappedf(_after, 0.1),
-			"window": [root.size.x, root.size.y], "card": _card, "computer": OS.get_processor_name()}))
-		OS.delay_msec(STAYS)
-		return true
-	print("@ begins ", OS.get_process_id())
-	_after = all
-	_made = made
-	_frames.clear()
-	_took = 0.0
+		print("@ times 1")
+	elif _since == 0:
+		if _settled.drawn(now):
+			_settled.holds(root, false)
+			_since = now
+			print("@ begins ", OS.get_process_id())
+	else:
+		_frames += 1
+		if now >= _since + 1000000:
+			print("@ timed ", JSON.stringify({"to": _times, "fps": snappedf(_frames * 1e6 / (now - _since), 0.1), "settled": snappedf((_since - _began) / 1e6, 0.1),
+				"window": [root.size.x, root.size.y], "card": _card, "computer": OS.get_processor_name()}))
+			OS.delay_msec(STAYS)
+			return true
 	return false
-
-
-# Did these frames stay about as quick as they were? One half of them says it of the other.
-func _even() -> bool:
-	var half := _frames.size() / 2
-	var add := func(sum: float, one: float) -> float: return sum + one
-	var first: float = _frames.slice(0, half).reduce(add, 0.0)
-	var last: float = _frames.slice(_frames.size() - half).reduce(add, 0.0)
-	return first > 0.0 and maxf(first, last) < 1.5 * minf(first, last)
 
 
 # What of the words and bars on it cannot be read (godot_marks.cs, in a game with the kit).

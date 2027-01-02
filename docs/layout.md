@@ -26,7 +26,6 @@ studio.json                  the versions of the studio and of Godot, the budget
 .github/
   workflows/tests.yml        every test once more on GitHub's machines: Windows, a Mac and Linux, after a push to main
   workflows/looks.yml        every look of the games, drawn on a Mac of GitHub's with a real graphics processor, after a push to main that changes how games are drawn
-  looks/                     a trial for that Mac alone: why two looks ran at one picture a second there. It goes when that is known
 .claude/
   settings.json              starts the hooks; what may run without a question, and what nobody may edit
   agents/                    one file for each role
@@ -165,6 +164,7 @@ tools/
   styles.py                  the styles a game can be drawn in: its pictures in each of them and three views, the one that the person has taken (its star), and the star beside the game (C3, C7)
   photos.py                  photographs of real stone, wood and ground for the looks that are as real as it gets: fetches them from polyhaven.com once the person has clicked, and lays into a game those that it wears (C19)
   godot_styles.cs            draws them for it, with the kit that every game has, and times each style where a graphics card draws
+  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs and godot_picture.gd
   speed.py                   how quickly each look runs on this very computer: whether a time counts, where it is kept, and the words for the person who chooses. `styles.py` calls it
   story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
@@ -317,7 +317,7 @@ A tool adds these when they are needed:
 | `<game>/.studio/pointed/<W-id>.webp` | the dashboard (`POST /api/wish`, `kind`: `picture`) | the picture of the game at which the person pointed, with their numbers on it, for the agents who take up that wish (`tools/wish.py show` names it). Also `.jpg`, where the browser writes no WebP. Not in git |
 | `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/styles/<picture>-<style>-<view>.webp` | `tools/styles.py` (`show`, `again`) | what the person chooses the look of their game from: a drawing of `<game>/docs/drafts`, or `scene`, in each style, as `whole`, `evening` and `near`; `now-<style>-1.webp` to `3` are moments of the game itself. Not in git |
-| `<game>/.studio/styles/speed.json` | `tools/styles.py` (`show`, `again`), through `tools/speed.py` | how quickly each look runs on this computer, by picture and style (`now` is the game itself): pictures a second, the window, the card, when, how many seconds it needed until it was ready (`after`), and how much other programs took meanwhile. `busy` and `early` say that it does not count: others took too much, or the card was not ready in time. Only where a graphics card draws. Not in git |
+| `<game>/.studio/styles/speed.json` | `tools/styles.py` (`show`, `again`), through `tools/speed.py` | how quickly each look runs on this computer, by picture and style (`now` is the game itself): pictures a second, the window, the card, when, after how many seconds it ran so quickly (`settled`), and how much other programs took meanwhile. With `busy` it does not count, for they took too much, and neither without `settled`. Only where a graphics card draws. Not in git |
 | `<game>/.studio/styles/photos.json` | `tools/styles.py` (`show`, `again`), through `tools/photos.py` | which photographs the surfaces of a picture have asked for, by picture and style, such as `{"scene-real": ["rock", "path"]}`: the game gets these when the person takes it. Not in git |
 | `<game>/.studio/styles/drawing.json`, `drawing.txt` | `tools/styles.py` (`show`, `go-on`, `take`) | what was asked for last for the person to choose from: `asked`, each picture with its style, in the order in which they are drawn, and `never`, what could not be drawn. And what the program said that draws them. It holds `drawing.lock` for as long as it is at work, so whoever asks the person knows what is still to come. When the dashboard starts and nobody is at work, it has the rest for an open card drawn on. Not in git |
 | `<game>/.studio/styles.png`, `<game>/.studio/beside.png` | `tools/styles.py` (`show`; `beside`) | the last of these beside each other, for the agent who drew them; and the star above the newest pictures of the game, for whoever builds or checks a piece. Not in git |
