@@ -787,7 +787,7 @@ namespace Game.Runtime
             Transform3D back = Transform.AffineInverse();
             for (int i = 0; i < 4; i++)
             {
-                if (Grown) { Steps(i, _body.Transform * _joint[i], back * Feet[i].At + Vector3.Up * 0.083f * Legs); continue; }
+                if (Grown) { Steps(i, _body.Transform * _joint[i], back * Feet[i].At + Vector3.Up * _sole); continue; }
                 Vector3 hip = _body.Transform * new Vector3(Feet[i].Home.X, -_thick * 0.2f, (i < 2 ? 1f : -1f) * _long * 0.38f);
                 Bend(_upper[i], _lower[i], hip, back * Feet[i].At + Vector3.Up * 0.03f, Legs * 0.56f, Legs * 0.5f, i < 2 ? -1f : 1f);
             }
