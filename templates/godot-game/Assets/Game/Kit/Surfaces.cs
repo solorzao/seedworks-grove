@@ -214,6 +214,7 @@ void fragment() {
   float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
   ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : bent(face, VERTEX, h);
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
+  if (solid > 0.5) EMISSION += edge(NORMAL, VIEW, n.y) * mix(0.5, 1.0, night); // round whoever walks: a thin edge of light from the sky, half as strong as in the toy world by day
 }"; } }
 
         private static string TrueSoft { get { return @"shader_type spatial;
