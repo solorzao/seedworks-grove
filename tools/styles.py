@@ -271,14 +271,15 @@ def _lay(to, scene=None, worn=False):
 
 
 @contextlib.contextmanager
-def _project(godot, scene=None, worn=False):
-    """The folder with a project that is built and ready, for as long as nobody else draws in it. It is made anew when anything in it has changed."""
+def _project(godot, scene=None, worn=True):
+    """The folder with a project that is built and ready, for as long as nobody else draws in it. It is made anew when anything in it has changed. worn: a scene gets
+    the photographs that the person has had fetched."""
     import godot_run
     home = factory_common.studio_root() / READY
     home.mkdir(parents=True, exist_ok=True)
     place = home / ("scene" if scene is not None else "ready")
     with records.locked(place, TURN):
-        worn = worn and photos.sign()
+        worn = scene is not None and worn and photos.sign()
         of = godot_run.sum_of(godot_run._program(godot), godot_run._prints(godot_run.TEMPLATE, godot_run._names(godot_run.TEMPLATE)),
                               godot_run._prints(godot_run.TEMPLATE.parent / "sketch", godot_run._names(godot_run.TEMPLATE.parent / "sketch")),
                               godot_run._prints(Path(__file__).parent, ["godot_styles.cs", "godot_words.gd"]), hashlib.sha256(scene or b"").hexdigest(), *([worn] if worn else []))
@@ -292,11 +293,11 @@ def _project(godot, scene=None, worn=False):
         yield place
 
 
-def draw(wanted, scene=None, tell=None, runs=None, worn=False):
+def draw(wanted, scene=None, tell=None, runs=None):
     """Let Godot make these pictures. Drawings all with one start; a scene is built once, and each style of it has a start of its own, for what paints three
     dimensions is made only once in a game. tell: hears of each picture as soon as it is there. Where a graphics card draws, each style is timed behind its
-    pictures (tools/speed.py): that is kept beside them, or goes into the list `runs`. worn: a look that wears photographs wears those that are here, and what it
-    asks for is kept beside its pictures (tools/photos.py). Returns what is wrong, in sentences."""
+    pictures (tools/speed.py): that is kept beside them, or goes into the list `runs`. A scene of a game wears the photographs that the person has had fetched,
+    in a look that wears any, and what it asks for is kept beside its pictures (tools/photos.py). Returns what is wrong, in sentences."""
     import godot_run
     godot = godot_run.binary()
     if godot is None:
@@ -304,10 +305,11 @@ def draw(wanted, scene=None, tell=None, runs=None, worn=False):
     for one in wanted:
         Path(one["to"]).parent.mkdir(parents=True, exist_ok=True)
     starts, wrong, made, late, ear = {}, [], set(), False, speed.Ear(runs)
+    example = any(SAMPLES in Path(one["to"]).parents for one in wanted)  # the studio's own pictures show what everybody gets, without photographs
     pictures = [one for one in wanted if not one.get("timed")]
     for one in wanted:
         starts.setdefault(one.get("style", "") if scene is not None else "", []).append(one)
-    with _project(godot, scene, worn) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
+    with _project(godot, scene, False) if example else _project(godot, scene) as place, tempfile.TemporaryDirectory(prefix="studio-styles-", ignore_cleanup_errors=True) as work:
         file, left = Path(work) / "jobs.json", set()
 
         def watch(line):
@@ -328,7 +330,7 @@ def draw(wanted, scene=None, tell=None, runs=None, worn=False):
                 ran.code = 0  # every picture is there, and on a busy computer Godot takes long to close
             late = late or ran.code is None
             left.clear()
-            if worn and photos.asked(ran.out):
+            if photos.asked(ran.out):
                 photos.note(some[0]["to"], photos.asked(ran.out))
             made |= {line[7:] for line in ran.out.splitlines() if line.startswith("@ made ")}
             ran.out = "".join(line + "\n" for line in ran.out.splitlines() if not line.startswith("@ "))
@@ -413,8 +415,8 @@ def _draw(game, some, sheet=None, tell=None):
         (built if name == SCENE else flat).extend(map(speed.job, its) if (name, style, view) in timed else its)
     last = [sheet] if sheet else []
     if built and not flat:  # a scene alone: its own project lays the sheet too, for a second one would be built for nothing else
-        return wrong + draw([*built, *last], data[SCENE], tell=told, worn=True)
-    return wrong + (draw(built, data[SCENE], tell=told, worn=True) if built else []) + (draw([*flat, *last], tell=told) if flat else [])
+        return wrong + draw([*built, *last], data[SCENE], tell=told)
+    return wrong + (draw(built, data[SCENE], tell=told) if built else []) + (draw([*flat, *last], tell=told) if flat else [])
 
 
 def _sheet(game, pairs, views=VIEWS):
@@ -664,7 +666,7 @@ def again(game_dir, only=()):
                 said.append(line)
                 return ear.hear(line)
             wrong += ["%s: %s" % (styles()[style]["name"], one) for one in godot_run.stills(
-                game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST, hears=hears, look=style)]
+                game, [(tape, files)], also={"STUDIO_STYLE": style}, wide=WIDE, most=MOST, hears=hears)]
             if photos.asked("\n".join(said)):
                 photos.note(files[at[0]], photos.asked("\n".join(said)))
             made += [path for path in files.values() if path.is_file()]
