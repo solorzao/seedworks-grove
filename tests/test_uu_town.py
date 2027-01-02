@@ -79,6 +79,14 @@ HOURS = BEGIN + """
 
     static void Main()
     {
+        Lives bench = new Lives(Hill, new Spots(0, Spot.Bench("the bench", 6 * M, 14 * M))).Place("the market", 2 * M, 12 * M)
+            .Has("Mo", "8 the market: talks", "10 the market: sits", "12 the bench: waits", "14 the bench: sits", "16 the bench: sits and reads", "18 the bench: waves", "20 the market");
+        bench.Start(8); Person mo = bench["Mo"];
+        for (int hour = 8; hour < 20; hour += 2)
+        {
+            while (bench.Hour < hour * 1000 + 700) bench.Step(Away, Away);
+            Say("at " + hour, mo.Goes ? "goes" : mo.Does, mo.High, hour < 12 ? "" : Ways.Far(mo.X, mo.Z, 6 * M, 14 * M) < 600 ? "on the bench" : "beside it");
+        }
         foreach (string fault in Town().Faults()) Say("fault", fault);
         Lives town = Town(), same = Town();
         town.Start(11); same.Start(11);
@@ -497,6 +505,10 @@ class HourTests(Tried):
         self.assertEqual(self.said["her clock"], "0 True True True")
         self.assertEqual(self.said["she sits"], "True 90")
         self.assertEqual(self.said["wrong again"], "120 2000 False".replace("120", "-120"))
+
+    def test_at_one_place_somebody_sits_down_and_gets_up_again(self):
+        self.assertEqual([self.said[f"at {hour}"].strip() for hour in range(8, 20, 2)],
+                         ["talks 0", "sits 90", "waits 0 beside it", "sits 450 on the bench", "sits and reads 450 on the bench", "waves 0 beside it"])
 
     def test_what_they_say_knows_of_the_clock(self):
         self.assertEqual(self.all("heard"), ["Greta, the first time", "Greta, before her clock is right", "nothing", "Greta, after her clock is right", "nothing",

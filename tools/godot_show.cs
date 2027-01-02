@@ -574,6 +574,8 @@ namespace Game.Runtime
             Gives(() => _space.Flag(at, red, 3f), null, 6f, new Vector3(0.4f, 1.7f, 0f));
             Gives(() => _space.Washing(new Vector3(-2f, 0f, 0f), new Vector3(2f, 0f, 0f), 3), null, 6f, new Vector3(0f, 1.2f, 0f));
             Gives(() => _space.Wind = new Vector2(3f, 0.4f), () => { _space.Flag(new Vector3(-1.2f, 0f, 0f), blue, 3f); _space.Tree(new Vector3(1.4f, 0f, -0.6f), Trees.Birch, 2); }, 8f, new Vector3(0.2f, 1.8f, 0f));
+            Gives(() => _space.Line(new Vector3(-1.6f, 2.2f, 0f), new Vector3(1.8f, 1.5f, 0f), 0.4f), () => { foreach (float x in new[] { -1.6f, 1.8f }) _space.Drum(0.05f, 0.07f, x < 0f ? 2.3f : 1.6f, wood, new Vector3(x, x < 0f ? 1.15f : 0.8f, 0f)); }, 6f, new Vector3(0f, 1.2f, 0f));
+            Gives(() => _space.Kite(high, 1.3f, red, gold, blue), null, 5f, new Vector3(0.6f, 2f, 0f));
 
             Sheet("rails", "What runs on a way: a train, a cart, a cable car, a road", 4, 352, 198);
             void Valley() { _space.Land(Isle.Valley, grass, sand, rock, path); _space.Sea(shallow, deep); _space.Rails(Isle.Line); }
