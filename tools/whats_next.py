@@ -586,6 +586,11 @@ def _of_game(view, asked, slug, title, state, folder):
         if alone:  # what is begun already ends first, but for what waits itself: that may be for this one
             busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
+        for t in [t for t in ready if t.get("left_of")]:  # small things of a piece that they can play already. They come first, and the page says what they are
+            ready.remove(t)
+            add("build", [t["id"]], "Put right what was left over in %s%s" % (next(('"%s"' % _short(one["title"], 60) for one in tickets["list"] if one["id"] == t["left_of"]), "the last piece"),
+                ": " + _short("; ".join(one.rstrip(" .") for one in t["left"]), 300) if t["left"] else ""),
+                "The skill build with %s %s, before any that has not begun yet: its points stand in it word for word, and it needs no other yes" % (place, t["id"]))
         add_tickets("build", ready, "Build %s",
                     "The skill build with %(place)s %(ids)s" + "".join(
                         ". The tests of %s are written already: %sthen step 4" % (t["id"], "the plan has changed since, so first python tools/worktree.py update "
@@ -733,8 +738,10 @@ def _of_game(view, asked, slug, title, state, folder):
     whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])
              and (at_once or state["stage_now"] != map_schema.STAGES[1])  # there the yes at the gate says it, which comes after this form
              and state["stage_now"] in map_schema.STAGES[map_schema.STAGES.index(r["stage"]):]]  # one of a later stage is asked about there
+    rests = [_short("; ".join(t["left"]), 600) for t in tickets["list"] if t.get("left_of") and t["stage"] != "done" and not aside(t)]
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
-        ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
+        ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else "") + (
+        ". Say in its text what is small and still to come, so that nobody has to tell you of it: %s" % "; ".join(rests).replace("%", "%%") if any(rests) else ""))
 
     def look(at_rest=True):
         """Somebody sees the game for the first time: beside the building, once when the first round is in the game and once for each place that
@@ -1544,9 +1551,10 @@ def _bundles(folder, slug):
 
 
 def _built(ticket, tickets, requests, torn, aside):
-    """Is everything else of the same wish finished, so that there is something to play? All that came from no request is one wish."""
+    """Is everything else of the same wish finished, so that there is something to play? All that came from no request is one wish. What is small and was left
+    over in a piece (tools/ticket.py `leave_over`) keeps nobody from playing."""
     ref = ticket["request_ref"]
-    same = [t for t in tickets if t["kind"] != "playtest" and (t["request_ref"] == ref if ref else not t["request_ref"] and not t["experiment_ref"])]
+    same = [t for t in tickets if t["kind"] != "playtest" and not t.get("left_of") and (t["request_ref"] == ref if ref else not t["request_ref"] and not t["experiment_ref"])]
     known = {t["id"] for t in tickets}
     lost = {i for r in requests if r["id"] == ref for i in r["tickets"]} - known if ref else {i for i in torn if records.is_ticket_id(i)} - known
     over = all(t["id"] not in torn and (t["stage"] == "done" or aside(t)) for t in same)

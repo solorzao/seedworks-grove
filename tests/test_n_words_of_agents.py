@@ -121,6 +121,7 @@ MESSAGES = {
         "mark at the bridge": ("mark ",), "go to lamp": ("go to lamp",), "go to -17 -23": ("go to -17 -23",), "3 times:": ("3 times:",)}.items()},
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
+    "What was left over in ...": ("tools/ticket.py", "What was left over in "),
     "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Numbers.cs", "tuning: unknown value '"),
     "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
     "Made by": (LAYER, "Made by"),
@@ -215,7 +216,7 @@ OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_comm
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--says": "versions", "--from": "versions", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--after": "worktree", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run",
            "--played": "godot_run", "--along": "godot_run", "--seed": "godot_run", "--walk": "godot_run", "--to": "godot_run", "--set": "studio_events", "--deep": "styles", "--grows": "pulse",
-           "--star": "worktree", "--whole": "ticket"}
+           "--star": "worktree", "--small": "worktree", "--unkept": "worktree", "--whole": "ticket"}
 # Words that come with a file of another part.
 COMES_WITH = {"findings": ".claude/agents/reviewer.md", "stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
