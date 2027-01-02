@@ -82,9 +82,9 @@ namespace Game.Runtime
         /// <summary>A block with soft edges: a beam, a step, a chimney.</summary>
         public void Block(Color color, Vector3 at, Vector3 size, float soft = 0.03f)
         {
-            _grain = size.X > size.Y && size.X > size.Z ? 1 : size.Z > size.Y ? 3 : 2;
+            _grain = Grain(size);
             Raised(color, at, size.Y, soft, Rect(size.X, size.Z));
-            _grain = 2;
+            _grain = _laid > 0 ? _laid : 2;
         }
 
         /// <summary>A ball (size: how far to the side, up, and to the front), with its middle there. bumps 0.15 and a number make a stone or the crown of a tree of it.</summary>
@@ -108,7 +108,9 @@ namespace Game.Runtime
                 for (int k = 0; k < 3; k++) normals[corners[i + k]] += normal;
             }
             int first = _points.Count;
+            Made was = Is; Is = Ball(color, bumps);
             for (int i = 0; i < made.Length; i++) Point(at + made[i], normals[i], color);
+            Is = was;
             for (int i = 0; i < corners.Length; i += 3) Corner(first + corners[i], first + corners[i + 1], first + corners[i + 2]);
         }
 
@@ -149,6 +151,7 @@ namespace Game.Runtime
         {
             Vector3 way = (tip - foot).Normalized(), side = (Mathf.Abs(way.Y) > 0.95f ? Vector3.Right : way.Cross(Vector3.Up)).Normalized() * wide;
             int first = _points.Count;
+            Made was = Is; if (was == Made.Guessed && Leafy(color)) Is = Made.Green;
             for (int k = 0; k < 2; k++)
                 foreach (Vector3 at in new[] { foot, middle - side, middle + side, tip }) Point(at, k == 0 ? Vector3.Up : Vector3.Up * 0.2f - side.Cross(way), color);
             for (int k = 0; k < 2; k++)
@@ -156,6 +159,7 @@ namespace Game.Runtime
                 int a = first + 4 * k;
                 if (k == 0) _corners.AddRange(new[] { a, a + 1, a + 2, a + 1, a + 3, a + 2 }); else _corners.AddRange(new[] { a, a + 2, a + 1, a + 1, a + 2, a + 3 });
             }
+            Is = was;
         }
 
         /// <summary>A cloth between four corners that the wind fills by so much: a sail, an awning. flaps: it hangs on the edge from d to c, and its other end flaps in the
@@ -163,7 +167,7 @@ namespace Game.Runtime
         public void Cloth(Color color, float belly, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float flaps = 0f)
         {
             const int Steps = 6;
-            float sway = Sway;
+            float sway = Sway; Made was = Is; if (was == Made.Guessed) Is = Made.Cloth; // also a sail that hangs still
             Vector3 front = (b - a).Cross(d - a).Normalized();
             Vector3 On(float u, float v) { return a.Lerp(b, u).Lerp(d.Lerp(c, u), v) + front * belly * 4f * u * (1f - u) * Mathf.Sin(Mathf.Pi * (0.15f + 0.75f * v)); }
             for (int side = -1; side <= 1; side += 2)
@@ -179,7 +183,7 @@ namespace Game.Runtime
                     }
                 for (int v = 0; v < Steps; v++) Strip(first + v * (Steps + 1), first + (v + 1) * (Steps + 1), Steps);
             }
-            Sway = sway;
+            Sway = sway; Is = was;
         }
 
         /// <summary>All that was gathered, ready to be drawn, also a hundred times with a MultiMesh: its colours are in it.</summary>
@@ -195,6 +199,7 @@ namespace Game.Runtime
             ArrayMesh made = new ArrayMesh();
             if (_made.Count > 0) all[(int)Godot.Mesh.ArrayType.Custom0] = _made.ToArray();
             if (_made.Count > 0 && Hangs() is { Length: > 0 } hangs) all[(int)Godot.Mesh.ArrayType.Custom1] = hangs;
+            Bones(all);
             made.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, all, null, null, _made.Count > 0 ? WithMade : 0);
             made.SurfaceSetMaterial(0, Space.Painted);
             return made;

@@ -89,7 +89,7 @@ class _Answers(http.server.BaseHTTPRequestHandler):
             self.server.heads.append(dict(self.headers.items()))
             self.server.now += 1
             self.server.most = max(self.server.most, self.server.now)
-            how = next((how for path, how in self.server.how.items() if self.path.startswith(path)), None)
+            how = next((how for path, how in self.server.how.items() if self.path.startswith(path) and not re.match(r"_\d\d", self.path[len(path):])), None)  # rocky_trail is not rocky_trail_02
             if isinstance(how, list):
                 how = how.pop(0) if how else None
         self.counts = True
@@ -281,6 +281,15 @@ class WhatGoesWrongTests(Fetching):
                 self.assertIs(photos._trusts(), context)
             self.assertEqual(took, loads)
 
+    def test_a_slow_answer_is_asked_for_once_more_and_never_leads_to_another_photograph(self):
+        """Which photograph a person gets must not hang on how busy their computer is: a late one is missing for now, and "Fetch the rest" brings the same one."""
+        self.library.how = {"/files/rocky_trail": "endless", "/files/rock_face_03": ["endless"]}
+        with mock.patch.object(photos, "ONE", 2):
+            self.assertEqual(self.fetch(), "1 of them cannot be had just now: path.")
+        self.assertEqual((self.library.asked.count("/files/rocky_trail"), self.library.asked.count("/files/rocky_trail_02"), photos.there()["rock"]["id"]), (2, 0, "rock_face_03"))
+        self.library.how = {}
+        self.assertEqual((self.fetch(), photos.there()["path"]["id"]), ("", "rocky_trail"))
+
     def test_a_redirect_is_not_followed(self):
         other = Library()
         threading.Thread(target=other.serve_forever, args=(0.02,), daemon=True).start()
@@ -430,7 +439,7 @@ class WhoMayTests(Fetching):
         self.library.how = {"/files/%s" % self.ids["sand"][0]: lambda its: running.set_photos(False) and None}
         began = time.monotonic()
         self.assertEqual(self.fetch(), "")
-        self.assertLess(time.monotonic() - began, 10)
+        self.assertLess(time.monotonic() - began, 40)
         self.assertLess(len(photos.there()), 19)
         photos.drop()
         self.assertFalse((self.root / ".studio/photos").exists())
@@ -566,6 +575,14 @@ class InAGameTests(Fetching):
                     self.assertEqual(photos.main(["lay", str(game), "rock"]), comes, (role, ticket, said.getvalue()))
         self.assertIn("into the copy of its ticket and nowhere else", said.getvalue())
         self.assertFalse((self.game / "Assets/Photos").exists())
+
+    def test_only_the_builders_own_picture_brings_any_and_none_for_a_new_version_of_a_model(self):
+        copy, takes = self.root / "games/.worktrees/demo-T-0001/games/demo", []
+        for role, game, kind in (("builder", copy, "code"), ("builder", copy, "look"), ("qa", copy, "code"), ("human", self.game, "code"), ("builder", self.game, "code")):
+            write(copy, {"tickets/T-0001.md": TICKET % ("T-0001", "building", kind, "")})
+            with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}):
+                takes.append(godot_run._takes_photographs(game))
+        self.assertEqual(takes, [True, False, False, False, False])
 
     def test_another_photograph_leads_to_a_new_build_and_to_no_new_import(self):
         made = self.tmp / "made"

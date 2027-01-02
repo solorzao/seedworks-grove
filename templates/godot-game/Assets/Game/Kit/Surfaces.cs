@@ -9,8 +9,14 @@ using Godot;
 
 namespace Game.Runtime
 {
-    /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it.</summary>
-    internal enum Made { Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark }
+    /// <summary>What a thing is made of. Only the styles that are as real as it gets ask for it. The shaders and the photographs know each by its number: a new one comes at the end.</summary>
+    internal enum Made
+    {
+        Guessed = -1, Paint, Plaster, Stone, Tile, Wood, Iron, Glass, Green, Cloth, Skin, Leaves, Needles, Hair, Eye, Worn, Bark,
+        Painted, // 16: boards with paint on them. A photograph of old planks gives them only how they feel (high, leaning, rough): its light and dark are those of bare wood, and count where the paint is off (bare)
+        Rock,    // 17: a stone as one finds it, and no masonry. A photograph of rock lies around it from three sides, never one of a wall
+        Fur, Silk // 18, 19: the coat of an animal; thin cloth that the light goes through, such as a kite
+    }
 
     public sealed partial class Model
     {
@@ -18,7 +24,8 @@ namespace Game.Runtime
         internal Made Is = Made.Guessed;
         internal Color? Walls, Tiles; // the two colours of a house, which no guess tells apart
         internal static (Color Skin, Color Hair)? Who; // while somebody is made
-        private int _grain = 2; // along which of its sides the wood has grown: 1 x, 2 y, 3 z
+        private int _grain = 2, _laid; // along which of its sides the wood has grown: 1 x, 2 y, 3 z, and 3 more for boards that are one piece. _laid: when somebody has said it, and not the shape
+        private Vector3 _foot;
         private readonly List<float> _made = new List<float>(), _hangs = new List<float>();
         private Vector4? _hang; // of a twig: its middle, and at which height of the trunk its branch begins, or NoBranch
         private const float NoBranch = -99f;
@@ -26,8 +33,8 @@ namespace Game.Runtime
 
         private void Remember(Vector3 at, Color color)
         {
-            Made what = Is != Made.Guessed ? Is : Guess(color);
-            bool wall = what != Made.Stone || Is == Made.Stone || Near(color, Space.Stone); // a wall has the colour of the kit's stone. Everything else that is grey stays painted: it may be a sail
+            Made what = Is != Made.Guessed ? Is : Guess(color); at -= _foot;
+            bool wall = what != Made.Stone || Is == Made.Stone || Near(color, Space.Stone); // a wall has the colour of the kit's stone. Everything else that is grey stays painted
             if (wall) Photos.Used |= 1 << (int)what;
             _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : wall ? 0.1f * _grain : 0f)); // half: somebody wears it
             if (_hang is not Vector4 hang) return;
@@ -38,6 +45,34 @@ namespace Game.Runtime
         /// <summary>From where each twig hangs, for all points, or nothing when there is none.</summary>
         private float[] Hangs() { if (_hangs.Count > 0) while (_hangs.Count < _made.Count) _hangs.Add(0f); return _hangs.ToArray(); }
 
+        /// <summary>From here on boards with paint on them, such as a door, a shutter, the hull of a boat. foot: the middle of their foot, where the paint is scuffed. They lie along the longest side of
+        /// a Block and stand upright in everything else, or along: 1 x, 2 y, 3 z. one: a frame or a bar, that is, one piece without joints. Boards(null): the colour says again what things are made of.</summary>
+        internal void Boards(Vector3? foot, int along = 0, bool one = false)
+        {
+            Is = foot == null ? Made.Guessed : Made.Painted; _foot = foot ?? Vector3.Zero;
+            _laid = foot == null ? 0 : one ? 3 + (along > 0 ? along : 2) : along; _grain = _laid > 0 ? _laid : 2;
+        }
+
+        /// <summary>Which way a Block of this size has grown. What is narrow is one piece.</summary>
+        private int Grain(Vector3 size)
+        {
+            int along = _laid > 0 ? (_laid - 1) % 3 + 1 : size.X > size.Y && size.X > size.Z ? 1 : size.Z > size.Y ? 3 : 2;
+            float across = along == 1 ? Mathf.Max(size.Y, size.Z) : along == 2 ? Mathf.Max(size.X, size.Z) : Mathf.Max(size.X, size.Y);
+            return Is == Made.Painted && (_laid > 3 || across < 0.16f) ? along + 3 : along;
+        }
+
+        private static bool Leafy(Color c) { c.ToHsv(out float hue, out float much, out _); return hue > 62f / 360f && hue < 170f / 360f && much > 0.22f; }
+
+        /// <summary>A ball of which nobody has said what it is: a grey one is a stone as one finds it, a green one with bumps is a bush.</summary>
+        private Made Ball(Color c, float bumps)
+        {
+            if (!Style.Now.Real || Is != Made.Guessed) return Is;
+            Made what = Guess(c);
+            return what == Made.Stone ? Made.Rock : what == Made.Paint && bumps > 0f && Leafy(c) ? Made.Green : what;
+        }
+
+        // A colour says little. Green is a door as well as a leaf: bushes and leaves say themselves what they are, and only what moves in the wind is a plant without a word. Dark is iron
+        // only when it is grey or blue, and brown is wood, also a dark one: a post that shone like brass was wood in the eyes of whoever built it.
         private Made Guess(Color c)
         {
             if (Glow < 0f) return Made.Paint;
@@ -48,12 +83,10 @@ namespace Game.Runtime
             if (Tiles is Color tile && Near(c, tile)) return Made.Tile;
             c.ToHsv(out float hue, out float much, out float bright);
             hue *= 360f;
-            if (hue > 62f && hue < 170f && much > 0.22f) return Made.Green;
-            if (Sway > 0f) return Made.Cloth;
-            if (bright < 0.36f) return Made.Iron;
-            if (much < 0.2f) return bright > 0.9f ? Made.Paint : Made.Stone;
-            if (hue > 16f && hue < 42f && much < 0.58f && bright < 0.76f) return Made.Wood;
-            return Made.Paint;
+            if (Sway > 0f) return Leafy(c) ? Made.Green : Made.Cloth;
+            if (hue > 14f && hue < 45f && bright > 0.15f && bright < 0.76f && much > (bright < 0.36f ? 0.25f : 0.2f) && much < 0.58f + 1.2f * Mathf.Max(0f, 0.5f - bright)) return Made.Wood;
+            if (bright < 0.36f && much < (hue > 190f && hue < 260f ? 0.45f : 0.3f)) return Made.Iron;
+            return much < 0.2f && bright <= 0.9f ? Made.Stone : Made.Paint;
         }
 
         /// <summary>The same colour, or a little lighter or darker?</summary>
@@ -179,8 +212,9 @@ void fragment() {
     float along = grown == 1.0 ? onto.x : grown == 3.0 ? onto.z : onto.y, across = onto.x + onto.y + onto.z - along;
     float grain = lumps(vec2(across * 34.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), knot = lumps(vec2(across * 7.0, along * 0.9));
     c *= mix(0.86, 0.46 + 0.95 * grain, seen(0.05, px)) * (0.75 + 0.5 * knot); c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.0, 0.97, 0.92), 0.3 * wide); h = grain * 0.0045 * fine; rough = 0.78;
-  } else if (what == 5.0) { // iron, painted long ago
-    float rust = smoothstep(0.55, 0.75, lumps(q * 6.0 + 3.0)); c = mix(c * 0.55, vec3(0.16, 0.07, 0.03), rust * 0.55); iron = 0.65 * (1.0 - rust); rough = 0.42 + 0.4 * rust; h = lumps(q * 30.0) * 0.001 * fine;
+  } else if (what == 5.0) { // iron, painted long ago and nearly black. It rusts in small spots where the wet stays: at its foot and below
+    float stays = max(smoothstep(0.34, 0.02, onto.y) * step(-0.4, onto.y), 0.7 * smoothstep(-0.35, -0.8, up)), spots = lumps(vec2(q.x, q.y * 0.5) * 25.0 + 3.0), rust = stays * smoothstep(0.62, 0.72, spots + 0.2 * stays);
+    c = mix(c * 0.5 * (0.85 + 0.3 * wide), vec3(0.15, 0.062, 0.026) * (0.55 + 0.9 * lumps(q * 70.0)), rust * 0.85); iron = 0.55 * (1.0 - rust); rough = mix(0.4 + 0.12 * lumps(q * 11.0), 0.85, rust); h = (lumps(q * 30.0) * 0.001 + 0.0006 * rust) * fine;
   } else if (what == 6.0) { // a window: dark behind, and the sky in it
     glass = 1.0; c = vec3(0.014, 0.018, 0.02) * (0.6 + 0.8 * wide); rough = 0.05; h = hills(q * 2.6) * 0.004;
   } else if (what == 7.0) { // a bush from a little way off
@@ -195,6 +229,13 @@ void fragment() {
   } else if (what == 14.0) { // what somebody wears: woven, and creased where it has been sat on
     vec2 w = q * 1700.0; float weave = (0.5 + 0.5 * sin(w.x + w.y)) * seen(0.004, px), crease = hills(vec2(onto.x * 7.0 + onto.z * 5.0, onto.y * 8.0 + onto.x * 3.0)), worn_ = lumps(q * 7.0);
     c *= 0.74 + 0.14 * weave + 0.14 * crease + 0.16 * worn_; h = weave * 0.0002 + (crease * 0.008 + lumps(q * 26.0) * 0.0016) * fine; rough = 0.95; sheen = 0.25;
+  } else if (what == 18.0) { // a coat: clumps of hair, three times as long as wide, which lie back along the body and hang down on the legs (COLOR.a). It does not shine
+    vec2 down = vec2(q.x, q.y * 0.3), back = f.x > f.z + 0.03 && f.y <= max(f.x, f.z) + 0.03 ? vec2(q.y, q.x * 0.3) : down; float hangs = COLOR.a;
+    float clump = mix(hills(back * 70.0), hills(down * 70.0), hangs), tuft = mix(hills(back * 190.0 + 7.0), hills(down * 190.0 + 7.0), hangs), hair = mix(hills(back * 480.0 + 3.0), hills(down * 480.0 + 3.0), hangs);
+    c *= (0.88 + 0.24 * hills(q * 9.0)) * mix(1.0, 0.76 + 0.46 * clump, seen(0.03, px)) * mix(1.0, 0.66 + 0.66 * tuft, seen(0.012, px)) * mix(1.0, 0.74 + 0.5 * hair, seen(0.005, px));
+    h = clump * 0.0016 * seen(0.03, px) + tuft * 0.0007 * seen(0.012, px); rough = 0.95; sheen = 0.14;
+  } else if (what == 19.0) { // thin cloth with the light behind it: a kite, a sail
+    vec2 w = q * 700.0; float weave = 0.5 + 0.5 * sin(w.x) * sin(w.y) * seen(0.009, px), crease = hills(q * 7.0); c *= 0.86 + 0.12 * crease + 0.06 * weave; h = crease * 0.004; rough = 0.72; sheen = 0.3; through = c * 0.85;
   } else if (what == 10.0) { // a twig with its leaves
     float there_ = 0.0, tone_ = 0.0; vec2 v = onto.xy;
     for (int i = 0; i < 9; i++) {
@@ -208,14 +249,29 @@ void fragment() {
     vec2 v = onto.xy; float stem = abs(v.x), long_ = 0.95 * (1.0 - 0.6 * (v.y * 0.5 + 0.5)) * smoothstep(-1.05, -0.5, v.y), comb = abs(fract(v.y * 5.5 - stem * 2.4 + onto.z * 0.37) - 0.5);
     if (stem > 0.05 && (stem > long_ || comb > mix(0.3, 0.12, stem / max(0.01, long_)))) discard;
     c *= (0.5 + 0.6 * stem) * (0.6 + 0.6 * wide); rough = 0.65; sheen = 0.22; through = c * 0.4;
+  } else if (what == 16.0) { // boards with paint on them: joints, the grain below it, and bare (rubbed off) at the edges, beside the joints and most near the foot
+    float way = grown > 3.5 ? grown - 3.0 : grown, along = way == 1.0 ? onto.x : way == 3.0 ? onto.z : onto.y, across = way == 1.0 ? (f.y > f.z + 0.03 ? onto.z : onto.y) : way == 3.0 ? (f.y > f.x + 0.03 ? onto.x : onto.y) : f.x > f.z + 0.03 ? onto.z : onto.x;
+    float s = across / 0.115, i = floor(s), off = 0.22 * chance(vec2(i, 7.0)); if (s < i + off) { i -= 1.0; off = 0.22 * chance(vec2(i, 7.0)); } // each is 9 to 14 cm wide
+    float e = min(s - i - off, i + 1.0 + 0.22 * chance(vec2(i + 1.0, 7.0)) - s) * 0.115 + step(3.5, grown) * 9.0, w = max(0.0045, px), gap = smoothstep(w, w * 0.35, e) * min(1.0, 0.0065 / w) * seen(0.115, px);
+    float grain = lumps(vec2(across * 34.0 + i * 5.0 + 0.4 * hills(vec2(along * 1.5, across * 3.0)), along * 1.6)), spot = lumps(vec2(across * 5.0 + i * 3.7 + 20.0, along * 1.3 + i)), foot = smoothstep(0.55, 0.0, onto.y);
+    float edge_ = smoothstep(14.0, 34.0, (length(dFdx(n)) + length(dFdy(n))) / (length(dFdx(onto)) + length(dFdy(onto)) + 1e-6)) * seen(0.05, px), bare = smoothstep(0.67, 0.715, 0.62 * spot + 0.38 * grain + 0.15 * edge_ + 0.05 * smoothstep(0.02, 0.003, e) + 0.15 * foot);
+    c *= (0.9 + 0.16 * chance(vec2(i, 3.0))) * (0.86 + 0.28 * wide); c = mix(c, c * 0.86 + 0.05 * dot(c, vec3(0.3, 0.59, 0.11)), 0.6 * smoothstep(0.45, 0.7, spot)); c *= mix(1.0, 0.78 + 0.44 * grain, fine);
+    c = mix(c, vec3(0.17, 0.135, 0.1) * (0.45 + 0.95 * grain), bare * 0.9); c = mix(c, vec3(0.07, 0.05, 0.035), 0.55 * smoothstep(0.22, 0.0, onto.y + 0.12 * (spot - 0.5)) * smoothstep(0.35, 0.6, lumps(vec2(across, onto.y) * 9.0) + 0.1)); // and the earth that splashes up
+    c *= 1.0 - 0.78 * gap; h = (grain * 0.0012 - 0.0009 * bare) * fine - 0.004 * gap; rough = mix(0.58, 0.85, bare);
+  } else if (what == 17.0) { // a stone as one finds it: no rows. Two views of the same lumps, so that there is no seam where it turns away
+    vec3 p = onto + vec3(root.x, 0.0, root.y) * 0.37; vec2 a = p.xy + p.z * vec2(0.62, 0.35), b = p.zy + p.x * vec2(-0.58, 0.4); float any = chance(floor(root * 9.0) + 2.0), soft = 0.5 * (lumps(a * 2.1) + lumps(b * 2.1 + 5.0)), grit = 0.5 * (lumps(a * 11.0) + lumps(b * 11.0 + 3.0));
+    c *= (0.7 + 0.3 * any) * (0.28 + 0.9 * soft + 0.6 * grit) * mix(vec3(1.07, 0.98, 0.88), vec3(0.94, 1.0, 1.05), fract(any * 7.0));
+    c = mix(c, vec3(0.2, 0.2, 0.135) * (0.5 + grit), 0.6 * smoothstep(0.53, 0.62, 0.5 * (lumps(a * 5.0 + 9.0) + lumps(b * 5.0 + 14.0)) + 0.08 * up) * smoothstep(-0.1, 0.5, up)); // lichen on top
+    c *= mix(0.5, 1.0, smoothstep(-0.02, 0.17, onto.y + 0.16 * (soft - 0.5))); h = (0.05 * soft * seen(0.3, px) + 0.014 * grit * seen(0.06, px)); rough = 0.9;
   } else { c *= 0.84 + 0.18 * lumps(q * 3.0) + 0.1 * wide; h = lumps(q * 14.0) * 0.0015 * fine; rough = 0.56; }
   if (small > 0.5 && glass < 0.5) { // cardboard and plaster with paint on them: strokes of a brush, edges where it has come off, and varnish
     vec2 b = what < 10.0 || what > 11.0 ? q : vec2(0.0); float stroke = hills(vec2(b.x * 5.0 + 0.7 * hills(b * 2.0), b.y * 46.0)) * 0.6 + hills(vec2(b.x * 9.0, b.y * 90.0)) * 0.4;
-    vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 ? 0.4 : 0.72;
-    c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
+    vec3 paint = pow(linear(given), vec3(1.12)) * 0.8 * (0.8 + 0.34 * stroke); float skin = what == 7.0 || what > 9.5 && what < 11.5 ? 0.25 : what == 3.0 || what == 2.0 || what == 17.0 ? 0.4 : 0.72;
+    c = mix(c, paint, skin); h = h * (1.0 - 0.6 * skin) + stroke * (what > 8.5 && (what < 15.5 || what > 17.5) ? 0.0012 : 0.006) * fine * step(0.5, skin); rough = mix(rough, 0.42, skin); iron *= 0.4; }
 " + Photos.Worn + @"  float soaked = wet * smoothstep(-0.2, 0.8, up + 0.4) * (1.0 - glass); c *= 1.0 - 0.45 * soaked; rough = mix(rough, 0.16, soaked * 0.85);
   ALBEDO = c; ROUGHNESS = rough; METALLIC = iron; SPECULAR = glass > 0.5 ? 0.8 : sheen; BACKLIGHT = through; NORMAL = leaps ? face : " + Photos.Lean + @";
   EMISSION = UV.x < 0.0 ? c * -UV.x * 1.4 : vec3(1.0, 0.45, 0.13) * UV.x * night * (glass > 0.5 ? 0.75 * (0.35 + 1.1 * hills(q * 2.2 + 7.0)) : 5.0);
+  if (solid > 0.5) EMISSION += edge(NORMAL, VIEW, n.y) * mix(0.5, 1.0, night); // round whoever walks: a thin edge of light from the sky, half as strong as in the toy world by day
 }"; } }
 
         private static string TrueSoft { get { return @"shader_type spatial;
@@ -349,33 +405,83 @@ void fragment() { ALBEDO = heaven(normalize(way), true); }"; } }
 " + Noise + Rough_ + Air_ + @"
 void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.002, d.z)), d.y > 0.0); COLOR = (d.y > 0.0 ? min(c, vec3(4.0)) : c * mix(vec3(0.75), vec3(0.3, 0.27, 0.22), smoothstep(0.0, 0.5, -d.y))) / strong; }"; } }
 
+        // Three waters in one shader. The sea has crests that come in and surf where it is shallow. A lake lies still: one sees its bed near the shore, and farther out the
+        // bank stands in it upside down. A stream is dark and clear over stones, and white only where it falls. Which of them it is say the colours of its mesh: nothing at
+        // all is the sea, black a lake, and a stream says in red how steep it falls, in green and blue where it flows to, and in alpha how still it has become.
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
-varying vec3 at;
+varying vec3 at; varying float salt; // salt: 1 in the sea, 0 in a lake and a stream
 " + Noise + Breeze + Stuff + @"
 float ripples(vec2 p) { return hills(p * vec2(0.8, 0.32)) * 1.1 + hills(p * vec2(2.1, 0.8) + 9.0) * 0.5 + hills(p * vec2(4.6, 2.0)) * 0.2; }
 float crest(vec2 p, vec2 way, float long_, float pace) { float s = sin(dot(p, way) * 6.283 / long_ - now * pace); return 1.0 - abs(s); }
 float swell(vec2 p, float near) { vec2 q = p + 1.4 * vec2(hills(p * 0.13), hills(p * 0.13 + 20.0));
   float h = crest(q, vec2(0.84, 0.54), 9.0, 1.1) * 0.13 + crest(q, vec2(0.5, 0.87), 5.3, 1.5) * 0.08 + hills(q * 0.5 - blown.xz * 0.06) * 0.2;
   return h + near * (hills(p * 1.9 - vec2(now * 0.6, now * 0.35)) * 0.075 + hills(p * vec2(4.3, 3.7) + vec2(now * 0.8, -now * 0.9)) * 0.03 + hills(p * 9.1 - now * 1.3) * 0.011); }
-void vertex() { VERTEX.y += 0.07 * sin(now * 0.8); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// a lake: much says how much of the wind comes down to it there
+float stirs(vec2 p, float much, float near) { vec2 q = p + 0.9 * vec2(hills(p * 0.21), hills(p * 0.21 + 20.0));
+  return hills(p * 0.3 + now * 0.04) * 0.012 + much * (hills(q * vec2(1.1, 0.7) - blown.xz * 0.1) * 0.045 + near * (hills(q * 2.6 - vec2(now * 0.5, now * 0.3)) * 0.018 + hills(p * 6.1 + vec2(now * 0.7, -now * 0.8)) * 0.006)); }
+float runs_over(vec2 p) { return hills(p * vec2(1.1, 0.8)) * 0.1 + hills(p * vec2(2.7, 2.1) + 9.0) * 0.05 + hills(p * 5.9) * 0.018; }
+vec3 brewed(vec3 c) { c = dyed(c); float g = dot(c, vec3(0.3, 0.6, 0.1)); return mix(vec3(g * 0.8, g, g * 0.55), c, 0.5); } // no lake is as blue as it is painted: half of it is green and brown
+vec3 lies_there(vec2 p) { // how high the bed is, exactly as its two triangles lie, and how much it rises to the right and towards us
+  float side = float(textureSize(map, 0).x); vec2 t = (p * fit.x + fit.y) * side - 0.5, i = floor(t), f = t - i; ivec2 k = ivec2(i); bool right = f.x > f.y;
+  float a = texelFetch(map, k, 0).r, b = texelFetch(map, k + (right ? ivec2(1, 0) : ivec2(0, 1)), 0).r, d = texelFetch(map, k + 1, 0).r; vec2 rise = right ? vec2(b - a, d - b) : vec2(d - b, b - a);
+  return vec3(a + dot(rise, f), rise * fit.x * side); }
+// stones of many sizes, packed as a stream leaves them, and foam is the net between them. x: how far it is to the gap beside, y: a number of its own for each
+vec2 packed_(vec2 p) { p += 1.8 * vec2(hills(p * 0.45), hills(p * 0.45 + 13.0)) - 0.9; vec2 i = floor(p), f = p - i; float one = 9.0, two = 9.0, its = 0.0;
+  for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { vec2 c = vec2(float(a), float(b)); float own = chance(i + c + 7.0); vec2 d = abs(c + 0.5 + 0.75 * (vec2(fract(own * 13.0), fract(own * 57.0)) - 0.5) - f);
+    float r = (0.45 * max(d.x, d.y) + 0.6 * length(d)) / (0.62 + 0.75 * fract(own * 31.0)); if (r < one) { two = one; one = r; its = own; } else two = min(two, r); }
+  return vec2(two - one, its); }
+vec3 stone_(vec2 one) { return mix(vec3(0.125, 0.118, 0.105), vec3(0.15, 0.118, 0.08), smoothstep(0.35, 0.9, fract(one.y * 17.0))) * (0.35 + pow(fract(one.y * 71.0), 1.5)) * (1.1 - 0.6 * exp(-4.0 * one.x)); }
+vec3 cobbled(vec2 p, float px, float grit) {
+  float moss = lumps(p * 0.5 + 3.0); vec3 even_ = vec3(0.062, 0.056, 0.042) * (0.6 + 0.8 * grit), c = even_; float close = seen(0.34, px);
+  if (close > 0.0) { vec2 large = packed_(p * 2.3), fine = vec2(0.3, 0.4); if (px < 0.05) fine = packed_(p * 6.1 + 3.0); float there = smoothstep(0.07, 0.3, large.x + 0.1 * (grit - 0.5)) * step(0.14, fract(large.y * 5.0));
+    c = mix(even_, mix(stone_(fine) * (0.44 + 0.4 * smoothstep(0.0, 0.2, fine.x)), stone_(large) * (0.75 + 0.5 * grit), there), close); moss += 0.25 * (fract(large.y * 7.0) - 0.5) * close; }
+  return mix(c, vec3(0.045, 0.056, 0.02) * (0.5 + grit), smoothstep(0.5, 0.68, moss) * 0.6); }
+void vertex() {
+  float said = COLOR.g + COLOR.b; salt = said > 1.9 ? 1.0 : said < 0.1 ? 0.0 : smoothstep(0.5, 0.2, VERTEX.y) * COLOR.a;
+  VERTEX.y += 0.07 * sin(now * 0.8) * max(salt, 0.1); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-  vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5);
-  float runs = 1.0 - COLOR.a, depth = mix(mix(9.0, 2.2, runs), at.y - 0.07 * sin(now * 0.8) - texture(map, m).r, inside);
-  vec3 to = at - CAMERA_POSITION_WORLD; float far = length(to); to /= far; float near = exp(-far * 0.012), e = 0.05 + far * 0.0016, h = swell(at.xz, near);
-  vec2 lean = vec2(h - swell(at.xz + vec2(e, 0.0), near), h - swell(at.xz + vec2(0.0, e), near)) / e, flow = vec2(UV.x, UV.y - now * 1.7);
-  if (runs > 0.01) { vec2 down = COLOR.gb * 2.0 - 1.0; float here = ripples(flow); vec2 by = vec2(here - ripples(flow + vec2(0.25, 0.0)), here - ripples(flow + vec2(0.0, 0.25))); lean = mix(lean, (vec2(-down.y, down.x) * by.x + down * by.y) * 0.9, runs); }
-  lean *= mix(0.35, 1.0, smoothstep(0.1, 2.5, depth)) * (0.4 + 0.6 * near);
-  vec3 face = normalize(vec3(lean.x, 1.0, lean.y));
-  // what is below is seen where one looks down through little water, and the light that comes up again is green in a crest
-  float through = depth / max(0.15, -to.y), ragged = lumps(at.xz * 0.9 + now * 0.05), slow = hills(at.xz * 0.12), fine = lumps(at.xz * 4.0 - now * 0.12); vec3 bed = vec3(0.25, 0.2, 0.13) * (0.75 + 0.5 * hills(at.xz * 1.6 + lean * 2.0));
-  bed *= 1.0 + 0.9 * pow(1.0 - abs(hills(at.xz * 2.1 + lean + now * 0.25) * 2.0 - 1.0), 6.0); // light that the waves gather on the sand
-  vec3 body = mix(dyed(shallow) * 0.2, dyed(deep) * 0.11, smoothstep(0.5, 6.0, depth)) * vec3(0.75, 1.0, 0.95); vec3 c = mix(body, bed, exp(-through * vec3(0.9, 0.42, 0.5)) * 0.8); c += body * 1.2 * smoothstep(0.2, 0.42, h) * near;
-  // foam: where it touches, in lines that come in, and torn
-  float wash = depth + 0.22 * sin(now * 0.8 + slow * 7.0) + (ragged - 0.5) * 0.55, seam = smoothstep(0.34, 0.06, wash), comes_ = fract(depth * 0.62 + now * 0.09 + slow * 1.3), line = smoothstep(0.72, 0.97, comes_) * smoothstep(1.0, 0.985, comes_);
-  seam = max(seam, line * smoothstep(0.38, 0.62, ragged) * smoothstep(2.2, 0.4, depth) * (1.0 - runs)); seam = max(seam, runs * max(smoothstep(0.1, 0.5, COLOR.r), smoothstep(0.7, 0.4, depth) * 0.5) * smoothstep(0.5, 0.78, hills(flow * vec2(1.7, 0.45)) + (ragged - 0.5) * 0.35));
-  seam *= smoothstep(0.28, 0.56, fine + seam * 0.4);
-  ALBEDO = mix(c, vec3(0.62, 0.66, 0.67), seam * 0.9); ROUGHNESS = mix(0.045 + min(0.2, far * 0.0011), 0.9, seam); SPECULAR = 0.5; NORMAL = normalize((VIEW_MATRIX * vec4(face, 0.0)).xyz); }"; } }
+  vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5), runs = 1.0 - COLOR.a;
+  vec3 ground = lies_there(at.xz), to = at - CAMERA_POSITION_WORLD; float far = length(to), near = exp(-far * 0.012), e = 0.05 + far * 0.0016; to /= far;
+  float seam = 0.0, rough = 0.0, shine = 0.0; vec2 lean = vec2(0.0); vec3 c = vec3(0.0);
+  float ragged = lumps(at.xz * 0.9 + now * 0.05), slow = hills(at.xz * 0.12), fine = lumps(at.xz * 4.0 - now * 0.12);
+  if (salt > 0.001) { // the sea
+    float depth = mix(9.0, at.y - 0.07 * sin(now * 0.8) - ground.x, inside), h = swell(at.xz, near); lean = vec2(h - swell(at.xz + vec2(e, 0.0), near), h - swell(at.xz + vec2(0.0, e), near)) / e;
+    lean *= mix(0.35, 1.0, smoothstep(0.1, 2.5, depth)) * (0.4 + 0.6 * near);
+    // what is below is seen where one looks down through little water, and the light that comes up again is green in a crest
+    float through = depth / max(0.15, -to.y); vec3 bed = vec3(0.25, 0.2, 0.13) * (0.75 + 0.5 * hills(at.xz * 1.6 + lean * 2.0));
+    bed *= 1.0 + 0.9 * pow(1.0 - abs(hills(at.xz * 2.1 + lean + now * 0.25) * 2.0 - 1.0), 6.0); // light that the waves gather on the sand
+    vec3 body = mix(dyed(shallow) * 0.2, dyed(deep) * 0.11, smoothstep(0.5, 6.0, depth)) * vec3(0.75, 1.0, 0.95); c = mix(body, bed, exp(-through * vec3(0.9, 0.42, 0.5)) * 0.8); c += body * 1.2 * smoothstep(0.2, 0.42, h) * near;
+    // foam: where it touches, in lines that come in, and torn
+    float wash = depth + 0.22 * sin(now * 0.8 + slow * 7.0) + (ragged - 0.5) * 0.55, comes_ = fract(depth * 0.62 + now * 0.09 + slow * 1.3), line = smoothstep(0.72, 0.97, comes_) * smoothstep(1.0, 0.985, comes_);
+    seam = max(smoothstep(0.34, 0.06, wash), line * smoothstep(0.38, 0.62, ragged) * smoothstep(2.2, 0.4, depth)); seam *= smoothstep(0.28, 0.56, fine + seam * 0.4); rough = 0.045 + min(0.2, far * 0.0011); shine = 0.5; }
+  if (salt < 0.999) { // a lake, or a stream
+    float px = max(length(dFdx(at.xz)), length(dFdy(at.xz))), wade = mix(2.2, max(0.0, at.y - ground.x), inside), shore = wade / max(0.05, length(ground.yz)), gone = 0.0; // shore: how many metres it is to the bank
+    vec2 q = at.xz - blown.xz * 0.3, bends = vec2(0.0); float breath = smoothstep(0.45, 0.7, hills(q * 0.04 + 30.0) * 0.65 + hills(q * 0.13) * 0.35) * 0.85 + 0.1;
+    if (runs < 0.99) { float h = stirs(at.xz, breath, near); bends = vec2(h - stirs(at.xz + vec2(e, 0.0), breath, near), h - stirs(at.xz + vec2(0.0, e), breath, near)) / e * mix(0.4, 1.0, smoothstep(0.05, 0.8, wade)); }
+    if (runs > 0.01) { // its waves go along with it and keep their size, and where it falls it leans
+      vec2 down = COLOR.gb * 2.0 - 1.0, flow = vec2(UV.x, UV.y - now * 1.3); float here = runs_over(flow), one = 0.06 + far * 0.002; vec2 by = vec2(here - runs_over(flow + vec2(one, 0.0)), here - runs_over(flow + vec2(0.0, one))) / one;
+      bends = mix(bends, (vec2(-down.y, down.x) * by.x + down * by.y) * (0.5 + 1.1 * COLOR.r) * (0.35 + 0.65 * near) + down * COLOR.r * 0.25, runs); }
+    // light is bent as it leaves the water, so that one sees the bed a little beside where it is
+    float level = sqrt(1.0 - dot(to.xz, to.xz) / 1.77), low = mix(wade, 0.62 * (1.0 - exp(-wade * 0.9)), runs); vec2 under = at.xz + (to.xz / (1.33 * level) - bends * 0.4) * low;
+    float grain = lumps(under * 2.3), weed = lumps(under * 0.35 + 4.0), net = min(1.0 - abs(hills(under * 1.9 + bends + now * 0.17) * 2.0 - 1.0), 1.0 - abs(hills(under * 1.6 + 11.0 - bends - now * vec2(0.13, 0.19)) * 2.0 - 1.0));
+    vec3 bed = vec3(0.19, 0.155, 0.092) * (0.5 + 0.95 * grain); bed = mix(bed, vec3(0.03, 0.042, 0.016) * (0.4 + 1.2 * grain), smoothstep(0.5, 0.68, weed) * smoothstep(0.5, 1.8, low) * 0.8);
+    if (runs > 0.01) bed = mix(bed, cobbled(under, px, lumps(under * 9.0)), runs);
+    bed *= 1.0 + 0.35 * pow(net, 4.0) * smoothstep(0.55, 0.3, low) * smoothstep(0.02, 0.12, low) * seen(0.5, px); // light that the waves gather on it
+    vec3 body = mix(brewed(shallow) * 0.07, brewed(deep) * 0.1, smoothstep(0.4, 4.0, wade)); vec3 clear = mix(body, bed, exp(-low * (0.6 + 1.0 / level) * mix(vec3(0.85, 0.42, 0.62), vec3(0.75, 0.62, 1.05), runs)));
+    clear *= 1.0 - 0.95 * pow(1.0 - max(0.0, -to.y), 4.0); // at a flat angle nearly nothing comes up out of it any more, and what one sees is the mirror
+    // foam. On a lake a hand of it at the shore, here and there. In a stream below each step, torn, and gone after a metre or two
+    float torn = 1.0 - abs(lumps(at.xz * 2.9 + now * vec2(0.05, 0.03)) * 2.0 - 1.0), lap = 0.05 + 0.16 * hills(at.xz * 0.4 + now * 0.06);
+    gone = smoothstep(lap, lap * 0.2, shore) * smoothstep(0.55, 0.9, torn) * seen(0.3, px) * 0.4 * (1.0 - runs);
+    if (runs > 0.01) {
+      vec2 w = vec2(UV.x, UV.y); float s = (w.y + 2.0 * (hills(w * vec2(0.36, 0.2)) - 0.5) + 0.7 * (hills(w * vec2(1.4, 0.5) + 9.0) - 0.5)) / 2.7, k = floor(s), t = (s - k) * 2.7, own = chance(vec2(k, 3.0));
+      float steep = COLOR.r * (0.55 + 0.9 * own), much = runs * smoothstep(0.25, 0.7, steep + hills(vec2(w.x * 0.55 + k * 7.0, k)) - 0.5) * smoothstep(-0.03, 0.1, t) * exp(-t / (0.25 + 0.55 * steep)), lace = 0.45 * much;
+      if (much > 0.02 && px < 0.3) { // white between dark holes, which go along with the water and grow until it is gone
+        float net_ = packed_(vec2(w.x * 3.3 + 0.8 * lumps(w * 2.0), w.y * 2.7 - now * 2.0)).x, thick = 0.55 * (1.0 - min(net_ * 1.6, 1.0)) + 0.55 * lumps(w * vec2(1.6, 1.3) - vec2(0.0, now * 0.8) + 7.0) + 0.25 * lumps(w * vec2(9.0, 8.0) - vec2(0.0, now * 3.1));
+        lace = mix(lace, smoothstep(1.1 - 0.74 * much, 1.27 - 0.64 * much, thick), smoothstep(0.3, 0.1, px)); }
+      gone = max(gone, lace * smoothstep(0.02, 0.12, much)); }
+    c = mix(clear, c, salt); lean = mix(bends, lean, salt); seam = mix(gone, seam, salt); rough = mix(0.03 + min(0.1, far * 0.0005) + 0.08 * runs, rough, salt); shine = mix(0.36, shine, salt); }
+  ALBEDO = mix(c, mix(vec3(0.42, 0.45, 0.45), vec3(0.62, 0.66, 0.67), salt), seam * 0.9); ROUGHNESS = mix(rough, 0.9, seam); SPECULAR = shine; NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(lean.x, 1.0, lean.y)), 0.0)).xyz); }"; } }
 
         // ---- the light ----
 
