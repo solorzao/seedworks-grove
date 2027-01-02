@@ -54,7 +54,8 @@ When STUDIO_ROLE says who is asking, or the `--as` that a hook puts into an agen
 that is the actor, whatever --actor says: an agent cannot write in another's name. And only the
 person decides at a gate (C19): `emit --type gate.decided` is refused when an agent asks, and
 where nobody can tell an agent from the person. What qa and the reviewer say of a ticket is a `note`, and from
-the second look on it says which of its points keep somebody from playing (tools/worktree.py `wrong_verdict`). A question to the person, their answer and their
+the second look on it says which of its points keep somebody from playing (tools/worktree.py `wrong_verdict`). A no of qa's about an older save than the
+one that is handed over is not written down. A question to the person, their answer and their
 wishes stand nowhere but in this log, so only tools/question.py and tools/wish.py write them, and tools/running.py whether
 the studio waits for their yes to a plan.
 """
