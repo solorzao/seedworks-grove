@@ -623,7 +623,6 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | what other makers' agents set | those agents | `OTHER_AGENTS` in `tools/factory_common.py`: the guards do not run for them, so the tools refuse them what they refuse a session without guards |
 | `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, and on Linux whether there is a screen and which desktop is to be asked to stay awake |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
-| `SystemRoot` | Windows | the folder of Windows. `tools/photos.py` looks there for the system's own curl, and takes one that another program has brought along only when there is none |
 
 An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
 `hooks/shell_guard.py` writes that into the command and `tools/factory_common.py` takes it out again. Nobody types it.
