@@ -847,7 +847,7 @@ class LayoutTests(Case):
 
     def test_every_environment_variable(self):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
-        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG")  # dotnet's, Python's, git's, and the system's
+        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG", "SystemRoot")  # dotnet's, Python's, git's, and the system's
         used = {name for name in variables() if not name.startswith(theirs)}
         self.assertEqual(sorted(used - table), [])
         self.assertEqual(sorted(table - used), [], "in the table and in no file")
