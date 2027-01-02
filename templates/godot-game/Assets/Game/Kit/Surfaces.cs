@@ -140,6 +140,20 @@ float lumps(vec2 p) { return texture(uneven, eased(p)).r; }
 float hills(vec2 p) { return texture(uneven, eased(p)).g; }
 vec2 both(vec2 p, vec2 right, vec2 up) { return textureGrad(uneven, p / 64.0, right / 64.0, up / 64.0).rg; } // the two of them, for a slope: eased they would rise in little terraces. right and up: how far it is to the pixel beside, and to the one above
 ";
+        // Stones of many sizes, packed as a stream leaves them: its bed, and the bank beside it
+        private const string Cobbles = @"
+// foam is the net between them, too. x: how far it is to the gap beside, y: a number of its own for each
+vec2 packed_(vec2 p) { p += 1.8 * vec2(hills(p * 0.45), hills(p * 0.45 + 13.0)) - 0.9; vec2 i = floor(p), f = p - i; float one = 9.0, two = 9.0, its = 0.0;
+  for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { vec2 c = vec2(float(a), float(b)); float own = chance(i + c + 7.0); vec2 d = abs(c + 0.5 + 0.75 * (vec2(fract(own * 13.0), fract(own * 57.0)) - 0.5) - f);
+    float r = (0.45 * max(d.x, d.y) + 0.6 * length(d)) / (0.62 + 0.75 * fract(own * 31.0)); if (r < one) { two = one; one = r; its = own; } else two = min(two, r); }
+  return vec2(two - one, its); }
+vec3 stone_(vec2 one) { return mix(vec3(0.125, 0.118, 0.105), vec3(0.15, 0.118, 0.08), smoothstep(0.35, 0.9, fract(one.y * 17.0))) * (0.35 + pow(fract(one.y * 71.0), 1.5)) * (1.1 - 0.6 * exp(-4.0 * one.x)); }
+vec3 cobbled(vec2 p, float px, float grit) {
+  float moss = lumps(p * 0.5 + 3.0); vec3 even_ = vec3(0.062, 0.056, 0.042) * (0.6 + 0.8 * grit), c = even_; float close = seen(0.34, px);
+  if (close > 0.0) { vec2 large = packed_(p * 2.3), fine = vec2(0.3, 0.4); if (px < 0.05) fine = packed_(p * 6.1 + 3.0); float there = smoothstep(0.07, 0.3, large.x + 0.1 * (grit - 0.5)) * step(0.14, fract(large.y * 5.0));
+    c = mix(even_, mix(stone_(fine) * (0.44 + 0.4 * smoothstep(0.0, 0.2, fine.x)), stone_(large) * (0.75 + 0.5 * grit), there), close); moss += 0.25 * (fract(large.y * 7.0) - 0.5) * close; }
+  return mix(c, vec3(0.045, 0.056, 0.02) * (0.5 + grit), smoothstep(0.5, 0.68, moss) * 0.6); }
+";
         private const string Stuffs = @"
 vec3 leant(vec3 face, vec3 seen, vec2 rise) { // a surface leans away from where it rises: rise says how many metres from here to the pixel beside, and to the one above
   vec3 a = dFdx(seen), b = dFdy(seen), c = cross(b, face), d = cross(face, a), lean = rise.x * c + rise.y * d; float e = dot(a, c), flat_ = abs(e) + 1e-12;
@@ -288,8 +302,10 @@ void fragment() {
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform vec3 sun = vec3(0.6, 0.9, 0.4); uniform float wet = 0.0;
 uniform vec3 grass : source_color; uniform vec3 sand : source_color; uniform vec3 rock : source_color; uniform vec3 path : source_color;
 varying vec3 at; varying vec3 n;
-" + Noise + Breeze + Painting + Looks + Stuff + Photos.Words + @"
+" + Noise + Breeze + Painting + Looks + Stuff + Cobbles + Photos.Words + @"
 void vertex() { at = VERTEX; n = NORMAL; }
+// where the bank of a river or a lake is sand: here and there, and where a path comes to it. Brook.cs reckons the same
+float sandy(vec2 p, float path_) { return max(smoothstep(0.05, 0.35, sin(p.x * 0.15 + 1.0) * sin(p.y * 0.13 + 2.0) + 0.5 * sin((p.x + p.y) * 0.09)), smoothstep(9.0, 5.0, path_)); }
 // Which way they rise there, from one point of the texture to the next: with a smaller step one sees from near that it is made of squares. xy: the lumps, zw: the hills
 vec4 tilt(vec2 p, float px) {
   p /= 64.0; float far = max(0.0, log2(px * 8.0)); vec2 one = vec2(1.0 / 512.0, 0.0), is = textureLod(uneven, p, far).rg, a = textureLod(uneven, p + one.xy, far).rg - is, b = textureLod(uneven, p + one.yx, far).rg - is;
@@ -312,7 +328,8 @@ float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
   vec3 up = normalize(n), right = dFdx(at), above = dFdy(at), here = at + vec3(0.0, 0.8 * patch_, 0.0); float close = seen(0.12, px), rough = 0.95, left = 1.0; // left: how much of what stands out feet and snow have left
   vec4 how = vec4(step(abs(up.z), abs(up.x)), up.y + (patch_ - 0.5) * 0.1, lumps(at.xz * 0.052 + 50.0) + 0.24 * (patch_ - 0.5) - smoothstep(2.6, 1.4, level), max(length(right), length(above))), what, other_; float large = raised(here, right, above, how, what);
   // how much lies there of what has fallen from spruces and larches, of sand, of ploughed earth, of what is trodden and of snow
-  float under = smoothstep(0.2, 0.62, -place.a + 0.34 * (fine - 0.5) + 0.3 * (patch_ - 0.5)) * (1.0 - what.w), beach = smoothstep(1.35, 0.9, level) * smoothstep(0.7, 0.92, up.y), tilled = max(place.a, 0.0) * 0.9;
+  float fresh = smoothstep(0.3, 0.7, place.b) * (1.0 - small), sands = mix(1.0, sandy(at.xz, place.g) * smoothstep(0.945, 0.972, up.y), fresh), bank = fresh * (1.0 - sands) * smoothstep(0.85, 0.45, over + (fine - 0.5) * 0.6 + (patch_ - 0.5) * 0.3); // fresh: at a river or a lake, where not every bank is sand
+  float under = smoothstep(0.2, 0.62, -place.a + 0.34 * (fine - 0.5) + 0.3 * (patch_ - 0.5)) * (1.0 - what.w), beach = smoothstep(1.35, 0.9, level) * smoothstep(0.7, 0.92, up.y) * sands, tilled = max(place.a, 0.0) * 0.9;
   float trod = smoothstep(0.35, -0.15, place.g + (fine - 0.5) * 1.1) * smoothstep(0.05, 0.3, over), snowed = white(at) * smoothstep(0.62, 0.8, up.y + (fine - 0.5) * 0.12) * (1.0 - 0.45 * smoothstep(0.3, -0.1, place.g));
 " + Photos.Ground + @"  // what grows: dry and fresh, in patches, and the earth between
   float scrub = smoothstep(0.5, 0.6, how.z + 0.14 * (fine - 0.5)); vec4 bits = vec4(0.0, 0.05, 0.0, 0.0); // how high ripples lie, crumbs as large as a hand, clods as long as an arm, and how many stones there are
@@ -326,6 +343,8 @@ float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
     c = mix(c, brown, under); bits = mix(bits, vec4(needle * 0.004 * near, 0.0, 0.0, 0.0), under); left *= 1.0 - under; }
   c = mix(c, c * vec3(0.3, 0.42, 0.42), 1.0 - COLOR.r);
   if (small > 0.5) { float crumb = chance(floor(at.xz * 21.0)), other = chance(floor(at.zx * 34.0 + 5.0)); c = mix(c * 1.5, dyed(grass) * (0.35 + 0.9 * crumb) * mix(vec3(1.0), vec3(1.25, 1.1, 0.5), other), 0.75 * close + 0.1); bits.xy = vec2((crumb + other) * 0.03 * tiny, 0.0); }
+  // at a river and a lake: earth, and the stones that the water has left there
+  if (bank > 0.01) { float grains = lumps(at.xz * 9.0); vec3 lain = cobbled(at.xz, px, grains); c = mix(c, mix(vec3(0.085, 0.066, 0.042) * (0.4 + 1.1 * fine), lain * 1.25, smoothstep(0.75, 0.35, over + (grains - 0.5) * 0.7)), bank); bits = mix(bits, vec4(0.0, 0.05, 0.04, 0.0), bank);" + (Photos.Any ? " on = mixed(on, unworn(), bank);" : "") + @" }
   // sand: ripples, shells and weed
   float ripple = sin((at.x * 0.6 + at.z + 2.5 * hills(at.xz * 0.6)) * 26.0) * 0.5 + 0.5, round_ = hills(at.xz * 13.0), pebble = smoothstep(0.77, 0.82, round_);
   vec3 strand = dyed(sand) * 0.72 * (0.78 + 0.3 * fine + 0.12 * grit) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), pebble * close * 0.8); c = mix(c, strand, beach); bits = mix(bits, vec4(ripple * 0.012 * seen(0.1, px), 0.01, 0.0, 1.0), beach);
@@ -336,7 +355,7 @@ float raised(vec3 p, vec3 right, vec3 up, vec4 how, out vec4 what) {
   c = mix(c, vec3(0.085, 0.05, 0.03) * (0.6 + 0.8 * fine), tilled);
   vec3 earth = dyed(path) * 0.5 * (0.6 + 0.5 * fine + 0.35 * grit) * (1.0 + 0.6 * pebble * close); c = mix(c, earth, trod); bits = mix(bits, vec4(0.0, 0.02, 0.05, 1.0), trod); left *= 1.0 - trod;
   c = mix(c, vec3(0.8, 0.84, 0.9), snowed); bits = mix(bits, vec4(0.0, 0.0, 0.06, 0.0), snowed); left *= 1.0 - snowed;
-  float damp = max(1.0 - smoothstep(0.05, 0.55, over + (fine - 0.5) * 0.3), wet * 0.9 * up.y); c *= 1.0 - 0.5 * damp; rough = mix(rough, 0.25, damp * 0.85);
+  float damp = max(1.0 - smoothstep(0.05, mix(0.55, 0.26, fresh), over + (fine - 0.5) * mix(0.3, 0.12, fresh)), wet * 0.9 * up.y); c *= 1.0 - 0.5 * damp; rough = mix(rough, 0.25, damp * 0.85);
   bits.yzw *= vec3(tiny, seen(0.25, px), tiny * pebble); vec2 slope = vec2(0.0); if (bits.y > 0.0) slope += 9.0 * bits.y * tilt(at.xz * 9.0, px * 9.0).xy; if (bits.z > 0.0) slope += 1.7 * bits.z * tilt(at.xz * 1.7, px * 1.7).xy;
   if (bits.w > 0.0) slope += 0.2 * bits.w / sqrt(max(0.01, round_ - 0.76)) * tilt(at.xz * 13.0, px * 13.0).zw; // a stone is round
   vec2 rise = vec2(dFdx(bits.x) + dot(slope, right.xz), dFdy(bits.x) + dot(slope, above.xz)); if (scrub + what.w > 0.0) rise += (vec2(raised(here + right, right, above, how, other_), raised(here + above, right, above, how, other_)) - large) * left * seen(1.2, how.w);
@@ -410,8 +429,8 @@ void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.0
         // all is the sea, black a lake, and a stream says in red how steep it falls, in green and blue where it flows to, and in alpha how still it has become.
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
-varying vec3 at; varying float salt; // salt: 1 in the sea, 0 in a lake and a stream
-" + Noise + Breeze + Stuff + @"
+varying vec3 at; varying vec3 lies; varying float salt; // lies: which way the water itself faces, where it falls. salt: 1 in the sea, 0 in a lake and a stream
+" + Noise + Breeze + Stuff + Cobbles + @"
 float ripples(vec2 p) { return hills(p * vec2(0.8, 0.32)) * 1.1 + hills(p * vec2(2.1, 0.8) + 9.0) * 0.5 + hills(p * vec2(4.6, 2.0)) * 0.2; }
 float crest(vec2 p, vec2 way, float long_, float pace) { float s = sin(dot(p, way) * 6.283 / long_ - now * pace); return 1.0 - abs(s); }
 float swell(vec2 p, float near) { vec2 q = p + 1.4 * vec2(hills(p * 0.13), hills(p * 0.13 + 20.0));
@@ -426,20 +445,9 @@ vec3 lies_there(vec2 p) { // how high the bed is, exactly as its two triangles l
   float side = float(textureSize(map, 0).x); vec2 t = (p * fit.x + fit.y) * side - 0.5, i = floor(t), f = t - i; ivec2 k = ivec2(i); bool right = f.x > f.y;
   float a = texelFetch(map, k, 0).r, b = texelFetch(map, k + (right ? ivec2(1, 0) : ivec2(0, 1)), 0).r, d = texelFetch(map, k + 1, 0).r; vec2 rise = right ? vec2(b - a, d - b) : vec2(d - b, b - a);
   return vec3(a + dot(rise, f), rise * fit.x * side); }
-// stones of many sizes, packed as a stream leaves them, and foam is the net between them. x: how far it is to the gap beside, y: a number of its own for each
-vec2 packed_(vec2 p) { p += 1.8 * vec2(hills(p * 0.45), hills(p * 0.45 + 13.0)) - 0.9; vec2 i = floor(p), f = p - i; float one = 9.0, two = 9.0, its = 0.0;
-  for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { vec2 c = vec2(float(a), float(b)); float own = chance(i + c + 7.0); vec2 d = abs(c + 0.5 + 0.75 * (vec2(fract(own * 13.0), fract(own * 57.0)) - 0.5) - f);
-    float r = (0.45 * max(d.x, d.y) + 0.6 * length(d)) / (0.62 + 0.75 * fract(own * 31.0)); if (r < one) { two = one; one = r; its = own; } else two = min(two, r); }
-  return vec2(two - one, its); }
-vec3 stone_(vec2 one) { return mix(vec3(0.125, 0.118, 0.105), vec3(0.15, 0.118, 0.08), smoothstep(0.35, 0.9, fract(one.y * 17.0))) * (0.35 + pow(fract(one.y * 71.0), 1.5)) * (1.1 - 0.6 * exp(-4.0 * one.x)); }
-vec3 cobbled(vec2 p, float px, float grit) {
-  float moss = lumps(p * 0.5 + 3.0); vec3 even_ = vec3(0.062, 0.056, 0.042) * (0.6 + 0.8 * grit), c = even_; float close = seen(0.34, px);
-  if (close > 0.0) { vec2 large = packed_(p * 2.3), fine = vec2(0.3, 0.4); if (px < 0.05) fine = packed_(p * 6.1 + 3.0); float there = smoothstep(0.07, 0.3, large.x + 0.1 * (grit - 0.5)) * step(0.14, fract(large.y * 5.0));
-    c = mix(even_, mix(stone_(fine) * (0.44 + 0.4 * smoothstep(0.0, 0.2, fine.x)), stone_(large) * (0.75 + 0.5 * grit), there), close); moss += 0.25 * (fract(large.y * 7.0) - 0.5) * close; }
-  return mix(c, vec3(0.045, 0.056, 0.02) * (0.5 + grit), smoothstep(0.5, 0.68, moss) * 0.6); }
 void vertex() {
   float said = COLOR.g + COLOR.b; salt = said > 1.9 ? 1.0 : said < 0.1 ? 0.0 : smoothstep(0.5, 0.2, VERTEX.y) * COLOR.a;
-  VERTEX.y += 0.07 * sin(now * 0.8) * max(salt, 0.1); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+  VERTEX.y += 0.07 * sin(now * 0.8) * max(salt, 0.1); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; lies = NORMAL; }
 void fragment() {
   vec2 m = at.xz * fit.x + fit.y; float inside = step(abs(m.x - 0.5), 0.5) * step(abs(m.y - 0.5), 0.5), runs = 1.0 - COLOR.a;
   vec3 ground = lies_there(at.xz), to = at - CAMERA_POSITION_WORLD; float far = length(to), near = exp(-far * 0.012), e = 0.05 + far * 0.0016; to /= far;
@@ -461,7 +469,7 @@ void fragment() {
     if (runs < 0.99) { float h = stirs(at.xz, breath, near); bends = vec2(h - stirs(at.xz + vec2(e, 0.0), breath, near), h - stirs(at.xz + vec2(0.0, e), breath, near)) / e * mix(0.4, 1.0, smoothstep(0.05, 0.8, wade)); }
     if (runs > 0.01) { // its waves go along with it and keep their size, and where it falls it leans
       vec2 down = COLOR.gb * 2.0 - 1.0, flow = vec2(UV.x, UV.y - now * 1.3); float here = runs_over(flow), one = 0.06 + far * 0.002; vec2 by = vec2(here - runs_over(flow + vec2(one, 0.0)), here - runs_over(flow + vec2(0.0, one))) / one;
-      bends = mix(bends, (vec2(-down.y, down.x) * by.x + down * by.y) * (0.5 + 1.1 * COLOR.r) * (0.35 + 0.65 * near) + down * COLOR.r * 0.25, runs); }
+      bends = mix(bends, (vec2(-down.y, down.x) * by.x + down * by.y) * (0.3 + 1.4 * COLOR.r) * (0.35 + 0.65 * near), runs); }
     // light is bent as it leaves the water, so that one sees the bed a little beside where it is
     float level = sqrt(1.0 - dot(to.xz, to.xz) / 1.77), low = mix(wade, 0.62 * (1.0 - exp(-wade * 0.9)), runs); vec2 under = at.xz + (to.xz / (1.33 * level) - bends * 0.4) * low;
     float grain = lumps(under * 2.3), weed = lumps(under * 0.35 + 4.0), net = min(1.0 - abs(hills(under * 1.9 + bends + now * 0.17) * 2.0 - 1.0), 1.0 - abs(hills(under * 1.6 + 11.0 - bends - now * vec2(0.13, 0.19)) * 2.0 - 1.0));
@@ -474,14 +482,16 @@ void fragment() {
     float torn = 1.0 - abs(lumps(at.xz * 2.9 + now * vec2(0.05, 0.03)) * 2.0 - 1.0), lap = 0.05 + 0.16 * hills(at.xz * 0.4 + now * 0.06);
     gone = smoothstep(lap, lap * 0.2, shore) * smoothstep(0.55, 0.9, torn) * seen(0.3, px) * 0.4 * (1.0 - runs);
     if (runs > 0.01) {
-      vec2 w = vec2(UV.x, UV.y); float s = (w.y + 2.0 * (hills(w * vec2(0.36, 0.2)) - 0.5) + 0.7 * (hills(w * vec2(1.4, 0.5) + 9.0) - 0.5)) / 2.7, k = floor(s), t = (s - k) * 2.7, own = chance(vec2(k, 3.0));
-      float steep = COLOR.r * (0.55 + 0.9 * own), much = runs * smoothstep(0.25, 0.7, steep + hills(vec2(w.x * 0.55 + k * 7.0, k)) - 0.5) * smoothstep(-0.03, 0.1, t) * exp(-t / (0.25 + 0.55 * steep)), lace = 0.45 * much;
-      if (much > 0.02 && px < 0.3) { // white between dark holes, which go along with the water and grow until it is gone
-        float net_ = packed_(vec2(w.x * 3.3 + 0.8 * lumps(w * 2.0), w.y * 2.7 - now * 2.0)).x, thick = 0.55 * (1.0 - min(net_ * 1.6, 1.0)) + 0.55 * lumps(w * vec2(1.6, 1.3) - vec2(0.0, now * 0.8) + 7.0) + 0.25 * lumps(w * vec2(9.0, 8.0) - vec2(0.0, now * 3.1));
-        lace = mix(lace, smoothstep(1.1 - 0.74 * much, 1.27 - 0.64 * much, thick), smoothstep(0.3, 0.1, px)); }
+      vec2 w = UV; float much = runs * COLOR.r, hangs = smoothstep(0.93, 0.7, lies.y), lace = smoothstep(0.05, 0.9, much) * 0.75;
+      if (much > 0.02 && px < 0.4) { // in the pool white between dark holes, which go along with the water and grow until it is gone; and where it falls it hangs in threads
+        float net_ = packed_(vec2(w.x * 4.6 + 0.9 * lumps(w * 2.0), w.y * 3.9 - now * 1.7)).x, thick = 0.5 * (1.0 - min(net_ * 1.7, 1.0)) + 0.6 * lumps(w * vec2(1.9, 1.5) - vec2(0.0, now * 0.8) + 7.0) + 0.3 * lumps(w * vec2(9.0, 8.0) - vec2(0.0, now * 3.1));
+        float thread = 0.6 * lumps(vec2(w.x * 6.0 + 0.6 * hills(vec2(w.x, at.y)), at.y * 1.1 + now * 2.6)) + 0.4 * lumps(vec2(w.x * 1.7 + 3.0, at.y * 0.45 + now * 1.1));
+        lace = mix(lace, mix(smoothstep(1.14 - 0.84 * much, 1.3 - 0.66 * much, thick), smoothstep(0.66 - 0.4 * much, 0.92 - 0.36 * much, thread), hangs), smoothstep(0.3, 0.1, px)); }
       gone = max(gone, lace * smoothstep(0.02, 0.12, much)); }
-    c = mix(clear, c, salt); lean = mix(bends, lean, salt); seam = mix(gone, seam, salt); rough = mix(0.03 + min(0.1, far * 0.0005) + 0.08 * runs, rough, salt); shine = mix(0.36, shine, salt); }
-  ALBEDO = mix(c, mix(vec3(0.42, 0.45, 0.45), vec3(0.62, 0.66, 0.67), salt), seam * 0.9); ROUGHNESS = mix(rough, 0.9, seam); SPECULAR = shine; NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(lean.x, 1.0, lean.y)), 0.0)).xyz); }"; } }
+    c = mix(clear, c, salt); lean = mix(bends, lean, salt); seam = mix(gone, seam, salt); rough = mix(0.03 + min(0.1, far * 0.0005) + 0.15 * runs * COLOR.r, rough, salt); shine = mix(0.36, shine, salt); }
+  vec3 up = normalize(mix(lies / max(lies.y, 0.05), vec3(0.0, 1.0, 0.0), salt)), face = normalize(up + vec3(lean.x, 0.0, lean.y)), back = reflect(to, face);
+  if (back.y < 0.03) { back.y = 0.03; face = normalize(mix(face, normalize(normalize(back) - to), (1.0 - salt) * smoothstep(0.85, 0.97, lies.y))); } // at a flat angle the next wave stands before what would be seen below the horizon
+  ALBEDO = mix(c, mix(vec3(0.42, 0.45, 0.45), vec3(0.62, 0.66, 0.67), salt), seam * 0.9); ROUGHNESS = mix(rough, 0.9, seam); SPECULAR = shine; NORMAL = normalize((VIEW_MATRIX * vec4(face, 0.0)).xyz); }"; } }
 
         // ---- the light ----
 

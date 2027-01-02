@@ -4,6 +4,7 @@ The copies are real git repositories (test_a_worktree.Repos), and who is at work
 """
 import contextlib
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -22,6 +23,9 @@ from test_a_worktree import write
 import factory_common as fc
 import godot_run
 import pulse
+import records
+import request_schema
+import studio_events
 import studio_view
 import tests_first
 import ticket
@@ -515,6 +519,165 @@ class NoTests(Beside):
         with self.a_game(), mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}), mock.patch.object(godot_run, "run", run):
             with self.assertRaisesRegex(godot_run.Problem, "said no to this ticket already"):
                 pulse.take(copy, 5, report=lambda _: None)
+
+
+class LeftOverTests(Beside):
+    """What is small holds a piece back once. In a trial the person waited seven hours for one that they could have played after three."""
+    PROMISES = ["the sun sinks while one plays, and its colour goes with the hour", "the key that one can press stands beside each door,\n  also right behind a door", "Greta hands over a loaf"]
+    SMALL = "1. The sun keeps its colour all evening (Assets/Game/View.cs:2) 2. Greta's loaf is as large as a cart (spec 2.1)"
+    FAR = ["The sun keeps its colour all evening (Assets/Game/View.cs:2)", "Greta's loaf is as large as a cart (spec 2.1)"]
+
+    def says(self, role, summary, **data):
+        """(exit code, what was said) of the line with which somebody says a verdict on T-0001."""
+        said = io.StringIO()
+        words = ["emit", "--type", "note", "--actor", role, "--project", "pong", "--ticket", "T-0001", "--summary", summary]
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            return studio_events._cli([*words, *(one for key, value in data.items() for one in ("--set", "%s=%s" % (key, value)))]), said.getvalue()
+
+    def handed_over(self, looks=1):
+        """The copy of T-0001, which was handed over so many times, each but the last followed by a no."""
+        def make():
+            self.commit_in_game({"tickets/T-0001.md": test_a_worktree.TICKET.replace("- [ ] it does what the title says", "%s") % (
+                "T-0001", "The evening", "ready", "T-0001", "\n".join("- [%s] %s" % ("x" if "loaf" in one else " ", one) for one in self.PROMISES))})
+            self.commit_in_game({"studio.json": '{"projects": [{"slug": "pong", "path": "games/pong"}]}\n'}, game=self.root)
+            copy = self.begun(both=False)
+            for n in range(looks):
+                if n:
+                    self.assertEqual(self.says("reviewer", "review verdict: changes requested", findings="the lamp never goes out", small="1. The glass of the lamp is dull")[0], 0)
+                    self.move("T-0001", "building")
+                write(copy, {"Assets/Sim/Rules.cs": "class Rules { int look%d; }\n" % n})
+                self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+                self.move("T-0001", "review")
+            self.ends("builder")
+            self.move("T-0001", "qa")
+        self.made_once("handed over %d" % looks, make)
+        return self.copy_of("T-0001")
+
+    def test_at_the_first_look_all_of_it_is_mended(self):
+        self.handed_over()
+        code, said = self.says("reviewer", "review verdict: approve", small=self.SMALL)
+        self.assertEqual(code, 1)
+        self.assertIn("would be lost: this is the first look at it, so all that is found is mended", said)
+        self.assertEqual(self.says("qa", "QA verdict: no", small=self.SMALL)[0], 0, "it is a no as ever")
+        self.assertIn("1. qa: " + " ".join(self.FAR), self.yes("points", "T-0001", role="builder"))
+        self.assertIn("this is the first look at it", self.no("verify", "T-0001", "--small", self.SMALL, "--unkept", "1", role="qa"))
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}):
+            self.move("T-0001", "building")
+
+    def test_a_later_no_that_has_only_small_points_is_answered_with_the_line_for_the_yes(self):
+        self.handed_over(2)
+        before = len(self.kept())
+        code, said = self.says("qa", "QA verdict: no", small=self.SMALL)
+        self.assertEqual((code, len(self.kept())), (1, before), "nothing of it is in the log")
+        for words in ("From the second look on only this sends a piece back: the game does not start or it hangs, a check is red, the great moment does not come",
+                      '\n  python tools/worktree.py verify --project-dir games/pong T-0001 --small "%s" --unkept ' % self.SMALL,
+                      "              2. the key that one can press stands beside each door, also right behind a door\n", "Write no test for a small one"):
+            self.assertIn(words, said)
+        self.assertIn("with --summary \"review verdict: approve\"", self.says("reviewer", "review verdict: changes requested", small=self.SMALL)[1])
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="the loaf is too large")[0], 1, "it has to say of each point which it is")
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}), contextlib.redirect_stderr(said):
+            self.assertEqual(ticket.move_ticket(self.game, "T-0001", "building"), 1)
+        self.assertIn("nobody has said since what has to be right in it before somebody plays", said.getvalue())
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="one cannot get through the door", small="none")[0], 0)
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa"}):
+            self.move("T-0001", "building")
+
+    def test_what_is_small_waits_while_the_rest_is_mended(self):
+        self.handed_over(2)
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="one cannot get through the door", small=self.SMALL, unkept="1, 3")[0], 0)
+        self.assertEqual(self.kept("note")[-1]["data"]["unkept"], [self.PROMISES[0], self.PROMISES[2]], "the words, for the numbers may be others later")
+        said = self.yes("points", "T-0001", role="builder")
+        self.assertIn("word for word:\n1. qa: one cannot get through the door\nThese are noted, and come in a piece of their own", said)
+        self.assertIn("\n  %s\n  %s\n" % tuple(self.FAR), said)
+        self.assertNotIn("The glass of the lamp", said, "that one was mended after the first look")
+
+    def test_the_points_of_both_land_in_one_piece_and_the_ticket_says_what_it_lacks(self):
+        self.handed_over(2)
+        code, said = self.says("reviewer", "review verdict: approve", small="1. Beside Greta's table one sees no basket (spec 2.4)", unkept="none")
+        self.assertEqual(code, 0, said)
+        self.yes("verify", "T-0001", "--small", self.SMALL, "--unkept", "1,2", role="qa")
+        with mock.patch.object(worktree, "note", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):  # its window was closed in the middle of it
+            self.tool("land", "T-0001")
+        said = self.yes("land", "T-0001")
+        self.assertIn("T-0003 holds what was left over in it, and is ready: it is built next, and the person plays meanwhile.", said)
+        self.assertEqual(sorted(path.stem for path in (self.game / "tickets").glob("T-*.md")), ["T-0001", "T-0002", "T-0003"], "and not a second one")
+        self.assertEqual(self.git("status", "--porcelain"), "", "the new piece is saved with the landing")
+        fields, body = records.split_front_matter((self.game / "tickets/T-0003.md").read_text(encoding="utf-8"))
+        self.assertEqual([fields[name] for name in ("title", "stage", "left_of", "kind")], ["What was left over in The evening", "ready", "T-0001", "code"])
+        self.assertEqual(records.section_text(body, "Acceptance criteria").splitlines(), [*("- [ ] %s\n- [ ] %s" % tuple(self.PROMISES[:2])).splitlines(), "- [ ] This is mended: Beside Greta's table one sees no basket (spec 2.4)",
+                                                                                         *("- [ ] This is mended: " + one for one in self.FAR)])
+        was = (self.game / "tickets/T-0001.md").read_text(encoding="utf-8")
+        self.assertEqual(ticket.promises_of(was), [self.PROMISES[2]])
+        self.assertEqual(records.section_text(records.split_front_matter(was)[1], "Still to come").splitlines()[:2], ["This is not in the game yet, and T-0003 brings it:", "- [ ] " + self.PROMISES[0]])
+        self.assertEqual(ticket.left_in((self.game / "tickets/T-0003.md").read_text(encoding="utf-8")), [
+            "Beside Greta's table one sees no basket", "The sun keeps its colour all evening", "Greta's loaf is as large as a cart"])
+        landed = self.kept("ticket.landed")[-1]
+        self.assertEqual((landed["data"]["left"], landed["summary"].split(")")[1]), ("T-0003", ", but for what was left over: T-0003"))
+
+    def test_a_landing_that_was_cut_off_just_before_its_commit_saves_the_new_piece_too(self):
+        self.handed_over(2)
+        self.assertEqual(self.says("reviewer", "review verdict: approve", small=self.SMALL, unkept="none")[0], 0)
+        self.yes("verify", "T-0001", role="qa")
+        with mock.patch.object(worktree, "_commit_the_end", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.tool("land", "T-0001")
+        self.yes("land", "T-0001")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertIn("left_of: T-0001", self.git("show", "HEAD:games/pong/tickets/T-0003.md"))
+
+    def test_such_a_piece_leaves_nothing_over_itself_and_a_ticket_one_at_a_time(self):
+        made = {"type": "ticket.created", "ticket": "T-0003", "data": {"left_of": "T-0001"}}
+        self.assertEqual(worktree.all_hold([made], "T-0003"), "it is itself what was left over in T-0001")
+        self.assertEqual(worktree.all_hold([made], "T-0001"), "T-0003 still waits, with what was left over in it before")
+        self.assertEqual(worktree.all_hold([made, {"type": "ticket.moved", "ticket": "T-0003", "data": {"to": "done"}}], "T-0001"), "")
+
+    def test_what_the_person_could_not_read_and_what_is_not_small_is_refused(self):
+        self.handed_over(2)
+        for words, unkept, why in (("1. Assets/Game/View.cs is wrong", "none", "the person reads this on their page"), (self.SMALL, None, "nobody has said which promises"),
+                                   (self.SMALL, "7", "unkept takes the numbers"), (self.SMALL, "1,2,3", "none of its promises would be kept")):
+            with self.subTest(why):
+                self.assertIn(why, self.no("verify", "T-0001", "--small", words, *(["--unkept", unkept] if unkept else []), role="qa"))
+
+    def test_the_points_of_a_text(self):
+        for text, its in {"1. the loaf is 2. 5 m long 2. the glass": ["the loaf is", "5 m long 2. the glass"], "the loaf; the glass": ["the loaf; the glass"], "none": [], "": [], None: [],
+                          "1) a, 2) b; 3) c": ["a", "b", "c"]}.items():
+            self.assertEqual(worktree.points_in(text), its)
+
+
+class LeftOverNextTests(test_p_whats_next.NextBase):
+    """It is built before all others, and keeps nobody from playing what is there."""
+    FAR = "The loaf is as large as a cart (spec 2.1)"
+
+    def test_it_comes_first_and_the_person_is_asked_to_play_meanwhile(self):
+        self.slice()
+        for tid, stage, title, kind in (("T-0001", "done", "The evening", "code"), ("T-0002", "ready", "The night", "code"), ("T-0004", "ready", "Playtest: The evening", "playtest")):
+            self.ticket(tid, stage, title=title, kind=kind)
+        self.assertEqual(ticket.new_ticket(self.game, "What was left over in The evening", acceptance=["- [ ] it goes dark", "- [ ] This is mended: " + self.FAR], out_of_scope=["- the rest"],
+                                           left_of="T-0001"), "T-0005")
+        self.assertEqual(ticket.move_ticket(self.game, "T-0005", "ready"), 0)
+        builds = [one for one in self.items()["now"] if one["kind"] == "build"]
+        self.assertEqual([one["ids"] for one in builds], [["T-0005"], ["T-0002"]])
+        self.assertEqual(builds[0]["text"], 'Put right what was left over in "The evening": The loaf is as large as a cart')
+        self.assertNotIn("play", [one["kind"] for one in self.items()["now"]], "the night is still to be built")
+        self.ticket("T-0002", "done", title="The night")
+        play = self.one("play")
+        self.assertEqual(play["ids"], ["T-0004"])
+        self.assertIn("Say in its text what is small and still to come, so that nobody has to tell you of it: The loaf is as large as a cart", play["how"])
+
+    def test_the_request_lists_it_too_and_a_second_call_changes_nothing(self):
+        rid = self.approved()
+        path = self.game / "tickets/T-0001.md"
+        wanted = ticket.promises_of(path.read_text(encoding="utf-8"))[0]  # a line of what the person has said yes to
+        path.write_text(path.read_text(encoding="utf-8").replace("## Out of scope", "- [x] and the rest is as before\n\n## Out of scope", 1), encoding="utf-8")
+        before = ticket.promises_of(path.read_text(encoding="utf-8"))
+        self.assertEqual(ticket.leave_over(self.game, "T-0001", [self.FAR], [wanted]), "T-0003")
+        then = {one.name: one.read_bytes() for one in (self.game / "tickets").iterdir()}
+        self.assertEqual(ticket.leave_over(self.game, "T-0001", [self.FAR], [wanted]), "T-0003")
+        self.assertEqual({one.name: one.read_bytes() for one in (self.game / "tickets").iterdir()}, then)
+        self.assertEqual(ticket.promises_of(then["T-0003.md"].decode("utf-8")), [wanted, "This is mended: " + self.FAR])
+        self.assertEqual(ticket.promises_of(path.read_text(encoding="utf-8")), [one for one in before if one != wanted])
+        self.assertEqual(json.loads((self.game / "requests" / (rid + ".json")).read_text(encoding="utf-8"))["tickets"], ["T-0001", "T-0002", "T-0003"])
+        self.assertEqual(request_schema.validate_game(self.game), [], "C25: what was asked for stands in one of its tickets, word for word")
 
 
 class TestsFirstTests(unittest.TestCase):
