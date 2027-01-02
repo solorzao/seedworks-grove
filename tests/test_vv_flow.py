@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 import test_a_worktree
+import test_p_page_run
 import test_p_whats_next
 from studio_case import on_the_page, remove_tree
 from test_a_worktree import write
@@ -660,9 +661,7 @@ class LeftOverNextTests(test_p_whats_next.NextBase):
         self.assertEqual(builds[0]["text"], 'Put right what was left over in "The evening": The loaf is as large as a cart')
         self.assertNotIn("play", [one["kind"] for one in self.items()["now"]], "the night is still to be built")
         self.ticket("T-0002", "done", title="The night")
-        play = self.one("play")
-        self.assertEqual(play["ids"], ["T-0004"])
-        self.assertIn("Say in its text what is small and still to come, so that nobody has to tell you of it: The loaf is as large as a cart", play["how"])
+        self.assertEqual(self.one("play")["ids"], ["T-0004"])
 
     def test_the_request_lists_it_too_and_a_second_call_changes_nothing(self):
         rid = self.approved()
@@ -775,6 +774,24 @@ string said = "it is " + w.Places.Here.Number;""",
         with mock.patch.object(tests_first, "look", side_effect=godot_run.Problem("it is raining")), contextlib.redirect_stderr(said):
             self.assertEqual(tests_first.main(["x"]), 2)
         self.assertEqual(said.getvalue(), "PROBLEM: it is raining\n")
+
+
+class LeftOverPageTests(test_p_page_run.PageCase):
+    """What a piece came into the game without stands where the person plays it: nothing of that is hushed up, and nobody has to tell the studio of it."""
+
+    def test_the_page_says_it_beside_the_button_and_in_its_list(self):
+        for path in (self.game / "tickets").glob("T-*.md"):
+            path.unlink()
+        for tid, stage, kind, more in (("T-0001", "done", "code", ""), ("T-0002", "ready", "playtest", ""), ("T-0003", "ready", "code", "left_of: T-0001\n")):
+            write(self.game, {"tickets/%s.md" % tid: "---\nid: %s\ntitle: The evening\nstage: %s\nkind: %s\n%s---\n\n# it\n\n## Acceptance criteria\n"
+                              "- [ ] it goes dark\n- [ ] This is mended: The loaf is too large (spec 2.1)\n- [ ] This is mended: No bread in the basket.\n" % (tid, stage, kind, more)})
+        got = self.ask([self.studio({"state": "working"})], """const say = (x) => x ? x.textContent : null, left = stateOf("demo").tickets.list.map((t) => t.left.length);
+            return [left, say(knownAlready("demo")), toPlay("demo").map((t) => t.id), howFar({ stage: "building", since: "", left: ["The loaf is too large"] }, []),
+              TELL["ticket.landed"]({ project: "demo", ticket: "T-0001", summary: "" }, { title: "The evening", left: "T-0003" }), TELL["ticket.landed"]({ project: "demo", ticket: "T-0001", summary: "" }, { title: "The evening" })];""")[0]
+        self.assertEqual(got, [[0, 0, 2], "Known already, and put right next: The loaf is too large; No bread in the basket.", ["T-0002"], "it puts right: The loaf is too large",
+                               "\u201cThe evening\u201d is in the game now. What is small and still missing in it comes next", "\u201cThe evening\u201d is in the game now"])
+        for line in ('play ? knownAlready(slug) : null,', 'q.play === "game" ? [playRow(w.game, "", "Play the game"), knownAlready(w.game)]'):
+            self.assertIn(line, self.page)
 
 
 class SavedFirstTests(Beside):
