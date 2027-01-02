@@ -250,7 +250,7 @@ Assets/
                              Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it, and Kit/Rim.cs around each
                              drawing of Art/, a figure of several drawings having one line around all of them,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
-                             name of the game until its first picture is there.
+                             name of the game until its first picture is there, and says that this takes longer the first time.
                              Pulse.cs measures once a second how the game runs, and F1 shows it on a small board
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
