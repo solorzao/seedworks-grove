@@ -9,10 +9,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/looks.yml"
-      - ".github/looks/**"
       - "templates/godot-game/Assets/Game/**"
       - "templates/scene/**"
       - "tools/godot_styles.cs"
+      - "tools/godot_settled.gd"
       - "tools/styles.py"
       - "tools/speed.py"
       - "catalog/pulse.json"
@@ -39,9 +39,6 @@ jobs:
           git config --global user.name "A machine of GitHub's"
           git config --global user.email "nobody@example.com"
           python tools/setup_computer.py --godot
-      - name: Two looks that ran at one picture a second here, as they were timed then  # on a machine that has just begun, as it was then. The step behind the next two has more
-        continue-on-error: true
-        run: python .github/looks/slow.py 20 "water " "pixel "
       - name: The studio's own example in every look, and how quickly each one runs here  # the table stands at the end of this step
         run: |
           rm dashboard/static/styles/*.webp
@@ -49,10 +46,6 @@ jobs:
       - name: Who works on this machine when nobody draws  # a time in the table counts only when other programs took less than a quarter of the processor
         if: ${{ !cancelled() }}
         run: top -l 2 -s 5 -n 12 -o cpu -stats pid,command,cpu,time
-      - name: Why they did  # a trial of about five minutes, and it goes when that is known
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: python .github/looks/slow.py
       - name: The pictures as text  # a session in the cloud can read this log, but may not fetch the files from GitHub's store
         if: ${{ !cancelled() }}
         run: python -c "import base64, glob; [print(name, base64.encodebytes(open(name, 'rb').read()).decode(), sep='\n') for name in sorted(glob.glob('dashboard/static/styles/*.webp'))]"

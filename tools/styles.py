@@ -65,6 +65,7 @@ ROUND, SAID, AT_WORK = MADE + "/drawing.json", MADE + "/drawing.txt", MADE + "/d
 NOBODY, CANNOT = "nobody is drawing it", "Godot could not draw it on this computer"
 ENOUGH, BEGINS = 2, 60  # so many styles of a picture with their whole view, and the person can be asked. Seconds in which a program begins on a busy computer
 READY = ".studio/styles"  # in the studio: the project that draws them
+OURS = {"godot_styles.cs": "StudioStyles.cs", "godot_words.gd": "StudioWords.gd", "godot_settled.gd": "StudioSettled.gd"}  # what lies in it besides the template, and its name there
 SAMPLES = STUDIO / "dashboard/static/styles"
 SCENE, SAMPLE, REAL = "scene", STUDIO / "templates/scene/sample", "real"
 STYLE, STAR = "Assets/STYLE.txt", "docs/star"
@@ -260,7 +261,7 @@ def _lay(to, scene=None):
     away = {godot_run.TEMPLATE / line for line in records.read_text(sketch / "AWAY.txt").splitlines() if line}
     shutil.copytree(godot_run.TEMPLATE, to, ignore=lambda folder, names: {name for name in names if Path(folder) / name in away} | set(godot_run.LEFT_OUT(folder, names)))
     shutil.copytree(sketch / "Assets", to / "Assets", dirs_exist_ok=True)
-    for name, into in (("godot_styles.cs", "StudioStyles.cs"), ("godot_words.gd", "StudioWords.gd")):
+    for name, into in OURS.items():
         shutil.copyfile(Path(__file__).resolve().parent / name, to / "Assets/Game" / into)
     if scene is not None:
         (to / "Assets/Game/StudioScene.cs").write_bytes(scene)
@@ -276,7 +277,7 @@ def _project(godot, scene=None):
     with records.locked(place, TURN):
         of = godot_run.sum_of(godot_run._program(godot), godot_run._prints(godot_run.TEMPLATE, godot_run._names(godot_run.TEMPLATE)),
                               godot_run._prints(godot_run.TEMPLATE.parent / "sketch", godot_run._names(godot_run.TEMPLATE.parent / "sketch")),
-                              godot_run._prints(Path(__file__).parent, ["godot_styles.cs", "godot_words.gd"]), hashlib.sha256(scene or b"").hexdigest())
+                              godot_run._prints(Path(__file__).parent, list(OURS)), hashlib.sha256(scene or b"").hexdigest())
         made = place / "made.txt"
         if not made.is_file() or made.read_text(encoding="utf-8") != of:
             shutil.rmtree(place, ignore_errors=True)
@@ -313,7 +314,7 @@ def draw(wanted, scene=None, tell=None, runs=None):
             return None if left else CLOSES + ear.lasts
         for some in starts.values():
             some.sort(key=lambda one: "timed" in one)  # what somebody waits for comes first
-            file.write_text(json.dumps(some + speed.jobs(some, ear.longest)), encoding="utf-8")
+            file.write_text(json.dumps(some + speed.jobs(some)), encoding="utf-8")
             left.update([one["to"] for one in some if one in pictures] or [None])  # None: it is only timed, and that has to come to its end
             ran = godot_run.run([*godot_run._screen(), godot, "--path", place / "game", "--log-file", Path(work) / "godot.log", "--audio-driver", "Dummy", "--disable-vsync",
                                  "--resolution", "320x180", "--fixed-fps", "60", "--script", "res://Assets/Game/StudioStyles.cs", "--", "--jobs=%s" % file],
@@ -605,7 +606,7 @@ def samples(only=()):
             return SAMPLES / ("%s-%s.webp" % (style, view))
         if style in fits(False):
             flat += jobs(data, style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
-            deep += [speed.job(one, speed.PATIENT) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
+            deep += [speed.job(one) for one in scene_jobs(style, VIEWS[:1], to) if style in fits(True)]
         else:
             deep += scene_jobs(style, VIEWS, to, SAMPLE_WIDE, SAMPLE_MOST)
     wrong = draw(flat, runs=runs[0]) if flat else []

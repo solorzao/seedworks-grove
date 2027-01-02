@@ -3,15 +3,15 @@
 Controls: none of its own. Principles: P5 (everything leaves evidence), P6 (the person decides: this only tells them).
 
 tools/styles.py draws a game in its styles. Behind the pictures it gives tools/godot_styles.cs one job more for each style (`jobs`): the same view runs for a
-second in a usual window, and nothing waits for the screen. That happens only where a graphics card draws, and the second begins when the card has made ready all
-that the look needs: the first pictures of a look can take it a hundred times as long as the later ones. An `Ear` hears what comes of it and adds what other
-programs took of the computer meanwhile, for by that and by the card a time counts or does not: the rule is the one of tools/pulse.py. `keep` lays it beside the
-pictures, .studio/styles/speed.json in the game, by picture and style:
+second in a usual window, and nothing waits for the screen. That happens only where a graphics card draws, and the second begins when the view runs as quickly as
+it will: tools/godot_settled.gd says when, and why one has to wait for that three seconds at least and twelve at most. An `Ear` hears what comes of it and adds what
+other programs took of the computer meanwhile, for by that and by the card a time counts or does not: the rule is the one of tools/pulse.py. `keep` lays it beside
+the pictures, .studio/styles/speed.json in the game, by picture and style:
 
-  {"scene": {"real": {"fps": 14.2, "window": [1920, 1080], "card": "...", "real_card": true, "computer": "...", "others": 3, "at": "2027-01-01T18:00:00Z"}}}
+  {"scene": {"real": {"fps": 14.2, "settled": 3.1, "window": [1920, 1080], "card": "...", "real_card": true, "computer": "...", "others": 3, "at": "2027-01-01T18:00:00Z"}}}
 
-`busy` stands there too when others took so much that the time counts for nothing, and `early` when the card was not ready in all the time that a look may take.
-`after` is how many seconds it needed until then. `known` finds what counts for a picture in a style, `said` has the words for the person, and `table` the same in
+`settled` is after how many seconds that second began, and one without it is from before there was that rule: it counts for nothing. `busy` stands there too when
+others took so much that the time does not count. `known` finds what counts for a picture in a style, `said` has the words for the person, and `table` the same in
 lines for an agent. From how many pictures a second on a look is smooth stands in catalog/pulse.json ("looks"), with the reason.
 
 Python stdlib only.
@@ -30,26 +30,27 @@ import weight  # noqa: E402
 NAME = "speed.json"
 FILE = ".studio/styles/" + NAME
 WINDOW = 1920  # points from left to right of a usual window
-LONGEST, PATIENT = 6, 20  # seconds that a look may take. Behind its pictures it takes one and a half, for the card has made ready then what it needs. And for the studio's own examples
-TIMES, BEGINS, ENDS = "@ times ", "@ begins ", "@ timed "  # what godot_styles.cs says: the seconds that all of it may take, and around each second that may be the one that counts
+MOST = 30  # seconds that a look may take, when all pictures are there: twelve until it runs as quickly as it will, the one that counts, and two slow pictures
+LATE = 5  # seconds until then are usual, and after more one reads it
+TIMES, BEGINS, ENDS = "@ times ", "@ begins ", "@ timed "  # what godot_styles.cs says: how many looks it will time, and before and behind the second that counts
 SCENE, GAME = BUILT = ("scene", "now")  # a scene, and the game itself. Every other picture is a drawing
 WHOLE = "whole"  # the view that is timed
 NO_CARD = "How quickly the looks run, nobody can say here: no graphics card draws, and the processor says nothing about one."
 NOT_YET = "How quickly the looks of this game run on this computer is not known: `show` measures it behind the pictures, where a graphics card draws."
 
 
-def job(whole, longest=LONGEST):
+def job(whole):
     """The order to time a look: that for its whole view, in a usual window. No picture comes of it."""
-    return dict(whole, timed=longest, wide=WINDOW)
+    return dict(whole, timed=True, wide=WINDOW)
 
 
-def jobs(pictures, longest=LONGEST):
+def jobs(pictures):
     """Behind these pictures: one for each style whose whole view is among them. One drawing says it for the others in that style, see `known`."""
     whole = {}
     for one in pictures:
         if not one.get("timed") and Path(one["to"]).stem.endswith("-" + WHOLE):
             whole.setdefault(of(one["to"])[1], one)
-    return [job(one, longest) for one in whole.values()]
+    return [job(one) for one in whole.values()]
 
 
 def of(file):
@@ -60,16 +61,16 @@ def of(file):
 
 class Ear:
     """Hears what Godot says while it times, and lays each time beside its pictures at once. Or into the list `into`, as (the file of the whole view, the time): so
-    the studio's own examples are timed, for which there is more time, and it is said who worked meanwhile."""
+    the studio's own examples are timed, and it is said who worked meanwhile."""
 
     def __init__(self, into=None):
-        self.into, self.longest, self._program, self._began = into, LONGEST if into is None else PATIENT, None, None
+        self.into, self._program, self._began = into, None, None
         self.lasts = 0  # the seconds that all of it may take, when the pictures are there
 
     def hear(self, line):
         if line.startswith(TIMES):
-            self.lasts = int(line[len(TIMES):])
-        elif line.startswith(BEGINS):  # also once more, when the card was not ready yet
+            self.lasts = MOST * int(line[len(TIMES):])
+        elif line.startswith(BEGINS):
             self._program = int(line[len(BEGINS):])
             self._began = pulse._clock(self._program)
         elif line.startswith(ENDS):
@@ -79,8 +80,7 @@ class Ear:
                 file = Path(its.pop("to"))
             except (ValueError, KeyError, TypeError):
                 return  # a line that is cut off
-            early = {} if its.pop("ready", True) else {"early": True}
-            one = {**its, "real_card": True, "at": fc._now(), **early, **pulse.beside(self._began, ended, brief=True)}
+            one = {**its, "real_card": True, "at": fc._now(), **pulse.beside(self._began, ended, brief=True)}
             if self.into is not None:
                 self.into.append((file, {**one, "busiest": pulse.busiest(self._began, ended)}))
             else:
@@ -108,8 +108,8 @@ def keep(picture, measured):
 
 
 def _counts(measured):
-    """Does this say how quickly a look runs? The rule of a game's own measurings: a real card, and a computer that did little else. And the card was ready for it."""
-    return pulse._tells(measured) and not measured.get("early") and pulse._number(measured.get("fps")) is not None
+    """Does this say how quickly a look runs? The rule of a game's own measurings: a real card, and a computer that did little else. And the look had settled."""
+    return pulse._tells(measured) and all(pulse._number(measured.get(one)) is not None for one in ("fps", "settled"))
 
 
 def known(its, picture, style):
@@ -172,9 +172,9 @@ def table(rows):
     of_all, wide = rows[-1][1], max(len(name) for name, _, _ in rows)
     lines = ["How quickly each look runs on this computer, in a window of %s. It is drawn by %s:" % (" x ".join(map(str, of_all.get("window") or ())), of_all.get("card") or "a card without a name")]
     for name, measured, picture in rows:
-        its, after = said(measured, picture), pulse._number(measured.get("after")) or 0
-        why = "the card was still making ready what it needs for it" if measured.get("early") else "other programs took %s %% of the processor meanwhile" % measured.get("others")
-        more = [words for words, told in (("the card needed %.1f seconds to get ready" % after, after > 1), ("who worked meanwhile: %s" % measured.get("busiest"), measured.get("busiest"))) if told]
+        its, after = said(measured, picture), pulse._number(measured.get("settled"))
+        why = "it was timed too early" if after is None else "other programs took %s %% of the processor meanwhile" % measured.get("others")
+        more = [words for words, told in (("so quickly only after %.1f seconds" % (after or 0), (after or 0) > LATE), ("who worked meanwhile: %s" % measured.get("busiest"), measured.get("busiest"))) if told]
         lines.append("  %-*s  %6.1f pictures a second  %s%s" % (wide, name, pulse._number(measured.get("fps")) or 0, its["says"].partition(":")[0] if its else
                                                                "It does not count: " + why, " (%s)" % "; ".join(more) if more else ""))
     return lines
