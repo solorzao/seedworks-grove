@@ -227,16 +227,17 @@ Photo piece(float of, float wide, mat2 turn, vec2 by, vec2 p, vec2 right, vec2 u
   vec2 x = turn * right, y = turn * up; vec3 spot = vec3(turn * p / wide + by, of);
   vec4 c = textureGrad(photos_seen, spot, x / wide, y / wide), f = textureGrad(photos_felt, spot, x / wide, y / wide); vec2 slope = f.xy * 2.0 - 1.0; slope = vec2(-slope.x, slope.y) / max(0.35, sqrt(max(0.0, 1.0 - dot(slope, slope))));
   return Photo(c.rgb * 4.0, c.a, vec2(dot(slope, x), dot(slope, y)), f.z * 2.0 - 1.0, f.w, 1.0); }
-Photo turned(float of, float wide, float i, float turns, vec2 p, vec2 right, vec2 up) { vec2 s = vec2(cos(i * turns), sin(i * turns)); return piece(of, wide, mat2(s, vec2(-s.y, s.x)), i * vec2(0.7549, 0.5698), p, right, up); }
+// turns: how far each piece is turned against the one beside it. 0: it is laid in rows, and goes on along them only. -1: boards and bark, along the grain only. -2: tiles, where each has its place: always the same piece
+Photo turned(float of, float wide, float i, float turns, vec2 p, vec2 right, vec2 up) { vec2 s = vec2(cos(i * max(turns, 0.0)), sin(i * max(turns, 0.0))); return piece(of, wide, mat2(s, vec2(-s.y, s.x)), i * vec2(turns < 0.0 ? 0.0 : 0.7549, turns == 0.0 ? 0.0 : 0.5698), p, right, up); }
 float wins(float a, float b, float w) { return w <= 0.0 ? 0.0 : w >= 1.0 ? 1.0 : smoothstep(-0.1, 0.1, 2.0 * w - 1.0 + b - a); } // no mean of two stones: what lies higher is seen, and what is left of the light and dark of a photograph is all of it
 // It lies there in pieces, and where two of them meet the higher grain lies on top: so nothing comes back in rows
 Photo strewn(float of, float wide, float turns, vec2 p, vec2 right, vec2 up) {
-  if (FEW) return turned(of, wide, 0.0, turns, p, right, up);
-  float k = both(p / wide * 0.45 + of * 5.3 + wide, right / wide * 0.45, up / wide * 0.45).g * 8.0, i = floor(k), w = clamp((k - i - 0.25) * 2.0, 0.0, 1.0);
+  if (FEW || turns < -1.5) return turned(of, wide, 0.0, turns, p, right, up);
+  vec2 large = vec2(turns < 0.0 ? 0.0 : 0.45, 0.45) / wide; float k = both(p * large + of * 5.3 + wide, right * large, up * large).g * 8.0, i = floor(k), w = clamp((k - i - 0.25) * 2.0, 0.0, 1.0);
   if (w <= 0.0) return turned(of, wide, i, turns, p, right, up); Photo b = turned(of, wide, i + 1.0, turns, p, right, up); if (w >= 1.0) return b;
   Photo a = turned(of, wide, i, turns, p, right, up); return mixed(a, b, wins(a.high, b.high, w)); }
 // As large as it is, and from some steps away another one of it that shows much more, or the same seven times as large: from there one sees no grain, and still no slope is even.
-// again: how strongly it counts. turns: 0 for what is laid in rows
+// again: how strongly it counts
 Photo photo(float of, float from_far, float much, float again, float turns, vec2 p, vec2 right, vec2 up) {
   if (of < 0.0 || much < 0.01) return unworn();
   float wide = METRES[int(of)], more = from_far < 0.0 ? wide * 7.0 : METRES[int(from_far)], px = max(length(right), length(up)), near = seen(wide * 0.12, px), away = again * mix(from_far < 0.0 || FEW ? 0.0 : 0.4, 1.0, smoothstep(0.008, 0.04, px)) * seen(more * 0.2, px); Photo a = unworn();
@@ -276,20 +277,21 @@ float meets(inout Photo on, Photo next, float w) {
         /// <summary>In the shader of what is made, before it asks what a surface is. Where there is a photograph of it, the small things in the paint are left out as if one saw them from far away.</summary>
         internal static string Things { get { return Any ? Thing : "  const float painted = 1.0;\n"; } }
         private const string Thing = @"
-  float of_ = -1.0, turns_ = 0.0, again_ = 0.0; vec3 dx_ = dFdx(onto), dy_ = dFdy(onto); bool flat_lies = f.y > max(f.x, f.z) + 0.03;
+  float of_ = -1.0, turns_ = 0.0; vec3 dx_ = dFdx(onto), dy_ = dFdy(onto); bool flat_lies = f.y > max(f.x, f.z) + 0.03;
   vec3 row_ = !flat_lies && f.x > f.z + 0.03 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sink_ = flat_lies ? vec3(0.0, 0.0, -1.0) : vec3(0.0, -1.0, 0.0); // which way a row goes, and which way down: a picture has its rows from the top
-  if (what == 1.0) { of_ = PLASTER; turns_ = 2.4; again_ = 0.6; }
+  if (what == 1.0) { of_ = PLASTER; turns_ = 2.4; }
   else if (what == 2.0 && grown > 0.0) of_ = STONE;
-  else if (what == 3.0) { of_ = TILES; row_ = vec3(0.0, 0.0, 1.0); sink_ = vec3(sign(-(dFdx(there.y) * dx_.x + dFdy(there.y) * dy_.x) + 1e-9), 0.0, 0.0); }
-  else if (what == 4.0 || what == 16.0) { of_ = PLANKS; float way_ = grown > 3.0 ? grown - 3.0 : grown;
+  else if (what == 3.0) { of_ = TILES; turns_ = -2.0; row_ = vec3(0.0, 0.0, 1.0); sink_ = vec3(sign(-(dFdx(there.y) * dx_.x + dFdy(there.y) * dy_.x) + 1e-9), 0.0, 0.0); }
+  else if (what == 4.0 || what == 16.0) { of_ = PLANKS; turns_ = -1.0; float way_ = grown > 3.0 ? grown - 3.0 : grown;
     if (way_ == 1.0) { sink_ = vec3(1.0, 0.0, 0.0); row_ = f.y > f.z + 0.03 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); } else if (way_ == 3.0) { sink_ = vec3(0.0, 0.0, 1.0); row_ = f.y > f.x + 0.03 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0); }
     else { sink_ = vec3(0.0, 1.0, 0.0); row_ = f.x > f.z + 0.03 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); } }
   vec2 spot_ = vec2(dot(onto, row_), dot(onto, sink_)), aside_ = vec2(dot(dx_, row_), dot(dx_, sink_)), over_ = vec2(dot(dy_, row_), dot(dy_, sink_));
-  if (what == 15.0) { of_ = BARK; spot_ = vec2(atan(onto.x, onto.z) * 0.31831, -onto.y * 1.6); aside_ = dFdx(spot_); over_ = dFdy(spot_); aside_.x -= 2.0 * round(aside_.x * 0.5); over_.x -= 2.0 * round(over_.x * 0.5); } // once around it, and no seam where it meets itself
+  if (what == 15.0) { of_ = BARK; turns_ = -1.0; spot_ = vec2(atan(onto.x, onto.z) * 0.31831, -onto.y * 1.6); aside_ = dFdx(spot_); over_ = dFdy(spot_); aside_.x -= 2.0 * round(aside_.x * 0.5); over_.x -= 2.0 * round(over_.x * 0.5); } // once around it, and no seam where it meets itself
   Photo on; if (what == 17.0) on = photo_around(ROCK, -1.0, 1.0, onto + vec3(root.x, 0.0, root.y) * 0.37, f, dx_, dy_); // a stone as one finds it has no rows
-  else on = photo(of_, -1.0, 1.0, again_, turns_, spot_ + fract(root * vec2(0.37, 0.61)) * 7.0, aside_, over_); if (leaps) on.rise = vec2(0.0);
+  else on = photo(of_, -1.0, 1.0, 0.0, turns_, spot_ + fract(root * vec2(0.37, 0.61)) * 7.0, aside_, over_); if (leaps) on.rise = vec2(0.0);
   if (what == 16.0) on.there = 0.0; // boards with paint on them are painted, and one feels the wood below it (Bared)
-  float painted = 1.0 - on.there; px = mix(px, 10.0, on.there); fine *= painted; if (what == 2.0 || what == 3.0) wide += (0.5 - on.high) * 0.25 * on.there; // moss sits where it is deep
+  float painted = 1.0 - on.there; if (what != 1.0) px = mix(px, 10.0, on.there); fine *= painted; // plaster keeps its hair cracks
+  if (what == 2.0 || what == 3.0) wide += (0.5 - on.high) * 0.25 * on.there; // moss sits where it is deep
 ";
 
         /// <summary>Boards with paint on them: the light and dark of bare wood is seen where the paint is off.</summary>
