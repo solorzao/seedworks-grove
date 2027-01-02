@@ -637,6 +637,12 @@ class TheServerTests(TellBase):
         self.assertEqual(started, [[tool, "fetch"], [tool, "fetch"], [tool, "drop"]])
         self.assertEqual([(e["actor"], e["control"], e["data"]) for e in fc.read_log()[0] if e["type"] == "photos.set"], [("human", "C19", {"on": True}), ("human", "C19", {"on": False})])
 
+    def test_a_server_asks_the_library_that_the_page_names_whatever_its_starter_has_set(self):
+        """STUDIO_PHOTOS_FROM is for these tests. In a server it would let any program on this computer answer in the name of Poly Haven."""
+        with mock.patch.dict(os.environ, STUDIO_PHOTOS_FROM="http://127.0.0.1:99"):
+            server.main(["--try"])
+            self.assertNotIn("STUDIO_PHOTOS_FROM", os.environ)
+
 
 class TheGuardTests(ShellCase):
     def test_no_agent_fetches_or_deletes_any_or_says_where_they_come_from(self):

@@ -250,6 +250,13 @@ class TheirsTests(SwitchBase):
         fc.emit("plans.set", "x", actor="human", data={"at_once": "yes"})
         self.assertIsNone(running.plans_at_once())
 
+    def test_no_switch_of_the_persons_can_be_written_into_the_log_by_hand(self):
+        """Each has one tool that writes it, on the person's own word. A line that somebody makes up with `emit` would count like theirs."""
+        for kind in ("wishes.set", "awake.set", "photos.set", "numbers.set", "calls.set", "quiet.set", "pulse.for", "pulse.measured"):
+            code, _, err = self.call(studio_events._cli, ["emit", "--type", kind, "--actor", "human", "--summary", "x", "--data", '{"on": true}'])
+            self.assertEqual((code, "`emit` never does" in err), (2, True), kind)
+        self.assertFalse(running.photos())
+
     def test_their_word_in_a_conversation_stands_in_the_log_and_waits_to_be_saved(self):
         self.assertEqual(self.call(running.main, ["plans", "at-once"])[0], 0)
         self.assertEqual(self.call(running.main, ["plans", "at-once"])[0], 0)
