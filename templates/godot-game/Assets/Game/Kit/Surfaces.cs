@@ -33,7 +33,7 @@ namespace Game.Runtime
         private void Remember(Vector3 at, Color color)
         {
             Made what = Is != Made.Guessed ? Is : Guess(color); at -= _foot;
-            bool wall = what != Made.Stone || Is == Made.Stone || Near(color, Space.Stone); // a wall has the colour of the kit's stone. Everything else that is grey stays painted: it may be a sail
+            bool wall = what != Made.Stone || Is == Made.Stone || Near(color, Space.Stone); // a wall has the colour of the kit's stone. Everything else that is grey stays painted
             if (wall) Photos.Used |= 1 << (int)what;
             _made.Add(at.X); _made.Add(at.Y); _made.Add(at.Z); _made.Add((int)what + (what == Made.Cloth && Who != null ? 0.5f : wall ? 0.1f * _grain : 0f)); // half: somebody wears it
             if (_hang is not Vector4 hang) return;

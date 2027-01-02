@@ -16,7 +16,7 @@ Make a small game of a person's idea, quick but whole, in the look they chose: t
    - `<copy>/Assets/ASSUMED.txt`: what you chose that nobody has said (who, why, the end), five lines at most.
    - Be generous: what looks like touching counts. In three dimensions they stay flat, or walk on a `Land` (`space`, `land`).
 3. **Try it**: `python tools/sketch.py try <copy>` (`timeout: 600000`). Three stand-ins play twenty rounds each: clumsy, fair, good. The good one is clearly better, in points or wins, the clumsy one sometimes fails. Three changes of numbers at most.
-4. **The picture**: only now `python tools/drafts.py chosen <game> --wait 240` (`timeout: 300000`): the picture they clicked, or the suggested one, and their words about it, which count more. `python tools/drafts.py show <game> a` draws it. It lays the style into the copy: paint plainly, the kit does the rest. Of `docs/drafts/scene.cs` take `Begin` and `Live` for your view, without `StudioStyles`, and skip step 5.
+4. **The picture**: only now `python tools/drafts.py chosen <game> --wait 240` (`timeout: 300000`): the picture they clicked, or the suggested one, and their words about it, which count more. `python tools/drafts.py show <game> a` draws it. It lays style and photographs into the copy (you fetch none): paint plainly, the kit does the rest. Of `docs/drafts/scene.cs` take `Begin` and `Live` for your view, without `StudioStyles`, and skip step 5.
 5. **Cut it up**: each thing that moves or comes again, out of the picture's own text into a file in `Assets/Art/`, with its colours, by one short script, kept nowhere (`encoding="utf-8"`). Its groups have ids; beyond the right edge is the second pose of what one steers. Sky and ground stay whole, with `viewBox="0 0 960 540"`. The pictures of the dot game go.
 6. **View, words and sounds at one go**: `Assets/Game/SketchView.cs`. Things stand where the rules have them, houses and trees differ, and what one steers, wants and fears can be told apart at a glance.
    - All that moves is alive: it leans, squashes, sways, glints. What one does is seen and heard at once.
@@ -29,7 +29,7 @@ Make a small game of a person's idea, quick but whole, in the look they chose: t
 8. **Look at it**, three times at most, never two at once:
    - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it: are the words there, is it the picture they chose?
    - The last one without `--ticks`, unless the first took longer than three minutes: nine moments, into the next round, and the film they see first. One is enough: after a change the studio makes a new one itself.
-   - Mend at one go what cannot be played to the end or read, or looks broken. Then once more. What is only not beautiful yet goes into your answer: the real game does it right.
+   - Mend at one go what cannot be played to the end or read, or looks broken. Then once more. What is only not beautiful yet goes into your answer.
    - After a change of the rules first `try` again: it writes the round anew.
 9. **Hand it over**: Assumptions true? Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
 

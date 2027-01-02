@@ -3,6 +3,17 @@
 For whoever makes games with it. Each line is something that you get, the newest first. When there is a newer studio, your dashboard
 shows you the lines that yours does not have yet. How a newer one comes to you stands in [README.md](README.md), under "A place of your own".
 
+## 2 January 2027
+
+- Real rock and real ground for the realistic look: photographs from the free library Poly Haven. Off until you switch them on. Then the studio fetches about 50 MB, once.
+- A wood at dusk is a wood now, in the realistic look: trees with real branches, needles on the ground, mist in the valley, and lamps that are small and bright.
+- You play the first piece of your game sooner, for it is small now. The plan says what comes first, when you can play it, and what comes after.
+- When a piece of your game is sent back, mending begins within a minute. A mistake in what it is checked by is found before anybody builds by it.
+- Your page speaks of pieces and wishes and calls each by its name, not by a number. Long lists show what is newest, and the rest with one click.
+- Whether a look runs smoothly on your computer is measured once it has settled. Watercolour and pixel art had been called too much for some computers that draw them well.
+- Would your drawn game look good as real as it gets? Your page shows an example, one click asks for a scene of your own game, and you decide when you have seen it.
+- A game that keeps only a little more memory every minute is noticed as well, before anybody plays it for an hour.
+
 ## 1 January 2027
 
 - Say in your idea how your game should look, such as "as real as it gets" or "like a comic", and the very first sketch that you play looks like that already.
