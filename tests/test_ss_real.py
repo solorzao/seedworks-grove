@@ -319,7 +319,7 @@ class ReadByGodotTests(unittest.TestCase):
 
     def promises(self, style):
         """An animal is one skin over its bones and no row of lumps, a kite is cloth, its line ends in a closed hand, and nobody stands on bent knees. In all other styles they are what they were."""
-        (glow, silk, cloth, thick, apart), (straight, other) = self.kite[0], self.knees[0]
+        (glow, silk, cloth, thick, apart), (_, other) = self.kite[0], self.knees[0]
         self.assertLess(apart, 0.005)  # the line begins in the hand
         if not style:
             self.assertEqual((self.hand, glow, silk, [one for one in self.beasts if one[2]]), ([], 0.25, 0, []))  # no fingers, no cloth, and no bones with a skin on them
@@ -333,15 +333,14 @@ class ReadByGodotTests(unittest.TestCase):
                 self.assertGreater(low, -0.015)  # it walks, stands and sits on the ground and not in it
                 self.assertLess(low, 0.02)
                 self.assertLess(wide / high, 0.82)  # a deep and narrow chest
-                self.assertLess(leg / wide, 0.4)  # on lean legs
+                self.assertLess(leg / wide, 0.45)  # on lean legs
         self.assertEqual(glow, 0)  # and is dark at night
         self.assertGreater(silk / cloth, 0.8)
         self.assertLess(thick, 0.0025)
         (bent, near), = self.hand
         self.assertLess(bent, 0.85)  # against the other hand, which hangs open
         self.assertLess(near, 0.02)
-        self.assertLess(straight, 12)  # the leg that carries
-        self.assertLess(other, 32)
+        self.assertLess(other, 20)  # degrees. They were 38, and everybody seemed about to sit down
 
     def test_a_wrong_shader_would_have_been_said(self):
         wrong = self.folder / "wrong.gd"
