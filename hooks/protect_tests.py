@@ -68,6 +68,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   all, and by nobody while the studio works by itself: one line sends the next fetch to another place.
 - C5/C3: for the builder, deny writes inside a game's tests/, SimTests/, Assets/Tests/ or docs/
   directory, and to the directory itself.
+- C5: for qa, deny writes in the Assets/ of a ticket's copy to all that the builder may write there. The builder's next save would take it in as
+  the builder's own work, and qa would say yes to code that it has written itself. In a game of its own that it copied it may change what it likes.
 - C5: for the builder, deny writes to any file that says how the tests are built, in any folder:
   *.csproj, *.props, *.targets, *.rsp, *.user, global.json and nuget.config. MSBuild takes
   Directory.Build.props and the like from the folders above SimTests/, and one of them can swap

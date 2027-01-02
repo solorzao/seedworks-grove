@@ -584,6 +584,7 @@ class NoTests(Beside):
         self.assertIn("1. qa: the horn is heard too late\n", said)
         self.assertIn("This was said before that, and who said it has not looked since whether it is mended:\n  reviewer: %s\n" % self.FOUND, said)
         self.assertNotIn(self.SEEN, said, "qa has looked again since")
+        self.assertNotIn(self.FOUND, self.points(), "the builder has mended that already, or it would not have handed it over")
         self.assertIn("A reviewer has read it as it was saved in %s, so a reviewer looks at all that has changed since then." % second, said)
         self.assertIn("To see it:  git diff %s %s -- " % (second, third), said)
         # a verdict about an older save that comes last is no verdict about the newer one
