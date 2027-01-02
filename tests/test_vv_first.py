@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import unittest
 from unittest import mock
 
@@ -13,9 +14,12 @@ from studio_case import REPO, Base
 import factory_common as fc
 import grow
 import test_p_page_cards as cards
+import test_p_whats_next
+import test_vv_flow
 import older
 import records
 import request
+import sketch
 import ticket as ticket_tool
 import weight
 import whats_next
@@ -85,6 +89,15 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(self.size("- [ ] キツネは夜の村を歩いてランプに火をともす。")[0], 1)
         self.assertGreater(self.size("- [ ] キツネは夜の村を歩いてランプに火をともす。")[1], 6)
 
+    def test_a_long_line_counts_once_for_each_forty_words(self):
+        """"It looks like the picture" had 75 words and nine things in it, and one more line would still have been allowed (pass1)."""
+        for words, counted in ((1, 1), (40, 1), (41, 2), (80, 2), (81, 3)):
+            with self.subTest(words):
+                self.assertEqual(self.size("- [ ] " + "word " * words), (counted, words))
+        self.assertEqual(self.size("- [ ] %s\n      %s\n- [ ] It digs." % ("word " * 30, "more " * 11)), (3, 43), "it goes on in the next line")
+        self.assertEqual(self.size("- [ ] %s\n\n  %s" % ("word " * 30, "more " * 11)), (2, 41), "and behind an empty one")
+        self.assertEqual(self.size("%sholds:\n- it walks" % ("word " * 60)), (1, 63), "what only leads to a list promises nothing, however long")
+
     def test_the_pieces_of_a_game_that_came_soon_fit_and_the_ones_that_took_hours_do_not(self):
         fits = lambda n, words: ticket_tool._fits((n, words))  # noqa: E731
         self.assertTrue(fits(MOST, WORDS) and fits(9, 325) and fits(4, 107))
@@ -100,7 +113,7 @@ class LimitTests(ToolCase):
         self.assertEqual(self.log()[-1]["data"], {"title": "A piece", "from": "backlog", "to": "ready", "promises": MOST, "words": 400})
 
     def test_one_that_is_too_large_is_refused_in_plain_words(self):
-        for tid, lines, size in (("T-0001", promises(MOST + 13), (23, 115)), ("T-0002", promises(3, 150), (3, 450))):
+        for tid, lines, size in (("T-0001", promises(MOST + 13), (23, 115)), ("T-0002", promises(11, 40), (11, 440)), ("T-0003", promises(3, 150), (12, 450))):
             with self.subTest(size):
                 self.piece(lines)
                 before = self.path(tid).read_bytes()
@@ -108,8 +121,8 @@ class LimitTests(ToolCase):
                 self.assertEqual((code, out, self.path(tid).read_bytes()), (1, "", before))
                 self.assertTrue(err.startswith("BLOCKED [C1] C1 ticket contract (P4): %s is too large for one piece: it promises %d things in %d words, and there is room for "
                                                "%d in %d. That is work for at least %d pieces" % (tid, *size, MOST, WORDS, 3 if size[0] == 23 else 2)), err)
-                for said in ("yours to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
-                             "python tools/ticket.py move --project-dir %s %s ready --whole" % (fc.typed(self.game), tid), "## Notes"):
+                for said in ("the tech lead's to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
+                             "python tools/ticket.py move --project-dir %s %s ready --whole" % (fc.typed(self.game), tid), "## Notes", "A line counts once for each 40 words"):
                     self.assertIn(said, err)
                 e = self.log()[-1]
                 self.assertEqual((e["type"], e["control"], e["ticket"], e["data"]), ("control.blocked", "C1", tid, {"promises": size[0], "words": size[1], "to": "ready"}))
@@ -136,6 +149,16 @@ class LimitTests(ToolCase):
             self.assertEqual((code, self.meta()["stage"]), (1, "ready"))
             self.assertIn("T-0001 is too large for one piece, for it has grown since it went to ready: it promises 15 things", err)
         self.assertIn("(15 promises in 75 words: too much for one piece)", self.run_tool("list")[1])
+
+    def test_the_list_says_the_size_of_each_that_waits(self):
+        """Two who cut a plan asked the code for it: the page tells them where the middle lies, and no tool told them where they stand."""
+        self.piece(promises(6))
+        self.piece(promises(30), kind="playtest")
+        self.piece([])
+        self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   A piece (6 promises in 30 words)\nT-0002  backlog   A piece\nT-0003  backlog   A piece\n")
+        for stage in ("ready", "building"):
+            self.run_tool("move", "T-0001", stage)
+        self.assertIn("T-0001  building  A piece\n", self.run_tool("list")[1], "its builder has it in front of them")
 
     def test_a_stage_that_was_only_written_by_hand_has_never_been_counted(self):
         self.piece(promises(MOST + 1))
@@ -210,6 +233,20 @@ class WholeTests(ToolCase):
                 self.assertEqual((code, out, self.meta().get("whole")), (1, "", None))
                 self.assertIn("T-0001 was not moved: --whole ", err)
 
+    def test_it_is_the_tech_leads_word(self):
+        """A piece that the person's words beside their yes had made too large was waved through by the conversation that builds, with the reason that the page calls none."""
+        self.piece(promises(MOST + 1))
+        before = self.path().read_bytes()
+        for role, said in ((None, "is the tech lead's to say. Start the `tech-lead` agent"), ("qa", "is the tech lead's to say"), ("builder", "BLOCKED [C12]")):
+            with self.subTest(role):
+                code, _, err = self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", **({"STUDIO_ROLE": role} if role else {}))
+                self.assertEqual((code, self.path().read_bytes()), (1, before))
+                self.assertIn(said, err)
+        self.assertIn("words: too much for one piece)", self.run_tool("list")[1])
+        self.assertEqual(self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", STUDIO_ROLE="tech-lead")[0], 0)
+        self.assertEqual(self.meta()["whole"], WHY)
+        self.assertIn("words, whole: %s)" % WHY, self.run_tool("list")[1], "the page says to cut what the list calls too large")
+
     def test_nobody_reads_a_reason_for_what_is_small(self):
         self.piece(promises(MOST + 1))
         self.run_tool("move", "T-0001", "ready", "--whole", WHY)
@@ -229,6 +266,13 @@ class WrittenByToolsTests(ToolCase):
     def plan(self, *outcomes):
         wanted = [{"outcome": "word " * words, "check": "sim-test", "evidence": "a test"} for words in outcomes]
         return request._ticket_plan("R-0001", {"goal": "The bounce shows", "ruled_out": [], "done_when": wanted})
+
+    def test_what_is_left_over_goes_on_however_much_it_is(self):
+        """The conversation lands the piece, and nobody types `--whole` there: the tool gives the reason itself."""
+        self.piece(promises(2))
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            there = ticket_tool.leave_over(self.game, "T-0001", ["Lamp %d is too bright" % n for n in range(MOST + 2)])
+        self.assertEqual((self.meta(there)["stage"], self.meta(there)["whole"][:26]), ("ready", "These are the small things"))
 
     def test_a_request_becomes_tickets_that_leave_the_tech_lead_room(self):
         for outcomes, shared in (([40] * 3, [3]), ([40] * 4, [2, 2]), ([40] * 5, [3, 2]), ([100] * 3, [2, 1]), ([200] * 2, [1, 1]), ([500], [1]), ([], [])):
@@ -251,8 +295,10 @@ class WrittenByToolsTests(ToolCase):
         with mock.patch.object(weight, "due", lambda game: found), mock.patch.object(weight, "_where_it_grows", lambda one: "word " * 50):
             tid = weight.mend(self.game)
         self.assertEqual(self.meta(tid)["stage"], "ready")
-        self.assertEqual(self.log()[-1]["data"]["promises"], MOST)
-        self.assertEqual(len([e for e in self.log() if e["type"] == "pulse.mending"][0]["data"]["numbers"]), MOST - 2, "the others are not named, so they come next")
+        self.assertIn(self.log()[-1]["data"]["promises"], (MOST - 1, MOST))
+        named = list([e for e in self.log() if e["type"] == "pulse.mending"][0]["data"]["numbers"])
+        self.assertEqual(named, [one["what"] for one in found][:len(named)], "the others are not named, so they come next")
+        self.assertGreaterEqual(len(named), MOST // 2)
 
     def test_kinds_that_nobody_builds_from_a_list_have_no_limit(self):
         for kind in ticket_tool.NOT_BUILT:
@@ -274,6 +320,144 @@ class WrittenByToolsTests(ToolCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
+class GoneTests(ToolCase):
+    """The sketch was made and played, and its copy is not on this computer. `show` said that there is none, and two plans were cut without a look at it."""
+
+    def git(self, *words):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=", *words], cwd=self.game.parent, check=True, capture_output=True, text=True).stdout.strip()
+
+    def shown(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(sketch.show(self.game), 0)
+        return out.getvalue()
+
+    def played(self, commit):
+        tid = self.piece(["- [ ] It is whole"], kind=ticket_tool.SKETCH_KIND)
+        self.path(tid).write_text(records.set_front_matter(records.read_text(self.path(tid)), "stage", "done"), encoding="utf-8", newline="\n")
+        fc.emit("ticket.saved", "saved", project="demo", ticket=tid, data={"commit": commit})
+
+    def test_it_says_how_its_files_are_read(self):
+        self.assertEqual(self.shown(), "There is no sketch of this game.\n")
+        self.git("init", "-q")
+        for name, text in (("Assets/Sim/Sketch.cs", "// the rules"), ("Assets/Game/SketchView.cs", "// the view"), ("Assets/ABOUT.txt", "Keys")):
+            (self.game / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.game / name).write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a sketch to play")
+        self.played(self.git("rev-parse", "HEAD"))
+        for its_own in (True, False):  # a game with a repository of its own, and one that lies in the studio's
+            with self.subTest(its_own=its_own), mock.patch.object(fc, "studio_root", lambda start=None: self.root if its_own else self.game.parent):
+                said = self.shown().splitlines()
+                self.assertEqual(said[0], "T-0001, the sketch, was made and played, and its copy is not here. These print its files as they were last saved:")
+                self.assertEqual([line.rpartition("/")[2] for line in said[1:-1]], ["Sketch.cs", "SketchView.cs", "ABOUT.txt"], "only what it has")
+                self.assertEqual([" -C " in line for line in said[1:-1]], [its_own] * 3)
+                self.assertEqual([self.git(*line.split()[1:]) for line in said[1:-1]], ["// the rules", "// the view", "Keys"], "each line does what it says")
+
+    def test_when_git_does_not_have_it_either_it_says_what_may_bring_it(self):
+        for commit in ("0" * 40, "--all", None):
+            with self.subTest(commit):
+                self.played(commit)
+                said = self.shown()
+                self.assertIn("its copy is not here. When another computer has carried it to GitHub, this brings it:  python tools/carry.py fetch --project-dir", said)
+                self.assertNotIn("git show", said)
+                self.assertNotIn("There is no sketch", said)
+
+
+class TooLateTests(test_vv_flow.Beside):
+    """Several agents are at work on a piece at once. What one of them does can come too late, and then it undid what was decided meanwhile (C12, P6)."""
+    PROMISES, handed_over, says = (getattr(test_vv_flow.LeftOverTests, name) for name in ("PROMISES", "handed_over", "says"))
+
+    def moves(self, stage, role=None, *more):
+        """(exit code, what was said) of `ticket.py move` of T-0001 by whoever has this role."""
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": role} if role else {}), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            return ticket_tool.main(["move", "--project-dir", str(self.game), "T-0001", stage, *more]), said.getvalue()
+
+    def meta(self):
+        return records.split_front_matter(records.read_text(self.game / "tickets" / "T-0001.md"))[0]
+
+    def sent_back_and_mended(self):
+        """The reviewer says no while qa still looks. The builder mends that and hands it over again."""
+        copy = self.handed_over()
+        self.assertEqual(self.says("reviewer", "review verdict: changes requested", findings="the ball is blue and not red")[0], 0)
+        self.assertEqual(self.moves("building", "builder")[0], 0)
+        test_vv_flow.write(copy, {"Assets/Sim/Rules.cs": "class Rules { int red; }\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: the ball is red", role="builder")
+
+    def test_what_they_have_given_up_stays_given_up_while_agents_are_at_it(self):
+        """The builder's next move took it back, or that of qa, without a word, and the piece that the person did not want landed."""
+        self.sent_back_and_mended()
+        self.move("T-0001", "blocked", give_up=True)
+        before = (self.game / "tickets" / "T-0001.md").read_bytes()
+        for role, stage in (("builder", "building"), ("builder", "review"), ("builder", "blocked"), ("qa", "building"), ("qa", "qa"), ("tech-lead", "ready"), ("reviewer", "done")):
+            with self.subTest(role=role, stage=stage):
+                code, said = self.moves(stage, role)
+                self.assertEqual((code, (self.game / "tickets" / "T-0001.md").read_bytes()), (1, before), said)
+                self.assertIn("BLOCKED [C12] C12 worktree isolation (P6): the person has given T-0001 up, so nothing of it goes on. End your work now", said)
+                last = fc.read_log()[0][-1]
+                self.assertEqual((last["type"], last["control"], last["actor"], last["ticket"]), ("control.blocked", "C12", role, "T-0001"))
+        self.no("verify", "T-0001", role="qa")
+        self.no("land", "T-0001")
+        self.assertEqual(self.moves("building"), (0, "T-0001: blocked -> building (not given up any more)\n"), "they want it after all, and say so")
+        self.assertEqual(self.moves("review", "builder")[0], 0)
+
+    def test_what_was_landing_at_that_moment_is_in_the_game(self):
+        """`finish` says so: else the ticket would stay open for ever, with its work in the game."""
+        self.handed_over()
+        self.move("T-0001", "blocked", give_up=True)
+        with mock.patch.object(fc, "not_the_person", return_value="the studio works by itself"):
+            self.assertEqual(self.moves("review")[0], 1)
+            self.assertEqual(self.moves("done")[0], 0)
+
+    def test_a_no_about_an_older_save_does_not_send_the_mended_piece_back(self):
+        """qa was in a long command meanwhile. Its no counted for what was there by then, and cost a whole round for a point that was mended."""
+        self.sent_back_and_mended()
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="the lamp never goes out")[0], 0, "while it is being mended, its builder hears of it")
+        test_vv_flow.write(self.copy_of("T-0001"), {"Assets/Sim/Lamp.cs": "class Lamp { }\n"})
+        self.yes("save", "T-0001", "-m", "T-0001: the lamp goes out", role="builder")
+        self.assertEqual(self.moves("review", "builder")[0], 0)
+        for what, (code, said) in (("the note", self.says("qa", "QA verdict: no", findings="the ball is blue", small="none")), ("the move", self.moves("building", "qa"))):
+            with self.subTest(what):
+                self.assertEqual((code, "T-0001 was handed over again since you looked at it" in said), (1, True), said)
+                self.assertIn("python tools/worktree.py points --project-dir", said)
+        self.assertEqual(self.meta()["stage"], "review")
+        self.assertNotIn("T-0001", whats_next._unmended("pong"), "nobody is sent to mend it")
+        self.assertEqual(self.moves("qa", "qa")[0], 0)
+        self.assertEqual(self.says("qa", "QA verdict: no", findings="the ball is blue at night", small="none")[0], 0, "it looks at this one, and its point holds")
+        self.assertEqual(self.moves("building", "qa")[0], 0)
+
+
+class WhoIsNamedTests(test_p_whats_next.NextBase):
+    """The list of what goes on sends nobody to work that a tool refuses, and ends whoever is at work for nothing."""
+
+    def test_who_is_at_work_on_what_was_given_up_is_ended(self):
+        self.ticket("T-0001", "blocked", given_up=True)
+        self.ticket("T-0002", "blocked")
+        view = self.view()
+        view["studio"].update(unsaved=1, taken_out=0)
+        view["working"] = [{"project": "demo", "role": role, "ticket": tid, "quiet": False, "since": ""} for role, tid in (("builder", "T-0001"), ("qa", "T-0001"), ("builder", "T-0002"))]
+        how = whats_next.items(view)["now"][0]["how"]
+        self.assertIn(". They have given T-0001 up: end the builder agent that is at work on it. They have given T-0001 up: end the qa agent that is at work on it", how)
+        self.assertNotIn("T-0002", how)
+
+    def test_one_that_has_grown_too_large_goes_to_the_tech_lead(self):
+        """It was named to be built. Its copy and perhaps its tests were made, and then the move to `building` refused it."""
+        self.slice()
+        for n in (1, 2):
+            tid = ticket_tool.new_ticket(self.game, "Piece %d" % n, acceptance=promises(MOST), out_of_scope=["- Sound."])
+            self.assertEqual(self.call(ticket_tool.move_ticket, self.game, tid, "ready")[0], 0)
+        path = self.game / "tickets" / "T-0001.md"
+        path.write_text(ticket_tool.fill_section(records.read_text(path), "Acceptance criteria", promises(MOST + 3)), encoding="utf-8", newline="\n")
+
+        def named():
+            return {one["kind"]: one["ids"] for one in self.items()["now"] if one["kind"] in ("build", "sort")}
+        self.assertEqual(named(), {"build": ["T-0002"], "sort": ["T-0001"]})
+        self.assertEqual(self.one("sort")["text"], 'Cut the piece "Piece 1" into smaller ones')
+        self.assertIn("The tech-lead agent, in the background, for T-0001 of ", self.one("sort")["how"])
+        self.assertEqual(self.call(ticket_tool.move_ticket, self.game, "T-0001", "ready", whole=WHY)[0], 0)
+        self.assertEqual(named(), {"build": ["T-0001", "T-0002"]}, "the tech lead has said why it stays whole")
+
+
 class CardTests(unittest.TestCase):
     """The plan's card stays one look, with a dozen small pieces as with three, and says why one of them is large."""
 
@@ -352,7 +536,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("The move to `ready` refuses more than %d promises or %d words" % (MOST, WORDS), cut)
         self.assertIn("five to nine promises in 150 to 350 words", cut)
         self.assertTrue(9 < MOST and 350 < WORDS)
-        for piece in ("Its Acceptance criteria, ten at most", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
+        for piece in ("Its Acceptance criteria, ten at most", "`python tools/ticket.py list --project-dir <game>` says the size of each: look there after every change", "what was not beautiful yet against the tickets", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
                       "Nothing gets lost to make a ticket smaller", '`--whole "<why, in a sentence>"` behind `ready`'):
             self.assertIn(piece, cut)
 

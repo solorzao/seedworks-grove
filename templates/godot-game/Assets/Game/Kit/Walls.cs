@@ -11,10 +11,14 @@ using Godot;
 namespace Game.Runtime
 {
     /// <summary>An opening in a wall: its middle, half its width, its foot and its head. A door has an arch on top, and a round one is a small window under the roof.</summary>
-    internal readonly record struct Hole(float At, float Half, float Foot, float Head, int Number, int Is = 0)
+    internal readonly struct Hole
     {
         internal const int Window = 0, Door = 1, Round = 2;
         internal const float Deep = 0.14f;
+        internal readonly float At, Half, Foot, Head;
+        internal readonly int Number, Is;
+
+        internal Hole(float at, float half, float foot, float head, int number, int what = Window) { At = at; Half = half; Foot = foot; Head = head; Number = number; Is = what; }
 
         internal float Arch { get { return Is == Door ? 0.55f * Half : Is == Round ? Half : 0f; } } // so much of its height is the arch
 
@@ -210,7 +214,7 @@ namespace Game.Runtime
         private static float Beside(Hole one, List<Hole> all, float half)
         {
             float room = half - Mathf.Abs(one.At) - one.Half;
-            foreach (Hole other in all) if (other != one && other.Foot < one.Head && other.Head > one.Foot) room = Mathf.Min(room, (other.Is == Hole.Window ? 0.5f : 1f) * (Mathf.Abs(other.At - one.At) - one.Half - other.Half)); // two windows share what is between them
+            foreach (Hole other in all) if (other.At != one.At && other.Foot < one.Head && other.Head > one.Foot) room = Mathf.Min(room, (other.Is == Hole.Window ? 0.5f : 1f) * (Mathf.Abs(other.At - one.At) - one.Half - other.Half)); // two windows share what is between them
             return room;
         }
 

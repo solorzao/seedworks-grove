@@ -164,7 +164,7 @@ tools/
   styles.py                  the styles a game can be drawn in: its pictures in each of them and three views, the one that the person has taken (its star), and the star beside the game (C3, C7)
   photos.py                  photographs of real stone, wood and ground for the looks that are as real as it gets: fetches them from polyhaven.com once the person has clicked, and lays into a game those that it wears (C19)
   godot_styles.cs            draws them for it, with the kit that every game has, and times each style where a graphics card draws
-  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs and godot_picture.gd
+  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs, godot_picture.gd and godot_pulse.gd
   speed.py                   how quickly each look runs on this very computer: whether a time counts, where it is kept, and the words for the person who chooses. `styles.py` calls it
   story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
@@ -247,11 +247,12 @@ Assets/
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
                              are stone, wood, glass, water, leaves and light as they are, Kit/Brook.cs streams and banks, Kit/Walls.cs
                              windows and doors that lie in the wall, Kit/Bodies.cs people and Kit/Beasts.cs animals as they are, for RealStyle.cs,
+                             and Kit/Photos.cs puts photographs of real stone, wood and ground on them where the game has any (Assets/Photos),
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
                              Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it, and Kit/Rim.cs around each
                              drawing of Art/, a figure of several drawings having one line around all of them,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
-                             name of the game until its first picture is there.
+                             name of the game until its first picture is there, and says that this takes longer the first time.
                              Pulse.cs measures once a second how the game runs, and F1 shows it on a small board
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
@@ -521,13 +522,13 @@ leave the model as it is.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|
-| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
+| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty, or while it promises more than 10 things, a line once for each 40 words, or says more than 400 words (C1). One that no cut makes smaller without breaking the game goes on with the tech lead's `--whole "<why>"`, which writes `whole:` into it. What an older studio had in `ready` or further goes on as it is |
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |
 | `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` as soon as one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes. After the first no only what has to be right before somebody plays is one: what is small goes with the yes, in `--small` and `--unkept` |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
-| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
+| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until the person has it moved on: every move of an agent is refused (C12) |
 
 What QA and the reviewer call small from the second look on holds no ticket back. `studio_events.py emit` refuses a no that has only such points, and says the line
 of the yes for them. When the ticket lands, they come word for word into a ticket of their own, `What was left over in <title>`, with `left_of: T-0001` in its first lines. It is

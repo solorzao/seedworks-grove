@@ -204,7 +204,7 @@ void fragment() {
     c *= 0.78 + 0.34 * wide + 0.1 * (soft - 0.5); c = mix(c, c * vec3(0.55, 0.51, 0.45), smoothstep(0.5, 0.8, runs) * 0.55);
     c *= mix(vec3(0.5, 0.49, 0.45), vec3(1.0), smoothstep(-0.1, 1.3, onto.y + wide * 1.1 - 0.5 + up * 9.0));
     h = soft * 0.012 + grit * 0.0035 * fine;
-    float crack = abs(hills(q * 0.9 + 0.5 * soft) - 0.5), thin = smoothstep(0.011, 0.002, crack) * seen(0.02, px) * step(0.5, wide); c *= 1.0 - 0.5 * thin; h -= 0.004 * thin;
+    float crack = abs(hills(q * 0.9 + 0.5 * soft) - 0.5), thin = smoothstep(0.011, 0.002, crack) * seen(0.02, px) * step(0.6 - 0.1 * painted, wide); c *= 1.0 - 0.5 * thin; h -= 0.004 * thin;
     float bare = smoothstep(0.655, 0.667, lumps(far * 0.7 + 17.0) + 0.11 * (lumps(q * 4.3) - 0.5) + 0.05 * (grit - 0.5) - 0.13 * smoothstep(0.62, 0.38, hills(far * 0.055 + 3.0)) + 0.05 * smoothstep(2.2, 0.0, onto.y));
     if (bare > 0.0) {
 " + (Photos.Has("brick") ? Photos.Bricks : @"      vec2 s = q / vec2(0.25, 0.085); s.x += 0.5 * mod(floor(s.y), 2.0); vec2 i = floor(s), e = fract(s); float joint = smoothstep(0.0, 0.14, min(e.y, 1.0 - e.y)) * smoothstep(0.0, 0.05, min(e.x, 1.0 - e.x));
@@ -272,9 +272,9 @@ void fragment() {
     float edge_ = smoothstep(14.0, 34.0, (length(dFdx(n)) + length(dFdy(n))) / (length(dFdx(onto)) + length(dFdy(onto)) + 1e-6)) * seen(0.05, px), bare = smoothstep(0.67, 0.715, 0.62 * spot + 0.38 * grain + 0.15 * edge_ + 0.05 * smoothstep(0.02, 0.003, e) + 0.15 * foot);
     c *= (0.9 + 0.16 * chance(vec2(i, 3.0))) * (0.86 + 0.28 * wide); c = mix(c, c * 0.86 + 0.05 * dot(c, vec3(0.3, 0.59, 0.11)), 0.6 * smoothstep(0.45, 0.7, spot)); c *= mix(1.0, 0.78 + 0.44 * grain, fine);
     c = mix(c, vec3(0.17, 0.135, 0.1) * (0.45 + 0.95 * grain), bare * 0.9); c = mix(c, vec3(0.07, 0.05, 0.035), 0.55 * smoothstep(0.22, 0.0, onto.y + 0.12 * (spot - 0.5)) * smoothstep(0.35, 0.6, lumps(vec2(across, onto.y) * 9.0) + 0.1)); // and the earth that splashes up
-    c *= 1.0 - 0.78 * gap; h = (grain * 0.0012 - 0.0009 * bare) * fine - 0.004 * gap; rough = mix(0.58, 0.85, bare);
+    c *= 1.0 - 0.78 * gap; h = (grain * 0.0012 - 0.0009 * bare) * fine - 0.004 * gap; rough = mix(0.58, 0.85, bare);" + Photos.Bared + @"
   } else if (what == 17.0) { // a stone as one finds it: no rows. Two views of the same lumps, so that there is no seam where it turns away
-    vec3 p = onto + vec3(root.x, 0.0, root.y) * 0.37; vec2 a = p.xy + p.z * vec2(0.62, 0.35), b = p.zy + p.x * vec2(-0.58, 0.4); float any = chance(floor(root * 9.0) + 2.0), soft = 0.5 * (lumps(a * 2.1) + lumps(b * 2.1 + 5.0)), grit = 0.5 * (lumps(a * 11.0) + lumps(b * 11.0 + 3.0));
+    vec3 p = onto + vec3(root.x, 0.0, root.y) * 0.37; vec2 a = p.xy + p.z * vec2(0.62, 0.35), b = p.zy + p.x * vec2(-0.58, 0.4); float any = chance(floor(root * 9.0) + 2.0), soft = mix(0.5, 0.5 * (lumps(a * 2.1) + lumps(b * 2.1 + 5.0)), painted), grit = mix(0.5, 0.5 * (lumps(a * 11.0) + lumps(b * 11.0 + 3.0)), painted);
     c *= (0.42 + 0.28 * any) * (0.28 + 0.9 * soft + 0.6 * grit) * mix(vec3(1.07, 0.98, 0.88), vec3(0.94, 1.0, 1.05), fract(any * 7.0));
     c = mix(c, vec3(0.2, 0.2, 0.135) * (0.5 + grit), 0.75 * smoothstep(0.5, 0.6, 0.5 * (lumps(a * 5.0 + 9.0) + lumps(b * 5.0 + 14.0)) + 0.1 * up + 0.24 * (fract(any * 13.0) - 0.62)) * smoothstep(-0.1, 0.5, up)); // lichen on top of some, and none on others
     c *= mix(0.5, 1.0, smoothstep(-0.02, 0.17, onto.y + 0.16 * (soft - 0.5))); h = (0.05 * soft * seen(0.3, px) + 0.014 * grit * seen(0.06, px)); rough = 0.9;
@@ -427,7 +427,7 @@ void sky() { vec3 d = EYEDIR; vec3 c = heaven(normalize(vec3(d.x, abs(d.y) + 0.0
 
         // Three waters in one shader. The sea has crests that come in and surf where it is shallow. A lake lies still: one sees its bed near the shore, and farther out the
         // bank stands in it upside down. A stream is dark and clear over stones, and white only where it falls. Which of them it is say the colours of its mesh: nothing at
-        // all is the sea, black a lake, and a stream says in red how steep it falls, in green and blue where it flows to, and in alpha how still it has become.
+        // all is the sea, black a lake, and a stream says in red how white it is, in green and blue where it flows to, and in alpha how still it has become.
         private static string TrueSea { get { return @"shader_type spatial; render_mode diffuse_burley;
 uniform sampler2D map : filter_linear, repeat_disable; uniform vec2 fit; uniform float now = 0.0; uniform vec3 shallow : source_color; uniform vec3 deep : source_color; uniform vec3 sun = vec3(0.49, 0.74, 0.33);
 varying vec3 at; varying vec3 lies; varying float salt; // lies: which way the water itself faces, where it falls. salt: 1 in the sea, 0 in a lake and a stream
@@ -476,12 +476,13 @@ void fragment() {
     float grain = lumps(under * 2.3), weed = lumps(under * 0.35 + 4.0), net = min(1.0 - abs(hills(under * 1.9 + bends + now * 0.17) * 2.0 - 1.0), 1.0 - abs(hills(under * 1.6 + 11.0 - bends - now * vec2(0.13, 0.19)) * 2.0 - 1.0));
     vec3 bed = vec3(0.19, 0.155, 0.092) * (0.5 + 0.95 * grain); bed = mix(bed, vec3(0.03, 0.042, 0.016) * (0.4 + 1.2 * grain), smoothstep(0.5, 0.68, weed) * smoothstep(0.5, 1.8, low) * 0.8);
     if (runs > 0.01) bed = mix(bed, cobbled(under, px, lumps(under * 9.0)), runs);
+    bed *= mix(0.5, 1.0, smoothstep(0.0, 0.22, wade)); // right at the bank it is as dark as the wet earth above it
     bed *= 1.0 + 0.35 * pow(net, 4.0) * smoothstep(0.55, 0.3, low) * smoothstep(0.02, 0.12, low) * seen(0.5, px); // light that the waves gather on it
     vec3 body = mix(brewed(shallow) * 0.07, brewed(deep) * 0.1, smoothstep(0.4, 4.0, wade)); vec3 clear = mix(body, bed, exp(-low * (0.6 + 1.0 / level) * mix(vec3(0.85, 0.42, 0.62), vec3(0.75, 0.62, 1.05), runs)));
     clear *= 1.0 - 0.95 * pow(1.0 - max(0.0, -to.y), 4.0); // at a flat angle nearly nothing comes up out of it any more, and what one sees is the mirror
     // foam. On a lake a hand of it at the shore, here and there. In a stream below each step, torn, and gone after a metre or two
     float torn = 1.0 - abs(lumps(at.xz * 2.9 + now * vec2(0.05, 0.03)) * 2.0 - 1.0), lap = 0.05 + 0.16 * hills(at.xz * 0.4 + now * 0.06);
-    gone = smoothstep(lap, lap * 0.2, shore) * smoothstep(0.55, 0.9, torn) * seen(0.3, px) * 0.4 * (1.0 - runs);
+    gone = smoothstep(lap, lap * 0.2, shore) * smoothstep(0.55, 0.9, torn) * seen(0.3, px) * 0.25 * (1.0 - runs);
     if (runs > 0.01) {
       vec2 w = UV; float much = runs * COLOR.r, hangs = smoothstep(0.93, 0.7, lies.y), lace = smoothstep(0.05, 0.9, much) * 0.75;
       if (much > 0.02 && px < 0.4) { // in the pool white between dark holes, which go along with the water and grow until it is gone; and where it falls it hangs in threads

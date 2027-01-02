@@ -326,7 +326,8 @@ class MoveTests(ToolCase):
                 self.assertIn("%s  blocked   %s (given up)\n" % (tid, title), self.run_tool("list")[1])
                 self.assertEqual((self.give_up(tid=tid), len(self.log())), ((0, "%s: is given up already\n" % tid, ""), told + 1))
 
-    def test_whoever_moves_it_on_takes_that_back(self):
+    def test_the_person_takes_it_up_again(self):
+        """An agent does not: tests/test_vv_first.py, TooLateTests."""
         for stage in ticket_tool.STAGES:
             with self.subTest(stage):
                 self.assertEqual(self.give_up()[0], 0)
@@ -334,7 +335,7 @@ class MoveTests(ToolCase):
                 self.assertEqual(records.split_front_matter(records.read_text(self.path))[0]["given_up"], "no")
                 size = {"promises": 1, "words": 6} if stage == "ready" else {}  # how much it promises (test_vv_first.py)
                 self.assertEqual(self.log()[-1]["data"], dict({"title": "Move paddle", "from": "blocked", "to": stage}, **size))
-                self.assertEqual(self.run_tool("list")[1], "T-0001  %-9s Move paddle\n" % stage)
+                self.assertEqual(self.run_tool("list")[1], "T-0001  %-9s Move paddle%s\n" % (stage, " (1 promise in 6 words)" if stage in ("backlog", "ready") else ""))
                 self.assertEqual(self.move("review" if stage != "review" else "qa")[1].count("given up"), 0)
         self.assertEqual(self.path.read_text(encoding="utf-8").count("given_up"), 1)
 

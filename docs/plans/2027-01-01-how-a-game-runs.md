@@ -67,7 +67,9 @@ Beside `how.jsonl` lies then `how.tape.json`, the recording of the round in whic
 ## 4. `tools/pulse.py`
 
 - `take <game> [--seconds 20]`: the studio measures: it builds the game, starts it, and its stand-in or its richest walk plays it in real time. Then it weighs
-  what lies on the disk. It adds one line to the game's record. `--piece T-0012` says which piece it was for.
+  what lies on the disk. It adds one line to the game's record. `--piece T-0012` says which piece it was for. The seconds that count begin when the game runs as
+  quickly as it will, three to twelve seconds after the moment from which on it is played is drawn, and until then it stands still there
+  (`tools/godot_settled.gd`): on GitHub's Mac every game draws one or two pictures a second at first, and that is no stutter of the game.
 - `take <game> --grows` also plays the same recording over and over, as somebody does who begins anew each time: twelve times at least, and twelve minutes of play. Nothing is drawn meanwhile, so that
   takes half a minute for a small game, and at most five. Where the computer is too slow for that, it goes only so far in each round as the time allows, in every second one three
   times as far as in the others: so one can tell what comes with the time from what each new round leaves behind, and a busy computer makes no game look worse. Before two of the rounds C# has to

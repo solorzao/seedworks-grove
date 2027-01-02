@@ -208,10 +208,17 @@ namespace Game.Runtime
 
             internal Stones(Space of) { _of = of; }
 
-            /// <summary>A stone as large as r from its middle to its side. None on a path, in a ford or below a bridge, and no large one where somebody wades.</summary>
+            /// <summary>Is there so much room beside a path, and no street, no square and no bridge?</summary>
+            private bool Free(Vector3 at, float beside)
+            {
+                int x = Mathf.RoundToInt(at.X * 1000f), z = Mathf.RoundToInt(at.Z * 1000f);
+                return _of._land.FromPath(x, z) >= (int)(beside * 1000f) && _of._land.Height(x, z) == _of._land.Bed(x, z);
+            }
+
+            /// <summary>A stone as large as r from its middle to its side. None on a path, in a ford or below a bridge.</summary>
             internal void One(Vector3 at, float r, int n)
             {
-                if (Modest && r < 0.16f || _of._land.FromPath(Mathf.RoundToInt(at.X * 1000f), Mathf.RoundToInt(at.Z * 1000f)) < 1300 + (int)(r * 1000f)) return;
+                if (Modest && r < 0.16f || !Free(at, 1.3f + r)) return;
                 Basis lies = new Basis(Vector3.Up, Mathf.Tau * Model.Part(n, 81)) * new Basis(Vector3.Right, 0.35f * (Model.Part(n, 82) - 0.5f));
                 Add(at, lies.Scaled(new Vector3(0.95f + 0.35f * Model.Part(n, 83), 0.62f + 0.3f * Model.Part(n, 84), 0.95f + 0.3f * Model.Part(n, 85)) * r), r > 0.3f ? 60f : 30f, (r > 0.3f ? 0 : Shapes) + n % Shapes);
             }
@@ -219,7 +226,7 @@ namespace Game.Runtime
             /// <summary>Long grass that leans over the water.</summary>
             internal void Tuft(Vector3 at, Vector3 over, int n)
             {
-                if (Modest && n % 2 == 0 || _of._land.FromPath(Mathf.RoundToInt(at.X * 1000f), Mathf.RoundToInt(at.Z * 1000f)) < 900) return;
+                if (Modest && n % 2 == 0 || !Free(at, 0.9f)) return;
                 over.Y = 0f; over = over.Normalized();
                 Basis lean = over == Vector3.Zero ? Basis.Identity : new Basis(Vector3.Up.Cross(over), 0.35f + 0.5f * Model.Part(n, 91));
                 Add(at, lean * new Basis(Vector3.Up, Mathf.Tau * Model.Part(n, 92)).Scaled(Vector3.One * (1.5f + 1.1f * Model.Part(n, 93))), 30f, 2 * Shapes);
