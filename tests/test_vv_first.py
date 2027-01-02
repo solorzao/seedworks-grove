@@ -119,7 +119,7 @@ class LimitTests(ToolCase):
                 self.assertEqual((code, out, self.path(tid).read_bytes()), (1, "", before))
                 self.assertTrue(err.startswith("BLOCKED [C1] C1 ticket contract (P4): %s is too large for one piece: it promises %d things in %d words, and there is room for "
                                                "%d in %d. That is work for at least %d pieces" % (tid, *size, MOST, WORDS, 3 if size[0] == 23 else 2)), err)
-                for said in ("yours to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
+                for said in ("the tech lead's to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
                              "python tools/ticket.py move --project-dir %s %s ready --whole" % (fc.typed(self.game), tid), "## Notes", "A line counts once for each 40 words"):
                     self.assertIn(said, err)
                 e = self.log()[-1]
@@ -230,6 +230,18 @@ class WholeTests(ToolCase):
                 code, out, err = self.run_tool("move", "T-0001", stage, "--whole", why)
                 self.assertEqual((code, out, self.meta().get("whole")), (1, "", None))
                 self.assertIn("T-0001 was not moved: --whole ", err)
+
+    def test_it_is_the_tech_leads_word(self):
+        """A piece that the person's words beside their yes had made too large was waved through by the conversation that builds, with the reason that the page calls none."""
+        self.piece(promises(MOST + 1))
+        before = self.path().read_bytes()
+        for role, said in ((None, "is the tech lead's to say. Start the `tech-lead` agent"), ("qa", "is the tech lead's to say"), ("builder", "BLOCKED [C12]")):
+            with self.subTest(role):
+                code, _, err = self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", **({"STUDIO_ROLE": role} if role else {}))
+                self.assertEqual((code, self.path().read_bytes()), (1, before))
+                self.assertIn(said, err)
+        self.assertEqual(self.run_tool("move", "T-0001", "ready", "--whole", WHY, CLAUDECODE="1", STUDIO_ROLE="tech-lead")[0], 0)
+        self.assertEqual(self.meta()["whole"], WHY)
 
     def test_nobody_reads_a_reason_for_what_is_small(self):
         self.piece(promises(MOST + 1))
@@ -418,7 +430,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("The move to `ready` refuses more than %d promises or %d words" % (MOST, WORDS), cut)
         self.assertIn("five to nine promises in 150 to 350 words", cut)
         self.assertTrue(9 < MOST and 350 < WORDS)
-        for piece in ("Its Acceptance criteria, ten at most", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
+        for piece in ("Its Acceptance criteria, ten at most", "`python tools/ticket.py list --project-dir <game>` says the size of each: look there after every change", "what was not beautiful yet against the tickets", "It leaves the game whole", "## Files", "## Notes", "in the order in which the person would like to see them",
                       "Nothing gets lost to make a ticket smaller", '`--whole "<why, in a sentence>"` behind `ready`'):
             self.assertIn(piece, cut)
 

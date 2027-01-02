@@ -32,7 +32,7 @@ promises, took one to more than three and a half hours, and nothing else could l
 Acceptance criteria that has a mark of a list, or begins a paragraph, once for each MOST_IN_A_LINE words that it has, for a long one holds several
 promises; and every word but those of the title, Out of scope and the Evidence, wherever it stands. What the person wrote beside a picture counts for
 nothing, for nobody may shorten it. `list` says the size of each that waits. `move ... ready` for one that is in `ready` counts anew.
-What was in `ready` or further before the studio counted stays as it is. A piece that cannot be cut goes on with `--whole` and the reason, which
+What was in `ready` or further before the studio counted stays as it is. A piece that cannot be cut goes on with the tech lead's `--whole` and the reason, which
 stands in its front matter (`whole:`) and on the person's page, beside the plan and beside the piece. Pieces that nobody builds from a list of promises
 have no limit (NOT_BUILT).
 
@@ -713,17 +713,22 @@ def _too_much(project_dir, tid, meta, body, stage, why):
     game, rid = fc.typed(Path(project_dir).resolve()), meta.get("request_ref")
     return ("C1 ticket contract (P4): %s is too large for one piece%s: it promises %d things in %d words, and there is room for %d in %d. That is work for at least %s pieces, "
             "and the person sees their game grow with each that lands.\n"
-            "Which promises go into a piece of their own is yours to decide. Each piece takes one thing of the game that is there, such as one errand or one person, puts the real "
+            "Which promises go into a piece of their own is the tech lead's to decide. Each piece takes one thing of the game that is there, such as one errand or one person, puts the real "
             "one in its place, and leaves the game whole; until then that thing stays as it is now. The next piece:\n"
             "  python tools/ticket.py new --project-dir %s --title \"...\" %s\n"
             "%sFiles, order and notes are no promises: they stand under a heading `## Notes`, where only their words count. A line counts once for each %d words, for a long "
             "one holds several promises.\n"
-            "Would every cut leave a game that does not work? Then say why, in a sentence that the person reads beside it:\n"
+            "Would every cut leave a game that does not work? Then the tech lead says why, in a sentence that the person reads beside it:\n"
             "  python tools/ticket.py move --project-dir %s %s ready --whole \"...\"" % (
                 tid, ", for it has grown since it went to ready" if old == "ready" else "", *size, MOST_PROMISES, MOST_WORDS,
                 max(2, -(-size[0] // MOST_PROMISES), -(-size[1] // MOST_WORDS)), game,
                 "--request-ref %s --kind %s" % (rid, meta.get("kind") or "code") if rid else '--spec-ref "..." --part ...',
                 "The lines of the outcomes of %s go over word for word, and Out of scope with them. " % rid if rid else "", MOST_IN_A_LINE, game, tid)), size
+
+
+def _cuts():
+    """Is it the tech lead who asks, or a person in a window of their own? The conversation that builds would wave through what has grown."""
+    return fc.current_role() == "tech-lead" or fc.current_role() == "human" and not os.environ.get("CLAUDECODE")
 
 
 def _no_reason(why):
@@ -932,7 +937,8 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None
                              tid, fc.typed(Path(project_dir).resolve()), tid))
         return 1
     whole = None if whole is None else records.one_line(whole)
-    wrong = whole is not None and ("--whole goes with the stage ready and with no other" if stage != "ready" else _no_reason(whole))
+    wrong = whole is not None and ("--whole goes with the stage ready and with no other" if stage != "ready" else
+                                   "whether a piece can be cut is the tech lead's to say. Start the `tech-lead` agent: it cuts this one, or gives the reason" if not _cuts() else _no_reason(whole))
     if wrong:
         sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1
