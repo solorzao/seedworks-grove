@@ -359,7 +359,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "trap 'rm -rf tests' EXIT; trap '' INT; echo a"),
     ("C5", "builder", "copy", "tmux new-session -d -s a 'rm tests/a.cs'"), ("C5", "builder", "copy", "screen -dmS a rm tests/a.cs"),
     ("C5", "builder", "copy", "bash {out}/with.sh rm tests/a.cs"),
-    ("C5", "builder", "copy", "cmd //c del \"Assets/a b/../../tests/x.cs\""), ("C24", "qa", "copy", "cmd //c rd //s //q Assets/Scenes"),
+    ("C5", "builder", "copy", "cmd //c del \"Assets/a b/../../tests/x.cs\""), ("C24", "qa", "game", "cmd //c rd //s //q Assets/Scenes"),
+    ("C5", "qa", "copy", "cmd //c rd //s //q Assets/Scenes"), ("C5", "qa", "copy", "sed -i 's/a/b/' Assets/Sim/World.cs"), ("C5", "qa", "copy", "git checkout -- Assets/Sim"),
     ("C5", "builder", "copy", "echo x | tee tests/a.cs > /dev/null"),
     ("C5", "builder", "copy", "echo x | tee -a Assets/x.txt tests/a.cs"),
     ("C5", "builder", "copy", "sed -i.bak 's/a/b/' tests/PaddleTests.cs"),
@@ -909,7 +910,7 @@ class TableTests(ShellCase):
 
     def test_a_long_list_of_names_is_judged_to_its_end(self):
         """The last of 300 names is the one that counts: for a role that is not stopped by what nobody knows, too."""
-        names = ["Assets/Sim/a%d.cs" % i for i in range(299)] + ["Assets/Scenes/Boot.tscn"]
+        names = ["SimTests/a%d.cs" % i for i in range(299)] + ["SimTests/Boot.tscn"]  # qa may write all but the last, in a ticket's copy too
         plain, quoted = " ".join(names), ", ".join("'%s'" % n for n in names)
         for where, command in (("game", "for f in %s; do sed -i 's/a/b/' $f; done" % plain), ("game", "printf '%%s\\n' %s | xargs rm" % plain),
                                ("game", "printf '%%s\\n' %s | xargs -I{} mv {} {}.old" % plain),
@@ -1902,7 +1903,7 @@ class HookTests(ShellCase):
         for who, role, bound in (("builder", "builder", "builder"), ("qa", "qa", "qa"), ("helper", "system", "builder")):
             with self.subTest(who=who):
                 look = "cat %s/game.json > %s/a.json" % (COPY, self.out.as_posix())
-                write = "cat > %s/Assets/Sim/%s.cs <<'EOF'\nx\nEOF" % (COPY, who)
+                write = "cat > %s/%s/%s.cs <<'EOF'\nx\nEOF" % (COPY, "SimTests" if who == "qa" else "Assets/Sim", who)  # qa writes no code there (C5)
                 self.assertEqual([self.run_it(who, "studio", c)[0] for c in (look, write)], ["through"] * 2)
                 self.went_through(who, "studio", look)
                 self.went_through(who, "studio", write, "PostToolUseFailure")
@@ -2392,7 +2393,7 @@ class LimitTests(ShellCase):
                 self.assertIn(self.run_it("builder", "copy", command)[0], ("C3", "C5"))
 
     def test_what_nobody_can_read_stops_the_builder_alone(self):
-        for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000),
+        for where, command in (("copy", "echo 'no end"), ("copy", "echo x > README.md )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000),
                                ("copy", "if true; then ls > x"),
                                ("copy", "for f in"), ("copy", "cat <(ls"), ("copy", "echo ${x"), ("powershell", "if ($x) { ls > x"),
                                ("powershell", "\"no end")):
@@ -2405,6 +2406,7 @@ class LimitTests(ShellCase):
             self.assertEqual(self.run_it(who, "studio", "python tools/ticket.py list 'no end")[0], wanted)
         # what was read before the fault still counts
         self.assertEqual(self.run_it("qa", "game", "rm Assets/Scenes/Boot.tscn; echo 'no end")[0], "C24")
+        self.assertEqual(self.run_it("qa", "copy", "echo x > Assets/Sim/a.cs )")[0], "C5")
 
     def test_what_stands_behind_a_part_that_nobody_can_follow_is_read(self):
         def broken(reader, call):

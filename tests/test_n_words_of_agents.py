@@ -523,7 +523,7 @@ class WayTests(Words):
     def test_a_review_that_is_no_yes_does_not_land_a_ticket(self):
         """The line shows every review, also one that asks for changes. A test that is too weak was named in the answer alone, under an approval:
         the log then showed two yeses, and after a compaction nobody knew of the test."""
-        self.assertIn("A review counts when it approves and no builder has saved after it", TEXTS["/build"])
+        self.assertIn("A review counts when it approves and the `commit` in its line holds the builder's newest save", TEXTS["/build"])
         self.assertIn("when it calls a test too weak, only once QA has saved a better one", TEXTS["/build"])
         self.assertIn('"approve, but too weak: " with the test and the case that it lets through', TEXTS["reviewer"])
         left = next(line for line in TEXTS["/build"].splitlines() if line.startswith("- A ticket has its copy already"))

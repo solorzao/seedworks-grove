@@ -590,8 +590,10 @@ def _of_game(view, asked, slug, title, state, folder):
             busy = any(t["stage"] in BEGUN and t["kind"] not in NO_WORK and free(t["id"]) and not _waits(t, before, tested, green) for t in sound)
             ready = [t for t in ready if t is whole and not busy]
         # No more go on at once than `worktree.py create` lets begin, those in a line among them: each has agents and a Godot of its own, on somebody's computer
-        room = max(0, worktree.LINE - sum(t["stage"] in BEGUN and t["kind"] not in NO_WORK for t in sound))
-        ready.sort(key=lambda t: (not t.get("left_of"), t["id"] not in tested))
+        at_it = {t["id"] for t in sound if t["kind"] not in NO_WORK and (t["stage"] in BEGUN or t["stage"] == "ready" and (
+            t["id"] in tested or folder and sketch.copy_of(folder, t["id"])))}  # also one whose tests are being written
+        ready.sort(key=lambda t: (t["id"] not in at_it, not t.get("left_of")))
+        room = sum(t["id"] in at_it for t in ready) + max(0, worktree.LINE - len(at_it))
         ready, later = ready[:room], ready[room:]
         for t in [t for t in ready if t.get("left_of")]:  # small things of a piece that they can play already. They come first, and the page says what they are
             ready.remove(t)

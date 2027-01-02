@@ -286,6 +286,15 @@ class WhoseHandTests(Beside):
         self.yes("save", "T-0001", "-m", "T-0001: the boat", role="qa")
         self.assertEqual(self.in_the_copy(), {})
 
+    def test_what_another_qa_agent_wrote_before_is_qas_too(self):
+        """One that was cut off leaves tests behind that are not saved yet. What the hooks have noted outlives it, and a compaction too."""
+        self.begun()
+        self.qa_writes(self.BETTER)
+        self.ends("qa")
+        self.at_work("qa", who="qa-2")
+        self.yes("save", "T-0001", "-m", "T-0001: the boat", role="qa")
+        self.assertEqual(self.of_the_save()[0], sorted(self.BETTER))
+
     def test_a_test_that_is_gone_is_qas_only_when_qa_took_it_away(self):
         """Once qa wrote anything beside it, the time of the folder said nothing any more, and the builder's save went through."""
         copy = self.begun(both=False)
@@ -314,6 +323,8 @@ class WhoseHandTests(Beside):
                 ({"tool_name": "Write", "tool_input": {"file_path": str(copy / "SimTests" / "A.cs"), "content": "x"}}, ["A.cs"]),
                 ({"tool_name": "Bash", "tool_input": {"command": "cat > %s/B.cs <<'E'\nclass B { }\nE\nrm %s/Old.cs" % (where, where)}}, ["B.cs", "Old.cs"]),
                 ({"tool_name": "Bash", "tool_input": {"command": "sed -i s/a/b/ %s/T*.cs %s/New*.cs" % (where, where)}}, ["Tests.cs", "T*.cs", "New*.cs"]),
+                ({"tool_name": "Bash", "tool_input": {"command": "cd %s && git checkout HEAD -- FirstTests.cs && python3 - <<'E'\nfrom pathlib import Path\nPath('Bell.cs').write_text('x')\nE" % where}},
+                 ["FirstTests.cs", "Bell.cs"]),
                 ({"tool_name": "Bash", "tool_input": {"command": "cat %s/B.cs" % where}}, None),
                 ({"event": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "echo x > %s/C.cs; false" % where}}, ["C.cs"]),
                 ({"event": "PostToolUseFailure", "tool_name": "Edit", "tool_input": {"file_path": str(copy / "SimTests" / "A.cs"), "old_string": "y", "new_string": "z"}}, None),
@@ -480,7 +491,7 @@ class SaidWrongTests(Beside):
         self.yes("save", "T-0001", "-m", "T-0001: the view", role="builder")
         self.move("T-0001", "blocked")
         self.assertEqual(self.wrong(), {"T-0001": WRONG}, "nobody has looked at it yet")
-        write(copy, {"SimTests/FirstTests.cs": "class FirstTests { int better; }\n"})
+        self.qa_writes({"SimTests/FirstTests.cs": "class FirstTests { int better; }\n"})
         self.yes("save", "T-0001", "-m", "T-0001: the test is mended", role="qa")
         self.assertEqual(self.wrong(), {})
         write(copy, {"Assets/Sim/Rules.cs": "class Rules { int still; }\n"})
@@ -824,6 +835,10 @@ class ThreeAtOnceTests(test_p_whats_next.NextBase):
         self.emit("ticket.copied", ticket="T-0007", data={"goes_on": False})
         self.emit("ticket.saved", ticket="T-0007", actor="qa", data={"commit": "1" * 40, "message": "T-0007: tests that fail"})
         self.assertEqual(builds(), ["T-0007"], "what has its tests already goes before what has nothing")
+        there = self.game.parent / ".worktrees"
+        self.addCleanup(shutil.rmtree, there, True)
+        write(there, {"demo-T-0008/%sgames/demo/game.json" % one: "{}" for one in ("", "demo/")})
+        self.assertEqual(builds(), ["T-0007", "T-0008"], "what has a copy has begun: it is gone on with, and takes the place of one that has none")
 
 
 class FourthTests(test_a_worktree.Repos):
@@ -1075,7 +1090,7 @@ class SavedFirstTests(Beside):
     def setUp(self):
         super().setUp()
         self.copy = self.begun(both=False)
-        write(self.copy, {"SimTests/SimTests.csproj": "<Project />\n", "SimTests/FirstTests.cs": "class FirstTests { int boat; }\n"})
+        self.qa_writes({"SimTests/SimTests.csproj": "<Project />\n", "SimTests/FirstTests.cs": "class FirstTests { int boat; }\n"})
 
     def test_what_no_builder_can_mend_is_not_saved_and_what_he_has_to_write_is_said(self):
         was = self.git("rev-parse", "HEAD", at=self.copy)
@@ -1090,7 +1105,7 @@ class SavedFirstTests(Beside):
     def test_qa_can_say_that_it_is_right_all_the_same_and_nothing_else_holds_it_up(self):
         code, said, _ = self.saves(({}, ["SimTests/Pip.cs:12  odd"]), words="T-0001: tests that fail. What is said of Pip: the test is right")
         self.assertEqual((code, "NOTE" in said and "SimTests/Pip.cs:12  odd" in said), (0, True), said)
-        write(self.copy, {"SimTests/FirstTests.cs": "class FirstTests { int ship; }\n"})
+        self.qa_writes({"SimTests/FirstTests.cs": "class FirstTests { int ship; }\n"})
         code, said, _ = self.saves(godot_run.Problem("dotnet is not here"))
         self.assertEqual((code, "nobody has looked through the tests: dotnet is not here" in said), (0, True), said)
 
@@ -1101,7 +1116,7 @@ class SavedFirstTests(Beside):
         self.assertFalse(self.saves(({}, []), role="builder", words="T-0001: built")[2])
         self.move("T-0001", "review")
         self.move("T-0001", "qa")
-        write(self.copy, {"SimTests/FirstTests.cs": "class FirstTests { int ferry; }\n"})
+        self.qa_writes({"SimTests/FirstTests.cs": "class FirstTests { int ferry; }\n"})
         self.assertFalse(self.saves(({}, []))[2], "verify runs them all a moment later")
 
 
