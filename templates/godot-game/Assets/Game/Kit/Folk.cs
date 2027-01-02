@@ -7,6 +7,7 @@
 //   _man.Says(g.Talk, "Jory");   in each Live: while it is his line he talks, and his body shows how, as Assets/Talk.txt has it: Jory (looks away): ...
 //   _man.Feels = "sad";   the same without words, for as long as it is so: glad, sad, angry, startled, looks away, whispers, points, waves. "": nothing
 //   _man.PointsAt = place;   where points points to      _man.Gives(thing, _girl);   once: what lies in his hand goes into hers
+//   _space.Line(_girl.Fist, _kite.Ring, 0.3f);   the hand with which she points is closed around a line: of a kite, a balloon, a lead
 // Who has nothing to do breathes, shifts their weight and looks around, and up at whoever comes near.
 // The same number is always the same person; what you name yourself is as you say. Who never gets a Go stands where Go has put them last.
 
@@ -254,6 +255,9 @@ namespace Game.Runtime
         public Vector3? PointsAt;
         /// <summary>The right hand: what is put under it, it holds.</summary>
         public readonly Node3D Hand = new Node3D();
+        /// <summary>The hand with which it points, closed around what is tied to it: _space.Line(_girl.Fist, _kite.Ring).</summary>
+        public Node3D Fist { get { if (_fist == null) _elbow[1].AddChild(_fist = new Node3D { Position = Hand.Position }); return _fist; } }
+        private Node3D _fist;
         /// <summary>Where its face is, for Eyes of somebody else.</summary>
         public Vector3 Head { get { return Position + Vector3.Up * (Top - 0.4f); } }
 
@@ -570,6 +574,7 @@ namespace Game.Runtime
                 _shoe[i].Rotation = new Vector3(heel, 0f, 0f);
             }
             if (Grown) Palms();
+            if (_fist != null) Clasps(_shows == "points" ? Pointing : Shown);
             Performs();
             if (_skirt != null) Hangs();
             if (_holds != Holds.Nothing) Hand.Rotation = new Vector3(-_arm[1].Rotation.X - _elbow[1].Rotation.X - _body.Rotation.X, 0f, 0f); // it hangs straight down
@@ -637,6 +642,13 @@ namespace Game.Runtime
                     return (new Vector3(-Mathf.Pi / 2f - Mathf.Asin(way.Y), Mathf.Atan2(way.X, way.Z), 0f), new Vector3(_shows == "gives" ? -0.25f : 0f, 0f, 0f));
                 default: return null;
             }
+        }
+
+        /// <summary>What is in its fist goes along with this hand.</summary>
+        private void Clasps(int i)
+        {
+            if (_fist.GetParent() != _elbow[i]) _fist.Reparent(_elbow[i], false);
+            _fist.Position = Grown ? Grip(i) : Hand.Position;
         }
 
         private int Empty { get { return _holds == Holds.Nothing ? 1 : 0; } }

@@ -58,6 +58,13 @@ namespace Game.Runtime
             _space.Lamp(lantern + Vector3.Up * 0.5f, 7f, new Color("ffc27a"));
 
             _kite = _here + new Vector3(4.3f, 4.6f, 1.2f);
+            if (Style.Now.Real) // as real as it gets it is of cloth, and its line is thin and ends in a closed hand. All other styles keep the one below
+            {
+                Kite cloth = _space.Kite(_kite, 1.35f, Red, Gold, Teal, Cream);
+                cloth.RotationDegrees = new Vector3(-12f, -14f, -24f);
+                _space.Line(_child.Fist, cloth.Ring, 0.3f);
+                return;
+            }
             Model kite = new Model();
             Vector2 top = new Vector2(0f, 0.95f), foot = new Vector2(0f, -1.15f), left = new Vector2(-0.72f, 0.2f), right = new Vector2(0.72f, 0.2f), middle = new Vector2(0f, 0.2f);
             kite.Glow = -0.25f;

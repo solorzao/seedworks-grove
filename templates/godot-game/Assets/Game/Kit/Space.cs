@@ -41,6 +41,7 @@
 //   _space.People(g.Lives, 24)   all who have a day of their own (Assets/Sim/Lives.cs), in the streets and in their rooms, and 24 others. Nothing in Live
 //   _dog = _space.Animal(Beast.Dog): Go(place), too     Gull(around, far, seat) flies by itself
 //   _space.House(at, turn, 3)  Tree(at, Trees.Fir, 5)  Fence(5, a, b, c)  Jetty(from, to)  Boat(at, turn)  Post(at) a lantern  Smoke(at)  Flag(at, color)  Washing(from, to)   windows and lanterns shine at night: by the Hour, or _space.Night = 1f
+//   _kite = _space.Kite(at, 1.3f, red, gold)   it sways in the wind     _space.Line(_girl.Fist, _kite.Ring, 0.3f)   a line that sags, from hand to kite, or between two places: of a boat, a lead, a tent
 //   _lise.Called = "Lise"   in Begin: her name stands over her when one is near     _steam = _space.Gauge(at, 0.2f, turn, _engine)  Thermometer(at, 0.8f)  Clock(at, 0.4f)   in Live: _steam.Shows = 0.7f (Gauge.cs)
 //   _space.Mark(at)  here is something to do     Glint(at)  here is something to take     TreeMesh(kind, number)  a tree for a MultiMesh
 //   Model m = new Model(); your own shapes with soft edges, drawn as one: m.Block(color, at, size)  Turned(...) a lathe  Raised(...) an outline pulled up  Cut(...) a board
