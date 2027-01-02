@@ -1,8 +1,8 @@
 # When does what is drawn run as quickly as it will from then on? Nobody may time it before.
 #
 # Controls: none of its own. Principle: P5.
-# For whatever times a look or a game in a program of its own: tools/godot_styles.cs and godot_picture.gd ask `drawn` with each picture, and begin to count
-# when it says yes. With the first picture the card makes ready what it needs, and that takes its time. But the next ones are slow as well, long
+# For whatever times a look or a game in a program of its own: tools/godot_styles.cs, godot_picture.gd and godot_pulse.gd ask `drawn` with each picture, and
+# begin to count when it says yes. With the first picture the card makes ready what it needs, and that takes its time. But the next ones are slow as well, long
 # after Godot has nothing more to make ready. GitHub's Mac, on 2027-01-01, with the studio's own scene at 1920 x 1080: the first picture came after 12 to 20
 # seconds, or after 0.02 when an earlier start had made everything ready. Either way there were so many pictures in each second behind it, in two runs:
 #

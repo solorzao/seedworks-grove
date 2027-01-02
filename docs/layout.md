@@ -164,7 +164,7 @@ tools/
   styles.py                  the styles a game can be drawn in: its pictures in each of them and three views, the one that the person has taken (its star), and the star beside the game (C3, C7)
   photos.py                  photographs of real stone, wood and ground for the looks that are as real as it gets: fetches them from polyhaven.com once the person has clicked, and lays into a game those that it wears (C19)
   godot_styles.cs            draws them for it, with the kit that every game has, and times each style where a graphics card draws
-  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs and godot_picture.gd
+  godot_settled.gd           says from when on something may be timed: when it runs as quickly as it will. For godot_styles.cs, godot_picture.gd and godot_pulse.gd
   speed.py                   how quickly each look runs on this very computer: whether a time counts, where it is kept, and the words for the person who chooses. `styles.py` calls it
   story.py                   the story of a game as a line with branches: reads it, says what is wrong and what is worth a look in it, and makes each change of the person's (C3, C7)
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
@@ -251,7 +251,7 @@ Assets/
                              Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it, and Kit/Rim.cs around each
                              drawing of Art/, a figure of several drawings having one line around all of them,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
-                             name of the game until its first picture is there.
+                             name of the game until its first picture is there, and says that this takes longer the first time.
                              Pulse.cs measures once a second how the game runs, and F1 shows it on a small board
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed
   Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
