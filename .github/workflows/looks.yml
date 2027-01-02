@@ -1,5 +1,6 @@
 # Every look of the games, drawn on a real graphics processor. Of the machines that GitHub lends, only the Macs have one that Godot draws with: on the
 # others the processor draws. So this shows what the other tests cannot: that each look is drawn there as it should be, how it comes out, and how quickly it runs.
+# And drawn on Windows through Direct3D 12, as Godot draws on a computer without Vulkan. There the processor draws, slowly, and nothing is timed.
 # It runs after a push to main that changes how games are drawn, and by hand (Actions, Looks, Run workflow).
 name: Looks
 
@@ -9,7 +10,6 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/looks.yml"
-      - ".github/looks/**"
       - "templates/godot-game/Assets/Game/**"
       - "templates/scene/**"
       - "tools/godot_styles.cs"
@@ -28,8 +28,16 @@ concurrency:
 jobs:
   looks:
     if: github.repository == 'solorzao/seedworks-grove'
-    runs-on: macos-latest
-    timeout-minutes: 45
+    name: looks (${{ matrix.system }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: ${{ matrix.system == 'macos-latest' && 45 || 120 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -40,25 +48,20 @@ jobs:
           git config --global user.name "A machine of GitHub's"
           git config --global user.email "nobody@example.com"
           python tools/setup_computer.py --godot
-      - name: Two looks that ran at one picture a second here, as they were timed then  # on a machine that has just begun, as it was then. The step behind the next two has more
-        continue-on-error: true
-        run: python .github/looks/slow.py 20 "water " "pixel "
       - name: The studio's own example in every look, and how quickly each one runs here  # the table stands at the end of this step
+        if: ${{ !cancelled() }}
+        timeout-minutes: ${{ matrix.system == 'macos-latest' && 40 || 100 }}
         run: |
           rm dashboard/static/styles/*.webp
           python tools/styles.py samples
       - name: Who works on this machine when nobody draws  # a time in the table counts only when other programs took less than a quarter of the processor
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: top -l 2 -s 5 -n 12 -o cpu -stats pid,command,cpu,time
-      - name: Why they did  # a trial of about five minutes, and it goes when that is known
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: python .github/looks/slow.py
       - name: The pictures as text  # a session in the cloud can read this log, but may not fetch the files from GitHub's store
         if: ${{ !cancelled() }}
         run: python -c "import base64, glob; [print(name, base64.encodebytes(open(name, 'rb').read()).decode(), sep='\n') for name in sorted(glob.glob('dashboard/static/styles/*.webp'))]"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: looks
+          name: looks-${{ runner.os }}
           path: dashboard/static/styles/*.webp
